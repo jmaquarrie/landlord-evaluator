@@ -1,0 +1,104 @@
+// FreeAgent connection, bank import and agent payment matching. Owner only, except the OAuth
+// callback, which FreeAgent calls and which is checked by its one-time state value instead.
+//   GET  /api/freeagent/status                    set up?, connections per entity
+//   POST /api/freeagent/connect {entity_id}        -> { url } to send the person to
+//   GET  /api/freeagent/callback?code&state        FreeAgent returns here; redirects to the app
+//   POST /api/freeagent/:entityId/sync {from_date?}
+//   POST /api/freeagent/sync-all                   for a scheduled n8n job
+//   DELETE /api/freeagent/:entityId                forget the tokens (revoke in FreeAgent too)
+//   GET  /api/freeagent/transactions?entity_id=&status=unmatched|matched|ignored&direction=in
+//   PATCH /api/freeagent/transactions/:id {statement_id?, match_status?}
+//   GET  /api/freeagent/reconciliation?entity_id=  statements vs bank payments
+import { requireOwner } from '../domain/access.js';
+import { badRequest, notFound } from '../domain/errors.js';
+import { audit } from '../domain/audit.js';
+import {
+  authorizeUrl, completeAuthorization, disconnect, freeagentConfig, reconciliation, syncEntity,
+} from '../domain/freeagent.js';
+import { accessOf, actorOf } from './records.js';
+
+export default async function freeagentRoutes(app, { db, cfg = freeagentConfig(), fetchImpl }) {
+  app.addHook('preHandler', async (req) => {
+    if (req.url.startsWith('/api/freeagent/') && !req.url.startsWith('/api/freeagent/callback')) requireOwner(accessOf(req));
+  });
+
+  app.get('/api/freeagent/status', async () => {
+    const rows = (await db.query(
+      `SELECT c.entity_id, c.environment, c.company_name, c.company_type, c.connected_at, c.last_sync_at, c.last_error,
+              (SELECT count(*)::int FROM bank_transactions t WHERE t.entity_id = c.entity_id AND t.match_status = 'unmatched' AND t.amount > 0) AS unmatched_in
+         FROM freeagent_connections c`,
+    )).rows;
+    return { configured: Boolean(cfg), environment: cfg?.environment || null, redirectUri: cfg?.redirectUri || null, connections: rows };
+  });
+
+  app.post('/api/freeagent/connect', async (req) => ({ url: await authorizeUrl(db, cfg, req.body?.entity_id) }));
+
+  app.get('/api/freeagent/callback', async (req, reply) => {
+    if (req.query.error) return reply.redirect(`/#/settings/freeagent?error=${encodeURIComponent(String(req.query.error).slice(0, 100))}`);
+    try {
+      const done = await completeAuthorization(db, cfg, req.query, { fetchImpl });
+      return reply.redirect(`/#/settings/freeagent?connected=${encodeURIComponent(done.entity_id)}`);
+    } catch (err) {
+      return reply.redirect(`/#/settings/freeagent?error=${encodeURIComponent(err.message.slice(0, 200))}`);
+    }
+  });
+
+  app.post('/api/freeagent/sync-all', async (req) => {
+    const results = [];
+    for (const { entity_id } of (await db.query('SELECT entity_id FROM freeagent_connections')).rows) {
+      try {
+        results.push({ ok: true, ...(await syncEntity(db, cfg, entity_id, { fetchImpl, actor: actorOf(req) })) });
+      } catch (err) {
+        results.push({ ok: false, entity_id, error: err.message });
+      }
+    }
+    return results;
+  });
+
+  app.post('/api/freeagent/:entityId/sync', async (req) => {
+    const from = req.body?.from_date;
+    if (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) throw badRequest('from_date must be YYYY-MM-DD');
+    return syncEntity(db, cfg, req.params.entityId, { fetchImpl, fromDate: from, actor: actorOf(req) });
+  });
+
+  app.delete('/api/freeagent/:entityId', async (req) => {
+    if (!(await disconnect(db, req.params.entityId))) throw notFound('Not connected');
+    await audit(db, { actor: actorOf(req), action: 'freeagent-disconnect', recordType: 'entity', recordId: req.params.entityId });
+    return { ok: true };
+  });
+
+  app.get('/api/freeagent/transactions', async (req) => {
+    const params = [];
+    const where = [];
+    if (req.query.entity_id) where.push(`t.entity_id = $${params.push(req.query.entity_id)}`);
+    if (req.query.status) where.push(`t.match_status = $${params.push(req.query.status)}`);
+    if (req.query.direction === 'in') where.push('t.amount > 0');
+    return (await db.query(
+      `SELECT t.*, a.name AS account_name FROM bank_transactions t JOIN bank_accounts a ON a.id = t.bank_account_id
+        ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY t.dated_on DESC LIMIT 1000`,
+      params,
+    )).rows;
+  });
+
+  app.patch('/api/freeagent/transactions/:id', async (req) => {
+    const t = (await db.query('SELECT * FROM bank_transactions WHERE id = $1', [req.params.id])).rows[0];
+    if (!t) throw notFound('Bank transaction not found');
+    const { statement_id, match_status } = req.body || {};
+    let next;
+    if (statement_id) {
+      const s = (await db.query("SELECT id FROM statements WHERE id = $1 AND status = 'posted'", [statement_id])).rows[0];
+      if (!s) throw badRequest('Match to a posted statement');
+      next = { statement_id, match_status: 'matched' };
+    } else if (match_status === 'ignored' || match_status === 'unmatched') {
+      next = { statement_id: null, match_status };
+    } else throw badRequest('Send statement_id, or match_status ignored/unmatched');
+    const { rows } = await db.query(
+      'UPDATE bank_transactions SET statement_id = $2, match_status = $3, matched_by = $4 WHERE id = $1 RETURNING *',
+      [t.id, next.statement_id, next.match_status, actorOf(req)],
+    );
+    await audit(db, { actor: actorOf(req), action: 'bank-match', recordType: 'bank_transaction', recordId: t.id, before: t, after: rows[0] });
+    return rows[0];
+  });
+
+  app.get('/api/freeagent/reconciliation', async (req) => reconciliation(db, { entityId: req.query.entity_id }));
+}

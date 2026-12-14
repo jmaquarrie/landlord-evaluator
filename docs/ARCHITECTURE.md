@@ -23,9 +23,9 @@ Browser (React PWA, src/)  ──HTTP JSON──▶  API server (Fastify, server
 | `server/src/db.js` | Postgres (`pg`) and PGlite adapters with the same `query`/`exec` interface; `migrate()` |
 | `server/src/app.js` | `buildApp({ db, attachmentsDir, apiToken, staticDir })`: plugins, auth, errors, routes |
 | `server/src/index.js` | Starts the server from env vars |
-| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements), `tenancies.js` (rent maths and checks), `companiesHouse.js`, `budgets.js` |
-| `server/src/routes/` | HTTP routes: `auth.js`, `records.js`, `config.js`, `attachments.js`, `state.js`, `statements.js` |
-| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js`, `statements.test.js`, `tenancies.test.js` and `budgets.test.js` (end to end on PGlite; statements use a PDF made with pdf-lib) |
+| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements), `tenancies.js` (rent maths and checks), `companiesHouse.js`, `budgets.js`, `freeagent.js` (OAuth, import, matching), `secrets.js` |
+| `server/src/routes/` | HTTP routes: `auth.js`, `records.js`, `config.js`, `attachments.js`, `state.js`, `statements.js`, `freeagent.js` |
+| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js`, `statements.test.js`, `tenancies.test.js`, `budgets.test.js` and `freeagent.test.js` (fake FreeAgent) (end to end on PGlite; statements use a PDF made with pdf-lib) |
 | `docs/` | Design, roadmap, decisions, this file, UI design (`docs/ui/`) |
 
 ## Data model (Phase 0)
@@ -51,6 +51,8 @@ All ids are text (UUIDs, or ids carried over from the browser). Most tables have
 | `statements`, `statement_lines` | Letting agent statements and the lines read from them (migration 004) | status draft/posted/rejected, stated_payout, raw_text, problems; lines: property_id, amount, category, skip, ledger_line_id |
 | `tenancies` | Tenancy summary per property (migration 005) | tenants[], status, start_on, fixed_term_end, rent, rent_frequency, deposit, deposit_scheme, deposit_protected_on, prescribed_info_on, how_to_rent_on, agent_contact_id |
 | `project_budget_lines` | Planned spend per category for a project (migration 006); `ledger_lines.project_id` and `statement_lines.project_id` tag actual spend | project_id, category, description, amount, capital_or_revenue |
+| `freeagent_connections`, `freeagent_oauth_states` | One FreeAgent connection per entity (migration 007); tokens sealed with `APP_SECRET` (`domain/secrets.js`) | entity_id, environment, access_token, refresh_token, expires_at, company_name, last_sync_at, last_error |
+| `bank_accounts`, `bank_transactions` | Imported from FreeAgent; transactions matched to statements | external_url (unique), dated_on, amount, statement_id, match_status unmatched/matched/ignored |
 | `attachments` | Files on any record | record_type, record_id, storage, storage_key, tags[] |
 | `field_definitions` | Custom fields | record_type, key, type, options, required |
 | `pipelines` | Stage lists | record_type, stages |
@@ -119,6 +121,15 @@ Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property
 | POST | `/api/properties/:id/transfer` | `{ entity_id, date }`: move a property to another entity from a date, keeping history |
 | POST | `/api/projects/from-template` | `{ template_id, name, start_on, entity_id?, property_id?, deal_id? }`: creates the project and dated tasks |
 | GET | `/api/audit?record_type=&record_id=&limit=` | Newest first |
+| GET | `/api/freeagent/status` | Owner. `{ configured, environment, connections }` |
+| POST | `/api/freeagent/connect` | `{ entity_id }` -> `{ url }` (FreeAgent approval page) |
+| GET | `/api/freeagent/callback` | Public; FreeAgent returns here; checked by one-time `state`; redirects to `#/settings/freeagent` |
+| POST | `/api/freeagent/:entityId/sync` | `{ from_date? }`: import bank accounts and transactions, then auto-match |
+| POST | `/api/freeagent/sync-all` | For a daily n8n job |
+| DELETE | `/api/freeagent/:entityId` | Forget tokens |
+| GET | `/api/freeagent/transactions?entity_id=&status=&direction=in` | Imported transactions |
+| PATCH | `/api/freeagent/transactions/:id` | `{ statement_id }` to match, or `{ match_status: ignored\|unmatched }` |
+| GET | `/api/freeagent/reconciliation?entity_id=` | Each posted statement's share per entity, with its bank line and status paid/waiting/missing |
 | GET | `/api/projects/:id/budget` | `{ budget, ledger, rows: [{ category, budget, actual, remaining, over, unbudgeted, usedPercent }], totals }` |
 | POST | `/api/entities/:id/companies-house` | Fill `accounts_due`, `confirmation_due`, `company_status` from Companies House (needs `COMPANIES_HOUSE_API_KEY`) |
 | POST | `/api/companies-house/refresh` | Owner: refresh every company, for a weekly n8n schedule |
@@ -164,7 +175,7 @@ in the entity that owned each property on the line's date. Code: `server/src/dom
 
 See `.env.example`: `DATABASE_URL`, `API_TOKEN`, `PORT`, `HOST`, `ATTACHMENTS_DIR`,
 `MAX_UPLOAD_MB`, `STATIC_DIR` (defaults to `dist/`), `STATEMENT_AI_URL`/`_KEY`/`_MODEL` and
-`STATEMENT_PARSER` (optional AI statement reader, see docs/AUTOMATIONS.md), `COMPANIES_HOUSE_API_KEY`, and build-time `VITE_API_URL`.
+`STATEMENT_PARSER` (optional AI statement reader, see docs/AUTOMATIONS.md), `COMPANIES_HOUSE_API_KEY`, `FREEAGENT_CLIENT_ID`/`_SECRET`/`_REDIRECT_URI`/`FREEAGENT_ENV`, `APP_SECRET`, and build-time `VITE_API_URL`.
 
 ## Known limits (Phase 0)
 

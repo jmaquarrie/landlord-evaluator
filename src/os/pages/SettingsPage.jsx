@@ -7,6 +7,7 @@ import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
 import { NATIONS, todayIso } from '../format.js';
+import { FreeAgentSettings } from './FreeAgentPage.jsx';
 
 const SECTIONS = [
   { id: 'server', label: 'Server and data' },
@@ -15,6 +16,7 @@ const SECTIONS = [
   { id: 'templates', label: 'Project templates' },
   { id: 'rules', label: 'Rules and thresholds' },
   { id: 'automations', label: 'Automations' },
+  { id: 'freeagent', label: 'FreeAgent' },
   { id: 'users', label: 'People and access' },
 ];
 
@@ -49,6 +51,7 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'rules' && <RulesSection />}
               {active === 'automations' && <AutomationsSection />}
               {active === 'users' && <UsersSection />}
+              {active === 'freeagent' && <FreeAgentSettings />}
             </>
           )}
         </div>
@@ -476,6 +479,8 @@ const THRESHOLDS = {
   letting_agent_fee: { label: 'Letting agent fee', fields: { percentOfRent: 'Fee as % of rent' } },
   reserves: { label: 'Reserves', fields: { perEntityGbp: 'Cash to keep in each entity (£)' } },
   tenancy_alerts: { label: 'Tenancy alerts', fields: { fixedTermEndingDays: 'Remind before a fixed term ends (days)', depositProtectDays: 'Deposit must be protected within (days)', rentToleranceGbp: 'Ignore rent differences up to (£)' } },
+  reconciliation: { label: 'Matching agent payments (FreeAgent)', fields: { daysBefore: 'Look from this many days before the statement ends', daysAfter: 'Up to this many days after', alertAfterDays: 'Warn if not in the bank after (days)', toleranceGbp: 'Amounts may differ by (£)' } },
+  project_budget: { label: 'Project budgets', fields: { contingencyPercent: 'Contingency on top of budget (%)', warnOverPercent: 'Flag a category this % over budget' } },
   company_alerts: { label: 'Company filing alerts', fields: { accountsDays: 'Show accounts due within (days)', confirmationDays: 'Show confirmation statement due within (days)' } },
 };
 

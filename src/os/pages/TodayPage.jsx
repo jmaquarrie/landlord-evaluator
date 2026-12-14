@@ -45,11 +45,12 @@ function Dashboard() {
       api.get('/api/config/settings'),
       api.get('/api/tenancies', { limit: 5000 }),
     ]);
-    return { properties, compliance, loans, insurance, projects, tasks, settings, tenancies };
+    const payments = session.isOwner ? await api.get('/api/freeagent/reconciliation').catch(() => []) : [];
+    return { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments };
   }, JSON.stringify(filter));
   if (data.loading) return <Loading />;
   if (data.error) return <ErrorNotice error={data.error} onRetry={data.reload} />;
-  const { properties, compliance, loans, insurance, projects, tasks, settings, tenancies } = data.data;
+  const { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments } = data.data;
   const propIds = new Set(properties.map((p) => p.id));
   const projIds = new Set(projects.map((p) => p.id));
   const propName = (id) => properties.find((p) => p.id === id)?.name ?? '';
@@ -78,6 +79,8 @@ function Dashboard() {
           tone: f.tone,
         };
       })),
+    ...payments.filter((r) => r.status === 'missing' && (!filter.entity_id || r.entity_id === filter.entity_id))
+      .map((r) => ({ id: `pay${r.statement_id}${r.entity_id}`, when: r.period_end || r.received_on, title: `Agent payment not in the bank · ${r.entity_name}`, detail: `£${Number(r.amount).toFixed(2)} for the statement ending ${dayMonth(r.period_end || r.received_on)}`, href: '#/finance/bank', tone: 'danger' })),
     ...session.entities.filter((e) => !filter.entity_id || e.id === filter.entity_id).flatMap((e) => [
       e.accounts_due && daysUntil(e.accounts_due) <= (settings.company_alerts?.accountsDays ?? 60)
         && { id: `ea${e.id}`, when: e.accounts_due, title: `Company accounts due · ${e.name}`, detail: 'File with Companies House (and the CT600 with HMRC)', href: `#/entity/${e.id}`, tone: dueTone(e.accounts_due, 21) },

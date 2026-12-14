@@ -91,8 +91,13 @@ triggers a drafted email to the letting agent for approval.
 **Done when:** each entity's P&L per property for a tax year matches FreeAgent, the person view
 shows each person's share for Self Assessment, and the MTD quarterly figures are produced.
 
-- [ ] FreeAgent OAuth (free API; one connection per FreeAgent account/entity); sync bank
-      transactions and categories; reconcile agent lump sums against parsed statements
+- [x] FreeAgent OAuth (free API; one connection per FreeAgent account/entity, tokens encrypted
+      with APP_SECRET); import bank accounts and transactions; match each entity's share of the
+      agent's lump sum to posted statements (auto when unambiguous, manual otherwise); Finance >
+      Bank; Today alert when a payment is not in the bank (built against a fake FreeAgent in
+      tests; first real connection still to do)
+- [ ] FreeAgent categories and explanations: pull the chart of accounts, map to app categories,
+      and (with approval) explain matched bank lines in FreeAgent
 - [ ] Note: FreeAgent's Properties endpoint only works for UK unincorporated landlord accounts;
       for companies tag by project or keep the property link in this app
 - [ ] P&L per property, per entity, per person (look-through and income tax split), household

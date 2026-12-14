@@ -89,8 +89,20 @@ With `COMPANIES_HOUSE_API_KEY` set on the server (free from developer.company-in
 Each company's next accounts and confirmation statement dates update, and Today shows them when
 they are close (Settings > Rules > Company filing alerts).
 
-## 4. Ideas for next recipes
+## 4. FreeAgent bank fetch, daily
+
+Once each entity is connected (Settings > FreeAgent):
+
+1. **Schedule Trigger**: every day 06:30
+2. **HTTP Request**: `POST http://property-os:8787/api/freeagent/sync-all` with the automation
+   token and `X-Actor: n8n`
+
+New bank lines are imported and each entity's share of the agent's payment is matched to the
+posted statement when there is exactly one payment of that amount in the window (Settings >
+Rules > `reconciliation`). Anything else waits in Finance > Bank. Today warns when a statement's
+money has not arrived after `alertAfterDays`.
+
+## 5. Ideas for next recipes
 
 - Certificate expiry reminders to the letting agent (Phase 1, needs approval before sending)
-- FreeAgent bank feed match: agent lump sum vs the posted statement (Phase 2)
 - To-let alert emails parsed into rent comparables (Phase 3)

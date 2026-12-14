@@ -23,3 +23,5 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 17 | PropertyData (paid market data) is optional, later only | Over budget; free government data first |
 | 18 | Agent statements: free rule-based reader by default; AI reader optional via any OpenAI-compatible endpoint | Costs nothing and keeps statement text local unless the owner turns AI on; Hermes free models fit the same interface |
 | 19 | Statements are drafts until a person posts them; errors (total mismatch, unmatched property) block posting | Money in the books should always be checked by a person; the agent's lump sum must reconcile |
+| 20 | FreeAgent is read-only for now: import bank lines and match; nothing written back | Books stay as the accountant sees them until write-back is reviewed and approved |
+| 21 | FreeAgent tokens encrypted at rest with APP_SECRET (AES-256-GCM) | Tokens give access to the books; a database backup alone should not expose them |

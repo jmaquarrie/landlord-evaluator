@@ -10,6 +10,7 @@ import attachmentRoutes from './routes/attachments.js';
 import stateRoutes from './routes/state.js';
 import authRoutes from './routes/auth.js';
 import statementRoutes from './routes/statements.js';
+import freeagentRoutes from './routes/freeagent.js';
 import { accessFor, userFromToken, usersExist } from './domain/auth.js';
 
 /**
@@ -21,16 +22,17 @@ import { accessFor, userFromToken, usersExist } from './domain/auth.js';
  * @param {number} [opts.maxUploadMb]
  * @param {object|null} [opts.statementAi]   AI statement reader {url,key,model}; defaults to STATEMENT_AI_* env
  * @param {Function} [opts.fetchImpl]        fetch for the AI reader and Companies House (tests)
+ * @param {object|null} [opts.freeagent]     FreeAgent OAuth app {clientId, clientSecret, redirectUri, environment}; defaults to FREEAGENT_* env
  * @param {string} [opts.companiesHouseKey]  defaults to COMPANIES_HOUSE_API_KEY env
  */
-export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey }) {
+export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey, freeagent }) {
   const app = Fastify({ logger, bodyLimit: 20 * 1024 * 1024 });
 
   await app.register(multipart, { limits: { fileSize: maxUploadMb * 1024 * 1024, files: 20 } });
 
   // Who is calling. Order: automation token, then a user's session token. With no users and no
   // automation token set, the server is open (first run / local use) and acts as the owner.
-  const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login']);
+  const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/freeagent/callback']);
   app.addHook('onRequest', async (req, reply) => {
     const url = req.url.split('?')[0];
     if (!url.startsWith('/api/')) return;
@@ -79,6 +81,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(configRoutes, { db });
   await app.register(attachmentRoutes, { db, attachmentsDir });
   await app.register(statementRoutes, { db, attachmentsDir, ...(statementAi !== undefined ? { ai: statementAi } : {}), fetchImpl });
+  await app.register(freeagentRoutes, { db, fetchImpl, ...(freeagent !== undefined ? { cfg: freeagent } : {}) });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
 
   if (staticDir && existsSync(staticDir)) {
