@@ -13,6 +13,26 @@ A tool for finding and assessing buy–refurbish–refinance (BRR) property deal
 - **Area finder** — ranks postcode sectors in any council by the gap between tired and done-up house prices, using every sale recorded by Land Registry.
 - **Assumptions** — buyer type and incomes, buy box, finance, running costs, growth and backup/restore.
 
+## Property system (in progress)
+
+This app is growing into a full property operating system: owning entities and shares,
+portfolio and compliance, CRM, purchase-to-let projects, FreeAgent finance and an approval-based
+AI assistant. Phase 0 (database, API, sync and configuration) is in `server/`.
+
+- Plan and status: [docs/ROADMAP.md](docs/ROADMAP.md)
+- Design: [docs/DESIGN.md](docs/DESIGN.md) · UI: [docs/ui/](docs/ui/README.md) · API and schema: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- For AI coding agents: [AGENTS.md](AGENTS.md)
+
+Run the server with Docker (Postgres included):
+
+```bash
+cp .env.example .env    # set POSTGRES_PASSWORD and API_TOKEN
+docker compose up -d --build
+```
+
+Then open `http://<host>:8787`, go to Assumptions > Server sync, enter `same-origin` and your
+token. Your browser's deals are uploaded the first time.
+
 ## Getting started
 
 ```bash
@@ -21,7 +41,8 @@ npm run dev
 ```
 
 ```bash
-npm test         # finance engine tests
+npm test         # finance engine and server tests
+npm run server   # API on :8787 (in-memory database unless DATABASE_URL is set)
 npm run build    # production build
 ```
 

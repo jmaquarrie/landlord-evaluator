@@ -1,0 +1,23 @@
+# Decisions
+
+Settled with the owner in December 2026. Change them only if the owner asks.
+
+| # | Decision | Why |
+| --- | --- | --- |
+| 1 | Extend this repo (BRR Deal Finder) into the system of record rather than buy a property platform | The deal engine already exists and is tested; off-the-shelf tools don't handle mixed ownership or BRR well |
+| 2 | Bookkeeping stays in **FreeAgent**; integrate with its free OAuth API | Already in use; bank feeds and MTD submission stay there |
+| 3 | **No new service over £5 a month** for now; prefer free, self-hosted or pay-per-token | Owner's budget |
+| 4 | Self-host Postgres, the API, n8n and DocuSeal on the owner's LXC (Docker) | Free; data stays with the owner |
+| 5 | AI via **Hermes** (owner's agent) with free models for routine work, Claude or OpenAI for judgement work; approval queue before anything is sent | Cost control and safety |
+| 6 | All properties are **managed by a letting agent**, who emails monthly **PDF statements**. The system oversees the agent (statement parsing, reconciliation, compliance chasing, scorecard). Tenant-facing tools are out of scope for now | Matches how the portfolio is run |
+| 7 | **Ownership model:** people hold dated shares in owning entities; each property, loan, policy and ledger line belongs to exactly one entity; views by entity, by person (look-through) and household | Properties are held in different structures (e.g. a joint holding with unequal shares, a Ltd company owned 50/50) and must never be mixed |
+| 8 | Married couple joint holdings are split 50/50 for income tax unless a Form 17 is recorded | HMRC rule; Form 17 must reach HMRC within 60 days and can't be backdated |
+| 9 | **Everything configurable** in Settings: stages, templates (versioned), custom fields, lists, rules, thresholds, rate tables | Owner requirement |
+| 10 | CRM is a HubSpot-style table with addable columns, sort and saved views; contacts can be starred as core team and tagged by trade | Owner requirement |
+| 11 | Attachments (documents and photos) on any record | Owner requirement |
+| 12 | Server written in **plain JavaScript (ESM) with JSDoc**, not TypeScript | Matches the existing front end; one less build step. The design doc says TypeScript: this supersedes it |
+| 13 | Fastify + `pg`; tests on PGlite (in-memory Postgres) | Fast tests with no database to install; same SQL as production |
+| 14 | Browser-only mode keeps working; server sync is opt-in (Assumptions > Server sync) | Nothing breaks for current use |
+| 15 | Deals keep the browser's deal object in `deals.data` (jsonb) | The BRR engine reads it unchanged; columns can be promoted later |
+| 16 | Keep handoff docs and the UI design in the repo | So another AI tool (e.g. OpenAI Codex) can continue if Claude credits run out |
+| 17 | PropertyData (paid market data) is optional, later only | Over budget; free government data first |

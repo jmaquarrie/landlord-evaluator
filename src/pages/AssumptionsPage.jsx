@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { requiredIcr } from '../lib/finance/deal.js';
 import { marginalRate } from '../lib/finance/tax.js';
@@ -198,7 +198,9 @@ export default function AssumptionsPage() {
         <NumberInput label="Selling costs" kind="percent" value={A.exit.sellingPct} onChange={(v) => set('exit', { sellingPct: v })} />
       </Section>
 
-      <Card title="Backup" subtitle="Your data lives in this browser only. Download a backup to keep it safe or move it to another device.">
+      <ServerSync />
+
+      <Card title="Backup" subtitle="Your data lives in this browser unless a server is set below. Download a backup to keep it safe or move it to another device.">
         <div className="flex flex-wrap gap-2">
           <Button onClick={exportData}>Download backup</Button>
           <Button onClick={() => fileRef.current?.click()}>Restore from backup</Button>
@@ -206,5 +208,37 @@ export default function AssumptionsPage() {
         </div>
       </Card>
     </div>
+  );
+}
+
+const SYNC_LABEL = {
+  off: ['neutral', 'Browser only'],
+  loading: ['neutral', 'Connecting'],
+  saving: ['neutral', 'Saving'],
+  synced: ['success', 'Synced'],
+  error: ['danger', 'Not synced'],
+};
+
+function ServerSync() {
+  const { server, setServerSettings } = useStore();
+  const [url, setUrl] = useState(server.url);
+  const [token, setToken] = useState(server.token);
+  const [tone, label] = SYNC_LABEL[server.status] || SYNC_LABEL.off;
+  return (
+    <Card
+      title="Server sync"
+      subtitle="Optional. Point the app at your own server to keep deals in its database and use them on any device. Leave blank to stay browser only."
+      actions={<Tag tone={tone} title={server.error || ''}>{label}</Tag>}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TextInput label="Server address" hint='e.g. http://192.168.1.20:8787, or "same-origin" if the server serves this app' value={url} onChange={setUrl} />
+        <TextInput label="API token" hint="The API_TOKEN set on the server, if any" type="password" value={token} onChange={setToken} />
+      </div>
+      {server.error && <p className="mt-2 text-sm text-rose-600">{server.error}</p>}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button onClick={() => setServerSettings({ url, token })}>Save and connect</Button>
+        {server.lastSync && <span className="text-xs text-slate-500">Last synced {new Date(server.lastSync).toLocaleTimeString()}</span>}
+      </div>
+    </Card>
   );
 }

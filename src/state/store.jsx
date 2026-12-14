@@ -1,6 +1,7 @@
 // App state: deals, assumptions, buy box and settings. Saved in this browser's
-// localStorage. Use Assumptions → Backup to move data between devices.
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer } from 'react';
+// localStorage, and also synced to the server when one is set (see sync.js).
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { api as callServer, getServerConfig, setServerConfig, syncable } from './sync.js';
 import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, DEFAULT_SETTINGS, mergeAssumptions } from '../lib/defaults.js';
 import { SAMPLE_DEALS } from '../lib/sampleDeals.js';
 import { uid } from '../lib/format.js';
@@ -70,6 +71,69 @@ export function StoreProvider({ children }) {
     }
   }, [state]);
 
+  // ----- Server sync (optional) -----
+  // status: off | loading | synced | saving | error
+  const [server, setServer] = useState(() => ({ ...getServerConfig(), status: 'off', error: null, lastSync: null }));
+  const ready = useRef(false); // true once the first pull from the server is done
+  const skipPush = useRef(false); // don't push back what we just pulled
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  const connect = useCallback(async (cfg) => {
+    ready.current = false;
+    if (!cfg.url) {
+      setServer((s) => ({ ...s, ...cfg, status: 'off', error: null }));
+      return;
+    }
+    setServer((s) => ({ ...s, ...cfg, status: 'loading', error: null }));
+    try {
+      const remote = await callServer(cfg, 'GET', '/api/state');
+      const remoteEmpty = !remote.deals?.length && !remote.assumptions;
+      if (remoteEmpty) {
+        // First connection: upload what this browser has.
+        await callServer(cfg, 'POST', '/api/import', syncable(stateRef.current));
+      } else {
+        skipPush.current = true;
+        dispatch({ type: 'replaceAll', state: remote });
+      }
+      ready.current = true;
+      setServer((s) => ({ ...s, status: 'synced', lastSync: new Date().toISOString() }));
+    } catch (e) {
+      setServer((s) => ({ ...s, status: 'error', error: e.message }));
+    }
+  }, []);
+
+  useEffect(() => {
+    connect(getServerConfig());
+  }, [connect]);
+
+  useEffect(() => {
+    if (!ready.current || !server.url) return undefined;
+    if (skipPush.current) {
+      skipPush.current = false;
+      return undefined;
+    }
+    const timer = setTimeout(async () => {
+      setServer((s) => ({ ...s, status: 'saving' }));
+      try {
+        await callServer(server, 'PUT', '/api/state', syncable(stateRef.current));
+        setServer((s) => ({ ...s, status: 'synced', error: null, lastSync: new Date().toISOString() }));
+      } catch (e) {
+        setServer((s) => ({ ...s, status: 'error', error: e.message }));
+      }
+    }, 800);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
+  const setServerSettings = useCallback(
+    (cfg) => {
+      setServerConfig(cfg);
+      connect(getServerConfig());
+    },
+    [connect],
+  );
+
   const addDeal = useCallback((deal) => {
     const full = {
       id: uid(),
@@ -101,8 +165,10 @@ export function StoreProvider({ children }) {
       setSettings: (patch) => dispatch({ type: 'setSettings', patch }),
       setAreaRent: (sector, rent) => dispatch({ type: 'setAreaRent', sector, rent }),
       replaceAll: (next) => dispatch({ type: 'replaceAll', state: next }),
+      server,
+      setServerSettings,
     }),
-    [state, addDeal],
+    [state, addDeal, server, setServerSettings],
   );
 
   return <StoreContext.Provider value={api}>{children}</StoreContext.Provider>;

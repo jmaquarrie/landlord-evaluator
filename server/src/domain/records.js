@@ -1,0 +1,197 @@
+// Generic create/read/update/delete for the resources in resources.js.
+import { RESOURCES } from './resources.js';
+import { validateCustom } from './customFields.js';
+import { audit } from './audit.js';
+import { badRequest, notFound } from './errors.js';
+import { newId, today } from './ids.js';
+
+const IDENT = /^[a-z_][a-z0-9_]*$/;
+
+export function resource(path) {
+  const r = RESOURCES[path];
+  if (!r) throw notFound(`Unknown record type: ${path}`);
+  return r;
+}
+
+async function fieldDefs(db, recordType) {
+  return (await db.query('SELECT * FROM field_definitions WHERE record_type = $1', [recordType])).rows;
+}
+
+function toParam(r, col, value) {
+  if (value === undefined) return undefined;
+  if (r.json?.includes(col)) return value === null ? null : JSON.stringify(value);
+  return value;
+}
+
+/** Entity that owns `propertyId` on `date`, from property_ownership. */
+export async function ownerOn(db, propertyId, date) {
+  const { rows } = await db.query(
+    `SELECT entity_id FROM property_ownership
+      WHERE property_id = $1 AND owned_from <= $2 AND (owned_to IS NULL OR owned_to >= $2)
+      ORDER BY owned_from DESC LIMIT 1`,
+    [propertyId, date],
+  );
+  return rows[0]?.entity_id ?? null;
+}
+
+// A row that names a property must sit in the entity that owned it at the time.
+// If entity_id is missing it is filled in from ownership; if it disagrees, the write is refused.
+async function checkOwnership(db, r, row) {
+  if (r.ownedBy !== 'entity' || !row.property_id) return row;
+  const date = (r.ownershipDate && row[r.ownershipDate]) || today();
+  const owner = await ownerOn(db, row.property_id, date);
+  if (!owner) throw badRequest(`Property ${row.property_id} has no owner on ${date}`);
+  if (!row.entity_id) return { ...row, entity_id: owner };
+  if (row.entity_id !== owner) {
+    throw badRequest(`Property ${row.property_id} belonged to entity ${owner} on ${date}, not ${row.entity_id}`);
+  }
+  return row;
+}
+
+function pick(r, body) {
+  const out = {};
+  for (const col of r.columns) if (body[col] !== undefined) out[col] = body[col];
+  const unknown = Object.keys(body).filter((k) => !r.columns.includes(k) && !['id', 'created_at', 'updated_at'].includes(k));
+  if (unknown.length) throw badRequest(`Unknown fields: ${unknown.join(', ')}`);
+  return out;
+}
+
+export async function getRecord(db, path, id) {
+  const r = resource(path);
+  const { rows } = await db.query(`SELECT * FROM ${r.table} WHERE id = $1`, [id]);
+  if (!rows[0]) throw notFound(`${path} ${id} not found`);
+  return rows[0];
+}
+
+/**
+ * List with filters. Query: any column = value (array columns match if they contain it),
+ * q= text search, sort=column, dir=asc|desc, limit, offset, custom.<key>=value.
+ */
+export async function listRecords(db, path, query = {}) {
+  const r = resource(path);
+  const where = [];
+  const params = [];
+  const add = (v) => {
+    params.push(v);
+    return `$${params.length}`;
+  };
+  const allCols = new Set([...r.columns, 'id', 'created_at']);
+  for (const [k, raw] of Object.entries(query)) {
+    if (['q', 'sort', 'dir', 'limit', 'offset'].includes(k)) continue;
+    if (k.startsWith('custom.')) {
+      const key = k.slice(7);
+      if (!IDENT.test(key)) throw badRequest(`Bad custom field: ${key}`);
+      where.push(`custom->>'${key}' = ${add(String(raw))}`);
+      continue;
+    }
+    if (!allCols.has(k)) throw badRequest(`Can't filter on ${k}`);
+    if (r.arrays?.includes(k)) where.push(`${add(raw)} = ANY(${k})`);
+    else if (raw === 'null') where.push(`${k} IS NULL`);
+    else if (raw === 'true' || raw === 'false') where.push(`${k} = ${add(raw === 'true')}`);
+    else where.push(`${k} = ${add(raw)}`);
+  }
+  if (query.q && r.search?.length) {
+    const p = add(`%${query.q}%`);
+    where.push(`(${r.search.map((c) => `${c} ILIKE ${p}`).join(' OR ')})`);
+  }
+  let order = 'created_at DESC';
+  if (query.sort) {
+    const dir = query.dir === 'desc' ? 'DESC' : 'ASC';
+    if (allCols.has(query.sort)) order = `${query.sort} ${dir}`;
+    else if (query.sort.startsWith('custom.') && IDENT.test(query.sort.slice(7))) order = `custom->>'${query.sort.slice(7)}' ${dir}`;
+    else throw badRequest(`Can't sort on ${query.sort}`);
+  }
+  const limit = Math.min(Number(query.limit) || 500, 5000);
+  const offset = Number(query.offset) || 0;
+  const sql = `SELECT * FROM ${r.table} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+               ORDER BY ${order}, id LIMIT ${limit} OFFSET ${offset}`;
+  return (await db.query(sql, params)).rows;
+}
+
+export async function createRecord(db, path, body, { actor = 'owner' } = {}) {
+  const r = resource(path);
+  let row = pick(r, body);
+  for (const col of r.required || []) {
+    if (row[col] === undefined || row[col] === null || row[col] === '') throw badRequest(`${col} is required`);
+  }
+  const invalid = r.validate?.(row);
+  if (invalid) throw badRequest(invalid);
+  if (r.custom) row.custom = validateCustom(row.custom || {}, await fieldDefs(db, r.custom), { creating: true });
+  row = await checkOwnership(db, r, row);
+  const id = body.id || newId();
+  const cols = ['id', ...Object.keys(row)];
+  const vals = [id, ...Object.keys(row).map((c) => toParam(r, c, row[c]))];
+  const { rows } = await db.query(
+    `INSERT INTO ${r.table} (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`,
+    vals,
+  );
+  const created = rows[0];
+  // A new property starts its ownership history in its entity.
+  if (path === 'properties') {
+    await db.query(
+      'INSERT INTO property_ownership (id, property_id, entity_id, owned_from) VALUES ($1, $2, $3, $4)',
+      [newId(), created.id, created.entity_id, created.acquired_on || '1900-01-01'],
+    );
+  }
+  await audit(db, { actor, action: 'create', recordType: path, recordId: created.id, after: created });
+  return created;
+}
+
+export async function updateRecord(db, path, id, body, { actor = 'owner' } = {}) {
+  const r = resource(path);
+  const before = await getRecord(db, path, id);
+  let patch = pick(r, body);
+  if (path === 'properties' && patch.entity_id && patch.entity_id !== before.entity_id) {
+    throw badRequest('Move a property between entities with POST /api/properties/:id/transfer, so history is kept');
+  }
+  const invalid = r.validate?.(patch);
+  if (invalid) throw badRequest(invalid);
+  if (r.custom && patch.custom) {
+    // custom is merged, so a table column edit only sends the one field it changed.
+    patch.custom = validateCustom({ ...before.custom, ...patch.custom }, await fieldDefs(db, r.custom));
+  }
+  if (r.ownedBy === 'entity' && (patch.property_id !== undefined || patch.entity_id !== undefined || (r.ownershipDate && patch[r.ownershipDate]))) {
+    const merged = await checkOwnership(db, r, { ...before, ...patch });
+    patch.entity_id = merged.entity_id;
+  }
+  const cols = Object.keys(patch);
+  if (!cols.length) return before;
+  const sets = cols.map((c, i) => `${c} = $${i + 2}`);
+  if (!r.noUpdatedAt) sets.push('updated_at = now()');
+  const { rows } = await db.query(
+    `UPDATE ${r.table} SET ${sets.join(', ')} WHERE id = $1 RETURNING *`,
+    [id, ...cols.map((c) => toParam(r, c, patch[c]))],
+  );
+  await audit(db, { actor, action: 'update', recordType: path, recordId: id, before, after: rows[0] });
+  return rows[0];
+}
+
+export async function deleteRecord(db, path, id, { actor = 'owner' } = {}) {
+  const r = resource(path);
+  const before = await getRecord(db, path, id);
+  if (path === 'properties') await db.query('DELETE FROM property_ownership WHERE property_id = $1', [id]);
+  await db.query(`DELETE FROM ${r.table} WHERE id = $1`, [id]);
+  await audit(db, { actor, action: 'delete', recordType: path, recordId: id, before });
+  return before;
+}
+
+/** Moves a property to another entity from `date` (e.g. incorporation), keeping history. */
+export async function transferProperty(db, propertyId, { entity_id, date }, { actor = 'owner' } = {}) {
+  if (!entity_id || !date) throw badRequest('entity_id and date are required');
+  const before = await getRecord(db, 'properties', propertyId);
+  const dayBefore = new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10);
+  await db.query(
+    'UPDATE property_ownership SET owned_to = $2 WHERE property_id = $1 AND owned_to IS NULL',
+    [propertyId, dayBefore],
+  );
+  await db.query(
+    'INSERT INTO property_ownership (id, property_id, entity_id, owned_from) VALUES ($1, $2, $3, $4)',
+    [newId(), propertyId, entity_id, date],
+  );
+  const { rows } = await db.query(
+    'UPDATE properties SET entity_id = $2, updated_at = now() WHERE id = $1 RETURNING *',
+    [propertyId, entity_id],
+  );
+  await audit(db, { actor, action: 'transfer', recordType: 'properties', recordId: propertyId, before, after: rows[0] });
+  return rows[0];
+}
