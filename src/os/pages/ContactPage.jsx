@@ -62,7 +62,7 @@ function Contact({ id }) {
           </Card>
         </div>
         <div className="space-y-5">
-          <Card title="Works on" subtitle="Properties, projects, deals and entities this contact is involved with" actions={canWrite && <Button size="sm" onClick={() => setLinking(true)}>Link</Button>}>
+          <Card title="Works on" subtitle="Where they're involved" actions={canWrite && <Button size="sm" onClick={() => setLinking(true)}>Link</Button>}>
             <ErrorNotice error={links.error} />
             {(links.data || []).length === 0 ? <p className="text-sm text-muted">Not linked to anything yet.</p> : (
               <ul className="divide-y divide-line">
@@ -159,7 +159,7 @@ function Timeline({ contactId, canWrite, kinds, onLogged }) {
     list.reload();
   };
   return (
-    <Card title="Timeline" subtitle="Calls, emails, meetings and viewings. Logging one restarts the follow-up clock.">
+    <Card title="Timeline" subtitle="Calls, emails and meetings">
       {canWrite && (
         <div className="mb-4 space-y-2 rounded-xl bg-paper p-3">
           <ErrorNotice error={error} />

@@ -23,7 +23,7 @@ export default function PortfolioPage({ tab = 'properties' }) {
 function Portfolio({ tab }) {
   return (
     <>
-      <PageHeader title="Portfolio" subtitle="Every property sits in exactly one owning entity. Switch entity top right to see just that part." />
+      <PageHeader title="Portfolio"  />
       <div className="mb-5">
         <Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/portfolio/${t}`)} />
       </div>
@@ -176,10 +176,10 @@ export function EntityModal({ entity, onClose, onSaved }) {
           <TextInput label="FreeAgent account" hint="Which FreeAgent login holds this entity's books" value={form.freeagent_account} onChange={(v) => set({ freeagent_account: v })} />
         </div>
         {form.kind === 'joint' && (
-          <Toggle label="Held by a married couple or civil partners" hint="Income tax is then split 50/50 unless you record a Form 17 date on the shares." checked={form.married_couple} onChange={(v) => set({ married_couple: v })} />
+          <Toggle label="Held by a married couple or civil partners" hint="Split 50/50 unless a Form 17 date is recorded" checked={form.married_couple} onChange={(v) => set({ married_couple: v })} />
         )}
         <div>
-          <div className="mb-1 text-xs font-medium text-slate-600">Colour</div>
+          <div className="mb-1 text-xs font-medium text-muted">Colour</div>
           <div className="flex flex-wrap gap-2">
             {palette.map((c) => (
               <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={form.color === c} onClick={() => set({ color: c })}
@@ -199,7 +199,7 @@ function PeopleTab() {
   const people = useLoad(() => api.get('/api/people', { sort: 'name' }), 'people');
   const [editing, setEditing] = useState(null);
   return (
-    <Card title="People" subtitle="Everyone who holds a share in an entity. Contacts (agents, trades) live in Contacts." actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>Add person</Button>}>
+    <Card title="People" subtitle="Shareholders and owners" actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>Add person</Button>}>
       <ErrorNotice error={people.error} />
       {people.loading ? <Loading /> : (
         <Table rows={people.data} onRowClick={session.isOwner ? setEditing : undefined}
@@ -229,7 +229,7 @@ export function PersonModal({ person, onClose, onSaved }) {
         <TextInput label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
         <TextInput label="Email" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} />
         <TextInput label="Phone" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} />
-        <TextInput label="Other taxable income a year (£)" inputMode="decimal" hint="Salary, pensions, other profits. Sets the tax rate when comparing which entity should buy." value={String(form.other_income ?? '')} onChange={(v) => setForm({ ...form, other_income: v })} />
+        <TextInput label="Other taxable income a year (£)" inputMode="decimal" hint="Salary, pensions and other profits" value={String(form.other_income ?? '')} onChange={(v) => setForm({ ...form, other_income: v })} />
         <TextInput label="Notes" value={form.notes} onChange={(v) => setForm({ ...form, notes: v })} />
       </div>
     </Modal>

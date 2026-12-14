@@ -23,7 +23,7 @@ export function AreaReport({ data, onUseEpc, canWrite = false }) {
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Energy certificate" subtitle={`EPC register${data.postcode ? ` · ${data.postcode}` : ''}`}>
           {!epc ? <p className="text-sm text-muted">Not checked.</p> : !epc.configured ? (
-            <p className="text-sm text-muted">The EPC register isn't set up. It's free: get a token at get-energy-performance-data.communities.gov.uk and set <code>EPC_API_KEY</code> on the server.</p>
+            <p className="text-sm text-muted">Not set up. Add a free <code>EPC_API_KEY</code> on the server.</p>
           ) : epc.match ? (
             <div className="space-y-2">
               <div className="flex items-center gap-3">
@@ -58,7 +58,7 @@ export function AreaReport({ data, onUseEpc, canWrite = false }) {
 
         <Card title="Planning" subtitle="planning.data.gov.uk · only what councils have published">
           {!data.planning ? <p className="text-sm text-muted">Not checked.</p> : data.planning.constraints.length === 0 ? (
-            <p className="text-sm text-muted">Nothing recorded here (Article 4, conservation area, listed building, flood zone, tree orders). Councils don't all publish yet, so check with the council before an HMO or extension.</p>
+            <p className="text-sm text-muted">No constraints recorded. Not every council publishes, so confirm before an HMO or extension.</p>
           ) : (
             <ul className="space-y-2">
               {data.planning.constraints.map((c, i) => (
@@ -130,7 +130,7 @@ export function DealArea({ deal }) {
   const report = useLoad(() => (go && deal.postcode ? api.get('/api/area', { postcode: deal.postcode, address: deal.address, beds: deal.beds }) : Promise.resolve(null)), `area-${deal.id}-${go}`);
   if (session.status !== 'ready' || !deal.postcode) return null;
   return (
-    <Card title="Area data" subtitle="EPC register, planning constraints and ONS rents for this postcode." actions={!go && <Button size="sm" onClick={() => setGo(true)}>Look up</Button>}>
+    <Card title="Area data" subtitle="EPC, planning and ONS rents" actions={!go && <Button size="sm" onClick={() => setGo(true)}>Look up</Button>}>
       {go && (report.loading ? <Loading /> : report.error ? <ErrorNotice error={report.error} onRetry={report.reload} /> : report.data && <AreaReport data={report.data} />)}
     </Card>
   );
@@ -154,7 +154,7 @@ export function OnsRentsImport() {
   };
   const readFile = async (f) => { if (f) setText(await f.text()); };
   return (
-    <Card title="ONS private rents" subtitle="Average rents by council and bedrooms from the ONS 'Price index of private rents' download. Save the sheet as CSV and add it here; re-import each month to add the new figures.">
+    <Card title="ONS private rents" subtitle="ONS private rents CSV, by council and beds">
       {msg && <Notice tone="success">{msg}</Notice>}
       <ErrorNotice error={error} />
       {session.isOwner && (

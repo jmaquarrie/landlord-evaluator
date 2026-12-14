@@ -41,7 +41,7 @@ function Projects() {
 
   return (
     <>
-      <PageHeader title="Projects" subtitle="Purchase through refurb to let and refinance, from your templates." actions={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New project</Button>} />
+      <PageHeader title="Projects" subtitle="Purchase to refinance" actions={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New project</Button>} />
       <ErrorNotice error={data.error} onRetry={data.reload} />
       {data.loading ? <Loading /> : cards.length === 0 ? (
         <SectionEmpty title="No projects yet" body="Start one from a template when an offer is accepted. Tasks and due dates are laid out for you, and you can change the template in Settings." action={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New project</Button>} />

@@ -70,7 +70,7 @@ export function FreeAgentSettings() {
         </Card>
       ) : (
         <Card padded={false}>
-          <TableHeader title="FreeAgent accounts" subtitle={`Each owning entity connects to its own FreeAgent account${s.environment === 'sandbox' ? ' (sandbox)' : ''}. Nothing is written to your books unless you approve it.`} />
+          <TableHeader title="FreeAgent accounts" subtitle={`One account per entity${s.environment === 'sandbox' ? ' (sandbox)' : ''}`} />
           <Table rows={session.entities}
             columns={[
               { key: 'name', label: 'Entity', render: (e) => <span className="flex items-center gap-2"><EntityDot entity={e} />{e.name}</span> },
@@ -128,7 +128,7 @@ function CategoryMapping() {
   return (
     <>
       <ErrorNotice error={error} />
-      <Card title="Explaining bank lines" subtitle="When an agent payment matches a statement, the app can split it by category (rent in, fees and repairs out) and ask you to approve writing that to FreeAgent.">
+      <Card title="Explaining bank lines" subtitle="Split agent payments by category, with approval">
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={cfg.data?.explainAfterPosting !== false} disabled={!session.isOwner} onChange={(e) => toggleAuto(e.target.checked)} />
           After each fetch, put matched agent payments in the approval queue to explain
@@ -213,7 +213,7 @@ export function BankReconciliation() {
       {note && <Notice tone="success">{note}</Notice>}
       {!rows.some((r) => r.connected) && <Notice>Connect FreeAgent in <a className="underline" href="#/settings/freeagent">Settings › FreeAgent</a> to check agent payments against the bank.</Notice>}
       <Card padded={false}>
-        <TableHeader title="Agent payments" subtitle="Each posted statement, split by owner: did the money reach that owner's bank account?" />
+        <TableHeader title="Agent payments" subtitle="Did each owner get paid?" />
         <Table rows={rows} rowKey={(r) => `${r.statement_id}-${r.entity_id}`}
           empty={<p className="px-5 pb-5 text-sm text-muted">No posted statements yet.</p>}
           columns={[
@@ -231,7 +231,7 @@ export function BankReconciliation() {
           ]} />
       </Card>
       <Card padded={false}>
-        <TableHeader title="Money in to check" subtitle="Payments into your accounts not yet tied to a statement. Match the agent's, ignore the rest." />
+        <TableHeader title="Money in to check" subtitle="Not yet tied to a statement" />
         <Table rows={tx.data || []} empty={<p className="px-5 pb-5 text-sm text-muted">Nothing to check.</p>}
           columns={[
             { key: 'dated_on', label: 'Date', render: (t) => dayMonth(t.dated_on) },
@@ -256,7 +256,7 @@ export function BankReconciliation() {
           ]} />
       </Card>
       <Card padded={false}>
-        <TableHeader title="Money out to explain" subtitle="Payments out of your accounts not yet explained in FreeAgent. Pick a category to send it for approval." />
+        <TableHeader title="Money out to explain" subtitle="Pick a category to explain" />
         <Table rows={(out.data || []).slice(0, 50)} empty={<p className="px-5 pb-5 text-sm text-muted">Nothing to explain.</p>}
           columns={[
             { key: 'dated_on', label: 'Date', render: (t) => dayMonth(t.dated_on) },

@@ -111,7 +111,7 @@ function Tenancy({ p, canWrite }) {
   const alerts = settings.data?.tenancy_alerts || {};
   const freq = (v) => RENT_FREQUENCIES.find((f) => f.value === v)?.label.toLowerCase() || v;
   return (
-    <RecordSection title="Tenancies" subtitle="Your record of what the letting agent manages. Rent here is checked against each agent statement."
+    <RecordSection title="Tenancies" subtitle="Checked against agent statements"
       path="tenancies" query={{ property_id: p.id, sort: 'start_on', dir: 'desc' }} fields={tenancyFields(lists.data?.deposit_schemes || [], agents.data || [])}
       defaults={{ property_id: p.id, status: 'current', rent_frequency: 'monthly', agent_contact_id: p.letting_agent_id || '' }} customType="tenancy"
       canWrite={canWrite} addLabel="Add tenancy" showCustom
@@ -147,7 +147,7 @@ function Value({ p, canWrite }) {
           <Stat label="Capital gains base cost" value={money(x.baseCost)} hint={x.baseCost != null ? `Gain if sold at value ${money(x.gain)}` : 'Add the purchase price (Overview › Edit)'} />
         </div>
       )}
-      <RecordSection title="Valuations" subtitle="Each one is kept, so you can see value over time. The latest is used for equity and LTV." path="valuations"
+      <RecordSection title="Valuations" subtitle="Latest drives equity and LTV" path="valuations"
         query={{ property_id: p.id, sort: 'valued_on', dir: 'desc' }} defaults={{ property_id: p.id, valued_on: todayIso(), source: 'estimate' }} canWrite={canWrite}
         addLabel="Add valuation" onChange={nw.reload}
         fields={[
@@ -163,7 +163,7 @@ function Value({ p, canWrite }) {
           { key: 'notes', label: 'Notes', render: (v) => v.notes || '—' },
         ]} />
       {x && (
-        <Card title="Base cost for capital gains" subtitle="Working figure. Reliefs, part disposals and transfers between entities need your accountant.">
+        <Card title="Base cost for capital gains" subtitle="Working figure, check with your accountant">
           <Row label="Purchase price" value={money(p.purchase_price)} />
           <Row label="Buying costs (stamp duty, legal, survey)" value={money(p.purchase_costs)} />
           <Row label="Capital spend in the ledger" value={money(x.capitalSpend)} />
@@ -265,7 +265,7 @@ function TransferModal({ p, onClose, onSaved }) {
     <Modal open title="Transfer to another entity" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!entityId}>Transfer</Button></>}>
       <div className="space-y-3">
         <ErrorNotice error={error} />
-        <Notice tone="warning">For example moving a property into a company. Stamp duty and capital gains tax may apply: take advice first. Past records stay with the old owner.</Notice>
+        <Notice tone="warning">Stamp duty and CGT may apply. Past records stay with the old owner.</Notice>
         <Select label="New owner" value={entityId} onChange={setEntityId} options={others.map((e) => ({ value: e.id, label: e.name }))} />
         <TextInput label="From" type="date" value={date} onChange={setDate} />
       </div>
@@ -326,7 +326,7 @@ function Money({ p, canWrite }) {
         <Stat label={`Running costs ${year.label}`} value={money(-costs)} />
         <Stat label="Capital spent (all time)" value={money(capital)} hint="Adds to the base cost for capital gains" />
       </div>
-      <RecordSection title="Money in and out" subtitle="Entered by hand for now. Agent statements and FreeAgent feed this in later phases." path="ledger"
+      <RecordSection title="Money in and out"  path="ledger"
         query={{ property_id: p.id, sort: 'date', dir: 'desc' }} fields={ledgerFields(lists.data?.cost_categories || [])}
         defaults={{ property_id: p.id }} customType="ledger" canWrite={canWrite} addLabel="Add line"
         columns={[

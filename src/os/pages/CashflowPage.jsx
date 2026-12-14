@@ -28,7 +28,7 @@ export function Cashflow({ filter }) {
   const defaults = data.data?.[0]?.stress || {};
   return (
     <div className="space-y-5">
-      <Card title="Stress test" subtitle="Change these to see how long each entity's cash lasts. Defaults are in Settings › Rules.">
+      <Card title="Stress test" subtitle="How long each entity's cash lasts">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {KNOBS.map((k) => (
             <label key={k.key} className="text-sm">
@@ -49,7 +49,7 @@ export function Cashflow({ filter }) {
       {data.loading && !data.data ? <Loading /> : data.error ? <ErrorNotice error={data.error} onRetry={data.reload} /> : (
         data.data.map((f) => <EntityForecast key={f.entity_id} f={f} onCash={data.reload} />)
       )}
-      <p className="text-xs text-muted">Rent comes from tenancies; costs from the agent fee and the maintenance and compliance allowances in Settings; mortgages from loans (rate moves to the revert rate when a fix ends); insurance in its renewal month. Tax is not included.</p>
+      <p className="text-xs text-muted">Before tax. Rent from tenancies, costs from Settings, mortgages from loans.</p>
     </div>
   );
 }
@@ -93,8 +93,8 @@ function EntityForecast({ f, onCash }) {
             <Legend formatter={(v) => <span className="text-xs text-ink">{v === 'base' ? 'Base case' : 'Stress case'}</span>} />
             {f.reserveTarget > 0 && <ReferenceLine y={f.reserveTarget} ifOverflow="extendDomain" stroke="#5B6660" strokeDasharray="4 4" label={{ value: 'Reserve', position: 'insideTopLeft', fontSize: 11, fill: '#5B6660' }} />}
             <ReferenceLine y={0} stroke="#0F1A16" strokeWidth={1} />
-            <Line type="monotone" dataKey="base" stroke={BASE} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
-            <Line type="monotone" dataKey="stressed" stroke={STRESS} strokeWidth={2} strokeDasharray="6 3" dot={false} activeDot={{ r: 4 }} />
+            <Line isAnimationActive={false} type="monotone" dataKey="base" stroke={BASE} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+            <Line isAnimationActive={false} type="monotone" dataKey="stressed" stroke={STRESS} strokeWidth={2} strokeDasharray="6 3" dot={false} activeDot={{ r: 4 }} />
           </LineChart>
         </ResponsiveContainer>
       </div>

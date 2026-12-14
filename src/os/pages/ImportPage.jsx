@@ -59,7 +59,7 @@ export function ImportSection() {
 
   return (
     <>
-      <Card title="Import from a spreadsheet (CSV)" subtitle="See what each row becomes before anything is saved. Money lines already imported are skipped, so the same file twice adds nothing.">
+      <Card title="Import from a spreadsheet (CSV)" subtitle="Preview first; duplicates are skipped">
         <ErrorNotice error={error} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Select label="What is in the file" value={kind} onChange={(v) => { setKind(v); setPreview(null); setMapping({}); }} options={KINDS} />
@@ -113,7 +113,7 @@ export function ImportSection() {
           </div>
         </Card>
       )}
-      <Card title="Templates" subtitle="Column names the importer recognises. Others can be picked in the preview.">
+      <Card title="Templates" subtitle="Recognised column names">
         <ul className="space-y-1 text-sm">
           <li><strong>Money lines:</strong> Date, Description, Amount (or Paid in and Paid out), Category, Property</li>
           <li><strong>Certificates:</strong> Property (name or postcode), Certificate (e.g. Gas safety, EICR), Issued, Expiry, Notes</li>
@@ -146,7 +146,7 @@ export function LearnedWording() {
   };
   if (list.loading) return null;
   return (
-    <Card title="Wording learned from your corrections" subtitle="When you fix a statement line, the reader remembers the words. A phrase is used once you accept it, or after the same fix twice (Statement learning, below).">
+    <Card title="Wording learned from your corrections" subtitle="Phrases learned from your fixes">
       <ErrorNotice error={error || list.error} />
       {!list.data?.length ? <p className="text-sm text-muted">Nothing yet. Fix a category or a property on a statement line and it shows here.</p> : (
         <table className="w-full text-sm">
@@ -192,7 +192,7 @@ export function ClassifyCosts() {
   const rows = list.data || [];
   const withGuess = rows.filter((r) => r.suggestion.value);
   return (
-    <Card title="Capital or revenue?" subtitle="Repairs and running costs (revenue) come off rental profit each year. Improvements and buying costs (capital) add to the base cost and reduce the gain when you sell. The suggestion is a guide; check the invoice when unsure."
+    <Card title="Capital or revenue?" subtitle="Revenue cuts profit now; capital cuts the gain on sale"
       actions={withGuess.length > 0 && <Button variant="primary" disabled={busy} onClick={() => save(withGuess.map((r) => ({ id: r.id, value: r.suggestion.value })))}>Accept {withGuess.length} suggestion{withGuess.length === 1 ? '' : 's'}</Button>}>
       <ErrorNotice error={error || list.error} />
       {!rows.length ? <p className="text-sm text-muted">Every cost has a choice. New ones appear here.</p> : (

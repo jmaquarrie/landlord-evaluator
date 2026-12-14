@@ -46,7 +46,7 @@ export function ApprovalsCard() {
   };
   const items = list.data || [];
   return (
-    <Card title="Waiting for your approval" subtitle="Drafts from your assistant. Nothing is sent or changed until you approve."
+    <Card title="Waiting for your approval" subtitle="Nothing happens until you approve"
       actions={<a href="#/settings/assistant" className="text-sm text-teal underline">History</a>}>
       <ErrorNotice error={error || list.error} onRetry={list.reload} />
       {list.loading ? <Loading /> : items.length === 0 ? <p className="text-sm text-muted">Nothing waiting.</p> : (
@@ -102,7 +102,7 @@ export function AssistantSettings() {
       <ErrorNotice error={budget.error} onRetry={budget.reload} />
       {b && (
         <Card title={`AI spend, ${new Date(`${b.month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`}
-          subtitle="Every AI call the app makes is logged here; Hermes and n8n report theirs to /api/ai/usage. Free models cost £0 and always run.">
+          subtitle="Every AI call, from the app, Hermes and n8n">
           <div className="flex flex-wrap items-end gap-6">
             <div><div className="text-xs text-muted">Spent</div><div className="font-display text-3xl font-bold tabular-nums">{gbp2(b.spent)}</div></div>
             <div><div className="text-xs text-muted">Monthly cap</div><div className="font-display text-3xl font-bold tabular-nums">{b.cap ? gbp2(b.cap) : 'None'}</div></div>
@@ -173,7 +173,7 @@ function Prices({ value, onSaved }) {
   };
   const input = 'h-8 w-full rounded-md border border-line bg-white px-2 text-sm';
   return (
-    <Card title="Model prices" subtitle="£ per million tokens, in and out. Use the model name exactly as the server sends it. Free models: leave at 0."
+    <Card title="Model prices" subtitle="£ per million tokens; free models at 0"
       actions={<Button variant="primary" size="sm" onClick={save}>Save prices</Button>}>
       <ErrorNotice error={error} />
       <table className="w-full text-sm">
@@ -226,7 +226,7 @@ function Ask() {
   const ai = cfg.data?.aiAvailable;
   return (
     <>
-      <PageHeader title="Ask your documents" subtitle="Tenancy agreements, certificates, mortgage offers, policies: anything uploaded as a PDF or text file." switcher={false} />
+      <PageHeader title="Ask your documents" subtitle="Searches your uploaded documents" switcher={false} />
       <Card>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(true); }}>
           <input aria-label="Question" className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-4 text-base" placeholder="When does the gas certificate at 12 Sample Street run out?" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -234,7 +234,7 @@ function Ask() {
           {ai && <Button type="button" onClick={() => run(false)} disabled={!q.trim() || state?.loading}>Search only</Button>}
         </form>
         <p className="mt-2 text-xs text-muted">
-          {ai ? `Answers come from ${cfg.data.aiModel}: the matching passages are sent to it, so use a model you trust with these documents. AI calls count towards the monthly cap.` : 'No AI model set up on the server, so this shows the matching passages. Photos and scanned PDFs have no text to search yet.'}
+          {ai ? `Answered by ${cfg.data.aiModel}. Counts towards the AI cap.` : 'No AI model set, so this shows matching passages.'}
           {session.isOwner && <> <a className="underline" href="#/settings/assistant">Settings › Assistant</a></>}
         </p>
       </Card>
@@ -308,7 +308,7 @@ export function ChaserSettings() {
     }
   };
   return (
-    <Card title="Chasers to the letting agent" subtitle="Emails drafted for certificates missing or due and repairs over your approval limit. Each waits for your approval; n8n sends it. Timings: Rules and thresholds › Chasers."
+    <Card title="Chasers to the letting agent" subtitle="Drafts to the letting agent, sent after approval"
       actions={<><Button size="sm" onClick={() => run(true)}>Preview</Button><Button size="sm" variant="primary" onClick={() => run(false)}>Draft now</Button></>}>
       <ErrorNotice error={error} />
       {msg && <Notice>{msg}</Notice>}

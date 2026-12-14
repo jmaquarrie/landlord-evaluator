@@ -33,8 +33,8 @@ export default function StrategyTab({ deal, a, update }) {
       <Segmented label="Strategy" value={strategy} onChange={choose} options={OPTIONS} />
       {strategy === 'single' && (
         <Notice>
-          A single let uses the rent on the BRR tab. Choose HMO or serviced accommodation to work the deal out room by room or night by night.
-          Check the area first: an Article 4 direction can stop a house becoming an HMO, and some councils limit short lets.
+          Work the deal room by room or night by night.
+          Check Article 4 and short-let limits first.
         </Notice>
       )}
       {strategy === 'hmo' && <HmoCard hmo={hmo} setHmo={setHmo} a={a} />}
@@ -60,7 +60,7 @@ function HmoCard({ hmo, setHmo, a }) {
           ))}
           <Button size="sm" onClick={() => setHmo({ rooms: [...rooms, { name: `Room ${rooms.length + 1}`, rent: inc.averageRoomRent || 450 }] })}>Add room</Button>
         </div>
-        <div className="mt-5 grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-2">
+        <div className="mt-5 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
           <NumberInput label="Bills" kind="money" suffix="/mo" value={hmo.billsPerMonth} onChange={(v) => setHmo({ billsPerMonth: v })} hint="Energy, water, broadband, council tax" />
           <NumberInput label="HMO licence" kind="money" suffix="/yr" value={hmo.licencePerYear} onChange={(v) => setHmo({ licencePerYear: v })} />
           <NumberInput label="Fire safety" kind="money" suffix="/yr" value={hmo.fireSafetyPerYear} onChange={(v) => setHmo({ fireSafetyPerYear: v })} />
@@ -110,7 +110,7 @@ function Summary({ a, gross, lines, extra }) {
         <Metric label="Money left in" value={gbp(a.brr.moneyLeftIn)} />
         <Metric label="Rent the lender counts" value={`${gbp(a.brr.refiRent)}/mo`} hint={a.brr.limitedBy === 'rent' ? 'Caps the refinance' : 'Value caps the refinance'} />
       </div>
-      <Card title="Extra running costs" subtitle="On top of insurance, maintenance and compliance from your assumptions.">
+      <Card title="Extra running costs" subtitle="On top of your usual costs">
         {lines.map((l) => <Row key={l.label} label={l.label} value={l.yearly === null ? '' : `${gbp(l.yearly)}/yr`} />)}
       </Card>
     </div>

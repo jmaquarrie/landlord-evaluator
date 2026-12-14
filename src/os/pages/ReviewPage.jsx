@@ -37,7 +37,7 @@ export function ProjectReview({ p, canWrite, onSaved }) {
   if (r.loading && !r.data) return <Card title="Review"><Loading /></Card>;
   const x = r.data;
   return (
-    <Card title="Review: plan vs what happened" subtitle="The plan is the deal this project came from; actuals come from money lines tagged to the project, the latest valuation and the tenancy.">
+    <Card title="Review: plan vs what happened" subtitle="Deal plan vs actual spend, value and rent">
       <ErrorNotice error={error || r.error} />
       {x && (
         <>
@@ -94,7 +94,7 @@ export function RefurbHistoryCard() {
   if (h.loading || h.error || !h.data?.projects) return null;
   const x = h.data;
   return (
-    <Card title="What your refurbs cost" subtitle="From money lines tagged to projects. The deal refurb estimator uses these prices.">
+    <Card title="What your refurbs cost" subtitle="Real prices, used by the refurb estimator">
       <div className="flex flex-wrap gap-2 text-sm">
         {x.perM2 != null && <Tag tone="accent">{g(x.perM2)}/m² typical</Tag>}
         {x.overrunPercent != null && <Tag tone={x.overrunPercent > 0 ? 'warning' : 'success'}>{x.overrunPercent > 0 ? `${x.overrunPercent}% over plan` : `${Math.abs(x.overrunPercent)}% under plan`} typical</Tag>}
@@ -176,7 +176,7 @@ export function ViewingChecklistEditor() {
     viewingChecklist: rows.filter((q) => q.label?.trim()).map((q, i) => ({ ...q, key: q.key || `q${Date.now().toString(36)}${i}`, label: q.label.trim(), section: q.section?.trim() || 'Checks' })),
   });
   return (
-    <Card title="Viewing checklist" subtitle="The questions on each deal's Viewing tab. Link a question to a refurb item and marking it as needing work ticks that item in the estimator."
+    <Card title="Viewing checklist" subtitle="Asked on every viewing"
       actions={dirty && <Button variant="primary" onClick={save}>Save checklist</Button>}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">

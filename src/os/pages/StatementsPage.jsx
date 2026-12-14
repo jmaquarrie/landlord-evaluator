@@ -59,7 +59,7 @@ export function StatementsList() {
           <div className="min-w-0 flex-1">
             <h2 className="text-[17px] font-semibold text-ink">Add a statement</h2>
             <p className="mt-0.5 text-sm text-muted">
-              Drop in the PDF your letting agent emails. Each line is matched to a property, checked against the total paid, and waits here for you to post it.
+              Drop in the agent's PDF. Lines are matched and checked, then wait for you to post.
             </p>
           </div>
           <label className="text-xs text-muted">
@@ -179,7 +179,7 @@ function Statement({ id }) {
 
       <div className="space-y-5">
         {error && <ErrorNotice error={{ message: error.message, details: Array.isArray(error.details) ? null : error.details }} />}
-        {s.status === 'posted' && <Notice tone="success">Posted to the ledger {s.posted_at ? `on ${dayMonth(s.posted_at.slice(0, 10))}` : ''}. Each line is in Finance › Money in and out, in the entity that owned the property.</Notice>}
+        {s.status === 'posted' && <Notice tone="success">Posted to the ledger {s.posted_at ? `on ${dayMonth(s.posted_at.slice(0, 10))}` : ''}.</Notice>}
 
         <div className="grid gap-4 sm:grid-cols-3">
           <Stat dark label="Lines add up to" value={money(total)} hint={`${lines.filter((l) => !l.skip).length} lines`} />
@@ -218,7 +218,7 @@ function Statement({ id }) {
         )}
 
         <Card padded={false}>
-          <TableHeader title="Lines" subtitle="Money in is positive, money taken by the agent is negative. Changes save as you go."
+          <TableHeader title="Lines" subtitle="Saves as you go"
             actions={editable && (
               <>
                 <Button size="sm" disabled={busy} onClick={() => act(() => api.post(`/api/statements/${id}/lines`, { amount: 0, description: 'New line' }))}>Add line</Button>

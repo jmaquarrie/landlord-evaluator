@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { breakEvenRent, project } from '../../lib/finance/deal.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
@@ -5,11 +6,11 @@ import { Card, Metric, NumberInput, Segmented, cx } from '../../components/ui.js
 
 function BarRow({ label, value, max, tone = 'cost' }) {
   const width = max > 0 ? Math.min(100, (Math.abs(value) / max) * 100) : 0;
-  const color = { income: 'bg-emerald-500', cost: 'bg-rose-400', net: value >= 0 ? 'bg-indigo-600' : 'bg-rose-600' }[tone];
+  const color = { income: 'bg-emerald-500', cost: 'bg-rose-400', net: value >= 0 ? 'bg-teal' : 'bg-rose-600' }[tone];
   return (
     <div className="grid grid-cols-[minmax(0,170px)_minmax(0,1fr)_88px] items-center gap-3 py-1.5 text-sm">
-      <span className={tone === 'net' ? 'font-semibold text-slate-900' : 'text-slate-600'}>{label}</span>
-      <div className="h-2 rounded-sm bg-slate-100">
+      <span className={tone === 'net' ? 'font-semibold text-ink' : 'text-muted'}>{label}</span>
+      <div className="h-2 rounded-sm bg-paper">
         <div className={cx('h-2 rounded-sm', color)} style={{ width: `${width}%` }} />
       </div>
       <span className={cx('text-right tabular-nums', tone === 'net' && 'font-semibold', tone === 'net' && value < 0 && 'text-rose-700')}>{gbp(value)}</span>
@@ -23,10 +24,12 @@ export default function CashflowTab({ deal, a, update }) {
   const m = (v) => v / 12;
   const overrides = deal.overrides || {};
   const setOverride = (section, patch) => update({ overrides: { ...overrides, [section]: { ...(overrides[section] || {}), ...patch } } });
-  const { rows } = project(a.inputs, A, { years: 25 });
-  const chart = rows.slice(1).map((r) => ({ year: `Y${r.year}`, cashflow: Math.round(r.cashflow) }));
+  const chart = useMemo(
+    () => project(a.inputs, A, { years: 25 }).rows.slice(1).map((r) => ({ year: `Y${r.year}`, cashflow: Math.round(r.cashflow) })),
+    [a.inputs, A],
+  );
   const left = a.brr.moneyLeftIn;
-  const breakEven = breakEvenRent(a.inputs, A);
+  const breakEven = useMemo(() => breakEvenRent(a.inputs, A), [a.inputs, A]);
   const duringWorks = (a.brr.holding + (A.bridging.use ? a.brr.bridgeInterest : 0)) / a.brr.months;
 
   const lines = [
@@ -62,11 +65,11 @@ export default function CashflowTab({ deal, a, update }) {
           ]}
         />
         {(overrides.buyer || overrides.refi?.repayment) && (
-          <button type="button" className="text-xs font-medium text-indigo-700 hover:underline" onClick={() => update({ overrides: { ...overrides, buyer: undefined, refi: undefined } })}>
+          <button type="button" className="text-xs font-medium text-teal hover:underline" onClick={() => update({ overrides: { ...overrides, buyer: undefined, refi: undefined } })}>
             Use my default settings
           </button>
         )}
-        <span className="text-xs text-slate-500">Applies to this deal only, including stamp duty and lender checks.</span>
+        <span className="text-xs text-muted">Applies to this deal only, including stamp duty and lender checks.</span>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
@@ -75,12 +78,12 @@ export default function CashflowTab({ deal, a, update }) {
           {lines.map(([label, v]) => (
             <BarRow key={label} label={label} value={m(v)} max={m(y.gross)} />
           ))}
-          <div className="mt-1 border-t border-slate-200 pt-1">
+          <div className="mt-1 border-t border-line pt-1">
             <BarRow label="Net to you" value={m(y.net)} max={m(y.gross)} tone="net" />
           </div>
           {A.buyer.type === 'individual' && (
-            <p className="mt-3 text-xs text-slate-500">
-              Personal tax uses your owners' incomes from Assumptions. Mortgage interest gets a {A.buyer.propertyRates2027 ? '22' : '20'}% tax credit rather than being deducted.
+            <p className="mt-3 text-xs text-muted">
+              Mortgage interest gets a {A.buyer.propertyRates2027 ? '22' : '20'}% tax credit.
             </p>
           )}
         </Card>
@@ -89,9 +92,9 @@ export default function CashflowTab({ deal, a, update }) {
           <Card title="Quick what-if">
             <div className="grid gap-3">
               {a.strategyIncome ? (
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-muted">
                   Income {gbp(a.inputs.rent)}/mo from the {a.strategyIncome.strategy === 'hmo' ? 'room rents' : 'nightly rate'}.{' '}
-                  <a href={`#/deal/${deal.id}/strategy`} className="font-medium text-indigo-700 hover:underline">Change</a>
+                  <a href={`#/deal/${deal.id}/strategy`} className="font-medium text-teal hover:underline">Change</a>
                 </p>
               ) : (
                 <NumberInput label="Rent per month" kind="money" value={deal.rent} onChange={(v) => update({ rent: v })} />
@@ -109,19 +112,19 @@ export default function CashflowTab({ deal, a, update }) {
             />
             <Metric label="Break-even rent" value={`${gbpK(breakEven)}/mo`} hint={`${pct(1 - breakEven / (a.inputs.rent || 1), 0)} headroom`} />
           </div>
-          <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
-            During works: about <strong className="text-slate-900">{gbp(duringWorks)}/mo</strong> in holding costs{A.bridging.use ? ' and bridging interest (rolled up into the bridge)' : ''}. It's already counted in money left in.
+          <div className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">
+            During works: about <strong className="text-ink">{gbp(duringWorks)}/mo</strong> in holding costs{A.bridging.use ? ' and bridging interest (rolled up into the bridge)' : ''}. It's already counted in money left in.
           </div>
         </div>
       </div>
 
-      <Card title="After-tax cashflow by year" subtitle={`Rent grows ${pct(A.growth.rent, 1)} a year. Your ${A.growth.fixYears}-year fix ends and the rate moves to ${pct(A.growth.rateAfterFix, 1)}.`}>
+      <Card title="After-tax cashflow by year" subtitle={`Rent +${pct(A.growth.rent, 1)}/yr · ${A.growth.fixYears}-yr fix, then ${pct(A.growth.rateAfterFix, 1)}`}>
         <div style={{ height: 220 }}>
           <ResponsiveContainer>
             <BarChart data={chart} margin={{ top: 8, right: 8, bottom: 0, left: 4 }}>
               <CartesianGrid stroke="#e2e8f0" vertical={false} />
-              <XAxis dataKey="year" tick={{ fontSize: 11, fill: '#64748b' }} stroke="#cbd5e1" interval={1} />
-              <YAxis tickFormatter={gbpK} tick={{ fontSize: 11, fill: '#64748b' }} stroke="#cbd5e1" width={52} />
+              <XAxis dataKey="year" tick={{ fontSize: 11, fill: '#5B6660' }} stroke="#E7E5DD" interval={1} />
+              <YAxis tickFormatter={gbpK} tick={{ fontSize: 11, fill: '#5B6660' }} stroke="#E7E5DD" width={52} />
               <Tooltip formatter={(v) => [gbp(v), 'After-tax cashflow']} cursor={{ fill: '#f1f5f9' }} />
               <Bar isAnimationActive={false} dataKey="cashflow" radius={[3, 3, 0, 0]}>
                 {chart.map((d) => (

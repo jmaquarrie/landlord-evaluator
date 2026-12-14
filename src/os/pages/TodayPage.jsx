@@ -107,7 +107,7 @@ function Dashboard() {
       </div>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-5">
-        <Card title="Coming up" subtitle="Certificates, tenancies, company filings, tasks, follow-ups, fixed rates and renewals">
+        <Card title="Coming up" subtitle="Everything due">
           {items.length === 0 ? <p className="text-sm text-muted">Nothing due. Add compliance dates, loans and policies on each property to fill this in.</p> : (
             <ul className="divide-y divide-line">
               {items.slice(0, showAll ? undefined : 12).map((i) => (

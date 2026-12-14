@@ -63,7 +63,7 @@ export function Goals() {
   const now = useLoad(() => api.get('/api/metrics'), 'metrics');
   return (
     <div className="space-y-5">
-      <Card title="Progress" subtitle="Straight line from where you started to the target: ahead of the line is on pace.">
+      <Card title="Progress" subtitle="Above the line is on pace">
         <ErrorNotice error={g.error} onRetry={g.reload} />
         {g.loading ? <Loading /> : !g.data?.length ? <p className="text-sm text-muted">No goals yet. Add one below, for example 10 properties by 2030 or £2,000 a month after mortgages.</p>
           : <div className="divide-y divide-line">{g.data.map((x) => <GoalRow key={x.id} g={x} />)}</div>}
@@ -179,7 +179,7 @@ export function AreaRulesEditor({ rules, canEdit, onSave }) {
   const set = (i, patch) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const input = 'h-8 w-full rounded-md border border-line bg-white px-2 text-sm';
   return (
-    <Card title="Licensing and Article 4 areas" subtitle="From each council's website (there is no national list). Match a district (AB1), a sector (AB1 2) or a full postcode. Shown on properties and deals."
+    <Card title="Licensing and Article 4 areas" subtitle="Per council, by district, sector or postcode"
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave(rows.filter((r) => r.match))}>Save areas</Button>}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -213,7 +213,7 @@ export function DealStagesEditor() {
   const move = (i, d) => setRows((r) => { const x = [...r]; const [it] = x.splice(i, 1); x.splice(i + d, 0, it); return x; });
   const input = 'h-8 w-full rounded-md border border-line bg-white px-2 text-sm';
   return (
-    <Card title="Deal stages" subtitle="The steps a deal moves through. Lead is always first and Dropped always last. Renaming a stage doesn't move deals already in it."
+    <Card title="Deal stages" subtitle="Lead first, Dropped last"
       actions={dirty && <Button variant="primary" onClick={() => setSettings({ stages: rows.map((s) => s.trim()).filter(Boolean) })}>Save stages</Button>}>
       <ol className="space-y-1.5">
         <li className="text-sm text-muted">1. Lead</li>
@@ -250,7 +250,7 @@ export function CalendarSettings() {
   };
   if (link.loading) return <Loading />;
   return (
-    <Card title="Calendar feed" subtitle="Certificates, fixed rates ending, insurance renewals, company filings, tenancy end dates, project tasks and follow-ups, in your own calendar. Updates every few hours.">
+    <Card title="Calendar feed" subtitle="Every due date, in your own calendar">
       <ErrorNotice error={error || link.error} />
       {link.data && (
         <>
@@ -259,7 +259,7 @@ export function CalendarSettings() {
             <Button onClick={async () => { await navigator.clipboard?.writeText(link.data.url); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
             <Button onClick={rotate}>New address</Button>
           </div>
-          <p className="mt-2 text-xs text-muted">{link.data.events} dates right now. Google Calendar: Other calendars › + › From URL, and paste. The server must be reachable from the internet for Google to read it (Apple Calendar on your home network works without that). Anyone with the address can see the dates, so "New address" cuts off the old one.</p>
+          <p className="mt-2 text-xs text-muted">{link.data.events} dates. In Google Calendar: Other calendars › From URL. Keep the address private.</p>
         </>
       )}
     </Card>

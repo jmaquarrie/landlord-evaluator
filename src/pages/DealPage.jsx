@@ -69,23 +69,23 @@ export default function DealPage({ id, tab = 'brr' }) {
   return (
     <div className="space-y-5">
       <div>
-        <a href="#/deals" className="text-sm text-slate-500 hover:text-slate-800">
+        <a href="#/deals" className="text-sm text-muted hover:text-ink">
           ← Deals
         </a>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-semibold text-slate-900">{deal.address}</h1>
+              <h1 className="text-xl font-semibold text-ink">{deal.address}</h1>
               {deal.sample && <Tag title="Example deal with made-up figures. Delete it whenever you like.">Sample</Tag>}
               {a.passes ? <Tag tone="success">Passes buy box</Tag> : <Tag tone="danger">Misses buy box</Tag>}
             </div>
-            <p className="mt-0.5 text-sm text-slate-500">
+            <p className="mt-0.5 text-sm text-muted">
               {deal.postcode} · {deal.beds} bed {deal.propertyType} · {deal.floorArea ? `${deal.floorArea}m² · ` : ''}EPC {deal.epc || '—'} · {deal.tenure}
               {deal.tenure === 'leasehold' && deal.leaseYears ? ` (${deal.leaseYears} yrs)` : ''} · asking {gbpK(deal.askingPrice)}
               {deal.listingUrl && (
                 <>
                   {' · '}
-                  <a href={deal.listingUrl} target="_blank" rel="noreferrer" className="text-indigo-700 hover:underline">
+                  <a href={deal.listingUrl} target="_blank" rel="noreferrer" className="text-teal hover:underline">
                     Listing
                   </a>
                 </>
@@ -119,22 +119,22 @@ export default function DealPage({ id, tab = 'brr' }) {
               className={cx(
                 'rounded-md px-2.5 py-1 font-medium transition',
                 deal.stage === s
-                  ? 'bg-slate-900 text-white'
+                  ? 'bg-ink text-white'
                   : i < stageIndex && deal.stage !== 'Dropped'
-                    ? 'text-slate-800 hover:bg-slate-100'
-                    : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700',
+                    ? 'text-ink hover:bg-paper'
+                    : 'text-muted/70 hover:bg-paper hover:text-ink/80',
               )}
             >
               {s}
             </button>
-            {i < 5 && <span className="text-slate-300">›</span>}
+            {i < 5 && <span className="text-muted/50">›</span>}
           </li>
         ))}
         <li className="ml-2">
           <button
             type="button"
             onClick={() => update({ stage: deal.stage === 'Dropped' ? 'Lead' : 'Dropped' })}
-            className={cx('rounded-md px-2.5 py-1 text-sm font-medium', deal.stage === 'Dropped' ? 'bg-rose-50 text-rose-700' : 'text-slate-400 hover:bg-slate-100')}
+            className={cx('rounded-md px-2.5 py-1 text-sm font-medium', deal.stage === 'Dropped' ? 'bg-rose-50 text-rose-700' : 'text-muted/70 hover:bg-paper')}
           >
             {deal.stage === 'Dropped' ? 'Dropped · reopen' : 'Drop'}
           </button>

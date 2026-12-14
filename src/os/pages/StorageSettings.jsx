@@ -25,7 +25,7 @@ export function StorageSettings() {
   };
   const save = (patch) => run('save', () => api.put('/api/config/settings/storage', { value: { mode: s.mode, keepLocalCopy: s.keepLocalCopy, folderName: 'Property OS', ...patch } }));
   return (
-    <Card title="File storage" subtitle="Documents and photos are kept on this server. Google Drive can hold a copy too, in a 'Property OS' folder the app creates.">
+    <Card title="File storage" subtitle="This server, plus an optional Drive copy">
       {q.drive === 'connected' && <Notice tone="success">Google Drive is connected.</Notice>}
       {q.drive_error && <Notice tone="danger">Google sign-in did not finish: {q.drive_error}</Notice>}
       {msg && <Notice tone="success">{msg}</Notice>}
@@ -43,7 +43,7 @@ export function StorageSettings() {
         <div className="mt-3 space-y-3">
           <Toggle checked={s.mode === 'gdrive'} onChange={(v) => save({ mode: v ? 'gdrive' : 'local' })} label="Copy new files to Google Drive" />
           <Toggle checked={s.keepLocalCopy} onChange={(v) => save({ keepLocalCopy: v })} label="Keep a copy on this server too"
-            hint="Off saves disk space: files are fetched back from Drive when opened. Backups then need Drive as well." />
+            hint="Off saves disk; files come back from Drive" />
           <div className="flex flex-wrap gap-2">
             {s.mode === 'gdrive' && s.files > s.in_drive && (
               <Button disabled={!!busy} onClick={() => run('p', async () => { const r = await api.post('/api/storage/gdrive/push'); setMsg(`Copied ${r.copied} file${r.copied === 1 ? '' : 's'} to Drive${r.failed ? `, ${r.failed} failed` : ''}${r.tidied ? `; removed ${r.tidied} local copies` : ''}.`); })}>

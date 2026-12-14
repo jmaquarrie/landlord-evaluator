@@ -42,7 +42,7 @@ export default function SettingsPage({ section = 'server' }) {
   const active = SECTIONS.some((s) => s.id === section) ? section : 'server';
   return (
     <>
-      <PageHeader title="Settings" subtitle="Everything here changes how the app works. Changes are logged; templates keep their old versions." switcher={false} />
+      <PageHeader title="Settings"  switcher={false} />
       <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
         <nav aria-label="Settings" className="flex flex-row flex-wrap gap-1 lg:flex-col">
           {SECTIONS.map((s) => (
@@ -103,7 +103,7 @@ function ServerSection() {
   return (
     <>
       {session.status !== 'ready' ? <ConnectPanel /> : (
-        <Card title="Server" subtitle="Where your portfolio, contacts, projects and settings are stored.">
+        <Card title="Server" >
           <div className="space-y-2 text-sm">
             <p>Connected to <strong>{server.url === 'same-origin' ? 'this server' : server.url}</strong>{session.me?.user ? <> as <strong>{session.me.user.email}</strong> ({session.isOwner ? 'owner' : 'member'})</> : ' (automation token)'}.</p>
             <p className="text-muted">Deals and assumptions: {server.status === 'synced' ? `synced ${server.lastSync ? new Date(server.lastSync).toLocaleTimeString('en-GB') : ''}` : server.status === 'error' ? `not synced (${server.error})` : server.status}.</p>
@@ -116,7 +116,7 @@ function ServerSection() {
         </Card>
       )}
       {session.status === 'ready' && session.isOwner && (
-        <Card title="Settings file" subtitle="Download every setting (fields, lists, templates, rules, automations) as one file, to back up or copy to another server.">
+        <Card title="Settings file" subtitle="All settings as one file">
           <ErrorNotice error={error} />
           {msg && <Notice tone="success">{msg}</Notice>}
           <div className="mt-2 flex flex-wrap gap-2">
@@ -129,8 +129,8 @@ function ServerSection() {
       {session.status === 'ready' && <StorageSettings />}
       <Card title="Backups" subtitle="Run on the server">
         <p className="text-sm text-muted">
-          <code className="rounded bg-paper px-1">scripts/backup.sh</code> saves the database and every document nightly, encrypts it and copies it off-site.
-          Restore with <code className="rounded bg-paper px-1">scripts/restore.sh</code>. See docs/OPERATIONS.md in the repository.
+          <code className="rounded bg-paper px-1">scripts/backup.sh</code> backs up nightly, encrypted, off-site.
+          Restore: <code className="rounded bg-paper px-1">scripts/restore.sh</code>.
         </p>
       </Card>
     </>
@@ -151,7 +151,7 @@ function OwnerSetup() {
   };
   return (
     <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
-      <p className="text-sm text-amber-900"><strong>No accounts yet.</strong> Anyone who can reach this server has full access. Create the owner account now; after that everyone must sign in.</p>
+      <p className="text-sm text-amber-900"><strong>No accounts yet.</strong> The server is open until you create the owner account.</p>
       <ErrorNotice error={error} />
       <div className="grid gap-3 sm:grid-cols-3">
         <TextInput label="Your name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
@@ -223,7 +223,7 @@ function FieldsSection() {
   };
   return (
     <Card padded={false}>
-      <TableHeader title="Custom fields" subtitle="Add your own columns to any record. They show in forms, tables and the Contacts column picker."
+      <TableHeader title="Custom fields" subtitle="Your own columns on any record"
         actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>Add field</Button>} />
       <div className="flex flex-wrap gap-1.5 px-5 pb-4">
         {Object.entries(RECORD_TYPE_LABELS).map(([k, label]) => (
@@ -356,7 +356,7 @@ function ListEditor({ name, items, canEdit, onSave }) {
       {canEdit && (
         <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <input aria-label={`Add to ${label}`} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Add…"
-            className="h-9 w-64 rounded-lg border border-slate-300 px-3 text-sm focus:border-teal focus:outline-none" />
+            className="h-9 w-64 rounded-lg border border-line px-3 text-sm focus:border-teal focus:outline-none" />
           <Button type="submit">Add</Button>
         </form>
       )}
@@ -428,7 +428,7 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
   return (
     <Card
       title={`${template.name}`}
-      subtitle={`Version ${template.version}${template.version === latest ? ' (latest)' : ''}. Saving makes a new version; running projects keep the version they started with.`}
+      subtitle={`Version ${template.version}${template.version === latest ? ' (latest)' : ''}`}
       actions={
         <span className="flex items-center gap-2">
           <select aria-label="Version" value={template.id} onChange={(e) => onPick(e.target.value)} className="h-8 rounded-lg border border-line px-2 text-xs">
@@ -547,10 +547,10 @@ function RulesSection() {
         <StatementRules key={JSON.stringify(settings.data.statement_rules)} value={settings.data.statement_rules} canEdit={session.isOwner} onSave={(v) => save('statement_rules', v)} />
       )}
       <LearnedWording />
-      <ListSettingCard key={`cr${JSON.stringify(settings.data?.capital_revenue || {})}`} title="Capital or revenue suggestions" subtitle="Used to suggest a choice for each cost (Finance > Capital or revenue) and on imports."
+      <ListSettingCard key={`cr${JSON.stringify(settings.data?.capital_revenue || {})}`} title="Capital or revenue suggestions" subtitle="Suggests capital or revenue"
         value={settings.data?.capital_revenue || {}} canEdit={session.isOwner} onSave={(v) => save('capital_revenue', v)}
         lists={{ capitalCategories: 'Categories that are always capital', revenueCategories: 'Categories that are always revenue', capitalWords: 'Words that suggest capital (improvements)', revenueWords: 'Words that suggest revenue (repairs, running costs)' }} />
-      <ListSettingCard key={`em${JSON.stringify(settings.data?.email_logging || {})}`} title="Emails on contact timelines" subtitle="Emails n8n forwards to the app are logged on the contacts they were from or to. Emails with no known contact are not kept."
+      <ListSettingCard key={`em${JSON.stringify(settings.data?.email_logging || {})}`} title="Emails on contact timelines" subtitle="Logged on known contacts only"
         value={settings.data?.email_logging || {}} canEdit={session.isOwner} onSave={(v) => save('email_logging', v)}
         lists={{ ownAddresses: 'Your own email addresses (so sent emails count as "out")', ignoreDomains: 'Never log emails from these domains' }} />
       {extra.map((key) => (
@@ -565,7 +565,7 @@ function RefurbHistoryRule({ value, canEdit, onSave }) {
   const next = text.split(',').map((s) => s.trim()).filter(Boolean);
   const dirty = JSON.stringify(next) !== JSON.stringify(value.excludeCategories || []);
   return (
-    <Card title="Refurb prices from past projects" subtitle="Money lines tagged to a project count as refurb spend, except these categories.">
+    <Card title="Refurb prices from past projects" subtitle="Not counted as refurb spend">
       <TextInput label="Leave out (comma separated)" disabled={!canEdit} value={text} onChange={setText} />
       {canEdit && dirty && <div className="mt-3"><Button variant="primary" onClick={() => onSave({ ...value, excludeCategories: next })}>Save</Button></div>}
     </Card>
@@ -596,7 +596,7 @@ function ComplianceRules({ rules, canEdit, onSave }) {
   const dirty = JSON.stringify(rows) !== JSON.stringify(rules);
   const set = (i, patch) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   return (
-    <Card title="Compliance rules" subtitle="Each property gets these checks for its nation, and for its strategy when 'Only for' is set (blank: every property). Change an interval here when the law changes."
+    <Card title="Compliance rules" subtitle="Checks per nation and strategy"
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave(rows)}>Save rules</Button>}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -661,7 +661,7 @@ function StatementRules({ value, canEdit, onSave }) {
   const categories = lists.data?.cost_categories || [];
   const input = 'h-8 w-full rounded-md border border-line px-2 text-sm';
   return (
-    <Card title="Agent statement wording" subtitle="How the built-in reader sorts statement lines. The first matching phrase wins, so put specific phrases above general ones."
+    <Card title="Agent statement wording" subtitle="First match wins"
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave({ ...merged, keywords: rows.filter((r) => r.match.trim()) })}>Save wording</Button>}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -719,7 +719,7 @@ function AutomationsSection() {
     }
   };
   return (
-    <Card title="Automations and approvals" subtitle="What your assistant may do. Anything marked 'Ask me first' waits on the Today page for your yes. These run once the assistant is connected (Phase 4).">
+    <Card title="Automations and approvals" subtitle="What your assistant may do alone">
       <ErrorNotice error={error || rules.error} />
       {rules.loading ? <Loading /> : (
         <ul className="divide-y divide-line">
@@ -749,7 +749,7 @@ function SignInLinksCard() {
     try { await api.put('/api/config/settings/sign_in', { value: { ...cfg.data, ...patch } }); cfg.reload(); } catch (e) { setError(e); }
   };
   return (
-    <Card title="Sign-in links" subtitle="Let people sign in from a link sent by email instead of a password. n8n sends the email: set SIGN_IN_WEBHOOK_URL on the server to your n8n webhook (docs/AUTOMATIONS.md).">
+    <Card title="Sign-in links" subtitle="Email sign-in links, sent by n8n">
       <ErrorNotice error={error} />
       <div className="flex flex-wrap items-end gap-4">
         <Toggle checked={cfg.data?.magicLinks === true} onChange={(v) => save({ magicLinks: v })} label="Allow sign-in links" />
@@ -769,7 +769,7 @@ function UsersSection() {
     <>
     <SignInLinksCard />
     <Card padded={false}>
-      <TableHeader title="People and access" subtitle="Give your spouse, accountant or broker their own login. Members only see the entities you choose, read-only or with edit rights."
+      <TableHeader title="People and access" subtitle="Logins for family, accountant or broker"
         actions={<Button variant="primary" onClick={() => setEditing({})}>Add person</Button>} />
       <div className="px-5"><ErrorNotice error={users.error} /></div>
       {!session.me?.usersExist && <div className="px-5 pb-4"><Notice tone="warning">Create the owner account first (sign-in screen) before adding others.</Notice></div>}
@@ -831,7 +831,7 @@ function UserModal({ user, onClose, onSaved }) {
         </div>
         {form.role === 'member' && (
           <div>
-            <div className="mb-2 text-xs font-medium text-slate-600">Access by entity</div>
+            <div className="mb-2 text-xs font-medium text-muted">Access by entity</div>
             <div className="space-y-2">
               {session.entities.map((e) => (
                 <div key={e.id} className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2">

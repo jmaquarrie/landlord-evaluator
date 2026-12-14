@@ -51,8 +51,8 @@ export default function InboxPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Deals</h1>
-          <p className="text-sm text-slate-500">
+          <h1 className="text-xl font-semibold text-ink">Deals</h1>
+          <p className="text-sm text-muted">
             {deals.length} deals · {passing} pass your buy box
           </p>
         </div>
@@ -87,7 +87,7 @@ export default function InboxPage() {
       </div>
 
       <Card padded={false}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
           <Toggle checked={onlyPassing} onChange={setOnlyPassing} label="Only deals that pass" />
           <div className="flex flex-wrap gap-2">
             <Select
@@ -111,7 +111,7 @@ export default function InboxPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] text-sm">
               <thead>
-                <tr className="text-left text-xs font-medium text-slate-500">
+                <tr className="text-left text-xs font-medium text-muted">
                   <th className="px-5 py-2.5 font-medium">Property and signals</th>
                   <th className="px-3 py-2.5 text-right font-medium">Asking</th>
                   <th className="px-3 py-2.5 text-right font-medium" title="Highest price that keeps money left in within your buy box">Max offer</th>
@@ -126,13 +126,13 @@ export default function InboxPage() {
                   <tr
                     key={deal.id}
                     onClick={() => navigate(`/deal/${deal.id}`)}
-                    className="cursor-pointer border-t border-slate-100 align-top transition hover:bg-slate-50"
+                    className="cursor-pointer border-t border-line align-top transition hover:bg-paper"
                   >
                     <td className="px-5 py-3">
-                      <a href={`#/deal/${deal.id}`} className="font-medium text-slate-900 hover:underline" onClick={(e) => e.stopPropagation()}>
+                      <a href={`#/deal/${deal.id}`} className="font-medium text-ink hover:underline" onClick={(e) => e.stopPropagation()}>
                         {deal.address}
                       </a>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
                         <span>
                           {deal.postcode} · {deal.beds} bed {deal.propertyType} · {deal.stage}
                         </span>
@@ -143,14 +143,14 @@ export default function InboxPage() {
                         <SignalTags deal={deal} limit={4} />
                       </div>
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums text-slate-600">{gbpK(deal.askingPrice)}</td>
-                    <td className={cx('px-3 py-3 text-right font-semibold tabular-nums', a.maxOffer < (deal.askingPrice || 0) * 0.85 ? 'text-rose-700' : 'text-slate-900')}>
+                    <td className="px-3 py-3 text-right tabular-nums text-muted">{gbpK(deal.askingPrice)}</td>
+                    <td className={cx('px-3 py-3 text-right font-semibold tabular-nums', a.maxOffer < (deal.askingPrice || 0) * 0.85 ? 'text-rose-700' : 'text-ink')}>
                       {a.maxOffer ? gbpK(a.maxOffer) : '—'}
                     </td>
                     <td className={cx('px-3 py-3 text-right font-semibold tabular-nums', a.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'text-emerald-700' : 'text-rose-700')}>
                       {gbpK(a.brr.moneyLeftIn)}
                     </td>
-                    <td className={cx('px-3 py-3 text-right tabular-nums', a.monthly >= 0 ? 'text-slate-900' : 'text-rose-700')}>{gbpK(a.monthly)}/mo</td>
+                    <td className={cx('px-3 py-3 text-right tabular-nums', a.monthly >= 0 ? 'text-ink' : 'text-rose-700')}>{gbpK(a.monthly)}/mo</td>
                     <td className={cx('px-3 py-3 text-right tabular-nums', a.vsIndex10 >= 0 ? 'text-emerald-700' : 'text-rose-700')}>
                       {a.vsIndex10 >= 0 ? '+' : ''}
                       {gbpK(a.vsIndex10)}

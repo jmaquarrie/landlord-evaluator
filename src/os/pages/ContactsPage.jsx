@@ -164,12 +164,12 @@ function Contacts() {
     if (col?.def) return formatCustom(col.def, c.custom?.[col.def.key]);
     switch (key) {
       case 'kind':
-        return <span className={cx('rounded-full px-2.5 py-0.5 text-xs font-medium', KIND_TONE[c.kind] || 'bg-slate-100 text-slate-700')}>{c.kind}</span>;
+        return <span className={cx('rounded-full px-2.5 py-0.5 text-xs font-medium', KIND_TONE[c.kind] || 'bg-paper text-ink/80')}>{c.kind}</span>;
       case 'trades':
       case 'tags':
         return c[key]?.length ? (
           <span className="flex flex-wrap gap-1">
-            {c[key].map((t) => <span key={t} className={cx('rounded-full px-2 py-0.5 text-xs font-medium', key === 'trades' ? 'bg-orange-50 text-orange-800' : 'bg-slate-100 text-slate-700')}>{t}</span>)}
+            {c[key].map((t) => <span key={t} className={cx('rounded-full px-2 py-0.5 text-xs font-medium', key === 'trades' ? 'bg-orange-50 text-orange-800' : 'bg-paper text-ink/80')}>{t}</span>)}
           </span>
         ) : '—';
       case 'updated_at':
@@ -185,7 +185,7 @@ function Contacts() {
 
   return (
     <>
-      <PageHeader title="Contacts" subtitle="Everyone you work with, in one table. Choose your columns and save the view." switcher={false}
+      <PageHeader title="Contacts" subtitle="Everyone you work with" switcher={false}
         actions={canWrite && <Button variant="primary" onClick={() => setEditing({})}>New contact</Button>} />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -284,7 +284,7 @@ function Contacts() {
                     </td>
                     <td>
                       <button type="button" disabled={!canWrite} onClick={() => toggleStar(c)} aria-label={c.core_team ? `Remove ${c.name} from core team` : `Add ${c.name} to core team`}
-                        className={cx('text-lg leading-none', c.core_team ? 'text-ink' : 'text-slate-300 hover:text-slate-500')}>
+                        className={cx('text-lg leading-none', c.core_team ? 'text-ink' : 'text-muted/50 hover:text-muted')}>
                         {c.core_team ? '★' : '☆'}
                       </button>
                     </td>
@@ -349,7 +349,7 @@ export function ContactModal({ contact, lists, defs, onClose, onSaved }) {
           <TextInput label="Next follow-up on" type="date" hint="Overrides the cadence once" value={form.next_follow_up_on} onChange={(v) => set({ next_follow_up_on: v })} />
         </div>
         <fieldset>
-          <legend className="mb-1 text-xs font-medium text-slate-600">Trades</legend>
+          <legend className="mb-1 text-xs font-medium text-muted">Trades</legend>
           <div className="flex flex-wrap gap-1.5">
             {(lists?.trades || []).map((t) => {
               const on = form.trades.includes(t);

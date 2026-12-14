@@ -68,12 +68,23 @@ const StoreContext = createContext(null);
 export function StoreProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, undefined, initialState);
 
+  // Save to this browser at most every 300 ms while typing, and always on leaving.
+  const latest = useRef(state);
+  latest.current = state;
   useEffect(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(state));
-    } catch {
-      // Storage blocked: the app still works for this visit.
-    }
+    const save = () => {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(latest.current));
+      } catch {
+        // Storage blocked: the app still works for this visit.
+      }
+    };
+    const t = setTimeout(save, 300);
+    window.addEventListener('pagehide', save);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('pagehide', save);
+    };
   }, [state]);
 
   // ----- Server sync (optional) -----

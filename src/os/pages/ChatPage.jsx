@@ -181,7 +181,7 @@ function Conversation({ conversationId, onConversation, compact = false, withCon
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
         {!messages.length && (
           <div className="rounded-2xl bg-white p-4 text-sm text-muted ring-1 ring-line">
-            Ask about your portfolio, deals, money or documents. Hermes looks things up in the app and drafts anything that needs sending for you to approve.
+            Ask about your portfolio, deals, money or documents.
             {withContext && ' It knows which page you have open.'}
           </div>
         )}
@@ -253,7 +253,7 @@ function ChatPageInner({ id }) {
   };
   return (
     <>
-      <PageHeader title="Chat" subtitle="Talk to your Hermes agent. It reads the app through its Property OS connector." switcher={false}
+      <PageHeader title="Chat" subtitle="Your Hermes agent" switcher={false}
         actions={<Button onClick={() => { setCurrent(null); window.location.hash = '#/chat'; }}>New chat</Button>} />
       {cfg.loading ? <Loading /> : cfg.error ? <ErrorNotice error={cfg.error} onRetry={cfg.reload} /> : !cfg.data?.agent ? <NotSetUp /> : (
         <div className="grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
@@ -397,7 +397,7 @@ export function HermesSettings() {
     <div className="space-y-5">
       {msg && <Notice tone="success">{msg}</Notice>}
       {error && <ErrorNotice error={error} />}
-      <Card title="Agent" subtitle="The Hermes agent that answers in the chat. Each Hermes profile with its API server switched on shows up here.">
+      <Card title="Agent" subtitle="Which agent answers">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-[260px] flex-1">
             <Select label="Chat with" value={value.agent || ''} onChange={(v) => save({ agent: v || null }, 'Agent chosen.')} options={agentOptions} />
@@ -418,7 +418,7 @@ export function HermesSettings() {
           className="mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm" />
       </Card>
 
-      <Card title="Hermes servers" subtitle="Each Hermes profile runs its own API server (default port 8642). Keys are kept on this server and never shown again.">
+      <Card title="Hermes servers" subtitle="One per Hermes profile">
         <div className="space-y-3">
           {cfg.data.connections.map((c) => (
             <div key={c.id} className="rounded-xl border border-line p-3">
@@ -450,7 +450,7 @@ export function HermesSettings() {
         </div>
       </Card>
 
-      <Card title="Set up Hermes" subtitle="Do this once on the machine that runs Hermes. Full steps: connectors/hermes-mcp/README.md.">
+      <Card title="Set up Hermes" subtitle="Run once on the Hermes machine">
         <ol className="list-decimal space-y-3 pl-5 text-sm">
           <li>
             Switch on Hermes's API server: add these lines to <code>~/.hermes/.env</code> (or a profile's <code>.env</code> in <code>~/.hermes/profiles/&lt;name&gt;/</code>, with its own port), then run <code>hermes gateway</code>.

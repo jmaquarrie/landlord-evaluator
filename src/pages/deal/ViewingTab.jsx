@@ -10,7 +10,7 @@ import { AttachmentsPanel } from '../../os/components.jsx';
 const ANSWER_STYLE = {
   ok: 'bg-teal text-white ring-teal',
   issue: 'bg-amber-500 text-white ring-amber-500',
-  unknown: 'bg-slate-600 text-white ring-slate-600',
+  unknown: 'bg-muted text-white ring-ink/40',
 };
 
 export default function ViewingTab({ deal, update }) {

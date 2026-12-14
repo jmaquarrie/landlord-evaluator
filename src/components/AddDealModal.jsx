@@ -111,7 +111,7 @@ export default function AddDealModal({ open, onClose }) {
             <Button size="sm" onClick={readListing} disabled={!paste.trim()}>
               Read listing
             </Button>
-            {parsed !== null && <span className="text-xs text-slate-500">{parsed ? `Filled ${parsed} details. Check them below.` : 'Nothing recognised. Fill in the details below.'}</span>}
+            {parsed !== null && <span className="text-xs text-muted">{parsed ? `Filled ${parsed} details. Check them below.` : 'Nothing recognised. Fill in the details below.'}</span>}
           </div>
         </div>
 
@@ -138,7 +138,7 @@ export default function AddDealModal({ open, onClose }) {
         </div>
 
         <div>
-          <div className="mb-2 text-xs font-medium text-slate-600">Signals</div>
+          <div className="mb-2 text-xs font-medium text-muted">Signals</div>
           <div className="flex flex-wrap gap-1.5">
             {SIGNALS.map((s) => {
               const on = form.signals.includes(s.id);
@@ -150,7 +150,7 @@ export default function AddDealModal({ open, onClose }) {
                   aria-pressed={on}
                   className={cx(
                     'rounded-md border px-2 py-1 text-xs font-medium transition',
-                    on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-600 hover:border-slate-400',
+                    on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:border-ink/30',
                   )}
                 >
                   {s.label}

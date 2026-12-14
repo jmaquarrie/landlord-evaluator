@@ -59,7 +59,7 @@ function Finance({ tab }) {
 
   return (
     <>
-      <PageHeader title="Finance" subtitle="Loans, guarantees, insurance and money per entity, agent statements, and bank matching from FreeAgent." />
+      <PageHeader title="Finance"  />
       <div className="mb-5"><Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/finance/${t}`)} /></div>
       {tab === 'overview' && <Overview filter={filter} propName={propName} />}
       {tab === 'statements' && <StatementsList />}
@@ -168,7 +168,7 @@ function Overview({ filter, propName }) {
         <Stat label="Renewals in 60 days" value={String(renewing.length)} hint={underInsured.length ? `${underInsured.length} policy under-insured` : 'Insurance'} />
       </div>
       <Card padded={false}>
-        <TableHeader title={`Profit by property, ${year.label}`} subtitle="Revenue only. Capital spend adds to each property's base cost for capital gains." />
+        <TableHeader title={`Profit by property, ${year.label}`} subtitle="Revenue only" />
         <Table rows={rows} empty={<p className="px-5 pb-5 text-sm text-muted">No money recorded this tax year yet.</p>}
           columns={[
             { key: 'property', label: 'Property', render: (r) => (r.property_id ? propName(r.property_id) : 'Entity-level') },
@@ -199,13 +199,13 @@ function Guarantees({ filter, propName }) {
   const list = Object.values(people).sort((a, b) => b.total - a.total);
   return (
     <div className="space-y-5">
-      <Notice>Lenders to limited companies usually ask the directors to guarantee the loan personally. Record who signed on each loan (Loans tab) and they all appear here.</Notice>
+      <Notice>Add guarantors on each loan and they show here.</Notice>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {list.map((p) => <Stat key={p.name} label={p.name} value={money(p.total)} hint={`${p.loans.length} loan${p.loans.length === 1 ? '' : 's'} guaranteed`} />)}
         {!list.length && <Stat label="Personal guarantees" value="None" hint="No loan has a guarantor recorded" />}
       </div>
       <Card padded={false}>
-        <TableHeader title="Guaranteed loans" subtitle="Each guarantor can be liable for the whole balance, not just a share" />
+        <TableHeader title="Guaranteed loans" subtitle="Each can owe the whole balance" />
         <Table rows={guaranteed} empty={<p className="px-5 pb-5 text-sm text-muted">No guarantees recorded.</p>}
           columns={[
             { key: 'lender', label: 'Lender', render: (l) => <div><div className="font-medium">{l.lender}</div><div className="text-xs text-muted">{l.product}</div></div> },

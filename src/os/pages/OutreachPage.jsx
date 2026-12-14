@@ -43,7 +43,7 @@ function Campaigns() {
   };
   return (
     <>
-      <PageHeader title="Outreach" subtitle="Letters to owners of houses you would like to buy. Print them here, post them, and log the replies." switcher={false} />
+      <PageHeader title="Outreach" subtitle="Letters to owners you'd like to buy from" switcher={false} />
       <ErrorNotice error={error || list.error} />
       <Card title="New campaign">
         <div className="flex flex-wrap items-end gap-3">
@@ -181,7 +181,7 @@ function Campaign({ id }) {
               </div>
             )}
           </Card>
-          <Card title="Letter" subtitle="Fields: {owner} {address} {postcode} {date} {sender_name} {sender_phone} {sender_email} {sender_address}. Your details are in Settings › Rules › Outreach.">
+          <Card title="Letter" subtitle="Fields: {owner} {address} {postcode} {date} {sender_name} {sender_phone} {sender_email} {sender_address}">
             <TextArea label="Letter" rows={14} value={letter ?? camp.letter} onChange={setLetter} />
             {letter != null && letter !== camp.letter && (
               <Button variant="primary" className="mt-2" onClick={() => run(async () => { const upd = await api.patch(`/api/outreach-campaigns/${id}`, { letter }); c.setData(upd); setLetter(null); setMsg('Letter saved.'); })}>Save letter</Button>

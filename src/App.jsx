@@ -1,30 +1,34 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
 import { cx } from './components/ui.jsx';
-import InboxPage from './pages/InboxPage.jsx';
-import AreasPage from './pages/AreasPage.jsx';
-import DealPage from './pages/DealPage.jsx';
-import AssumptionsPage from './pages/AssumptionsPage.jsx';
-import OfferPackPage from './pages/OfferPackPage.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
 import { SignInLink } from './os/components.jsx';
-import TodayPage from './os/pages/TodayPage.jsx';
-import PortfolioPage from './os/pages/PortfolioPage.jsx';
-import PropertyPage from './os/pages/PropertyPage.jsx';
-import EntityPage from './os/pages/EntityPage.jsx';
-import ContactsPage from './os/pages/ContactsPage.jsx';
-import ContactPage from './os/pages/ContactPage.jsx';
-import ProjectsPage from './os/pages/ProjectsPage.jsx';
-import ProjectPage from './os/pages/ProjectPage.jsx';
-import FinancePage from './os/pages/FinancePage.jsx';
-import StatementPage from './os/pages/StatementsPage.jsx';
-import SettingsPage from './os/pages/SettingsPage.jsx';
-import LenderPackPage from './os/pages/LendingPage.jsx';
-import RentsPage from './os/pages/RentsPage.jsx';
-import AskPage from './os/pages/AssistantPage.jsx';
-import ChatPage, { ChatLauncher } from './os/pages/ChatPage.jsx';
-import OutreachPage, { OutreachLetters } from './os/pages/OutreachPage.jsx';
+
+// Each page loads when first opened, so the first screen starts fast.
+const InboxPage = lazy(() => import('./pages/InboxPage.jsx'));
+const AreasPage = lazy(() => import('./pages/AreasPage.jsx'));
+const DealPage = lazy(() => import('./pages/DealPage.jsx'));
+const AssumptionsPage = lazy(() => import('./pages/AssumptionsPage.jsx'));
+const OfferPackPage = lazy(() => import('./pages/OfferPackPage.jsx'));
+const TodayPage = lazy(() => import('./os/pages/TodayPage.jsx'));
+const PortfolioPage = lazy(() => import('./os/pages/PortfolioPage.jsx'));
+const PropertyPage = lazy(() => import('./os/pages/PropertyPage.jsx'));
+const EntityPage = lazy(() => import('./os/pages/EntityPage.jsx'));
+const ContactsPage = lazy(() => import('./os/pages/ContactsPage.jsx'));
+const ContactPage = lazy(() => import('./os/pages/ContactPage.jsx'));
+const ProjectsPage = lazy(() => import('./os/pages/ProjectsPage.jsx'));
+const ProjectPage = lazy(() => import('./os/pages/ProjectPage.jsx'));
+const FinancePage = lazy(() => import('./os/pages/FinancePage.jsx'));
+const StatementPage = lazy(() => import('./os/pages/StatementsPage.jsx'));
+const SettingsPage = lazy(() => import('./os/pages/SettingsPage.jsx'));
+const LenderPackPage = lazy(() => import('./os/pages/LendingPage.jsx'));
+const RentsPage = lazy(() => import('./os/pages/RentsPage.jsx'));
+const AskPage = lazy(() => import('./os/pages/AssistantPage.jsx'));
+const ChatPage = lazy(() => import('./os/pages/ChatPage.jsx'));
+const ChatLauncher = lazy(() => import('./os/pages/ChatPage.jsx').then((m) => ({ default: m.ChatLauncher })));
+const OutreachPage = lazy(() => import('./os/pages/OutreachPage.jsx'));
+const OutreachLetters = lazy(() => import('./os/pages/OutreachPage.jsx').then((m) => ({ default: m.OutreachLetters })));
 
 const icon = (d) => (
   <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -51,6 +55,10 @@ const SECTION_NAV = {
   contacts: 'contacts', contact: 'contacts',
   finance: 'finance', statement: 'finance', settings: 'settings', ask: 'ask', chat: 'chat',
 };
+
+function PageLoading() {
+  return <div className="h-40 animate-pulse rounded-2xl bg-white/60" aria-busy="true" aria-label="Loading" />;
+}
 
 function Logo() {
   return (
@@ -145,10 +153,10 @@ function Shell() {
   const [section, id, tab] = useRoute();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  if (section === 'deal' && tab === 'pack') return <OfferPackPage id={id} />;
-  if (section === 'lender-pack') return <LenderPackPage />;
+  if (section === 'deal' && tab === 'pack') return <Suspense fallback={null}><OfferPackPage id={id} /></Suspense>;
+  if (section === 'lender-pack') return <Suspense fallback={null}><LenderPackPage /></Suspense>;
   if (section === 'sign-in-link') return <div className="min-h-screen bg-paper px-4 py-10"><SignInLink /></div>;
-  if (section === 'outreach-letters') return <OutreachLetters id={id} />;
+  if (section === 'outreach-letters') return <Suspense fallback={null}><OutreachLetters id={id} /></Suspense>;
 
   let page;
   switch (section) {
@@ -196,7 +204,7 @@ function Shell() {
       <main className="px-4 py-6 sm:px-6 lg:ml-[232px] lg:px-8 lg:py-8">
         <div className="mx-auto max-w-[1200px]">
           {dealArea && section !== 'deal' && <DealsSubnav section={section} />}
-          {page}
+          <Suspense fallback={<PageLoading />}>{page}</Suspense>
           {dealArea && (
             <footer className="mt-10 text-xs text-muted no-print">
               Sold prices: HM Land Registry Price Paid Data, © Crown copyright, OGL v3.0. Postcodes: postcodes.io. Figures are estimates for
@@ -205,7 +213,7 @@ function Shell() {
           )}
         </div>
       </main>
-      {section !== 'chat' && <ChatLauncher />}
+      {section !== 'chat' && <Suspense fallback={null}><ChatLauncher /></Suspense>}
     </div>
   );
 }

@@ -174,7 +174,7 @@ export function CustomFieldInputs({ defs, value = {}, onChange }) {
           case 'multiselect':
             return (
               <fieldset key={d.key} className="flex flex-col gap-1">
-                <legend className="text-xs font-medium text-slate-600">{label}</legend>
+                <legend className="text-xs font-medium text-muted">{label}</legend>
                 <div className="flex flex-wrap gap-1.5">
                   {opts(d).map((o) => {
                     const on = (v || []).includes(o.value);
@@ -265,7 +265,7 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
     }
   };
   return (
-    <Card title={title} subtitle="Certificates, invoices, contracts and photos. Tag them to find them later.">
+    <Card title={title} subtitle="Certificates, invoices and photos">
       <ErrorNotice error={error || files.error} />
       {canWrite && (
         <div

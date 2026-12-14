@@ -56,7 +56,7 @@ function LenderPack() {
         {pack.entities.length === 0 && <p className="text-muted">No properties to show.</p>}
         {pack.entities.map((e) => <EntitySection key={e.entity_id} e={e} />)}
         <footer className="border-t border-line pt-3 text-xs text-muted">
-          Values are the latest valuation on or before the date (source shown), else the purchase price. Rent is from the current tenancies.
+          Latest valuation, else price paid. Rent from current tenancies.
           Payments are this month's contractual payment. Rental cover = monthly rent ÷ monthly interest at the pay rate.
         </footer>
       </article>
@@ -188,7 +188,7 @@ export function CapitalPlanner({ filter }) {
           {Object.keys(what).length > 0 && <Button onClick={() => setWhat({})}>Back to settings</Button>}
           <a className="ml-auto text-sm font-medium text-teal hover:underline" href={`#/lender-pack${filter.entity_id ? `?entity=${filter.entity_id}` : ''}`}>Open lender pack →</a>
         </div>
-        <p className="mt-3 text-xs text-muted">Defaults come from Settings › Rules › Capital planner. Rental cover needed: {plan.cfg.icrCompanyPercent}% for companies, {plan.cfg.icrPersonalPercent}% for personal names. Releases under {gbp(plan.cfg.minReleaseGbp)} are not counted.</p>
+        <p className="mt-3 text-xs text-muted">Rental cover needed: {plan.cfg.icrCompanyPercent}% for companies, {plan.cfg.icrPersonalPercent}% for personal names. Releases under {gbp(plan.cfg.minReleaseGbp)} are not counted.</p>
       </Card>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <BigStat dark label="Could put to work" value={gbp(t.available)} hint={t.deals != null ? `About ${t.deals} deal${t.deals === 1 ? '' : 's'} at ${gbp(t.dealCashNeeded)} each` : undefined} />
@@ -214,7 +214,7 @@ export function CapitalPlanner({ filter }) {
             ]} />
         </Card>
       ))}
-      <Notice>A planning aid, not advice. Lenders value, stress and cap loans their own way; check fees, early repayment charges and the tax on taking money out of a company with your broker and accountant.</Notice>
+      <Notice>A planning aid, not advice. Check with your broker and accountant.</Notice>
     </div>
   );
 }
