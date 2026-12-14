@@ -277,7 +277,22 @@ With Drive switched on (Settings › Server and data › File storage), new file
 arrive. A nightly `POST /api/storage/gdrive/push` copies any that failed and, if "keep a copy on
 this server" is off, removes local copies that are safely in Drive.
 
-## 15. Ideas for next recipes
+## 15. Email (Hermes reads the mailboxes)
+
+1. Settings › Email: add each domain (e.g. your letting agent's) and its type. Pick who sends
+   approved replies (Hermes or n8n).
+2. Copy the Hermes job from the same page and run it on the Hermes machine (gateway running).
+3. Each new email lands in the Email section. Senders join Contacts; attachments are proposed for
+   filing on the property; agent statements are read and proposed for posting; money lines Hermes
+   read from invoices are proposed; a reply is drafted. All of it waits on Today.
+4. Replies: edit, Send (that is the approval), Save draft or Reject with a reason. Sent replies and
+   rejection reasons for the same type of sender go into later drafts, so they improve.
+5. n8n instead of Hermes: an IMAP trigger posts `POST /api/email/intake` with the automation token
+   (`message_id, from, to, cc, subject, date, text, attachments[{filename, content_type,
+   data_base64}]`), and a schedule reads `GET /api/approvals?status=approved&executor=n8n`, sends
+   the `send_email` items and calls `POST /api/approvals/:id/complete`.
+
+## 16. Ideas for next recipes
 
 - Weekly: Hermes reads `today`, drafts a summary email to you into the approval queue
 - Monthly: export FreeAgent bank CSV and import it (Settings > Import) until the live link is set up

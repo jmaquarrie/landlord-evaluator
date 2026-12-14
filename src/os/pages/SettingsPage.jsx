@@ -12,6 +12,7 @@ import { AssistantSettings } from './AssistantPage.jsx';
 import { AreaRulesEditor, CalendarSettings, DealStagesEditor } from './PlanningPage.jsx';
 import { ViewingChecklistEditor } from './ReviewPage.jsx';
 import { HermesSettings } from './ChatPage.jsx';
+import { EmailSettings } from './EmailPage.jsx';
 import { OnsRentsImport } from './AreaPage.jsx';
 import { StorageSettings } from './StorageSettings.jsx';
 import { ImportSection, LearnedWording, ListSettingCard } from './ImportPage.jsx';
@@ -24,6 +25,7 @@ const SECTIONS = [
   { id: 'rules', label: 'Rules and thresholds' },
   { id: 'automations', label: 'Automations' },
   { id: 'freeagent', label: 'FreeAgent' },
+  { id: 'email', label: 'Email' },
   { id: 'hermes', label: 'Hermes chat' },
   { id: 'assistant', label: 'Assistant and AI' },
   { id: 'calendar', label: 'Calendar' },
@@ -63,6 +65,7 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'automations' && <AutomationsSection />}
               {active === 'users' && <UsersSection />}
               {active === 'freeagent' && <FreeAgentSettings />}
+              {active === 'email' && <EmailSettings />}
               {active === 'hermes' && <HermesSettings />}
               {active === 'assistant' && <AssistantSettings />}
               {active === 'calendar' && <CalendarSettings />}
@@ -300,6 +303,7 @@ const LIST_LABELS = {
   contact_kinds: ['Contact types', 'The Type column in Contacts.'],
   cost_categories: ['Money categories', 'Categories for money in and out.'],
   entity_colors: ['Entity colours', 'Hex colours offered when you add an entity.'],
+  email_domain_types: ['Email sender types', 'The Type of each domain in Settings › Email.'],
 };
 
 function ListsSection() {

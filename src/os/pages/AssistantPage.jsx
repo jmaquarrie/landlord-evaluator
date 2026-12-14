@@ -32,11 +32,15 @@ export function ApprovalsCard() {
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
+  const [picked, setPicked] = useState({});
+  const needsProperty = (a) => a.payload?.action === 'file_document' && !a.payload.property_id;
+  const props = useLoad(() => ((list.data || []).some(needsProperty) ? api.get('/api/properties', { sort: 'name' }) : Promise.resolve([])), `approval-props:${(list.data || []).filter(needsProperty).length}`);
   const act = async (a, decision) => {
     setBusy(a.id);
     setError(null);
     try {
-      await api.post(`/api/approvals/${a.id}/decide`, { decision });
+      const payload = needsProperty(a) && picked[a.id] ? { ...a.payload, property_id: picked[a.id] } : undefined;
+      await api.post(`/api/approvals/${a.id}/decide`, { decision, ...(payload ? { payload } : {}) });
       list.reload();
     } catch (e) {
       setError(e);
@@ -66,9 +70,17 @@ export function ApprovalsCard() {
                   <PayloadView payload={a.payload} />
                 </>
               )}
-              <div className="mt-2 flex gap-2">
-                <Button size="sm" variant="primary" disabled={busy === a.id} onClick={() => act(a, 'approve')}>Approve</Button>
+              {needsProperty(a) && (
+                <select aria-label="Property" value={picked[a.id] || ''} onChange={(e) => setPicked({ ...picked, [a.id]: e.target.value })}
+                  className="mt-2 h-8 w-full rounded-lg border border-line bg-white px-2 text-sm">
+                  <option value="">Pick the property…</option>
+                  {(props.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              )}
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="primary" disabled={busy === a.id || (needsProperty(a) && !picked[a.id])} onClick={() => act(a, 'approve')}>{a.payload?.action === 'send_email' ? 'Send' : 'Approve'}</Button>
                 <Button size="sm" disabled={busy === a.id} onClick={() => act(a, 'reject')}>Reject</Button>
+                {a.record_type === 'email' && a.record_id && <a href={`#/email/${a.record_id}`} className="text-xs text-teal underline">{a.payload?.action === 'send_email' ? 'Edit in Email' : 'Open email'}</a>}
               </div>
             </li>
           ))}

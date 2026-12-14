@@ -238,6 +238,18 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
   const [tags, setTags] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState(null);
+  // Search inside these documents (text, PDFs and OCR'd scans). Waits for a pause in typing.
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) { setHits(null); return undefined; }
+    const t = setTimeout(() => {
+      api.get('/api/documents/search', { q: term, record_type: recordType, record_id: recordId, limit: 20 })
+        .then(setHits).catch((e) => { setHits([]); setError(e); });
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q, recordType, recordId]);
   const upload = async (list) => {
     if (!list?.length) return;
     setBusy(true);
@@ -284,7 +296,23 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
           <input ref={input} type="file" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
         </div>
       )}
-      {files.loading ? (
+      {(files.data?.length > 0 || q) && (
+        <input type="search" aria-label="Search inside documents" placeholder="Search inside documents" value={q} onChange={(e) => setQ(e.target.value)}
+          className="mb-3 h-10 w-full rounded-full border border-line bg-paper px-4 text-sm placeholder:text-muted/70 focus:border-ink/30 focus:outline-none" />
+      )}
+      {hits ? (
+        hits.length ? (
+          <ul className="divide-y divide-line">
+            {hits.map((h) => (
+              <li key={h.id} className="py-2.5">
+                <button type="button" className="text-left text-sm font-medium text-teal hover:underline" onClick={() => openAttachment(h).catch(setError)}>{h.filename}</button>
+                {h.record_type !== recordType && <span className="ml-2 text-xs text-muted">from a {h.record_type}</span>}
+                {h.passages?.slice(0, 2).map((p, i) => <p key={i} className="mt-1 line-clamp-2 text-xs text-muted">…{p}…</p>)}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-sm text-muted">Nothing matches “{q.trim()}”.</p>
+      ) : files.loading ? (
         <Loading />
       ) : files.data?.length ? (
         <ul className="divide-y divide-line">
@@ -296,6 +324,8 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
               </button>
               {a.tags?.map((t) => <Tag key={t}>{t}</Tag>)}
               {a.drive_file_id && <Tag tone="success" title="A copy is in Google Drive">Drive</Tag>}
+              {a.text_status === 'ocr_pending' && <Tag title="Reading the text from this scan">Reading…</Tag>}
+              {a.text_status === 'no_text' && <Tag title="No text found, so it won't show in searches">No text</Tag>}
               <span className="text-xs text-muted">{Math.max(1, Math.round((a.size || 0) / 1024))} KB · {a.created_at?.slice(0, 10)}</span>
               {canWrite && <Button size="sm" variant="ghost" onClick={() => remove(a)} aria-label={`Delete ${a.filename}`}>Delete</Button>}
             </li>

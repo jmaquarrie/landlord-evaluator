@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { gbpK, pct } from '../lib/format.js';
-import { dealStages } from '../lib/defaults.js';
+import { dealStages, inactiveFrom, isInactiveDeal } from '../lib/defaults.js';
 import { Button, Card, EmptyState, Select, Stat, Tag, Toggle, cx } from '../components/ui.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import AddDealModal from '../components/AddDealModal.jsx';
@@ -29,7 +29,7 @@ export default function InboxPage() {
   );
 
   const visible = rows
-    .filter((r) => (stage === 'active' ? r.deal.stage !== 'Dropped' : stage === 'all' ? true : r.deal.stage === stage))
+    .filter((r) => (stage === 'active' ? !isInactiveDeal(r.deal, settings) : stage === 'inactive' ? isInactiveDeal(r.deal, settings) : stage === 'all' ? true : r.deal.stage === stage))
     .filter((r) => !onlyPassing || r.a.passes)
     .sort((x, y) => {
       if (sort === 'left') return x.a.brr.moneyLeftIn - y.a.brr.moneyLeftIn;
@@ -39,7 +39,7 @@ export default function InboxPage() {
       return y.a.score - x.a.score;
     });
 
-  const passing = rows.filter((r) => r.a.passes && r.deal.stage !== 'Dropped').length;
+  const passing = rows.filter((r) => r.a.passes && !isInactiveDeal(r.deal, settings)).length;
   const live = rows.filter((r) => ['Accepted', 'Refurb'].includes(r.deal.stage));
   const committed = live.reduce((s, r) => s + r.a.brr.cashIn, 0);
   const available = settings.cashPot - committed;
@@ -51,7 +51,7 @@ export default function InboxPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">
-          {deals.length} deals · {passing} pass your buy box
+          {rows.filter((r) => !isInactiveDeal(r.deal, settings)).length} active deals · {passing} pass your buy box
         </p>
         <Button variant="primary" onClick={() => setAdding(true)}>
           + Add deal
@@ -90,7 +90,7 @@ export default function InboxPage() {
             <Select
               value={stage}
               onChange={setStage}
-              options={[{ value: 'active', label: 'All active' }, { value: 'all', label: 'Including dropped' }, ...dealStages(settings).map((s) => ({ value: s, label: s }))]}
+              options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: `Inactive (${inactiveFrom(settings)} on, dropped)` }, { value: 'all', label: 'All deals' }, ...dealStages(settings).map((s) => ({ value: s, label: s }))]}
             />
             <Select value={sort} onChange={setSort} options={SORTS} />
           </div>

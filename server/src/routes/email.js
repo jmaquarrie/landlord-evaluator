@@ -1,0 +1,59 @@
+// Email section (owner only). Hermes or n8n posts messages to /api/email/intake with the automation
+// token; the owner reads them, drafts, sends (an approval Hermes/n8n carries out) and files documents.
+//   POST  /api/email/intake                    one message (see domain/email.js ingestEmail)
+//   GET   /api/email?status=open|new|read|done|ignored&type=&q=
+//   GET   /api/email/settings                  domains to read and how (for Hermes)
+//   GET   /api/email/senders                   who has written, per domain
+//   GET   /api/email/:id                        the email, its files, drafts and earlier mail
+//   PATCH /api/email/:id {status?, property_id?}
+//   POST  /api/email/:id/drafts {instruction?}  AI draft (Hermes), saved as a draft
+//   POST  /api/email/:id/drafts/blank           an empty draft to write yourself
+//   PATCH /api/email/drafts/:id {to?, subject?, body?}
+//   POST  /api/email/drafts/:id/send {to?, subject?, body?}   = approve; Hermes/n8n sends it
+//   POST  /api/email/drafts/:id/reject {feedback?}            taught to later drafts
+import { requireOwner } from '../domain/access.js';
+import { forbidden } from '../domain/access.js';
+import { aiConfig } from '../domain/statements.js';
+import { askAgent } from '../domain/hermes.js';
+import {
+  createDraft, emailSettings, getEmail, ingestEmail, listEmails, rejectDraft, saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
+} from '../domain/email.js';
+import { accessOf, actorOf } from './records.js';
+
+export default async function emailRoutes(app, { db, storage, notify = null, fetchImpl = fetch, env = process.env, statementAi = aiConfig() }) {
+  app.addHook('preHandler', async (req) => {
+    if (req.url.startsWith('/api/email')) requireOwner(accessOf(req));
+  });
+  const ask = ({ system, user, job }) => askAgent(db, { system, user, job }, { fetchImpl, env });
+
+  app.post('/api/email/intake', { bodyLimit: 60 * 1024 * 1024 }, async (req, reply) => {
+    const out = await ingestEmail(db, req.body || {}, { storage, actor: actorOf(req), notify, ask, ai: statementAi, fetchImpl });
+    if (out.id && !out.duplicate) reply.code(201);
+    return out;
+  });
+  app.get('/api/email', async (req) => listEmails(db, { status: req.query.status || null, type: req.query.type || null, q: req.query.q || null, limit: req.query.limit }));
+  app.get('/api/email/settings', async () => {
+    const s = await emailSettings(db);
+    return { domains: s.domains, lookbackDays: s.lookbackDays, sendVia: s.sendVia, autoDraft: s.autoDraft };
+  });
+  app.get('/api/email/senders', async () => sendersByDomain(db));
+  app.get('/api/email/:id', async (req) => getEmail(db, req.params.id));
+  app.patch('/api/email/:id', async (req) => updateEmail(db, req.params.id, req.body || {}, { actor: actorOf(req) }));
+
+  app.post('/api/email/:id/drafts', async (req, reply) => {
+    const body = await writeDraft(db, req.params.id, { instruction: req.body?.instruction || null }, { ask });
+    reply.code(201);
+    return createDraft(db, req.params.id, { body, source: 'ai' }, { actor: actorOf(req) });
+  });
+  app.post('/api/email/:id/drafts/blank', async (req, reply) => {
+    reply.code(201);
+    return createDraft(db, req.params.id, { body: '', source: 'owner' }, { actor: actorOf(req) });
+  });
+  app.patch('/api/email/drafts/:id', async (req) => saveDraft(db, req.params.id, req.body || {}, { actor: actorOf(req) }));
+  app.post('/api/email/drafts/:id/send', async (req) => {
+    // Pressing Send is the owner's approval, so the automation token can't do it.
+    if (accessOf(req).automation) throw forbidden('Sending needs a person');
+    return sendDraft(db, req.params.id, req.body || {}, { actor: actorOf(req) });
+  });
+  app.post('/api/email/drafts/:id/reject', async (req) => rejectDraft(db, req.params.id, { feedback: req.body?.feedback }, { actor: actorOf(req) }));
+}

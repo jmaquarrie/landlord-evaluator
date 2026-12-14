@@ -9,7 +9,7 @@ import { projectProgress } from './ProjectsPage.jsx';
 import { Stat, tenancyFlags } from './PropertyPage.jsx';
 import { ApprovalsCard } from './AssistantPage.jsx';
 import { GoalsCard } from './PlanningPage.jsx';
-import { dealStages } from '../../lib/defaults.js';
+import { dealStages, isInactiveDeal } from '../../lib/defaults.js';
 
 function greeting() {
   const h = new Date().getHours();
@@ -154,9 +154,8 @@ function Dashboard() {
 function DealPipeline({ compact }) {
   const { deals, settings } = useStore();
   const stages = dealStages(settings).filter((s) => s !== 'Dropped');
-  const last = stages[stages.length - 1];
   const count = (s) => deals.filter((d) => d.stage === s).length;
-  const recent = [...deals].filter((d) => !['Dropped', last].includes(d.stage)).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, compact ? 3 : 5);
+  const recent = [...deals].filter((d) => !isInactiveDeal(d, settings)).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, compact ? 3 : 5);
   return (
     <Card title="Deal pipeline" actions={<a href="#/deals" className="text-sm text-teal underline">All deals</a>}>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">

@@ -4,6 +4,7 @@ import { analyseDeal } from '../lib/analyse.js';
 import { gbpK, pct } from '../lib/format.js';
 import { dealStages } from '../lib/defaults.js';
 import { serverConfigured } from '../os/api.js';
+import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
 import { Button, EmptyState, Stat, Tabs, Tag, cx, scoreTone } from '../components/ui.jsx';
 import SignalTags from '../components/SignalTags.jsx';
@@ -101,6 +102,7 @@ export default function DealPage({ id, tab = 'brr' }) {
             )}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2 no-print">
+            <DealActions deal={deal} update={update} />
             <Button onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
             <Button variant="danger" onClick={remove}>
               Delete

@@ -117,7 +117,7 @@ export function Markdown({ text }) {
 
 // ---------------------------------------------------------------- the conversation itself
 
-function Conversation({ conversationId, onConversation, compact = false, withContext = false }) {
+export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -152,7 +152,7 @@ function Conversation({ conversationId, onConversation, compact = false, withCon
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     try {
-      await streamChat({ conversationId: idRef.current, message: text, ...(withContext ? { context: pageContext() } : {}) }, {
+      await streamChat({ conversationId: idRef.current, message: text, ...(context ? { context } : withContext ? { context: pageContext() } : {}) }, {
         signal: ctrl.signal,
         onEvent: (event, data) => {
           if (event === 'start') {
@@ -181,8 +181,8 @@ function Conversation({ conversationId, onConversation, compact = false, withCon
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
         {!messages.length && (
           <div className="rounded-2xl bg-white p-4 text-sm text-muted ring-1 ring-line">
-            Ask about your portfolio, deals, money or documents.
-            {withContext && ' It knows which page you have open.'}
+            {placeholder || 'Ask about your portfolio, deals, money or documents.'}
+            {!placeholder && withContext && ' It knows which page you have open.'}
           </div>
         )}
         {messages.map((m) => (

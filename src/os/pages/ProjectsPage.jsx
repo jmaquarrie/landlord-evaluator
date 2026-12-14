@@ -76,9 +76,9 @@ function Projects() {
   );
 }
 
-function NewProjectModal({ entities, defaultEntity, onClose, onSaved }) {
+export function NewProjectModal({ entities, defaultEntity, onClose, onSaved, defaults = {} }) {
   const templates = useLoad(() => api.get('/api/config/templates', { kind: 'project' }), 'tpl');
-  const [form, setForm] = useState({ template_id: '', name: '', start_on: todayIso(), entity_id: defaultEntity || entities[0]?.id || '', property_id: '' });
+  const [form, setForm] = useState({ template_id: '', name: '', start_on: todayIso(), entity_id: defaultEntity || entities[0]?.id || '', property_id: '', ...defaults });
   const props = useLoad(() => (form.entity_id ? api.get('/api/properties', { entity_id: form.entity_id, sort: 'name' }) : Promise.resolve([])), form.entity_id);
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
