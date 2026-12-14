@@ -19,6 +19,8 @@ import { addressesIn, logEmail } from './emails.js';
 import { createApproval, decide } from './approvals.js';
 import { indexAttachment } from './documents.js';
 import { createStatement, deleteStatement } from './statements.js';
+import { projectFromTemplate, templateOfType } from './projects.js';
+import { ownerOn } from './records.js';
 
 const MAX_BODY = 100000;
 const MAX_FILE = 25 * 1024 * 1024;
@@ -218,17 +220,75 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
   return { id, contact_id: contact?.id || null, contact_added: !!contact?.added, property_id: propertyId, proposed: proposed.map((a) => a.id), draft_id: draft?.id || null };
 }
 
-export async function listEmails(db, { status = null, type = null, q = null, limit = 100 } = {}) {
+/** Every address the owner receives mail at (Settings > Email and the contact timeline setting). */
+export async function ownAddresses(db) {
+  const a = (await setting(db, 'email')) || {};
+  const b = (await setting(db, 'email_logging')) || {};
+  return [...new Set([...(a.ownAddresses || []), ...(b.ownAddresses || [])].map((x) => String(x).toLowerCase().trim()).filter(Boolean))];
+}
+
+/** Which of the owner's addresses got this email: an own address in To/Cc, else the mailbox Hermes read. */
+export function receivedBy(email, own = []) {
+  if (email.direction === 'out') return email.from_address;
+  const all = [...(email.to_addresses || []), ...(email.cc_addresses || [])].map((x) => String(x).toLowerCase());
+  const mine = all.find((x) => own.includes(x));
+  if (mine) return mine;
+  const box = addressesIn(email.mailbox)[0];
+  return box || all[0] || null;
+}
+
+export async function maintenanceWords(db) {
+  return ((await db.query("SELECT items FROM lists WHERE key = 'maintenance_words'")).rows[0]?.items || [])
+    .map((w) => String(w).toLowerCase().trim()).filter(Boolean);
+}
+
+/** The maintenance words (Settings > Lists) found in a piece of text, as whole words. */
+export function maintenanceHits(text, words = []) {
+  const t = ` ${String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+  return words.filter((w) => {
+    const k = w.replace(/[^a-z0-9]+/g, ' ').trim();
+    return k && t.includes(` ${k} `);
+  });
+}
+
+/** Start a Maintenance project from an email, on the property it's about. */
+export async function maintenanceFromEmail(db, id, body = {}, { access }) {
+  const { email } = await getEmail(db, id);
+  const propertyId = body.property_id || email.property_id;
+  if (!propertyId) throw badRequest('Link the email to a property first');
+  const tpl = body.template_id
+    ? (await db.query("SELECT * FROM templates WHERE id = $1 AND kind = 'project'", [body.template_id])).rows[0]
+    : await templateOfType(db, 'maintenance');
+  if (!tpl) throw badRequest('No Maintenance project template: add one in Settings > Templates');
+  const startOn = new Date().toISOString().slice(0, 10);
+  const entityId = await ownerOn(db, propertyId, startOn);
+  const name = String(body.name || email.subject || 'Maintenance').replace(/^((re|fw|fwd):\s*)+/i, '').slice(0, 200) || 'Maintenance';
+  const out = await projectFromTemplate(db, {
+    template_id: tpl.id, name, start_on: startOn, entity_id: entityId, property_id: propertyId,
+    data: { emailId: id, reportedBy: email.from_address, description: String(email.body_text || '').slice(0, 2000) },
+  }, { access });
+  if (!email.property_id) await db.query('UPDATE emails SET property_id = $2, updated_at = now() WHERE id = $1', [id, propertyId]);
+  if (email.contact_id) {
+    await db.query('INSERT INTO record_links (id, contact_id, record_type, record_id, role) VALUES ($1, $2, $3, $4, $5)',
+      [newId(), email.contact_id, 'project', out.project.id, 'Reported by']);
+  }
+  return out;
+}
+
+export async function listEmails(db, { status = null, type = null, q = null, limit = 100, contactId = null, domain = null, propertyId = null } = {}) {
   const where = [];
   const params = [];
   if (status === 'open') where.push("e.status IN ('new', 'read')");
   else if (status) { params.push(status); where.push(`e.status = $${params.length}`); }
   if (type) { params.push(type); where.push(`e.domain_type = $${params.length}`); }
+  if (contactId) { params.push(contactId); where.push(`e.contact_id = $${params.length}`); }
+  if (domain) { params.push(String(domain).toLowerCase()); where.push(`(e.domain = $${params.length} OR e.domain LIKE '%.' || $${params.length})`); }
+  if (propertyId) { params.push(propertyId); where.push(`e.property_id = $${params.length}`); }
   if (q) { params.push(`%${String(q).slice(0, 100)}%`); where.push(`(e.subject ILIKE $${params.length} OR e.body_text ILIKE $${params.length} OR e.from_address ILIKE $${params.length} OR e.from_name ILIKE $${params.length})`); }
   params.push(Math.min(500, Number(limit) || 100));
-  return (await db.query(
+  const rows = (await db.query(
     `SELECT e.id, e.from_address, e.from_name, e.subject, e.received_at, e.domain, e.domain_type, e.status, e.direction, e.property_id, e.contact_id,
-            left(e.body_text, 180) AS snippet, p.name AS property_name,
+            e.mailbox, e.to_addresses, e.cc_addresses, left(e.body_text, 180) AS snippet, left(e.body_text, 4000) AS scan_text, p.name AS property_name,
             (SELECT count(*)::int FROM attachments a WHERE a.email_id = e.id) AS files,
             (SELECT d.status FROM email_drafts d WHERE d.email_id = e.id ORDER BY d.updated_at DESC LIMIT 1) AS draft_status
        FROM emails e LEFT JOIN properties p ON p.id = e.property_id
@@ -236,6 +296,11 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
       ORDER BY e.received_at DESC LIMIT $${params.length}`,
     params,
   )).rows;
+  const own = await ownAddresses(db);
+  const words = await maintenanceWords(db);
+  return rows.map(({ scan_text, ...e }) => ({
+    ...e, received_by: receivedBy(e, own), maintenance: maintenanceHits(`${e.subject || ''}\n${scan_text || ''}`, words).length > 0,
+  }));
 }
 
 export async function getEmail(db, id) {
@@ -253,7 +318,13 @@ export async function getEmail(db, id) {
       [id, email.thread_ref, email.from_address],
     ),
   ]);
-  return { email, attachments: attachments.rows, drafts: drafts.rows, thread: thread.rows };
+  const words = maintenanceHits(`${email.subject || ''}\n${email.body_text || ''}`, await maintenanceWords(db));
+  const projects = (await db.query("SELECT id, name, stage FROM projects WHERE data->>'emailId' = $1", [id])).rows;
+  return {
+    email: { ...email, received_by: receivedBy(email, await ownAddresses(db)) },
+    maintenance: { words, projects },
+    attachments: attachments.rows, drafts: drafts.rows, thread: thread.rows,
+  };
 }
 
 export async function updateEmail(db, id, body, { actor }) {
@@ -262,7 +333,28 @@ export async function updateEmail(db, id, body, { actor }) {
   const propertyId = body.property_id === undefined ? before.property_id : body.property_id || null;
   await db.query('UPDATE emails SET status = $2, property_id = $3, updated_at = now() WHERE id = $1', [id, status, propertyId]);
   await audit(db, { actor, action: 'update', recordType: 'emails', recordId: id, before: { status: before.status, property_id: before.property_id }, after: { status, property_id: propertyId } });
+  // Done: the suggested reply is no longer wanted. Ignored: nothing from this email is.
+  if (status !== before.status && status === 'ignored') await withdrawForEmail(db, id, { actor, note: 'Email ignored' });
+  if (status !== before.status && status === 'done') await withdrawForEmail(db, id, { actor, note: 'Email done', repliesOnly: true });
   return getEmail(db, id);
+}
+
+/**
+ * Take an email's pending approvals off Today (status withdrawn). repliesOnly keeps document and
+ * money proposals; keep is an approval to leave alone (the reply being sent).
+ */
+export async function withdrawForEmail(db, emailId, { actor, note = null, repliesOnly = false, keep = null } = {}) {
+  const rows = (await db.query(
+    `UPDATE approvals SET status = 'withdrawn', decision_note = $2, decided_by = $3, decided_at = now(), updated_at = now()
+      WHERE status = 'pending' AND record_type = 'email' AND record_id = $1 AND ($4::boolean IS NOT TRUE OR kind = 'email') AND id IS DISTINCT FROM $5
+      RETURNING id`,
+    [emailId, note, actor, repliesOnly, keep],
+  )).rows;
+  if (rows.length) {
+    await db.query("UPDATE email_drafts SET status = 'draft', updated_at = now() WHERE approval_id = ANY($1) AND status = 'proposed'", [rows.map((r) => r.id)]);
+    await audit(db, { actor, action: 'withdraw', recordType: 'emails', recordId: emailId, after: { approvals: rows.map((r) => r.id), note } });
+  }
+  return rows.length;
 }
 
 /** Who has written from each domain in Settings (for Settings > Email). */
@@ -385,6 +477,7 @@ export async function sendDraft(db, id, body = {}, { actor, notify = null }) {
   await decide(db, approvalId, { decision: 'approve', payload }, { actor });
   d = (await db.query("UPDATE email_drafts SET status = 'queued', approval_id = $2, updated_at = now() WHERE id = $1 RETURNING *", [id, approvalId])).rows[0];
   await db.query("UPDATE emails SET status = 'done', updated_at = now() WHERE id = $1", [d.email_id]);
+  await withdrawForEmail(db, d.email_id, { actor, note: 'Answered with another reply', repliesOnly: true, keep: approvalId });
   return d;
 }
 
@@ -411,7 +504,10 @@ export async function syncDraftWithApproval(db, a) {
       WHERE id = $1`,
     [a.payload.draftId, status, body, a.decision_note || null],
   );
-  if (status === 'queued' || status === 'sent') await db.query("UPDATE emails SET status = 'done', updated_at = now() WHERE id = $1", [a.payload.emailId]);
+  if (status === 'queued' || status === 'sent') {
+    await db.query("UPDATE emails SET status = 'done', updated_at = now() WHERE id = $1", [a.payload.emailId]);
+    await withdrawForEmail(db, a.payload.emailId, { actor: 'app', note: 'Answered with another reply', repliesOnly: true, keep: a.id });
+  }
 }
 
 /** Approved "file this document on a property": moves the attachment from the contact. */

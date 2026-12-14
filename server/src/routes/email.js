@@ -1,7 +1,7 @@
 // Email section (owner only). Hermes or n8n posts messages to /api/email/intake with the automation
 // token; the owner reads them, drafts, sends (an approval Hermes/n8n carries out) and files documents.
 //   POST  /api/email/intake                    one message (see domain/email.js ingestEmail)
-//   GET   /api/email?status=open|new|read|done|ignored&type=&q=
+//   GET   /api/email?status=open|new|read|done|ignored&type=&q=&contact_id=&domain=&property_id=
 //   GET   /api/email/settings                  domains to read and how (for Hermes)
 //   GET   /api/email/senders                   who has written, per domain
 //   GET   /api/email/:id                        the email, its files, drafts and earlier mail
@@ -11,12 +11,13 @@
 //   PATCH /api/email/drafts/:id {to?, subject?, body?}
 //   POST  /api/email/drafts/:id/send {to?, subject?, body?}   = approve; Hermes/n8n sends it
 //   POST  /api/email/drafts/:id/reject {feedback?}            taught to later drafts
+//   POST  /api/email/:id/maintenance {property_id?, name?}    start a Maintenance project from it
 import { requireOwner } from '../domain/access.js';
 import { forbidden } from '../domain/access.js';
 import { aiConfig } from '../domain/statements.js';
 import { askAgent } from '../domain/hermes.js';
 import {
-  createDraft, emailSettings, getEmail, ingestEmail, listEmails, rejectDraft, saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
+  createDraft, emailSettings, getEmail, ingestEmail, listEmails, maintenanceFromEmail, rejectDraft, saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
 } from '../domain/email.js';
 import { accessOf, actorOf } from './records.js';
 
@@ -31,13 +32,20 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
     if (out.id && !out.duplicate) reply.code(201);
     return out;
   });
-  app.get('/api/email', async (req) => listEmails(db, { status: req.query.status || null, type: req.query.type || null, q: req.query.q || null, limit: req.query.limit }));
+  app.get('/api/email', async (req) => listEmails(db, {
+    status: req.query.status || null, type: req.query.type || null, q: req.query.q || null, limit: req.query.limit,
+    contactId: req.query.contact_id || null, domain: req.query.domain || null, propertyId: req.query.property_id || null,
+  }));
   app.get('/api/email/settings', async () => {
     const s = await emailSettings(db);
     return { domains: s.domains, lookbackDays: s.lookbackDays, sendVia: s.sendVia, autoDraft: s.autoDraft };
   });
   app.get('/api/email/senders', async () => sendersByDomain(db));
   app.get('/api/email/:id', async (req) => getEmail(db, req.params.id));
+  app.post('/api/email/:id/maintenance', async (req, reply) => {
+    reply.code(201);
+    return maintenanceFromEmail(db, req.params.id, req.body || {}, { access: accessOf(req) });
+  });
   app.patch('/api/email/:id', async (req) => updateEmail(db, req.params.id, req.body || {}, { actor: actorOf(req) }));
 
   app.post('/api/email/:id/drafts', async (req, reply) => {

@@ -5,6 +5,7 @@ import { useSession } from '../session.jsx';
 import { AttachmentsPanel, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
 import { dayMonth, initials } from '../format.js';
 import { ContactModal } from './ContactsPage.jsx';
+import { AllFieldsModal } from './ContactFields.jsx';
 
 // Records a contact can be linked to, and how to list them.
 const LINKABLE = {
@@ -31,6 +32,7 @@ function Contact({ id }) {
   const history = useLoad(() => (session.isOwner ? api.get('/api/audit', { record_type: 'contacts', record_id: id, limit: 20 }) : Promise.resolve([])), id);
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [allFields, setAllFields] = useState(false);
   const canWrite = session.isOwner || session.me?.write?.length > 0;
 
   if (contact.loading) return <Loading />;
@@ -56,9 +58,10 @@ function Contact({ id }) {
             <Row label="Phone" value={c.phone ? <a className="text-teal underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
             <Row label="Trades" value={c.trades?.length ? <span className="flex flex-wrap justify-end gap-1">{c.trades.map((t) => <Tag key={t} tone="warning">{t}</Tag>)}</span> : '—'} />
             <Row label="Tags" value={c.tags?.length ? <span className="flex flex-wrap justify-end gap-1">{c.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span> : '—'} />
-            {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />)}
+            {(defs.data || []).filter((d) => !d.archived && d.starred).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />)}
             <Row label="Follow up" value={c.next_follow_up_on ? `On ${dayMonth(c.next_follow_up_on)}` : c.follow_up_days ? `Every ${c.follow_up_days} days` : 'Cadence for the type'} />
             <Row label="Added" value={dayMonth(c.created_at?.slice(0, 10))} />
+            <button type="button" onClick={() => setAllFields(true)} className="mt-3 text-sm font-medium text-teal hover:underline">Edit custom fields</button>
           </Card>
         </div>
         <div className="space-y-5">
@@ -92,6 +95,7 @@ function Contact({ id }) {
         </div>
       </div>
       {editing && <ContactModal contact={c} lists={lists.data} defs={(defs.data || []).filter((d) => !d.archived)} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); contact.reload(); }} />}
+      {allFields && <AllFieldsModal contact={c} canWrite={canWrite} onClose={() => { setAllFields(false); defs.reload(); }} onSaved={() => { contact.reload(); defs.reload(); }} />}
       {linking && <LinkModal contactId={c.id} onClose={() => setLinking(false)} onSaved={() => { setLinking(false); links.reload(); }} />}
     </>
   );

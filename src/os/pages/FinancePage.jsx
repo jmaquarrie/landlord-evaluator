@@ -17,6 +17,7 @@ import { AgentScorecard } from './AssistantPage.jsx';
 import { Goals } from './PlanningPage.jsx';
 import { Incorporation } from './ReviewPage.jsx';
 import { ClassifyCosts } from './ImportPage.jsx';
+import { InvoicesPanel } from './Invoices.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -31,6 +32,7 @@ const TABS = [
   { id: 'guarantees', label: 'Guarantees' },
   { id: 'insurance', label: 'Insurance' },
   { id: 'ledger', label: 'Money in and out' },
+  { id: 'invoices', label: 'Invoices' },
   { id: 'statements', label: 'Agent statements' },
   { id: 'agents', label: 'Letting agents' },
   { id: 'bank', label: 'Bank' },
@@ -63,6 +65,7 @@ function Finance({ tab }) {
       <div className="mb-5"><Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/finance/${t}`)} /></div>
       {tab === 'overview' && <Overview filter={filter} propName={propName} />}
       {tab === 'statements' && <StatementsList />}
+      {tab === 'invoices' && <InvoicesPanel key={filter.entity_id || 'all'} entityId={filter.entity_id || null} />}
       {tab === 'bank' && <BankReconciliation />}
       {tab === 'pnl' && <ProfitAndLoss filter={filter} />}
       {tab === 'cashflow' && <Cashflow filter={filter} />}

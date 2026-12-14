@@ -34,15 +34,29 @@ function Projects() {
     return { projects, tasks };
   }, JSON.stringify(filter));
   const [adding, setAdding] = useState(false);
+  const [type, setType] = useState('');
+  const templates = useLoad(() => api.get('/api/config/templates', { kind: 'project', all: 'true' }), 'tpl-all');
   const writable = session.entities.filter((e) => session.canWrite(e.id));
+  // A project's type is its template's name (Maintenance, BRR purchase to let, HMO conversion...).
+  const typeOf = (p) => templates.data?.find((t) => t.id === p.template_id)?.name || 'Other';
+  const all = data.data?.projects || [];
+  const types = [...new Set(all.map(typeOf))].sort();
 
-  const cards = (data.data?.projects || []).map((p) => ({ p, prog: projectProgress(data.data.tasks.filter((t) => t.project_id === p.id)) }));
+  const cards = all.filter((p) => !type || typeOf(p) === type).map((p) => ({ p, prog: projectProgress(data.data.tasks.filter((t) => t.project_id === p.id)) }));
   const stages = [...new Set(cards.map((c) => c.prog.stage))];
 
   return (
     <>
-      <PageHeader title="Projects" subtitle="Purchase to refinance" actions={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New project</Button>} />
+      <PageHeader title="Projects" subtitle="Purchases, refurbs and maintenance" actions={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New project</Button>} />
       <ErrorNotice error={data.error} onRetry={data.reload} />
+      {types.length > 1 && (
+        <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="Project type">
+          {['', ...types].map((t) => (
+            <button key={t || 'all'} type="button" aria-pressed={type === t} onClick={() => setType(t)}
+              className={`rounded-full border px-3 py-1 text-xs font-medium ${type === t ? 'border-ink bg-ink text-white' : 'border-line bg-white'}`}>{t || 'All'}</button>
+          ))}
+        </div>
+      )}
       {data.loading ? <Loading /> : cards.length === 0 ? (
         <SectionEmpty title="No projects yet" body="Start one from a template when an offer is accepted. Tasks and due dates are laid out for you, and you can change the template in Settings." action={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New project</Button>} />
       ) : (

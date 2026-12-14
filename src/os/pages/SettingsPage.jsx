@@ -16,6 +16,7 @@ import { EmailSettings } from './EmailPage.jsx';
 import { OnsRentsImport } from './AreaPage.jsx';
 import { StorageSettings } from './StorageSettings.jsx';
 import { ImportSection, LearnedWording, ListSettingCard } from './ImportPage.jsx';
+import { FieldModal, RECORD_TYPE_LABELS, slugKey } from '../fieldDefs.jsx';
 
 const SECTIONS = [
   { id: 'server', label: 'Server and data' },
@@ -32,12 +33,6 @@ const SECTIONS = [
   { id: 'import', label: 'Import' },
   { id: 'users', label: 'People and access' },
 ];
-
-const RECORD_TYPE_LABELS = {
-  contact: 'Contacts', property: 'Properties', deal: 'Deals', project: 'Projects', entity: 'Entities', person: 'People',
-  loan: 'Loans', insurance: 'Insurance', ledger: 'Money lines', task: 'Tasks', compliance: 'Compliance', tenancy: 'Tenancies',
-};
-const FIELD_TYPES = ['text', 'number', 'currency', 'date', 'boolean', 'select', 'multiselect', 'url', 'email'];
 
 export default function SettingsPage({ section = 'server' }) {
   const session = useSession();
@@ -224,9 +219,13 @@ function FieldsSection() {
     await api.patch(`/api/field-definitions/${d.id}`, { archived: !d.archived });
     defs.reload();
   };
+  const toggleStar = async (d) => {
+    await api.patch(`/api/field-definitions/${d.id}`, { starred: !d.starred });
+    defs.reload();
+  };
   return (
     <Card padded={false}>
-      <TableHeader title="Custom fields" subtitle="Your own columns on any record"
+      <TableHeader title="Custom fields" subtitle="Starred fields show by default"
         actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>Add field</Button>} />
       <div className="flex flex-wrap gap-1.5 px-5 pb-4">
         {Object.entries(RECORD_TYPE_LABELS).map(([k, label]) => (
@@ -243,6 +242,9 @@ function FieldsSection() {
             { key: 'type', label: 'Type', render: (d) => <Tag>{d.type}</Tag> },
             { key: 'options', label: 'Options', render: (d) => (d.options?.length ? d.options.map((o) => (typeof o === 'string' ? o : o.label)).join(', ') : '—') },
             { key: 'required', label: 'Required', render: (d) => (d.required ? 'Yes' : '') },
+            { key: 'starred', label: 'Starred', render: (d) => (session.isOwner
+              ? <button type="button" aria-label={d.starred ? 'Unstar' : 'Star'} aria-pressed={!!d.starred} onClick={() => toggleStar(d)} className={d.starred ? 'text-lg text-ink' : 'text-lg text-line hover:text-muted'}>★</button>
+              : (d.starred ? '★' : '')) },
             ...(session.isOwner ? [{
               key: 'act', label: '', align: 'right', render: (d) => (
                 <span className="flex justify-end gap-1 whitespace-nowrap">
@@ -260,43 +262,6 @@ function FieldsSection() {
   );
 }
 
-const slugKey = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, '_$1').slice(0, 40);
-
-function FieldModal({ def, recordType, position, onClose, onSaved }) {
-  const [form, setForm] = useState({
-    label: def?.label || '', key: def?.key || '', type: def?.type || 'text', required: def?.required || false,
-    options: (def?.options || []).map((o) => (typeof o === 'string' ? o : o.label)).join(', '),
-  });
-  const [error, setError] = useState(null);
-  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
-  const save = async () => {
-    const body = {
-      label: form.label, type: form.type, required: form.required,
-      options: ['select', 'multiselect'].includes(form.type) ? form.options.split(',').map((o) => o.trim()).filter(Boolean) : [],
-    };
-    try {
-      if (def) await api.patch(`/api/field-definitions/${def.id}`, body);
-      else await api.post('/api/field-definitions', { ...body, record_type: recordType, key: form.key || slugKey(form.label), position });
-      onSaved();
-    } catch (e) {
-      setError(e);
-    }
-  };
-  return (
-    <Modal open title={def ? 'Edit field' : `Add field to ${RECORD_TYPE_LABELS[recordType].toLowerCase()}`} onClose={onClose}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.label}>Save</Button></>}>
-      <div className="space-y-3">
-        <ErrorNotice error={error} />
-        <TextInput label="Label" placeholder="Gas Safe number" value={form.label} onChange={(v) => set({ label: v })} />
-        {!def && <TextInput label="Key" hint={`Used in filters and exports. Can't be changed later. Default: ${slugKey(form.label) || '…'}`} value={form.key} onChange={(v) => set({ key: slugKey(v) })} />}
-        <Select label="Type" value={form.type} onChange={(v) => set({ type: v })} options={FIELD_TYPES.map((t) => ({ value: t, label: t }))} />
-        {['select', 'multiselect'].includes(form.type) && <TextInput label="Options" hint="Separate with commas" value={form.options} onChange={(v) => set({ options: v })} />}
-        <Toggle label="Required on new records" checked={form.required} onChange={(v) => set({ required: v })} />
-      </div>
-    </Modal>
-  );
-}
-
 // ---------------------------------------------------------------- Lists
 const LIST_LABELS = {
   trades: ['Trades', 'Tag contacts by trade, then filter the contacts table by them.'],
@@ -304,6 +269,7 @@ const LIST_LABELS = {
   cost_categories: ['Money categories', 'Categories for money in and out.'],
   entity_colors: ['Entity colours', 'Hex colours offered when you add an entity.'],
   email_domain_types: ['Email sender types', 'The Type of each domain in Settings › Email.'],
+  maintenance_words: ['Maintenance words', 'Emails with these get a Create maintenance task button.'],
 };
 
 function ListsSection() {

@@ -216,7 +216,7 @@ export const RESOURCES = {
   'field-definitions': {
     scope: 'config',
     table: 'field_definitions',
-    columns: ['record_type', 'key', 'label', 'type', 'options', 'required', 'position', 'archived'],
+    columns: ['record_type', 'key', 'label', 'type', 'options', 'required', 'position', 'archived', 'starred'],
     json: ['options'],
     required: ['record_type', 'key', 'label', 'type'],
     validate(row) {

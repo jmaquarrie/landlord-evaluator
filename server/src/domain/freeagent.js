@@ -68,8 +68,8 @@ export async function completeAuthorization(db, cfg, { code, state }, { fetchImp
   );
   const client = await clientFor(db, cfg, row.entity_id, { fetchImpl });
   const company = (await client.get('/v2/company')).company || {};
-  await db.query('UPDATE freeagent_connections SET company_name = $2, company_type = $3 WHERE entity_id = $1',
-    [row.entity_id, company.name || null, company.type || null]);
+  await db.query('UPDATE freeagent_connections SET company_name = $2, company_type = $3, subdomain = $4 WHERE entity_id = $1',
+    [row.entity_id, company.name || null, company.type || null, company.subdomain || null]);
   await audit(db, { actor, action: 'freeagent-connect', recordType: 'entity', recordId: row.entity_id, after: { company: company.name, type: company.type } });
   return { entity_id: row.entity_id, company_name: company.name || null, company_type: company.type || null };
 }
@@ -115,25 +115,29 @@ export async function clientFor(db, cfg, entityId, { fetchImpl = fetch } = {}) {
     }
     return out;
   };
-  // Writes are only made by approved items (see freeagentBooks.js); the caller checks approval.
-  const post = async (path, body) => {
-    const url = new URL(`${base}${path}`);
+  // Writes are made by approved items (see freeagentBooks.js) or by the owner's own click
+  // (invoices.js); the caller checks which.
+  const send = async (method, path, body) => {
+    const url = new URL(path.startsWith('http') ? path : `${base}${path}`);
+    if (!url.href.startsWith(base)) throw new Error('Refusing to call a non-FreeAgent address');
     const res = await fetchImpl(url.href, {
-      method: 'POST',
+      method,
       headers: { authorization: `Bearer ${token}`, accept: 'application/json', 'content-type': 'application/json', 'user-agent': UA },
-      body: JSON.stringify(body),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (res.status === 401) throw new HttpError(502, 'FreeAgent access was revoked. Connect again in Settings.');
-    const text = await res.text();
+    const text = typeof res.text === 'function' ? await res.text() : JSON.stringify(await res.json());
     let json = null;
     try { json = text ? JSON.parse(text) : null; } catch { json = null; }
     if (!res.ok) {
       const why = json?.errors ? JSON.stringify(json.errors).slice(0, 300) : text.slice(0, 300);
       throw new HttpError(502, `FreeAgent refused it (${res.status})${why ? `: ${why}` : ''}`);
     }
-    return { location: res.headers.get('location'), body: json };
+    return { location: res.headers?.get?.('location') || null, body: json };
   };
-  return { get, all, post };
+  const post = (path, body) => send('POST', path, body);
+  const put = (path, body) => send('PUT', path, body);
+  return { get, all, post, put };
 }
 
 const addDays = (iso, n) => {

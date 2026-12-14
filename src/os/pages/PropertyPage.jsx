@@ -8,6 +8,7 @@ import { RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, ledgerFields, money, monthlyRent, tenancyFields } from '../fields.js';
 import { AreaFlags, SellOrHold } from './PlanningPage.jsx';
 import { PropertyArea } from './AreaPage.jsx';
+import { InvoicesPanel } from './Invoices.jsx';
 import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
 
 const TABS = [
@@ -18,6 +19,7 @@ const TABS = [
   { id: 'loans', label: 'Loans' },
   { id: 'insurance', label: 'Insurance' },
   { id: 'money', label: 'Money' },
+  { id: 'invoices', label: 'Invoices' },
   { id: 'area', label: 'Area' },
   { id: 'sell', label: 'Sell or hold' },
   { id: 'documents', label: 'Documents' },
@@ -80,6 +82,7 @@ function Property({ id, tab }) {
           ]} />
       )}
       {tab === 'money' && <Money p={p} canWrite={canWrite} />}
+      {tab === 'invoices' && <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />}
       {tab === 'area' && <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />}
       {tab === 'sell' && (session.isOwner ? <SellOrHold p={p} /> : <Notice>Only owners can see sell or hold figures.</Notice>)}
       {tab === 'documents' && <AttachmentsPanel recordType="property" recordId={p.id} canWrite={canWrite} />}
@@ -178,6 +181,7 @@ function Overview({ p, canWrite, reload }) {
   const session = useSession();
   const defs = useFieldDefs('property');
   const history = useLoad(() => api.get('/api/property-ownership', { property_id: p.id, sort: 'owned_from' }), p.id);
+  const agent = useLoad(() => (p.letting_agent_id ? api.get(`/api/contacts/${p.letting_agent_id}`) : Promise.resolve(null)), p.letting_agent_id || 'none');
   const [editing, setEditing] = useState(false);
   const [transferring, setTransferring] = useState(false);
   return (
@@ -192,10 +196,12 @@ function Overview({ p, canWrite, reload }) {
           <Row label="Bought" value={dayMonth(p.acquired_on)} />
           <Row label="Purchase price" value={money(p.purchase_price)} />
           <Row label="UPRN" value={p.uprn || '—'} />
+          <Row label="Letting agent" value={agent.data ? <a className="text-teal underline" href={`#/contact/${agent.data.id}`}>{agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
           {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
         </Card>
       </div>
       <div className="space-y-5">
+        <AgentCard p={p} agent={agent.data} canWrite={canWrite} onSet={() => setEditing(true)} />
         <Card title="Ownership history" subtitle="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button size="sm" onClick={() => setTransferring(true)}>Transfer</Button>}>
           <ErrorNotice error={history.error} />
           {(history.data || []).map((h) => (
@@ -212,13 +218,73 @@ function Overview({ p, canWrite, reload }) {
   );
 }
 
+const FREE_MAIL = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'hotmail.co.uk', 'live.com', 'live.co.uk', 'yahoo.com', 'yahoo.co.uk', 'icloud.com', 'me.com', 'btinternet.com', 'aol.com'];
+const emailWhen = (ts) => new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' });
+
+/** The property's letting agent and every email recorded from them (anyone at their domain). */
+function AgentCard({ p, agent, canWrite, onSet }) {
+  const session = useSession();
+  const at = String(agent?.email || '').toLowerCase().split(/[,;\s]+/)[0].split('@')[1] || '';
+  // A personal mailbox domain would pull in everyone's mail, so fall back to this contact only.
+  const domain = FREE_MAIL.includes(at) ? '' : at;
+  const [mine, setMine] = useState(false);
+  const emails = useLoad(
+    () => (agent && session.isOwner ? api.get('/api/email', { ...(domain ? { domain } : { contact_id: agent.id }), ...(mine ? { property_id: p.id } : {}), limit: 50 }) : Promise.resolve([])),
+    `${agent?.id}:${domain}:${mine}`,
+  );
+  if (!p.letting_agent_id) {
+    return (
+      <Card title="Letting agent">
+        <p className="text-sm text-muted">Not set.</p>
+        {canWrite && <Button size="sm" className="mt-3" onClick={onSet}>Set agent</Button>}
+      </Card>
+    );
+  }
+  if (!agent) return <Card title="Letting agent"><Loading /></Card>;
+  return (
+    <Card title="Letting agent" actions={canWrite && <Button size="sm" variant="ghost" onClick={onSet}>Change</Button>}>
+      <a href={`#/contact/${agent.id}`} className="font-medium text-teal hover:underline">{agent.company || agent.name}</a>
+      <div className="mt-1 text-sm text-muted">{[agent.company ? agent.name : null, agent.email, agent.phone].filter(Boolean).join(' · ')}</div>
+      {session.isOwner && (
+        <div className="mt-4">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">Emails</h3>
+            <label className="flex items-center gap-1.5 text-xs text-muted">
+              <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> This property only
+            </label>
+          </div>
+          <ErrorNotice error={emails.error} onRetry={emails.reload} />
+          {emails.loading ? <Loading /> : (emails.data || []).length === 0 ? <p className="text-sm text-muted">No emails recorded.</p> : (
+            <ul className="max-h-96 divide-y divide-line overflow-y-auto">
+              {emails.data.map((e) => (
+                <li key={e.id}>
+                  <a href={`#/email/${e.id}`} className="block py-2 text-sm hover:bg-paper">
+                    <div className="flex justify-between gap-2">
+                      <span className="truncate font-medium">{e.subject || '(no subject)'}</span>
+                      <span className="shrink-0 text-xs text-muted">{emailWhen(e.received_at)}</span>
+                    </div>
+                    <div className="truncate text-xs text-muted">
+                      {e.direction === 'out' ? 'To them' : e.from_name || e.from_address}{e.property_id && e.property_id !== p.id ? ` · ${e.property_name}` : ''}
+                    </div>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function EditPropertyModal({ p, defs, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', custom: p.custom || {} });
+  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', custom: p.custom || {} });
+  const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name', limit: 500 }), 'agents');
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const save = async () => {
     try {
-      await api.patch(`/api/properties/${p.id}`, { ...form, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
+      await api.patch(`/api/properties/${p.id}`, { ...form, letting_agent_id: form.letting_agent_id || null, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
       onSaved();
     } catch (e) {
       setError(e);
@@ -238,6 +304,8 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
           <Select label="Status" value={form.status} onChange={(v) => set({ status: v })} options={['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((s) => ({ value: s, label: s.replace('_', ' ') }))} />
           <TextInput label="Bought on" type="date" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
           <TextInput label="UPRN" value={form.uprn} onChange={(v) => set({ uprn: v })} />
+          <Select label="Letting agent" hint={agents.data?.length ? null : 'Add a contact with type Letting agent first'} value={form.letting_agent_id} onChange={(v) => set({ letting_agent_id: v })}
+            options={[{ value: '', label: 'None' }, ...(agents.data || []).map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name }))]} />
           <TextInput label="Purchase price (£)" inputMode="decimal" value={form.purchase_price} onChange={(v) => set({ purchase_price: v.replace(/[^0-9.]/g, '') })} />
           <TextInput label="Buying costs (£)" hint="Stamp duty, legal, survey" inputMode="decimal" value={form.purchase_costs} onChange={(v) => set({ purchase_costs: v.replace(/[^0-9.]/g, '') })} />
         </div>

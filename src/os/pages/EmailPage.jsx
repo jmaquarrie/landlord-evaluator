@@ -61,9 +61,11 @@ function Email({ id }) {
                       <span className="shrink-0 text-xs text-muted">{when(e.received_at)}</span>
                     </div>
                     <div className="truncate text-sm">{e.subject || '(no subject)'}</div>
+                    {e.received_by && <div className="truncate text-xs text-muted">To {e.received_by}</div>}
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       {e.domain_type && <Tag>{e.domain_type}</Tag>}
                       {e.draft_status && DRAFT_TAG[e.draft_status] && <Tag tone={DRAFT_TAG[e.draft_status][0]}>{DRAFT_TAG[e.draft_status][1]}</Tag>}
+                      {e.maintenance && <Tag tone="warning">Maintenance</Tag>}
                       {e.files > 0 && <span className="text-xs text-muted">{e.files} file{e.files === 1 ? '' : 's'}</span>}
                       {e.property_name && <span className="truncate text-xs text-muted">{e.property_name}</span>}
                     </div>
@@ -118,6 +120,7 @@ function EmailDetail({ id, onChanged }) {
               {' · '}{new Date(e.received_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
               {e.domain_type && <> · {e.domain_type}</>}
             </p>
+            {e.received_by && <p className="text-sm text-muted">{e.direction === 'out' ? 'From' : 'To'} <span className="font-medium text-ink">{e.received_by}</span></p>}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
@@ -130,6 +133,7 @@ function EmailDetail({ id, onChanged }) {
             options={[{ value: '', label: 'Not linked' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))]} />
         </div>
         <ErrorNotice error={error} />
+        <MaintenanceBar email={e} maintenance={d.maintenance} onCreated={() => { detail.reload(); onChanged(); }} />
         <div className="mt-4 whitespace-pre-wrap break-words rounded-xl bg-paper p-4 text-sm leading-relaxed">{e.body_text || '(no text)'}</div>
         {d.attachments.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-2">
@@ -171,6 +175,45 @@ function EmailDetail({ id, onChanged }) {
           </ul>
         </Card>
       )}
+    </div>
+  );
+}
+
+/** Shown when the email reads like a repair: start a Maintenance project on its property. */
+function MaintenanceBar({ email, maintenance, onCreated }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const projects = maintenance?.projects || [];
+  if (projects.length) {
+    return (
+      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-paper px-3 py-2 text-sm">
+        <Tag tone="warning">Maintenance</Tag>
+        {projects.map((p) => <a key={p.id} className="text-teal underline" href={`#/project/${p.id}`}>{p.name}</a>)}
+      </div>
+    );
+  }
+  if (!maintenance?.words?.length) return null;
+  const create = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.post(`/api/email/${email.id}/maintenance`, {});
+      onCreated();
+      navigate(`/project/${r.project.id}`);
+    } catch (x) {
+      setError(x);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-3 rounded-xl bg-lime-soft px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span>Looks like maintenance <span className="text-muted">({maintenance.words.slice(0, 3).join(', ')})</span></span>
+        <Button size="sm" variant="primary" disabled={busy || !email.property_id} onClick={create}>{busy ? 'Creating…' : 'Create maintenance task'}</Button>
+      </div>
+      {!email.property_id && <p className="mt-1 text-xs text-muted">Pick the property first.</p>}
+      <ErrorNotice error={error} />
     </div>
   );
 }
@@ -261,7 +304,7 @@ export function EmailSettings() {
       setError(e);
     }
   };
-  const prompt = `Every run: first call nectaros email_settings and use the domains (with their types) and lookbackDays it returns. Never use a fixed list, it changes. In each of my mailboxes, find emails from the last lookbackDays days sent from any of those domains or their subdomains. For each one, call nectaros submit_email once with the message id, sender, recipients, subject, date, plain text and any attachments (base64). If an attachment is an invoice, bill or statement, read it and add money_lines (money out negative). If you are sure which property it is about, add property_id from list_properties. Then call emails_to_send and send each approved reply from the right mailbox exactly as written, as a reply to inReplyTo, and call report_sent. Never send anything that is not in emails_to_send.`;
+  const prompt = `Every run: first call nectaros email_settings and use the domains (with their types) and lookbackDays it returns. Never use a fixed list, it changes. In each of my mailboxes, find emails from the last lookbackDays days sent from any of those domains or their subdomains. For each one, call nectaros submit_email once with the message id, sender, recipients, mailbox (the address of the mailbox it is in), subject, date, plain text and any attachments (base64). If an attachment is an invoice, bill or statement, read it and add money_lines (money out negative). If you are sure which property it is about, add property_id from list_properties. Then call emails_to_send and send each approved reply from the right mailbox exactly as written, as a reply to inReplyTo, and call report_sent. Never send anything that is not in emails_to_send.`;
   const command = `hermes cron create "${schedule}" "${prompt.replace(/"/g, '\\"')}" --name "NectarOS email"`;
   const byDomain = (d) => (senders.data || []).filter((s) => s.domain === d || s.domain?.endsWith(`.${d}`));
   return (
@@ -299,6 +342,8 @@ export function EmailSettings() {
           <Toggle label="Draft a reply to each new email" checked={form.autoDraft !== false} onChange={(v) => set({ autoDraft: v })} />
           <TextArea label="How replies should sound" rows={3} value={form.replyInstructions || ''} onChange={(v) => set({ replyInstructions: v })} />
           <TextArea label="Signature" rows={2} value={form.signature || ''} onChange={(v) => set({ signature: v })} />
+          <TextInput label="My addresses" hint="Comma separated. Shows which one each email came to" value={(form.ownAddresses || []).join(', ')}
+            onChange={(v) => set({ ownAddresses: v.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean) })} />
           <div className="grid gap-3 sm:grid-cols-3">
             <Select label="Sent by" value={form.sendVia || 'hermes'} onChange={(v) => set({ sendVia: v })} options={[{ value: 'hermes', label: 'Hermes' }, { value: 'n8n', label: 'n8n' }]} />
             <TextInput label="Learn from last" type="number" value={String(form.examples ?? 6)} onChange={(v) => set({ examples: Number(v) || 0 })} hint="replies you sent" />
