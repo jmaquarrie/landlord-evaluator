@@ -100,11 +100,13 @@ shows each person's share for Self Assessment, and the MTD quarterly figures are
       and (with approval) explain matched bank lines in FreeAgent
 - [ ] Note: FreeAgent's Properties endpoint only works for UK unincorporated landlord accounts;
       for companies tag by project or keep the property link in this app
-- [ ] P&L per property, per entity, per person (look-through and income tax split), household
+- [x] P&L per property, per entity, per person (income tax split; company profit shown by
+      shareholding), household; finance costs separate (Section 24 credit for individuals);
+      Finance > Profit and loss, CSV export
 - [ ] Capital vs revenue on every cost; capital gains base cost per property
 - [ ] Cashflow forecast and stress test (rates +2%, void, big repair) per entity
-- [ ] MTD for income tax pack per person (thresholds: £50k from April 2026, £30k from April 2027,
-      £20k from April 2028, counting each person's own share)
+- [x] MTD for income tax pack per person: cumulative quarterly figures and the qualifying-income
+      check (thresholds in setting `mtd_thresholds`; property income only, add self-employment)
 - [ ] Valuations over time, equity, net worth; lender packs (portfolio schedule, A&L)
 - [ ] Capital allocation planner
 

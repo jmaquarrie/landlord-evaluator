@@ -1,0 +1,62 @@
+// Reports: profit and loss and MTD figures.
+//   GET /api/reports/pnl?tax_year=2026 | ?from=&to=  [&entity_id=]   JSON
+//   GET /api/reports/pnl.csv?...                                      one row per property
+//   GET /api/reports/mtd?tax_year=2026                                owner only
+// Members see only the entities they can read, and no per-person figures.
+import { badRequest } from '../domain/errors.js';
+import { requireOwner } from '../domain/access.js';
+import { mtdPack, profitAndLoss, taxYearOf } from '../domain/reports.js';
+import { today } from '../domain/ids.js';
+import { accessOf } from './records.js';
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+function rangeOf(q) {
+  if (q.from || q.to) {
+    if (!ISO.test(q.from || '') || !ISO.test(q.to || '')) throw badRequest('from and to must be YYYY-MM-DD');
+    return { from: q.from, to: q.to, label: `${q.from} to ${q.to}` };
+  }
+  const year = q.tax_year ? Number(q.tax_year) : taxYearOf(today()).startYear;
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) throw badRequest('tax_year is the year it starts, e.g. 2026 for 2026/27');
+  const t = taxYearOf(`${year}-04-06`);
+  return { from: t.start, to: t.end, label: t.label };
+}
+
+const csvCell = (v) => {
+  if (typeof v === 'number') return String(v);
+  const s = v === null || v === undefined ? '' : String(v);
+  return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? `"${s.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"` : s;
+};
+
+export default async function reportRoutes(app, { db }) {
+  const build = async (req) => {
+    const access = accessOf(req);
+    const range = rangeOf(req.query);
+    let entityIds = req.query.entity_id ? [String(req.query.entity_id)] : null;
+    if (!access.isOwner) entityIds = (entityIds || [...access.read]).filter((id) => access.read.has(id));
+    const pnl = await profitAndLoss(db, { from: range.from, to: range.to, entityIds });
+    return { ...pnl, label: range.label, persons: access.isOwner && !req.query.entity_id ? pnl.persons : [] };
+  };
+
+  app.get('/api/reports/pnl', build);
+
+  app.get('/api/reports/pnl.csv', async (req, reply) => {
+    const r = await build(req);
+    const cats = [...new Set(r.entities.flatMap((e) => e.properties.flatMap((p) => Object.keys(p.byCategory))))].sort();
+    const rows = [['Entity', 'Property', 'Income', 'Expenses', 'Finance costs', 'Profit', 'Capital spend', ...cats]];
+    for (const e of r.entities) {
+      for (const p of e.properties) rows.push([e.name, p.name, p.income, p.expenses, p.financeCosts, p.profit, p.capital, ...cats.map((c) => p.byCategory[c] ?? '')]);
+      rows.push([e.name, 'TOTAL', e.totals.income, e.totals.expenses, e.totals.financeCosts, e.totals.profit, e.totals.capital, ...cats.map((c) => e.totals.byCategory[c] ?? '')]);
+    }
+    reply.header('content-type', 'text/csv; charset=utf-8');
+    reply.header('content-disposition', `attachment; filename="profit-and-loss-${r.from}-to-${r.to}.csv"`);
+    return rows.map((row) => row.map(csvCell).join(',')).join('\n');
+  });
+
+  app.get('/api/reports/mtd', async (req) => {
+    requireOwner(accessOf(req));
+    const year = req.query.tax_year ? Number(req.query.tax_year) : taxYearOf(today()).startYear;
+    if (!Number.isInteger(year)) throw badRequest('tax_year is the year it starts, e.g. 2026');
+    return mtdPack(db, { startYear: year });
+  });
+}

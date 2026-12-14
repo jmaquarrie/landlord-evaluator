@@ -23,9 +23,9 @@ Browser (React PWA, src/)  ──HTTP JSON──▶  API server (Fastify, server
 | `server/src/db.js` | Postgres (`pg`) and PGlite adapters with the same `query`/`exec` interface; `migrate()` |
 | `server/src/app.js` | `buildApp({ db, attachmentsDir, apiToken, staticDir })`: plugins, auth, errors, routes |
 | `server/src/index.js` | Starts the server from env vars |
-| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements), `tenancies.js` (rent maths and checks), `companiesHouse.js`, `budgets.js`, `freeagent.js` (OAuth, import, matching), `secrets.js` |
+| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements), `tenancies.js` (rent maths and checks), `companiesHouse.js`, `budgets.js`, `freeagent.js` (OAuth, import, matching), `secrets.js`, `reports.js` (P&L, MTD) |
 | `server/src/routes/` | HTTP routes: `auth.js`, `records.js`, `config.js`, `attachments.js`, `state.js`, `statements.js`, `freeagent.js` |
-| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js`, `statements.test.js`, `tenancies.test.js`, `budgets.test.js` and `freeagent.test.js` (fake FreeAgent) (end to end on PGlite; statements use a PDF made with pdf-lib) |
+| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js`, `statements.test.js`, `tenancies.test.js`, `budgets.test.js`, `freeagent.test.js` (fake FreeAgent) and `reports.test.js` (end to end on PGlite; statements use a PDF made with pdf-lib) |
 | `docs/` | Design, roadmap, decisions, this file, UI design (`docs/ui/`) |
 
 ## Data model (Phase 0)
@@ -121,6 +121,9 @@ Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property
 | POST | `/api/properties/:id/transfer` | `{ entity_id, date }`: move a property to another entity from a date, keeping history |
 | POST | `/api/projects/from-template` | `{ template_id, name, start_on, entity_id?, property_id?, deal_id? }`: creates the project and dated tasks |
 | GET | `/api/audit?record_type=&record_id=&limit=` | Newest first |
+| GET | `/api/reports/pnl?tax_year=2026` or `?from=&to=` `&entity_id=` | Per entity and property: income, expenses, financeCosts, profitBeforeFinance, profit, capital, byCategory; persons (owner only) |
+| GET | `/api/reports/pnl.csv?...` | One row per property plus entity totals |
+| GET | `/api/reports/mtd?tax_year=2026` | Owner. Cumulative quarters per person and qualifying-income check |
 | GET | `/api/freeagent/status` | Owner. `{ configured, environment, connections }` |
 | POST | `/api/freeagent/connect` | `{ entity_id }` -> `{ url }` (FreeAgent approval page) |
 | GET | `/api/freeagent/callback` | Public; FreeAgent returns here; checked by one-time `state`; redirects to `#/settings/freeagent` |

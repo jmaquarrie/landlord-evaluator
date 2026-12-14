@@ -11,6 +11,7 @@ import stateRoutes from './routes/state.js';
 import authRoutes from './routes/auth.js';
 import statementRoutes from './routes/statements.js';
 import freeagentRoutes from './routes/freeagent.js';
+import reportRoutes from './routes/reports.js';
 import { accessFor, userFromToken, usersExist } from './domain/auth.js';
 
 /**
@@ -81,6 +82,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(configRoutes, { db });
   await app.register(attachmentRoutes, { db, attachmentsDir });
   await app.register(statementRoutes, { db, attachmentsDir, ...(statementAi !== undefined ? { ai: statementAi } : {}), fetchImpl });
+  await app.register(reportRoutes, { db });
   await app.register(freeagentRoutes, { db, fetchImpl, ...(freeagent !== undefined ? { cfg: freeagent } : {}) });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
 
