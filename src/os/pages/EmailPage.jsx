@@ -261,8 +261,7 @@ export function EmailSettings() {
       setError(e);
     }
   };
-  const list = form.domains.map((r) => r.domain).filter(Boolean);
-  const prompt = `Every run: call nectaros email_settings. In each of my mailboxes, find emails from the last ${form.lookbackDays || 2} days sent from these domains: ${list.join(', ') || '(add domains in NectarOS)'}. For each one, call nectaros submit_email once with the message id, sender, recipients, subject, date, plain text and any attachments (base64). If an attachment is an invoice, bill or statement, read it and add money_lines (money out negative). If you are sure which property it is about, add property_id from list_properties. Then call emails_to_send and send each approved reply from the right mailbox exactly as written, as a reply to inReplyTo, and call report_sent. Never send anything that is not in emails_to_send.`;
+  const prompt = `Every run: first call nectaros email_settings and use the domains (with their types) and lookbackDays it returns. Never use a fixed list, it changes. In each of my mailboxes, find emails from the last lookbackDays days sent from any of those domains or their subdomains. For each one, call nectaros submit_email once with the message id, sender, recipients, subject, date, plain text and any attachments (base64). If an attachment is an invoice, bill or statement, read it and add money_lines (money out negative). If you are sure which property it is about, add property_id from list_properties. Then call emails_to_send and send each approved reply from the right mailbox exactly as written, as a reply to inReplyTo, and call report_sent. Never send anything that is not in emails_to_send.`;
   const command = `hermes cron create "${schedule}" "${prompt.replace(/"/g, '\\"')}" --name "NectarOS email"`;
   const byDomain = (d) => (senders.data || []).filter((s) => s.domain === d || s.domain?.endsWith(`.${d}`));
   return (
