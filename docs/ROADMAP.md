@@ -60,9 +60,13 @@ triggers a drafted email to the letting agent for approval.
 - [x] Compliance register driven by `settings.compliance_rules`, per nation; next due date worked
       out from the interval; "add the standard checks" per property; due items on Today
 - [ ] Reminder emails to the letting agent (needs n8n, see automations)
-- [ ] Letting agent PDF statement parser: extract per-property rent, fees, repairs; check totals
+- [x] Letting agent PDF statement parser: extract per-property rent, fees, repairs; check totals
       add up to the lump sum paid; post to `ledger_lines` per entity; flag repairs over the
-      approval limit (n8n workflow or server job; free models first)
+      approval limit. Free built-in reader with wording rules in Settings, optional AI reader
+      (any OpenAI-compatible endpoint), review screen in Finance > Agent statements, n8n email
+      recipe in docs/AUTOMATIONS.md
+- [ ] Statement follow-ups: create an approval task for over-limit repairs; rent expected vs
+      received once tenancies exist; learn new wording from corrections
 - [ ] Agent scorecard: rent arrears, days to fix repairs, certificate lateness
 - [x] Loans with fixed-rate end alerts (Finance and Today), ERC, personal guarantees
 - [ ] LTV from valuations (Phase 2 valuations)

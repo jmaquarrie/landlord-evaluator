@@ -17,6 +17,7 @@ import ContactPage from './os/pages/ContactPage.jsx';
 import ProjectsPage from './os/pages/ProjectsPage.jsx';
 import ProjectPage from './os/pages/ProjectPage.jsx';
 import FinancePage from './os/pages/FinancePage.jsx';
+import StatementPage from './os/pages/StatementsPage.jsx';
 import SettingsPage from './os/pages/SettingsPage.jsx';
 
 const icon = (d) => (
@@ -40,7 +41,7 @@ const SECTION_NAV = {
   project: 'projects', projects: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts',
-  finance: 'finance', settings: 'settings',
+  finance: 'finance', statement: 'finance', settings: 'settings',
 };
 
 function Logo() {
@@ -150,6 +151,7 @@ function Shell() {
     case 'contacts': page = <ContactsPage />; break;
     case 'contact': page = <ContactPage id={id} />; break;
     case 'finance': page = <FinancePage tab={id} />; break;
+    case 'statement': page = <StatementPage id={id} />; break;
     case 'settings': page = <SettingsPage section={id} />; break;
     default: page = <TodayPage />;
   }

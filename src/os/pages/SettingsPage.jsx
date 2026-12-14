@@ -493,7 +493,7 @@ function RulesSection() {
       setError(e);
     }
   };
-  const extra = Object.keys(settings.data || {}).filter((k) => k !== 'compliance_rules' && !THRESHOLDS[k]);
+  const extra = Object.keys(settings.data || {}).filter((k) => !['compliance_rules', 'statement_rules'].includes(k) && !THRESHOLDS[k]);
   return (
     <>
       <ErrorNotice error={error || settings.error} />
@@ -502,6 +502,9 @@ function RulesSection() {
         <ThresholdCard key={key} name={key} meta={meta} value={settings.data?.[key] || {}} canEdit={session.isOwner}
           history={(history.data || []).filter((h) => h.key === key)} onSave={(v, from) => save(key, v, from)} />
       ))}
+      {settings.data?.statement_rules && (
+        <StatementRules key={JSON.stringify(settings.data.statement_rules)} value={settings.data.statement_rules} canEdit={session.isOwner} onSave={(v) => save('statement_rules', v)} />
+      )}
       {extra.map((key) => (
         <Card key={key} title={key} subtitle="Stored setting"><pre className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{JSON.stringify(settings.data[key], null, 2)}</pre></Card>
       ))}
@@ -564,6 +567,68 @@ function ComplianceRules({ rules, canEdit, onSave }) {
           if (label) setRows([...rows, { key: slugKey(label), label, intervalMonths: 12, nations: ['england'], remindDays: [30] }]);
         }}>+ Add check</button>
       )}
+    </Card>
+  );
+}
+
+// How the built-in statement reader turns agent wording into categories (Finance > Agent statements).
+function StatementRules({ value, canEdit, onSave }) {
+  const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
+  const [form, setForm] = useState(value);
+  const rows = form.keywords || [];
+  const setRow = (i, patch) => setForm({ ...form, keywords: rows.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const move = (i, d) => {
+    const next = [...rows];
+    const [r] = next.splice(i, 1);
+    next.splice(Math.max(0, Math.min(next.length, i + d)), 0, r);
+    setForm({ ...form, keywords: next });
+  };
+  const [text, setText] = useState({ payoutWords: (value.payoutWords || []).join(', '), skipWords: (value.skipWords || []).join(', ') });
+  const toList = (t) => t.split(',').map((w) => w.trim().toLowerCase()).filter(Boolean);
+  const merged = { ...form, payoutWords: toList(text.payoutWords), skipWords: toList(text.skipWords) };
+  const dirty = JSON.stringify(merged) !== JSON.stringify(value);
+  const categories = lists.data?.cost_categories || [];
+  const input = 'h-8 w-full rounded-md border border-line px-2 text-sm';
+  return (
+    <Card title="Agent statement wording" subtitle="How the built-in reader sorts statement lines. The first matching phrase wins, so put specific phrases above general ones."
+      actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave({ ...merged, keywords: rows.filter((r) => r.match.trim()) })}>Save wording</Button>}>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr className="text-left text-xs text-muted"><th className="py-1.5 font-medium">If the line contains</th><th className="font-medium">Category</th><th className="font-medium">Money</th><th /></tr></thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i} className="border-t border-line">
+                <td className="py-1.5 pr-2"><input aria-label="Phrase" disabled={!canEdit} className={input} value={r.match} onChange={(e) => setRow(i, { match: e.target.value.toLowerCase() })} /></td>
+                <td className="pr-2">
+                  <select aria-label="Category" disabled={!canEdit} className={input} value={r.category} onChange={(e) => setRow(i, { category: e.target.value })}>
+                    {(categories.includes(r.category) ? categories : [r.category, ...categories]).map((c) => <option key={c}>{c}</option>)}
+                  </select>
+                </td>
+                <td className="pr-2">
+                  <select aria-label="Money in or out" disabled={!canEdit} className={input} value={r.sign} onChange={(e) => setRow(i, { sign: e.target.value })}>
+                    <option value="in">In (to you)</option>
+                    <option value="out">Out (taken)</option>
+                  </select>
+                </td>
+                <td className="whitespace-nowrap text-right">
+                  {canEdit && (
+                    <>
+                      <button type="button" aria-label="Move up" className="px-1 text-muted hover:text-ink" onClick={() => move(i, -1)}>↑</button>
+                      <button type="button" aria-label="Move down" className="px-1 text-muted hover:text-ink" onClick={() => move(i, 1)}>↓</button>
+                      <button type="button" aria-label={`Remove ${r.match}`} className="px-2 text-muted hover:text-rose-700" onClick={() => setForm({ ...form, keywords: rows.filter((_, j) => j !== i) })}>×</button>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {canEdit && <button type="button" className="mt-2 text-sm font-medium text-teal" onClick={() => setForm({ ...form, keywords: [{ match: '', category: categories[0] || 'Other', sign: 'out' }, ...rows] })}>+ Add phrase</button>}
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <TextInput label="Lines that give the amount paid to you" hint="Comma separated" disabled={!canEdit} value={text.payoutWords} onChange={(v) => setText({ ...text, payoutWords: v })} />
+        <TextInput label="Lines to ignore (totals, balances)" hint="Comma separated" disabled={!canEdit} value={text.skipWords} onChange={(v) => setText({ ...text, skipWords: v })} />
+      </div>
     </Card>
   );
 }

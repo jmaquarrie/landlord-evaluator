@@ -8,12 +8,14 @@ import { RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, ledgerFields, money } from '../fields.js';
 import { dayMonth, daysUntil, dueTone, todayIso } from '../format.js';
 import { Stat, taxYear } from './PropertyPage.jsx';
+import { StatementsList } from './StatementsPage.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'loans', label: 'Loans' },
   { id: 'insurance', label: 'Insurance' },
   { id: 'ledger', label: 'Money in and out' },
+  { id: 'statements', label: 'Agent statements' },
 ];
 
 export default function FinancePage({ tab = 'overview' }) {
@@ -40,6 +42,7 @@ function Finance({ tab }) {
       <PageHeader title="Finance" subtitle="Loans, insurance and money per entity. FreeAgent sync and MTD figures arrive in Phase 2." />
       <div className="mb-5"><Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/finance/${t}`)} /></div>
       {tab === 'overview' && <Overview filter={filter} propName={propName} />}
+      {tab === 'statements' && <StatementsList />}
       {tab === 'loans' && (
         <div className="space-y-3">
           {pickEntity}

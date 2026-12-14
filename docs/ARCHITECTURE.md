@@ -16,16 +16,16 @@ Browser (React PWA, src/)  ──HTTP JSON──▶  API server (Fastify, server
 | `src/` | The browser app (BRR Deal Finder today). `src/lib/finance` is the pure BRR/tax engine |
 | `src/state/store.jsx` | App state; saves to localStorage and, if a server is set, syncs to `/api/state` |
 | `src/state/sync.js` | Server address and session token (Settings > Server, or `VITE_API_URL`) and the Deal Finder sync helper |
-| `src/App.jsx` | Shell: dark sidebar, routes (`#/`, `#/deals`, `#/projects`, `#/portfolio`, `#/property/:id/:tab`, `#/entity/:id`, `#/contacts`, `#/contact/:id`, `#/finance/:tab`, `#/settings/:section`) |
+| `src/App.jsx` | Shell: dark sidebar, routes (`#/`, `#/deals`, `#/projects`, `#/portfolio`, `#/property/:id/:tab`, `#/entity/:id`, `#/contacts`, `#/contact/:id`, `#/finance/:tab`, `#/statement/:id`, `#/settings/:section`) |
 | `src/os/` | Property OS screens that talk to the server: `api.js` (fetch + `useLoad`), `session.jsx` (sign-in, entities, entity switcher state), `components.jsx` (page header, switcher, tables, custom-field inputs, attachments, connect/sign-in panel), `records.jsx` (generic list + form for any record type), `fields.js` (form field lists), `format.js`, `pages/*` |
 | `scripts/` | `backup.sh`, `restore.sh` (see docs/OPERATIONS.md) |
 | `server/migrations/` | SQL migrations, applied in order once each (`schema_migrations` table) |
 | `server/src/db.js` | Postgres (`pg`) and PGlite adapters with the same `query`/`exec` interface; `migrate()` |
 | `server/src/app.js` | `buildApp({ db, attachmentsDir, apiToken, staticDir })`: plugins, auth, errors, routes |
 | `server/src/index.js` | Starts the server from env vars |
-| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js` |
-| `server/src/routes/` | HTTP routes: `auth.js`, `records.js`, `config.js`, `attachments.js`, `state.js` |
-| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js` and `auth.test.js` (end to end on PGlite) |
+| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements) |
+| `server/src/routes/` | HTTP routes: `auth.js`, `records.js`, `config.js`, `attachments.js`, `state.js`, `statements.js` |
+| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js` and `statements.test.js` (end to end on PGlite; statements use a PDF made with pdf-lib) |
 | `docs/` | Design, roadmap, decisions, this file, UI design (`docs/ui/`) |
 
 ## Data model (Phase 0)
@@ -48,6 +48,7 @@ All ids are text (UUIDs, or ids carried over from the browser). Most tables have
 | `insurance_policies` | Policies | renews_on, sum_insured, rebuild_cost |
 | `compliance_items` | Certificates and checks | rule_key, last_done, next_due, status |
 | `ledger_lines` | Money in and out | entity_id (required), property_id, date, amount, category, capital_or_revenue, source, external_ref |
+| `statements`, `statement_lines` | Letting agent statements and the lines read from them (migration 004) | status draft/posted/rejected, stated_payout, raw_text, problems; lines: property_id, amount, category, skip, ledger_line_id |
 | `attachments` | Files on any record | record_type, record_id, storage, storage_key, tags[] |
 | `field_definitions` | Custom fields | record_type, key, type, options, required |
 | `pipelines` | Stage lists | record_type, stages |
@@ -132,10 +133,32 @@ Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property
 | GET | `/api/attachments/file/:id` | Download |
 | DELETE | `/api/attachments/file/:id` | |
 
+### Letting agent statements (owner only)
+
+A statement is read into lines (`statement_lines`), checked, reviewed, then posted to `ledger_lines`
+in the entity that owned each property on the line's date. Code: `server/src/domain/statementParser.js`
+(PDF text, built-in and AI readers), `server/src/domain/statements.js` (checks, split, posting),
+`server/src/routes/statements.js`. Wording rules: setting `statement_rules`.
+
+| Method | Path | What |
+| --- | --- | --- |
+| GET | `/api/statements/config` | `{ aiAvailable, aiModel }` |
+| GET | `/api/statements?status=` | List with line count, net total and checks |
+| POST | `/api/statements?agent_contact_id=&parser=rules\|ai` | Multipart PDF(s) in field `file`, or JSON `{ text, filename?, agent_contact_id?, parser? }`. Returns the detail (an array for several PDFs) |
+| GET | `/api/statements/:id` | `{ statement, lines, total, split }`. `statement.problems`: `[{ level: error\|warning\|info, code, message, line_id? }]`; codes `total_mismatch`, `no_payout`, `no_property`, `over_limit`, `duplicate`, `no_lines`, `reader_note` |
+| GET | `/api/statements/:id/file` | The original PDF |
+| PATCH | `/api/statements/:id` | `period_start`, `period_end`, `received_on`, `stated_payout`, `agent_contact_id`, `status` (`draft`/`rejected`) |
+| POST | `/api/statements/:id/lines` | Add a line |
+| PATCH/DELETE | `/api/statements/:id/lines/:lineId` | `property_id`, `date`, `description`, `category`, `amount`, `capital_or_revenue`, `skip` |
+| POST | `/api/statements/:id/reparse` | `{ parser }`: read the stored text again (line edits are lost) |
+| POST | `/api/statements/:id/post` | `{ force? }`: errors block posting; `force` overrides only `total_mismatch`. Idempotent per line (`external_ref = statement:<id>:<line>`); a posted statement is locked |
+| DELETE | `/api/statements/:id` | Drafts and rejected only; removes the stored PDF |
+
 ## Environment
 
 See `.env.example`: `DATABASE_URL`, `API_TOKEN`, `PORT`, `HOST`, `ATTACHMENTS_DIR`,
-`MAX_UPLOAD_MB`, `STATIC_DIR` (defaults to `dist/`), and build-time `VITE_API_URL`.
+`MAX_UPLOAD_MB`, `STATIC_DIR` (defaults to `dist/`), `STATEMENT_AI_URL`/`_KEY`/`_MODEL` and
+`STATEMENT_PARSER` (optional AI statement reader, see docs/AUTOMATIONS.md), and build-time `VITE_API_URL`.
 
 ## Known limits (Phase 0)
 

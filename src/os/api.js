@@ -56,9 +56,14 @@ export const api = {
 };
 
 /** Builds a download/view URL for an attachment (token in header isn't possible for <a>, so fetch). */
-export async function openAttachment(att) {
+export function openAttachment(att) {
+  return openFile(`/api/attachments/file/${att.id}`);
+}
+
+/** Opens a file the server serves (PDF, photo) in a new tab, sending the sign-in token. */
+export async function openFile(path) {
   const cfg = getServerConfig();
-  const res = await fetch(`${apiBase(cfg.url)}/api/attachments/file/${att.id}`, {
+  const res = await fetch(`${apiBase(cfg.url)}${path}`, {
     headers: cfg.token ? { authorization: `Bearer ${cfg.token}` } : {},
   });
   if (!res.ok) throw new ApiError(res.status, 'Could not open the file');

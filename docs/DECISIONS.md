@@ -21,3 +21,5 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 15 | Deals keep the browser's deal object in `deals.data` (jsonb) | The BRR engine reads it unchanged; columns can be promoted later |
 | 16 | Keep handoff docs and the UI design in the repo | So another AI tool (e.g. OpenAI Codex) can continue if Claude credits run out |
 | 17 | PropertyData (paid market data) is optional, later only | Over budget; free government data first |
+| 18 | Agent statements: free rule-based reader by default; AI reader optional via any OpenAI-compatible endpoint | Costs nothing and keeps statement text local unless the owner turns AI on; Hermes free models fit the same interface |
+| 19 | Statements are drafts until a person posts them; errors (total mismatch, unmatched property) block posting | Money in the books should always be checked by a person; the agent's lump sum must reconcile |
