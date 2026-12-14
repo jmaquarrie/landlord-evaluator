@@ -26,3 +26,6 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 20 | FreeAgent is read-only for now: import bank lines and match; nothing written back | Books stay as the accountant sees them until write-back is reviewed and approved |
 | 21 | FreeAgent tokens encrypted at rest with APP_SECRET (AES-256-GCM) | Tokens give access to the books; a database backup alone should not expose them |
 | 22 | Capital planner uses the lender's rental cover (ICR) test as well as LTV: 125% at the stress rate for companies, 145% for personal names (editable) | Most UK buy-to-let lenders cap the loan by rent as well as value; LTV alone overstates what can be released |
+| 23 | Listing intake creates deals on the server; browser sync keeps deals created after the browser's last read and hands them back | The browser was the only writer of deals; without this a phone or n8n could add a deal that the laptop then deleted |
+| 24 | Digest score is a simple, explained points score until ARV and rent are known, then the full BRR score | Alert emails only give price, beds and words; a transparent score is easier to tune than a guess at ARV |
+| 25 | A person's other income is visible to owners only | Needed for the company vs personal comparison, but private to the household |

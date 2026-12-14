@@ -20,6 +20,7 @@ import FinancePage from './os/pages/FinancePage.jsx';
 import StatementPage from './os/pages/StatementsPage.jsx';
 import SettingsPage from './os/pages/SettingsPage.jsx';
 import LenderPackPage from './os/pages/LendingPage.jsx';
+import RentsPage from './os/pages/RentsPage.jsx';
 
 const icon = (d) => (
   <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -38,7 +39,7 @@ const NAV = [
 ];
 
 const SECTION_NAV = {
-  deal: 'deals', deals: 'deals', areas: 'deals', assumptions: 'deals',
+  deal: 'deals', deals: 'deals', areas: 'deals', rents: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts',
@@ -118,6 +119,7 @@ function DealsSubnav({ section }) {
   const items = [
     { id: 'deals', label: 'Deals', href: '#/deals' },
     { id: 'areas', label: 'Area finder', href: '#/areas' },
+    { id: 'rents', label: 'Rents', href: '#/rents' },
     { id: 'assumptions', label: 'Assumptions', href: '#/assumptions' },
   ];
   return (
@@ -144,6 +146,7 @@ function Shell() {
     case 'deal': page = <DealPage id={id} tab={tab} />; break;
     case 'deals': page = <InboxPage />; break;
     case 'areas': page = <AreasPage />; break;
+    case 'rents': page = <RentsPage />; break;
     case 'assumptions': page = <AssumptionsPage />; break;
     case 'projects': page = <ProjectsPage />; break;
     case 'project': page = <ProjectPage id={id} />; break;
@@ -158,7 +161,7 @@ function Shell() {
     default: page = <TodayPage />;
   }
   const active = SECTION_NAV[section] ?? 'today';
-  const dealArea = ['deal', 'deals', 'areas', 'assumptions'].includes(section);
+  const dealArea = ['deal', 'deals', 'areas', 'rents', 'assumptions'].includes(section);
 
   return (
     <div className="min-h-screen bg-paper">

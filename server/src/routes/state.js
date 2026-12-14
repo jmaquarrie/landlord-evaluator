@@ -13,11 +13,13 @@ export default async function stateRoutes(app, { db }) {
     return readState(db);
   });
 
-  // The browser sends its whole state; deals it no longer has are deleted.
+  // The browser sends its whole state; deals it no longer has are deleted, except deals created on
+  // the server after the browser's last pull (?pulledAt=), which come back in newDeals.
   app.put('/api/state', async (req) => {
     requireOwner(accessOf(req));
     if (!req.body || typeof req.body !== 'object') throw badRequest('Send the app state as JSON');
-    return writeState(db, req.body, { actor: actorOf(req), mode: 'replace' });
+    const pulledAt = typeof req.query.pulledAt === 'string' ? req.query.pulledAt : null;
+    return writeState(db, req.body, { actor: actorOf(req), mode: 'replace', pulledAt });
   });
 
   // Import a file from Assumptions > Download backup. Adds and updates; never deletes.

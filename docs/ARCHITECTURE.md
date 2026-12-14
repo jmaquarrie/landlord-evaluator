@@ -23,9 +23,9 @@ Browser (React PWA, src/)  ──HTTP JSON──▶  API server (Fastify, server
 | `server/src/db.js` | Postgres (`pg`) and PGlite adapters with the same `query`/`exec` interface; `migrate()` |
 | `server/src/app.js` | `buildApp({ db, attachmentsDir, apiToken, staticDir })`: plugins, auth, errors, routes |
 | `server/src/index.js` | Starts the server from env vars |
-| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements), `tenancies.js` (rent maths and checks), `companiesHouse.js`, `budgets.js`, `freeagent.js` (OAuth, import, matching), `secrets.js`, `reports.js` (P&L, MTD), `cashflow.js`, `networth.js`, `lending.js` (lender pack, capital planner) |
+| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements), `tenancies.js` (rent maths and checks), `companiesHouse.js`, `budgets.js`, `freeagent.js` (OAuth, import, matching), `secrets.js`, `reports.js` (P&L, MTD), `cashflow.js`, `networth.js`, `lending.js` (lender pack, capital planner), `listings.js` (alert email reader, intake, rent comps), `prospecting.js` (digest score, follow-ups, which entity buys) |
 | `server/src/routes/` | HTTP routes: `auth.js`, `records.js`, `config.js`, `attachments.js`, `state.js`, `statements.js`, `freeagent.js` |
-| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js`, `statements.test.js`, `tenancies.test.js`, `budgets.test.js`, `freeagent.test.js` (fake FreeAgent) `reports.test.js`, `cashflow.test.js`, `networth.test.js` and `lending.test.js` (end to end on PGlite; statements use a PDF made with pdf-lib) |
+| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js`, `statements.test.js`, `tenancies.test.js`, `budgets.test.js`, `freeagent.test.js` (fake FreeAgent) `reports.test.js`, `cashflow.test.js`, `networth.test.js`, `lending.test.js` and `prospecting.test.js` (end to end on PGlite; statements use a PDF made with pdf-lib) |
 | `docs/` | Design, roadmap, decisions, this file, UI design (`docs/ui/`) |
 
 ## Data model (Phase 0)
@@ -142,7 +142,7 @@ Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property
 | POST | `/api/entities/:id/companies-house` | Fill `accounts_due`, `confirmation_due`, `company_status` from Companies House (needs `COMPANIES_HOUSE_API_KEY`) |
 | POST | `/api/companies-house/refresh` | Owner: refresh every company, for a weekly n8n schedule |
 | GET | `/api/companies-house/config` | `{ available }` |
-| GET/PUT | `/api/state` | Browser app state. PUT replaces (deals missing from the body are deleted) |
+| GET/PUT | `/api/state` | Browser app state; GET includes `serverTime`. PUT replaces (deals missing from the body are deleted), except deals created on the server after `?pulledAt=` (the browser's last read): those are kept and returned in `newDeals`, and the browser adds them |
 | POST | `/api/import` | Browser backup file. Adds and updates; never deletes |
 | GET | `/api/config/templates?kind=&all=true` | Latest version of each (or all versions) |
 | GET | `/api/config/templates/:id` | |
@@ -178,6 +178,20 @@ in the entity that owned each property on the line's date. Code: `server/src/dom
 | POST | `/api/statements/:id/reparse` | `{ parser }`: read the stored text again (line edits are lost) |
 | POST | `/api/statements/:id/post` | `{ force? }`: errors block posting; `force` overrides only `total_mismatch`. Idempotent per line (`external_ref = statement:<id>:<line>`); a posted statement is locked |
 | DELETE | `/api/statements/:id` | Drafts and rejected only; removes the stored PDF |
+
+### Prospecting and CRM (`domain/listings.js`, `domain/prospecting.js`; owner only unless noted)
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/api/intake/listings` | `{ email: { subject, text, html } }` (built-in reader finds Rightmove, Zoopla and OnTheMarket links and the price, beds, type, address and signals near each) or `{ listings: [{ portal, listingId, url, address, postcode, price, beds, propertyType, signals, description, listedOn, reduced }] }`. New listing = Lead deal (`deals.listing_key = portal:id`); seen again with a new price = `priceHistory` entry and `price-cut` signal |
+| POST | `/api/intake/rents` | Same shapes (`rents: [{ …, rentMonthly }]`); pcm and pw read; upserts `rent_comparables` by listing |
+| GET | `/api/rent-estimate?postcode=&beds=` | Median asking rent in the postcode sector over `listing_intake.rentCompMonths`; null under `minRentComps` |
+| GET | `/api/digest?since=&all=true` / `/api/digest.txt?base=` | New and reduced listings since `since` (default the last `digest.hours`), scored 0-100 against the buy box with reasons; text version for n8n to email |
+| GET | `/api/follow-ups?within=7` | Any signed-in user. Contacts due: `next_follow_up_on`, else last timeline entry + `follow_up_days`, else the cadence for the contact type (setting `follow_up_cadences`) |
+| GET | `/api/deals/:id/which-entity`, POST `/api/which-entity { deal }` | The deal run through each owning entity: company vs personal tax with each owner's share and `people.other_income`, stamp duty, money left in, cash after tax, free cash (capital planner) |
+| CRUD | `/api/rent-comparables`, `/api/contact-activities` | Generic resources (rent comps owner only; timeline shared like contacts) |
+
+`people.other_income` is an owner-only column (`ownerOnlyColumns` in `resources.js`): members never see or filter on it.
 
 ## Environment
 

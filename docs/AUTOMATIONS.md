@@ -102,7 +102,34 @@ posted statement when there is exactly one payment of that amount in the window 
 Rules > `reconciliation`). Anything else waits in Finance > Bank. Today warns when a statement's
 money has not arrived after `alertAfterDays`.
 
-## 5. Ideas for next recipes
+## 5. Portal alerts into deals, daily digest
+
+Set up saved-search email alerts on Rightmove, Zoopla and OnTheMarket (free) for your buy box,
+sent to a mailbox n8n can read. Do the same with to-rent searches for your areas: those become
+rent comparables, which give each new listing a yield estimate.
+
+1. **Gmail Trigger**: poll every 15 minutes; filter `from:(rightmove.co.uk OR zoopla.co.uk OR onthemarket.com)`
+2. **IF** the subject contains "to rent" (or check the sender's alert type)
+   - yes: **HTTP Request** `POST /api/intake/rents`
+   - no: **HTTP Request** `POST /api/intake/listings`
+   - JSON body for both: `{ "email": { "subject": {{$json.subject}}, "text": {{$json.text}}, "html": {{$json.html}} } }`
+3. The reply says how many were `found`, `created` and `priceChanged`. `found: 0` means the reader
+   saw no portal links (portals send tracked redirect links sometimes): forward one such email to
+   yourself and adjust, or have n8n pull the listings out (its AI node or an HTML extract node) and
+   send `{ "listings": [...] }` instead.
+
+Morning digest:
+
+1. **Schedule Trigger** every day at 07:00
+2. **HTTP Request** `GET /api/digest.txt?base=https://your-server` (text)
+3. **Gmail: Send** to yourself (or Home Assistant notify). This only emails you.
+
+Scores: 50 to start, +15 price within the buy box (−25 over), +10 in your areas (−20 outside),
++20 yield at or above target from the rent estimate (−15 well under), +5 for each motivated-seller
+signal (up to +15), −10 for each lender red flag. Deals with ARV, rent and works filled in use the
+full BRR score instead. Tune in Settings > Rules (`digest`, `listing_intake`) and the buy box.
+
+## 6. Ideas for next recipes
 
 - Certificate expiry reminders to the letting agent (Phase 1, needs approval before sending)
-- To-let alert emails parsed into rent comparables (Phase 3)
+- Log emails with a contact to their timeline (`POST /api/contact-activities`)

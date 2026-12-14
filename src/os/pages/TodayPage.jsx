@@ -46,11 +46,12 @@ function Dashboard() {
       api.get('/api/tenancies', { limit: 5000 }),
     ]);
     const payments = session.isOwner ? await api.get('/api/freeagent/reconciliation').catch(() => []) : [];
-    return { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments };
+    const followUps = await api.get('/api/follow-ups', { within: 3 }).catch(() => []);
+    return { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps };
   }, JSON.stringify(filter));
   if (data.loading) return <Loading />;
   if (data.error) return <ErrorNotice error={data.error} onRetry={data.reload} />;
-  const { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments } = data.data;
+  const { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps } = data.data;
   const propIds = new Set(properties.map((p) => p.id));
   const projIds = new Set(projects.map((p) => p.id));
   const propName = (id) => properties.find((p) => p.id === id)?.name ?? '';
@@ -87,6 +88,7 @@ function Dashboard() {
       e.confirmation_due && daysUntil(e.confirmation_due) <= (settings.company_alerts?.confirmationDays ?? 30)
         && { id: `ec${e.id}`, when: e.confirmation_due, title: `Confirmation statement due · ${e.name}`, detail: 'File with Companies House', href: `#/entity/${e.id}`, tone: dueTone(e.confirmation_due, 14) },
     ].filter(Boolean)),
+    ...(filter.entity_id ? [] : followUps).map((f) => ({ id: `fu${f.contact_id}`, when: f.due, title: `Follow up · ${f.name}`, detail: [f.kind, f.company, f.lastContact ? `last contact ${dayMonth(f.lastContact)}` : null].filter(Boolean).join(' · '), href: `#/contact/${f.contact_id}`, tone: f.overdue ? 'warning' : 'neutral' })),
   ].sort((a, b) => (a.when || '0000').localeCompare(b.when || '0000'));
 
   const live = projects.map((p) => ({ p, prog: projectProgress(tasks.filter((t) => t.project_id === p.id)) })).filter((x) => x.prog.done < x.prog.total);
@@ -101,7 +103,8 @@ function Dashboard() {
         <Stat label="Borrowing" value={`£${Math.round(loans.reduce((t, l) => t + (l.balance || 0), 0)).toLocaleString('en-GB')}`} hint={`${loans.length} loan${loans.length === 1 ? '' : 's'}`} />
       </div>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <Card title="Coming up" subtitle="Certificates, tenancies, company filings, tasks, fixed rates and renewals">
+        <div className="space-y-5">
+        <Card title="Coming up" subtitle="Certificates, tenancies, company filings, tasks, follow-ups, fixed rates and renewals">
           {items.length === 0 ? <p className="text-sm text-muted">Nothing due. Add compliance dates, loans and policies on each property to fill this in.</p> : (
             <ul className="divide-y divide-line">
               {items.slice(0, showAll ? undefined : 12).map((i) => (
@@ -123,6 +126,8 @@ function Dashboard() {
             </button>
           )}
         </Card>
+        {session.isOwner && <Digest />}
+        </div>
         <div className="space-y-5">
           <Card title="Live projects" actions={<a href="#/projects" className="text-sm text-teal underline">Board</a>}>
             {live.length === 0 ? <p className="text-sm text-muted">No projects running.</p> : live.map(({ p, prog }) => (
@@ -163,6 +168,38 @@ function DealPipeline({ compact }) {
         <ul className="mt-3 divide-y divide-line">
           {recent.map((d) => (
             <li key={d.id}><a href={`#/deal/${d.id}`} className="flex justify-between gap-2 py-2 text-sm hover:underline"><span className="truncate">{d.address}</span><span className="text-muted">{d.stage}</span></a></li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** New and reduced listings from portal alerts, scored against the buy box. */
+function Digest() {
+  const d = useLoad(() => api.get('/api/digest'), 'digest');
+  if (d.loading || d.error) return null;
+  const r = d.data;
+  return (
+    <Card title="New listings" subtitle={`Since ${new Date(r.since).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}, scored against your buy box${r.hidden ? ` · ${r.hidden} under ${r.minScore} hidden` : ''}`}
+      actions={<a href="#/deals" className="text-sm text-teal underline">All deals</a>}>
+      {r.items.length === 0 ? <p className="text-sm text-muted">Nothing new. Listings arrive from your portal alert emails (see docs/AUTOMATIONS.md).</p> : (
+        <ul className="divide-y divide-line">
+          {r.items.map((i) => (
+            <li key={i.id}>
+              <a href={`#/deal/${i.id}`} className="flex items-center gap-3 py-2.5 hover:bg-paper/40">
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${i.score >= 70 ? 'bg-lime text-ink' : i.score >= 50 ? 'bg-teal-soft text-teal' : 'bg-paper text-muted'}`}>{i.score}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{i.address}</span>
+                  <span className="block truncate text-xs text-muted">{i.reasons.filter((x) => x.ok !== null).slice(0, 3).map((x) => x.text).join(' · ')}</span>
+                </span>
+                <span className="text-right text-sm tabular-nums">
+                  £{(i.price || 0).toLocaleString('en-GB')}
+                  {i.why === 'reduced' && <span className="block text-xs text-orange-700">was £{Number(i.was).toLocaleString('en-GB')}</span>}
+                  {i.why === 'new' && <span className="block text-xs text-muted">new</span>}
+                </span>
+              </a>
+            </li>
           ))}
         </ul>
       )}

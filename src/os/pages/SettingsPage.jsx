@@ -481,6 +481,9 @@ const THRESHOLDS = {
   tenancy_alerts: { label: 'Tenancy alerts', fields: { fixedTermEndingDays: 'Remind before a fixed term ends (days)', depositProtectDays: 'Deposit must be protected within (days)', rentToleranceGbp: 'Ignore rent differences up to (£)' } },
   reconciliation: { label: 'Matching agent payments (FreeAgent)', fields: { daysBefore: 'Look from this many days before the statement ends', daysAfter: 'Up to this many days after', alertAfterDays: 'Warn if not in the bank after (days)', toleranceGbp: 'Amounts may differ by (£)' } },
   project_budget: { label: 'Project budgets', fields: { contingencyPercent: 'Contingency on top of budget (%)', warnOverPercent: 'Flag a category this % over budget' } },
+  listing_intake: { label: 'Listing intake and rent estimates', fields: { longListedDays: 'Long time listed after (days)', rentCompMonths: 'Use rents seen in the last (months)', minRentComps: 'Rents needed for an estimate' } },
+  digest: { label: 'Morning digest', fields: { minScore: 'Hide listings scoring under', maxItems: 'Most listings shown', hours: 'Look back (hours)' } },
+  follow_up_cadences: { label: 'Follow-up cadence by contact type (days)', dynamic: true },
   capital_planner: { label: 'Capital planner and lender pack', fields: { targetLtvPercent: 'Refinance to LTV (%)', stressRatePercent: 'Lender stress rate (%)', icrCompanyPercent: 'Rental cover needed, company (%)', icrPersonalPercent: 'Rental cover needed, personal (%)', refinanceCostGbp: 'Cost to refinance (£)', minReleaseGbp: 'Smallest release worth doing (£)', dealCashNeededGbp: 'Cash a deal needs (£)' } },
   cashflow: { label: 'Cashflow forecast', fields: { maintenancePercentOfRent: 'Maintenance allowance (% of rent)', compliancePerPropertyGbp: 'Certificates per property per year (£)' } },
   mtd_thresholds: { label: 'MTD for Income Tax thresholds', fields: { 2026: 'From 2026/27 (£)', 2027: 'From 2027/28 (£)', 2028: 'From 2028/29 (£)' } },
@@ -529,7 +532,7 @@ function ThresholdCard({ name, meta, value, canEdit, history, onSave }) {
   return (
     <Card title={meta.label} subtitle={history.length > 1 ? `${history.length} dated values on file` : undefined}>
       <div className="grid gap-3 sm:grid-cols-3">
-        {Object.entries(meta.fields).map(([k, label]) => (
+        {Object.entries(meta.dynamic ? Object.fromEntries(Object.keys(value).map((k) => [k, k])) : meta.fields).map(([k, label]) => (
           <TextInput key={k} label={label} inputMode="decimal" disabled={!canEdit} value={form[k] ?? ''} onChange={(v) => setForm({ ...form, [k]: v === '' ? null : Number(v.replace(/[^0-9.]/g, '')) })} />
         ))}
         {canEdit && <TextInput label="Applies from (optional)" type="date" hint="Blank: applies to all dates" value={from} onChange={setFrom} />}

@@ -121,12 +121,16 @@ shows each person's share for Self Assessment, and the MTD quarterly figures are
 **Done when:** listings arrive in a morning digest scored against the buy box, the owner can
 move a lead to an offer in two taps, and every agent conversation is on the contact.
 
-- [ ] Listing intake from portal alert emails (Rightmove/Zoopla/OnTheMarket alerts) via n8n
-- [ ] Rent comparables from to-let alert emails
+- [x] Listing intake from portal alert emails (Rightmove/Zoopla/OnTheMarket alerts) via n8n:
+      built-in reader, new Lead deals, duplicates matched, price drops recorded; browser sync no
+      longer deletes deals the server made after the browser's last read
+- [x] Rent comparables from to-let alert emails; rent estimate per sector and beds (Deals > Rents)
 - [ ] Free data: EPC register, Land Registry (already in the app), planning, ONS rents
-- [ ] Morning digest with buy-box score — `docs/ui/screens/Main.png`
-- [ ] "Which entity should buy?" comparison in the deal page — `docs/ui/screens/Deals.png`
-- [ ] Contact page with timeline, follow-up cadences — `docs/ui/screens/Contact.png`
+- [x] Morning digest with buy-box score (Today > New listings; `/api/digest.txt` for n8n to email)
+- [x] "Which entity should buy?" comparison in the deal page (tab "Which entity buys")
+- [x] Contact page with timeline, follow-up cadences (per contact or per type), follow-ups on Today
+- [ ] Log emails to the timeline automatically (n8n: match sender to a contact) and AI reader
+      fallback for alert emails the built-in reader misses
 - [ ] Viewing app with checklist and photos; refurb estimator from past actuals
 - [ ] Vendor outreach lists; licensing and Article 4 checks; deal post-mortems
 

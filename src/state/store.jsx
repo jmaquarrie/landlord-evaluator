@@ -51,6 +51,11 @@ function reducer(state, action) {
       return { ...state, settings: { ...state.settings, ...action.patch } };
     case 'setAreaRent':
       return { ...state, areaRents: { ...state.areaRents, [action.sector]: action.rent } };
+    case 'mergeDeals': {
+      const have = new Set(state.deals.map((d) => d.id));
+      const add = action.deals.filter((d) => d?.id && !have.has(d.id));
+      return add.length ? { ...state, deals: [...add, ...state.deals] } : state;
+    }
     case 'replaceAll':
       return { ...initialState(), ...action.state };
     default:
@@ -76,6 +81,7 @@ export function StoreProvider({ children }) {
   const [server, setServer] = useState(() => ({ ...getServerConfig(), status: 'off', error: null, lastSync: null }));
   const ready = useRef(false); // true once the first pull from the server is done
   const skipPush = useRef(false); // don't push back what we just pulled
+  const pulledAt = useRef(null); // server time of the last read: deals the server made after it are kept
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -87,7 +93,8 @@ export function StoreProvider({ children }) {
     }
     setServer((s) => ({ ...s, ...cfg, status: 'loading', error: null }));
     try {
-      const remote = await callServer(cfg, 'GET', '/api/state');
+      const { serverTime, ...remote } = await callServer(cfg, 'GET', '/api/state');
+      pulledAt.current = serverTime || null;
       const remoteEmpty = !remote.deals?.length && !remote.assumptions;
       if (remoteEmpty) {
         // First connection: upload what this browser has.
@@ -109,24 +116,39 @@ export function StoreProvider({ children }) {
     connect(getServerConfig());
   }, [connect]);
 
+  const push = useCallback(async (cfg) => {
+    setServer((s) => ({ ...s, status: 'saving' }));
+    try {
+      const q = pulledAt.current ? `?pulledAt=${encodeURIComponent(pulledAt.current)}` : '';
+      const res = await callServer(cfg, 'PUT', `/api/state${q}`, syncable(stateRef.current));
+      if (res?.serverTime) pulledAt.current = res.serverTime;
+      // Deals made on the server since the last read (listing intake, another device): add them here.
+      if (res?.newDeals?.length) dispatch({ type: 'mergeDeals', deals: res.newDeals });
+      setServer((s) => ({ ...s, status: 'synced', error: null, lastSync: new Date().toISOString() }));
+    } catch (e) {
+      setServer((s) => ({ ...s, status: 'error', error: e.message }));
+    }
+  }, []);
+
   useEffect(() => {
     if (!ready.current || !server.url) return undefined;
     if (skipPush.current) {
       skipPush.current = false;
       return undefined;
     }
-    const timer = setTimeout(async () => {
-      setServer((s) => ({ ...s, status: 'saving' }));
-      try {
-        await callServer(server, 'PUT', '/api/state', syncable(stateRef.current));
-        setServer((s) => ({ ...s, status: 'synced', error: null, lastSync: new Date().toISOString() }));
-      } catch (e) {
-        setServer((s) => ({ ...s, status: 'error', error: e.message }));
-      }
-    }, 800);
+    const timer = setTimeout(() => push(server), 800);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
+
+  // Coming back to the tab: save and pick up anything new from the server.
+  useEffect(() => {
+    const onFocus = () => {
+      if (ready.current && server.url && document.visibilityState === 'visible') push(server);
+    };
+    document.addEventListener('visibilitychange', onFocus);
+    return () => document.removeEventListener('visibilitychange', onFocus);
+  }, [server, push]);
 
   const setServerSettings = useCallback(
     (cfg) => {

@@ -211,11 +211,12 @@ function PeopleTab() {
 }
 
 export function PersonModal({ person, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: person?.name || '', email: person?.email || '', phone: person?.phone || '', notes: person?.notes || '' });
+  const [form, setForm] = useState({ name: person?.name || '', email: person?.email || '', phone: person?.phone || '', notes: person?.notes || '', other_income: person?.other_income ?? '' });
   const [error, setError] = useState(null);
   const save = async () => {
     try {
-      onSaved(person ? await api.patch(`/api/people/${person.id}`, form) : await api.post('/api/people', form));
+      const body = { ...form, other_income: form.other_income === '' || form.other_income === null ? null : Number(String(form.other_income).replace(/[^0-9.]/g, '')) };
+      onSaved(person ? await api.patch(`/api/people/${person.id}`, body) : await api.post('/api/people', body));
     } catch (e) {
       setError(e);
     }
@@ -227,6 +228,7 @@ export function PersonModal({ person, onClose, onSaved }) {
         <TextInput label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
         <TextInput label="Email" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} />
         <TextInput label="Phone" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} />
+        <TextInput label="Other taxable income a year (£)" inputMode="decimal" hint="Salary, pensions, other profits. Sets the tax rate when comparing which entity should buy." value={String(form.other_income ?? '')} onChange={(v) => setForm({ ...form, other_income: v })} />
         <TextInput label="Notes" value={form.notes} onChange={(v) => setForm({ ...form, notes: v })} />
       </div>
     </Modal>

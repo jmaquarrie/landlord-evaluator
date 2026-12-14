@@ -57,6 +57,7 @@ function Contact({ id }) {
             <Row label="Trades" value={c.trades?.length ? <span className="flex flex-wrap justify-end gap-1">{c.trades.map((t) => <Tag key={t} tone="warning">{t}</Tag>)}</span> : '—'} />
             <Row label="Tags" value={c.tags?.length ? <span className="flex flex-wrap justify-end gap-1">{c.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span> : '—'} />
             {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />)}
+            <Row label="Follow up" value={c.next_follow_up_on ? `On ${dayMonth(c.next_follow_up_on)}` : c.follow_up_days ? `Every ${c.follow_up_days} days` : 'Cadence for the type'} />
             <Row label="Added" value={dayMonth(c.created_at?.slice(0, 10))} />
           </Card>
         </div>
@@ -76,9 +77,10 @@ function Contact({ id }) {
               </ul>
             )}
           </Card>
+          <Timeline contactId={c.id} canWrite={canWrite} kinds={lists.data?.activity_kinds} onLogged={contact.reload} />
           <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Documents" />
           {session.isOwner && (
-            <Card title="History" subtitle="Changes to this contact. Emails and calls are logged here from Phase 3.">
+            <Card title="Change history" subtitle="Edits to this contact's details">
               {(history.data || []).map((h) => (
                 <div key={h.id} className="flex justify-between border-t border-line py-2 text-sm first:border-t-0">
                   <span>{h.action === 'create' ? 'Added' : h.action === 'update' ? 'Updated' : h.action} by {h.actor}</span>
@@ -128,5 +130,78 @@ function LinkModal({ contactId, onClose, onSaved }) {
           options={[{ value: '', label: '—' }, ...['Selling agent', 'Letting agent', 'Builder', 'Electrician', 'Plumber', 'Gas Safe engineer', 'Solicitor', 'Broker', 'Surveyor', 'Accountant', 'Vendor', 'JV partner'].map((r) => ({ value: r, label: r }))]} />
       </div>
     </Modal>
+  );
+}
+
+const KIND_ICON = { call: '☎', email: '✉', meeting: '◎', viewing: '⌂', offer: '£', message: '✎', note: '•' };
+
+/** Calls, emails, meetings, viewings and notes, newest first, with a quick log form. */
+function Timeline({ contactId, canWrite, kinds, onLogged }) {
+  const list = useLoad(() => api.get('/api/contact-activities', { contact_id: contactId, sort: 'happened_at', dir: 'desc', limit: 100 }), contactId);
+  const [form, setForm] = useState({ kind: 'call', summary: '', direction: 'out', next: '' });
+  const [error, setError] = useState(null);
+  const log = async () => {
+    if (!form.summary.trim()) return;
+    setError(null);
+    try {
+      await api.post('/api/contact-activities', { contact_id: contactId, kind: form.kind, summary: form.summary.trim(), direction: ['note'].includes(form.kind) ? null : form.direction });
+      // Logging a contact clears a one-off follow-up date unless a new one is given.
+      await api.patch(`/api/contacts/${contactId}`, { next_follow_up_on: form.next || null });
+      setForm((f) => ({ ...f, summary: '', next: '' }));
+      list.reload();
+      onLogged?.();
+    } catch (e) {
+      setError(e);
+    }
+  };
+  const remove = async (a) => {
+    await api.del(`/api/contact-activities/${a.id}`);
+    list.reload();
+  };
+  return (
+    <Card title="Timeline" subtitle="Calls, emails, meetings and viewings. Logging one restarts the follow-up clock.">
+      {canWrite && (
+        <div className="mb-4 space-y-2 rounded-xl bg-paper p-3">
+          <ErrorNotice error={error} />
+          <div className="flex flex-wrap gap-2">
+            <select aria-label="Kind" className="h-9 rounded-lg border border-line bg-white px-2 text-sm" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+              {(kinds || Object.keys(KIND_ICON)).map((k) => <option key={k} value={k}>{k[0].toUpperCase() + k.slice(1)}</option>)}
+            </select>
+            {form.kind !== 'note' && (
+              <select aria-label="Direction" className="h-9 rounded-lg border border-line bg-white px-2 text-sm" value={form.direction} onChange={(e) => setForm({ ...form, direction: e.target.value })}>
+                <option value="out">I contacted them</option>
+                <option value="in">They contacted me</option>
+              </select>
+            )}
+            <label className="flex items-center gap-1 text-xs text-muted">Next follow-up
+              <input type="date" className="h-9 rounded-lg border border-line bg-white px-2 text-sm text-ink" value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} />
+            </label>
+          </div>
+          <div className="flex gap-2">
+            <input aria-label="What happened" placeholder="What happened?" className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-white px-3 text-sm" value={form.summary}
+              onChange={(e) => setForm({ ...form, summary: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && log()} />
+            <Button variant="primary" onClick={log} disabled={!form.summary.trim()}>Log</Button>
+          </div>
+        </div>
+      )}
+      <ErrorNotice error={list.error} onRetry={list.reload} />
+      {(list.data || []).length === 0 ? <p className="text-sm text-muted">Nothing logged yet.</p> : (
+        <ol className="space-y-3">
+          {list.data.map((a) => (
+            <li key={a.id} className="flex gap-3 text-sm">
+              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-soft text-teal" aria-hidden="true">{KIND_ICON[a.kind] || '•'}</span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="font-medium">{a.kind[0].toUpperCase() + a.kind.slice(1)}{a.direction === 'in' ? ', from them' : a.direction === 'out' ? ', by me' : ''}</span>
+                  <span className="text-xs text-muted">{new Date(a.happened_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                  {canWrite && <button type="button" className="ml-auto text-xs text-muted underline" onClick={() => remove(a)}>Remove</button>}
+                </div>
+                <p className="whitespace-pre-wrap text-ink">{a.summary}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Card>
   );
 }

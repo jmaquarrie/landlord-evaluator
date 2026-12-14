@@ -317,12 +317,17 @@ export function ContactModal({ contact, lists, defs, onClose, onSaved }) {
   const [form, setForm] = useState(() => ({
     name: contact?.name || '', kind: contact?.kind || 'Other', company: contact?.company || '', email: contact?.email || '', phone: contact?.phone || '',
     trades: contact?.trades || [], tags: (contact?.tags || []).join(', '), core_team: !!contact?.core_team, custom: contact?.custom || {},
+    follow_up_days: contact?.follow_up_days ?? '', next_follow_up_on: contact?.next_follow_up_on || '',
   }));
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const save = async () => {
     try {
-      const body = { ...form, tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean) };
+      const body = {
+        ...form, tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean),
+        follow_up_days: form.follow_up_days === '' || form.follow_up_days === null ? null : Math.max(0, Math.round(Number(form.follow_up_days)) || 0),
+        next_follow_up_on: form.next_follow_up_on || null,
+      };
       onSaved(contact ? await api.patch(`/api/contacts/${contact.id}`, body) : await api.post('/api/contacts', body));
     } catch (e) {
       setError(e);
@@ -340,6 +345,8 @@ export function ContactModal({ contact, lists, defs, onClose, onSaved }) {
           <TextInput label="Email" type="email" value={form.email} onChange={(v) => set({ email: v })} />
           <TextInput label="Phone" value={form.phone} onChange={(v) => set({ phone: v })} />
           <TextInput label="Tags" hint="Separate with commas" value={form.tags} onChange={(v) => set({ tags: v })} />
+          <TextInput label="Follow up every (days)" hint="Blank uses the cadence for this type (Settings > Rules)" inputMode="numeric" value={String(form.follow_up_days ?? '')} onChange={(v) => set({ follow_up_days: v.replace(/[^0-9]/g, '') })} />
+          <TextInput label="Next follow-up on" type="date" hint="Overrides the cadence once" value={form.next_follow_up_on} onChange={(v) => set({ next_follow_up_on: v })} />
         </div>
         <fieldset>
           <legend className="mb-1 text-xs font-medium text-slate-600">Trades</legend>

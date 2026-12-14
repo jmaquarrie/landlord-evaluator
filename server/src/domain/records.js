@@ -62,7 +62,15 @@ export async function getRecord(db, path, id, { access = FULL_ACCESS } = {}) {
   const { rows } = await db.query(`SELECT * FROM ${r.table} WHERE id = $1`, [id]);
   if (!rows[0]) throw notFound(`${path} ${id} not found`);
   await assertCan(db, r, access, rows[0], 'read');
-  return rows[0];
+  return hidePrivate(r, access, rows[0]);
+}
+
+// Columns only owners may see (e.g. a person's income), blanked for members.
+function hidePrivate(r, access, row) {
+  if (access.isOwner || !r.ownerOnlyColumns) return row;
+  const out = { ...row };
+  for (const c of r.ownerOnlyColumns) delete out[c];
+  return out;
 }
 
 /**
@@ -77,7 +85,8 @@ export async function listRecords(db, path, query = {}, { access = FULL_ACCESS }
     params.push(v);
     return `$${params.length}`;
   };
-  const allCols = new Set([...r.columns, 'id', 'created_at']);
+  const hidden = access.isOwner ? [] : r.ownerOnlyColumns || [];
+  const allCols = new Set([...r.columns, 'id', 'created_at'].filter((c) => !hidden.includes(c)));
   for (const [k, raw] of Object.entries(query)) {
     if (['q', 'sort', 'dir', 'limit', 'offset'].includes(k)) continue;
     if (k.startsWith('custom.')) {
@@ -109,7 +118,7 @@ export async function listRecords(db, path, query = {}, { access = FULL_ACCESS }
   const offset = Number(query.offset) || 0;
   const sql = `SELECT * FROM ${r.table} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
                ORDER BY ${order}, id LIMIT ${limit} OFFSET ${offset}`;
-  return (await db.query(sql, params)).rows;
+  return (await db.query(sql, params)).rows.map((row) => hidePrivate(r, access, row));
 }
 
 export async function createRecord(db, path, body, { access = FULL_ACCESS } = {}) {

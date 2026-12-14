@@ -12,6 +12,7 @@
 //   scope     how rows map to an entity for access control (see access.js)
 //   beforeWrite(db, row, before)  fills in derived values before saving
 import { addMonths, setting } from './settings.js';
+import { postcodeSector } from '../../../src/lib/evidence.js';
 
 // Compliance: when a check was done, the next one is due after the rule's interval
 // (Settings > compliance_rules), unless a due date was given.
@@ -28,7 +29,8 @@ export const RESOURCES = {
   people: {
     scope: 'shared-read',
     table: 'people',
-    columns: ['name', 'email', 'phone', 'notes', 'custom'],
+    columns: ['name', 'email', 'phone', 'notes', 'custom', 'other_income'],
+    ownerOnlyColumns: ['other_income'],
     json: ['custom'],
     custom: 'person',
     required: ['name'],
@@ -77,7 +79,7 @@ export const RESOURCES = {
   contacts: {
     scope: 'shared',
     table: 'contacts',
-    columns: ['kind', 'name', 'company', 'email', 'phone', 'trades', 'tags', 'core_team', 'custom'],
+    columns: ['kind', 'name', 'company', 'email', 'phone', 'trades', 'tags', 'core_team', 'custom', 'follow_up_days', 'next_follow_up_on'],
     json: ['custom'],
     arrays: ['trades', 'tags'],
     custom: 'contact',
@@ -160,6 +162,21 @@ export const RESOURCES = {
     custom: 'tenancy',
     required: ['property_id'],
     search: ['deposit_ref', 'notes'],
+  },
+  'rent-comparables': {
+    scope: 'owner',
+    table: 'rent_comparables',
+    columns: ['source', 'url', 'address', 'postcode', 'sector', 'beds', 'property_type', 'rent_monthly', 'seen_on', 'let_agreed', 'notes'],
+    required: ['rent_monthly'],
+    search: ['address', 'postcode'],
+    beforeWrite: async (db, row) => (row.postcode ? { ...row, postcode: String(row.postcode).toUpperCase(), sector: postcodeSector(row.postcode) } : row),
+  },
+  'contact-activities': {
+    scope: 'shared',
+    table: 'contact_activities',
+    columns: ['contact_id', 'kind', 'direction', 'happened_at', 'summary', 'deal_id', 'property_id', 'created_by'],
+    required: ['contact_id', 'summary'],
+    search: ['summary'],
   },
   ledger: {
     scope: { col: 'entity_id' },
