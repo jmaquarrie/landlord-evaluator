@@ -11,6 +11,32 @@ import { dayMonth } from '../format.js';
 const gbp = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Number(n)).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const when = (ts) => (ts ? new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never');
 
+/** The callback address the server sends to FreeAgent. FreeAgent refuses the sign-in unless the
+ *  same address (scheme, host, port and path) is listed on the app at dev.freeagent.com. */
+function RedirectCheck({ uri, environment }) {
+  const [copied, setCopied] = useState(false);
+  let host = null;
+  try { host = new URL(uri).origin; } catch { /* shown as is */ }
+  const here = window.location.origin;
+  const mismatch = host && host !== here;
+  return (
+    <Card title="Redirect address" subtitle="Must match the app at dev.freeagent.com exactly">
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="min-w-0 flex-1 truncate rounded-lg bg-paper px-3 py-2 text-xs">{uri}</code>
+        <Button size="sm" onClick={async () => { await navigator.clipboard?.writeText(uri); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
+      </div>
+      {mismatch && (
+        <div className="mt-3">
+          <Notice tone="warning">
+            You opened the app at <code>{here}</code> but the server sends <code>{host}</code>. Set <code>FREEAGENT_REDIRECT_URI={here}/api/freeagent/callback</code> in <code>.env</code>, restart, and add that same address to the FreeAgent app.
+          </Notice>
+        </div>
+      )}
+      <p className="mt-2 text-xs text-muted">{environment === 'sandbox' ? 'Sandbox: use an app made for the sandbox.' : 'Live FreeAgent accounts.'} Local addresses with a port, like http://192.168.1.20:8787, are fine.</p>
+    </Card>
+  );
+}
+
 /** Settings > FreeAgent */
 export function FreeAgentSettings() {
   const session = useSession();
@@ -62,8 +88,8 @@ export function FreeAgentSettings() {
         <Card title="Set up FreeAgent" subtitle="Free. Takes about five minutes, once.">
           <ol className="list-decimal space-y-1.5 pl-5 text-sm">
             <li>Sign in at <a className="text-teal underline" href="https://dev.freeagent.com" target="_blank" rel="noreferrer">dev.freeagent.com</a> and create an app.</li>
-            <li>Set its redirect address to your server's address followed by <code>/api/freeagent/callback</code>, e.g. <code>https://property.example.com/api/freeagent/callback</code>.</li>
-            <li>On the server, put the app's ID and secret in <code>.env</code> as <code>FREEAGENT_CLIENT_ID</code>, <code>FREEAGENT_CLIENT_SECRET</code> and <code>FREEAGENT_REDIRECT_URI</code>, and set <code>APP_SECRET</code> to a long random value so tokens are stored encrypted. Restart.</li>
+            <li>Add this redirect address to the app: <code>{window.location.origin}/api/freeagent/callback</code></li>
+            <li>On the server, put the app's ID and secret in <code>.env</code> as <code>FREEAGENT_CLIENT_ID</code>, <code>FREEAGENT_CLIENT_SECRET</code> and <code>FREEAGENT_REDIRECT_URI</code> (the same address), and set <code>APP_SECRET</code> to a long random value so tokens are stored encrypted. Restart.</li>
             <li>Come back here and connect each company or landlord account.</li>
           </ol>
           <p className="mt-3 text-xs text-muted">Keep the secret on the server only. Don't paste it into chats or the app.</p>
@@ -98,6 +124,7 @@ export function FreeAgentSettings() {
             ]} />
         </Card>
       )}
+      {s.configured && <RedirectCheck uri={s.redirectUri} environment={s.environment} />}
       {s.configured && s.connections.length > 0 && <CategoryMapping />}
       <Card title="Schedule" subtitle="Fetch every morning with n8n">
         <p className="text-sm text-muted">Call <code>POST /api/freeagent/sync-all</code> with the automation token each morning. See docs/AUTOMATIONS.md.</p>
