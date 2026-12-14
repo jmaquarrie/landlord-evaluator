@@ -13,6 +13,7 @@ import { BankReconciliation } from './FreeAgentPage.jsx';
 import { NetWorth, ProfitAndLoss } from './ReportsPage.jsx';
 import { Cashflow } from './CashflowPage.jsx';
 import { CapitalPlanner } from './LendingPage.jsx';
+import { AgentScorecard } from './AssistantPage.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -25,6 +26,7 @@ const TABS = [
   { id: 'insurance', label: 'Insurance' },
   { id: 'ledger', label: 'Money in and out' },
   { id: 'statements', label: 'Agent statements' },
+  { id: 'agents', label: 'Letting agents' },
   { id: 'bank', label: 'Bank' },
 ];
 
@@ -60,6 +62,7 @@ function Finance({ tab }) {
       {tab === 'cashflow' && <Cashflow filter={filter} />}
       {tab === 'networth' && <NetWorth filter={filter} />}
       {tab === 'capital' && <CapitalPlanner filter={filter} />}
+      {tab === 'agents' && <AgentScorecard />}
       {tab === 'guarantees' && <Guarantees filter={filter} propName={propName} />}
       {tab === 'loans' && (
         <div className="space-y-3">

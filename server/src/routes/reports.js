@@ -14,6 +14,7 @@ import { accessOf } from './records.js';
 import { forecastFor } from '../domain/cashflow.js';
 import { netWorth } from '../domain/networth.js';
 import { capitalPlan, lenderPack } from '../domain/lending.js';
+import { agentScorecard } from '../domain/scorecard.js';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -114,6 +115,13 @@ export default async function reportRoutes(app, { db }) {
     }
     if (overrides.targetLtvPercent > 100) throw badRequest('targetLtvPercent is at most 100');
     return capitalPlan(db, { at, entityIds: req.query.entity_id ? [String(req.query.entity_id)] : null, overrides });
+  });
+
+  // Letting agent scorecard (owner only): rent collected, fees, repairs, certificates, timing.
+  app.get('/api/reports/agent-scorecard', async (req) => {
+    requireOwner(accessOf(req));
+    const months = Math.min(36, Math.max(1, Number(req.query.months) || 12));
+    return agentScorecard(db, { months });
   });
 
   app.get('/api/reports/mtd', async (req) => {

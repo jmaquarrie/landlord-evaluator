@@ -61,15 +61,20 @@ triggers a drafted email to the letting agent for approval.
       on each agent statement checked against it
 - [x] Compliance register driven by `settings.compliance_rules`, per nation; next due date worked
       out from the interval; "add the standard checks" per property; due items on Today
-- [ ] Reminder emails to the letting agent (needs n8n, see automations)
+- [x] Reminder emails to the letting agent: certificate chasers drafted into the approval queue,
+      sent by n8n once approved, certificates then marked requested (`POST /api/chasers/run`,
+      wording in Settings > Assistant, timings in setting `chasers`)
 - [x] Letting agent PDF statement parser: extract per-property rent, fees, repairs; check totals
       add up to the lump sum paid; post to `ledger_lines` per entity; flag repairs over the
       approval limit. Free built-in reader with wording rules in Settings, optional AI reader
       (any OpenAI-compatible endpoint), review screen in Finance > Agent statements, n8n email
       recipe in docs/AUTOMATIONS.md
-- [ ] Statement follow-ups: create an approval task for over-limit repairs; rent expected vs
-      received once tenancies exist; learn new wording from corrections
-- [ ] Agent scorecard: rent arrears, days to fix repairs, certificate lateness
+- [x] Statement follow-ups: over-limit repairs on posted statements become a drafted query to the
+      agent in the approval queue; rent expected vs received is checked on each statement
+- [ ] Learn new statement wording from corrections
+- [x] Agent scorecard (Finance > Letting agents): rent collected vs expected, months with no rent,
+      fees vs agreed, repairs and over-limit repairs, certificates overdue or missing, statement
+      timing, chasers sent; 0-100 score with reasons. Days to fix repairs needs repair jobs logged
 - [x] Loans with fixed-rate end alerts (Finance and Today), ERC, personal guarantees
 - [x] LTV from valuations (property Value tab, Finance > Net worth)
 - [x] Insurance register: renewal dates, sum insured vs rebuild cost flag

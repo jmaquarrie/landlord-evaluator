@@ -487,6 +487,7 @@ const THRESHOLDS = {
   listing_intake: { label: 'Listing intake and rent estimates', fields: { longListedDays: 'Long time listed after (days)', rentCompMonths: 'Use rents seen in the last (months)', minRentComps: 'Rents needed for an estimate' } },
   digest: { label: 'Morning digest', fields: { minScore: 'Hide listings scoring under', maxItems: 'Most listings shown', hours: 'Look back (hours)' } },
   follow_up_cadences: { label: 'Follow-up cadence by contact type (days)', dynamic: true },
+  chasers: { label: 'Chasers', fields: { complianceLeadDays: 'Chase certificates due within (days)', repeatAfterDays: 'Chase again after (days)', repairLookbackDays: 'Check repairs on statements from the last (days)' } },
   ai_budget: { label: 'AI spending cap', fields: { monthlyCapGbp: 'Monthly cap (£)', warnAtPercent: 'Warn at (% of cap)' } },
   approvals: { label: 'Approvals', fields: { expireAfterDays: 'Unanswered proposals expire after (days)' } },
   capital_planner: { label: 'Capital planner and lender pack', fields: { targetLtvPercent: 'Refinance to LTV (%)', stressRatePercent: 'Lender stress rate (%)', icrCompanyPercent: 'Rental cover needed, company (%)', icrPersonalPercent: 'Rental cover needed, personal (%)', refinanceCostGbp: 'Cost to refinance (£)', minReleaseGbp: 'Smallest release worth doing (£)', dealCashNeededGbp: 'Cash a deal needs (£)' } },

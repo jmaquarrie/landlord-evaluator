@@ -21,11 +21,11 @@ export async function createApproval(db, body, { actor = 'automation', notify = 
   const payload = body.payload && typeof body.payload === 'object' ? body.payload : {};
   if (JSON.stringify(payload).length > 200000) throw badRequest('payload is too big');
   const { rows } = await db.query(
-    `INSERT INTO approvals (id, kind, title, summary, payload, record_type, record_id, entity_id, executor, requested_by, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $11::int > 0 THEN now() + make_interval(days => $11::int) END) RETURNING *`,
+    `INSERT INTO approvals (id, kind, title, summary, payload, record_type, record_id, entity_id, executor, requested_by, expires_at, dedupe_key)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $11::int > 0 THEN now() + make_interval(days => $11::int) END, $12) RETURNING *`,
     [newId(), kind, title.slice(0, 200), body.summary ? String(body.summary).slice(0, 4000) : null, JSON.stringify(payload),
       body.record_type ? String(body.record_type).slice(0, 40) : null, body.record_id ? String(body.record_id).slice(0, 80) : null,
-      body.entity_id || null, String(body.executor || 'n8n').slice(0, 40), actor, days],
+      body.entity_id || null, String(body.executor || 'n8n').slice(0, 40), actor, days, body.dedupe_key ? String(body.dedupe_key).slice(0, 2000) : null],
   );
   const a = rows[0];
   await audit(db, { actor, action: 'propose', recordType: 'approvals', recordId: a.id, after: a });

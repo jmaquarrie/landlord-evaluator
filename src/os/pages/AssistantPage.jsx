@@ -126,6 +126,7 @@ export function AssistantSettings() {
           )}
         </Card>
       )}
+      <ChaserSettings />
       <Prices value={settings.data?.ai_budget || {}} onSaved={() => { settings.reload(); budget.reload(); }} />
       <Card title="Connections" subtitle="Set on the server in .env; see docs/AUTOMATIONS.md">
         <ul className="space-y-2 text-sm">
@@ -263,5 +264,100 @@ function Ask() {
         )}
       </div>
     </>
+  );
+}
+
+const TEMPLATE_FIELDS = [
+  ['complianceSubject', 'Certificates email: subject', 1],
+  ['complianceBody', 'Certificates email: body. {{agent}} first name, {{items}} the list, {{properties}}, {{signoff}}', 8],
+  ['repairSubject', 'Repair query: subject', 1],
+  ['repairBody', 'Repair query: body. {{agent}}, {{property}}, {{description}}, {{amount}}, {{limit}}, {{period}}, {{signoff}}', 8],
+  ['signoff', 'Sign-off (your name)', 1],
+];
+
+/** Settings > Assistant: run the chasers now, and edit their wording. */
+export function ChaserSettings() {
+  const settings = useLoad(() => api.get('/api/config/settings'), 'settings-chasers');
+  const [form, setForm] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [error, setError] = useState(null);
+  if (settings.loading) return <Loading />;
+  const value = settings.data?.chaser_templates || {};
+  const f = form || value;
+  const run = async (dryRun) => {
+    setError(null);
+    try {
+      const r = await api.post('/api/chasers/run', { dryRun });
+      const skipped = r.skipped.filter((s) => s.reason !== 'already chased');
+      setMsg(`${dryRun ? 'Would draft' : 'Drafted'} ${r.count}: ${r.drafted.map((d) => d.title).join('; ') || 'nothing due'}.${skipped.length ? ` Skipped ${skipped.length}: ${skipped.map((s) => `${s.title} (${s.reason})`).join('; ')}.` : ''}${dryRun ? '' : ' They are waiting on Today.'}`);
+    } catch (e) {
+      setError(e);
+    }
+  };
+  const save = async () => {
+    setError(null);
+    try {
+      await api.put('/api/config/settings/chaser_templates', { value: f });
+      setForm(null);
+      settings.reload();
+      setMsg('Wording saved.');
+    } catch (e) {
+      setError(e);
+    }
+  };
+  return (
+    <Card title="Chasers to the letting agent" subtitle="Emails drafted for certificates missing or due and repairs over your approval limit. Each waits for your approval; n8n sends it. Timings: Rules and thresholds › Chasers."
+      actions={<><Button size="sm" onClick={() => run(true)}>Preview</Button><Button size="sm" variant="primary" onClick={() => run(false)}>Draft now</Button></>}>
+      <ErrorNotice error={error} />
+      {msg && <Notice>{msg}</Notice>}
+      <div className="mt-3 space-y-3">
+        {TEMPLATE_FIELDS.map(([k, label, rows]) => (
+          <label key={k} className="block text-xs font-medium text-muted">{label}
+            {rows > 1
+              ? <textarea rows={rows} className="mt-1 block w-full rounded-lg border border-line bg-white p-2 font-mono text-xs text-ink" value={f[k] || ''} onChange={(e) => setForm({ ...f, [k]: e.target.value })} />
+              : <input className="mt-1 block h-9 w-full rounded-lg border border-line bg-white px-2 text-sm text-ink" value={f[k] || ''} onChange={(e) => setForm({ ...f, [k]: e.target.value })} />}
+          </label>
+        ))}
+      </div>
+      {form && <div className="mt-3"><Button variant="primary" onClick={save}>Save wording</Button></div>}
+    </Card>
+  );
+}
+
+/** Finance > Letting agents: the scorecard. */
+export function AgentScorecard() {
+  const r = useLoad(() => api.get('/api/reports/agent-scorecard', { months: 12 }), 'scorecard');
+  if (r.loading) return <Loading />;
+  if (r.error) return <ErrorNotice error={r.error} onRetry={r.reload} />;
+  const { agents } = r.data;
+  if (!agents.length) return <Notice>No letting agents yet. Set the letting agent on each property (Portfolio) and post their statements to see a scorecard.</Notice>;
+  const pct = (n) => (n == null ? '—' : `${n}%`);
+  const gbp0 = (n) => `£${Math.round(n || 0).toLocaleString('en-GB')}`;
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted">Last 12 months of posted statements, tenancies and certificates. Lowest score first.</p>
+      {agents.map((a) => (
+        <Card key={a.contact_id}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <a href={`#/contact/${a.contact_id}`} className="text-lg font-semibold hover:underline">{a.name}</a>
+              <div className="text-xs text-muted">{[a.company, `${a.properties.length} propert${a.properties.length === 1 ? 'y' : 'ies'}`, `${a.statements} statement${a.statements === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</div>
+            </div>
+            <span className={cx('flex h-12 w-12 items-center justify-center rounded-full font-display text-lg font-bold', a.score >= 80 ? 'bg-lime text-ink' : a.score >= 50 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800')} title="Score out of 100">{a.score}</span>
+          </div>
+          <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
+            <div><dt className="text-xs text-muted">Rent collected</dt><dd className="tabular-nums">{gbp0(a.rentCollected)} of {gbp0(a.rentExpected)} ({pct(a.collectionPercent)})</dd></div>
+            <div><dt className="text-xs text-muted">Fees</dt><dd className="tabular-nums">{gbp0(a.fees)} · {pct(a.feePercent)} of rent{a.agreedFeePercent ? ` (agreed ${a.agreedFeePercent}%)` : ''}</dd></div>
+            <div><dt className="text-xs text-muted">Repairs</dt><dd className="tabular-nums">{gbp0(a.repairs)} · {a.repairCount} jobs{a.overLimitRepairs ? `, ${a.overLimitRepairs} over limit` : ''}</dd></div>
+            <div><dt className="text-xs text-muted">Certificates</dt><dd>{a.certificatesOverdue} overdue · {a.certificatesMissing} missing</dd></div>
+            <div><dt className="text-xs text-muted">Statement arrives</dt><dd>{a.avgDaysToStatement == null ? '—' : `${a.avgDaysToStatement} days after the period`}</dd></div>
+            <div><dt className="text-xs text-muted">Months with no rent</dt><dd>{a.missingMonths}</dd></div>
+            <div><dt className="text-xs text-muted">Chasers sent</dt><dd>{a.chasersSent}</dd></div>
+            <div><dt className="text-xs text-muted">Last statement</dt><dd>{a.lastStatement || '—'}</dd></div>
+          </dl>
+          {a.reasons.length > 0 && <ul className="mt-3 list-disc space-y-0.5 pl-5 text-xs text-muted">{a.reasons.map((x) => <li key={x}>{x}</li>)}</ul>}
+        </Card>
+      ))}
+    </div>
   );
 }

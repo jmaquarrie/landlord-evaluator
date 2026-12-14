@@ -3,6 +3,7 @@
 //   GET  /api/approvals?status=&executor=  list (the executor polls ?status=approved&executor=n8n)
 //   POST /api/approvals/:id/decide         { decision: approve|reject, note, payload } people only (or X-Approval-Token)
 //   POST /api/approvals/:id/complete       { ok, result } the executor reports back
+//   POST /api/chasers/run                  { dryRun? } draft certificate and repair chasers for approval
 //   GET  /api/ai/budget                    month's spend vs cap
 //   GET  /api/ai/allowance?estimateGbp=    may a paid job run now?
 //   POST /api/ai/usage                     log tokens from Hermes/n8n
@@ -15,6 +16,7 @@ import { badRequest } from '../domain/errors.js';
 import { complete, createApproval, decide, homeAssistantNotifier, listApprovals } from '../domain/approvals.js';
 import { allowance, budgetStatus, logUsage } from '../domain/ai.js';
 import { askDocuments, reindexAll, searchDocuments } from '../domain/documents.js';
+import { afterDone, runChasers } from '../domain/chasers.js';
 import { getRecord } from '../domain/records.js';
 import { RECORD_TYPE_PATHS } from '../domain/resources.js';
 import { accessOf, actorOf } from './records.js';
@@ -62,7 +64,15 @@ export default async function agentRoutes(app, { db, attachmentsDir, fetchImpl, 
 
   app.post('/api/approvals/:id/complete', async (req) => {
     requireOwner(accessOf(req));
-    return complete(db, req.params.id, { ok: req.body?.ok !== false, result: req.body?.result ?? null }, { actor: actorOf(req) });
+    const a = await complete(db, req.params.id, { ok: req.body?.ok !== false, result: req.body?.result ?? null }, { actor: actorOf(req) });
+    if (a.status === 'done') await afterDone(db, a);
+    return a;
+  });
+
+  // Draft chasers (certificates, over-limit repairs) into the approval queue. n8n runs it daily.
+  app.post('/api/chasers/run', async (req) => {
+    requireOwner(accessOf(req));
+    return runChasers(db, { dryRun: req.body?.dryRun === true, actor: actorOf(req), notify: notifier });
   });
 
   app.get('/api/ai/budget', async (req) => {

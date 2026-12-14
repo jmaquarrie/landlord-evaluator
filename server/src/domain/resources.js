@@ -18,6 +18,8 @@ import { postcodeSector } from '../../../src/lib/evidence.js';
 // (Settings > compliance_rules), unless a due date was given.
 async function complianceDue(db, row, before = {}) {
   const merged = { ...before, ...row };
+  // A new "last done" date means the certificate arrived: back to ok unless told otherwise.
+  if (row.last_done && row.last_done !== before.last_done && (row.status === undefined || row.status === before.status) && ['missing', 'requested'].includes(before.status)) row = { ...row, status: 'ok' };
   if (!row.last_done || row.next_due) return row;
   const rules = (await setting(db, 'compliance_rules')) || [];
   const rule = rules.find((x) => x.key === merged.rule_key);

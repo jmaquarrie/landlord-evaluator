@@ -162,6 +162,15 @@ Token spending:
   clear error when the month's cap is spent on a paid model.
 - Cap and warning level: Settings > Rules > AI spending cap.
 
+Chasers the app drafts itself:
+
+- **Schedule Trigger** every weekday 08:00 → **HTTP Request** `POST /api/chasers/run` (body `{}`).
+  It drafts one email per letting agent listing certificates missing or due within
+  `chasers.complianceLeadDays`, and one query per repair over `approval_limits.repairGbp` on posted
+  statements. The same chaser isn't drafted again while one is waiting, or for
+  `chasers.repeatAfterDays` after it was sent. When n8n reports a certificate chaser `done`, those
+  certificates are marked "requested"; entering the new certificate date sets them back to ok.
+
 ## 7. Approve from your phone (Home Assistant)
 
 With `HA_URL`, `HA_TOKEN` and `HA_NOTIFY_SERVICE` set, each new proposal sends a notification to
