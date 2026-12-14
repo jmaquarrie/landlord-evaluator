@@ -1,4 +1,4 @@
-// Date and label helpers for the Property OS screens. Dates are 'YYYY-MM-DD' strings.
+// Date and label helpers for the NectarOS screens. Dates are 'YYYY-MM-DD' strings.
 
 export const todayIso = () => new Date().toISOString().slice(0, 10);
 

@@ -12,7 +12,7 @@ import { badRequest } from './errors.js';
 import { newId } from './ids.js';
 import { setting } from './settings.js';
 
-const UA = 'PropertyOS (self-hosted)';
+const UA = 'NectarOS (self-hosted)';
 const LEGACY = 'https://epc.opendatacommunities.org/api/v1/domestic/search';
 const PLANNING = 'https://www.planning.data.gov.uk/entity.json';
 const POSTCODES = 'https://api.postcodes.io/postcodes/';

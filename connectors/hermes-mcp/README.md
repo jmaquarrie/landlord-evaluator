@@ -1,4 +1,4 @@
-# Hermes and Property OS
+# Hermes and NectarOS
 
 Two links, set up once on the machine that runs Hermes:
 
@@ -9,7 +9,7 @@ Two links, set up once on the machine that runs Hermes:
 2. **You can chat with Hermes inside the app**: the app talks to Hermes's own API server (the
    OpenAI-compatible one), streams the answer, and tells Hermes which page you're on.
 
-## Step 1. Install the Property OS tools in Hermes
+## Step 1. Install the NectarOS tools in Hermes
 
 You need Node 20+ and a copy of this repository on the Hermes machine (or the app's Docker image,
 which has it at `/app/connectors/hermes-mcp`).
@@ -24,11 +24,11 @@ Add the server to Hermes's `config.yaml` (`~/.hermes/config.yaml`, or a profile'
 
 ```yaml
 mcp_servers:
-  property_os:
+  nectaros:
     command: node
     args: ["/path/to/landlord-evaluator/connectors/hermes-mcp/index.js"]
     env:
-      APP_URL: "http://property-os.lan:8787"     # the app server's address
+      APP_URL: "http://nectaros.lan:8787"     # the app server's address
       APP_TOKEN: "<API_TOKEN>"                   # API_TOKEN from the app server's .env
       APP_ACTOR: "hermes"                        # how its changes show in the audit log
 ```
@@ -65,7 +65,7 @@ Chats are saved in the app (Chat page) and the token counts go in the AI usage l
 ## What the agent should know
 
 The default instructions (Settings › Hermes chat) tell the agent to look things up with the
-`property_os` tools before answering, answer briefly in plain UK English, and never send, pay or
+`nectaros` tools before answering, answer briefly in plain UK English, and never send, pay or
 change anything outside the app itself: it uses `propose`, so you approve. If you keep a Hermes
 persona file (`SOUL.md`) or skills, add the same rule there so scheduled Hermes jobs follow it too.
 
@@ -92,7 +92,7 @@ Claude Desktop and other MCP clients use the same command and env (under `mcpSer
 ## Run it by hand (testing)
 
 ```bash
-APP_URL=http://property-os.lan:8787 APP_TOKEN=<API_TOKEN> node connectors/hermes-mcp/index.js
+APP_URL=http://nectaros.lan:8787 APP_TOKEN=<API_TOKEN> node connectors/hermes-mcp/index.js
 ```
 
 It talks over stdio, so it waits silently for an MCP client.

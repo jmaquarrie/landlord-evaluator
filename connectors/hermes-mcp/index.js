@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs the Property OS MCP server over stdio. Set APP_URL (e.g. http://property-os.lan:8787) and
+// Runs the NectarOS MCP server over stdio. Set APP_URL (e.g. http://nectaros.lan:8787) and
 // APP_TOKEN (the server's API_TOKEN). See connectors/hermes-mcp/README.md.
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createServer } from './server.js';

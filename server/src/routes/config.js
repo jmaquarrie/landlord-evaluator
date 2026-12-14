@@ -119,7 +119,7 @@ export default async function configRoutes(app, { db }) {
   // ----- Whole configuration as one JSON file (copy setups, back up, hand to another tool) -----
   app.get('/api/config/export', async (req) => {
     requireOwner(accessOf(req));
-    const out = { format: 'property-os-config', version: 1, exportedAt: new Date().toISOString() };
+    const out = { format: 'nectaros-config', version: 1, exportedAt: new Date().toISOString() };
     for (const [name, table] of Object.entries(CONFIG_TABLES)) {
       out[name] = (await db.query(`SELECT * FROM ${table}`)).rows;
     }
@@ -130,7 +130,7 @@ export default async function configRoutes(app, { db }) {
   app.post('/api/config/import', async (req) => {
     requireOwner(accessOf(req));
     const body = req.body || {};
-    if (body.format !== 'property-os-config') throw badRequest('Not a property-os-config file');
+    if (!['nectaros-config', 'property-os-config'].includes(body.format)) throw badRequest('Not a NectarOS settings file');
     const counts = {};
     for (const [name, table] of Object.entries(CONFIG_TABLES)) {
       const rows = Array.isArray(body[name]) ? body[name] : [];

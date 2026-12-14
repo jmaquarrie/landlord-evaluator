@@ -1,6 +1,6 @@
 // Where uploaded files live. Always written to local disk first (ATTACHMENTS_DIR) so text can be
 // read and OCR run; with Settings > Server and data > Storage set to Google Drive, each file is also
-// copied into a "Property OS" folder in the owner's Drive. If "keep a local copy" is off, the local
+// copied into a "NectarOS" folder in the owner's Drive. If "keep a local copy" is off, the local
 // file is removed once it is safely in Drive and read, and fetched back from Drive when needed.
 //
 // Google sign-in uses the narrow `drive.file` scope: the app can only see files it created.
@@ -38,7 +38,7 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
     `INSERT INTO app_secrets (name, value) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
     [name, seal(value)],
   );
-  const prefs = async () => ({ mode: 'local', keepLocalCopy: true, folderName: 'Property OS', ...((await setting(db, 'storage')) || {}) });
+  const prefs = async () => ({ mode: 'local', keepLocalCopy: true, folderName: 'NectarOS', ...((await setting(db, 'storage')) || {}) });
 
   async function token() {
     if (access && access.until > Date.now() + 60000) return access.token;
@@ -68,7 +68,7 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
     const res = await drive(FILES, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: p.folderName || 'Property OS', mimeType: 'application/vnd.google-apps.folder' }),
+      body: JSON.stringify({ name: p.folderName || 'NectarOS', mimeType: 'application/vnd.google-apps.folder' }),
     });
     const id = (await res.json()).id;
     await putSecret('gdrive:folder', id);

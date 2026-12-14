@@ -1,4 +1,4 @@
-// Building blocks shared by the Property OS screens.
+// Building blocks shared by the NectarOS screens.
 import { useEffect, useRef, useState } from 'react';
 import { Button, Card, cx, EmptyState, Notice, Select, Spinner, Tag, TextInput, Toggle } from '../components/ui.jsx';
 import { useStore } from '../state/store.jsx';

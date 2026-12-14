@@ -5,7 +5,7 @@ Read it first, then `docs/ROADMAP.md` for what to build next.
 
 ## What this project is
 
-A property investor's operating system, grown from the existing **BRR Deal Finder** app.
+**NectarOS** (formerly Property OS): a property investor's operating system, grown from the existing **BRR Deal Finder** app.
 The owner is a UK buy-refurbish-refinance (BRR) investor and landlord. The goal is one system of
 record for prospecting, CRM, deal evaluation, purchase-to-let projects, property management
 (overseeing a letting agent) and yearly finances per property and per owning entity, with
@@ -55,7 +55,7 @@ roughly 90% of routine work automated and approved with one tap.
 - Front end: React 18, Vite 5, Tailwind 3, Recharts. Plain JavaScript (ES modules), JSDoc where
   types help. Hash router (`src/router.js`), routes in `src/App.jsx`.
   - `src/pages/`, `src/lib/`, `src/state/store.jsx`: the original Deal Finder (browser-first).
-  - `src/os/`: the Property OS screens, which need the server. Use `api`/`useLoad` from
+  - `src/os/`: the NectarOS screens, which need the server. Use `api`/`useLoad` from
     `src/os/api.js`, `useSession()` for the signed-in user and selected entity, `RequireServer`
     around a page, and `RecordSection`/`RecordModal` (`src/os/records.jsx`) for simple lists and
     forms. Design tokens are Tailwind colours `ink`, `lime`, `teal`, `paper`, `line`, `muted`

@@ -60,16 +60,23 @@ function PageLoading() {
   return <div className="h-40 animate-pulse rounded-2xl bg-white/60" aria-busy="true" aria-label="Loading" />;
 }
 
+function NectarMark() {
+  return (
+    <svg viewBox="0 0 64 64" className="h-6 w-6" aria-hidden="true">
+      <path d="M32 9.5 51.5 20.75v22.5L32 54.5 12.5 43.25v-22.5z" fill="none" stroke="currentColor" strokeWidth="6" strokeLinejoin="round" />
+      <path d="M32 20.5c-5.2 6.4-8.5 11.3-8.5 15.4a8.5 8.5 0 0 0 17 0c0-4.1-3.3-9-8.5-15.4z" fill="currentColor" />
+    </svg>
+  );
+}
+
 function Logo() {
   return (
     <a href="#/" className="flex items-center gap-3">
       <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-lime text-ink">
-        {icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>)}
+        <NectarMark />
       </span>
-      <span className="font-display text-lg font-bold leading-none text-white">
-        Property
-        <br />
-        OS
+      <span className="font-display text-xl font-bold tracking-tight text-white">
+        Nectar<span className="text-lime">OS</span>
       </span>
     </a>
   );
@@ -131,21 +138,24 @@ function Sidebar({ active, onNavigate }) {
 
 function DealsSubnav({ section }) {
   const items = [
-    { id: 'deals', label: 'Deals', href: '#/deals' },
+    { id: 'deals', label: 'Pipeline', href: '#/deals' },
     { id: 'areas', label: 'Area finder', href: '#/areas' },
     { id: 'rents', label: 'Rents', href: '#/rents' },
     { id: 'outreach', label: 'Outreach', href: '#/outreach' },
     { id: 'assumptions', label: 'Assumptions', href: '#/assumptions' },
   ];
   return (
-    <nav aria-label="Deals" className="mb-5 flex gap-1 no-print">
-      {items.map((i) => (
-        <a key={i.id} href={i.href} aria-current={section === i.id ? 'page' : undefined}
-          className={cx('rounded-full px-3.5 py-1.5 text-sm font-medium', section === i.id ? 'bg-ink text-white' : 'text-muted hover:bg-white')}>
-          {i.label}
-        </a>
-      ))}
-    </nav>
+    <div className="no-print">
+      <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">Deals</h1>
+      <nav aria-label="Deals" className="mb-6 mt-5 flex gap-1 overflow-x-auto border-b border-line">
+        {items.map((i) => (
+          <a key={i.id} href={i.href} aria-current={section === i.id ? 'page' : undefined}
+            className={cx('-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition', section === i.id ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink')}>
+            {i.label}
+          </a>
+        ))}
+      </nav>
+    </div>
   );
 }
 
@@ -203,7 +213,7 @@ function Shell() {
       )}
       <main className="px-4 py-6 sm:px-6 lg:ml-[232px] lg:px-8 lg:py-8">
         <div className="mx-auto max-w-[1200px]">
-          {dealArea && section !== 'deal' && <DealsSubnav section={section} />}
+          {dealArea && section !== 'deal' && !(section === 'outreach' && id) && <DealsSubnav section={section} />}
           <Suspense fallback={<PageLoading />}>{page}</Suspense>
           {dealArea && (
             <footer className="mt-10 text-xs text-muted no-print">

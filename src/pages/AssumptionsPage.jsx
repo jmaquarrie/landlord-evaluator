@@ -43,11 +43,8 @@ export default function AssumptionsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">Assumptions</h1>
-          <p className="text-sm text-muted">Defaults used for every deal. Changes apply straight away and save in this browser.</p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted">Defaults for every deal. Changes apply straight away.</p>
         <Button variant="ghost" onClick={() => window.confirm('Reset all assumptions to the defaults? Your deals and buy box are kept.') && resetAssumptions()}>
           Reset to defaults
         </Button>
