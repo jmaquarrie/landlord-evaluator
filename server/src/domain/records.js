@@ -4,6 +4,7 @@ import { validateCustom } from './customFields.js';
 import { audit } from './audit.js';
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
+import { FULL_ACCESS, assertCan, requireOwner, scopeCondition } from './access.js';
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 
@@ -56,10 +57,11 @@ function pick(r, body) {
   return out;
 }
 
-export async function getRecord(db, path, id) {
+export async function getRecord(db, path, id, { access = FULL_ACCESS } = {}) {
   const r = resource(path);
   const { rows } = await db.query(`SELECT * FROM ${r.table} WHERE id = $1`, [id]);
   if (!rows[0]) throw notFound(`${path} ${id} not found`);
+  await assertCan(db, r, access, rows[0], 'read');
   return rows[0];
 }
 
@@ -67,7 +69,7 @@ export async function getRecord(db, path, id) {
  * List with filters. Query: any column = value (array columns match if they contain it),
  * q= text search, sort=column, dir=asc|desc, limit, offset, custom.<key>=value.
  */
-export async function listRecords(db, path, query = {}) {
+export async function listRecords(db, path, query = {}, { access = FULL_ACCESS } = {}) {
   const r = resource(path);
   const where = [];
   const params = [];
@@ -90,6 +92,8 @@ export async function listRecords(db, path, query = {}) {
     else if (raw === 'true' || raw === 'false') where.push(`${k} = ${add(raw === 'true')}`);
     else where.push(`${k} = ${add(raw)}`);
   }
+  const scoped = scopeCondition(r, access, add);
+  if (scoped) where.push(scoped);
   if (query.q && r.search?.length) {
     const p = add(`%${query.q}%`);
     where.push(`(${r.search.map((c) => `${c} ILIKE ${p}`).join(' OR ')})`);
@@ -108,7 +112,8 @@ export async function listRecords(db, path, query = {}) {
   return (await db.query(sql, params)).rows;
 }
 
-export async function createRecord(db, path, body, { actor = 'owner' } = {}) {
+export async function createRecord(db, path, body, { access = FULL_ACCESS } = {}) {
+  const { actor } = access;
   const r = resource(path);
   let row = pick(r, body);
   for (const col of r.required || []) {
@@ -119,6 +124,7 @@ export async function createRecord(db, path, body, { actor = 'owner' } = {}) {
   if (r.custom) row.custom = validateCustom(row.custom || {}, await fieldDefs(db, r.custom), { creating: true });
   row = await checkOwnership(db, r, row);
   const id = body.id || newId();
+  await assertCan(db, r, access, { ...row, id }, 'write');
   const cols = ['id', ...Object.keys(row)];
   const vals = [id, ...Object.keys(row).map((c) => toParam(r, c, row[c]))];
   const { rows } = await db.query(
@@ -137,9 +143,11 @@ export async function createRecord(db, path, body, { actor = 'owner' } = {}) {
   return created;
 }
 
-export async function updateRecord(db, path, id, body, { actor = 'owner' } = {}) {
+export async function updateRecord(db, path, id, body, { access = FULL_ACCESS } = {}) {
+  const { actor } = access;
   const r = resource(path);
-  const before = await getRecord(db, path, id);
+  const before = await getRecord(db, path, id, { access });
+  await assertCan(db, r, access, before, 'write');
   let patch = pick(r, body);
   if (path === 'properties' && patch.entity_id && patch.entity_id !== before.entity_id) {
     throw badRequest('Move a property between entities with POST /api/properties/:id/transfer, so history is kept');
@@ -154,6 +162,7 @@ export async function updateRecord(db, path, id, body, { actor = 'owner' } = {})
     const merged = await checkOwnership(db, r, { ...before, ...patch });
     patch.entity_id = merged.entity_id;
   }
+  await assertCan(db, r, access, { ...before, ...patch }, 'write');
   const cols = Object.keys(patch);
   if (!cols.length) return before;
   const sets = cols.map((c, i) => `${c} = $${i + 2}`);
@@ -166,9 +175,11 @@ export async function updateRecord(db, path, id, body, { actor = 'owner' } = {})
   return rows[0];
 }
 
-export async function deleteRecord(db, path, id, { actor = 'owner' } = {}) {
+export async function deleteRecord(db, path, id, { access = FULL_ACCESS } = {}) {
+  const { actor } = access;
   const r = resource(path);
-  const before = await getRecord(db, path, id);
+  const before = await getRecord(db, path, id, { access });
+  await assertCan(db, r, access, before, 'write');
   if (path === 'properties') await db.query('DELETE FROM property_ownership WHERE property_id = $1', [id]);
   await db.query(`DELETE FROM ${r.table} WHERE id = $1`, [id]);
   await audit(db, { actor, action: 'delete', recordType: path, recordId: id, before });
@@ -176,7 +187,9 @@ export async function deleteRecord(db, path, id, { actor = 'owner' } = {}) {
 }
 
 /** Moves a property to another entity from `date` (e.g. incorporation), keeping history. */
-export async function transferProperty(db, propertyId, { entity_id, date }, { actor = 'owner' } = {}) {
+export async function transferProperty(db, propertyId, { entity_id, date }, { access = FULL_ACCESS } = {}) {
+  requireOwner(access);
+  const { actor } = access;
   if (!entity_id || !date) throw badRequest('entity_id and date are required');
   const before = await getRecord(db, 'properties', propertyId);
   const dayBefore = new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10);

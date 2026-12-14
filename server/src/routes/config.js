@@ -5,7 +5,8 @@
 import { audit } from '../domain/audit.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { today } from '../domain/ids.js';
-import { actorOf } from './records.js';
+import { accessOf, actorOf } from './records.js';
+import { requireOwner } from '../domain/access.js';
 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -64,6 +65,7 @@ export default async function configRoutes(app, { db }) {
   });
 
   app.post('/api/config/templates', async (req, reply) => {
+    requireOwner(accessOf(req));
     const { kind, name, body } = req.body || {};
     if (!kind || !name || !body || typeof body !== 'object') throw badRequest('kind, name and body are required');
     const prev = (await db.query(
@@ -86,6 +88,7 @@ export default async function configRoutes(app, { db }) {
     Object.fromEntries((await db.query('SELECT key, items FROM lists ORDER BY key')).rows.map((r) => [r.key, r.items])));
 
   app.put('/api/config/lists/:key', async (req) => {
+    requireOwner(accessOf(req));
     const items = req.body?.items;
     if (!Array.isArray(items)) throw badRequest('items must be an array');
     const before = (await db.query('SELECT * FROM lists WHERE key = $1', [req.params.key])).rows[0] || null;
@@ -107,6 +110,7 @@ export default async function configRoutes(app, { db }) {
   });
 
   app.put('/api/config/settings/:key', async (req) => {
+    requireOwner(accessOf(req));
     const { value, effective_from = '1900-01-01' } = req.body || {};
     if (value === undefined) throw badRequest('value is required');
     const { rows } = await db.query(
@@ -119,7 +123,8 @@ export default async function configRoutes(app, { db }) {
   });
 
   // ----- Whole configuration as one JSON file (copy setups, back up, hand to another tool) -----
-  app.get('/api/config/export', async () => {
+  app.get('/api/config/export', async (req) => {
+    requireOwner(accessOf(req));
     const out = { format: 'property-os-config', version: 1, exportedAt: new Date().toISOString() };
     for (const [name, table] of Object.entries(CONFIG_TABLES)) {
       out[name] = (await db.query(`SELECT * FROM ${table}`)).rows;
@@ -129,6 +134,7 @@ export default async function configRoutes(app, { db }) {
 
   // Upserts every row in the file. Nothing is deleted.
   app.post('/api/config/import', async (req) => {
+    requireOwner(accessOf(req));
     const body = req.body || {};
     if (body.format !== 'property-os-config') throw badRequest('Not a property-os-config file');
     const counts = {};

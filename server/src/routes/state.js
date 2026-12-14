@@ -2,19 +2,27 @@
 import { readState, writeState } from '../domain/state.js';
 import { badRequest } from '../domain/errors.js';
 import { audit } from '../domain/audit.js';
-import { actorOf } from './records.js';
+import { accessOf, actorOf } from './records.js';
+import { requireOwner } from '../domain/access.js';
+
+// The Deal Finder screens are the owner's own workspace, so only owners sync them.
 
 export default async function stateRoutes(app, { db }) {
-  app.get('/api/state', async () => readState(db));
+  app.get('/api/state', async (req) => {
+    requireOwner(accessOf(req));
+    return readState(db);
+  });
 
   // The browser sends its whole state; deals it no longer has are deleted.
   app.put('/api/state', async (req) => {
+    requireOwner(accessOf(req));
     if (!req.body || typeof req.body !== 'object') throw badRequest('Send the app state as JSON');
     return writeState(db, req.body, { actor: actorOf(req), mode: 'replace' });
   });
 
   // Import a file from Assumptions > Download backup. Adds and updates; never deletes.
   app.post('/api/import', async (req) => {
+    requireOwner(accessOf(req));
     const body = req.body;
     if (!body || typeof body !== 'object' || !Array.isArray(body.deals)) {
       throw badRequest('Expected a BRR Deal Finder backup ({ deals: [...], assumptions, ... })');

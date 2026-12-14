@@ -1,0 +1,152 @@
+// Sign-in and user management.
+//
+// First run: POST /api/auth/setup creates the first owner (only while there are no users).
+// Then: POST /api/auth/login returns a session token for "Authorization: Bearer <token>".
+// Owners manage users and their per-entity access under /api/users.
+import {
+  checkLoginRate, clearLoginFailures, createSession, endSession, hashPassword,
+  publicUser, recordLoginFailure, usersExist, verifyPassword,
+} from '../domain/auth.js';
+import { requireOwner } from '../domain/access.js';
+import { audit } from '../domain/audit.js';
+import { badRequest, HttpError, notFound } from '../domain/errors.js';
+import { newId } from '../domain/ids.js';
+import { accessOf } from './records.js';
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const cleanEmail = (e) => String(e || '').trim().toLowerCase();
+
+async function setAccess(db, userId, list) {
+  if (!Array.isArray(list)) throw badRequest('access must be a list of { entity_id, level }');
+  await db.query('DELETE FROM user_entity_access WHERE user_id = $1', [userId]);
+  for (const a of list) {
+    if (!['read', 'write'].includes(a?.level)) throw badRequest('level must be read or write');
+    await db.query('INSERT INTO user_entity_access (user_id, entity_id, level) VALUES ($1, $2, $3)', [userId, a.entity_id, a.level]);
+  }
+}
+
+async function userWithAccess(db, id) {
+  const user = (await db.query('SELECT * FROM users WHERE id = $1', [id])).rows[0];
+  if (!user) throw notFound('User not found');
+  const access = (await db.query('SELECT entity_id, level FROM user_entity_access WHERE user_id = $1 ORDER BY entity_id', [id])).rows;
+  return { ...publicUser(user), access };
+}
+
+export default async function authRoutes(app, { db }) {
+  app.get('/api/auth/status', async (req) => ({
+    usersExist: await usersExist(db),
+    signedIn: req.user ? publicUser(req.user) : null,
+  }));
+
+  app.post('/api/auth/setup', async (req, reply) => {
+    if (await usersExist(db)) throw new HttpError(409, 'Already set up: sign in instead');
+    const { email, name, password } = req.body || {};
+    if (!EMAIL.test(cleanEmail(email)) || !name) throw badRequest('email and name are required');
+    const user = (await db.query(
+      `INSERT INTO users (id, email, name, role, password_hash) VALUES ($1, $2, $3, 'owner', $4) RETURNING *`,
+      [newId(), cleanEmail(email), name, await hashPassword(password)],
+    )).rows[0];
+    await audit(db, { actor: user.email, action: 'setup', recordType: 'users', recordId: user.id });
+    reply.code(201);
+    return { token: await createSession(db, user.id), user: publicUser(user) };
+  });
+
+  app.post('/api/auth/login', async (req) => {
+    const email = cleanEmail(req.body?.email);
+    if (!checkLoginRate(email)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
+    const user = (await db.query('SELECT * FROM users WHERE email = $1 AND NOT disabled', [email])).rows[0];
+    if (!user || !(await verifyPassword(req.body?.password, user.password_hash))) {
+      recordLoginFailure(email);
+      throw new HttpError(401, 'Wrong email or password');
+    }
+    clearLoginFailures(email);
+    return { token: await createSession(db, user.id), user: publicUser(user) };
+  });
+
+  app.post('/api/auth/logout', async (req) => {
+    const token = req.headers.authorization?.replace(/^Bearer /, '');
+    if (token) await endSession(db, token);
+    return { ok: true };
+  });
+
+  app.get('/api/auth/me', async (req) => {
+    const access = accessOf(req);
+    return {
+      user: req.user ? publicUser(req.user) : null,
+      actor: access.actor,
+      isOwner: access.isOwner,
+      read: [...access.read],
+      write: [...access.write],
+    };
+  });
+
+  app.post('/api/auth/password', async (req) => {
+    if (!req.user) throw badRequest('Sign in as a user to change a password');
+    if (!(await verifyPassword(req.body?.current, req.user.password_hash))) throw new HttpError(401, 'Current password is wrong');
+    await db.query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [req.user.id, await hashPassword(req.body?.next)]);
+    return { ok: true };
+  });
+
+  // ----- Owners manage users -----
+  app.get('/api/users', async (req) => {
+    requireOwner(accessOf(req));
+    const users = (await db.query('SELECT id FROM users ORDER BY created_at')).rows;
+    return Promise.all(users.map((u) => userWithAccess(db, u.id)));
+  });
+
+  app.get('/api/users/:id', async (req) => {
+    requireOwner(accessOf(req));
+    return userWithAccess(db, req.params.id);
+  });
+
+  app.post('/api/users', async (req, reply) => {
+    requireOwner(accessOf(req));
+    const { email, name, password, role = 'member', person_id = null, access = [] } = req.body || {};
+    if (!EMAIL.test(cleanEmail(email)) || !name) throw badRequest('email and name are required');
+    if (!['owner', 'member'].includes(role)) throw badRequest('role must be owner or member');
+    const id = newId();
+    await db.query(
+      'INSERT INTO users (id, email, name, role, person_id, password_hash) VALUES ($1, $2, $3, $4, $5, $6)',
+      [id, cleanEmail(email), name, role, person_id, await hashPassword(password)],
+    );
+    await setAccess(db, id, access);
+    const user = await userWithAccess(db, id);
+    await audit(db, { actor: accessOf(req).actor, action: 'create', recordType: 'users', recordId: id, after: user });
+    reply.code(201);
+    return user;
+  });
+
+  app.patch('/api/users/:id', async (req) => {
+    requireOwner(accessOf(req));
+    const before = await userWithAccess(db, req.params.id);
+    const { name, role, person_id, disabled, password, access } = req.body || {};
+    if (role !== undefined && !['owner', 'member'].includes(role)) throw badRequest('role must be owner or member');
+    if (req.user?.id === req.params.id && (role === 'member' || disabled === true)) {
+      throw badRequest("You can't demote or disable yourself");
+    }
+    const sets = [];
+    const params = [req.params.id];
+    const set = (col, v) => sets.push(`${col} = $${params.push(v)}`);
+    if (name !== undefined) set('name', name);
+    if (role !== undefined) set('role', role);
+    if (person_id !== undefined) set('person_id', person_id);
+    if (disabled !== undefined) set('disabled', Boolean(disabled));
+    if (password !== undefined) set('password_hash', await hashPassword(password));
+    if (sets.length) await db.query(`UPDATE users SET ${sets.join(', ')}, updated_at = now() WHERE id = $1`, params);
+    if (access !== undefined) await setAccess(db, req.params.id, access);
+    if (disabled === true || password !== undefined) await db.query('DELETE FROM sessions WHERE user_id = $1', [req.params.id]);
+    const after = await userWithAccess(db, req.params.id);
+    await audit(db, { actor: accessOf(req).actor, action: 'update', recordType: 'users', recordId: req.params.id, before, after });
+    return after;
+  });
+
+  app.delete('/api/users/:id', async (req) => {
+    requireOwner(accessOf(req));
+    if (req.user?.id === req.params.id) throw badRequest("You can't delete yourself");
+    const before = await userWithAccess(db, req.params.id);
+    await db.query('DELETE FROM users WHERE id = $1', [req.params.id]);
+    await audit(db, { actor: accessOf(req).actor, action: 'delete', recordType: 'users', recordId: req.params.id, before });
+    return before;
+  });
+
+}

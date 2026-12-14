@@ -5,13 +5,16 @@ import { badRequest, notFound } from '../domain/errors.js';
 import { audit } from '../domain/audit.js';
 import { today } from '../domain/ids.js';
 
-export const actorOf = (req) => req.headers['x-actor'] || 'owner';
+import { FULL_ACCESS, requireOwner } from '../domain/access.js';
+
+export const accessOf = (req) => req.access || FULL_ACCESS;
+export const actorOf = (req) => accessOf(req).actor;
 
 export default async function recordRoutes(app, { db }) {
   // Ownership view: shares in force, tax split and look-through for an entity on a date.
   app.get('/api/entities/:id/ownership', async (req) => {
     const at = req.query.at || today();
-    const entity = await getRecord(db, 'entities', req.params.id);
+    const entity = await getRecord(db, 'entities', req.params.id, { access: accessOf(req) });
     const shares = (await db.query('SELECT * FROM entity_shares WHERE entity_id = $1', [entity.id])).rows;
     return {
       at,
@@ -23,7 +26,7 @@ export default async function recordRoutes(app, { db }) {
   });
 
   app.post('/api/properties/:id/transfer', async (req) =>
-    transferProperty(db, req.params.id, req.body || {}, { actor: actorOf(req) }));
+    transferProperty(db, req.params.id, req.body || {}, { access: accessOf(req) }));
 
   // Start a project from a specific template version: creates the project and its dated tasks.
   app.post('/api/projects/from-template', async (req, reply) => {
@@ -40,7 +43,7 @@ export default async function recordRoutes(app, { db }) {
       deal_id,
       stage: tpl.body.stages?.[0]?.name ?? null,
       data: { startOn: start_on },
-    }, { actor: actorOf(req) });
+    }, { access: accessOf(req) });
     const idFor = (key) => `${project.id}:${key}`;
     for (const t of planned) {
       await db.query(
@@ -57,6 +60,7 @@ export default async function recordRoutes(app, { db }) {
   });
 
   app.get('/api/audit', async (req) => {
+    requireOwner(accessOf(req));
     const params = [];
     const where = [];
     if (req.query.record_type) where.push(`record_type = $${params.push(req.query.record_type)}`);
@@ -69,14 +73,14 @@ export default async function recordRoutes(app, { db }) {
   });
 
   // Generic CRUD for every type in domain/resources.js.
-  app.get('/api/:type', async (req) => listRecords(db, req.params.type, req.query));
-  app.get('/api/:type/:id', async (req) => getRecord(db, req.params.type, req.params.id));
+  app.get('/api/:type', async (req) => listRecords(db, req.params.type, req.query, { access: accessOf(req) }));
+  app.get('/api/:type/:id', async (req) => getRecord(db, req.params.type, req.params.id, { access: accessOf(req) }));
   app.post('/api/:type', async (req, reply) => {
     reply.code(201);
-    return createRecord(db, req.params.type, req.body || {}, { actor: actorOf(req) });
+    return createRecord(db, req.params.type, req.body || {}, { access: accessOf(req) });
   });
   app.patch('/api/:type/:id', async (req) =>
-    updateRecord(db, req.params.type, req.params.id, req.body || {}, { actor: actorOf(req) }));
+    updateRecord(db, req.params.type, req.params.id, req.body || {}, { access: accessOf(req) }));
   app.delete('/api/:type/:id', async (req) =>
-    deleteRecord(db, req.params.type, req.params.id, { actor: actorOf(req) }));
+    deleteRecord(db, req.params.type, req.params.id, { access: accessOf(req) }));
 }

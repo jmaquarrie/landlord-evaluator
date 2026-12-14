@@ -1,0 +1,79 @@
+// Passwords, sessions and loading a signed-in person's access.
+import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import { badRequest } from './errors.js';
+
+const scrypt = promisify(scryptCb);
+const SESSION_DAYS = 30;
+export const MIN_PASSWORD = 10;
+
+export async function hashPassword(password) {
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD) {
+    throw badRequest(`Password must be at least ${MIN_PASSWORD} characters`);
+  }
+  const salt = randomBytes(16);
+  const key = await scrypt(password, salt, 64);
+  return `scrypt$${salt.toString('base64')}$${key.toString('base64')}`;
+}
+
+export async function verifyPassword(password, stored) {
+  const [kind, salt, key] = String(stored).split('$');
+  if (kind !== 'scrypt' || typeof password !== 'string') return false;
+  const expected = Buffer.from(key, 'base64');
+  const actual = await scrypt(password, Buffer.from(salt, 'base64'), expected.length);
+  return timingSafeEqual(actual, expected);
+}
+
+const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+
+/** Creates a session and returns its token (only the hash is stored). */
+export async function createSession(db, userId) {
+  const token = randomBytes(32).toString('base64url');
+  const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
+  await db.query('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)', [sha256(token), userId, expires]);
+  return token;
+}
+
+export async function endSession(db, token) {
+  await db.query('DELETE FROM sessions WHERE token_hash = $1', [sha256(token)]);
+}
+
+export async function userFromToken(db, token) {
+  const { rows } = await db.query(
+    `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = $1 AND s.expires_at > now() AND NOT u.disabled`,
+    [sha256(token)],
+  );
+  return rows[0] ?? null;
+}
+
+export async function accessFor(db, user) {
+  const { rows } = await db.query('SELECT entity_id, level FROM user_entity_access WHERE user_id = $1', [user.id]);
+  const read = new Set(rows.map((r) => r.entity_id));
+  const write = new Set(rows.filter((r) => r.level === 'write').map((r) => r.entity_id));
+  return { actor: user.email, userId: user.id, isOwner: user.role === 'owner', read, write };
+}
+
+export const publicUser = ({ password_hash, ...u }) => u; // eslint-disable-line no-unused-vars
+
+export async function usersExist(db) {
+  return (await db.query('SELECT EXISTS (SELECT 1 FROM users) AS e')).rows[0].e;
+}
+
+// Slows down password guessing: 10 failures per email per 15 minutes.
+const failures = new Map();
+export function checkLoginRate(email) {
+  const now = Date.now();
+  const f = failures.get(email);
+  if (f && now - f.since < 15 * 60000 && f.count >= 10) return false;
+  return true;
+}
+export function recordLoginFailure(email) {
+  const now = Date.now();
+  const f = failures.get(email);
+  if (!f || now - f.since > 15 * 60000) failures.set(email, { since: now, count: 1 });
+  else f.count++;
+}
+export function clearLoginFailures(email) {
+  failures.delete(email);
+}

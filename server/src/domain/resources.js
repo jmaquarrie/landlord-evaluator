@@ -9,8 +9,10 @@
 //   search    columns matched by ?q=
 //   ownedBy   'entity' when the row carries entity_id + property_id that must agree
 //   ownershipDate  column holding the date ownership is checked on (default: today)
+//   scope     how rows map to an entity for access control (see access.js)
 export const RESOURCES = {
   people: {
+    scope: 'shared-read',
     table: 'people',
     columns: ['name', 'email', 'phone', 'notes', 'custom'],
     json: ['custom'],
@@ -19,6 +21,7 @@ export const RESOURCES = {
     search: ['name', 'email'],
   },
   entities: {
+    scope: { self: true },
     table: 'entities',
     columns: ['name', 'kind', 'color', 'company_number', 'freeagent_account', 'married_couple', 'notes', 'custom', 'archived_at'],
     json: ['custom'],
@@ -27,11 +30,13 @@ export const RESOURCES = {
     search: ['name', 'company_number'],
   },
   'entity-shares': {
+    scope: { col: 'entity_id' },
     table: 'entity_shares',
     columns: ['entity_id', 'person_id', 'share', 'kind', 'effective_from', 'effective_to', 'form17_signed_on', 'notes'],
     required: ['entity_id', 'person_id', 'share', 'effective_from'],
   },
   properties: {
+    scope: { col: 'entity_id' },
     table: 'properties',
     columns: ['entity_id', 'name', 'address', 'postcode', 'uprn', 'nation', 'tenure', 'status', 'acquired_on', 'letting_agent_id', 'custom'],
     json: ['custom'],
@@ -40,12 +45,14 @@ export const RESOURCES = {
     search: ['name', 'address', 'postcode'],
   },
   'property-ownership': {
+    scope: { col: 'entity_id' },
     table: 'property_ownership',
     columns: ['property_id', 'entity_id', 'owned_from', 'owned_to'],
     required: ['property_id', 'entity_id', 'owned_from'],
     noUpdatedAt: true,
   },
   deals: {
+    scope: { col: 'entity_id' },
     table: 'deals',
     columns: ['entity_id', 'property_id', 'stage', 'data', 'custom'],
     json: ['data', 'custom'],
@@ -53,6 +60,7 @@ export const RESOURCES = {
     ownedBy: 'entity',
   },
   contacts: {
+    scope: 'shared',
     table: 'contacts',
     columns: ['kind', 'name', 'company', 'email', 'phone', 'trades', 'tags', 'core_team', 'custom'],
     json: ['custom'],
@@ -62,11 +70,13 @@ export const RESOURCES = {
     search: ['name', 'company', 'email', 'phone'],
   },
   'record-links': {
+    scope: 'shared',
     table: 'record_links',
     columns: ['contact_id', 'record_type', 'record_id', 'role'],
     required: ['contact_id', 'record_type', 'record_id'],
   },
   projects: {
+    scope: { col: 'entity_id' },
     table: 'projects',
     columns: ['entity_id', 'property_id', 'deal_id', 'name', 'template_id', 'stage', 'data', 'custom'],
     json: ['data', 'custom'],
@@ -76,6 +86,7 @@ export const RESOURCES = {
     ownedBy: 'entity',
   },
   tasks: {
+    scope: { via: 'projects', col: 'project_id' },
     table: 'tasks',
     columns: ['project_id', 'name', 'stage', 'owner_contact_id', 'depends_on', 'offset_days', 'due_on', 'done_at', 'data'],
     json: ['data'],
@@ -84,6 +95,7 @@ export const RESOURCES = {
     search: ['name'],
   },
   loans: {
+    scope: { col: 'entity_id' },
     table: 'loans',
     columns: ['entity_id', 'property_id', 'lender', 'product', 'balance', 'rate', 'rate_type', 'fixed_until', 'term_end', 'erc', 'personal_guarantee_by', 'notes', 'custom'],
     json: ['custom'],
@@ -94,6 +106,7 @@ export const RESOURCES = {
     ownedBy: 'entity',
   },
   insurance: {
+    scope: { col: 'entity_id' },
     table: 'insurance_policies',
     columns: ['entity_id', 'property_id', 'insurer', 'policy_number', 'renews_on', 'sum_insured', 'rebuild_cost', 'premium', 'notes', 'custom'],
     json: ['custom'],
@@ -103,11 +116,13 @@ export const RESOURCES = {
     ownedBy: 'entity',
   },
   compliance: {
+    scope: { via: 'properties', col: 'property_id' },
     table: 'compliance_items',
     columns: ['property_id', 'rule_key', 'last_done', 'next_due', 'status', 'notes'],
     required: ['property_id', 'rule_key'],
   },
   ledger: {
+    scope: { col: 'entity_id' },
     table: 'ledger_lines',
     columns: ['entity_id', 'property_id', 'date', 'amount', 'category', 'capital_or_revenue', 'source', 'external_ref', 'description', 'custom'],
     json: ['custom'],
@@ -119,6 +134,7 @@ export const RESOURCES = {
   },
   // ---------- Configuration (Settings) ----------
   'field-definitions': {
+    scope: 'config',
     table: 'field_definitions',
     columns: ['record_type', 'key', 'label', 'type', 'options', 'required', 'position', 'archived'],
     json: ['options'],
@@ -134,17 +150,34 @@ export const RESOURCES = {
     },
   },
   pipelines: {
+    scope: 'config',
     table: 'pipelines',
     columns: ['record_type', 'name', 'stages', 'is_default'],
     json: ['stages'],
     required: ['record_type', 'name'],
   },
   'automation-rules': {
+    scope: 'config',
     table: 'automation_rules',
     columns: ['name', 'trigger', 'conditions', 'action', 'needs_approval', 'enabled'],
     json: ['conditions', 'action'],
     required: ['name', 'trigger'],
   },
+};
+
+/** Record type (singular, as used by custom fields and attachments) -> resource path. */
+export const RECORD_TYPE_PATHS = {
+  person: 'people',
+  entity: 'entities',
+  property: 'properties',
+  deal: 'deals',
+  contact: 'contacts',
+  project: 'projects',
+  task: 'tasks',
+  loan: 'loans',
+  insurance: 'insurance',
+  ledger: 'ledger',
+  compliance: 'compliance',
 };
 
 /** Record types that can hold attachments and custom fields (used by Settings and uploads). */

@@ -8,12 +8,14 @@ import recordRoutes from './routes/records.js';
 import configRoutes from './routes/config.js';
 import attachmentRoutes from './routes/attachments.js';
 import stateRoutes from './routes/state.js';
+import authRoutes from './routes/auth.js';
+import { accessFor, userFromToken, usersExist } from './domain/auth.js';
 
 /**
  * @param {object} opts
  * @param {{query: Function}} opts.db          from db.js connect()
  * @param {string} opts.attachmentsDir         where uploaded files go
- * @param {string} [opts.apiToken]             if set, every /api call needs "Authorization: Bearer <token>"
+ * @param {string} [opts.apiToken]             automation token (n8n, Hermes): full access, actor from X-Actor
  * @param {string} [opts.staticDir]            built frontend (dist/) to serve, if present
  * @param {number} [opts.maxUploadMb]
  */
@@ -22,11 +24,32 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
 
   await app.register(multipart, { limits: { fileSize: maxUploadMb * 1024 * 1024, files: 20 } });
 
+  // Who is calling. Order: automation token, then a user's session token. With no users and no
+  // automation token set, the server is open (first run / local use) and acts as the owner.
+  const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login']);
   app.addHook('onRequest', async (req, reply) => {
-    if (!req.url.startsWith('/api/') || req.url === '/api/health') return;
-    if (apiToken && req.headers.authorization !== `Bearer ${apiToken}`) {
-      return reply.code(401).send({ error: 'Missing or wrong API token' });
+    const url = req.url.split('?')[0];
+    if (!url.startsWith('/api/')) return;
+    const token = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null;
+    const xActor = String(req.headers['x-actor'] || '').slice(0, 60);
+    if (apiToken && token === apiToken) {
+      req.access = { actor: xActor || 'automation', isOwner: true, read: new Set(), write: new Set() };
+      return;
     }
+    if (token) {
+      const user = await userFromToken(db, token);
+      if (user) {
+        req.user = user;
+        req.access = await accessFor(db, user);
+        return;
+      }
+    }
+    if (PUBLIC.has(url)) return;
+    if (!apiToken && !(await usersExist(db))) {
+      req.access = { actor: xActor || 'owner', isOwner: true, read: new Set(), write: new Set() };
+      return;
+    }
+    return reply.code(401).send({ error: token ? 'Session expired: sign in again' : 'Sign in first' });
   });
 
   app.setErrorHandler((err, req, reply) => {
@@ -47,6 +70,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
     return { ok: true };
   });
 
+  await app.register(authRoutes, { db });
   await app.register(stateRoutes, { db });
   await app.register(configRoutes, { db });
   await app.register(attachmentRoutes, { db, attachmentsDir });
