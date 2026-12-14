@@ -99,7 +99,9 @@ export function StoreProvider({ children }) {
       ready.current = true;
       setServer((s) => ({ ...s, status: 'synced', lastSync: new Date().toISOString() }));
     } catch (e) {
-      setServer((s) => ({ ...s, status: 'error', error: e.message }));
+      // 401: not signed in yet; 403: a member account (Deal Finder data is the owner's). Stay browser-only.
+      if (e.status === 401 || e.status === 403) setServer((s) => ({ ...s, status: 'off', error: null }));
+      else setServer((s) => ({ ...s, status: 'error', error: e.message }));
     }
   }, []);
 

@@ -31,17 +31,20 @@ change is in the audit log; a nightly backup is restored successfully once.
       Assumptions > Server sync (browser-only mode unchanged)
 - [x] Docker Compose (Postgres + server serving the built app), `.env.example`
 - [x] Handoff docs and UI design in the repo
-- [ ] Login for more than one person (owner, spouse, accountant, broker) with per-entity read or
-      write access. Today there is one shared API token. Suggested: magic-link email or passkeys,
-      `users` + `user_entity_access` tables, check access in `records.js`.
-- [ ] Nightly `pg_dump` + attachments to off-site storage (e.g. encrypted with `age` to Google
-      Drive or Backblaze B2 free tier), plus a documented, tested restore
+- [x] Money in and out entered by hand per property, profit by property per tax year (Finance)
+- [x] Sign-in for several people (owner, spouse, accountant, broker) with per-entity view or
+      edit access; automation token for n8n/Hermes (`003_auth.sql`, `domain/access.js`)
+- [ ] Optional later: passkeys or magic-link sign-in instead of passwords
+- [x] Nightly backup script (database + documents, `age` encryption, `rclone` off-site) and
+      restore script, round-trip tested; see `docs/OPERATIONS.md`
+- [ ] Owner to set up the cron job and do one restore test on the real server
 - [ ] Attachments to Google Drive (`storage = 'gdrive'`) as an option, with thumbnails for photos
 - [ ] Historical import: FreeAgent transactions (CSV first), past agent statements, certificates
-- [ ] Settings screens in the app: Fields, Pipelines, Templates (editor with version history),
-      Lists, Rules and thresholds, Automations (see `docs/ui/screens/Settings.png`)
-- [ ] App shell from the design: dark sidebar, entity switcher (Household / each entity), Today page
-      (see `docs/ui/screens/Main.png`)
+- [x] Settings screens: custom fields, lists, project templates (editor, versions), compliance
+      rules and thresholds (effective dates), automations, people and access, settings file
+- [ ] Settings: edit deal pipeline stages (the Deal Finder still uses its built-in stages)
+- [x] App shell from the design: dark sidebar, entity switcher (Household / each entity), Today
+      page with what's coming up, live projects and the deal pipeline
 
 ## Phase 1: Portfolio and compliance
 
@@ -49,22 +52,29 @@ change is in the audit log; a nightly backup is restored successfully once.
 and certificates; the Today page lists what's due in the next 60 days; a missing certificate
 triggers a drafted email to the letting agent for approval.
 
-- [ ] Entities and people screens; ownership shares editor with dated history and the 100% check
-- [ ] Property page with tabs (overview, ownership, tenancy summary, compliance, money, documents)
-      — `docs/ui/screens/Property.png`
-- [ ] Compliance register driven by `settings.compliance_rules` (gas 12 months, EICR 5 years, EPC
-      10 years, alarms, deposit, landlord database), per nation; due dates and status
+- [x] Entities and people screens; ownership shares editor with dated history, the 100% check,
+      Form 17 dates, economic vs income tax split on any date
+- [x] Property page with tabs: overview and ownership history (with transfer), compliance, loans,
+      insurance, money, documents
+- [ ] Tenancy summary on the property page (tenant, rent, start, deposit scheme; from agent data)
+- [x] Compliance register driven by `settings.compliance_rules`, per nation; next due date worked
+      out from the interval; "add the standard checks" per property; due items on Today
+- [ ] Reminder emails to the letting agent (needs n8n, see automations)
 - [ ] Letting agent PDF statement parser: extract per-property rent, fees, repairs; check totals
       add up to the lump sum paid; post to `ledger_lines` per entity; flag repairs over the
       approval limit (n8n workflow or server job; free models first)
 - [ ] Agent scorecard: rent arrears, days to fix repairs, certificate lateness
-- [ ] Loans: fixed-rate end alerts at 6/4/2 months, ERC, LTV — `docs/ui/screens/Finance.png`
-- [ ] Insurance register: renewal dates, sum insured vs rebuild cost
-- [ ] Personal guarantees register
+- [x] Loans with fixed-rate end alerts (Finance and Today), ERC, personal guarantees
+- [ ] LTV from valuations (Phase 2 valuations)
+- [x] Insurance register: renewal dates, sum insured vs rebuild cost flag
+- [~] Personal guarantees: recorded on each loan; a combined register view is still to do
 - [ ] Company admin dates: accounts, confirmation statement (Companies House free API)
-- [ ] Contacts table view, HubSpot style: choose columns (including custom fields), sort, saved
-      views, core-team star, trade chips, bulk actions — `docs/ui/screens/Contacts.png`
-- [ ] Project board and project page from templates — `docs/ui/screens/Project.png`
+- [x] Contacts table, HubSpot style: choose columns (custom fields included), sort, saved views
+      (stored per browser), core-team star, trade filter chips, bulk actions, CSV export
+- [x] Contact page: details, linked properties/projects/deals/entities, documents, change history
+- [x] Project board and project page from templates: stage progress, tasks with due dates,
+      behind-plan warning, owners from contacts, photos and evidence
+- [ ] Budget vs actual on projects (needs ledger lines tagged to a project)
 
 ## Phase 2: Money (FreeAgent, P&L, MTD)
 

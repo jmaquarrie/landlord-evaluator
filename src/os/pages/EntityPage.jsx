@@ -1,0 +1,192 @@
+import { useState } from 'react';
+import { Button, Card, Modal, Notice, Row, Select, Tag, TextInput } from '../../components/ui.jsx';
+import { navigate } from '../../router.js';
+import { api, useLoad } from '../api.js';
+import { useSession } from '../session.jsx';
+import { AttachmentsPanel, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
+import { dayMonth, kindLabel, sharePct, todayIso } from '../format.js';
+import { EntityModal, PersonModal } from './PortfolioPage.jsx';
+
+const BASIS = {
+  married_50_50: 'Married couple: 50/50 for income tax because no Form 17 is recorded',
+  form17: 'Form 17 in place: income tax follows the beneficial shares',
+  beneficial: 'Income tax follows the beneficial shares',
+  llp_members: 'LLP: members are taxed on their shares',
+};
+
+export default function EntityPage({ id }) {
+  return (
+    <RequireServer title="Entity">
+      <Entity id={id} />
+    </RequireServer>
+  );
+}
+
+function Entity({ id }) {
+  const session = useSession();
+  const entity = useLoad(() => api.get(`/api/entities/${id}`), id);
+  const [at, setAt] = useState(todayIso());
+  const ownership = useLoad(() => api.get(`/api/entities/${id}/ownership`, { at }), `${id}@${at}`);
+  const shares = useLoad(() => api.get('/api/entity-shares', { entity_id: id, sort: 'effective_from' }), id);
+  const people = useLoad(() => api.get('/api/people', { sort: 'name' }), 'people');
+  const properties = useLoad(() => api.get('/api/properties', { entity_id: id, sort: 'name' }), id);
+  const defs = useFieldDefs('entity');
+  const [editing, setEditing] = useState(false);
+  const [addingShare, setAddingShare] = useState(false);
+  const [error, setError] = useState(null);
+
+  if (entity.loading) return <Loading />;
+  if (entity.error) return <ErrorNotice error={entity.error} />;
+  const e = entity.data;
+  const name = (pid) => people.data?.find((p) => p.id === pid)?.name ?? '…';
+  const reloadAll = () => {
+    shares.reload();
+    ownership.reload();
+  };
+  const endShare = async (s) => {
+    const to = window.prompt('Share ends on (YYYY-MM-DD). Add the new share from the next day.', todayIso());
+    if (!to) return;
+    try {
+      await api.patch(`/api/entity-shares/${s.id}`, { effective_to: to });
+      reloadAll();
+    } catch (err) {
+      setError(err);
+    }
+  };
+  const setForm17 = async (s) => {
+    const d = window.prompt('Date the Form 17 declaration was signed (YYYY-MM-DD). Leave blank to clear.', s.form17_signed_on || '');
+    if (d === null) return;
+    try {
+      await api.patch(`/api/entity-shares/${s.id}`, { form17_signed_on: d || null });
+      reloadAll();
+    } catch (err) {
+      setError(err);
+    }
+  };
+  const archive = async () => {
+    if (!window.confirm(`Archive ${e.name}? It disappears from the switcher; its history stays.`)) return;
+    await api.patch(`/api/entities/${e.id}`, { archived_at: new Date().toISOString() });
+    await session.reload();
+    navigate('/portfolio/entities');
+  };
+
+  return (
+    <>
+      <a href="#/portfolio/entities" className="text-sm text-muted hover:text-ink">← Owning entities</a>
+      <PageHeader
+        title={<span className="inline-flex items-center gap-3"><EntityDot entity={e} className="h-4 w-4" />{e.name}</span>}
+        subtitle={`${kindLabel(e.kind)}${e.company_number ? ` · Company ${e.company_number}` : ''}${e.married_couple ? ' · married couple' : ''}`}
+        switcher={false}
+        actions={session.isOwner && <><Button onClick={() => setEditing(true)}>Edit</Button><Button variant="ghost" onClick={archive}>Archive</Button></>}
+      />
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="space-y-5">
+          <ErrorNotice error={error || shares.error} />
+          <Card padded={false}>
+            <TableHeader
+              title="Shares"
+              subtitle={e.kind === 'ltd_company' ? 'Shareholdings, with dates. Company income stays in the company.' : 'Beneficial interests, with dates. End a share and add a new one when it changes.'}
+              actions={session.isOwner && <Button variant="primary" onClick={() => setAddingShare(true)}>Add share</Button>}
+            />
+            <Table
+              rows={shares.data}
+              empty={<p className="px-5 pb-5 text-sm text-muted">No shares yet. Add who owns this entity and in what proportion.</p>}
+              columns={[
+                { key: 'person', label: 'Person', render: (s) => name(s.person_id) },
+                { key: 'share', label: 'Share', align: 'right', render: (s) => sharePct(s.share) },
+                { key: 'kind', label: 'Type', render: (s) => <Tag>{s.kind}</Tag> },
+                { key: 'from', label: 'From', render: (s) => dayMonth(s.effective_from) },
+                { key: 'to', label: 'To', render: (s) => (s.effective_to ? dayMonth(s.effective_to) : 'now') },
+                ...(e.married_couple ? [{ key: 'f17', label: 'Form 17', render: (s) => (s.form17_signed_on ? dayMonth(s.form17_signed_on) : '—') }] : []),
+                ...(session.isOwner ? [{
+                  key: 'act', label: '', align: 'right', render: (s) => (
+                    <span className="flex justify-end gap-1">
+                      {e.married_couple && <Button size="sm" variant="ghost" onClick={() => setForm17(s)}>Form 17</Button>}
+                      {!s.effective_to && <Button size="sm" variant="ghost" onClick={() => endShare(s)}>End</Button>}
+                    </span>
+                  ),
+                }] : []),
+              ]}
+            />
+          </Card>
+          <Card padded={false}>
+            <TableHeader title="Properties" subtitle="Owned by this entity today" />
+            <Table rows={properties.data} onRowClick={(p) => navigate(`/property/${p.id}`)}
+              empty={<p className="px-5 pb-5 text-sm text-muted">None yet.</p>}
+              columns={[{ key: 'name', label: 'Property' }, { key: 'postcode', label: 'Postcode' }, { key: 'acquired_on', label: 'Bought', render: (p) => dayMonth(p.acquired_on) }]} />
+          </Card>
+          <AttachmentsPanel recordType="entity" recordId={e.id} canWrite={session.canWrite(e.id)} />
+        </div>
+        <div className="space-y-5">
+          <Card title="Who owns what" subtitle="On a chosen date">
+            <TextInput label="As at" type="date" value={at} onChange={(v) => v && setAt(v)} />
+            {ownership.data && (
+              <div className="mt-4 space-y-4">
+                {ownership.data.problems.map((p) => <Notice key={p} tone="warning">{p}</Notice>)}
+                <div>
+                  <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Economic share</div>
+                  {ownership.data.lookThrough.map((s) => <Row key={s.person_id} label={name(s.person_id)} value={sharePct(s.share)} />)}
+                </div>
+                <div>
+                  <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Income tax split</div>
+                  {ownership.data.incomeTaxSplit.length === 0
+                    ? <p className="text-sm text-muted">Company income is taxed in the company. Shareholders are taxed on what the company pays them.</p>
+                    : <>
+                      {ownership.data.incomeTaxSplit.map((s) => <Row key={s.person_id} label={name(s.person_id)} value={sharePct(s.share)} />)}
+                      <p className="mt-2 text-xs text-muted">{BASIS[ownership.data.incomeTaxSplit[0].basis]}</p>
+                    </>}
+                </div>
+              </div>
+            )}
+          </Card>
+          <Card title="Details">
+            <Row label="FreeAgent account" value={e.freeagent_account || '—'} />
+            {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, e.custom?.[d.key])} />)}
+            {e.notes && <p className="mt-3 text-sm text-muted">{e.notes}</p>}
+          </Card>
+        </div>
+      </div>
+      {editing && <EntityModal entity={e} onClose={() => setEditing(false)} onSaved={async () => { setEditing(false); entity.reload(); session.reload(); }} />}
+      {addingShare && <ShareModal entity={e} people={people} onClose={() => setAddingShare(false)} onSaved={() => { setAddingShare(false); reloadAll(); }} />}
+    </>
+  );
+}
+
+function ShareModal({ entity, people, onClose, onSaved }) {
+  const [form, setForm] = useState({ person_id: '', percent: '', kind: entity.kind === 'ltd_company' ? 'shareholding' : 'beneficial', effective_from: entity.created_at?.slice(0, 10) || todayIso(), form17_signed_on: '' });
+  const [newPerson, setNewPerson] = useState(false);
+  const [error, setError] = useState(null);
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const save = async () => {
+    try {
+      await api.post('/api/entity-shares', {
+        entity_id: entity.id,
+        person_id: form.person_id,
+        share: Number(form.percent) / 100,
+        kind: form.kind,
+        effective_from: form.effective_from,
+        form17_signed_on: form.form17_signed_on || null,
+      });
+      onSaved();
+    } catch (e) {
+      setError(e);
+    }
+  };
+  return (
+    <Modal open title="Add share" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.person_id || !form.percent}>Save</Button></>}>
+      <div className="space-y-3">
+        <ErrorNotice error={error} />
+        <div className="flex items-end gap-2">
+          <Select className="flex-1" label="Person" value={form.person_id} onChange={(v) => set({ person_id: v })}
+            options={[{ value: '', label: 'Choose…' }, ...(people.data || []).map((p) => ({ value: p.id, label: p.name }))]} />
+          <Button onClick={() => setNewPerson(true)}>New person</Button>
+        </div>
+        <TextInput label="Share (%)" inputMode="decimal" placeholder="95" value={form.percent} onChange={(v) => set({ percent: v.replace(/[^0-9.]/g, '') })} />
+        <Select label="Type" value={form.kind} onChange={(v) => set({ kind: v })} options={[{ value: 'beneficial', label: 'Beneficial interest' }, { value: 'shareholding', label: 'Shareholding' }]} />
+        <TextInput label="From" type="date" value={form.effective_from} onChange={(v) => set({ effective_from: v })} />
+        {entity.married_couple && <TextInput label="Form 17 signed on (optional)" type="date" hint="Leave blank if no Form 17: income tax is then split 50/50" value={form.form17_signed_on} onChange={(v) => set({ form17_signed_on: v })} />}
+      </div>
+      {newPerson && <PersonModal onClose={() => setNewPerson(false)} onSaved={async (p) => { setNewPerson(false); await people.reload(); set({ person_id: p.id }); }} />}
+    </Modal>
+  );
+}

@@ -122,6 +122,7 @@ export async function createRecord(db, path, body, { access = FULL_ACCESS } = {}
   const invalid = r.validate?.(row);
   if (invalid) throw badRequest(invalid);
   if (r.custom) row.custom = validateCustom(row.custom || {}, await fieldDefs(db, r.custom), { creating: true });
+  if (r.beforeWrite) row = await r.beforeWrite(db, row);
   row = await checkOwnership(db, r, row);
   const id = body.id || newId();
   await assertCan(db, r, access, { ...row, id }, 'write');
@@ -162,6 +163,7 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS } 
     const merged = await checkOwnership(db, r, { ...before, ...patch });
     patch.entity_id = merged.entity_id;
   }
+  if (r.beforeWrite) patch = await r.beforeWrite(db, patch, before);
   await assertCan(db, r, access, { ...before, ...patch }, 'write');
   const cols = Object.keys(patch);
   if (!cols.length) return before;

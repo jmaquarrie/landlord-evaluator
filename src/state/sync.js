@@ -37,7 +37,7 @@ export async function api(cfg, method, path, body) {
   });
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
-  if (!res.ok) throw new Error(data?.error || `Server replied ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(data?.error || `Server replied ${res.status}`), { status: res.status });
   return data;
 }
 

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { useStore } from '../state/store.jsx';
 import { requiredIcr } from '../lib/finance/deal.js';
 import { marginalRate } from '../lib/finance/tax.js';
@@ -211,34 +211,14 @@ export default function AssumptionsPage() {
   );
 }
 
-const SYNC_LABEL = {
-  off: ['neutral', 'Browser only'],
-  loading: ['neutral', 'Connecting'],
-  saving: ['neutral', 'Saving'],
-  synced: ['success', 'Synced'],
-  error: ['danger', 'Not synced'],
-};
-
 function ServerSync() {
-  const { server, setServerSettings } = useStore();
-  const [url, setUrl] = useState(server.url);
-  const [token, setToken] = useState(server.token);
-  const [tone, label] = SYNC_LABEL[server.status] || SYNC_LABEL.off;
+  const { server } = useStore();
   return (
-    <Card
-      title="Server sync"
-      subtitle="Optional. Point the app at your own server to keep deals in its database and use them on any device. Leave blank to stay browser only."
-      actions={<Tag tone={tone} title={server.error || ''}>{label}</Tag>}
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <TextInput label="Server address" hint='e.g. http://192.168.1.20:8787, or "same-origin" if the server serves this app' value={url} onChange={setUrl} />
-        <TextInput label="API token" hint="The API_TOKEN set on the server, if any" type="password" value={token} onChange={setToken} />
-      </div>
-      {server.error && <p className="mt-2 text-sm text-rose-600">{server.error}</p>}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button onClick={() => setServerSettings({ url, token })}>Save and connect</Button>
-        {server.lastSync && <span className="text-xs text-slate-500">Last synced {new Date(server.lastSync).toLocaleTimeString()}</span>}
-      </div>
+    <Card title="Server sync" subtitle="Keep deals on your own server and use them on any device.">
+      <p className="text-sm text-slate-600">
+        {server.url ? `Connected: ${server.status === 'synced' ? 'synced' : server.status}.` : 'Not connected: deals are saved in this browser only.'}{' '}
+        <a href="#/settings/server" className="font-medium text-teal underline">Server settings</a>
+      </p>
     </Card>
   );
 }

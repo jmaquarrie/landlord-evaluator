@@ -1,0 +1,144 @@
+// A generic list + add/edit form for any record type, driven by a field list.
+// Used for loans, insurance, compliance items, ledger lines, tasks and more.
+import { useState } from 'react';
+import { Button, Card, Modal, Select, TextArea, TextInput } from '../components/ui.jsx';
+import { api, useLoad } from './api.js';
+import { CustomFieldInputs, ErrorNotice, Loading, Table, TableHeader, formatCustom, useFieldDefs } from './components.jsx';
+
+/**
+ * fields: [{ key, label, type: 'text'|'date'|'number'|'money'|'percent'|'select'|'textarea'|'list', options?, required?, hint? }]
+ * 'percent' is stored as a number like 5.25 (rate %), 'list' as a text[] edited comma-separated.
+ */
+export function RecordModal({ title, path, record, fields, defaults = {}, customType, onClose, onSaved, onDelete }) {
+  const defs = useFieldDefs(customType || null);
+  const [form, setForm] = useState(() => {
+    const f = {};
+    for (const fd of fields) {
+      const v = record?.[fd.key] ?? defaults[fd.key];
+      f[fd.key] = fd.type === 'list' ? (v || []).join(', ') : v ?? '';
+    }
+    return { ...f, custom: record?.custom || {} };
+  });
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+
+  const toBody = () => {
+    const body = { ...defaults };
+    for (const fd of fields) {
+      const v = form[fd.key];
+      if (fd.type === 'list') body[fd.key] = String(v).split(',').map((x) => x.trim()).filter(Boolean);
+      else if (['number', 'money', 'percent'].includes(fd.type)) body[fd.key] = v === '' || v === null ? null : Number(String(v).replace(/[^0-9.-]/g, ''));
+      else body[fd.key] = v === '' ? null : v;
+    }
+    if (customType) body.custom = form.custom;
+    return body;
+  };
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const body = toBody();
+      onSaved(record?.id ? await api.patch(`/api/${path}/${record.id}`, body) : await api.post(`/api/${path}`, body));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!window.confirm('Delete this record? This is recorded in the audit log.')) return;
+    try {
+      await api.del(`/api/${path}/${record.id}`);
+      onDelete?.();
+    } catch (e) {
+      setError(e);
+    }
+  };
+  const missing = fields.some((f) => f.required && (form[f.key] === '' || form[f.key] === null));
+
+  return (
+    <Modal
+      open
+      wide
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          {record?.id && onDelete && <Button variant="danger" className="mr-auto" onClick={remove}>Delete</Button>}
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" onClick={save} disabled={busy || missing}>Save</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <ErrorNotice error={error} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          {fields.map((fd) => {
+            const label = `${fd.label}${fd.required ? ' *' : ''}`;
+            if (fd.type === 'select') {
+              return <Select key={fd.key} label={label} hint={fd.hint} value={form[fd.key]} onChange={(v) => set(fd.key, v)} options={fd.options} />;
+            }
+            if (fd.type === 'textarea') {
+              return <TextArea key={fd.key} label={label} className="sm:col-span-2" rows={3} value={form[fd.key]} onChange={(v) => set(fd.key, v)} />;
+            }
+            return (
+              <TextInput
+                key={fd.key}
+                label={label}
+                hint={fd.hint ?? (fd.type === 'list' ? 'Separate with commas' : undefined)}
+                type={fd.type === 'date' ? 'date' : 'text'}
+                inputMode={['number', 'money', 'percent'].includes(fd.type) ? 'decimal' : undefined}
+                value={form[fd.key]}
+                onChange={(v) => set(fd.key, v)}
+              />
+            );
+          })}
+        </div>
+        {customType && <CustomFieldInputs defs={defs.data} value={form.custom} onChange={(custom) => set('custom', custom)} />}
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * A card listing records from /api/<path> with a filter, plus add and edit.
+ * columns: Table columns. Custom fields for `customType` are added as extra columns automatically
+ * when `showCustom` is true.
+ */
+export function RecordSection({ title, subtitle, path, query, fields, defaults, customType, columns, canWrite = true, addLabel = 'Add', showCustom = false, empty = 'Nothing yet.' }) {
+  const list = useLoad(() => api.get(`/api/${path}`, query), JSON.stringify([path, query]));
+  const defs = useFieldDefs(showCustom && customType ? customType : null);
+  const [editing, setEditing] = useState(null);
+  const customCols = showCustom
+    ? (defs.data || []).filter((d) => !d.archived).map((d) => ({ key: `custom.${d.key}`, label: d.label, render: (r) => formatCustom(d, r.custom?.[d.key]) }))
+    : [];
+  const done = () => {
+    setEditing(null);
+    list.reload();
+  };
+  return (
+    <Card padded={false}>
+      <TableHeader title={title} subtitle={subtitle} actions={canWrite && <Button variant="primary" onClick={() => setEditing({})}>{addLabel}</Button>} />
+      <div className="px-5"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
+      {list.loading ? <Loading /> : (
+        <Table rows={list.data} onRowClick={canWrite ? setEditing : undefined} columns={[...columns, ...customCols]}
+          empty={<p className="px-5 pb-5 text-sm text-muted">{empty}</p>} />
+      )}
+      {editing && (
+        <RecordModal
+          title={editing.id ? `Edit ${title.toLowerCase()}` : `${addLabel}`}
+          path={path}
+          record={editing.id ? editing : null}
+          fields={fields}
+          defaults={defaults}
+          customType={customType}
+          onClose={() => setEditing(null)}
+          onSaved={done}
+          onDelete={done}
+        />
+      )}
+    </Card>
+  );
+}

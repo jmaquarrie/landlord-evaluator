@@ -1,0 +1,234 @@
+import { useState } from 'react';
+import { Button, Card, Modal, Select, Tabs, Tag, TextInput, Toggle } from '../../components/ui.jsx';
+import { navigate } from '../../router.js';
+import { api, useLoad } from '../api.js';
+import { entityFilter, useSession } from '../session.jsx';
+import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, Table, TableHeader, useFieldDefs } from '../components.jsx';
+import { ENTITY_KINDS, NATIONS, dayMonth, kindLabel, sharePct, todayIso } from '../format.js';
+
+const TABS = [
+  { id: 'properties', label: 'Properties' },
+  { id: 'entities', label: 'Owning entities' },
+  { id: 'people', label: 'People' },
+];
+
+export default function PortfolioPage({ tab = 'properties' }) {
+  return (
+    <RequireServer title="Portfolio">
+      <Portfolio tab={TABS.some((t) => t.id === tab) ? tab : 'properties'} />
+    </RequireServer>
+  );
+}
+
+function Portfolio({ tab }) {
+  return (
+    <>
+      <PageHeader title="Portfolio" subtitle="Every property sits in exactly one owning entity. Switch entity top right to see just that part." />
+      <div className="mb-5">
+        <Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/portfolio/${t}`)} />
+      </div>
+      {tab === 'properties' && <PropertiesTab />}
+      {tab === 'entities' && <EntitiesTab />}
+      {tab === 'people' && <PeopleTab />}
+    </>
+  );
+}
+
+function PropertiesTab() {
+  const session = useSession();
+  const filter = entityFilter(session);
+  const list = useLoad(() => api.get('/api/properties', { ...filter, sort: 'name' }), JSON.stringify(filter));
+  const [adding, setAdding] = useState(false);
+  const writable = session.entities.filter((e) => session.canWrite(e.id));
+  return (
+    <Card padded={false}>
+      <TableHeader title="Properties" subtitle={`${list.data?.length ?? 0} ${session.entity ? `in ${session.entity.name}` : 'across all entities'}`}
+        actions={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>Add property</Button>} />
+      <div className="px-5"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
+      {list.loading ? <Loading /> : (
+        <Table
+          rows={list.data}
+          onRowClick={(p) => navigate(`/property/${p.id}`)}
+          empty={<div className="p-5"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Owning entities tab), then add properties to it.'} /></div>}
+          columns={[
+            { key: 'name', label: 'Property', render: (p) => <div><div className="font-medium text-ink">{p.name}</div><div className="text-xs text-muted">{[p.address, p.postcode].filter(Boolean).join(', ')}</div></div> },
+            { key: 'entity_id', label: 'Owner', render: (p) => <EntityChip id={p.entity_id} /> },
+            { key: 'nation', label: 'Nation', render: (p) => NATIONS.find((n) => n.value === p.nation)?.label ?? p.nation },
+            { key: 'status', label: 'Status', render: (p) => <Tag>{p.status}</Tag> },
+            { key: 'acquired_on', label: 'Bought', render: (p) => dayMonth(p.acquired_on) },
+          ]}
+        />
+      )}
+      {adding && <AddPropertyModal entities={writable} defaultEntity={session.entity?.id} onClose={() => setAdding(false)} onSaved={(p) => navigate(`/property/${p.id}`)} />}
+    </Card>
+  );
+}
+
+export function AddPropertyModal({ entities, defaultEntity, onClose, onSaved }) {
+  const defs = useFieldDefs('property');
+  const [form, setForm] = useState({ entity_id: defaultEntity || entities[0]?.id || '', name: '', address: '', postcode: '', nation: 'england', tenure: 'freehold', acquired_on: '', custom: {} });
+  const [error, setError] = useState(null);
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const save = async () => {
+    setError(null);
+    try {
+      const body = { ...form, acquired_on: form.acquired_on || null };
+      onSaved(await api.post('/api/properties', body));
+    } catch (e) {
+      setError(e);
+    }
+  };
+  return (
+    <Modal open title="Add property" onClose={onClose} wide footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name || !form.entity_id}>Add property</Button></>}>
+      <div className="space-y-4">
+        <ErrorNotice error={error} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Select label="Owned by" value={form.entity_id} onChange={(v) => set({ entity_id: v })} options={entities.map((e) => ({ value: e.id, label: e.name }))} />
+          <TextInput label="Short name" placeholder="12 Sample Street" value={form.name} onChange={(v) => set({ name: v })} />
+          <TextInput label="Address" value={form.address} onChange={(v) => set({ address: v })} />
+          <TextInput label="Postcode" value={form.postcode} onChange={(v) => set({ postcode: v.toUpperCase() })} />
+          <Select label="Nation" value={form.nation} onChange={(v) => set({ nation: v })} options={NATIONS} />
+          <Select label="Tenure" value={form.tenure} onChange={(v) => set({ tenure: v })} options={[{ value: 'freehold', label: 'Freehold' }, { value: 'leasehold', label: 'Leasehold' }, { value: 'share_of_freehold', label: 'Share of freehold' }]} />
+          <TextInput label="Bought on" type="date" hint="Starts the ownership history" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
+        </div>
+        <CustomFieldInputs defs={defs.data} value={form.custom} onChange={(custom) => set({ custom })} />
+      </div>
+    </Modal>
+  );
+}
+
+function EntitiesTab() {
+  const session = useSession();
+  const [adding, setAdding] = useState(false);
+  const ownership = useLoad(
+    () => Promise.all(session.entities.map((e) => api.get(`/api/entities/${e.id}/ownership`, { at: todayIso() }))),
+    session.entities.map((e) => e.id).join(','),
+  );
+  const people = useLoad(() => api.get('/api/people', { sort: 'name' }), 'people');
+  const personName = (id) => people.data?.find((p) => p.id === id)?.name ?? '…';
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-end">
+        {session.isOwner && <Button variant="primary" onClick={() => setAdding(true)}>Add entity</Button>}
+      </div>
+      <ErrorNotice error={ownership.error} />
+      {session.entities.length === 0 && (
+        <SectionEmpty title="No owning entities yet" body="An entity is whatever holds title: a joint personal holding, a sole holding, or a limited company. Add one for each." />
+      )}
+      <div className="grid gap-4 md:grid-cols-2">
+        {session.entities.map((e, i) => {
+          const o = ownership.data?.[i];
+          return (
+            <button key={e.id} type="button" onClick={() => navigate(`/entity/${e.id}`)} className="rounded-2xl border border-line bg-white p-5 text-left transition hover:border-ink/30">
+              <div className="flex items-center gap-2">
+                <EntityDot entity={e} className="h-3 w-3" />
+                <h3 className="font-display text-xl font-bold text-ink">{e.name}</h3>
+              </div>
+              <p className="mt-0.5 text-sm text-muted">{kindLabel(e.kind)}{e.company_number ? ` · ${e.company_number}` : ''}</p>
+              <div className="mt-4 space-y-1.5">
+                {o?.lookThrough?.map((s) => (
+                  <div key={s.person_id} className="flex justify-between text-sm"><span>{personName(s.person_id)}</span><span className="tabular-nums font-medium">{sharePct(s.share)}</span></div>
+                ))}
+                {o && o.lookThrough.length === 0 && <p className="text-sm text-muted">No shares recorded yet.</p>}
+                {o?.problems?.length > 0 && <Tag tone="warning">{o.problems[0]}</Tag>}
+                {o?.incomeTaxSplit?.[0]?.basis === 'married_50_50' && (
+                  <p className="pt-1 text-xs text-muted">Income tax split 50/50 (married couple, no Form 17 recorded).</p>
+                )}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      {adding && <EntityModal onClose={() => setAdding(false)} onSaved={async (e) => { await session.reload(); navigate(`/entity/${e.id}`); }} />}
+    </div>
+  );
+}
+
+export function EntityModal({ entity, onClose, onSaved }) {
+  const session = useSession();
+  const colors = useLoad(() => api.get('/api/config/lists'), 'lists');
+  const defs = useFieldDefs('entity');
+  const [form, setForm] = useState(() => entity
+    ? { name: entity.name, kind: entity.kind, color: entity.color || '', company_number: entity.company_number || '', freeagent_account: entity.freeagent_account || '', married_couple: entity.married_couple, notes: entity.notes || '', custom: entity.custom || {} }
+    : { name: '', kind: 'joint', color: '', company_number: '', freeagent_account: '', married_couple: false, notes: '', custom: {} });
+  const [error, setError] = useState(null);
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const palette = colors.data?.entity_colors || [];
+  const save = async () => {
+    setError(null);
+    try {
+      const used = new Set(session.allEntities.map((x) => x.color));
+      const body = { ...form, color: form.color || palette.find((c) => !used.has(c)) || palette[0] || null };
+      onSaved(entity ? await api.patch(`/api/entities/${entity.id}`, body) : await api.post('/api/entities', body));
+    } catch (e) {
+      setError(e);
+    }
+  };
+  return (
+    <Modal open title={entity ? 'Edit entity' : 'Add owning entity'} onClose={onClose} wide footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name}>Save</Button></>}>
+      <div className="space-y-4">
+        <ErrorNotice error={error} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextInput label="Name" placeholder="Joint holding A, or Example Properties Ltd" value={form.name} onChange={(v) => set({ name: v })} />
+          <Select label="Type" value={form.kind} onChange={(v) => set({ kind: v })} options={ENTITY_KINDS} />
+          {['ltd_company', 'llp'].includes(form.kind) && <TextInput label="Company number" value={form.company_number} onChange={(v) => set({ company_number: v })} />}
+          <TextInput label="FreeAgent account" hint="Which FreeAgent login holds this entity's books" value={form.freeagent_account} onChange={(v) => set({ freeagent_account: v })} />
+        </div>
+        {form.kind === 'joint' && (
+          <Toggle label="Held by a married couple or civil partners" hint="Income tax is then split 50/50 unless you record a Form 17 date on the shares." checked={form.married_couple} onChange={(v) => set({ married_couple: v })} />
+        )}
+        <div>
+          <div className="mb-1 text-xs font-medium text-slate-600">Colour</div>
+          <div className="flex flex-wrap gap-2">
+            {palette.map((c) => (
+              <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={form.color === c} onClick={() => set({ color: c })}
+                className={`h-7 w-7 rounded-full border-2 ${form.color === c ? 'border-ink' : 'border-white'}`} style={{ background: c }} />
+            ))}
+          </div>
+        </div>
+        <TextInput label="Notes" value={form.notes} onChange={(v) => set({ notes: v })} />
+        <CustomFieldInputs defs={defs.data} value={form.custom} onChange={(custom) => set({ custom })} />
+      </div>
+    </Modal>
+  );
+}
+
+function PeopleTab() {
+  const session = useSession();
+  const people = useLoad(() => api.get('/api/people', { sort: 'name' }), 'people');
+  const [editing, setEditing] = useState(null);
+  return (
+    <Card title="People" subtitle="Everyone who holds a share in an entity. Contacts (agents, trades) live in Contacts." actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>Add person</Button>}>
+      <ErrorNotice error={people.error} />
+      {people.loading ? <Loading /> : (
+        <Table rows={people.data} onRowClick={session.isOwner ? setEditing : undefined}
+          empty={<p className="text-sm text-muted">No people yet. Add yourself and anyone you own property with.</p>}
+          columns={[{ key: 'name', label: 'Name' }, { key: 'email', label: 'Email' }, { key: 'phone', label: 'Phone' }]} />
+      )}
+      {editing && <PersonModal person={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); people.reload(); }} />}
+    </Card>
+  );
+}
+
+export function PersonModal({ person, onClose, onSaved }) {
+  const [form, setForm] = useState({ name: person?.name || '', email: person?.email || '', phone: person?.phone || '', notes: person?.notes || '' });
+  const [error, setError] = useState(null);
+  const save = async () => {
+    try {
+      onSaved(person ? await api.patch(`/api/people/${person.id}`, form) : await api.post('/api/people', form));
+    } catch (e) {
+      setError(e);
+    }
+  };
+  return (
+    <Modal open title={person ? 'Edit person' : 'Add person'} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name}>Save</Button></>}>
+      <div className="space-y-3">
+        <ErrorNotice error={error} />
+        <TextInput label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
+        <TextInput label="Email" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} />
+        <TextInput label="Phone" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} />
+        <TextInput label="Notes" value={form.notes} onChange={(v) => setForm({ ...form, notes: v })} />
+      </div>
+    </Modal>
+  );
+}

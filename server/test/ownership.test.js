@@ -87,3 +87,12 @@ describe('custom fields', () => {
     }
   });
 });
+
+describe('settings dates', async () => {
+  const { addMonths } = await import('../src/domain/settings.js');
+  it('adds months without overflowing short months', () => {
+    expect(addMonths('2026-01-31', 1)).toBe('2026-02-28');
+    expect(addMonths('2026-03-15', 12)).toBe('2027-03-15');
+    expect(addMonths('2024-02-29', 60)).toBe('2029-02-28');
+  });
+});

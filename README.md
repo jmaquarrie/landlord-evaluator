@@ -30,8 +30,9 @@ cp .env.example .env    # set POSTGRES_PASSWORD and API_TOKEN
 docker compose up -d --build
 ```
 
-Then open `http://<host>:8787`, go to Assumptions > Server sync, enter `same-origin` and your
-token. Your browser's deals are uploaded the first time.
+Then open `http://<host>:8787`, go to Settings, enter `same-origin` and create the owner account.
+Your browser's deals are uploaded the first time. Full guide, including backups:
+[docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Getting started
 

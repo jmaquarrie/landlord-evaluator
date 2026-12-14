@@ -7,7 +7,7 @@ export function cx(...parts) {
 
 export function Card({ title, subtitle, actions, children, className, padded = true }) {
   return (
-    <section className={cx('rounded-xl border border-slate-200 bg-white', padded && 'p-5', className)}>
+    <section className={cx('rounded-2xl border border-line bg-white', padded && 'p-5', className)}>
       {(title || actions) && (
         <header className="mb-4 flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -58,7 +58,8 @@ export function Metric({ label, value, hint, tone = 'neutral', size = 'md' }) {
 
 export function Button({ variant = 'secondary', size = 'md', className, children, ...props }) {
   const styles = {
-    primary: 'bg-slate-900 text-white hover:bg-slate-700 border-slate-900',
+    primary: 'bg-ink text-white hover:bg-ink-soft border-ink',
+    accent: 'bg-lime text-ink hover:brightness-95 border-lime',
     secondary: 'bg-white text-slate-800 hover:bg-slate-50 border-slate-300',
     ghost: 'bg-transparent text-slate-700 hover:bg-slate-100 border-transparent',
     danger: 'bg-white text-rose-700 hover:bg-rose-50 border-rose-200',
@@ -114,7 +115,7 @@ export function Field({ label, hint, children, className }) {
 }
 
 const inputClass =
-  'h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100';
+  'h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft';
 
 export function TextInput({ label, hint, value, onChange, className, ...props }) {
   return (

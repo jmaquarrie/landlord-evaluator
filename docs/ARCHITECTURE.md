@@ -15,14 +15,17 @@ Browser (React PWA, src/)  ──HTTP JSON──▶  API server (Fastify, server
 | --- | --- |
 | `src/` | The browser app (BRR Deal Finder today). `src/lib/finance` is the pure BRR/tax engine |
 | `src/state/store.jsx` | App state; saves to localStorage and, if a server is set, syncs to `/api/state` |
-| `src/state/sync.js` | Server address/token (Assumptions > Server sync or `VITE_API_URL`) and fetch helper |
+| `src/state/sync.js` | Server address and session token (Settings > Server, or `VITE_API_URL`) and the Deal Finder sync helper |
+| `src/App.jsx` | Shell: dark sidebar, routes (`#/`, `#/deals`, `#/projects`, `#/portfolio`, `#/property/:id/:tab`, `#/entity/:id`, `#/contacts`, `#/contact/:id`, `#/finance/:tab`, `#/settings/:section`) |
+| `src/os/` | Property OS screens that talk to the server: `api.js` (fetch + `useLoad`), `session.jsx` (sign-in, entities, entity switcher state), `components.jsx` (page header, switcher, tables, custom-field inputs, attachments, connect/sign-in panel), `records.jsx` (generic list + form for any record type), `fields.js` (form field lists), `format.js`, `pages/*` |
+| `scripts/` | `backup.sh`, `restore.sh` (see docs/OPERATIONS.md) |
 | `server/migrations/` | SQL migrations, applied in order once each (`schema_migrations` table) |
 | `server/src/db.js` | Postgres (`pg`) and PGlite adapters with the same `query`/`exec` interface; `migrate()` |
 | `server/src/app.js` | `buildApp({ db, attachmentsDir, apiToken, staticDir })`: plugins, auth, errors, routes |
 | `server/src/index.js` | Starts the server from env vars |
-| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + audit), `resources.js` (registry), `ownership.js`, `customFields.js`, `projects.js`, `state.js`, `audit.js` |
-| `server/src/routes/` | HTTP routes: `records.js`, `config.js`, `attachments.js`, `state.js` |
-| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js` (end to end on PGlite) |
+| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js` |
+| `server/src/routes/` | HTTP routes: `auth.js`, `records.js`, `config.js`, `attachments.js`, `state.js` |
+| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js` and `auth.test.js` (end to end on PGlite) |
 | `docs/` | Design, roadmap, decisions, this file, UI design (`docs/ui/`) |
 
 ## Data model (Phase 0)
@@ -54,12 +57,41 @@ All ids are text (UUIDs, or ids carried over from the browser). Most tables have
 | `automation_rules` | Automations | trigger, conditions, action, needs_approval, enabled |
 | `app_state` | Browser app non-deal state | key (`assumptions`, `buyBox`, `settings`, `areaRents`) |
 | `audit_log` | Every change | actor, action, record_type, record_id, before, after |
+| `users` | People who sign in | email, name, role (`owner`/`member`), password_hash (scrypt), disabled |
+| `user_entity_access` | What a member sees | user_id, entity_id, level (`read`/`write`) |
+| `sessions` | Sign-in sessions (30 days) | token_hash (sha256), user_id, expires_at |
 
 ## API
 
-All under `/api`. JSON in and out. If `API_TOKEN` is set, send `Authorization: Bearer <token>`.
-Send `X-Actor: <name>` on automated writes (defaults to `owner`). Errors: `{ error, details? }`
-with 400/401/404.
+All under `/api`. JSON in and out. Errors: `{ error, details? }` with 400/401/403/404/409/429.
+
+### Who is calling
+
+Every request carries `Authorization: Bearer <token>`, where the token is either:
+- a **session token** from `POST /api/auth/login` (people). The audit actor is their email.
+- the **automation token** `API_TOKEN` (n8n, Hermes): owner rights; the actor is the `X-Actor`
+  header (default `automation`).
+
+With no users and no `API_TOKEN`, the server is open and acts as the owner (first run, tests).
+
+Access (`server/src/domain/access.js`): owners see everything. Members see only entities in
+`user_entity_access`; each resource declares a `scope` in `resources.js` that maps its rows to an
+entity (directly, itself, or via a parent such as tasks → projects, compliance → properties).
+Contacts and record links are shared (members with any write access can edit them). People,
+configuration and templates are readable by all and writable by owners. The Deal Finder state,
+audit log, users, config export/import and property transfers are owner-only. Attachments follow
+their record.
+
+| Method | Path | What |
+| --- | --- | --- |
+| GET | `/api/auth/status` | `{ usersExist, signedIn }` (no auth) |
+| POST | `/api/auth/setup` | `{ name, email, password }`: first owner, only while no users exist |
+| POST | `/api/auth/login` | `{ email, password }` → `{ token, user }` (10 failures per 15 min per email) |
+| POST | `/api/auth/logout` | Ends this session |
+| GET | `/api/auth/me` | `{ user, actor, isOwner, read[], write[] }` |
+| POST | `/api/auth/password` | `{ current, next }` |
+| GET/POST | `/api/users` | Owners: list, or create `{ email, name, password, role, access: [{ entity_id, level }] }` |
+| GET/PATCH/DELETE | `/api/users/:id` | Owners: `access` replaces the list; disabling or a new password ends their sessions |
 
 ### Generic records
 
@@ -107,7 +139,11 @@ See `.env.example`: `DATABASE_URL`, `API_TOKEN`, `PORT`, `HOST`, `ATTACHMENTS_DI
 
 ## Known limits (Phase 0)
 
-- One shared API token; no per-person logins or per-entity permissions yet.
+- Passwords only (scrypt). Passkeys or magic links could come later.
+- Saved contact views are stored in the browser (localStorage), not on the server.
+- A few small prompts use the browser's own dialogs (`window.prompt`/`confirm`).
+- Compliance `next_due` is filled from the rule interval on write (`beforeWrite` hook in
+  `resources.js`); other derived values should use the same hook.
 - Writes aren't wrapped in transactions yet (a property and its first ownership row are two
   statements). Add a `transaction()` helper to `db.js` before heavy automation.
 - Browser sync sends the whole state on each change (debounced 0.8 s). Fine for hundreds of deals;

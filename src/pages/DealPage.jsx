@@ -36,7 +36,7 @@ export default function DealPage({ id, tab = 'brr' }) {
         title="Deal not found"
         body="It may have been deleted."
         action={
-          <Button variant="primary" onClick={() => navigate('/')}>
+          <Button variant="primary" onClick={() => navigate('/deals')}>
             Back to deals
           </Button>
         }
@@ -52,14 +52,14 @@ export default function DealPage({ id, tab = 'brr' }) {
   const remove = () => {
     if (window.confirm(`Delete ${deal.address}? This can't be undone.`)) {
       deleteDeal(deal.id);
-      navigate('/');
+      navigate('/deals');
     }
   };
 
   return (
     <div className="space-y-5">
       <div>
-        <a href="#/" className="text-sm text-slate-500 hover:text-slate-800">
+        <a href="#/deals" className="text-sm text-slate-500 hover:text-slate-800">
           ← Deals
         </a>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">

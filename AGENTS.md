@@ -15,6 +15,7 @@ roughly 90% of routine work automated and approved with one tap.
 - Decisions already made (don't relitigate them): `docs/DECISIONS.md`
 - Code layout, schema and API: `docs/ARCHITECTURE.md`
 - Phases, checklists and done-when gates: `docs/ROADMAP.md`
+- Installing, backups, restore and updates: `docs/OPERATIONS.md`
 - UI design (8 screens, with PNG screenshots): `docs/ui/README.md`
 
 ## Hard rules
@@ -40,13 +41,22 @@ roughly 90% of routine work automated and approved with one tap.
 6. **No invented numbers.** When a data source is unreachable, say so in the UI. Mark estimates.
 7. **Keep it working browser-only.** With no server set, the existing app must keep working
    from localStorage exactly as before.
-8. **Privacy.** This repository is public. Never commit real names, addresses, account numbers,
+8. **Access control.** Members only see the entities they were given. Every new resource needs a
+   `scope` in `resources.js`, and every new route must check `req.access` (see
+   `server/src/domain/access.js`). Add a test in `server/test/auth.test.js` for anything new.
+9. **Privacy.** This repository is public. Never commit real names, addresses, account numbers,
    statements, certificates or `.env`. Use sample data like "12 Sample Street".
 
 ## Stack and conventions
 
 - Front end: React 18, Vite 5, Tailwind 3, Recharts. Plain JavaScript (ES modules), JSDoc where
-  types help. Hash router (`src/router.js`). State in `src/state/store.jsx`.
+  types help. Hash router (`src/router.js`), routes in `src/App.jsx`.
+  - `src/pages/`, `src/lib/`, `src/state/store.jsx`: the original Deal Finder (browser-first).
+  - `src/os/`: the Property OS screens, which need the server. Use `api`/`useLoad` from
+    `src/os/api.js`, `useSession()` for the signed-in user and selected entity, `RequireServer`
+    around a page, and `RecordSection`/`RecordModal` (`src/os/records.jsx`) for simple lists and
+    forms. Design tokens are Tailwind colours `ink`, `lime`, `teal`, `paper`, `line`, `muted`
+    and fonts `font-display` (Bricolage Grotesque) / `font-sans` (Geist).
 - Server: Node 20+, Fastify 5, `pg` for Postgres 16. Plain JavaScript ES modules (the design doc
   says TypeScript; we chose JS to match the existing code, see DECISIONS.md).
 - Tests: vitest. Server tests run against PGlite (Postgres in WASM, in memory), so no database
@@ -69,8 +79,8 @@ npm run build            # production build into dist/ (the server serves it)
 docker compose up -d --build   # Postgres + server, see .env.example
 ```
 
-To use the server from the dev front end: run both, open Assumptions > Server sync and set the
-address to `same-origin`.
+To use the server from the dev front end: run both, open Settings > Server and data, enter
+`same-origin`, then create the owner account. Running it for real: `docs/OPERATIONS.md`.
 
 ## How to add things
 

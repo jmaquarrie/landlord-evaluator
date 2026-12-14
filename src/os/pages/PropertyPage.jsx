@@ -1,0 +1,257 @@
+import { useState } from 'react';
+import { Button, Card, Modal, Notice, Row, Select, Tabs, Tag, TextInput } from '../../components/ui.jsx';
+import { navigate } from '../../router.js';
+import { api, useLoad } from '../api.js';
+import { useSession } from '../session.jsx';
+import { AttachmentsPanel, CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
+import { RecordSection } from '../records.jsx';
+import { INSURANCE_FIELDS, LOAN_FIELDS, complianceFields, ledgerFields, money } from '../fields.js';
+import { NATIONS, dayMonth, dueLabel, dueTone, todayIso } from '../format.js';
+
+const TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'compliance', label: 'Compliance' },
+  { id: 'loans', label: 'Loans' },
+  { id: 'insurance', label: 'Insurance' },
+  { id: 'money', label: 'Money' },
+  { id: 'documents', label: 'Documents' },
+];
+
+export default function PropertyPage({ id, tab }) {
+  return (
+    <RequireServer title="Property">
+      <Property id={id} tab={TABS.some((t) => t.id === tab) ? tab : 'overview'} />
+    </RequireServer>
+  );
+}
+
+function Property({ id, tab }) {
+  const session = useSession();
+  const prop = useLoad(() => api.get(`/api/properties/${id}`), id);
+  if (prop.loading) return <Loading />;
+  if (prop.error) return <ErrorNotice error={prop.error} />;
+  const p = prop.data;
+  const canWrite = session.canWrite(p.entity_id);
+  return (
+    <>
+      <a href="#/portfolio/properties" className="text-sm text-muted hover:text-ink">← Portfolio</a>
+      <PageHeader
+        title={p.name}
+        subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label].filter(Boolean).join(' · ')}
+        switcher={false}
+        actions={<EntityChip id={p.entity_id} />}
+      />
+      <div className="mb-5">
+        <Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
+      </div>
+      {tab === 'overview' && <Overview p={p} canWrite={canWrite} reload={prop.reload} />}
+      {tab === 'compliance' && <Compliance p={p} canWrite={canWrite} />}
+      {tab === 'loans' && (
+        <RecordSection title="Loans" subtitle="Mortgages and bridging on this property" path="loans" query={{ property_id: id }}
+          fields={LOAN_FIELDS} defaults={{ property_id: id, entity_id: p.entity_id }} customType="loan" canWrite={canWrite} addLabel="Add loan" showCustom
+          columns={[
+            { key: 'lender', label: 'Lender', render: (l) => <div><div className="font-medium">{l.lender}</div><div className="text-xs text-muted">{l.product}</div></div> },
+            { key: 'balance', label: 'Balance', align: 'right', render: (l) => money(l.balance) },
+            { key: 'rate', label: 'Rate', align: 'right', render: (l) => (l.rate != null ? `${l.rate}%` : '—') },
+            { key: 'fixed_until', label: 'Fixed until', render: (l) => (l.fixed_until ? <Tag tone={dueTone(l.fixed_until, 183)}>{dayMonth(l.fixed_until)}</Tag> : '—') },
+            { key: 'pg', label: 'Guaranteed by', render: (l) => l.personal_guarantee_by?.join(', ') || '—' },
+          ]} />
+      )}
+      {tab === 'insurance' && (
+        <RecordSection title="Insurance" path="insurance" query={{ property_id: id }} fields={INSURANCE_FIELDS}
+          defaults={{ property_id: id, entity_id: p.entity_id }} customType="insurance" canWrite={canWrite} addLabel="Add policy" showCustom
+          columns={[
+            { key: 'insurer', label: 'Insurer' },
+            { key: 'renews_on', label: 'Renews', render: (x) => (x.renews_on ? <Tag tone={dueTone(x.renews_on, 45)}>{dayMonth(x.renews_on)}</Tag> : '—') },
+            { key: 'premium', label: 'Premium', align: 'right', render: (x) => money(x.premium) },
+            { key: 'sum_insured', label: 'Sum insured', align: 'right', render: (x) => (
+              <span className={x.rebuild_cost && x.sum_insured && x.rebuild_cost > x.sum_insured ? 'font-medium text-rose-700' : ''}>{money(x.sum_insured)}</span>
+            ) },
+            { key: 'rebuild_cost', label: 'Rebuild cost', align: 'right', render: (x) => money(x.rebuild_cost) },
+          ]} />
+      )}
+      {tab === 'money' && <Money p={p} canWrite={canWrite} />}
+      {tab === 'documents' && <AttachmentsPanel recordType="property" recordId={p.id} canWrite={canWrite} />}
+    </>
+  );
+}
+
+function Overview({ p, canWrite, reload }) {
+  const session = useSession();
+  const defs = useFieldDefs('property');
+  const history = useLoad(() => api.get('/api/property-ownership', { property_id: p.id, sort: 'owned_from' }), p.id);
+  const [editing, setEditing] = useState(false);
+  const [transferring, setTransferring] = useState(false);
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="space-y-5">
+        <Card title="Details" actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}>
+          <Row label="Address" value={p.address || '—'} />
+          <Row label="Postcode" value={p.postcode || '—'} />
+          <Row label="Tenure" value={p.tenure || '—'} />
+          <Row label="Status" value={p.status} />
+          <Row label="Bought" value={dayMonth(p.acquired_on)} />
+          <Row label="UPRN" value={p.uprn || '—'} />
+          {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
+        </Card>
+      </div>
+      <div className="space-y-5">
+        <Card title="Ownership history" subtitle="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button size="sm" onClick={() => setTransferring(true)}>Transfer</Button>}>
+          <ErrorNotice error={history.error} />
+          {(history.data || []).map((h) => (
+            <div key={h.id} className="flex items-center justify-between gap-2 border-t border-line py-2 text-sm first:border-t-0">
+              <EntityChip id={h.entity_id} />
+              <span className="text-muted">{h.owned_from === '1900-01-01' ? 'from the start' : dayMonth(h.owned_from)} – {h.owned_to ? dayMonth(h.owned_to) : 'now'}</span>
+            </div>
+          ))}
+        </Card>
+      </div>
+      {editing && <EditPropertyModal p={p} defs={defs.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />}
+      {transferring && <TransferModal p={p} onClose={() => setTransferring(false)} onSaved={() => { setTransferring(false); reload(); history.reload(); }} />}
+    </div>
+  );
+}
+
+function EditPropertyModal({ p, defs, onClose, onSaved }) {
+  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', custom: p.custom || {} });
+  const [error, setError] = useState(null);
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const save = async () => {
+    try {
+      await api.patch(`/api/properties/${p.id}`, { ...form, acquired_on: form.acquired_on || null });
+      onSaved();
+    } catch (e) {
+      setError(e);
+    }
+  };
+  return (
+    <Modal open wide title="Edit property" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}>
+      <div className="space-y-4">
+        <ErrorNotice error={error} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextInput label="Short name" value={form.name} onChange={(v) => set({ name: v })} />
+          <TextInput label="Address" value={form.address} onChange={(v) => set({ address: v })} />
+          <TextInput label="Postcode" value={form.postcode} onChange={(v) => set({ postcode: v.toUpperCase() })} />
+          <Select label="Nation" value={form.nation} onChange={(v) => set({ nation: v })} options={NATIONS} />
+          <TextInput label="Tenure" value={form.tenure} onChange={(v) => set({ tenure: v })} />
+          <Select label="Status" value={form.status} onChange={(v) => set({ status: v })} options={['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((s) => ({ value: s, label: s.replace('_', ' ') }))} />
+          <TextInput label="Bought on" type="date" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
+          <TextInput label="UPRN" value={form.uprn} onChange={(v) => set({ uprn: v })} />
+        </div>
+        <CustomFieldInputs defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
+      </div>
+    </Modal>
+  );
+}
+
+function TransferModal({ p, onClose, onSaved }) {
+  const { entities } = useSession();
+  const others = entities.filter((e) => e.id !== p.entity_id);
+  const [entityId, setEntityId] = useState(others[0]?.id || '');
+  const [date, setDate] = useState(todayIso());
+  const [error, setError] = useState(null);
+  const save = async () => {
+    try {
+      await api.post(`/api/properties/${p.id}/transfer`, { entity_id: entityId, date });
+      onSaved();
+    } catch (e) {
+      setError(e);
+    }
+  };
+  return (
+    <Modal open title="Transfer to another entity" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!entityId}>Transfer</Button></>}>
+      <div className="space-y-3">
+        <ErrorNotice error={error} />
+        <Notice tone="warning">For example moving a property into a company. Stamp duty and capital gains tax may apply: take advice first. Past records stay with the old owner.</Notice>
+        <Select label="New owner" value={entityId} onChange={setEntityId} options={others.map((e) => ({ value: e.id, label: e.name }))} />
+        <TextInput label="From" type="date" value={date} onChange={setDate} />
+      </div>
+    </Modal>
+  );
+}
+
+function Compliance({ p, canWrite }) {
+  const settings = useLoad(() => api.get('/api/config/settings'), 'settings');
+  const [error, setError] = useState(null);
+  const [key, setKey] = useState(0);
+  const rules = (settings.data?.compliance_rules || []).filter((r) => !r.nations || r.nations.includes(p.nation));
+  const items = useLoad(() => api.get('/api/compliance', { property_id: p.id }), `${p.id}:${key}`);
+  const missing = rules.filter((r) => !(items.data || []).some((i) => i.rule_key === r.key));
+  const addStandard = async () => {
+    setError(null);
+    try {
+      for (const r of missing) await api.post('/api/compliance', { property_id: p.id, rule_key: r.key, status: 'missing' });
+      setKey((k) => k + 1);
+    } catch (e) {
+      setError(e);
+    }
+  };
+  const label = (k) => rules.find((r) => r.key === k)?.label ?? k;
+  return (
+    <div className="space-y-4">
+      <ErrorNotice error={error || settings.error} />
+      {canWrite && missing.length > 0 && items.data && (
+        <Notice tone="warning">
+          {missing.length} standard check{missing.length > 1 ? 's' : ''} for {NATIONS.find((n) => n.value === p.nation)?.label} not recorded yet: {missing.map((m) => m.label).join(', ')}.{' '}
+          <button type="button" className="font-semibold underline" onClick={addStandard}>Add them</button>
+        </Notice>
+      )}
+      <RecordSection key={key} title="Compliance" subtitle="Rules and intervals are set in Settings > Rules" path="compliance" query={{ property_id: p.id, sort: 'next_due' }}
+        fields={complianceFields(rules)} defaults={{ property_id: p.id }} canWrite={canWrite} addLabel="Add check"
+        columns={[
+          { key: 'rule_key', label: 'Check', render: (c) => <span className="font-medium">{label(c.rule_key)}</span> },
+          { key: 'last_done', label: 'Last done', render: (c) => dayMonth(c.last_done) },
+          { key: 'next_due', label: 'Next due', render: (c) => (c.next_due ? <Tag tone={dueTone(c.next_due)}>{dueLabel(c.next_due)}</Tag> : '—') },
+          { key: 'status', label: 'Status', render: (c) => <Tag tone={c.status === 'ok' ? 'success' : c.status === 'missing' ? 'danger' : 'neutral'}>{c.status.replace('_', ' ')}</Tag> },
+        ]} />
+    </div>
+  );
+}
+
+function Money({ p, canWrite }) {
+  const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
+  const lines = useLoad(() => api.get('/api/ledger', { property_id: p.id, sort: 'date', dir: 'desc' }), p.id);
+  const year = taxYear(todayIso());
+  const inYear = (lines.data || []).filter((l) => l.date >= year.start && l.date <= year.end);
+  const income = inYear.filter((l) => l.amount > 0).reduce((t, l) => t + l.amount, 0);
+  const costs = inYear.filter((l) => l.amount < 0 && l.capital_or_revenue !== 'capital').reduce((t, l) => t + l.amount, 0);
+  const capital = (lines.data || []).filter((l) => l.capital_or_revenue === 'capital').reduce((t, l) => t - l.amount, 0);
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Stat label={`Income ${year.label}`} value={money(income)} />
+        <Stat label={`Running costs ${year.label}`} value={money(-costs)} />
+        <Stat label="Capital spent (all time)" value={money(capital)} hint="Adds to the base cost for capital gains" />
+      </div>
+      <RecordSection title="Money in and out" subtitle="Entered by hand for now. Agent statements and FreeAgent feed this in later phases." path="ledger"
+        query={{ property_id: p.id, sort: 'date', dir: 'desc' }} fields={ledgerFields(lists.data?.cost_categories || [])}
+        defaults={{ property_id: p.id }} customType="ledger" canWrite={canWrite} addLabel="Add line"
+        columns={[
+          { key: 'date', label: 'Date', render: (l) => dayMonth(l.date) },
+          { key: 'category', label: 'Category' },
+          { key: 'description', label: 'Description' },
+          { key: 'capital_or_revenue', label: 'Type', render: (l) => (l.capital_or_revenue ? <Tag>{l.capital_or_revenue}</Tag> : '—') },
+          { key: 'entity_id', label: 'Booked to', render: (l) => <EntityChip id={l.entity_id} /> },
+          { key: 'amount', label: 'Amount', align: 'right', render: (l) => <span className={l.amount < 0 ? 'text-rose-700' : 'text-teal'}>{money(l.amount)}</span> },
+        ]} />
+    </div>
+  );
+}
+
+export function Stat({ label, value, hint, dark }) {
+  return (
+    <div className={dark ? 'rounded-2xl bg-ink p-5 text-white' : 'rounded-2xl border border-line bg-white p-5'}>
+      <div className={dark ? 'text-xs text-white/70' : 'text-xs text-muted'}>{label}</div>
+      <div className={`mt-1 font-display text-3xl font-bold tabular-nums ${dark ? 'text-lime' : 'text-ink'}`}>{value}</div>
+      {hint && <div className={dark ? 'mt-1 text-xs text-white/60' : 'mt-1 text-xs text-muted'}>{hint}</div>}
+    </div>
+  );
+}
+
+/** UK tax year containing `iso`: 6 April to 5 April. */
+export function taxYear(iso) {
+  const y = Number(iso.slice(0, 4));
+  const startYear = iso.slice(5) >= '04-06' ? y : y - 1;
+  return { start: `${startYear}-04-06`, end: `${startYear + 1}-04-05`, label: `${startYear}/${String(startYear + 1).slice(2)}` };
+}
+

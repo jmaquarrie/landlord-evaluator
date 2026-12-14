@@ -5,19 +5,13 @@
 import { audit } from '../domain/audit.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { today } from '../domain/ids.js';
+import { latestSettings } from '../domain/settings.js';
 import { accessOf, actorOf } from './records.js';
 import { requireOwner } from '../domain/access.js';
 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-export async function latestSettings(db, at = today()) {
-  const { rows } = await db.query(
-    `SELECT DISTINCT ON (key) key, value, effective_from FROM settings
-      WHERE effective_from <= $1 ORDER BY key, effective_from DESC`,
-    [at],
-  );
-  return Object.fromEntries(rows.map((r) => [r.key, r.value]));
-}
+export { latestSettings };
 
 const CONFIG_TABLES = {
   field_definitions: 'field_definitions',

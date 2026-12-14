@@ -10,6 +10,20 @@
 //   ownedBy   'entity' when the row carries entity_id + property_id that must agree
 //   ownershipDate  column holding the date ownership is checked on (default: today)
 //   scope     how rows map to an entity for access control (see access.js)
+//   beforeWrite(db, row, before)  fills in derived values before saving
+import { addMonths, setting } from './settings.js';
+
+// Compliance: when a check was done, the next one is due after the rule's interval
+// (Settings > compliance_rules), unless a due date was given.
+async function complianceDue(db, row, before = {}) {
+  const merged = { ...before, ...row };
+  if (!row.last_done || row.next_due) return row;
+  const rules = (await setting(db, 'compliance_rules')) || [];
+  const rule = rules.find((x) => x.key === merged.rule_key);
+  if (!rule?.intervalMonths) return row;
+  return { ...row, next_due: addMonths(row.last_done, rule.intervalMonths) };
+}
+
 export const RESOURCES = {
   people: {
     scope: 'shared-read',
@@ -119,6 +133,7 @@ export const RESOURCES = {
     scope: { via: 'properties', col: 'property_id' },
     table: 'compliance_items',
     columns: ['property_id', 'rule_key', 'last_done', 'next_due', 'status', 'notes'],
+    beforeWrite: complianceDue,
     required: ['property_id', 'rule_key'],
   },
   ledger: {

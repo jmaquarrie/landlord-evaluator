@@ -1,4 +1,5 @@
-import { StoreProvider } from './state/store.jsx';
+import { useState } from 'react';
+import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
 import { cx } from './components/ui.jsx';
 import InboxPage from './pages/InboxPage.jsx';
@@ -6,57 +7,185 @@ import AreasPage from './pages/AreasPage.jsx';
 import DealPage from './pages/DealPage.jsx';
 import AssumptionsPage from './pages/AssumptionsPage.jsx';
 import OfferPackPage from './pages/OfferPackPage.jsx';
+import { SessionProvider, useSession } from './os/session.jsx';
+import TodayPage from './os/pages/TodayPage.jsx';
+import PortfolioPage from './os/pages/PortfolioPage.jsx';
+import PropertyPage from './os/pages/PropertyPage.jsx';
+import EntityPage from './os/pages/EntityPage.jsx';
+import ContactsPage from './os/pages/ContactsPage.jsx';
+import ContactPage from './os/pages/ContactPage.jsx';
+import ProjectsPage from './os/pages/ProjectsPage.jsx';
+import ProjectPage from './os/pages/ProjectPage.jsx';
+import FinancePage from './os/pages/FinancePage.jsx';
+import SettingsPage from './os/pages/SettingsPage.jsx';
+
+const icon = (d) => (
+  <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {d}
+  </svg>
+);
 
 const NAV = [
-  { id: '', label: 'Deals', href: '#/' },
-  { id: 'areas', label: 'Area finder', href: '#/areas' },
-  { id: 'assumptions', label: 'Assumptions', href: '#/assumptions' },
+  { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M3 12h4l3-8 4 16 3-8h4" />) },
+  { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
+  { id: 'projects', label: 'Projects', href: '#/projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
+  { id: 'portfolio', label: 'Portfolio', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
+  { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>) },
+  { id: 'finance', label: 'Finance', href: '#/finance', icon: icon(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />) },
+  { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
+const SECTION_NAV = {
+  deal: 'deals', deals: 'deals', areas: 'deals', assumptions: 'deals',
+  project: 'projects', projects: 'projects',
+  portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
+  contacts: 'contacts', contact: 'contacts',
+  finance: 'finance', settings: 'settings',
+};
+
+function Logo() {
+  return (
+    <a href="#/" className="flex items-center gap-3">
+      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-lime text-ink">
+        {icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>)}
+      </span>
+      <span className="font-display text-lg font-bold leading-none text-white">
+        Property
+        <br />
+        OS
+      </span>
+    </a>
+  );
+}
+
+function StatusCard() {
+  const session = useSession();
+  const { server } = useStore();
+  let line;
+  if (session.status === 'ready') line = <>Signed in as {session.me?.user?.name || session.me?.actor}</>;
+  else if (session.status === 'no-server') line = 'Browser only. Connect a server in Settings to unlock the portfolio, contacts and projects.';
+  else if (session.status === 'signin' || session.status === 'setup') line = 'Server connected. Sign in to continue.';
+  else if (session.status === 'error') line = "Can't reach the server.";
+  else line = 'Connecting…';
+  return (
+    <div className="rounded-2xl bg-ink-soft p-4 text-xs text-white/80">
+      <div className="mb-1 flex items-center gap-2 font-semibold text-white">
+        <span className={cx('h-2 w-2 rounded-full', session.status === 'ready' ? 'bg-lime' : 'bg-white/40')} />
+        {session.status === 'ready' ? 'Connected' : 'Not connected'}
+      </div>
+      <p>{line}</p>
+      {session.status === 'ready' && session.me?.user && (
+        <button type="button" onClick={session.signOut} className="mt-2 text-white underline">
+          Sign out
+        </button>
+      )}
+      {server.status === 'error' && session.status === 'ready' && <p className="mt-1 text-amber-200">Deals not synced: {server.error}</p>}
+    </div>
+  );
+}
+
+function Sidebar({ active, onNavigate }) {
+  return (
+    <div className="flex h-full flex-col gap-6 rounded-[22px] bg-ink p-5">
+      <Logo />
+      <nav aria-label="Main" className="flex flex-col gap-1">
+        {NAV.map((n) => (
+          <a
+            key={n.id}
+            href={n.href}
+            onClick={onNavigate}
+            aria-current={active === n.id ? 'page' : undefined}
+            className={cx(
+              'flex items-center gap-3 rounded-full px-4 py-2.5 text-sm font-medium transition',
+              active === n.id ? 'bg-lime text-ink' : 'text-white/80 hover:bg-white/10 hover:text-white',
+            )}
+          >
+            {n.icon}
+            {n.label}
+          </a>
+        ))}
+      </nav>
+      <div className="mt-auto">
+        <StatusCard />
+      </div>
+    </div>
+  );
+}
+
+function DealsSubnav({ section }) {
+  const items = [
+    { id: 'deals', label: 'Deals', href: '#/deals' },
+    { id: 'areas', label: 'Area finder', href: '#/areas' },
+    { id: 'assumptions', label: 'Assumptions', href: '#/assumptions' },
+  ];
+  return (
+    <nav aria-label="Deals" className="mb-5 flex gap-1 no-print">
+      {items.map((i) => (
+        <a key={i.id} href={i.href} aria-current={section === i.id ? 'page' : undefined}
+          className={cx('rounded-full px-3.5 py-1.5 text-sm font-medium', section === i.id ? 'bg-ink text-white' : 'text-muted hover:bg-white')}>
+          {i.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 function Shell() {
-  const route = useRoute();
-  const [section, id, tab] = route;
+  const [section, id, tab] = useRoute();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   if (section === 'deal' && tab === 'pack') return <OfferPackPage id={id} />;
 
   let page;
-  if (section === 'deal') page = <DealPage id={id} tab={tab} />;
-  else if (section === 'areas') page = <AreasPage />;
-  else if (section === 'assumptions') page = <AssumptionsPage />;
-  else page = <InboxPage />;
-
-  const active = section === 'deal' ? '' : section ?? '';
+  switch (section) {
+    case 'deal': page = <DealPage id={id} tab={tab} />; break;
+    case 'deals': page = <InboxPage />; break;
+    case 'areas': page = <AreasPage />; break;
+    case 'assumptions': page = <AssumptionsPage />; break;
+    case 'projects': page = <ProjectsPage />; break;
+    case 'project': page = <ProjectPage id={id} />; break;
+    case 'portfolio': page = <PortfolioPage tab={id} />; break;
+    case 'property': page = <PropertyPage id={id} tab={tab} />; break;
+    case 'entity': page = <EntityPage id={id} />; break;
+    case 'contacts': page = <ContactsPage />; break;
+    case 'contact': page = <ContactPage id={id} />; break;
+    case 'finance': page = <FinancePage tab={id} />; break;
+    case 'settings': page = <SettingsPage section={id} />; break;
+    default: page = <TodayPage />;
+  }
+  const active = SECTION_NAV[section] ?? 'today';
+  const dealArea = ['deal', 'deals', 'areas', 'assumptions'].includes(section);
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur no-print">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
-          <a href="#/" className="flex items-center gap-2 font-semibold text-slate-900">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-slate-900 text-xs font-bold text-white">BRR</span>
-            <span className="hidden sm:inline">Deal Finder</span>
-          </a>
-          <nav className="flex gap-1" aria-label="Main">
-            {NAV.map((n) => (
-              <a
-                key={n.id}
-                href={n.href}
-                aria-current={active === n.id ? 'page' : undefined}
-                className={cx(
-                  'rounded-md px-3 py-1.5 text-sm font-medium transition',
-                  active === n.id ? 'bg-slate-100 text-slate-900' : 'text-slate-600 hover:text-slate-900',
-                )}
-              >
-                {n.label}
-              </a>
-            ))}
-          </nav>
-        </div>
+    <div className="min-h-screen bg-paper">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[232px] p-3 lg:block no-print">
+        <Sidebar active={active} />
+      </aside>
+      <header className="sticky top-0 z-30 flex items-center justify-between bg-ink px-4 py-3 lg:hidden no-print">
+        <Logo />
+        <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} className="rounded-full bg-white/10 px-4 py-2 text-sm font-medium text-white">
+          Menu
+        </button>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6">{page}</main>
-      <footer className="mx-auto max-w-6xl px-4 pb-8 text-xs text-slate-400 no-print">
-        Sold prices: HM Land Registry Price Paid Data, © Crown copyright, OGL v3.0. Postcodes: postcodes.io. Figures are estimates for
-        screening deals, not financial or tax advice.
-      </footer>
+      {menuOpen && (
+        <div className="fixed inset-0 z-40 bg-ink/40 p-3 lg:hidden" onClick={() => setMenuOpen(false)}>
+          <div className="h-full max-w-[260px]" onClick={(e) => e.stopPropagation()}>
+            <Sidebar active={active} onNavigate={() => setMenuOpen(false)} />
+          </div>
+        </div>
+      )}
+      <main className="px-4 py-6 sm:px-6 lg:ml-[232px] lg:px-8 lg:py-8">
+        <div className="mx-auto max-w-[1200px]">
+          {dealArea && section !== 'deal' && <DealsSubnav section={section} />}
+          {page}
+          {dealArea && (
+            <footer className="mt-10 text-xs text-muted no-print">
+              Sold prices: HM Land Registry Price Paid Data, © Crown copyright, OGL v3.0. Postcodes: postcodes.io. Figures are estimates for
+              screening deals, not financial or tax advice.
+            </footer>
+          )}
+        </div>
+      </main>
     </div>
   );
 }
@@ -64,7 +193,9 @@ function Shell() {
 export default function App() {
   return (
     <StoreProvider>
-      <Shell />
+      <SessionProvider>
+        <Shell />
+      </SessionProvider>
     </StoreProvider>
   );
 }

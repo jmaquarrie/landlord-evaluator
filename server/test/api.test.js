@@ -127,6 +127,19 @@ describe('entities, ownership and records', () => {
   });
 });
 
+describe('compliance', () => {
+  it('works out the next due date from the rule interval', async () => {
+    const e = (await call('POST', '/api/entities', { name: 'C', kind: 'sole' })).body;
+    const p = (await call('POST', '/api/properties', { entity_id: e.id, name: '3 Sample St' })).body;
+    const gas = await call('POST', '/api/compliance', { property_id: p.id, rule_key: 'gas_safety', last_done: '2026-03-10' });
+    expect(gas.body.next_due).toBe('2027-03-10');
+    const upd = await call('PATCH', `/api/compliance/${gas.body.id}`, { last_done: '2027-03-01' });
+    expect(upd.body.next_due).toBe('2028-03-01');
+    const manual = await call('POST', '/api/compliance', { property_id: p.id, rule_key: 'eicr', last_done: '2026-01-01', next_due: '2029-01-01' });
+    expect(manual.body.next_due).toBe('2029-01-01');
+  });
+});
+
 describe('contacts and custom fields', () => {
   it('adds a custom column and filters by trade and core team', async () => {
     const def = await call('POST', '/api/field-definitions', {
