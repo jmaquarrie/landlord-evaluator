@@ -33,3 +33,7 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 27 | The automation token cannot approve; a signed-in person or Home Assistant with a separate APPROVAL_TOKEN can | An assistant must not be able to approve its own drafts |
 | 28 | One AI call helper (`chatJson`) with a token log and a monthly £ cap; free models never blocked | Owner's budget: pay-per-token only, with a hard stop |
 | 29 | Document search uses Postgres full-text search, not embeddings | Free, no extra service, works offline; embeddings can be added later if recall is poor |
+| 30 | Calendar is a read-only ICS feed behind a secret link, not Google Calendar OAuth | Works with Google, Apple and Outlook, no sign-in or Google app to register; the link can be replaced to cut off old copies |
+| 31 | Licensing and Article 4 areas are a hand-kept list (setting `area_rules`), matched by postcode prefix | There is no free national register; councils publish their own maps and lists |
+| 32 | Sell vs hold is a simple yearly model (interest-only at today's rate, growth and CGT from setting `sell_vs_hold`); companies use corporation tax | Clear enough to check by hand; a guide for a conversation with the accountant, not tax advice |
+| 33 | Deal stages live in the Deal Finder's synced settings (`settings.stages`), Lead and Dropped fixed | Deals are still browser-first; intake and the screens rely on Lead and Dropped existing |

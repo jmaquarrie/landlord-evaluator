@@ -1,0 +1,65 @@
+// Planning: goals and pace, sell vs hold, licensing/Article 4 flags, calendar feed.
+//   GET  /api/goals/progress                    goals with current value, expected, on pace, projected date
+//   GET  /api/metrics?entity_id=                current value of each goal metric
+//   GET  /api/properties/:id/sell-vs-hold?years=&houseGrowthPercent=&...
+//   GET  /api/area-flags?postcode=              licensing and Article 4 rules matching a postcode
+//   GET  /api/calendar/link   POST /api/calendar/rotate   (owner)
+//   GET  /api/calendar/feed/:token.ics          public, the token is the secret
+import { badRequest, notFound } from '../domain/errors.js';
+import { requireOwner } from '../domain/access.js';
+import { goalProgress, metrics, sellVsHold } from '../domain/planning.js';
+import { calendarEvents, calendarToken, toIcs, tokenMatches } from '../domain/calendar.js';
+import { setting } from '../domain/settings.js';
+import { areaFlags } from '../../../src/lib/areaRules.js';
+import { accessOf } from './records.js';
+
+const baseOf = (req) => (process.env.PUBLIC_URL || `${req.protocol}://${req.headers.host}`).replace(/\/$/, '');
+
+export default async function planningRoutes(app, { db }) {
+  app.get('/api/goals/progress', async (req) => {
+    requireOwner(accessOf(req));
+    return goalProgress(db);
+  });
+  app.get('/api/metrics', async (req) => {
+    requireOwner(accessOf(req));
+    return metrics(db, { entityId: req.query.entity_id || null });
+  });
+
+  app.get('/api/properties/:id/sell-vs-hold', async (req) => {
+    requireOwner(accessOf(req));
+    const overrides = {};
+    for (const k of ['years', 'sellingCostPercent', 'houseGrowthPercent', 'rentGrowthPercent', 'alternativeReturnPercent']) {
+      if (req.query[k] !== undefined && req.query[k] !== '') {
+        const v = Number(req.query[k]);
+        if (!Number.isFinite(v) || v < -50 || v > 100) throw badRequest(`${k} must be a sensible number`);
+        overrides[k] = v;
+      }
+    }
+    const r = await sellVsHold(db, req.params.id, { overrides });
+    if (!r) throw notFound('Property not found');
+    return r;
+  });
+
+  app.get('/api/area-flags', async (req) => {
+    accessOf(req);
+    return areaFlags(String(req.query.postcode || ''), (await setting(db, 'area_rules')) || []);
+  });
+
+  app.get('/api/calendar/link', async (req) => {
+    requireOwner(accessOf(req));
+    const token = await calendarToken(db);
+    return { url: `${baseOf(req)}/api/calendar/feed/${token}.ics`, events: (await calendarEvents(db)).length };
+  });
+  app.post('/api/calendar/rotate', async (req) => {
+    requireOwner(accessOf(req));
+    const token = await calendarToken(db, { rotate: true });
+    return { url: `${baseOf(req)}/api/calendar/feed/${token}.ics` };
+  });
+  app.get('/api/calendar/feed/:file', async (req, reply) => {
+    const token = String(req.params.file).replace(/\.ics$/, '');
+    if (!(await tokenMatches(db, token))) throw notFound();
+    reply.header('content-type', 'text/calendar; charset=utf-8');
+    reply.header('cache-control', 'private, max-age=900');
+    return toIcs(await calendarEvents(db, { baseUrl: baseOf(req) }));
+  });
+}

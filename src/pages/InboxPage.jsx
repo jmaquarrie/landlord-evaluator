@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { gbpK, pct } from '../lib/format.js';
-import { STAGES } from '../lib/defaults.js';
+import { dealStages } from '../lib/defaults.js';
 import { Button, Card, EmptyState, Metric, Select, Tag, Toggle, TONE_TEXT, cx, scoreTone } from '../components/ui.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import AddDealModal from '../components/AddDealModal.jsx';
@@ -93,7 +93,7 @@ export default function InboxPage() {
             <Select
               value={stage}
               onChange={setStage}
-              options={[{ value: 'active', label: 'All active' }, { value: 'all', label: 'Including dropped' }, ...STAGES.map((s) => ({ value: s, label: s }))]}
+              options={[{ value: 'active', label: 'All active' }, { value: 'all', label: 'Including dropped' }, ...dealStages(settings).map((s) => ({ value: s, label: s }))]}
             />
             <Select value={sort} onChange={setSort} options={SORTS} />
           </div>

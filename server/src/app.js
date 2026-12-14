@@ -14,6 +14,7 @@ import freeagentRoutes from './routes/freeagent.js';
 import reportRoutes from './routes/reports.js';
 import prospectingRoutes from './routes/prospecting.js';
 import agentRoutes from './routes/agent.js';
+import planningRoutes from './routes/planning.js';
 import { accessFor, userFromToken, usersExist } from './domain/auth.js';
 
 /**
@@ -54,7 +55,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
         return;
       }
     }
-    if (PUBLIC.has(url)) return;
+    if (PUBLIC.has(url) || url.startsWith('/api/calendar/feed/')) return;
     if (!apiToken && !(await usersExist(db))) {
       req.access = { actor: xActor || 'owner', isOwner: true, read: new Set(), write: new Set() };
       return;
@@ -87,6 +88,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(statementRoutes, { db, attachmentsDir, ...(statementAi !== undefined ? { ai: statementAi } : {}), fetchImpl });
   await app.register(reportRoutes, { db });
   await app.register(prospectingRoutes, { db });
+  await app.register(planningRoutes, { db });
   await app.register(agentRoutes, { db, attachmentsDir, fetchImpl, ...agent });
   await app.register(freeagentRoutes, { db, fetchImpl, ...(freeagent !== undefined ? { cfg: freeagent } : {}) });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });

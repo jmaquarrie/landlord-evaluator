@@ -9,6 +9,7 @@ import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } fr
 import { NATIONS, todayIso } from '../format.js';
 import { FreeAgentSettings } from './FreeAgentPage.jsx';
 import { AssistantSettings } from './AssistantPage.jsx';
+import { AreaRulesEditor, CalendarSettings, DealStagesEditor } from './PlanningPage.jsx';
 
 const SECTIONS = [
   { id: 'server', label: 'Server and data' },
@@ -19,6 +20,7 @@ const SECTIONS = [
   { id: 'automations', label: 'Automations' },
   { id: 'freeagent', label: 'FreeAgent' },
   { id: 'assistant', label: 'Assistant and AI' },
+  { id: 'calendar', label: 'Calendar' },
   { id: 'users', label: 'People and access' },
 ];
 
@@ -55,6 +57,7 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'users' && <UsersSection />}
               {active === 'freeagent' && <FreeAgentSettings />}
               {active === 'assistant' && <AssistantSettings />}
+              {active === 'calendar' && <CalendarSettings />}
             </>
           )}
         </div>
@@ -490,6 +493,7 @@ const THRESHOLDS = {
   chasers: { label: 'Chasers', fields: { complianceLeadDays: 'Chase certificates due within (days)', repeatAfterDays: 'Chase again after (days)', repairLookbackDays: 'Check repairs on statements from the last (days)' } },
   ai_budget: { label: 'AI spending cap', fields: { monthlyCapGbp: 'Monthly cap (£)', warnAtPercent: 'Warn at (% of cap)' } },
   approvals: { label: 'Approvals', fields: { expireAfterDays: 'Unanswered proposals expire after (days)' } },
+  sell_vs_hold: { label: 'Sell or hold', fields: { years: 'Compare over (years)', sellingCostPercent: 'Selling costs (% of price)', houseGrowthPercent: 'House price growth (% a year)', rentGrowthPercent: 'Rent growth (% a year)', alternativeReturnPercent: 'Return on cash if sold (% a year)', cgtBasicPercent: 'CGT basic rate (%)', cgtHigherPercent: 'CGT higher rate (%)', cgtAllowanceGbp: 'CGT allowance per person (£)' } },
   capital_planner: { label: 'Capital planner and lender pack', fields: { targetLtvPercent: 'Refinance to LTV (%)', stressRatePercent: 'Lender stress rate (%)', icrCompanyPercent: 'Rental cover needed, company (%)', icrPersonalPercent: 'Rental cover needed, personal (%)', refinanceCostGbp: 'Cost to refinance (£)', minReleaseGbp: 'Smallest release worth doing (£)', dealCashNeededGbp: 'Cash a deal needs (£)' } },
   cashflow: { label: 'Cashflow forecast', fields: { maintenancePercentOfRent: 'Maintenance allowance (% of rent)', compliancePerPropertyGbp: 'Certificates per property per year (£)' } },
   mtd_thresholds: { label: 'MTD for Income Tax thresholds', fields: { 2026: 'From 2026/27 (£)', 2027: 'From 2027/28 (£)', 2028: 'From 2028/29 (£)' } },
@@ -512,11 +516,13 @@ function RulesSection() {
       setError(e);
     }
   };
-  const extra = Object.keys(settings.data || {}).filter((k) => !['compliance_rules', 'statement_rules'].includes(k) && !THRESHOLDS[k]);
+  const extra = Object.keys(settings.data || {}).filter((k) => !['compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules'].includes(k) && !THRESHOLDS[k]);
   return (
     <>
       <ErrorNotice error={error || settings.error} />
       <ComplianceRules rules={settings.data?.compliance_rules || []} canEdit={session.isOwner} onSave={(v) => save('compliance_rules', v)} />
+      <DealStagesEditor />
+      <AreaRulesEditor key={JSON.stringify(settings.data?.area_rules || [])} rules={settings.data?.area_rules || []} canEdit={session.isOwner} onSave={(v) => save('area_rules', v)} />
       {Object.entries(THRESHOLDS).map(([key, meta]) => (
         <ThresholdCard key={key} name={key} meta={meta} value={settings.data?.[key] || {}} canEdit={session.isOwner}
           history={(history.data || []).filter((h) => h.key === key)} onSave={(v, from) => save(key, v, from)} />

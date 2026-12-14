@@ -165,6 +165,12 @@ export const RESOURCES = {
     required: ['property_id'],
     search: ['deposit_ref', 'notes'],
   },
+  goals: {
+    scope: 'owner',
+    table: 'goals',
+    columns: ['label', 'metric', 'target', 'start_value', 'start_on', 'target_on', 'entity_id', 'notes', 'archived'],
+    required: ['label', 'metric', 'target', 'target_on'],
+  },
   'rent-comparables': {
     scope: 'owner',
     table: 'rent_comparables',

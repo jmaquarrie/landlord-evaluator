@@ -42,7 +42,7 @@ change is in the audit log; a nightly backup is restored successfully once.
 - [ ] Historical import: FreeAgent transactions (CSV first), past agent statements, certificates
 - [x] Settings screens: custom fields, lists, project templates (editor, versions), compliance
       rules and thresholds (effective dates), automations, people and access, settings file
-- [ ] Settings: edit deal pipeline stages (the Deal Finder still uses its built-in stages)
+- [x] Settings: edit deal pipeline stages (Settings › Rules › Deal stages; Lead and Dropped are fixed, kept in the synced Deal Finder settings)
 - [x] App shell from the design: dark sidebar, entity switcher (Household / each entity), Today
       page with what's coming up, live projects and the deal pipeline
 
@@ -137,7 +137,7 @@ move a lead to an offer in two taps, and every agent conversation is on the cont
 - [ ] Log emails to the timeline automatically (n8n: match sender to a contact) and AI reader
       fallback for alert emails the built-in reader misses
 - [ ] Viewing app with checklist and photos; refurb estimator from past actuals
-- [ ] Vendor outreach lists; licensing and Article 4 checks; deal post-mortems
+- [~] Vendor outreach lists; licensing and Article 4 checks (done: hand-kept list in Settings › Rules, tags on properties and deals); deal post-mortems
 
 ## Phase 4: Agent operations (Hermes)
 
@@ -155,7 +155,7 @@ page or Home Assistant, with token spend under the monthly cap.
 - [x] Ask your documents: text from PDFs and text files indexed on upload, full-text search,
       optional AI answer with sources (Ask page)
 - [ ] OCR for photos and scanned PDFs so they become searchable
-- [ ] Google Calendar sync; goals and pace; sell vs hold and incorporation analysis
+- [~] Google Calendar sync (done: subscribe-by-link ICS feed, Settings › Calendar); goals and pace (done: Finance › Goals, Today card); sell vs hold (done: property tab); incorporation analysis not started
 
 ## Later
 

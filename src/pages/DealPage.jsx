@@ -2,7 +2,9 @@ import { useMemo } from 'react';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { gbpK, pct } from '../lib/format.js';
-import { STAGES } from '../lib/defaults.js';
+import { dealStages } from '../lib/defaults.js';
+import { serverConfigured } from '../os/api.js';
+import { AreaFlags } from '../os/pages/PlanningPage.jsx';
 import { Button, EmptyState, Metric, Tabs, Tag, cx, scoreTone } from '../components/ui.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import { navigate } from '../router.js';
@@ -27,7 +29,7 @@ const TABS = [
 
 export default function DealPage({ id, tab = 'brr' }) {
   const store = useStore();
-  const { deals, assumptions, buyBox, updateDeal, deleteDeal } = store;
+  const { deals, assumptions, buyBox, updateDeal, deleteDeal, settings } = store;
   const deal = deals.find((d) => d.id === id);
   const evidence = useDealEvidence(deal, updateDeal);
   const a = useMemo(() => (deal ? analyseDeal(deal, assumptions, buyBox) : null), [deal, assumptions, buyBox]);
@@ -47,7 +49,8 @@ export default function DealPage({ id, tab = 'brr' }) {
   }
 
   const update = (patch) => updateDeal(deal.id, patch);
-  const stageIndex = STAGES.indexOf(deal.stage);
+  const stages = dealStages(settings);
+  const stageIndex = stages.indexOf(deal.stage);
   const props = { deal, a, update, evidence, assumptions, buyBox };
   const activeTab = TABS.some((t) => t.id === tab) ? tab : 'brr';
 
@@ -86,6 +89,11 @@ export default function DealPage({ id, tab = 'brr' }) {
             <div className="mt-2">
               <SignalTags deal={deal} />
             </div>
+            {serverConfigured() && deal.postcode && (
+              <div className="mt-2">
+                <AreaFlags postcode={deal.postcode} />
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap gap-2 no-print">
             <Button onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
@@ -97,7 +105,7 @@ export default function DealPage({ id, tab = 'brr' }) {
       </div>
 
       <ol className="flex flex-wrap items-center gap-1 text-sm" aria-label="Deal stage">
-        {STAGES.filter((s) => s !== 'Dropped').map((s, i) => (
+        {stages.filter((s) => s !== 'Dropped').map((s, i) => (
           <li key={s} className="flex items-center gap-1">
             <button
               type="button"

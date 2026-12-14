@@ -6,6 +6,7 @@ import { useSession } from '../session.jsx';
 import { AttachmentsPanel, CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
 import { RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, ledgerFields, money, monthlyRent, tenancyFields } from '../fields.js';
+import { AreaFlags, SellOrHold } from './PlanningPage.jsx';
 import { NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
 
 const TABS = [
@@ -16,6 +17,7 @@ const TABS = [
   { id: 'loans', label: 'Loans' },
   { id: 'insurance', label: 'Insurance' },
   { id: 'money', label: 'Money' },
+  { id: 'sell', label: 'Sell or hold' },
   { id: 'documents', label: 'Documents' },
 ];
 
@@ -43,6 +45,7 @@ function Property({ id, tab }) {
         switcher={false}
         actions={<EntityChip id={p.entity_id} />}
       />
+      {p.postcode && <div className="-mt-2 mb-4"><AreaFlags postcode={p.postcode} /></div>}
       <div className="mb-5">
         <Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
       </div>
@@ -75,6 +78,7 @@ function Property({ id, tab }) {
           ]} />
       )}
       {tab === 'money' && <Money p={p} canWrite={canWrite} />}
+      {tab === 'sell' && (session.isOwner ? <SellOrHold p={p} /> : <Notice>Only owners can see sell or hold figures.</Notice>)}
       {tab === 'documents' && <AttachmentsPanel recordType="property" recordId={p.id} canWrite={canWrite} />}
     </>
   );

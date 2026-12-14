@@ -214,7 +214,14 @@ The Ask page searches them; with `ASK_AI_*` (or `STATEMENT_AI_*`) set it also an
 question from the best matching passages and marks which documents it used. Privacy: those
 passages are sent to that AI endpoint. Use "Search only" to keep everything on the server.
 
-## 9. Ideas for next recipes
+## 9. Dates in your calendar
+
+Settings › Calendar shows a private address. In Google Calendar: Other calendars › + › From URL,
+paste it. Google reads it every few hours, so the server must be reachable from the internet
+(set `PUBLIC_URL`); Apple Calendar on the home network works without that. No n8n needed.
+Anyone with the address sees the dates (property names, no money), so use "New address" if it leaks.
+
+## 10. Ideas for next recipes
 
 - Certificate expiry reminders to the letting agent (Phase 1, needs approval before sending)
 - Log emails with a contact to their timeline (`POST /api/contact-activities`)

@@ -96,3 +96,11 @@ export function mergeAssumptions(base, override) {
   }
   return out;
 }
+
+/** Deal stages: Lead first and Dropped last are fixed; the ones between come from Settings. */
+export function dealStages(settings) {
+  const middle = Array.isArray(settings?.stages) && settings.stages.length
+    ? settings.stages.filter((s) => s && s !== 'Lead' && s !== 'Dropped')
+    : STAGES.filter((s) => s !== 'Lead' && s !== 'Dropped');
+  return ['Lead', ...middle, 'Dropped'];
+}

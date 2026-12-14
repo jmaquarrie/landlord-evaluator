@@ -60,6 +60,7 @@ All ids are text (UUIDs, or ids carried over from the browser). Most tables have
 | `templates` | Versioned templates | kind, name, version, body |
 | `lists` | Editable lists | key, items (trades, contact kinds, cost categories...) |
 | `settings` | Settings and rate tables | key, effective_from, value |
+| `goals` | Goals and pace (owner only) | label, metric, target, start_value, start_on, target_on, entity_id |
 | `automation_rules` | Automations | trigger, conditions, action, needs_approval, enabled |
 | `app_state` | Browser app non-deal state | key (`assumptions`, `buyBox`, `settings`, `areaRents`) |
 | `audit_log` | Every change | actor, action, record_type, record_id, before, after |
@@ -210,6 +211,17 @@ in the entity that owned each property on the line's date. Code: `server/src/dom
 
 `domain/ai.js` `chatJson()` is the one way the server calls an AI model: it checks the cap and logs
 tokens. Use it for any new AI feature.
+
+### Planning (`routes/planning.js`, `domain/planning.js`, `domain/calendar.js`)
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/api/goals/progress` | Owner. Each goal with current, expected (straight line), progress %, onPace, projected date. Goals are a generic resource (`/api/goals`) |
+| GET | `/api/metrics?entity_id=` | Owner. Properties, equity, portfolio value, rent, cashflow, debt, LTV, cash |
+| GET | `/api/properties/:id/sell-vs-hold?years=` | Owner. Sell now (costs, ERC, CGT per owner by share and other income, or corporation tax) vs hold N years then sell |
+| GET | `/api/area-flags?postcode=` | Any user. Licensing and Article 4 rules matching a postcode (`src/lib/areaRules.js`, setting `area_rules`) |
+| GET | `/api/calendar/link`, POST `/api/calendar/rotate` | Owner. The secret feed address (token in `app_state.calendar_token`); rotate replaces it |
+| GET | `/api/calendar/feed/:token.ics` | Public; the token is the secret. All-day events: certificates, fixed rates ending, insurance renewals, company filings, fixed terms ending, open tasks, follow-ups |
 
 `people.other_income` is an owner-only column (`ownerOnlyColumns` in `resources.js`): members never see or filter on it.
 
