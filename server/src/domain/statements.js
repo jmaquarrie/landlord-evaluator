@@ -6,6 +6,7 @@ import { audit } from './audit.js';
 import { latestSettings } from './settings.js';
 import { createRecord, ownerOn } from './records.js';
 import { parseWithAi, parseWithRules } from './statementParser.js';
+import { rentChecks } from './tenancies.js';
 
 const round2 = (n) => Math.round(Number(n) * 100) / 100;
 
@@ -87,6 +88,19 @@ export async function checkStatement(db, statement, lines) {
     }
   }
   if (!live.length) problems.push({ level: 'error', code: 'no_lines', message: 'There are no lines to post.' });
+  // Rent received vs the tenancy, for each property on the statement (and each one this agent manages).
+  const rentByProperty = {};
+  for (const l of live) if (l.property_id && l.category === 'Rent') rentByProperty[l.property_id] = round2((rentByProperty[l.property_id] || 0) + Number(l.amount));
+  const tenancies = (await db.query("SELECT * FROM tenancies WHERE status <> 'ended'")).rows;
+  const props = (await db.query('SELECT id, name, letting_agent_id FROM properties')).rows;
+  const agentPropertyIds = statement.agent_contact_id
+    ? props.filter((p) => p.letting_agent_id === statement.agent_contact_id || tenancies.some((t) => t.property_id === p.id && t.agent_contact_id === statement.agent_contact_id)).map((p) => p.id)
+    : [];
+  problems.push(...rentChecks({
+    statement, rentByProperty, tenancies, agentPropertyIds,
+    propertyNames: Object.fromEntries(props.map((p) => [p.id, p.name])),
+    toleranceGbp: Number(settings.tenancy_alerts?.rentToleranceGbp ?? 1),
+  }));
   const dup = (await db.query(
     `SELECT id FROM statements WHERE id <> $1 AND status <> 'rejected'
        AND period_start IS NOT DISTINCT FROM $2 AND period_end IS NOT DISTINCT FROM $3

@@ -56,7 +56,9 @@ triggers a drafted email to the letting agent for approval.
       Form 17 dates, economic vs income tax split on any date
 - [x] Property page with tabs: overview and ownership history (with transfer), compliance, loans,
       insurance, money, documents
-- [ ] Tenancy summary on the property page (tenant, rent, start, deposit scheme; from agent data)
+- [x] Tenancy summary on the property page: tenants, rent and frequency, fixed term, deposit,
+      scheme and protection dates; flags for unprotected deposits and fixed terms ending; rent
+      on each agent statement checked against it
 - [x] Compliance register driven by `settings.compliance_rules`, per nation; next due date worked
       out from the interval; "add the standard checks" per property; due items on Today
 - [ ] Reminder emails to the letting agent (needs n8n, see automations)
@@ -72,7 +74,8 @@ triggers a drafted email to the letting agent for approval.
 - [ ] LTV from valuations (Phase 2 valuations)
 - [x] Insurance register: renewal dates, sum insured vs rebuild cost flag
 - [~] Personal guarantees: recorded on each loan; a combined register view is still to do
-- [ ] Company admin dates: accounts, confirmation statement (Companies House free API)
+- [x] Company admin dates: accounts and confirmation statement due, from Companies House
+      (free key, `COMPANIES_HOUSE_API_KEY`) or typed in; shown on the entity page and Today
 - [x] Contacts table, HubSpot style: choose columns (custom fields included), sort, saved views
       (stored per browser), core-team star, trade filter chips, bulk actions, CSV export
 - [x] Contact page: details, linked properties/projects/deals/entities, documents, change history

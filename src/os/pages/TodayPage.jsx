@@ -4,9 +4,9 @@ import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { ConnectPanel, EntityChip, ErrorNotice, Loading, PageHeader } from '../components.jsx';
-import { dayMonth, daysUntil, dueLabel, dueTone } from '../format.js';
+import { addDays, dayMonth, daysUntil, dueLabel, dueTone } from '../format.js';
 import { projectProgress } from './ProjectsPage.jsx';
-import { Stat } from './PropertyPage.jsx';
+import { Stat, tenancyFlags } from './PropertyPage.jsx';
 
 function greeting() {
   const h = new Date().getHours();
@@ -35,7 +35,7 @@ function Dashboard() {
   const [showAll, setShowAll] = useState(false);
   const filter = entityFilter(session);
   const data = useLoad(async () => {
-    const [properties, compliance, loans, insurance, projects, tasks, settings] = await Promise.all([
+    const [properties, compliance, loans, insurance, projects, tasks, settings, tenancies] = await Promise.all([
       api.get('/api/properties', filter),
       api.get('/api/compliance', { limit: 5000 }),
       api.get('/api/loans', filter),
@@ -43,12 +43,13 @@ function Dashboard() {
       api.get('/api/projects', filter),
       api.get('/api/tasks', { limit: 5000 }),
       api.get('/api/config/settings'),
+      api.get('/api/tenancies', { limit: 5000 }),
     ]);
-    return { properties, compliance, loans, insurance, projects, tasks, settings };
+    return { properties, compliance, loans, insurance, projects, tasks, settings, tenancies };
   }, JSON.stringify(filter));
   if (data.loading) return <Loading />;
   if (data.error) return <ErrorNotice error={data.error} onRetry={data.reload} />;
-  const { properties, compliance, loans, insurance, projects, tasks, settings } = data.data;
+  const { properties, compliance, loans, insurance, projects, tasks, settings, tenancies } = data.data;
   const propIds = new Set(properties.map((p) => p.id));
   const projIds = new Set(projects.map((p) => p.id));
   const propName = (id) => properties.find((p) => p.id === id)?.name ?? '';
@@ -63,6 +64,26 @@ function Dashboard() {
       .map((l) => ({ id: `l${l.id}`, when: l.fixed_until, title: `Fixed rate ends · ${l.lender}`, detail: propName(l.property_id) || 'Review with your broker', href: '#/finance/loans', tone: dueTone(l.fixed_until, 60) })),
     ...insurance.filter((i) => i.renews_on && daysUntil(i.renews_on) <= 45)
       .map((i) => ({ id: `i${i.id}`, when: i.renews_on, title: `Insurance renewal · ${i.insurer}`, detail: propName(i.property_id), href: '#/finance/insurance', tone: dueTone(i.renews_on, 14) })),
+    ...tenancies.filter((t) => propIds.has(t.property_id)).flatMap((t) => tenancyFlags(t, settings.tenancy_alerts)
+      .filter((f) => f.tone !== 'warning' || f.text.startsWith('Fixed term'))
+      .map((f, n) => {
+        const term = f.text.startsWith('Fixed term');
+        const rest = f.text.split(': ')[1] || '';
+        return {
+          id: `tn${t.id}${n}`,
+          when: term ? t.fixed_term_end : t.start_on && addDays(t.start_on, settings.tenancy_alerts?.depositProtectDays ?? 30),
+          title: `${f.text.split(':')[0]} · ${propName(t.property_id)}`,
+          detail: term ? rest.charAt(0).toUpperCase() + rest.slice(1) : 'Ask the letting agent for the protection certificate',
+          href: `#/property/${t.property_id}/tenancy`,
+          tone: f.tone,
+        };
+      })),
+    ...session.entities.filter((e) => !filter.entity_id || e.id === filter.entity_id).flatMap((e) => [
+      e.accounts_due && daysUntil(e.accounts_due) <= (settings.company_alerts?.accountsDays ?? 60)
+        && { id: `ea${e.id}`, when: e.accounts_due, title: `Company accounts due · ${e.name}`, detail: 'File with Companies House (and the CT600 with HMRC)', href: `#/entity/${e.id}`, tone: dueTone(e.accounts_due, 21) },
+      e.confirmation_due && daysUntil(e.confirmation_due) <= (settings.company_alerts?.confirmationDays ?? 30)
+        && { id: `ec${e.id}`, when: e.confirmation_due, title: `Confirmation statement due · ${e.name}`, detail: 'File with Companies House', href: `#/entity/${e.id}`, tone: dueTone(e.confirmation_due, 14) },
+    ].filter(Boolean)),
   ].sort((a, b) => (a.when || '0000').localeCompare(b.when || '0000'));
 
   const live = projects.map((p) => ({ p, prog: projectProgress(tasks.filter((t) => t.project_id === p.id)) })).filter((x) => x.prog.done < x.prog.total);
@@ -77,7 +98,7 @@ function Dashboard() {
         <Stat label="Borrowing" value={`£${Math.round(loans.reduce((t, l) => t + (l.balance || 0), 0)).toLocaleString('en-GB')}`} hint={`${loans.length} loan${loans.length === 1 ? '' : 's'}`} />
       </div>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <Card title="Coming up" subtitle="Certificates, tasks, fixed rates and renewals in the next few weeks">
+        <Card title="Coming up" subtitle="Certificates, tenancies, company filings, tasks, fixed rates and renewals">
           {items.length === 0 ? <p className="text-sm text-muted">Nothing due. Add compliance dates, loans and policies on each property to fill this in.</p> : (
             <ul className="divide-y divide-line">
               {items.slice(0, showAll ? undefined : 12).map((i) => (

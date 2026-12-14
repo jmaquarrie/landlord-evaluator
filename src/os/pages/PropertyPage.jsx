@@ -5,11 +5,12 @@ import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { AttachmentsPanel, CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
 import { RecordSection } from '../records.jsx';
-import { INSURANCE_FIELDS, LOAN_FIELDS, complianceFields, ledgerFields, money } from '../fields.js';
-import { NATIONS, dayMonth, dueLabel, dueTone, todayIso } from '../format.js';
+import { INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, ledgerFields, money, monthlyRent, tenancyFields } from '../fields.js';
+import { NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'tenancy', label: 'Tenancy' },
   { id: 'compliance', label: 'Compliance' },
   { id: 'loans', label: 'Loans' },
   { id: 'insurance', label: 'Insurance' },
@@ -45,6 +46,7 @@ function Property({ id, tab }) {
         <Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
       </div>
       {tab === 'overview' && <Overview p={p} canWrite={canWrite} reload={prop.reload} />}
+      {tab === 'tenancy' && <Tenancy p={p} canWrite={canWrite} />}
       {tab === 'compliance' && <Compliance p={p} canWrite={canWrite} />}
       {tab === 'loans' && (
         <RecordSection title="Loans" subtitle="Mortgages and bridging on this property" path="loans" query={{ property_id: id }}
@@ -73,6 +75,49 @@ function Property({ id, tab }) {
       {tab === 'money' && <Money p={p} canWrite={canWrite} />}
       {tab === 'documents' && <AttachmentsPanel recordType="property" recordId={p.id} canWrite={canWrite} />}
     </>
+  );
+}
+
+// Tenancy summary. The letting agent runs the tenancy; this is your record of it, used to check
+// rent on statements and to remind you before the fixed term ends.
+function tenancyFlags(t, alerts = {}) {
+  const flags = [];
+  if (t.status === 'ended') return flags;
+  const protectDays = alerts.depositProtectDays ?? 30;
+  if (Number(t.deposit) > 0 && !t.deposit_protected_on) {
+    flags.push({ tone: t.start_on && daysSince(t.start_on) > protectDays ? 'danger' : 'warning', text: 'Deposit protection not recorded' });
+  }
+  if (Number(t.deposit) > 0 && !t.prescribed_info_on) flags.push({ tone: 'warning', text: 'Prescribed information date not recorded' });
+  if (t.fixed_term_end && t.status === 'current' && daysUntil(t.fixed_term_end) <= (alerts.fixedTermEndingDays ?? 60)) {
+    flags.push({ tone: dueTone(t.fixed_term_end, 30), text: `Fixed term ${daysUntil(t.fixed_term_end) < 0 ? 'ended' : 'ends'} ${dayMonth(t.fixed_term_end)}: renew, go periodic or review the rent` });
+  }
+  return flags;
+}
+const daysSince = (iso) => -daysUntil(iso);
+
+function Tenancy({ p, canWrite }) {
+  const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
+  const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name' }), 'agents');
+  const settings = useLoad(() => api.get('/api/config/settings'), 'settings');
+  const alerts = settings.data?.tenancy_alerts || {};
+  const freq = (v) => RENT_FREQUENCIES.find((f) => f.value === v)?.label.toLowerCase() || v;
+  return (
+    <RecordSection title="Tenancies" subtitle="Your record of what the letting agent manages. Rent here is checked against each agent statement."
+      path="tenancies" query={{ property_id: p.id, sort: 'start_on', dir: 'desc' }} fields={tenancyFields(lists.data?.deposit_schemes || [], agents.data || [])}
+      defaults={{ property_id: p.id, status: 'current', rent_frequency: 'monthly', agent_contact_id: p.letting_agent_id || '' }} customType="tenancy"
+      canWrite={canWrite} addLabel="Add tenancy" showCustom
+      columns={[
+        { key: 'tenants', label: 'Tenants', render: (t) => (
+          <div>
+            <div className="font-medium">{t.tenants?.join(', ') || 'Not named'}</div>
+            <div className="mt-1 flex flex-wrap gap-1">{tenancyFlags(t, alerts).map((f) => <Tag key={f.text} tone={f.tone}>{f.text}</Tag>)}</div>
+          </div>
+        ) },
+        { key: 'status', label: 'Status', render: (t) => <Tag tone={t.status === 'ended' ? 'neutral' : 'success'}>{t.status}</Tag> },
+        { key: 'term', label: 'Term', render: (t) => `${t.start_on ? dayMonth(t.start_on) : '?'} to ${t.ended_on ? dayMonth(t.ended_on) : t.fixed_term_end ? dayMonth(t.fixed_term_end) : 'rolling'}` },
+        { key: 'rent', label: 'Rent', align: 'right', render: (t) => (t.rent == null ? '—' : <div>{money(t.rent)} <span className="text-xs text-muted">{freq(t.rent_frequency)}</span>{t.rent_frequency !== 'monthly' && <div className="text-xs text-muted">{money(monthlyRent(t))} a month</div>}</div>) },
+        { key: 'deposit', label: 'Deposit', align: 'right', render: (t) => (t.deposit == null ? '—' : <div>{money(t.deposit)}<div className="text-xs text-muted">{t.deposit_scheme || ''}</div></div>) },
+      ]} />
   );
 }
 
@@ -238,6 +283,7 @@ function Money({ p, canWrite }) {
   );
 }
 
+export { tenancyFlags };
 export function Stat({ label, value, hint, dark }) {
   return (
     <div className={dark ? 'rounded-2xl bg-ink p-5 text-white' : 'rounded-2xl border border-line bg-white p-5'}>

@@ -1,16 +1,40 @@
-import { createRecord, deleteRecord, getRecord, listRecords, transferProperty, updateRecord } from '../domain/records.js';
+import { createRecord, deleteRecord, getRecord, listRecords, resource, transferProperty, updateRecord } from '../domain/records.js';
 import { incomeTaxSplit, lookThrough, validateShares } from '../domain/ownership.js';
 import { scheduleTemplate } from '../domain/projects.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { audit } from '../domain/audit.js';
 import { today } from '../domain/ids.js';
+import { refreshEntity } from '../domain/companiesHouse.js';
 
-import { FULL_ACCESS, requireOwner } from '../domain/access.js';
+import { FULL_ACCESS, assertCan, requireOwner } from '../domain/access.js';
 
 export const accessOf = (req) => req.access || FULL_ACCESS;
 export const actorOf = (req) => accessOf(req).actor;
 
-export default async function recordRoutes(app, { db }) {
+export default async function recordRoutes(app, { db, companiesHouseKey = process.env.COMPANIES_HOUSE_API_KEY, fetchImpl }) {
+  // Company filing dates from Companies House, for one entity or (owner) every company.
+  app.post('/api/entities/:id/companies-house', async (req) => {
+    const access = accessOf(req);
+    const entity = await getRecord(db, 'entities', req.params.id, { access });
+    await assertCan(db, resource('entities'), access, entity, 'write');
+    return refreshEntity(db, entity, { key: companiesHouseKey, fetchImpl, actor: actorOf(req) });
+  });
+  app.post('/api/companies-house/refresh', async (req) => {
+    requireOwner(accessOf(req));
+    const { rows } = await db.query("SELECT * FROM entities WHERE company_number IS NOT NULL AND company_number <> '' AND archived_at IS NULL");
+    const results = [];
+    for (const e of rows) {
+      try {
+        const r = await refreshEntity(db, e, { key: companiesHouseKey, fetchImpl, actor: actorOf(req) });
+        results.push({ id: e.id, name: e.name, ok: true, accounts_due: r.entity.accounts_due, confirmation_due: r.entity.confirmation_due });
+      } catch (err) {
+        results.push({ id: e.id, name: e.name, ok: false, error: err.message });
+      }
+    }
+    return results;
+  });
+  app.get('/api/companies-house/config', async () => ({ available: Boolean(companiesHouseKey) }));
+
   // Ownership view: shares in force, tax split and look-through for an entity on a date.
   app.get('/api/entities/:id/ownership', async (req) => {
     const at = req.query.at || today();

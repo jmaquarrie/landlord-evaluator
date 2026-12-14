@@ -137,6 +137,15 @@ describe('statements API', () => {
     expect(file.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
   });
 
+  it('compares rent received with the tenancy', async () => {
+    await call('POST', '/api/tenancies', { property_id: oak.id, rent: 950, start_on: '2025-01-01' });
+    await call('POST', '/api/tenancies', { property_id: elm.id, rent: 850, start_on: '2025-01-01' });
+    const res = await call('GET', `/api/statements/${st.statement.id}`);
+    const rent = res.body.statement.problems.filter((p) => p.code.startsWith('rent_'));
+    expect(rent).toHaveLength(1);
+    expect(rent[0]).toMatchObject({ code: 'rent_short', property_id: elm.id });
+  });
+
   it('blocks posting when the lines do not add up, until fixed', async () => {
     const line = st.lines[2];
     let res = await call('PATCH', `/api/statements/${st.statement.id}/lines/${line.id}`, { amount: -600 });

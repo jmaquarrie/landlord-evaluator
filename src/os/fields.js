@@ -45,3 +45,32 @@ export function ledgerFields(categories) {
     { key: 'source', label: 'Source', hint: 'e.g. agent statement Nov 2026, FreeAgent' },
   ];
 }
+
+export const RENT_FREQUENCIES = [
+  { value: 'monthly', label: 'Monthly' }, { value: 'weekly', label: 'Weekly' }, { value: 'four_weekly', label: 'Every 4 weeks' },
+  { value: 'quarterly', label: 'Quarterly' }, { value: 'annual', label: 'Yearly' },
+];
+const PER_MONTH = { weekly: 52 / 12, four_weekly: 13 / 12, monthly: 1, quarterly: 1 / 3, annual: 1 / 12 };
+/** Rent as a monthly amount (same maths as server/src/domain/tenancies.js). */
+export const monthlyRent = (t) => (t?.rent == null ? null : Math.round(Number(t.rent) * (PER_MONTH[t.rent_frequency] ?? 1) * 100) / 100);
+
+export function tenancyFields(schemes = [], agents = []) {
+  return [
+    { key: 'tenants', label: 'Tenants', type: 'list', hint: 'Names, separated by commas' },
+    { key: 'status', label: 'Status', type: 'select', options: [{ value: 'current', label: 'Current (fixed term)' }, { value: 'periodic', label: 'Periodic (rolling)' }, { value: 'upcoming', label: 'Starting soon' }, { value: 'ended', label: 'Ended' }] },
+    { key: 'start_on', label: 'Started', type: 'date' },
+    { key: 'fixed_term_end', label: 'Fixed term ends', type: 'date', hint: 'Today shows a reminder before this date' },
+    { key: 'ended_on', label: 'Ended on', type: 'date' },
+    { key: 'rent', label: 'Rent (£)', type: 'money' },
+    { key: 'rent_frequency', label: 'Rent is paid', type: 'select', options: RENT_FREQUENCIES },
+    { key: 'rent_due_day', label: 'Rent due on day', type: 'number' },
+    { key: 'deposit', label: 'Deposit (£)', type: 'money' },
+    { key: 'deposit_scheme', label: 'Deposit scheme', type: 'select', options: [{ value: '', label: '—' }, ...schemes.map((x) => ({ value: x, label: x }))] },
+    { key: 'deposit_ref', label: 'Deposit reference' },
+    { key: 'deposit_protected_on', label: 'Deposit protected on', type: 'date', hint: 'Must be within 30 days of receiving it (England and Wales)' },
+    { key: 'prescribed_info_on', label: 'Prescribed information given on', type: 'date' },
+    { key: 'how_to_rent_on', label: 'How to Rent guide given on', type: 'date' },
+    { key: 'agent_contact_id', label: 'Letting agent', type: 'select', options: [{ value: '', label: '—' }, ...agents.map((c) => ({ value: c.id, label: c.name }))] },
+    { key: 'notes', label: 'Notes', type: 'textarea' },
+  ];
+}

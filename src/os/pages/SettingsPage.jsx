@@ -20,7 +20,7 @@ const SECTIONS = [
 
 const RECORD_TYPE_LABELS = {
   contact: 'Contacts', property: 'Properties', deal: 'Deals', project: 'Projects', entity: 'Entities', person: 'People',
-  loan: 'Loans', insurance: 'Insurance', ledger: 'Money lines', task: 'Tasks', compliance: 'Compliance',
+  loan: 'Loans', insurance: 'Insurance', ledger: 'Money lines', task: 'Tasks', compliance: 'Compliance', tenancy: 'Tenancies',
 };
 const FIELD_TYPES = ['text', 'number', 'currency', 'date', 'boolean', 'select', 'multiselect', 'url', 'email'];
 
@@ -475,6 +475,8 @@ const THRESHOLDS = {
   approval_limits: { label: 'Approval limits', fields: { repairGbp: 'Repairs above this need your yes (£)' } },
   letting_agent_fee: { label: 'Letting agent fee', fields: { percentOfRent: 'Fee as % of rent' } },
   reserves: { label: 'Reserves', fields: { perEntityGbp: 'Cash to keep in each entity (£)' } },
+  tenancy_alerts: { label: 'Tenancy alerts', fields: { fixedTermEndingDays: 'Remind before a fixed term ends (days)', depositProtectDays: 'Deposit must be protected within (days)', rentToleranceGbp: 'Ignore rent differences up to (£)' } },
+  company_alerts: { label: 'Company filing alerts', fields: { accountsDays: 'Show accounts due within (days)', confirmationDays: 'Show confirmation statement due within (days)' } },
 };
 
 function RulesSection() {

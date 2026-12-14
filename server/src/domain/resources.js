@@ -37,7 +37,8 @@ export const RESOURCES = {
   entities: {
     scope: { self: true },
     table: 'entities',
-    columns: ['name', 'kind', 'color', 'company_number', 'freeagent_account', 'married_couple', 'notes', 'custom', 'archived_at'],
+    columns: ['name', 'kind', 'color', 'company_number', 'freeagent_account', 'married_couple', 'notes', 'custom', 'archived_at',
+      'accounts_due', 'confirmation_due', 'company_status', 'admin_checked_at'],
     json: ['custom'],
     custom: 'entity',
     required: ['name', 'kind'],
@@ -136,6 +137,17 @@ export const RESOURCES = {
     beforeWrite: complianceDue,
     required: ['property_id', 'rule_key'],
   },
+  tenancies: {
+    scope: { via: 'properties', col: 'property_id' },
+    table: 'tenancies',
+    columns: ['property_id', 'tenants', 'status', 'start_on', 'fixed_term_end', 'ended_on', 'rent', 'rent_frequency', 'rent_due_day',
+      'deposit', 'deposit_scheme', 'deposit_ref', 'deposit_protected_on', 'prescribed_info_on', 'how_to_rent_on', 'agent_contact_id', 'notes', 'custom'],
+    json: ['custom'],
+    arrays: ['tenants'],
+    custom: 'tenancy',
+    required: ['property_id'],
+    search: ['deposit_ref', 'notes'],
+  },
   ledger: {
     scope: { col: 'entity_id' },
     table: 'ledger_lines',
@@ -193,9 +205,10 @@ export const RECORD_TYPE_PATHS = {
   insurance: 'insurance',
   ledger: 'ledger',
   compliance: 'compliance',
+  tenancy: 'tenancies',
 };
 
 /** Record types that can hold attachments and custom fields (used by Settings and uploads). */
 export const RECORD_TYPES = [
-  'person', 'entity', 'property', 'deal', 'contact', 'project', 'task', 'loan', 'insurance', 'ledger', 'compliance',
+  'person', 'entity', 'property', 'deal', 'contact', 'project', 'task', 'loan', 'insurance', 'ledger', 'compliance', 'tenancy',
 ];

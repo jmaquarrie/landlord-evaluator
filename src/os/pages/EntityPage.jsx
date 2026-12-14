@@ -4,7 +4,7 @@ import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { AttachmentsPanel, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
-import { dayMonth, kindLabel, sharePct, todayIso } from '../format.js';
+import { dayMonth, dueLabel, dueTone, kindLabel, sharePct, todayIso } from '../format.js';
 import { EntityModal, PersonModal } from './PortfolioPage.jsx';
 
 const BASIS = {
@@ -139,6 +139,7 @@ function Entity({ id }) {
               </div>
             )}
           </Card>
+          {['ltd_company', 'llp'].includes(e.kind) && <CompanyAdmin e={e} canWrite={session.canWrite(e.id)} onSaved={(x) => entity.setData(x)} />}
           <Card title="Details">
             <Row label="FreeAgent account" value={e.freeagent_account || '—'} />
             {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, e.custom?.[d.key])} />)}
@@ -149,6 +150,50 @@ function Entity({ id }) {
       {editing && <EntityModal entity={e} onClose={() => setEditing(false)} onSaved={async () => { setEditing(false); entity.reload(); session.reload(); }} />}
       {addingShare && <ShareModal entity={e} people={people} onClose={() => setAddingShare(false)} onSaved={() => { setAddingShare(false); reloadAll(); }} />}
     </>
+  );
+}
+
+// Filing dates for a company: from Companies House if the server has a key, or typed in.
+function CompanyAdmin({ e, canWrite, onSaved }) {
+  const ch = useLoad(() => api.get('/api/companies-house/config'), 'ch-config');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const run = async (fn) => {
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await fn());
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const date = (key, label) => (
+    <TextInput label={label} type="date" disabled={!canWrite || busy} value={e[key] || ''}
+      onChange={(v) => run(() => api.patch(`/api/entities/${e.id}`, { [key]: v || null }))} />
+  );
+  return (
+    <Card title="Company filings" subtitle={e.admin_checked_at ? `Checked with Companies House ${dayMonth(e.admin_checked_at.slice(0, 10))}` : 'Accounts and confirmation statement'}>
+      <div className="space-y-3">
+        <ErrorNotice error={error} />
+        {e.company_status && e.company_status !== 'active' && <Notice tone="danger">Companies House shows this company as {e.company_status.replace(/-/g, ' ')}.</Notice>}
+        <div className="flex flex-wrap gap-2">
+          {e.accounts_due && <Tag tone={dueTone(e.accounts_due, 60)}>Accounts {dueLabel(e.accounts_due)}</Tag>}
+          {e.confirmation_due && <Tag tone={dueTone(e.confirmation_due, 30)}>Confirmation {dueLabel(e.confirmation_due)}</Tag>}
+        </div>
+        {date('accounts_due', 'Next accounts due')}
+        {date('confirmation_due', 'Next confirmation statement due')}
+        {canWrite && (ch.data?.available ? (
+          <Button disabled={busy || !e.company_number} onClick={() => run(async () => (await api.post(`/api/entities/${e.id}/companies-house`)).entity)}>
+            {busy ? 'Checking…' : 'Update from Companies House'}
+          </Button>
+        ) : (
+          <p className="text-xs text-muted">Add a free Companies House API key on the server (COMPANIES_HOUSE_API_KEY) to fill these in automatically.</p>
+        ))}
+        {!e.company_number && <p className="text-xs text-muted">Add the company number (Edit, top right) first.</p>}
+      </div>
+    </Card>
   );
 }
 

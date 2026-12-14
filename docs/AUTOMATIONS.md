@@ -78,7 +78,18 @@ endpoint. The built-in reader sends nothing anywhere. You can pick the reader pe
 "Read with AI" on a statement re-reads one statement only. If the AI call fails, the built-in
 reader is used and the statement says so.
 
-## 3. Ideas for next recipes
+## 3. Company filing dates, weekly
+
+With `COMPANIES_HOUSE_API_KEY` set on the server (free from developer.company-information.service.gov.uk):
+
+1. **Schedule Trigger**: every Monday 07:00
+2. **HTTP Request**: `POST http://property-os:8787/api/companies-house/refresh` with the
+   automation token and `X-Actor: n8n`
+
+Each company's next accounts and confirmation statement dates update, and Today shows them when
+they are close (Settings > Rules > Company filing alerts).
+
+## 4. Ideas for next recipes
 
 - Certificate expiry reminders to the letting agent (Phase 1, needs approval before sending)
 - FreeAgent bank feed match: agent lump sum vs the posted statement (Phase 2)
