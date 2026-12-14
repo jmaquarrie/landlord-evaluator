@@ -53,7 +53,7 @@ export const RESOURCES = {
   properties: {
     scope: { col: 'entity_id' },
     table: 'properties',
-    columns: ['entity_id', 'name', 'address', 'postcode', 'uprn', 'nation', 'tenure', 'status', 'acquired_on', 'letting_agent_id', 'custom'],
+    columns: ['entity_id', 'name', 'address', 'postcode', 'uprn', 'nation', 'tenure', 'status', 'acquired_on', 'letting_agent_id', 'custom', 'purchase_price', 'purchase_costs'],
     json: ['custom'],
     custom: 'property',
     required: ['entity_id', 'name'],
@@ -143,6 +143,12 @@ export const RESOURCES = {
     table: 'project_budget_lines',
     columns: ['project_id', 'category', 'description', 'amount', 'capital_or_revenue', 'position'],
     required: ['project_id', 'category', 'amount'],
+  },
+  valuations: {
+    scope: { via: 'properties', col: 'property_id' },
+    table: 'valuations',
+    columns: ['property_id', 'valued_on', 'amount', 'source', 'notes'],
+    required: ['property_id', 'valued_on', 'amount'],
   },
   tenancies: {
     scope: { via: 'properties', col: 'property_id' },

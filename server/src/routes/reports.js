@@ -10,6 +10,7 @@ import { mtdPack, profitAndLoss, taxYearOf } from '../domain/reports.js';
 import { today } from '../domain/ids.js';
 import { accessOf } from './records.js';
 import { forecastFor } from '../domain/cashflow.js';
+import { netWorth } from '../domain/networth.js';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -72,6 +73,17 @@ export default async function reportRoutes(app, { db }) {
     const out = [];
     for (const id of ids) out.push(await forecastFor(db, id, { from: today(), months, stress }));
     return out;
+  });
+
+  // Value, debt and equity on a date (default today). Members: their entities, no per-person view.
+  app.get('/api/reports/net-worth', async (req) => {
+    const access = accessOf(req);
+    const at = req.query.at || today();
+    if (!ISO.test(at)) throw badRequest('at must be YYYY-MM-DD');
+    let entityIds = req.query.entity_id ? [String(req.query.entity_id)] : null;
+    if (!access.isOwner) entityIds = (entityIds || [...access.read]).filter((id) => access.read.has(id));
+    const r = await netWorth(db, { at, entityIds });
+    return access.isOwner && !req.query.entity_id ? r : { ...r, persons: [] };
   });
 
   app.get('/api/reports/mtd', async (req) => {

@@ -1,0 +1,80 @@
+// Value, debt, equity and capital gains base cost per property, entity, person and household.
+// Value = latest valuation on or before the date, else the purchase price.
+// Base cost = purchase price + purchase costs + capital spend in the ledger (not tax advice:
+// reliefs, part disposals and transfers between entities need an accountant).
+import { lookThrough } from './ownership.js';
+
+const round2 = (n) => Math.round(n * 100) / 100;
+
+export async function netWorth(db, { at, entityIds = null }) {
+  const entities = (await db.query('SELECT * FROM entities WHERE archived_at IS NULL ORDER BY name')).rows
+    .filter((e) => !entityIds || entityIds.includes(e.id));
+  const ids = entities.map((e) => e.id);
+  if (!ids.length) return { at, entities: [], persons: [], household: { value: 0, debt: 0, cash: 0, equity: 0 } };
+  const properties = (await db.query("SELECT * FROM properties WHERE entity_id = ANY($1) AND status <> 'sold' ORDER BY name", [ids])).rows;
+  const pids = properties.map((p) => p.id);
+  const vals = pids.length ? (await db.query(
+    'SELECT DISTINCT ON (property_id) * FROM valuations WHERE property_id = ANY($1) AND valued_on <= $2 ORDER BY property_id, valued_on DESC',
+    [pids, at],
+  )).rows : [];
+  const loans = (await db.query('SELECT * FROM loans WHERE entity_id = ANY($1)', [ids])).rows;
+  const capital = pids.length ? (await db.query(
+    "SELECT property_id, sum(-amount) AS spend FROM ledger_lines WHERE property_id = ANY($1) AND capital_or_revenue = 'capital' AND date <= $2 GROUP BY property_id",
+    [pids, at],
+  )).rows : [];
+  const bank = (await db.query('SELECT entity_id, sum(current_balance) AS total FROM bank_accounts WHERE entity_id = ANY($1) GROUP BY entity_id', [ids])).rows;
+  const shares = (await db.query('SELECT * FROM entity_shares WHERE entity_id = ANY($1)', [ids])).rows;
+  const people = new Map((await db.query('SELECT id, name FROM people')).rows.map((p) => [p.id, p.name]));
+
+  const propRows = properties.map((p) => {
+    const v = vals.find((x) => x.property_id === p.id);
+    const value = v ? Number(v.amount) : p.purchase_price != null ? Number(p.purchase_price) : null;
+    const debt = loans.filter((l) => l.property_id === p.id).reduce((t, l) => t + (Number(l.balance) || 0), 0);
+    const capitalSpend = Number(capital.find((c) => c.property_id === p.id)?.spend) || 0;
+    const baseCost = p.purchase_price != null ? round2(Number(p.purchase_price) + (Number(p.purchase_costs) || 0) + capitalSpend) : null;
+    return {
+      property_id: p.id, entity_id: p.entity_id, name: p.name,
+      value, valuedOn: v?.valued_on || (value != null ? p.acquired_on : null), valueSource: v ? v.source : value != null ? 'purchase price' : null,
+      debt: round2(debt), equity: value != null ? round2(value - debt) : null,
+      ltv: value ? Math.round((debt / value) * 1000) / 10 : null,
+      baseCost, capitalSpend: round2(capitalSpend),
+      gain: value != null && baseCost != null ? round2(value - baseCost) : null,
+    };
+  });
+
+  const entityRows = entities.map((e) => {
+    const mine = propRows.filter((p) => p.entity_id === e.id);
+    const value = mine.reduce((t, p) => t + (p.value || 0), 0);
+    const propertyDebt = mine.reduce((t, p) => t + p.debt, 0);
+    const otherDebt = loans.filter((l) => l.entity_id === e.id && !l.property_id).reduce((t, l) => t + (Number(l.balance) || 0), 0);
+    const b = bank.find((x) => x.entity_id === e.id);
+    const cash = b ? Number(b.total) || 0 : Number(e.cash_balance) || 0;
+    const debt = propertyDebt + otherDebt;
+    return {
+      entity_id: e.id, name: e.name, kind: e.kind, color: e.color,
+      properties: mine, value: round2(value), debt: round2(debt), cash: round2(cash), equity: round2(value - debt + cash),
+      ltv: value ? Math.round((propertyDebt / value) * 1000) / 10 : null,
+      unvalued: mine.filter((p) => p.value == null).map((p) => p.name),
+      owners: lookThrough(shares.filter((s) => s.entity_id === e.id), at),
+    };
+  });
+
+  const persons = new Map();
+  for (const e of entityRows) {
+    for (const o of e.owners) {
+      if (!persons.has(o.person_id)) persons.set(o.person_id, { person_id: o.person_id, name: people.get(o.person_id) || 'Unknown', equity: 0, parts: [] });
+      const p = persons.get(o.person_id);
+      p.equity += e.equity * o.share;
+      p.parts.push({ entity_id: e.entity_id, name: e.name, share: o.share, equity: round2(e.equity * o.share) });
+    }
+  }
+  const household = entityRows.reduce((t, e) => ({ value: t.value + e.value, debt: t.debt + e.debt, cash: t.cash + e.cash, equity: t.equity + e.equity }), { value: 0, debt: 0, cash: 0, equity: 0 });
+  for (const k of Object.keys(household)) household[k] = round2(household[k]);
+  household.ltv = household.value ? Math.round(((household.debt) / household.value) * 1000) / 10 : null;
+  return {
+    at,
+    entities: entityRows,
+    persons: [...persons.values()].map((p) => ({ ...p, equity: round2(p.equity) })).sort((a, b) => a.name.localeCompare(b.name)),
+    household,
+  };
+}

@@ -136,3 +136,62 @@ function Big({ label: l, value, hint, dark }) {
     </div>
   );
 }
+
+/** Finance > Net worth: value, borrowing, cash and equity per entity and per person. */
+export function NetWorth({ filter }) {
+  const [at, setAt] = useState(todayIso());
+  const q = { ...filter, at };
+  const nw = useLoad(() => api.get('/api/reports/net-worth', q), JSON.stringify(q));
+  if (nw.loading && !nw.data) return <Loading />;
+  if (nw.error) return <ErrorNotice error={nw.error} onRetry={nw.reload} />;
+  const r = nw.data;
+  const unvalued = r.entities.flatMap((e) => e.unvalued);
+  return (
+    <div className="space-y-5">
+      <label className="flex items-center gap-2 text-sm text-muted">As at
+        <input type="date" className="h-9 rounded-lg border border-line bg-white px-2 text-ink" value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
+      </label>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Big dark label="Equity" value={gbp(r.household.equity)} hint="Value − borrowing + cash" />
+        <Big label="Property value" value={gbp(r.household.value)} />
+        <Big label="Borrowing" value={gbp(r.household.debt)} hint={r.household.ltv != null ? `${r.household.ltv}% loan to value` : undefined} />
+        <Big label="Cash" value={gbp(r.household.cash)} />
+      </div>
+      {unvalued.length > 0 && <Notice tone="warning">No value for {unvalued.join(', ')}. Add a valuation or the purchase price on the property's Value tab.</Notice>}
+      <Card padded={false}>
+        <TableHeader title="By property" subtitle="Latest valuation on or before the date, else the purchase price" />
+        <Table rows={r.entities.flatMap((e) => e.properties.map((p) => ({ ...p, entity: e })))} rowKey={(p) => p.property_id}
+          empty={<p className="px-5 pb-5 text-sm text-muted">No properties.</p>}
+          columns={[
+            { key: 'name', label: 'Property', render: (p) => <a className="flex items-center gap-2 hover:underline" href={`#/property/${p.property_id}/value`}><EntityDot entity={p.entity} />{p.name}</a> },
+            { key: 'value', label: 'Value', align: 'right', render: (p) => gbp(p.value) },
+            { key: 'debt', label: 'Borrowing', align: 'right', render: (p) => gbp(p.debt) },
+            { key: 'ltv', label: 'LTV', align: 'right', render: (p) => (p.ltv != null ? <span className={cx(p.ltv > 75 && 'font-medium text-amber-700')}>{p.ltv}%</span> : '—') },
+            { key: 'equity', label: 'Equity', align: 'right', render: (p) => <strong>{gbp(p.equity)}</strong> },
+            { key: 'gain', label: 'Gain over base cost', align: 'right', render: (p) => <span className="text-muted">{gbp(p.gain)}</span> },
+          ]} />
+      </Card>
+      <Card padded={false}>
+        <TableHeader title="By owner" subtitle="Each entity, including cash and loans not tied to a property" />
+        <Table rows={r.entities} rowKey={(e) => e.entity_id}
+          columns={[
+            { key: 'name', label: 'Entity', render: (e) => <span className="flex items-center gap-2"><EntityDot entity={e} />{e.name}</span> },
+            { key: 'value', label: 'Value', align: 'right', render: (e) => gbp(e.value) },
+            { key: 'debt', label: 'Borrowing', align: 'right', render: (e) => gbp(e.debt) },
+            { key: 'cash', label: 'Cash', align: 'right', render: (e) => gbp(e.cash) },
+            { key: 'equity', label: 'Equity', align: 'right', render: (e) => <strong>{gbp(e.equity)}</strong> },
+          ]} />
+      </Card>
+      {r.persons.length > 0 && (
+        <Card padded={false}>
+          <TableHeader title="By person" subtitle="Each person's economic share (beneficial interest or shareholding). Company equity is shown before any tax on extracting it." />
+          <Table rows={r.persons} rowKey={(p) => p.person_id}
+            columns={[
+              { key: 'name', label: 'Person', render: (p) => <div><div className="font-medium">{p.name}</div><div className="text-xs text-muted">{p.parts.map((x) => `${x.name} ${Math.round(x.share * 1000) / 10}%`).join(' · ')}</div></div> },
+              { key: 'equity', label: 'Equity', align: 'right', render: (p) => <strong>{gbp(p.equity)}</strong> },
+            ]} />
+        </Card>
+      )}
+    </div>
+  );
+}

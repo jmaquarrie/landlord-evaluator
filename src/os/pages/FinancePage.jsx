@@ -10,13 +10,14 @@ import { dayMonth, daysUntil, dueTone, todayIso } from '../format.js';
 import { Stat, taxYear } from './PropertyPage.jsx';
 import { StatementsList } from './StatementsPage.jsx';
 import { BankReconciliation } from './FreeAgentPage.jsx';
-import { ProfitAndLoss } from './ReportsPage.jsx';
+import { NetWorth, ProfitAndLoss } from './ReportsPage.jsx';
 import { Cashflow } from './CashflowPage.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'pnl', label: 'Profit and loss' },
   { id: 'cashflow', label: 'Cashflow' },
+  { id: 'networth', label: 'Net worth' },
   { id: 'loans', label: 'Loans' },
   { id: 'guarantees', label: 'Guarantees' },
   { id: 'insurance', label: 'Insurance' },
@@ -55,6 +56,7 @@ function Finance({ tab }) {
       {tab === 'bank' && <BankReconciliation />}
       {tab === 'pnl' && <ProfitAndLoss filter={filter} />}
       {tab === 'cashflow' && <Cashflow filter={filter} />}
+      {tab === 'networth' && <NetWorth filter={filter} />}
       {tab === 'guarantees' && <Guarantees filter={filter} propName={propName} />}
       {tab === 'loans' && (
         <div className="space-y-3">

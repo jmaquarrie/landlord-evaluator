@@ -71,7 +71,7 @@ triggers a drafted email to the letting agent for approval.
       received once tenancies exist; learn new wording from corrections
 - [ ] Agent scorecard: rent arrears, days to fix repairs, certificate lateness
 - [x] Loans with fixed-rate end alerts (Finance and Today), ERC, personal guarantees
-- [ ] LTV from valuations (Phase 2 valuations)
+- [x] LTV from valuations (property Value tab, Finance > Net worth)
 - [x] Insurance register: renewal dates, sum insured vs rebuild cost flag
 - [x] Personal guarantees: recorded on each loan; Finance > Guarantees totals what each person
       has guaranteed across every entity
@@ -103,13 +103,15 @@ shows each person's share for Self Assessment, and the MTD quarterly figures are
 - [x] P&L per property, per entity, per person (income tax split; company profit shown by
       shareholding), household; finance costs separate (Section 24 credit for individuals);
       Finance > Profit and loss, CSV export
-- [ ] Capital vs revenue on every cost; capital gains base cost per property
+- [~] Capital vs revenue on every cost (field on every ledger, statement and budget line);
+      capital gains base cost per property done (purchase price + buying costs + capital spend)
 - [x] Cashflow forecast and stress test per entity: 12 months from tenancies, agent fee,
       allowances, loans (revert rate after a fix; interest-only or repayment) and insurance;
       adjustable rate rise, voids, rent drop and big repair; reserve target check (Finance > Cashflow)
 - [x] MTD for income tax pack per person: cumulative quarterly figures and the qualifying-income
       check (thresholds in setting `mtd_thresholds`; property income only, add self-employment)
-- [ ] Valuations over time, equity, net worth; lender packs (portfolio schedule, A&L)
+- [x] Valuations over time, equity, net worth per property, entity and person
+- [ ] Lender packs (portfolio schedule, assets and liabilities) as a printable page
 - [ ] Capital allocation planner
 
 ## Phase 3: Prospecting and CRM

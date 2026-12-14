@@ -12,6 +12,7 @@ const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'tenancy', label: 'Tenancy' },
   { id: 'compliance', label: 'Compliance' },
+  { id: 'value', label: 'Value' },
   { id: 'loans', label: 'Loans' },
   { id: 'insurance', label: 'Insurance' },
   { id: 'money', label: 'Money' },
@@ -47,6 +48,7 @@ function Property({ id, tab }) {
       </div>
       {tab === 'overview' && <Overview p={p} canWrite={canWrite} reload={prop.reload} />}
       {tab === 'tenancy' && <Tenancy p={p} canWrite={canWrite} />}
+      {tab === 'value' && <Value p={p} canWrite={canWrite} />}
       {tab === 'compliance' && <Compliance p={p} canWrite={canWrite} />}
       {tab === 'loans' && (
         <RecordSection title="Loans" subtitle="Mortgages and bridging on this property" path="loans" query={{ property_id: id }}
@@ -121,6 +123,50 @@ function Tenancy({ p, canWrite }) {
   );
 }
 
+const SOURCES = [['surveyor', 'Surveyor / RICS'], ['lender', 'Lender valuation'], ['agent', 'Estate agent'], ['estimate', 'Own estimate'], ['index', 'House price index'], ['purchase', 'Purchase price']];
+
+// Value over time, equity, LTV and capital gains base cost.
+function Value({ p, canWrite }) {
+  const nw = useLoad(() => api.get('/api/reports/net-worth', { entity_id: p.entity_id }), `nw${p.id}`);
+  const x = nw.data?.entities?.[0]?.properties?.find((r) => r.property_id === p.id);
+  return (
+    <div className="space-y-5">
+      {nw.error && <ErrorNotice error={nw.error} />}
+      {x && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Stat dark label="Value" value={money(x.value)} hint={x.valueSource ? `${x.valueSource}, ${dayMonth(x.valuedOn)}` : 'Add a valuation or the purchase price'} />
+          <Stat label="Equity" value={money(x.equity)} hint={`Borrowing ${money(x.debt)}`} />
+          <Stat label="Loan to value" value={x.ltv != null ? `${x.ltv}%` : '—'} hint={x.ltv != null && x.ltv > 75 ? 'Above 75%: fewer remortgage options' : 'Of current value'} />
+          <Stat label="Capital gains base cost" value={money(x.baseCost)} hint={x.baseCost != null ? `Gain if sold at value ${money(x.gain)}` : 'Add the purchase price (Overview › Edit)'} />
+        </div>
+      )}
+      <RecordSection title="Valuations" subtitle="Each one is kept, so you can see value over time. The latest is used for equity and LTV." path="valuations"
+        query={{ property_id: p.id, sort: 'valued_on', dir: 'desc' }} defaults={{ property_id: p.id, valued_on: todayIso(), source: 'estimate' }} canWrite={canWrite}
+        addLabel="Add valuation" onChange={nw.reload}
+        fields={[
+          { key: 'valued_on', label: 'Date', type: 'date', required: true },
+          { key: 'amount', label: 'Value (£)', type: 'money', required: true },
+          { key: 'source', label: 'Source', type: 'select', options: SOURCES.map(([value, label]) => ({ value, label })) },
+          { key: 'notes', label: 'Notes', type: 'textarea' },
+        ]}
+        columns={[
+          { key: 'valued_on', label: 'Date', render: (v) => dayMonth(v.valued_on) },
+          { key: 'amount', label: 'Value', align: 'right', render: (v) => money(v.amount) },
+          { key: 'source', label: 'Source', render: (v) => SOURCES.find(([k]) => k === v.source)?.[1] || v.source },
+          { key: 'notes', label: 'Notes', render: (v) => v.notes || '—' },
+        ]} />
+      {x && (
+        <Card title="Base cost for capital gains" subtitle="Working figure. Reliefs, part disposals and transfers between entities need your accountant.">
+          <Row label="Purchase price" value={money(p.purchase_price)} />
+          <Row label="Buying costs (stamp duty, legal, survey)" value={money(p.purchase_costs)} />
+          <Row label="Capital spend in the ledger" value={money(x.capitalSpend)} />
+          <Row label="Base cost" value={money(x.baseCost)} strong />
+        </Card>
+      )}
+    </div>
+  );
+}
+
 function Overview({ p, canWrite, reload }) {
   const session = useSession();
   const defs = useFieldDefs('property');
@@ -136,6 +182,7 @@ function Overview({ p, canWrite, reload }) {
           <Row label="Tenure" value={p.tenure || '—'} />
           <Row label="Status" value={p.status} />
           <Row label="Bought" value={dayMonth(p.acquired_on)} />
+          <Row label="Purchase price" value={money(p.purchase_price)} />
           <Row label="UPRN" value={p.uprn || '—'} />
           {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
         </Card>
@@ -158,12 +205,12 @@ function Overview({ p, canWrite, reload }) {
 }
 
 function EditPropertyModal({ p, defs, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', custom: p.custom || {} });
+  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', custom: p.custom || {} });
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const save = async () => {
     try {
-      await api.patch(`/api/properties/${p.id}`, { ...form, acquired_on: form.acquired_on || null });
+      await api.patch(`/api/properties/${p.id}`, { ...form, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
       onSaved();
     } catch (e) {
       setError(e);
@@ -182,6 +229,8 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
           <Select label="Status" value={form.status} onChange={(v) => set({ status: v })} options={['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((s) => ({ value: s, label: s.replace('_', ' ') }))} />
           <TextInput label="Bought on" type="date" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
           <TextInput label="UPRN" value={form.uprn} onChange={(v) => set({ uprn: v })} />
+          <TextInput label="Purchase price (£)" inputMode="decimal" value={form.purchase_price} onChange={(v) => set({ purchase_price: v.replace(/[^0-9.]/g, '') })} />
+          <TextInput label="Buying costs (£)" hint="Stamp duty, legal, survey" inputMode="decimal" value={form.purchase_costs} onChange={(v) => set({ purchase_costs: v.replace(/[^0-9.]/g, '') })} />
         </div>
         <CustomFieldInputs defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
       </div>

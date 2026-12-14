@@ -23,9 +23,9 @@ Browser (React PWA, src/)  ──HTTP JSON──▶  API server (Fastify, server
 | `server/src/db.js` | Postgres (`pg`) and PGlite adapters with the same `query`/`exec` interface; `migrate()` |
 | `server/src/app.js` | `buildApp({ db, attachmentsDir, apiToken, staticDir })`: plugins, auth, errors, routes |
 | `server/src/index.js` | Starts the server from env vars |
-| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements), `tenancies.js` (rent maths and checks), `companiesHouse.js`, `budgets.js`, `freeagent.js` (OAuth, import, matching), `secrets.js`, `reports.js` (P&L, MTD), `cashflow.js` |
+| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements), `tenancies.js` (rent maths and checks), `companiesHouse.js`, `budgets.js`, `freeagent.js` (OAuth, import, matching), `secrets.js`, `reports.js` (P&L, MTD), `cashflow.js`, `networth.js` |
 | `server/src/routes/` | HTTP routes: `auth.js`, `records.js`, `config.js`, `attachments.js`, `state.js`, `statements.js`, `freeagent.js` |
-| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js`, `statements.test.js`, `tenancies.test.js`, `budgets.test.js`, `freeagent.test.js` (fake FreeAgent) `reports.test.js` and `cashflow.test.js` (end to end on PGlite; statements use a PDF made with pdf-lib) |
+| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js`, `statements.test.js`, `tenancies.test.js`, `budgets.test.js`, `freeagent.test.js` (fake FreeAgent) `reports.test.js`, `cashflow.test.js` and `networth.test.js` (end to end on PGlite; statements use a PDF made with pdf-lib) |
 | `docs/` | Design, roadmap, decisions, this file, UI design (`docs/ui/`) |
 
 ## Data model (Phase 0)
@@ -51,6 +51,7 @@ All ids are text (UUIDs, or ids carried over from the browser). Most tables have
 | `statements`, `statement_lines` | Letting agent statements and the lines read from them (migration 004) | status draft/posted/rejected, stated_payout, raw_text, problems; lines: property_id, amount, category, skip, ledger_line_id |
 | `tenancies` | Tenancy summary per property (migration 005) | tenants[], status, start_on, fixed_term_end, rent, rent_frequency, deposit, deposit_scheme, deposit_protected_on, prescribed_info_on, how_to_rent_on, agent_contact_id |
 | `project_budget_lines` | Planned spend per category for a project (migration 006); `ledger_lines.project_id` and `statement_lines.project_id` tag actual spend | project_id, category, description, amount, capital_or_revenue |
+| `valuations` | Value over time per property (migration 010); properties also carry `purchase_price`, `purchase_costs` | property_id, valued_on, amount, source |
 | `freeagent_connections`, `freeagent_oauth_states` | One FreeAgent connection per entity (migration 007); tokens sealed with `APP_SECRET` (`domain/secrets.js`) | entity_id, environment, access_token, refresh_token, expires_at, company_name, last_sync_at, last_error |
 | `bank_accounts`, `bank_transactions` | Imported from FreeAgent; transactions matched to statements | external_url (unique), dated_on, amount, statement_id, match_status unmatched/matched/ignored |
 | `attachments` | Files on any record | record_type, record_id, storage, storage_key, tags[] |
@@ -102,7 +103,7 @@ their record.
 
 Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property-ownership`,
 `deals`, `contacts`, `record-links`, `projects`, `tasks`, `loans`, `insurance`, `compliance`,
-`ledger`, `tenancies`, `project-budget`, `field-definitions`, `pipelines`, `automation-rules`. Entities also carry `accounts_due`, `confirmation_due`, `company_status` (migration 005) and `cash_balance`, `cash_balance_on`; loans `repayment_type`, `monthly_payment`, `revert_rate` (migration 009).
+`ledger`, `tenancies`, `project-budget`, `valuations`, `field-definitions`, `pipelines`, `automation-rules`. Entities also carry `accounts_due`, `confirmation_due`, `company_status` (migration 005) and `cash_balance`, `cash_balance_on`; loans `repayment_type`, `monthly_payment`, `revert_rate` (migration 009).
 
 | Method | Path | Notes |
 | --- | --- | --- |
@@ -124,6 +125,7 @@ Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property
 | GET | `/api/reports/pnl?tax_year=2026` or `?from=&to=` `&entity_id=` | Per entity and property: income, expenses, financeCosts, profitBeforeFinance, profit, capital, byCategory; persons (owner only) |
 | GET | `/api/reports/pnl.csv?...` | One row per property plus entity totals |
 | GET | `/api/reports/cashflow?entity_id=&months=12&rateRisePoints=&voidMonthsPerProperty=&rentDropPercent=&bigRepairGbp=&stressFixed=` | Per entity: base and stressed monthly rows, totals, lowest cash, first month below reserve / negative, missing inputs |
+| GET | `/api/reports/net-worth?at=&entity_id=` | Per property value (latest valuation or purchase price), debt, equity, LTV, base cost, gain; per entity incl. cash; per person look-through (owner only) |
 | GET | `/api/reports/mtd?tax_year=2026` | Owner. Cumulative quarters per person and qualifying-income check |
 | GET | `/api/freeagent/status` | Owner. `{ configured, environment, connections }` |
 | POST | `/api/freeagent/connect` | `{ entity_id }` -> `{ url }` (FreeAgent approval page) |
