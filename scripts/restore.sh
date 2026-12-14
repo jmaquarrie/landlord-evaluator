@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Restores a backup made by backup.sh into an EMPTY database and attachments folder.
-#   ./scripts/restore.sh backups/property-os-20270101T021500Z.tar.gz[.age]
+#   ./scripts/restore.sh backups/nectaros-20270101T021500Z.tar.gz[.age]
 # Encrypted archives need AGE_IDENTITY (path to the age private key file).
 # Uses DATABASE_URL and ATTACHMENTS_DIR when set; otherwise the docker compose services.
 # Test it every few months against a scratch database (see docs/OPERATIONS.md).

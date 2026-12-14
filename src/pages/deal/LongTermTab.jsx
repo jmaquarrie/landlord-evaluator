@@ -128,7 +128,7 @@ export default function LongTermTab({ deal, a, update }) {
                     <td className="px-3 py-1.5 text-right">{gbpK(r.balance)}</td>
                     <td className="px-3 py-1.5 text-right">{gbpK(r.cashflow)}</td>
                     <td className="px-3 py-1.5 text-right">{gbpK(r.cumCash)}</td>
-                    <td className="px-3 py-1.5 text-right font-semibold text-emerald-700">{gbpK(r.propertyWealth)}</td>
+                    <td className="px-3 py-1.5 text-right font-semibold text-teal">{gbpK(r.propertyWealth)}</td>
                     <td className="px-3 py-1.5 text-right text-violet-700">{gbpK(r.indexFund)}</td>
                   </tr>
                 ))}

@@ -87,7 +87,7 @@ function ServerSection() {
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `property-os-settings-${todayIso()}.json`;
+    a.download = `nectaros-settings-${todayIso()}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };

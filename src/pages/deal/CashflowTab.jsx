@@ -6,7 +6,7 @@ import { Card, Metric, NumberInput, Segmented, cx } from '../../components/ui.js
 
 function BarRow({ label, value, max, tone = 'cost' }) {
   const width = max > 0 ? Math.min(100, (Math.abs(value) / max) * 100) : 0;
-  const color = { income: 'bg-emerald-500', cost: 'bg-rose-400', net: value >= 0 ? 'bg-teal' : 'bg-rose-600' }[tone];
+  const color = { income: 'bg-teal', cost: 'bg-rose-400', net: value >= 0 ? 'bg-teal' : 'bg-rose-600' }[tone];
   return (
     <div className="grid grid-cols-[minmax(0,170px)_minmax(0,1fr)_88px] items-center gap-3 py-1.5 text-sm">
       <span className={tone === 'net' ? 'font-semibold text-ink' : 'text-muted'}>{label}</span>

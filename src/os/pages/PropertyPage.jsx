@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tabs, Tag, TextInput } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Stat, Tabs, Tag, TextInput } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
@@ -342,15 +342,7 @@ function Money({ p, canWrite }) {
 }
 
 export { tenancyFlags };
-export function Stat({ label, value, hint, dark }) {
-  return (
-    <div className={dark ? 'rounded-2xl bg-ink p-5 text-white' : 'rounded-2xl border border-line bg-white p-5'}>
-      <div className={dark ? 'text-xs text-white/70' : 'text-xs text-muted'}>{label}</div>
-      <div className={`mt-1 font-display text-3xl font-bold tabular-nums ${dark ? 'text-lime' : 'text-ink'}`}>{value}</div>
-      {hint && <div className={dark ? 'mt-1 text-xs text-white/60' : 'mt-1 text-xs text-muted'}>{hint}</div>}
-    </div>
-  );
-}
+export { Stat };
 
 /** UK tax year containing `iso`: 6 April to 5 April. */
 export function taxYear(iso) {

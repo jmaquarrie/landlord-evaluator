@@ -5,7 +5,7 @@ import { gbpK, pct } from '../lib/format.js';
 import { dealStages } from '../lib/defaults.js';
 import { serverConfigured } from '../os/api.js';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
-import { Button, EmptyState, Metric, Tabs, Tag, cx, scoreTone } from '../components/ui.jsx';
+import { Button, EmptyState, Stat, Tabs, Tag, cx, scoreTone } from '../components/ui.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import { navigate } from '../router.js';
 import { useDealEvidence } from '../lib/data/useDealEvidence.js';
@@ -72,14 +72,14 @@ export default function DealPage({ id, tab = 'brr' }) {
         <a href="#/deals" className="text-sm text-muted hover:text-ink">
           ← Deals
         </a>
-        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
+        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-semibold text-ink">{deal.address}</h1>
+              <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">{deal.address}</h1>
               {deal.sample && <Tag title="Example deal with made-up figures. Delete it whenever you like.">Sample</Tag>}
               {a.passes ? <Tag tone="success">Passes buy box</Tag> : <Tag tone="danger">Misses buy box</Tag>}
             </div>
-            <p className="mt-0.5 text-sm text-muted">
+            <p className="mt-1 text-sm text-muted">
               {deal.postcode} · {deal.beds} bed {deal.propertyType} · {deal.floorArea ? `${deal.floorArea}m² · ` : ''}EPC {deal.epc || '—'} · {deal.tenure}
               {deal.tenure === 'leasehold' && deal.leaseYears ? ` (${deal.leaseYears} yrs)` : ''} · asking {gbpK(deal.askingPrice)}
               {deal.listingUrl && (
@@ -100,7 +100,7 @@ export default function DealPage({ id, tab = 'brr' }) {
               </div>
             )}
           </div>
-          <div className="flex flex-wrap gap-2 no-print">
+          <div className="flex shrink-0 flex-wrap gap-2 no-print">
             <Button onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
             <Button variant="danger" onClick={remove}>
               Delete
@@ -117,12 +117,12 @@ export default function DealPage({ id, tab = 'brr' }) {
               onClick={() => update({ stage: s })}
               aria-current={deal.stage === s ? 'step' : undefined}
               className={cx(
-                'rounded-md px-2.5 py-1 font-medium transition',
+                'rounded-full border px-3.5 py-1.5 font-medium transition',
                 deal.stage === s
-                  ? 'bg-ink text-white'
+                  ? 'border-ink bg-ink text-white'
                   : i < stageIndex && deal.stage !== 'Dropped'
-                    ? 'text-ink hover:bg-paper'
-                    : 'text-muted/70 hover:bg-paper hover:text-ink/80',
+                    ? 'border-line bg-white text-ink hover:border-ink/30'
+                    : 'border-line bg-white/60 text-muted hover:border-ink/30 hover:text-ink',
               )}
             >
               {s}
@@ -134,29 +134,30 @@ export default function DealPage({ id, tab = 'brr' }) {
           <button
             type="button"
             onClick={() => update({ stage: deal.stage === 'Dropped' ? 'Lead' : 'Dropped' })}
-            className={cx('rounded-md px-2.5 py-1 text-sm font-medium', deal.stage === 'Dropped' ? 'bg-rose-50 text-rose-700' : 'text-muted/70 hover:bg-paper')}
+            className={cx('rounded-full border px-3.5 py-1.5 text-sm font-medium', deal.stage === 'Dropped' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-transparent text-muted hover:text-rose-700')}
           >
             {deal.stage === 'Dropped' ? 'Dropped · reopen' : 'Drop'}
           </button>
         </li>
       </ol>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Metric
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
+        <Stat
+          dark
           label="Money left in"
           value={gbpK(a.brr.moneyLeftIn)}
           tone={a.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'success' : 'danger'}
           hint={`Target ≤ ${gbpK(buyBox.maxLeftIn)}`}
         />
-        <Metric label="Capital recycled" value={pct(a.brr.recycledPct, 0)} hint={`${gbpK(a.brr.released)} of ${gbpK(a.brr.cashIn)} back`} />
-        <Metric label="Cashflow after refi" value={`${gbpK(a.monthly)}/mo`} tone={a.monthly >= buyBox.minCashflow ? 'success' : a.monthly >= 0 ? 'warning' : 'danger'} hint="After tax" />
-        <Metric
+        <Stat label="Capital recycled" value={pct(a.brr.recycledPct, 0)} hint={`${gbpK(a.brr.released)} of ${gbpK(a.brr.cashIn)} back`} />
+        <Stat label="Cashflow after refi" value={`${gbpK(a.monthly)}/mo`} tone={a.monthly >= buyBox.minCashflow ? 'success' : a.monthly >= 0 ? 'warning' : 'danger'} hint="After tax" />
+        <Stat
           label="Max offer"
           value={a.maxOffer ? gbpK(a.maxOffer) : '—'}
           tone={a.maxOffer >= (deal.askingPrice || 0) ? 'success' : 'neutral'}
           hint={deal.askingPrice ? `${a.maxOffer >= deal.askingPrice ? 'At or above' : pct(1 - a.maxOffer / deal.askingPrice, 0) + ' below'} asking` : ''}
         />
-        <Metric label="Deal score" value={a.score} tone={scoreTone(a.score)} hint={a.ceiling.status === 'unknown' ? 'ARV not checked yet' : `ARV ${a.ceiling.status === 'over' ? 'over' : a.ceiling.status === 'near' ? 'near' : 'within'} street ceiling`} />
+        <Stat label="Deal score" value={a.score} tone={scoreTone(a.score)} hint={a.ceiling.status === 'unknown' ? 'ARV not checked yet' : `ARV ${a.ceiling.status === 'over' ? 'over' : a.ceiling.status === 'near' ? 'near' : 'within'} street ceiling`} />
       </div>
 
       <Tabs tabs={TABS} active={activeTab} onChange={(t) => navigate(`/deal/${deal.id}/${t}`)} />

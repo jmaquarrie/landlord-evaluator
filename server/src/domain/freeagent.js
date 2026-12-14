@@ -11,7 +11,7 @@ import { setting } from './settings.js';
 import { splitByEntity } from './statements.js';
 
 const HOSTS = { live: 'https://api.freeagent.com', sandbox: 'https://api.sandbox.freeagent.com' };
-const UA = 'PropertyOS (self-hosted)';
+const UA = 'NectarOS (self-hosted)';
 
 /** Settings from the environment. Returns null if FreeAgent is not set up. */
 export function freeagentConfig(env = process.env) {

@@ -1,6 +1,6 @@
-# BRR Deal Finder
+# NectarOS
 
-A tool for finding and assessing buy–refurbish–refinance (BRR) property deals in the UK.
+A property investor's operating system: deals, projects, portfolio, contacts and money per owning entity. It grew from the BRR Deal Finder, a tool for finding and assessing buy–refurbish–refinance (BRR) property deals in the UK, which is now its Deals section.
 
 - **Deals** — every deal ranked by max offer, money left in, cashflow, lead over an index fund and an overall score, checked against your buy box. Paste a listing and the price, beds, postcode, EPC and seller signals are picked out for you.
 - **Deal workspace**

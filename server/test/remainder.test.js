@@ -241,7 +241,7 @@ describe('Google Drive storage', () => {
   it('keeps files local until Drive is switched on, then copies, drops local copies and reads them back', async () => {
     const a = await upload('before.txt', 'kept locally');
     expect(a.storage).toBe('local');
-    await call('PUT', '/api/config/settings/storage', { value: { mode: 'gdrive', keepLocalCopy: false, folderName: 'Property OS' } });
+    await call('PUT', '/api/config/settings/storage', { value: { mode: 'gdrive', keepLocalCopy: false, folderName: 'NectarOS' } });
     const b = await upload('after.txt', 'boiler service notes');
     expect(b).toMatchObject({ storage: 'gdrive', drive_file_id: 'f1' });
     const row = (await db.query('SELECT local_copy FROM attachments WHERE id = $1', [b.id])).rows[0];

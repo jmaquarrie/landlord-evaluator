@@ -23,7 +23,7 @@ export function StorageSettings() {
     setMsg(null);
     try { await fn(); status.reload(); } catch (e) { setError(e); } finally { setBusy(null); }
   };
-  const save = (patch) => run('save', () => api.put('/api/config/settings/storage', { value: { mode: s.mode, keepLocalCopy: s.keepLocalCopy, folderName: 'Property OS', ...patch } }));
+  const save = (patch) => run('save', () => api.put('/api/config/settings/storage', { value: { mode: s.mode, keepLocalCopy: s.keepLocalCopy, folderName: 'NectarOS', ...patch } }));
   return (
     <Card title="File storage" subtitle="This server, plus an optional Drive copy">
       {q.drive === 'connected' && <Notice tone="success">Google Drive is connected.</Notice>}

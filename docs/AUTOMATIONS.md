@@ -1,6 +1,6 @@
 # Automations
 
-Recipes for n8n (self-hosted, free) and other tools that talk to the Property OS server.
+Recipes for n8n (self-hosted, free) and other tools that talk to the NectarOS server.
 Every recipe uses the automation token:
 
 - Header `Authorization: Bearer <API_TOKEN>` (set `API_TOKEN` in the server's `.env`)
@@ -17,7 +17,7 @@ Finance > Agent statements, where it is read, checked and waits for your review.
 ### What you need
 
 - n8n with a Gmail (or IMAP) credential for the mailbox that receives statements
-- The server address as n8n sees it, for example `http://property-os:8787`
+- The server address as n8n sees it, for example `http://nectaros:8787`
 - The id of the letting agent's contact (open the contact in the app; the id is in the address
   bar after `#/contact/`). Optional, but it lets the duplicate check work per agent.
 
@@ -29,7 +29,7 @@ Finance > Agent statements, where it is read, checked and waits for your review.
    - Options: Download attachments = on
 2. **HTTP Request**
    - Method `POST`
-   - URL `http://property-os:8787/api/statements?agent_contact_id=<contact id>`
+   - URL `http://nectaros:8787/api/statements?agent_contact_id=<contact id>`
    - Authentication: Generic > Header Auth, name `Authorization`, value `Bearer <API_TOKEN>`
    - Send headers: `X-Actor` = `n8n`
    - Body content type: `Form-Data (multipart)`
@@ -83,7 +83,7 @@ reader is used and the statement says so.
 With `COMPANIES_HOUSE_API_KEY` set on the server (free from developer.company-information.service.gov.uk):
 
 1. **Schedule Trigger**: every Monday 07:00
-2. **HTTP Request**: `POST http://property-os:8787/api/companies-house/refresh` with the
+2. **HTTP Request**: `POST http://nectaros:8787/api/companies-house/refresh` with the
    automation token and `X-Actor: n8n`
 
 Each company's next accounts and confirmation statement dates update, and Today shows them when
@@ -94,7 +94,7 @@ they are close (Settings > Rules > Company filing alerts).
 Once each entity is connected (Settings > FreeAgent):
 
 1. **Schedule Trigger**: every day 06:30
-2. **HTTP Request**: `POST http://property-os:8787/api/freeagent/sync-all` with the automation
+2. **HTTP Request**: `POST http://nectaros:8787/api/freeagent/sync-all` with the automation
    token and `X-Actor: n8n`
 
 New bank lines are imported and each entity's share of the agent's payment is matched to the
@@ -196,12 +196,12 @@ Home Assistant still works if you use it (`HA_URL`, `HA_TOKEN`, `HA_NOTIFY_SERVI
 
 ```yaml
 rest_command:
-  property_os_decide:
-    url: "http://property-os:8787/api/approvals/{{ id }}/decide"
+  nectaros_decide:
+    url: "http://nectaros:8787/api/approvals/{{ id }}/decide"
     method: POST
     headers:
-      Authorization: !secret property_os_bearer       # "Bearer <API_TOKEN>"
-      X-Approval-Token: !secret property_os_approval  # APPROVAL_TOKEN
+      Authorization: !secret nectaros_bearer       # "Bearer <API_TOKEN>"
+      X-Approval-Token: !secret nectaros_approval  # APPROVAL_TOKEN
       X-Actor: home-assistant
     content_type: application/json
     payload: '{"decision": "{{ decision }}"}'

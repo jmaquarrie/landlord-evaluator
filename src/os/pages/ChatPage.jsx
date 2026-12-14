@@ -457,7 +457,7 @@ export function HermesSettings() {
             <pre className="mt-2 overflow-x-auto rounded-lg bg-ink p-3 text-xs text-white">{setup.data?.env}</pre>
           </li>
           <li>
-            Give Hermes the Property OS tools: add this to Hermes's <code>config.yaml</code>, using the app's automation token (<code>API_TOKEN</code> in the app server's <code>.env</code>), then restart Hermes.
+            Give Hermes the NectarOS tools: add this to Hermes's <code>config.yaml</code>, using the app's automation token (<code>API_TOKEN</code> in the app server's <code>.env</code>), then restart Hermes.
             <pre className="mt-2 overflow-x-auto rounded-lg bg-ink p-3 text-xs text-white">{setup.data?.mcp}</pre>
           </li>
           <li>Add the Hermes address and the <code>API_SERVER_KEY</code> above, press <strong>Find my agents</strong> and pick one.</li>

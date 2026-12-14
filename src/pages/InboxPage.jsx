@@ -3,7 +3,7 @@ import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { gbpK, pct } from '../lib/format.js';
 import { dealStages } from '../lib/defaults.js';
-import { Button, Card, EmptyState, Metric, Select, Tag, Toggle, TONE_TEXT, cx, scoreTone } from '../components/ui.jsx';
+import { Button, Card, EmptyState, Select, Stat, Tag, Toggle, cx } from '../components/ui.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import AddDealModal from '../components/AddDealModal.jsx';
 import { navigate } from '../router.js';
@@ -49,13 +49,10 @@ export default function InboxPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">Deals</h1>
-          <p className="text-sm text-muted">
-            {deals.length} deals · {passing} pass your buy box
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted">
+          {deals.length} deals · {passing} pass your buy box
+        </p>
         <Button variant="primary" onClick={() => setAdding(true)}>
           + Add deal
         </Button>
@@ -79,11 +76,11 @@ export default function InboxPage() {
         </div>
       </Card>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric label="Cash pot available" value={gbpK(available)} hint={committed ? `${gbpK(committed)} tied up in live deals` : 'Set on the Assumptions page'} />
-        <Metric label="Deals you can start now" value={avgCashIn ? (Math.max(0, available) / avgCashIn).toFixed(1) : '—'} hint={avgCashIn ? `Avg ${gbpK(avgCashIn)} cash in per deal` : 'No deals pass yet'} />
-        <Metric label="Avg capital recycled" value={candidates.length ? pct(avgRecycled, 0) : '—'} hint="Across deals that pass" />
-        <Metric label="Live deals" value={live.length} hint="Accepted or in refurb" />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Stat dark label="Cash pot available" value={gbpK(available)} hint={committed ? `${gbpK(committed)} tied up in live deals` : 'Set on the Assumptions page'} />
+        <Stat label="Deals you can start now" value={avgCashIn ? (Math.max(0, available) / avgCashIn).toFixed(1) : '—'} hint={avgCashIn ? `Avg ${gbpK(avgCashIn)} cash in per deal` : 'No deals pass yet'} />
+        <Stat label="Avg capital recycled" value={candidates.length ? pct(avgRecycled, 0) : '—'} hint="Across deals that pass" />
+        <Stat label="Live deals" value={live.length} hint="Accepted or in refurb" />
       </div>
 
       <Card padded={false}>
@@ -147,16 +144,16 @@ export default function InboxPage() {
                     <td className={cx('px-3 py-3 text-right font-semibold tabular-nums', a.maxOffer < (deal.askingPrice || 0) * 0.85 ? 'text-rose-700' : 'text-ink')}>
                       {a.maxOffer ? gbpK(a.maxOffer) : '—'}
                     </td>
-                    <td className={cx('px-3 py-3 text-right font-semibold tabular-nums', a.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'text-emerald-700' : 'text-rose-700')}>
+                    <td className={cx('px-3 py-3 text-right font-semibold tabular-nums', a.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'text-teal' : 'text-rose-700')}>
                       {gbpK(a.brr.moneyLeftIn)}
                     </td>
                     <td className={cx('px-3 py-3 text-right tabular-nums', a.monthly >= 0 ? 'text-ink' : 'text-rose-700')}>{gbpK(a.monthly)}/mo</td>
-                    <td className={cx('px-3 py-3 text-right tabular-nums', a.vsIndex10 >= 0 ? 'text-emerald-700' : 'text-rose-700')}>
+                    <td className={cx('px-3 py-3 text-right tabular-nums', a.vsIndex10 >= 0 ? 'text-teal' : 'text-rose-700')}>
                       {a.vsIndex10 >= 0 ? '+' : ''}
                       {gbpK(a.vsIndex10)}
                     </td>
                     <td className="px-5 py-3 text-right">
-                      <span className={cx('text-lg font-semibold tabular-nums', TONE_TEXT[scoreTone(a.score)])}>{a.score}</span>
+                      <span className={cx('ml-auto flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold tabular-nums', a.score >= 70 ? 'bg-lime text-ink' : a.score >= 50 ? 'bg-teal-soft text-teal' : 'bg-paper text-muted')}>{a.score}</span>
                     </td>
                   </tr>
                 ))}

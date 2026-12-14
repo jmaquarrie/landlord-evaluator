@@ -1,13 +1,13 @@
 # Running the server
 
-How to install, update, back up and restore Property OS on your own machine (for example a
+How to install, update, back up and restore NectarOS on your own machine (for example a
 Proxmox LXC with Docker). Everything here costs nothing beyond the machine.
 
 ## Install
 
 ```bash
-git clone https://github.com/jmaquarrie/landlord-evaluator.git /opt/property-os
-cd /opt/property-os
+git clone https://github.com/jmaquarrie/landlord-evaluator.git /opt/nectaros
+cd /opt/nectaros
 cp .env.example .env
 #   set POSTGRES_PASSWORD to a long random string
 #   set API_TOKEN to another long random string (for n8n / Hermes; keep it secret)
@@ -54,13 +54,13 @@ One-off setup on the server:
 
 ```bash
 apt install age rclone            # or your distro's equivalent
-age-keygen -o ~/property-os-backup.key
+age-keygen -o ~/nectaros-backup.key
 #   copy the "public key: age1..." line into .env as AGE_RECIPIENT
-#   store ~/property-os-backup.key somewhere safe OFF this machine (password manager)
+#   store ~/nectaros-backup.key somewhere safe OFF this machine (password manager)
 rclone config                     # create a remote, e.g. "gdrive"
-#   set RCLONE_REMOTE=gdrive:property-os-backups in .env
+#   set RCLONE_REMOTE=gdrive:nectaros-backups in .env
 crontab -e
-#   15 2 * * * cd /opt/property-os && ./scripts/backup.sh >> backups/backup.log 2>&1
+#   15 2 * * * cd /opt/nectaros && ./scripts/backup.sh >> backups/backup.log 2>&1
 ```
 
 Local archives older than `KEEP_DAYS` (default 30) are deleted. Off-site copies are kept until
@@ -74,10 +74,10 @@ Postgres and point `DATABASE_URL` at it:
 ```bash
 docker run -d --name restore-test -e POSTGRES_PASSWORD=test -p 5433:5432 postgres:16-alpine
 sleep 5
-AGE_IDENTITY=~/property-os-backup.key \
+AGE_IDENTITY=~/nectaros-backup.key \
 DATABASE_URL=postgres://postgres:test@localhost:5433/postgres \
 ATTACHMENTS_DIR=/tmp/restore-test-files \
-  ./scripts/restore.sh backups/property-os-<date>.tar.gz.age
+  ./scripts/restore.sh backups/nectaros-<date>.tar.gz.age
 docker exec restore-test psql -U postgres -c "select count(*) from properties"
 docker rm -f restore-test
 ```
@@ -89,7 +89,7 @@ app container (`docker compose stop app`), drop and recreate the empty database,
 ## Updating
 
 ```bash
-cd /opt/property-os
+cd /opt/nectaros
 ./scripts/backup.sh               # always back up first
 git pull
 docker compose up -d --build      # database migrations run automatically on start
@@ -101,7 +101,7 @@ Node 20+ and Postgres 16:
 
 ```bash
 npm ci && npm run build
-DATABASE_URL=postgres://... API_TOKEN=... ATTACHMENTS_DIR=/var/lib/property-os/files node server/src/index.js
+DATABASE_URL=postgres://... API_TOKEN=... ATTACHMENTS_DIR=/var/lib/nectaros/files node server/src/index.js
 ```
 
 Leaving `DATABASE_URL` unset runs an in-memory database: fine for trying it out, but everything

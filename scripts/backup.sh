@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Backs up the database and attachments into one dated archive, optionally encrypted and
 # copied off-site. Run nightly from cron on the server, e.g.:
-#   15 2 * * * cd /opt/property-os && ./scripts/backup.sh >> backups/backup.log 2>&1
+#   15 2 * * * cd /opt/nectaros && ./scripts/backup.sh >> backups/backup.log 2>&1
 #
 # Settings (environment or .env):
 #   BACKUP_DIR        where archives go (default ./backups)
@@ -35,7 +35,7 @@ else
   docker compose exec -T app tar -C /data/attachments -cf - . > "$WORK/attachments.tar"
 fi
 
-ARCHIVE="$BACKUP_DIR/property-os-$STAMP.tar.gz"
+ARCHIVE="$BACKUP_DIR/nectaros-$STAMP.tar.gz"
 tar -C "$WORK" -czf "$ARCHIVE" db.dump attachments.tar
 if [ -n "${AGE_RECIPIENT:-}" ]; then
   age -r "$AGE_RECIPIENT" -o "$ARCHIVE.age" "$ARCHIVE"
@@ -49,4 +49,4 @@ if [ -n "${RCLONE_REMOTE:-}" ]; then
   echo "[$STAMP] copied to $RCLONE_REMOTE"
 fi
 
-find "$BACKUP_DIR" -name 'property-os-*.tar.gz*' -mtime +"$KEEP_DAYS" -print -delete
+find "$BACKUP_DIR" \( -name 'nectaros-*.tar.gz*' -o -name 'property-os-*.tar.gz*' \) -mtime +"$KEEP_DAYS" -print -delete

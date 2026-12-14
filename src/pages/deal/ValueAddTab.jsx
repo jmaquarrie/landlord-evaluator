@@ -127,7 +127,7 @@ export default function ValueAddTab({ deal, a, update, evidence, assumptions, bu
               <div className="mt-3 space-y-0.5 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted">Left in</span>
-                  <span className={cx('font-semibold tabular-nums', res.atSurveyor.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'text-emerald-700' : 'text-rose-700')}>
+                  <span className={cx('font-semibold tabular-nums', res.atSurveyor.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'text-teal' : 'text-rose-700')}>
                     {gbpK(res.atSurveyor.brr.moneyLeftIn)}
                   </span>
                 </div>

@@ -1,4 +1,4 @@
-// Talking to the Property OS server. The address and session token come from sync.js
+// Talking to the NectarOS server. The address and session token come from sync.js
 // (Settings > Server, saved in this browser).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiBase, getServerConfig } from '../state/sync.js';

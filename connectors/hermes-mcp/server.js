@@ -1,5 +1,5 @@
 // MCP server that lets Hermes (or any MCP client: Claude Desktop, OpenAI agents) work with the
-// Property OS API. It reads, searches and drafts; anything that leaves the app goes into the
+// NectarOS API. It reads, searches and drafts; anything that leaves the app goes into the
 // approval queue, which only a person can approve. It talks to the app over HTTP with the
 // automation token, so it can run on the machine where Hermes runs.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -31,7 +31,7 @@ const q = (params) => {
 
 export function createServer({ url, token, actor = 'hermes', fetchImpl } = {}) {
   const api = apiClient({ url, token, actor, fetchImpl });
-  const server = new McpServer({ name: 'property-os', version: '1.0.0' });
+  const server = new McpServer({ name: 'nectaros', version: '1.0.0' });
   const tool = (name, description, shape, fn) => server.registerTool(name, { description, inputSchema: shape }, async (args) => {
     try {
       return text(await fn(args || {}));

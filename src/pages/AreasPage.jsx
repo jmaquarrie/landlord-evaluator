@@ -27,7 +27,7 @@ const TYPES = [
   { value: 'both', label: 'Both' },
 ];
 
-const RAMP = ['bg-emerald-50 text-emerald-900', 'bg-emerald-100 text-emerald-900', 'bg-emerald-300 text-emerald-950', 'bg-emerald-500 text-white', 'bg-emerald-700 text-white'];
+const RAMP = ['bg-teal-soft text-teal', 'bg-teal-soft text-teal', 'bg-teal text-teal', 'bg-teal text-white', 'bg-teal text-white'];
 
 export default function AreasPage() {
   const { buyBox, setBuyBox, areaRents, setAreaRent, deals } = useStore();
@@ -86,10 +86,7 @@ export default function AreasPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Area finder</h1>
-        <p className="text-sm text-muted">Find postcode sectors where tired houses sell well below done-up ones — that gap is your BRR uplift.</p>
-      </div>
+      <p className="text-sm text-muted">Sectors where tired houses sell well below done-up ones.</p>
 
       <Card>
         <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_auto_auto_auto] md:items-end">
@@ -225,7 +222,7 @@ export default function AreasPage() {
                       </td>
                       <td className="px-3 py-2">{gbpK(s.tired)}</td>
                       <td className="px-3 py-2">{gbpK(s.doneUp)}</td>
-                      <td className="px-3 py-2 font-semibold text-emerald-700">{gbpK(s.spread)}</td>
+                      <td className="px-3 py-2 font-semibold text-teal">{gbpK(s.spread)}</td>
                       <td className="px-3 py-2">{s.yield ? pct(s.yield, 1) : '—'}</td>
                       <td className="px-5 py-2">{s.count}</td>
                     </tr>

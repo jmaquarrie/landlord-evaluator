@@ -43,7 +43,6 @@ function Campaigns() {
   };
   return (
     <>
-      <PageHeader title="Outreach" subtitle="Letters to owners you'd like to buy from" switcher={false} />
       <ErrorNotice error={error || list.error} />
       <Card title="New campaign">
         <div className="flex flex-wrap items-end gap-3">

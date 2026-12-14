@@ -5,7 +5,7 @@
 // http://127.0.0.1:8642/v1 by default. Each Hermes profile can run its own API server on its own
 // port, and /v1/models lists what that server answers as. This app keeps a list of those servers
 // ("connections"), lets the owner pick one agent in Settings, and relays chat to it, streaming the
-// answer back. The agent looks things up through the Property OS MCP connector
+// answer back. The agent looks things up through the NectarOS MCP connector
 // (connectors/hermes-mcp), which is installed in Hermes. Keys stay on the server.
 import { newId } from './ids.js';
 import { badRequest, HttpError } from './errors.js';
@@ -220,7 +220,7 @@ export async function chat(db, { conversationId = null, message, context = null,
     const res = await fetchImpl(`${conn.base}/chat/completions`, {
       method: 'POST',
       headers: { ...conn.headers, 'content-type': 'application/json', accept: 'text/event-stream, application/json' },
-      body: JSON.stringify({ model: chosen.model, messages, stream: true, stream_options: { include_usage: true }, user: `property-os:${convo.id}` }),
+      body: JSON.stringify({ model: chosen.model, messages, stream: true, stream_options: { include_usage: true }, user: `nectaros:${convo.id}` }),
       signal: AbortSignal.timeout(10 * 60 * 1000),
     });
     if (!res.ok) {
@@ -249,7 +249,7 @@ export async function chat(db, { conversationId = null, message, context = null,
 }
 
 /** What to put in Hermes so it can read the app: MCP server entry and API server lines. */
-export function setupSnippet({ appUrl, agentName = 'property_os' } = {}) {
+export function setupSnippet({ appUrl, agentName = 'nectaros' } = {}) {
   const url = appUrl || 'http://YOUR-SERVER:8787';
   return {
     env: ['API_SERVER_ENABLED=true', 'API_SERVER_KEY=choose-a-long-random-key', 'API_SERVER_HOST=0.0.0.0   # only if the app runs on another machine', 'API_SERVER_PORT=8642'].join('\n'),

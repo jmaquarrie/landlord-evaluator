@@ -25,18 +25,29 @@ export function Card({ title, subtitle, actions, children, className, padded = t
 const TONES = {
   neutral: 'bg-paper text-ink/80',
   accent: 'bg-teal-soft text-teal',
-  success: 'bg-emerald-50 text-emerald-700',
+  success: 'bg-teal-soft text-teal',
   warning: 'bg-amber-50 text-amber-800',
   danger: 'bg-rose-50 text-rose-700',
 };
 
 export const TONE_TEXT = {
   neutral: 'text-ink',
-  success: 'text-emerald-700',
+  success: 'text-teal',
   warning: 'text-amber-700',
   danger: 'text-rose-700',
   accent: 'text-teal',
 };
+
+/** Headline figure card, as on Today. `dark` makes the lead card ink with a lime figure. */
+export function Stat({ label, value, hint, dark, tone = 'neutral' }) {
+  return (
+    <div className={dark ? 'rounded-2xl bg-ink p-5 text-white' : 'rounded-2xl border border-line bg-white p-5'}>
+      <div className={dark ? 'text-xs text-white/70' : 'text-xs text-muted'}>{label}</div>
+      <div className={cx('mt-1 font-display text-3xl font-bold tabular-nums', dark ? (tone === 'danger' ? 'text-rose-300' : 'text-lime') : TONE_TEXT[tone])}>{value}</div>
+      {hint && <div className={dark ? 'mt-1 text-xs text-white/60' : 'mt-1 text-xs text-muted'}>{hint}</div>}
+    </div>
+  );
+}
 
 export function Tag({ tone = 'neutral', children, className, title }) {
   return (
@@ -283,7 +294,7 @@ export function Notice({ tone = 'neutral', children }) {
     neutral: 'border-line bg-paper text-ink/80',
     warning: 'border-amber-200 bg-amber-50 text-amber-900',
     danger: 'border-rose-200 bg-rose-50 text-rose-800',
-    success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    success: 'border-teal/20 bg-teal-soft text-teal',
   };
   return <div className={cx('rounded-lg border px-3 py-2 text-sm', styles[tone])}>{children}</div>;
 }

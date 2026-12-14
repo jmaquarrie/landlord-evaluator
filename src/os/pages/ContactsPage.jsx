@@ -31,7 +31,7 @@ const PRESET_VIEWS = [
 ];
 
 const KIND_TONE = {
-  'Estate agent': 'bg-emerald-50 text-emerald-800',
+  'Estate agent': 'bg-teal-soft text-teal',
   'Letting agent': 'bg-sky-50 text-sky-800',
   Tradesperson: 'bg-orange-50 text-orange-800',
   'JV partner': 'bg-violet-50 text-violet-800',

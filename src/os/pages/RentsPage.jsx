@@ -39,7 +39,6 @@ function Rents() {
   };
   return (
     <div className="space-y-5">
-      <h1 className="font-display text-3xl font-bold">Rents</h1>
       <Card title="Rent estimate" subtitle="Median asking rent by sector and beds">
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs text-muted">Postcode<input className="mt-1 block h-9 w-36 rounded-lg border border-line bg-white px-2 text-sm text-ink" value={q.postcode} onChange={(e) => setQ({ ...q, postcode: e.target.value })} /></label>
