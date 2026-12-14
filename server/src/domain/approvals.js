@@ -112,3 +112,40 @@ export function homeAssistantNotifier({ url, token, service, fetchImpl = fetch }
     return res.ok;
   };
 }
+
+/**
+ * Webhook notification (n8n, or anything that takes a POST): the approval as JSON plus the
+ * addresses to approve or reject it. n8n can pass it on to Telegram, email or Hermes, and call
+ * back with the automation token and X-Approval-Token (APPROVAL_TOKEN) when you tap a button.
+ * Config: APPROVAL_WEBHOOK_URL, optional APPROVAL_WEBHOOK_SECRET (sent as X-Webhook-Secret).
+ */
+export function webhookNotifier({ url, secret = null, appUrl = null, fetchImpl = fetch }) {
+  if (!url) return null;
+  return async (a) => {
+    const base = appUrl ? appUrl.replace(/\/$/, '') : '';
+    const res = await fetchImpl(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(secret ? { 'x-webhook-secret': secret } : {}) },
+      body: JSON.stringify({
+        event: 'approval.created',
+        approval: { id: a.id, kind: a.kind, title: a.title, summary: a.summary, executor: a.executor, entity_id: a.entity_id, created_at: a.created_at },
+        decide: { method: 'POST', url: `${base}/api/approvals/${a.id}/decide`, approve: { decision: 'approve' }, reject: { decision: 'reject' } },
+        open: base ? `${base}/#/` : null,
+      }),
+    });
+    return res.ok;
+  };
+}
+
+/** Several notifiers as one: true if any of them delivered. */
+export function combineNotifiers(...list) {
+  const fns = list.filter(Boolean);
+  if (!fns.length) return null;
+  return async (a) => {
+    let ok = false;
+    for (const fn of fns) {
+      try { if (await fn(a)) ok = true; } catch { /* keep going */ }
+    }
+    return ok;
+  };
+}

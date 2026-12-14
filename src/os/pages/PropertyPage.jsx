@@ -7,6 +7,7 @@ import { AttachmentsPanel, CustomFieldInputs, EntityChip, ErrorNotice, Loading, 
 import { RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, ledgerFields, money, monthlyRent, tenancyFields } from '../fields.js';
 import { AreaFlags, SellOrHold } from './PlanningPage.jsx';
+import { PropertyArea } from './AreaPage.jsx';
 import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
 
 const TABS = [
@@ -17,6 +18,7 @@ const TABS = [
   { id: 'loans', label: 'Loans' },
   { id: 'insurance', label: 'Insurance' },
   { id: 'money', label: 'Money' },
+  { id: 'area', label: 'Area' },
   { id: 'sell', label: 'Sell or hold' },
   { id: 'documents', label: 'Documents' },
 ];
@@ -78,6 +80,7 @@ function Property({ id, tab }) {
           ]} />
       )}
       {tab === 'money' && <Money p={p} canWrite={canWrite} />}
+      {tab === 'area' && <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />}
       {tab === 'sell' && (session.isOwner ? <SellOrHold p={p} /> : <Notice>Only owners can see sell or hold figures.</Notice>)}
       {tab === 'documents' && <AttachmentsPanel recordType="property" recordId={p.id} canWrite={canWrite} />}
     </>

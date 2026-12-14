@@ -1,6 +1,7 @@
 // One place that turns a saved deal into every number the screens show.
 import { mergeAssumptions } from './defaults.js';
 import { calcBrr, dealScore, holdYear, maxOffer, project } from './finance/deal.js';
+import { applyStrategy } from './finance/strategy.js';
 import { ceilingCheck } from './evidence.js';
 import { postcodeSector } from './evidence.js';
 
@@ -35,8 +36,11 @@ export function optionAssumptions(A, option) {
 }
 
 export function analyseDeal(deal, A, buyBox, { option } = {}) {
-  const DA = optionAssumptions(dealAssumptions(deal, A), option);
-  const inputs = dealInputs(deal, option);
+  // A value-add option is its own scenario; otherwise an HMO or SA deal uses its room or nightly income.
+  const strat = option ? { inputs: dealInputs(deal, option), A: optionAssumptions(dealAssumptions(deal, A), option), income: null }
+    : applyStrategy(dealInputs(deal), dealAssumptions(deal, A), deal);
+  const DA = strat.A;
+  const inputs = strat.inputs;
   const brr = calcBrr(inputs, DA);
   const y1 = holdYear({ monthlyRent: inputs.rent, loan: brr.refiLoan, balance: brr.refiLoan, rate: DA.refi.rate, A: DA, serviceCharge: inputs.serviceCharge });
   const monthly = y1.net / 12;
@@ -61,6 +65,7 @@ export function analyseDeal(deal, A, buyBox, { option } = {}) {
   return {
     A: DA,
     inputs,
+    strategyIncome: strat.income,
     brr,
     y1,
     monthly,

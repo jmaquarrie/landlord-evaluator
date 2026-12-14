@@ -18,6 +18,7 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server ./server
 COPY --from=build /app/src/lib ./src/lib
+COPY --from=build /app/connectors ./connectors
 EXPOSE 8787
 VOLUME /data
 CMD ["node", "server/src/index.js"]

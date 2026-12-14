@@ -11,6 +11,9 @@ import { FreeAgentSettings } from './FreeAgentPage.jsx';
 import { AssistantSettings } from './AssistantPage.jsx';
 import { AreaRulesEditor, CalendarSettings, DealStagesEditor } from './PlanningPage.jsx';
 import { ViewingChecklistEditor } from './ReviewPage.jsx';
+import { HermesSettings } from './ChatPage.jsx';
+import { OnsRentsImport } from './AreaPage.jsx';
+import { StorageSettings } from './StorageSettings.jsx';
 import { ImportSection, LearnedWording, ListSettingCard } from './ImportPage.jsx';
 
 const SECTIONS = [
@@ -21,6 +24,7 @@ const SECTIONS = [
   { id: 'rules', label: 'Rules and thresholds' },
   { id: 'automations', label: 'Automations' },
   { id: 'freeagent', label: 'FreeAgent' },
+  { id: 'hermes', label: 'Hermes chat' },
   { id: 'assistant', label: 'Assistant and AI' },
   { id: 'calendar', label: 'Calendar' },
   { id: 'import', label: 'Import' },
@@ -59,9 +63,10 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'automations' && <AutomationsSection />}
               {active === 'users' && <UsersSection />}
               {active === 'freeagent' && <FreeAgentSettings />}
+              {active === 'hermes' && <HermesSettings />}
               {active === 'assistant' && <AssistantSettings />}
               {active === 'calendar' && <CalendarSettings />}
-              {active === 'import' && <ImportSection />}
+              {active === 'import' && <><ImportSection /><OnsRentsImport /></>}
             </>
           )}
         </div>
@@ -121,6 +126,7 @@ function ServerSection() {
           </div>
         </Card>
       )}
+      {session.status === 'ready' && <StorageSettings />}
       <Card title="Backups" subtitle="Run on the server">
         <p className="text-sm text-muted">
           <code className="rounded bg-paper px-1">scripts/backup.sh</code> saves the database and every document nightly, encrypts it and copies it off-site.
@@ -734,12 +740,34 @@ function AutomationsSection() {
 }
 
 // ---------------------------------------------------------------- Users
+function SignInLinksCard() {
+  const cfg = useLoad(() => api.get('/api/config/settings').then((all) => all.sign_in || {}), 'sign-in-cfg');
+  const [error, setError] = useState(null);
+  if (cfg.loading) return null;
+  const save = async (patch) => {
+    setError(null);
+    try { await api.put('/api/config/settings/sign_in', { value: { ...cfg.data, ...patch } }); cfg.reload(); } catch (e) { setError(e); }
+  };
+  return (
+    <Card title="Sign-in links" subtitle="Let people sign in from a link sent by email instead of a password. n8n sends the email: set SIGN_IN_WEBHOOK_URL on the server to your n8n webhook (docs/AUTOMATIONS.md).">
+      <ErrorNotice error={error} />
+      <div className="flex flex-wrap items-end gap-4">
+        <Toggle checked={cfg.data?.magicLinks === true} onChange={(v) => save({ magicLinks: v })} label="Allow sign-in links" />
+        <Select label="Link works for" value={String(cfg.data?.linkMinutes || 15)} onChange={(v) => save({ linkMinutes: Number(v) })}
+          options={[10, 15, 30, 60].map((n) => ({ value: String(n), label: `${n} minutes` }))} />
+      </div>
+    </Card>
+  );
+}
+
 function UsersSection() {
   const session = useSession();
   const users = useLoad(() => (session.isOwner ? api.get('/api/users') : Promise.resolve([])), 'users');
   const [editing, setEditing] = useState(null);
   if (!session.isOwner) return <Notice>Only an owner can manage who has access.</Notice>;
   return (
+    <>
+    <SignInLinksCard />
     <Card padded={false}>
       <TableHeader title="People and access" subtitle="Give your spouse, accountant or broker their own login. Members only see the entities you choose, read-only or with edit rights."
         actions={<Button variant="primary" onClick={() => setEditing({})}>Add person</Button>} />
@@ -756,6 +784,7 @@ function UsersSection() {
       )}
       {editing && <UserModal user={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); users.reload(); }} />}
     </Card>
+    </>
   );
 }
 

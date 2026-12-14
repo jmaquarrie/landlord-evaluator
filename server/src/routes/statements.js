@@ -10,7 +10,6 @@
 //   POST /api/statements/:id/post        {force}  -> ledger lines
 //   DELETE /api/statements/:id           drafts and rejected only
 import { createReadStream } from 'node:fs';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { requireOwner } from '../domain/access.js';
 import { badRequest, notFound } from '../domain/errors.js';
@@ -20,11 +19,12 @@ import {
   aiConfig, createStatement, deleteLine, deleteStatement, getStatement, listStatements, postStatement,
   reparseStatement, statementDetail, updateStatement, upsertLine,
 } from '../domain/statements.js';
+import { createStorage } from '../domain/storage.js';
 import { accessOf, actorOf } from './records.js';
 
 const safeName = (name) => path.basename(name || 'statement.pdf').replace(/[^\w.\- ]+/g, '_').slice(0, 200) || 'statement.pdf';
 
-export default async function statementRoutes(app, { db, attachmentsDir, ai = aiConfig(), fetchImpl }) {
+export default async function statementRoutes(app, { db, attachmentsDir, ai = aiConfig(), fetchImpl, storage = createStorage({ db, dir: attachmentsDir }) }) {
   app.addHook('preHandler', async (req) => {
     if (req.url.startsWith('/api/statements')) requireOwner(accessOf(req));
   });
@@ -61,12 +61,11 @@ export default async function statementRoutes(app, { db, attachmentsDir, ai = ai
         }
         const attId = newId();
         const key = path.join('statement', `${attId}-${f.filename}`);
-        await mkdir(path.join(attachmentsDir, 'statement'), { recursive: true });
-        await writeFile(path.join(attachmentsDir, key), f.buf);
+        const where = await storage.save({ id: attId, record_type: 'statement', record_id: 'pending', filename: f.filename, mime: f.mime || 'application/pdf', storage_key: key }, f.buf);
         await db.query(
-          `INSERT INTO attachments (id, record_type, record_id, filename, mime, size, storage, storage_key, tags)
-           VALUES ($1, 'statement', 'pending', $2, $3, $4, 'local', $5, '{agent-statement}')`,
-          [attId, f.filename, f.mime || 'application/pdf', f.buf.length, key],
+          `INSERT INTO attachments (id, record_type, record_id, filename, mime, size, storage, storage_key, tags, drive_file_id)
+           VALUES ($1, 'statement', 'pending', $2, $3, $4, $5, $6, '{agent-statement}', $7)`,
+          [attId, f.filename, f.mime || 'application/pdf', f.buf.length, where.storage, key, where.drive_file_id],
         );
         const detail = await createStatement(db, {
           text, filename: f.filename, attachment_id: attId, agent_contact_id: opts.agent_contact_id || null,
@@ -95,7 +94,7 @@ export default async function statementRoutes(app, { db, attachmentsDir, ai = ai
     if (!att) throw notFound('No PDF stored for this statement');
     reply.header('content-type', att.mime || 'application/pdf');
     reply.header('content-disposition', `inline; filename="${att.filename.replace(/"/g, '')}"`);
-    return reply.send(createReadStream(path.join(attachmentsDir, att.storage_key)));
+    return reply.send(createReadStream(await storage.localFile(att)));
   });
 
   app.patch('/api/statements/:id', async (req) => updateStatement(db, req.params.id, req.body, { actor: actorOf(req) }));
@@ -114,7 +113,7 @@ export default async function statementRoutes(app, { db, attachmentsDir, ai = ai
   app.delete('/api/statements/:id', async (req) => {
     const statement = await deleteStatement(db, req.params.id, { actor: actorOf(req) });
     const att = statement.attachment_id && (await db.query('DELETE FROM attachments WHERE id = $1 RETURNING *', [statement.attachment_id])).rows[0];
-    if (att) await unlink(path.join(attachmentsDir, att.storage_key)).catch(() => {});
+    if (att) await storage.remove(att);
     return statement;
   });
 }

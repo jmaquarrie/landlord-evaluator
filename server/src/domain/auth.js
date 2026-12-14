@@ -77,3 +77,26 @@ export function recordLoginFailure(email) {
 export function clearLoginFailures(email) {
   failures.delete(email);
 }
+
+/**
+ * Sign-in links ("magic links"). Off unless Settings > People and access turns them on and the
+ * server has SIGN_IN_WEBHOOK_URL: the app posts { email, name, url, expires_at } there and n8n
+ * sends the email. Only a hash of the token is kept, it works once, and it expires.
+ */
+export async function createSignInLink(db, user, { minutes = 15 } = {}) {
+  const token = randomBytes(32).toString('base64url');
+  const expires = new Date(Date.now() + Math.max(5, Math.min(60, Number(minutes) || 15)) * 60000).toISOString();
+  await db.query('DELETE FROM sign_in_links WHERE expires_at < now() OR used_at IS NOT NULL');
+  await db.query('INSERT INTO sign_in_links (token_hash, user_id, expires_at) VALUES ($1, $2, $3)', [sha256(token), user.id, expires]);
+  return { token, expires };
+}
+
+export async function redeemSignInLink(db, token) {
+  const row = (await db.query(
+    `UPDATE sign_in_links SET used_at = now()
+      WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING user_id`,
+    [sha256(String(token || ''))],
+  )).rows[0];
+  if (!row) return null;
+  return (await db.query('SELECT * FROM users WHERE id = $1 AND NOT disabled', [row.user_id])).rows[0] || null;
+}

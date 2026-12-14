@@ -17,7 +17,8 @@ export async function indexAttachment(db, attachmentsDir, att, { ocrNow = true }
   let text = null;
   let status = 'no_text';
   try {
-    const file = path.join(attachmentsDir, att.storage_key);
+    // A folder path, or the storage object (which fetches Drive-only files back first).
+    const file = typeof attachmentsDir === 'string' ? path.join(attachmentsDir, att.storage_key) : await attachmentsDir.localFile(att);
     const cfg = (await setting(db, 'ocr')) || {};
     const ocr = cfg.enabled !== false && (await ocrAvailable());
     const opts = { language: cfg.language || 'eng', maxPages: Number(cfg.maxPages) || 10 };

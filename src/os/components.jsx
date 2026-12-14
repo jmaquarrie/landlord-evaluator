@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Card, cx, EmptyState, Notice, Select, Spinner, Tag, TextInput, Toggle } from '../components/ui.jsx';
 import { useStore } from '../state/store.jsx';
+import { apiBase, getServerConfig } from '../state/sync.js';
 import { api, openAttachment, useLoad } from './api.js';
 import { HOUSEHOLD, useSession } from './session.jsx';
 
@@ -213,6 +214,24 @@ export function useFieldDefs(recordType) {
 }
 
 /** Documents and photos on any record. */
+/** A small preview for a photo, fetched with the sign-in token (an <img src> can't send it). */
+function Thumb({ att }) {
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    if (!/^image\//.test(att.mime || '')) return undefined;
+    let live = true;
+    let made = null;
+    const cfg = getServerConfig();
+    fetch(`${apiBase(cfg.url)}/api/attachments/file/${att.id}`, { headers: cfg.token ? { authorization: `Bearer ${cfg.token}` } : {} })
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((b) => { if (b && live) { made = URL.createObjectURL(b); setUrl(made); } })
+      .catch(() => {});
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, [att.id, att.mime]);
+  if (!/^image\//.test(att.mime || '')) return null;
+  return url ? <img src={url} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover ring-1 ring-line" /> : <span className="h-10 w-10 shrink-0 rounded-lg bg-line/60" aria-hidden="true" />;
+}
+
 export function AttachmentsPanel({ recordType, recordId, canWrite = true, title = 'Documents and photos' }) {
   const files = useLoad(() => api.get(`/api/attachments/${recordType}/${recordId}`), `${recordType}/${recordId}`);
   const input = useRef(null);
@@ -271,10 +290,12 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
         <ul className="divide-y divide-line">
           {files.data.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5">
+              <Thumb att={a} />
               <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium text-teal hover:underline" onClick={() => openAttachment(a).catch(setError)}>
                 {a.filename}
               </button>
               {a.tags?.map((t) => <Tag key={t}>{t}</Tag>)}
+              {a.drive_file_id && <Tag tone="success" title="A copy is in Google Drive">Drive</Tag>}
               <span className="text-xs text-muted">{Math.max(1, Math.round((a.size || 0) / 1024))} KB · {a.created_at?.slice(0, 10)}</span>
               {canWrite && <Button size="sm" variant="ghost" onClick={() => remove(a)} aria-label={`Delete ${a.filename}`}>Delete</Button>}
             </li>
@@ -297,6 +318,7 @@ export function ConnectPanel() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [linkSent, setLinkSent] = useState(null);
   useEffect(() => setUrl(server.url || ''), [server.url]);
 
   const run = async (fn) => {
@@ -346,7 +368,16 @@ export function ConnectPanel() {
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => session.signIn(email, password)); }}>
               <TextInput label="Email" type="email" value={email} onChange={setEmail} autoComplete="email" />
               <TextInput label="Password" type="password" value={password} onChange={setPassword} autoComplete="current-password" />
-              <Button type="submit" variant="primary" disabled={busy}>Sign in</Button>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button type="submit" variant="primary" disabled={busy}>Sign in</Button>
+                {session.magicLinks && (
+                  <button type="button" className="text-sm font-medium text-teal underline" disabled={busy || !email.trim()}
+                    onClick={() => run(async () => setLinkSent((await session.requestLink(email)).message))}>
+                    Email me a sign-in link instead
+                  </button>
+                )}
+              </div>
+              {linkSent && <Notice tone="success">{linkSent}</Notice>}
             </form>
           )}
           {status === 'loading' && <Spinner label="Connecting" />}
@@ -356,6 +387,30 @@ export function ConnectPanel() {
             </button>
           )}
         </div>
+      </Card>
+    </div>
+  );
+}
+
+/** #/sign-in-link?token=… from the sign-in email. */
+export function SignInLink() {
+  const session = useSession();
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.hash.split('?')[1] || '').get('token');
+    if (!token) { setError(new Error('This link has no token in it.')); return; }
+    session.redeemLink(token).then(() => { window.location.hash = '#/'; }).catch(setError);
+    // Run once for the token in the address.
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="mx-auto max-w-xl">
+      <Card title="Signing you in">
+        {error ? (
+          <>
+            <ErrorNotice error={error} />
+            <a className="mt-3 inline-block text-sm font-medium text-teal underline" href="#/">Go to sign in</a>
+          </>
+        ) : <Spinner label="Checking the link" />}
       </Card>
     </div>
   );

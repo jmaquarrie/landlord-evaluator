@@ -8,6 +8,7 @@ import DealPage from './pages/DealPage.jsx';
 import AssumptionsPage from './pages/AssumptionsPage.jsx';
 import OfferPackPage from './pages/OfferPackPage.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
+import { SignInLink } from './os/components.jsx';
 import TodayPage from './os/pages/TodayPage.jsx';
 import PortfolioPage from './os/pages/PortfolioPage.jsx';
 import PropertyPage from './os/pages/PropertyPage.jsx';
@@ -22,6 +23,7 @@ import SettingsPage from './os/pages/SettingsPage.jsx';
 import LenderPackPage from './os/pages/LendingPage.jsx';
 import RentsPage from './os/pages/RentsPage.jsx';
 import AskPage from './os/pages/AssistantPage.jsx';
+import ChatPage, { ChatLauncher } from './os/pages/ChatPage.jsx';
 import OutreachPage, { OutreachLetters } from './os/pages/OutreachPage.jsx';
 
 const icon = (d) => (
@@ -36,6 +38,7 @@ const NAV = [
   { id: 'projects', label: 'Projects', href: '#/projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'portfolio', label: 'Portfolio', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
   { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>) },
+  { id: 'chat', label: 'Chat', href: '#/chat', icon: icon(<><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9.5h8M8 12.5h5" /></>) },
   { id: 'ask', label: 'Ask', href: '#/ask', icon: icon(<><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.2M12 16.5h0" /></>) },
   { id: 'finance', label: 'Finance', href: '#/finance', icon: icon(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />) },
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
@@ -46,7 +49,7 @@ const SECTION_NAV = {
   project: 'projects', projects: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts',
-  finance: 'finance', statement: 'finance', settings: 'settings', ask: 'ask',
+  finance: 'finance', statement: 'finance', settings: 'settings', ask: 'ask', chat: 'chat',
 };
 
 function Logo() {
@@ -144,6 +147,7 @@ function Shell() {
 
   if (section === 'deal' && tab === 'pack') return <OfferPackPage id={id} />;
   if (section === 'lender-pack') return <LenderPackPage />;
+  if (section === 'sign-in-link') return <div className="min-h-screen bg-paper px-4 py-10"><SignInLink /></div>;
   if (section === 'outreach-letters') return <OutreachLetters id={id} />;
 
   let page;
@@ -154,6 +158,7 @@ function Shell() {
     case 'rents': page = <RentsPage />; break;
     case 'outreach': page = <OutreachPage id={id} />; break;
     case 'ask': page = <AskPage />; break;
+    case 'chat': page = <ChatPage id={id} />; break;
     case 'assumptions': page = <AssumptionsPage />; break;
     case 'projects': page = <ProjectsPage />; break;
     case 'project': page = <ProjectPage id={id} />; break;
@@ -200,6 +205,7 @@ function Shell() {
           )}
         </div>
       </main>
+      {section !== 'chat' && <ChatLauncher />}
     </div>
   );
 }

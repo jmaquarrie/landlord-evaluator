@@ -48,11 +48,13 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               }
             />
             <NumberInput
-              label="Rent per month"
+              label={a.strategyIncome ? 'Long-let rent per month' : 'Rent per month'}
               kind="money"
               value={deal.rent}
               onChange={(v) => update({ rent: v, estimated: { ...deal.estimated, rent: false } })}
-              hint={deal.estimated?.rent ? 'Estimated — check local asking rents' : undefined}
+              hint={a.strategyIncome
+                ? `${a.strategyIncome.strategy === 'hmo' ? 'HMO' : 'SA'} income ${gbp(a.inputs.rent)}/mo is used (Strategy tab); lender counts ${gbp(b.refiRent)}/mo`
+                : deal.estimated?.rent ? 'Estimated — check local asking rents' : undefined}
             />
             <NumberInput label="Months to refinance" value={deal.monthsToRefi} onChange={(v) => update({ monthsToRefi: v })} min={1} max={24} suffix="mo" />
             {deal.tenure === 'leasehold' ? (

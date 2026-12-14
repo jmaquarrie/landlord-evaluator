@@ -64,6 +64,9 @@ export function calcBrr(deal, A) {
   const months = Math.max(1, Number(deal.monthsToRefi) || 6);
   const arv = Math.max(0, Number(deal.arv) || 0);
   const rent = Math.max(0, Number(deal.rent) || 0);
+  // Rent the lender counts for the refinance: normally the rent, but an SA lender may count a
+  // different figure (holiday-let or long-let rent). Set by applyStrategy in strategy.js.
+  const refiRent = Number(deal.refiRent) > 0 ? Number(deal.refiRent) : rent;
   const nation = deal.nation || A.buyer.nation;
 
   const bridge = A.bridging.use ? price * A.bridging.ltv : 0;
@@ -78,7 +81,7 @@ export function calcBrr(deal, A) {
 
   const icr = requiredIcr(A);
   const ltvLoan = arv * A.refi.ltv;
-  const icrLoan = rent > 0 ? (rent * 12) / (icr * A.refi.icrStressRate) : 0;
+  const icrLoan = refiRent > 0 ? (refiRent * 12) / (icr * A.refi.icrStressRate) : 0;
   const refiLoan = Math.min(ltvLoan, icrLoan);
   const limitedBy = icrLoan < ltvLoan ? 'rent' : 'ltv';
   const refiFees = refiLoan * A.refi.productFeePct + A.refi.brokerFee + A.refi.valuationFee + A.refi.legals;
@@ -104,7 +107,8 @@ export function calcBrr(deal, A) {
     icrLoan,
     limitedBy,
     requiredIcr: icr,
-    icrCover: refiLoan > 0 ? (rent * 12) / (refiLoan * A.refi.icrStressRate) : 0,
+    icrCover: refiLoan > 0 ? (refiRent * 12) / (refiLoan * A.refi.icrStressRate) : 0,
+    refiRent,
     refiFees,
     released,
     moneyLeftIn,
@@ -297,7 +301,7 @@ export function stressTests(deal, A, target) {
     { id: 'refurb', label: 'Refurb overrun 20%', deal: { ...deal, refurbCost: deal.refurbCost * 1.2 }, A },
     { id: 'time', label: 'Works take 3 months longer', deal: { ...deal, monthsToRefi: (Number(deal.monthsToRefi) || 6) + 3 }, A },
     { id: 'rate', label: 'Refinance rate 2% higher', deal, A: { ...A, refi: { ...A.refi, rate: A.refi.rate + 0.02, icrStressRate: A.refi.icrStressRate + 0.02 } } },
-    { id: 'rent', label: 'Rent 10% lower', deal: { ...deal, rent: deal.rent * 0.9 }, A },
+    { id: 'rent', label: 'Rent 10% lower', deal: { ...deal, rent: deal.rent * 0.9, ...(deal.refiRent ? { refiRent: deal.refiRent * 0.9 } : {}) }, A },
     { id: 'combo', label: 'ARV −10% and refurb +20%', deal: { ...deal, arv: deal.arv * 0.9, refurbCost: deal.refurbCost * 1.2 }, A },
   ];
   return scenarios.map((s) => {

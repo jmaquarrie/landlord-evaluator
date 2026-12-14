@@ -16,6 +16,10 @@ import prospectingRoutes from './routes/prospecting.js';
 import agentRoutes, { askAiConfig } from './routes/agent.js';
 import planningRoutes from './routes/planning.js';
 import reviewRoutes from './routes/review.js';
+import hermesRoutes from './routes/hermes.js';
+import areaRoutes from './routes/area.js';
+import storageRoutes from './routes/storage.js';
+import { createStorage } from './domain/storage.js';
 import importRoutes from './routes/imports.js';
 import { accessFor, userFromToken, usersExist } from './domain/auth.js';
 
@@ -39,7 +43,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
 
   // Who is calling. Order: automation token, then a user's session token. With no users and no
   // automation token set, the server is open (first run / local use) and acts as the owner.
-  const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/freeagent/callback']);
+  const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/auth/link', '/api/auth/link/redeem', '/api/freeagent/callback', '/api/storage/gdrive/callback']);
   app.addHook('onRequest', async (req, reply) => {
     const url = req.url.split('?')[0];
     if (!url.startsWith('/api/')) return;
@@ -83,17 +87,21 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
     return { ok: true };
   });
 
-  await app.register(authRoutes, { db });
+  await app.register(authRoutes, { db, ...(agent.env ? { env: agent.env } : {}), ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(stateRoutes, { db });
   await app.register(configRoutes, { db });
-  await app.register(attachmentRoutes, { db, attachmentsDir });
-  await app.register(statementRoutes, { db, attachmentsDir, ...(statementAi !== undefined ? { ai: statementAi } : {}), fetchImpl });
+  const storage = createStorage({ db, dir: attachmentsDir, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
+  await app.register(storageRoutes, { storage });
+  await app.register(attachmentRoutes, { db, attachmentsDir, storage });
+  await app.register(statementRoutes, { db, attachmentsDir, storage, ...(statementAi !== undefined ? { ai: statementAi } : {}), fetchImpl });
   await app.register(reportRoutes, { db });
   await app.register(prospectingRoutes, { db, fetchImpl, askAi: agent.askAi !== undefined ? agent.askAi : askAiConfig() });
   await app.register(planningRoutes, { db });
   await app.register(reviewRoutes, { db });
   await app.register(importRoutes, { db });
-  await app.register(agentRoutes, { db, attachmentsDir, fetchImpl, ...agent });
+  await app.register(areaRoutes, { db, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
+  await app.register(hermesRoutes, { db, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
+  await app.register(agentRoutes, { db, attachmentsDir, storage, fetchImpl, ...(freeagent !== undefined ? { freeagent } : {}), ...agent });
   await app.register(freeagentRoutes, { db, fetchImpl, ...(freeagent !== undefined ? { cfg: freeagent } : {}) });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
 

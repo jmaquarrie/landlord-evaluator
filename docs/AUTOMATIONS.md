@@ -171,10 +171,27 @@ Chasers the app drafts itself:
   `chasers.repeatAfterDays` after it was sent. When n8n reports a certificate chaser `done`, those
   certificates are marked "requested"; entering the new certificate date sets them back to ok.
 
-## 7. Approve from your phone (Home Assistant)
+## 7. Approve from your phone (n8n, or Home Assistant)
 
-With `HA_URL`, `HA_TOKEN` and `HA_NOTIFY_SERVICE` set, each new proposal sends a notification to
-the HA companion app with Approve and Reject buttons. To act on the buttons, add to HA's
+Set `APPROVAL_WEBHOOK_URL` to an n8n Webhook node. Each new proposal is posted to it:
+
+```json
+{ "event": "approval.created",
+  "approval": { "id": "…", "kind": "email", "title": "Chase gas safety for 12 Sample Street", "summary": "…" },
+  "decide": { "method": "POST", "url": "https://app.example/api/approvals/<id>/decide",
+              "approve": { "decision": "approve" }, "reject": { "decision": "reject" } },
+  "open": "https://app.example/#/" }
+```
+
+A simple n8n flow: Webhook → Telegram (or email, or a message to Hermes) with two buttons →
+on a button press, an HTTP Request node calls `decide.url` with the body for that button and the
+headers `Authorization: Bearer <API_TOKEN>`, `X-Approval-Token: <APPROVAL_TOKEN>` and
+`X-Actor: n8n-phone`. Set `APPROVAL_WEBHOOK_SECRET` and check `X-Webhook-Secret` in the webhook
+so only this server can post to it. Items the app carries out itself (explaining a bank line in
+FreeAgent) run the moment they are approved; everything else is picked up by the executor
+(section 6).
+
+Home Assistant still works if you use it (`HA_URL`, `HA_TOKEN`, `HA_NOTIFY_SERVICE`): add to HA's
 `configuration.yaml` (secrets in `secrets.yaml`):
 
 ```yaml
@@ -188,26 +205,15 @@ rest_command:
       X-Actor: home-assistant
     content_type: application/json
     payload: '{"decision": "{{ decision }}"}'
-
-automation:
-  - alias: Property OS approval buttons
-    trigger:
-      - platform: event
-        event_type: mobile_app_notification_action
-    condition: "{{ trigger.event.data.action.startswith('PROPERTY_OS_') }}"
-    action:
-      - service: rest_command.property_os_decide
-        data:
-          decision: "{{ 'approve' if trigger.event.data.action.startswith('PROPERTY_OS_APPROVE_') else 'reject' }}"
-          id: "{{ trigger.event.data.action.split('_')[-1] }}"
 ```
 
-Approval ids are UUIDs (no underscores), so the last part of the action name is the id.
+and an automation on `mobile_app_notification_action` whose action starts with `PROPERTY_OS_`
+(`PROPERTY_OS_APPROVE_<id>` or `PROPERTY_OS_REJECT_<id>`).
 
 ## 8. Ask your documents
 
 PDFs and text files are read when uploaded and indexed for search (Postgres full-text). Photos
-and scanned PDFs have no text yet (OCR would be a later addition). Files uploaded before this
+and scanned PDFs are read with OCR when Tesseract is installed (the Docker image has it). Files uploaded before this
 existed: Settings > Assistant > "Read new documents".
 
 The Ask page searches them; with `ASK_AI_*` (or `STATEMENT_AI_*`) set it also answers the
@@ -239,13 +245,39 @@ The listing and rent intake (section 5) now asks the AI model (`ASK_AI_*` or `ST
 when the built-in reader finds nothing in an alert email; the reply says `reader: "ai"`. Without
 an AI model nothing changes.
 
-## 11. Hermes (MCP server)
+## 11. Hermes: tools and chat
 
-`connectors/hermes-mcp/` is an MCP server Hermes starts over stdio: read today's work, properties,
-deals, contacts and documents; propose emails and tasks into the approval queue; draft chasers;
-check and log AI spend. Setup and the tool list: `connectors/hermes-mcp/README.md`.
+Two links, both set up once:
 
-## 12. Ideas for next recipes
+1. **Hermes reads the app** through the MCP server in `connectors/hermes-mcp/` (today's work,
+   properties, deals, contacts, documents, cashflow; it proposes emails and tasks into the approval
+   queue and can't approve). Setup: `connectors/hermes-mcp/README.md`.
+2. **You chat with Hermes from the app** (Chat page, or "Ask Hermes" on any page). The app talks
+   to Hermes's OpenAI-compatible API server. Settings › Hermes chat lists each Hermes server (one
+   per profile), finds the agents with "Find my agents", and picks the one to use. The panel tells
+   Hermes which page you're on, so "is this one compliant?" works from a property.
+
+## 12. FreeAgent explanations
+
+After the morning fetch (section 4), each agent payment that matched a statement is split by
+category (rent in, fees and repairs out) and put in the approval queue, once the categories are
+mapped in Settings › FreeAgent (one mapping per entity, because each has its own FreeAgent
+account). Approving writes the explanations to that entity's FreeAgent; rejecting leaves the
+bank line for you. Payments out can be sent the same way from Finance › Bank.
+
+## 13. Sign-in links
+
+Settings › People and access › Sign-in links. Set `SIGN_IN_WEBHOOK_URL` to an n8n Webhook node;
+the app posts `{ "event": "sign_in.link", "email", "name", "url", "expires_at" }` and n8n sends
+`url` to `email` (Gmail node). Links work once and expire (15 minutes by default).
+
+## 14. Google Drive copies, nightly
+
+With Drive switched on (Settings › Server and data › File storage), new files are copied as they
+arrive. A nightly `POST /api/storage/gdrive/push` copies any that failed and, if "keep a copy on
+this server" is off, removes local copies that are safely in Drive.
+
+## 15. Ideas for next recipes
 
 - Weekly: Hermes reads `today`, drafts a summary email to you into the approval queue
 - Monthly: export FreeAgent bank CSV and import it (Settings > Import) until the live link is set up

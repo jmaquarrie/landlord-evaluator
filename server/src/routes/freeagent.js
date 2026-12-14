@@ -9,15 +9,21 @@
 //   GET  /api/freeagent/transactions?entity_id=&status=unmatched|matched|ignored&direction=in
 //   PATCH /api/freeagent/transactions/:id {statement_id?, match_status?}
 //   GET  /api/freeagent/reconciliation?entity_id=  statements vs bank payments
+//   POST /api/freeagent/:entityId/categories       read the entity's chart of accounts from FreeAgent
+//   GET  /api/freeagent/categories?entity_id=      categories, saved mapping and suggestions
+//   PUT  /api/freeagent/categories/map             { entity_id, appCategory, nominal_code } (empty clears)
+//   GET  /api/freeagent/transactions/:id/explanation?category=   preview what would be written
+//   POST /api/freeagent/transactions/:id/explain   { category?, description? } -> approval queue
 import { requireOwner } from '../domain/access.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { audit } from '../domain/audit.js';
 import {
   authorizeUrl, completeAuthorization, disconnect, freeagentConfig, reconciliation, syncEntity,
 } from '../domain/freeagent.js';
+import { categoryMapping, draftExplanation, proposeExplanation, proposeMatched, saveMapping, syncCategories } from '../domain/freeagentBooks.js';
 import { accessOf, actorOf } from './records.js';
 
-export default async function freeagentRoutes(app, { db, cfg = freeagentConfig(), fetchImpl }) {
+export default async function freeagentRoutes(app, { db, cfg = freeagentConfig(), fetchImpl, notify = null }) {
   app.addHook('preHandler', async (req) => {
     if (req.url.startsWith('/api/freeagent/') && !req.url.startsWith('/api/freeagent/callback')) requireOwner(accessOf(req));
   });
@@ -47,7 +53,8 @@ export default async function freeagentRoutes(app, { db, cfg = freeagentConfig()
     const results = [];
     for (const { entity_id } of (await db.query('SELECT entity_id FROM freeagent_connections')).rows) {
       try {
-        results.push({ ok: true, ...(await syncEntity(db, cfg, entity_id, { fetchImpl, actor: actorOf(req) })) });
+        const r = await syncEntity(db, cfg, entity_id, { fetchImpl, actor: actorOf(req) });
+        results.push({ ok: true, ...r, proposed: await proposeMatched(db, entity_id, { actor: actorOf(req), notify }) });
       } catch (err) {
         results.push({ ok: false, entity_id, error: err.message });
       }
@@ -58,7 +65,8 @@ export default async function freeagentRoutes(app, { db, cfg = freeagentConfig()
   app.post('/api/freeagent/:entityId/sync', async (req) => {
     const from = req.body?.from_date;
     if (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) throw badRequest('from_date must be YYYY-MM-DD');
-    return syncEntity(db, cfg, req.params.entityId, { fetchImpl, fromDate: from, actor: actorOf(req) });
+    const r = await syncEntity(db, cfg, req.params.entityId, { fetchImpl, fromDate: from, actor: actorOf(req) });
+    return { ...r, proposed: await proposeMatched(db, req.params.entityId, { actor: actorOf(req), notify }) };
   });
 
   app.delete('/api/freeagent/:entityId', async (req) => {
@@ -73,6 +81,8 @@ export default async function freeagentRoutes(app, { db, cfg = freeagentConfig()
     if (req.query.entity_id) where.push(`t.entity_id = $${params.push(req.query.entity_id)}`);
     if (req.query.status) where.push(`t.match_status = $${params.push(req.query.status)}`);
     if (req.query.direction === 'in') where.push('t.amount > 0');
+    if (req.query.direction === 'out') where.push('t.amount < 0');
+    if (req.query.explanation) where.push(`t.explanation_status = $${params.push(req.query.explanation)}`);
     return (await db.query(
       `SELECT t.*, a.name AS account_name FROM bank_transactions t JOIN bank_accounts a ON a.id = t.bank_account_id
         ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY t.dated_on DESC LIMIT 1000`,
@@ -101,4 +111,22 @@ export default async function freeagentRoutes(app, { db, cfg = freeagentConfig()
   });
 
   app.get('/api/freeagent/reconciliation', async (req) => reconciliation(db, { entityId: req.query.entity_id }));
+
+  app.post('/api/freeagent/:entityId/categories', async (req) => syncCategories(db, cfg, req.params.entityId, { fetchImpl }));
+  app.get('/api/freeagent/categories', async (req) => categoryMapping(db, { entityId: req.query.entity_id || null }));
+  app.put('/api/freeagent/categories/map', async (req) => {
+    const { entity_id, appCategory, nominal_code } = req.body || {};
+    if (!entity_id || !appCategory) throw badRequest('entity_id and appCategory are required');
+    await saveMapping(db, entity_id, String(appCategory), nominal_code ? String(nominal_code) : null, { actor: actorOf(req) });
+    return categoryMapping(db, { entityId: entity_id });
+  });
+  app.get('/api/freeagent/transactions/:id/explanation', async (req) => {
+    const d = await draftExplanation(db, req.params.id, { category: req.query.category || null });
+    return d.explanations;
+  });
+  app.post('/api/freeagent/transactions/:id/explain', async (req, reply) => {
+    const a = await proposeExplanation(db, req.params.id, { category: req.body?.category || null, description: req.body?.description || null }, { actor: actorOf(req), notify });
+    reply.code(201);
+    return a;
+  });
 }

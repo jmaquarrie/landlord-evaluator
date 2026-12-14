@@ -34,11 +34,11 @@ change is in the audit log; a nightly backup is restored successfully once.
 - [x] Money in and out entered by hand per property, profit by property per tax year (Finance)
 - [x] Sign-in for several people (owner, spouse, accountant, broker) with per-entity view or
       edit access; automation token for n8n/Hermes (`003_auth.sql`, `domain/access.js`)
-- [ ] Optional later: passkeys or magic-link sign-in instead of passwords
+- [x] Sign-in links by email (n8n sends them; off by default, Settings › People and access). Passkeys not done
 - [x] Nightly backup script (database + documents, `age` encryption, `rclone` off-site) and
       restore script, round-trip tested; see `docs/OPERATIONS.md`
 - [ ] Owner to set up the cron job and do one restore test on the real server
-- [ ] Attachments to Google Drive (`storage = 'gdrive'`) as an option, with thumbnails for photos
+- [x] Attachments copied to Google Drive (`drive.file` scope, Settings › Server and data › File storage), optional local copy, photo thumbnails in every documents list
 - [x] Historical import from CSV with preview: money lines (bank or FreeAgent export, deduped), certificates, tenancies (Settings > Import)
 - [x] Settings screens: custom fields, lists, project templates (editor, versions), compliance
       rules and thresholds (effective dates), automations, people and access, settings file
@@ -101,8 +101,9 @@ shows each person's share for Self Assessment, and the MTD quarterly figures are
       agent's lump sum to posted statements (auto when unambiguous, manual otherwise); Finance >
       Bank; Today alert when a payment is not in the bank (built against a fake FreeAgent in
       tests; first real connection still to do)
-- [ ] FreeAgent categories and explanations: pull the chart of accounts, map to app categories,
-      and (with approval) explain matched bank lines in FreeAgent
+- [x] FreeAgent categories and explanations: chart of accounts per entity, mapping with suggestions
+      (Settings › FreeAgent), matched agent payments split by category and explained in FreeAgent
+      after approval (executor `app`); payments out explained from Finance › Bank
 - [ ] Note: FreeAgent's Properties endpoint only works for UK unincorporated landlord accounts;
       for companies tag by project or keep the property link in this app
 - [x] P&L per property, per entity, per person (income tax split; company profit shown by
@@ -131,7 +132,8 @@ move a lead to an offer in two taps, and every agent conversation is on the cont
       built-in reader, new Lead deals, duplicates matched, price drops recorded; browser sync no
       longer deletes deals the server made after the browser's last read
 - [x] Rent comparables from to-let alert emails; rent estimate per sector and beds (Deals > Rents)
-- [ ] Free data: EPC register, Land Registry (already in the app), planning, ONS rents
+- [x] Free data: EPC register (`EPC_API_KEY`), planning constraints, ONS rents (CSV import) on the
+      property Area tab and the deal Evidence tab; Land Registry already in the deal finder
 - [x] Morning digest with buy-box score (Today > New listings; `/api/digest.txt` for n8n to email)
 - [x] "Which entity should buy?" comparison in the deal page (tab "Which entity buys")
 - [x] Contact page with timeline, follow-up cadences (per contact or per type), follow-ups on Today
@@ -152,7 +154,11 @@ page or Home Assistant, with token spend under the monthly cap.
       for Hermes and n8n
 - [x] Hermes connector: MCP server in `connectors/hermes-mcp/` (reads the API, proposes, logs tokens;
       can't approve)
-- [x] Home Assistant notifications with approve/reject (HA_* env, YAML in AUTOMATIONS.md)
+- [x] Chat with Hermes in the app (Chat page and "Ask Hermes" on every page; agents picked in
+      Settings › Hermes chat from each Hermes API server; page context; history saved)
+- [x] Approvals announced by webhook to n8n (`APPROVAL_WEBHOOK_URL`) for phone buttons; Home
+      Assistant optional
+- [x] Home Assistant notifications with approve/reject (optional; HA_* env, YAML in AUTOMATIONS.md)
 - [x] Ask your documents: text from PDFs and text files indexed on upload, full-text search,
       optional AI answer with sources (Ask page)
 - [x] OCR for photos and scanned PDFs so they become searchable (Tesseract when installed; Docker image has it)
@@ -162,14 +168,17 @@ page or Home Assistant, with token spend under the monthly cap.
 
 - [x] New strategies: HMO, serviced accommodation, commercial — `properties.strategy`, compliance
       rules limited by `strategies`, project templates "HMO conversion" and "Serviced accommodation setup"
-- [ ] HMO room-by-room rents and SA nightly income in the deal calculator
+- [x] HMO room-by-room rents and SA nightly income in the deal calculator (deal tab Strategy; `src/lib/finance/strategy.js`)
 
 ---
 
 ## Open decisions for the owner
 
+Decided: FreeAgent is one account per entity (each company has its own). Hermes is the AI
+interface and n8n runs workflows; Home Assistant is not used.
+
+
 - Self-host on the LXC (recommended) or a small cloud VM
-- FreeAgent: one account per entity, or one account with projects
 - MTD start date for each person
 - Which automations may send without approval, and the monthly token cap
 - Whether a Form 17 is filed for the jointly held property (the app assumes 50/50 for income tax

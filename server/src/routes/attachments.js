@@ -1,7 +1,8 @@
 // Documents and photos on any record: POST multipart to /api/attachments/:recordType/:recordId.
-// Files are stored on local disk (ATTACHMENTS_DIR); `storage` leaves room for Google Drive later.
+// Files are stored on local disk (ATTACHMENTS_DIR) and, when switched on, copied to Google Drive
+// (server/src/domain/storage.js).
 import { createReadStream } from 'node:fs';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { RECORD_TYPES, RECORD_TYPE_PATHS } from '../domain/resources.js';
 import { getRecord, resource } from '../domain/records.js';
@@ -24,13 +25,15 @@ async function checkRecord(db, req, recordType, recordId, mode) {
 
 const safeName = (name) => path.basename(name || 'file').replace(/[^\w.\- ]+/g, '_').slice(0, 200) || 'file';
 
-export default async function attachmentRoutes(app, { db, attachmentsDir }) {
+import { createStorage } from '../domain/storage.js';
+
+export default async function attachmentRoutes(app, { db, attachmentsDir, storage = createStorage({ db, dir: attachmentsDir }) }) {
   await mkdir(attachmentsDir, { recursive: true });
 
   app.get('/api/attachments/:recordType/:recordId', async (req) => {
     await checkRecord(db, req, req.params.recordType, req.params.recordId, 'read');
     return (await db.query(
-      'SELECT id, record_type, record_id, filename, mime, size, storage, storage_key, tags, created_at, text_status FROM attachments WHERE record_type = $1 AND record_id = $2 ORDER BY created_at DESC',
+      'SELECT id, record_type, record_id, filename, mime, size, storage, storage_key, tags, created_at, text_status, drive_file_id FROM attachments WHERE record_type = $1 AND record_id = $2 ORDER BY created_at DESC',
       [req.params.recordType, req.params.recordId],
     )).rows;
   });
@@ -45,19 +48,20 @@ export default async function attachmentRoutes(app, { db, attachmentsDir }) {
       const id = newId();
       const filename = safeName(part.filename);
       const key = path.join(recordType, recordId.replace(/[^\w-]/g, '_'), `${id}-${filename}`);
-      await mkdir(path.join(attachmentsDir, path.dirname(key)), { recursive: true });
-      await writeFile(path.join(attachmentsDir, key), buf);
+      const where = await storage.save({ id, record_type: recordType, record_id: recordId, filename, mime: part.mimetype, storage_key: key }, buf);
       const { rows } = await db.query(
-        `INSERT INTO attachments (id, record_type, record_id, filename, mime, size, storage, storage_key, tags)
-         VALUES ($1, $2, $3, $4, $5, $6, 'local', $7, $8) RETURNING *`,
-        [id, recordType, recordId, filename, part.mimetype, buf.length, key, tags],
+        `INSERT INTO attachments (id, record_type, record_id, filename, mime, size, storage, storage_key, tags, drive_file_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+        [id, recordType, recordId, filename, part.mimetype, buf.length, where.storage, key, tags, where.drive_file_id],
       );
       await audit(db, { actor: actorOf(req), action: 'attach', recordType, recordId, after: rows[0] });
       // Read the text now so the file is searchable straight away (PDF and text files).
       const { search: _s, text_content: _t, ...row } = rows[0];
-      row.text_status = await indexAttachment(db, attachmentsDir, rows[0], { ocrNow: false });
-      // OCR can take a while: read photos and scans after replying.
-      if (row.text_status === 'ocr_pending') indexAttachment(db, attachmentsDir, rows[0]).catch(() => {});
+      row.text_status = await indexAttachment(db, storage, rows[0], { ocrNow: false });
+      // OCR can take a while: read photos and scans after replying. Then drop the local copy if Drive has it.
+      if (row.text_status === 'ocr_pending') {
+        indexAttachment(db, storage, rows[0]).then(() => storage.tidy({ ...rows[0], text_status: 'ocr' })).catch(() => {});
+      } else await storage.tidy({ ...rows[0], text_status: row.text_status });
       saved.push(row);
     }
     if (!saved.length) throw badRequest('No file in the upload');
@@ -76,13 +80,13 @@ export default async function attachmentRoutes(app, { db, attachmentsDir }) {
     const row = await load(req, 'read');
     reply.header('content-type', row.mime || 'application/octet-stream');
     reply.header('content-disposition', `inline; filename="${row.filename.replace(/"/g, '')}"`);
-    return reply.send(createReadStream(path.join(attachmentsDir, row.storage_key)));
+    return reply.send(createReadStream(await storage.localFile(row)));
   });
 
   app.delete('/api/attachments/file/:id', async (req) => {
     const row = await load(req, 'write');
     await db.query('DELETE FROM attachments WHERE id = $1', [row.id]);
-    await unlink(path.join(attachmentsDir, row.storage_key)).catch(() => {});
+    await storage.remove(row);
     await audit(db, { actor: actorOf(req), action: 'detach', recordType: row.record_type, recordId: row.record_id, before: row });
     return row;
   });

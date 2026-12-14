@@ -1,5 +1,5 @@
 // Phase 4 screens: approvals (Today card and history), Settings > Assistant (AI spend and cap,
-// Home Assistant), and Ask (search and questions over your documents).
+// n8n webhook or Home Assistant), and Ask (search and questions over your documents).
 // Server: server/src/routes/agent.js.
 import { useState } from 'react';
 import { Button, Card, Notice, Tag, cx } from '../../components/ui.jsx';
@@ -130,7 +130,8 @@ export function AssistantSettings() {
       <Prices value={settings.data?.ai_budget || {}} onSaved={() => { settings.reload(); budget.reload(); }} />
       <Card title="Connections" subtitle="Set on the server in .env; see docs/AUTOMATIONS.md">
         <ul className="space-y-2 text-sm">
-          <li className="flex justify-between gap-3"><span>Home Assistant phone notifications (HA_URL, HA_TOKEN, HA_NOTIFY_SERVICE)</span><Tag tone={cfg.data?.homeAssistant ? 'success' : 'neutral'}>{cfg.data?.homeAssistant ? 'On' : 'Off'}</Tag></li>
+          <li className="flex justify-between gap-3"><span>Approvals sent to n8n for phone buttons (APPROVAL_WEBHOOK_URL)</span><Tag tone={cfg.data?.approvalWebhook ? 'success' : 'neutral'}>{cfg.data?.approvalWebhook ? 'On' : 'Off'}</Tag></li>
+          <li className="flex justify-between gap-3"><span>Home Assistant notifications, if you use it (HA_URL, HA_TOKEN, HA_NOTIFY_SERVICE)</span><Tag tone={cfg.data?.homeAssistant ? 'success' : 'neutral'}>{cfg.data?.homeAssistant ? 'On' : 'Off'}</Tag></li>
           <li className="flex justify-between gap-3"><span>Approve from the phone (APPROVAL_TOKEN)</span><Tag tone={cfg.data?.approvalToken ? 'success' : 'neutral'}>{cfg.data?.approvalToken ? 'On' : 'Off'}</Tag></li>
           <li className="flex justify-between gap-3"><span>Reading photos and scanned PDFs (Tesseract OCR on the server)</span><Tag tone={cfg.data?.ocr ? 'success' : 'neutral'}>{cfg.data?.ocr ? 'On' : 'Not installed'}</Tag></li>
           <li className="flex justify-between gap-3"><span>AI answers for Ask (ASK_AI_* or STATEMENT_AI_*)</span><Tag tone={cfg.data?.askAiModel ? 'success' : 'neutral'}>{cfg.data?.askAiModel || 'Off: search only'}</Tag></li>

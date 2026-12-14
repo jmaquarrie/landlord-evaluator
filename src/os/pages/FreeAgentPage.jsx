@@ -44,7 +44,8 @@ export function FreeAgentSettings() {
   });
   const sync = (id) => run(`s${id}`, async () => {
     const r = await api.post(`/api/freeagent/${id}/sync`, {});
-    setResult(`Fetched ${r.accounts} bank account${r.accounts === 1 ? '' : 's'}, ${r.added} new transaction${r.added === 1 ? '' : 's'}, ${r.matched} matched to statements.`);
+    const p = r.proposed?.proposed ? ` ${r.proposed.proposed} sent for your approval to explain in FreeAgent.` : '';
+    setResult(`Fetched ${r.accounts} bank account${r.accounts === 1 ? '' : 's'}, ${r.added} new transaction${r.added === 1 ? '' : 's'}, ${r.matched} matched to statements.${p}`);
   });
   const disconnect = (id) => {
     if (!window.confirm('Disconnect FreeAgent for this entity? Imported transactions stay. Also remove the app in FreeAgent (Settings > Connected apps).')) return;
@@ -69,7 +70,7 @@ export function FreeAgentSettings() {
         </Card>
       ) : (
         <Card padded={false}>
-          <TableHeader title="FreeAgent accounts" subtitle={`Each owning entity connects to its own FreeAgent account${s.environment === 'sandbox' ? ' (sandbox)' : ''}. Read-only: nothing is written to your books.`} />
+          <TableHeader title="FreeAgent accounts" subtitle={`Each owning entity connects to its own FreeAgent account${s.environment === 'sandbox' ? ' (sandbox)' : ''}. Nothing is written to your books unless you approve it.`} />
           <Table rows={session.entities}
             columns={[
               { key: 'name', label: 'Entity', render: (e) => <span className="flex items-center gap-2"><EntityDot entity={e} />{e.name}</span> },
@@ -97,12 +98,75 @@ export function FreeAgentSettings() {
             ]} />
         </Card>
       )}
+      {s.configured && s.connections.length > 0 && <CategoryMapping />}
       <Card title="Schedule" subtitle="Fetch every morning with n8n">
         <p className="text-sm text-muted">Call <code>POST /api/freeagent/sync-all</code> with the automation token each morning. See docs/AUTOMATIONS.md.</p>
       </Card>
     </>
   );
 }
+
+/** Settings > FreeAgent: which FreeAgent category each of this app's money categories goes to, per entity. */
+function CategoryMapping() {
+  const session = useSession();
+  const data = useLoad(() => api.get('/api/freeagent/categories'), 'fa-cats');
+  const cfg = useLoad(() => api.get('/api/config/settings').then((all) => all.freeagent_categories || {}), 'fa-cats-cfg');
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  if (data.loading || cfg.loading) return <Loading />;
+  if (data.error) return <ErrorNotice error={data.error} onRetry={data.reload} />;
+  const run = async (key, fn) => {
+    setBusy(key);
+    setError(null);
+    try { await fn(); data.reload(); } catch (e) { setError(e); } finally { setBusy(null); }
+  };
+  const map = (entityId, appCategory, code) => api.put('/api/freeagent/categories/map', { entity_id: entityId, appCategory, nominal_code: code || null });
+  const toggleAuto = async (v) => {
+    await api.put('/api/config/settings/freeagent_categories', { value: { ...cfg.data, explainAfterPosting: v } });
+    cfg.reload();
+  };
+  return (
+    <>
+      <ErrorNotice error={error} />
+      <Card title="Explaining bank lines" subtitle="When an agent payment matches a statement, the app can split it by category (rent in, fees and repairs out) and ask you to approve writing that to FreeAgent.">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={cfg.data?.explainAfterPosting !== false} disabled={!session.isOwner} onChange={(e) => toggleAuto(e.target.checked)} />
+          After each fetch, put matched agent payments in the approval queue to explain
+        </label>
+      </Card>
+      {data.data.map((e) => {
+        const unset = e.rows.filter((r) => !r.chosen && r.suggestion);
+        return (
+          <Card key={e.id} padded={false}>
+            <TableHeader title={`Categories: ${e.name}`} subtitle={e.categories.length ? `${e.categories.length} categories read from this entity's FreeAgent account.` : 'Read the categories from FreeAgent first.'}
+              actions={session.isOwner && (
+                <span className="flex gap-2">
+                  {unset.length > 0 && <Button size="sm" disabled={!!busy} onClick={() => run(`u${e.id}`, async () => { for (const r of unset) await map(e.id, r.appCategory, r.suggestion.nominal_code); })}>Use {unset.length} suggestion{unset.length === 1 ? '' : 's'}</Button>}
+                  <Button size="sm" variant="primary" disabled={!!busy} onClick={() => run(`r${e.id}`, () => api.post(`/api/freeagent/${e.id}/categories`))}>{busy === `r${e.id}` ? 'Reading…' : e.categories.length ? 'Read again' : 'Read categories'}</Button>
+                </span>
+              )} />
+            {e.categories.length > 0 && (
+              <Table rows={e.rows} rowKey={(r) => r.appCategory}
+                columns={[
+                  { key: 'appCategory', label: 'In this app' },
+                  { key: 'fa', label: 'In FreeAgent', render: (r) => (
+                    <select aria-label={`FreeAgent category for ${r.appCategory}`} className="h-8 w-full max-w-[320px] rounded-md border border-line bg-white px-2 text-sm" disabled={!session.isOwner}
+                      value={r.chosen?.nominal_code || ''} onChange={(ev) => run(`m${e.id}`, () => map(e.id, r.appCategory, ev.target.value))}>
+                      <option value="">Not mapped</option>
+                      {e.categories.map((c) => <option key={c.url} value={c.nominal_code || c.url}>{c.nominal_code ? `${c.nominal_code} · ` : ''}{c.description} ({c.kind})</option>)}
+                    </select>
+                  ) },
+                  { key: 'hint', label: '', render: (r) => (r.chosen ? <Tag tone="success">Mapped</Tag> : r.suggestion ? <span className="text-xs text-muted">Suggest {r.suggestion.nominal_code} {r.suggestion.description}</span> : null) },
+                ]} />
+            )}
+          </Card>
+        );
+      })}
+    </>
+  );
+}
+
+const EXPLAINED = { none: null, proposed: ['neutral', 'Waiting for approval'], explained: ['success', 'Explained'], failed: ['danger', 'Explain failed'] };
 
 const STATUS = { paid: ['success', 'In the bank'], waiting: ['neutral', 'Waiting'], missing: ['danger', 'Not found'] };
 
@@ -111,7 +175,10 @@ export function BankReconciliation() {
   const session = useSession();
   const rec = useLoad(() => api.get('/api/freeagent/reconciliation'), 'fa-rec');
   const tx = useLoad(() => api.get('/api/freeagent/transactions', { status: 'unmatched', direction: 'in' }), 'fa-tx');
+  const out = useLoad(() => api.get('/api/freeagent/transactions', { direction: 'out', explanation: 'none' }), 'fa-out');
+  const cats = useLoad(() => api.get('/api/config/lists').then((l) => (Array.isArray(l) ? l.find((x) => x.key === 'cost_categories')?.items : l.cost_categories) || []), 'fa-catlist');
   const [error, setError] = useState(null);
+  const [note, setNote] = useState(null);
   if (!session.isOwner) return <Notice>Only an owner can see bank matching.</Notice>;
   if (rec.loading || tx.loading) return <Loading />;
   if (rec.error) return <ErrorNotice error={rec.error} onRetry={rec.reload} />;
@@ -127,10 +194,23 @@ export function BankReconciliation() {
       setError(e);
     }
   };
+  const explain = async (t, category = null) => {
+    setError(null);
+    setNote(null);
+    try {
+      await api.post(`/api/freeagent/transactions/${t.id}/explain`, category ? { category } : {});
+      setNote('Sent for your approval on the Today page. Nothing is written to FreeAgent until you approve it.');
+      rec.reload();
+      out.reload();
+    } catch (e) {
+      setError(e);
+    }
+  };
   const label = (r) => `${r.period_start ? `${dayMonth(r.period_start)} to ${dayMonth(r.period_end)}` : dayMonth(r.received_on)} · ${r.entity_name} · ${gbp(r.amount)}`;
   return (
     <div className="space-y-5">
       <ErrorNotice error={error} />
+      {note && <Notice tone="success">{note}</Notice>}
       {!rows.some((r) => r.connected) && <Notice>Connect FreeAgent in <a className="underline" href="#/settings/freeagent">Settings › FreeAgent</a> to check agent payments against the bank.</Notice>}
       <Card padded={false}>
         <TableHeader title="Agent payments" subtitle="Each posted statement, split by owner: did the money reach that owner's bank account?" />
@@ -142,6 +222,12 @@ export function BankReconciliation() {
             { key: 'amount', label: 'Expected', align: 'right', render: (r) => gbp(r.amount) },
             { key: 'bank', label: 'Bank', render: (r) => (r.transaction ? `${dayMonth(r.transaction.dated_on)} · ${r.transaction.description || ''}` : r.connected ? '—' : 'FreeAgent not connected') },
             { key: 'status', label: '', render: (r) => <Tag tone={STATUS[r.status][0]}>{STATUS[r.status][1]}</Tag> },
+            { key: 'explain', label: 'In FreeAgent', align: 'right', render: (r) => {
+              const t = r.transaction;
+              if (!t) return null;
+              const st = EXPLAINED[t.explanation_status || 'none'];
+              return st ? <Tag tone={st[0]}>{st[1]}</Tag> : <Button size="sm" onClick={() => explain(t)}>Explain…</Button>;
+            } },
           ]} />
       </Card>
       <Card padded={false}>
@@ -167,6 +253,22 @@ export function BankReconciliation() {
                 </span>
               );
             } },
+          ]} />
+      </Card>
+      <Card padded={false}>
+        <TableHeader title="Money out to explain" subtitle="Payments out of your accounts not yet explained in FreeAgent. Pick a category to send it for approval." />
+        <Table rows={(out.data || []).slice(0, 50)} empty={<p className="px-5 pb-5 text-sm text-muted">Nothing to explain.</p>}
+          columns={[
+            { key: 'dated_on', label: 'Date', render: (t) => dayMonth(t.dated_on) },
+            { key: 'entity', label: 'Owner', render: (t) => <EntityChip id={t.entity_id} /> },
+            { key: 'description', label: 'Description', render: (t) => t.description || '—' },
+            { key: 'amount', label: 'Amount', align: 'right', render: (t) => gbp(t.amount) },
+            { key: 'act', label: '', align: 'right', render: (t) => (
+              <select aria-label="Explain as" className="h-8 rounded-md border border-line bg-white px-2 text-xs" defaultValue="" onChange={(e) => e.target.value && explain(t, e.target.value)}>
+                <option value="">Explain as…</option>
+                {(cats.data || []).map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            ) },
           ]} />
       </Card>
     </div>

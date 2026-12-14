@@ -31,10 +31,10 @@ export default function CashflowTab({ deal, a, update }) {
 
   const lines = [
     ['Voids', -y.voids],
-    ['Letting and management', -y.management],
+    [a.strategyIncome?.strategy === 'sa' ? 'Platform, management and cleaning' : 'Letting and management', -y.management],
     ['Maintenance', -y.maintenance],
     ['Insurance', -y.insurance],
-    ['Compliance and licensing', -y.compliance],
+    [a.strategyIncome ? 'Bills, licensing and compliance' : 'Compliance and licensing', -y.compliance],
     ...(y.serviceCharge ? [['Service charge and ground rent', -y.serviceCharge]] : []),
     [A.refi.repayment === 'repayment' ? 'Mortgage payment' : 'Mortgage interest', -y.debtService],
     [A.buyer.type === 'company' ? 'Corporation tax' : 'Income tax (Section 24)', -y.tax],
@@ -88,7 +88,14 @@ export default function CashflowTab({ deal, a, update }) {
         <div className="space-y-5">
           <Card title="Quick what-if">
             <div className="grid gap-3">
-              <NumberInput label="Rent per month" kind="money" value={deal.rent} onChange={(v) => update({ rent: v })} />
+              {a.strategyIncome ? (
+                <p className="text-sm text-slate-600">
+                  Income {gbp(a.inputs.rent)}/mo from the {a.strategyIncome.strategy === 'hmo' ? 'room rents' : 'nightly rate'}.{' '}
+                  <a href={`#/deal/${deal.id}/strategy`} className="font-medium text-indigo-700 hover:underline">Change</a>
+                </p>
+              ) : (
+                <NumberInput label="Rent per month" kind="money" value={deal.rent} onChange={(v) => update({ rent: v })} />
+              )}
               <NumberInput label="Mortgage rate" kind="percent" value={A.refi.rate} onChange={(v) => setOverride('refi', { rate: v })} />
             </div>
           </Card>
@@ -100,7 +107,7 @@ export default function CashflowTab({ deal, a, update }) {
               value={left <= 0 ? (y.net > 0 ? 'Infinite' : '—') : pct(y.net / left, 0)}
               hint={left <= 0 ? 'All your cash came back' : 'Cash-on-cash'}
             />
-            <Metric label="Break-even rent" value={`${gbpK(breakEven)}/mo`} hint={`${pct(1 - breakEven / (deal.rent || 1), 0)} headroom`} />
+            <Metric label="Break-even rent" value={`${gbpK(breakEven)}/mo`} hint={`${pct(1 - breakEven / (a.inputs.rent || 1), 0)} headroom`} />
           </div>
           <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
             During works: about <strong className="text-slate-900">{gbp(duringWorks)}/mo</strong> in holding costs{A.bridging.use ? ' and bridging interest (rolled up into the bridge)' : ''}. It's already counted in money left in.

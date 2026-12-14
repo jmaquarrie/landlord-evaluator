@@ -30,7 +30,7 @@ export function SessionProvider({ children }) {
         if (e.status !== 401) throw e;
       }
       if (!me) {
-        setState({ status: status.usersExist ? 'signin' : 'setup', me: null, entities: [], error: null });
+        setState({ status: status.usersExist ? 'signin' : 'setup', me: null, entities: [], error: null, magicLinks: !!status.magicLinks });
         return;
       }
       const entities = await request('GET', '/api/entities', undefined, { cfg, query: { sort: 'name' } });
@@ -65,6 +65,20 @@ export function SessionProvider({ children }) {
     [server.url, server.token, setServerSettings],
   );
 
+  // Sign-in links: ask for one by email, or use one that arrived (#/sign-in-link?token=…).
+  const requestLink = useCallback(
+    (email) => request('POST', '/api/auth/link', { email }, { cfg: { url: server.url } }),
+    [server.url],
+  );
+  const redeemLink = useCallback(
+    async (token) => {
+      const url = server.url || 'same-origin';
+      const res = await request('POST', '/api/auth/link/redeem', { token }, { cfg: { url } });
+      setServerSettings({ url, token: res.token });
+    },
+    [server.url, setServerSettings],
+  );
+
   const signOut = useCallback(async () => {
     try {
       await api.post('/api/auth/logout');
@@ -91,8 +105,10 @@ export function SessionProvider({ children }) {
       signIn,
       signOut,
       setup,
+      requestLink,
+      redeemLink,
     };
-  }, [state, load, entityId, setEntityId, signIn, signOut, setup]);
+  }, [state, load, entityId, setEntityId, signIn, signOut, setup, requestLink, redeemLink]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

@@ -13,7 +13,10 @@
 import { timingSafeEqual } from 'node:crypto';
 import { forbidden, requireOwner } from '../domain/access.js';
 import { badRequest } from '../domain/errors.js';
-import { complete, createApproval, decide, homeAssistantNotifier, listApprovals } from '../domain/approvals.js';
+import { combineNotifiers, complete, createApproval, decide, homeAssistantNotifier, listApprovals, webhookNotifier } from '../domain/approvals.js';
+import { runAppExecutor } from '../domain/executors.js';
+import { afterRejected } from '../domain/freeagentBooks.js';
+import { freeagentConfig } from '../domain/freeagent.js';
 import { allowance, budgetStatus, logUsage } from '../domain/ai.js';
 import { askDocuments, reindexAll, searchDocuments } from '../domain/documents.js';
 import { ocrAvailable } from '../domain/ocr.js';
@@ -35,10 +38,12 @@ export function askAiConfig(env = process.env) {
   return { url, model, key: env.ASK_AI_KEY || (env.ASK_AI_URL ? '' : env.STATEMENT_AI_KEY) || '' };
 }
 
-export default async function agentRoutes(app, { db, attachmentsDir, fetchImpl, notify, askAi = askAiConfig(), approvalToken = process.env.APPROVAL_TOKEN }) {
-  const notifier = notify !== undefined ? notify : homeAssistantNotifier({
-    url: process.env.HA_URL, token: process.env.HA_TOKEN, service: process.env.HA_NOTIFY_SERVICE, fetchImpl,
-  });
+export default async function agentRoutes(app, { db, attachmentsDir, storage = null, fetchImpl, notify, askAi = askAiConfig(), approvalToken = process.env.APPROVAL_TOKEN, freeagent = freeagentConfig() }) {
+  // New approvals are announced by webhook (n8n → Telegram, email, Hermes...) and/or Home Assistant.
+  const notifier = notify !== undefined ? notify : combineNotifiers(
+    webhookNotifier({ url: process.env.APPROVAL_WEBHOOK_URL, secret: process.env.APPROVAL_WEBHOOK_SECRET, appUrl: process.env.PUBLIC_URL, fetchImpl }),
+    homeAssistantNotifier({ url: process.env.HA_URL, token: process.env.HA_TOKEN, service: process.env.HA_NOTIFY_SERVICE, fetchImpl }),
+  );
 
   app.post('/api/approvals', async (req, reply) => {
     requireOwner(accessOf(req));
@@ -58,9 +63,13 @@ export default async function agentRoutes(app, { db, attachmentsDir, fetchImpl, 
     const access = accessOf(req);
     requireOwner(access);
     const viaHa = sameSecret(req.headers['x-approval-token'], approvalToken);
-    if (access.automation && !viaHa) throw forbidden('Approvals need a person: sign in, or use the Home Assistant callback');
+    if (access.automation && !viaHa) throw forbidden('Approvals need a person: sign in, or use the phone callback (X-Approval-Token)');
     const actor = viaHa && access.automation ? `${access.actor} (phone)` : actorOf(req);
-    return decide(db, req.params.id, req.body || {}, { actor });
+    const a = await decide(db, req.params.id, req.body || {}, { actor });
+    // Items the app carries out itself (e.g. explaining a bank line in FreeAgent) run straight away.
+    if (a.status === 'approved' && a.executor === 'app') return runAppExecutor(db, a, { freeagent, fetchImpl, actor });
+    if (a.status === 'rejected') await afterRejected(db, a);
+    return a;
   });
 
   app.post('/api/approvals/:id/complete', async (req) => {
@@ -122,13 +131,13 @@ export default async function agentRoutes(app, { db, attachmentsDir, fetchImpl, 
     requireOwner(accessOf(req));
     const indexed = (await db.query("SELECT text_status, count(*)::int AS n FROM attachments GROUP BY text_status")).rows;
     return {
-      homeAssistant: Boolean(notifier), approvalToken: Boolean(approvalToken), askAiModel: askAi?.model || null, ocr: await ocrAvailable(),
+      homeAssistant: Boolean(process.env.HA_URL && process.env.HA_TOKEN && process.env.HA_NOTIFY_SERVICE), approvalWebhook: Boolean(process.env.APPROVAL_WEBHOOK_URL), approvalToken: Boolean(approvalToken), askAiModel: askAi?.model || null, ocr: await ocrAvailable(),
       documents: Object.fromEntries(indexed.map((r) => [r.text_status || 'not_read', r.n])),
     };
   });
 
   app.post('/api/documents/reindex', async (req) => {
     requireOwner(accessOf(req));
-    return reindexAll(db, attachmentsDir, { onlyMissing: !req.body?.all });
+    return reindexAll(db, storage || attachmentsDir, { onlyMissing: !req.body?.all });
   });
 }

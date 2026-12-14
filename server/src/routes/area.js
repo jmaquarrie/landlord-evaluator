@@ -1,0 +1,55 @@
+// Free area data: EPC register, planning constraints, ONS rents.
+//   GET  /api/area?postcode=&address=&beds=        everything for one place (cached)
+//   GET  /api/area/status                          which sources are set up
+//   POST /api/properties/:id/area-data             look up and keep on the property (owner, or a member who can edit it)
+//   POST /api/properties/:id/epc-compliance        { certificate } record a register EPC as the property's EPC check
+//   GET  /api/area/rents                           ONS areas imported
+//   POST /api/area/rents/import                    { text, preview? } ONS rents CSV (owner)
+import { assertCan, requireOwner } from '../domain/access.js';
+import { badRequest } from '../domain/errors.js';
+import { createRecord, getRecord, resource } from '../domain/records.js';
+import { areaReport, epcConfigured, importOnsRents, onsAreas } from '../domain/areaData.js';
+import { accessOf } from './records.js';
+
+export default async function areaRoutes(app, { db, fetchImpl = fetch, env = process.env }) {
+  app.get('/api/area/status', async () => ({ epc: epcConfigured(env), planning: true, postcodes: true, onsAreas: (await onsAreas(db)).length }));
+
+  app.get('/api/area', async (req) => {
+    accessOf(req);
+    const { postcode, address, beds } = req.query;
+    if (!postcode) throw badRequest('postcode is required');
+    return areaReport(db, { postcode, address: address || null, beds: beds === undefined || beds === '' ? null : Number(beds) }, { fetchImpl, env });
+  });
+
+  app.post('/api/properties/:id/area-data', async (req) => {
+    const access = accessOf(req);
+    const p = await getRecord(db, 'properties', req.params.id, { access });
+    await assertCan(db, resource('properties'), access, p, 'write');
+    if (!p.postcode) throw badRequest('Add the postcode to the property first');
+    const beds = req.body?.beds ?? p.custom?.beds ?? null;
+    const report = await areaReport(db, { postcode: p.postcode, address: p.address || p.name, beds: beds == null ? null : Number(beds) }, { fetchImpl, env });
+    await db.query('UPDATE properties SET area_data = $2, updated_at = now() WHERE id = $1', [p.id, JSON.stringify(report)]);
+    return report;
+  });
+
+  app.post('/api/properties/:id/epc-compliance', async (req, reply) => {
+    const access = accessOf(req);
+    const p = await getRecord(db, 'properties', req.params.id, { access });
+    const certs = p.area_data?.epc?.certificates || [];
+    const c = certs.find((x) => x.certificate && x.certificate === req.body?.certificate);
+    if (!c) throw badRequest('Look the area data up again, then pick a certificate from the list');
+    reply.code(201);
+    return createRecord(db, 'compliance', {
+      property_id: p.id, rule_key: 'epc', last_done: c.lodged, next_due: c.expires, status: 'ok',
+      notes: `EPC ${c.band || ''}${c.score ? ` (${c.score})` : ''} from the register, certificate ${c.certificate}`.replace(/\s+/g, ' '),
+    }, { access });
+  });
+
+  app.get('/api/area/rents', async () => onsAreas(db));
+
+  app.post('/api/area/rents/import', async (req) => {
+    requireOwner(accessOf(req));
+    if (!req.body?.text) throw badRequest('Paste or upload the CSV');
+    return importOnsRents(db, String(req.body.text), { preview: req.body.preview !== false });
+  });
+}

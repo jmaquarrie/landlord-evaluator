@@ -35,6 +35,7 @@ const ACCOUNTS = {
   },
 };
 let nextToken = 'tok-joint';
+const explained = [];
 
 const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
 async function fakeFetch(url, init = {}) {
@@ -49,6 +50,18 @@ async function fakeFetch(url, init = {}) {
   const acct = ACCOUNTS[String(init.headers?.authorization || '').replace('Bearer ', '')];
   if (!acct) return json({}, 401);
   if (u.pathname === '/v2/company') return json({ company: acct.company });
+  if (u.pathname === '/v2/categories') return json({
+    admin_expenses_categories: [
+      { url: `${BASE}/v2/categories/285`, description: 'Repairs and Renewals', nominal_code: '285', allowable_for_tax: true },
+      { url: `${BASE}/v2/categories/366`, description: 'Letting Agent Fees', nominal_code: '366', allowable_for_tax: true },
+    ],
+    income_categories: [{ url: `${BASE}/v2/categories/001`, description: 'Rental Income', nominal_code: '001' }],
+    general_categories: [{ url: `${BASE}/v2/categories/750`, description: 'Director Loan Account', nominal_code: '750' }],
+  });
+  if (u.pathname === '/v2/bank_transaction_explanations' && init.method === 'POST') {
+    explained.push(JSON.parse(init.body).bank_transaction_explanation);
+    return new Response(JSON.stringify({ bank_transaction_explanation: { url: `${BASE}/v2/bank_transaction_explanations/${explained.length}` } }), { status: 201, headers: { location: `${BASE}/v2/bank_transaction_explanations/${explained.length}` } });
+  }
   if (u.pathname === '/v2/bank_accounts') return json({ bank_accounts: acct.bank_accounts });
   if (u.pathname === '/v2/bank_transactions') return json({ bank_transactions: acct.tx.filter(() => u.searchParams.get('bank_account')) });
   return json({}, 404);
@@ -152,6 +165,51 @@ describe('FreeAgent', () => {
     expect((await call('POST', `/api/freeagent/${joint.id}/sync`, {})).status).toBe(200);
     const refresh = calls.slice(before).find((c) => c.url.endsWith('/v2/token_endpoint'));
     expect(new URLSearchParams(refresh.init.body).get('grant_type')).toBe('refresh_token');
+  });
+
+  it('reads FreeAgent categories per entity, maps them, and explains a bank line only after approval', async () => {
+    expect((await call('POST', `/api/freeagent/${joint.id}/categories`)).body).toMatchObject({ categories: 4 });
+    let map = (await call('GET', `/api/freeagent/categories?entity_id=${joint.id}`)).body[0];
+    const row = (name) => map.rows.find((r) => r.appCategory === name);
+    expect(row('Rent').suggestion.nominal_code).toBe('001');
+    expect(row('Repairs').suggestion.nominal_code).toBe('285');
+    expect(row('Letting agent fees').suggestion.nominal_code).toBe('366');
+
+    const tx = (await call('GET', `/api/freeagent/transactions?entity_id=${joint.id}&status=matched`)).body[0];
+    const early = await call('POST', `/api/freeagent/transactions/${tx.id}/explain`, {});
+    expect(early.status).toBe(400);
+    expect(early.body.error).toMatch(/Map these/);
+
+    for (const [cat, code] of [['Rent', '001'], ['Repairs', '285'], ['Letting agent fees', '366']]) {
+      map = (await call('PUT', '/api/freeagent/categories/map', { entity_id: joint.id, appCategory: cat, nominal_code: code })).body[0];
+    }
+    expect(row('Rent').chosen.nominal_code).toBe('001');
+    const preview = (await call('GET', `/api/freeagent/transactions/${tx.id}/explanation`)).body;
+    expect(preview.reduce((s, e) => s + e.gross_value, 0)).toBeCloseTo(193.2, 2);
+
+    const a = await call('POST', `/api/freeagent/transactions/${tx.id}/explain`, {});
+    expect(a.status).toBe(201);
+    expect(a.body).toMatchObject({ kind: 'freeagent', executor: 'app', status: 'pending' });
+    expect((await call('POST', `/api/freeagent/transactions/${tx.id}/explain`, {})).status).toBe(409);
+    expect(explained).toHaveLength(0);
+
+    const done = (await call('POST', `/api/approvals/${a.body.id}/decide`, { decision: 'approve' })).body;
+    expect(done.status).toBe('done');
+    expect(explained).toHaveLength(3);
+    expect(explained.map((e) => e.category).sort()).toEqual([`${BASE}/v2/categories/001`, `${BASE}/v2/categories/285`, `${BASE}/v2/categories/366`]);
+    expect(explained.every((e) => e.bank_transaction === `${BASE}/v2/bank_transactions/11` && e.dated_on === '2026-12-05')).toBe(true);
+    expect((await db.query('SELECT explanation_status FROM bank_transactions WHERE id = $1', [tx.id])).rows[0].explanation_status).toBe('explained');
+
+    // Any other line: one category, chosen by you.
+    const phone = (await db.query("SELECT id FROM bank_transactions WHERE description = 'Phone'")).rows[0];
+    expect((await call('POST', `/api/freeagent/transactions/${phone.id}/explain`, {})).body.error).toMatch(/Pick a category/);
+    const b = await call('POST', `/api/freeagent/transactions/${phone.id}/explain`, { category: 'Repairs' });
+    expect(b.body.payload.explanations[0]).toMatchObject({ gross_value: -40, appCategory: 'Repairs' });
+    await call('POST', `/api/approvals/${b.body.id}/decide`, { decision: 'reject' });
+    expect(explained).toHaveLength(3);
+    expect((await db.query('SELECT explanation_status FROM bank_transactions WHERE id = $1', [phone.id])).rows[0].explanation_status).toBe('none');
+    // A sync proposes matched lines on its own once categories are mapped (this one is already explained).
+    expect((await call('POST', `/api/freeagent/${joint.id}/sync`, {})).body.proposed).toEqual({ proposed: 0, skipped: 0 });
   });
 
   it('syncs everything for a scheduled job, and disconnects', async () => {

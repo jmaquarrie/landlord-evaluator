@@ -115,7 +115,25 @@ export async function clientFor(db, cfg, entityId, { fetchImpl = fetch } = {}) {
     }
     return out;
   };
-  return { get, all };
+  // Writes are only made by approved items (see freeagentBooks.js); the caller checks approval.
+  const post = async (path, body) => {
+    const url = new URL(`${base}${path}`);
+    const res = await fetchImpl(url.href, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, accept: 'application/json', 'content-type': 'application/json', 'user-agent': UA },
+      body: JSON.stringify(body),
+    });
+    if (res.status === 401) throw new HttpError(502, 'FreeAgent access was revoked. Connect again in Settings.');
+    const text = await res.text();
+    let json = null;
+    try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+    if (!res.ok) {
+      const why = json?.errors ? JSON.stringify(json.errors).slice(0, 300) : text.slice(0, 300);
+      throw new HttpError(502, `FreeAgent refused it (${res.status})${why ? `: ${why}` : ''}`);
+    }
+    return { location: res.headers.get('location'), body: json };
+  };
+  return { get, all, post };
 }
 
 const addDays = (iso, n) => {

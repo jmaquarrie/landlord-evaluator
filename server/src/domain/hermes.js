@@ -1,0 +1,268 @@
+// Chat with your Hermes agent from inside the app.
+//
+// Hermes Agent (Nous Research) has an OpenAI-compatible API server: set API_SERVER_ENABLED=true and
+// API_SERVER_KEY in ~/.hermes/.env (or a profile's .env), run `hermes gateway`, and it listens on
+// http://127.0.0.1:8642/v1 by default. Each Hermes profile can run its own API server on its own
+// port, and /v1/models lists what that server answers as. This app keeps a list of those servers
+// ("connections"), lets the owner pick one agent in Settings, and relays chat to it, streaming the
+// answer back. The agent looks things up through the Property OS MCP connector
+// (connectors/hermes-mcp), which is installed in Hermes. Keys stay on the server.
+import { newId } from './ids.js';
+import { badRequest, HttpError } from './errors.js';
+import { open, seal } from './secrets.js';
+import { setting } from './settings.js';
+import { logUsage } from './ai.js';
+
+const ENV_ID = 'env';
+const MAX_MESSAGE = 8000;
+
+/** Base URL ending in /v1, whether or not the owner typed it. */
+export function apiBase(url) {
+  const u = String(url || '').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(u)) return null;
+  return /\/v1$/i.test(u) ? u : `${u}/v1`;
+}
+
+export async function hermesSettings(db) {
+  const s = (await setting(db, 'hermes_chat')) || {};
+  return { connections: [], agent: null, historyMessages: 20, sendPageContext: true, systemPrompt: '', ...s };
+}
+
+/** Connections from Settings plus the one in the server's environment (HERMES_URL, HERMES_KEY). */
+export async function connections(db, env = process.env) {
+  const s = await hermesSettings(db);
+  const list = (Array.isArray(s.connections) ? s.connections : [])
+    .filter((c) => c && c.id && c.url && c.id !== ENV_ID)
+    .map((c) => ({ id: String(c.id), label: c.label || c.id, url: c.url, fromEnv: false }));
+  if (env.HERMES_URL) list.unshift({ id: ENV_ID, label: env.HERMES_LABEL || 'Hermes (server settings)', url: env.HERMES_URL, fromEnv: true });
+  const keys = new Set((await db.query("SELECT name FROM app_secrets WHERE name LIKE 'hermes:%'")).rows.map((r) => r.name.slice(7)));
+  return list.map((c) => ({ ...c, hasKey: c.fromEnv ? !!env.HERMES_KEY : keys.has(c.id) }));
+}
+
+export async function setKey(db, id, key) {
+  if (!id || id === ENV_ID) throw badRequest('That connection takes its key from the server settings (HERMES_KEY)');
+  if (!key) {
+    await db.query('DELETE FROM app_secrets WHERE name = $1', [`hermes:${id}`]);
+    return { id, hasKey: false };
+  }
+  await db.query(
+    `INSERT INTO app_secrets (name, value) VALUES ($1, $2)
+     ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+    [`hermes:${id}`, seal(String(key))],
+  );
+  return { id, hasKey: true };
+}
+
+async function keyFor(db, id, env) {
+  if (id === ENV_ID) return env.HERMES_KEY || '';
+  const row = (await db.query('SELECT value FROM app_secrets WHERE name = $1', [`hermes:${id}`])).rows[0];
+  return row ? open(row.value) : '';
+}
+
+async function resolve(db, connectionId, env) {
+  const c = (await connections(db, env)).find((x) => x.id === connectionId);
+  if (!c) throw badRequest('That Hermes connection is not set up. Add it in Settings > Hermes chat.');
+  const base = apiBase(c.url);
+  if (!base) throw badRequest(`The address for ${c.label} must start with http:// or https://`);
+  const key = await keyFor(db, c.id, env);
+  return { ...c, base, headers: { accept: 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) } };
+}
+
+/** "connection::model" ↔ { connection, model }. */
+export const agentId = (connection, model) => `${connection}::${model}`;
+export function parseAgent(id) {
+  const s = String(id || '');
+  const i = s.indexOf('::');
+  return i > 0 ? { connection: s.slice(0, i), model: s.slice(i + 2) } : null;
+}
+
+/** Every agent each connection answers as (its /v1/models list). */
+export async function listAgents(db, { fetchImpl = fetch, env = process.env } = {}) {
+  const out = [];
+  const errors = [];
+  for (const c of await connections(db, env)) {
+    try {
+      const conn = await resolve(db, c.id, env);
+      const res = await fetchImpl(`${conn.base}/models`, { headers: conn.headers, signal: AbortSignal.timeout(8000) });
+      if (res.status === 401 || res.status === 403) throw new Error('the key was refused');
+      if (!res.ok) throw new Error(`it replied ${res.status}`);
+      const body = await res.json();
+      const models = Array.isArray(body) ? body : Array.isArray(body?.data) ? body.data : [];
+      for (const m of models) {
+        const name = typeof m === 'string' ? m : m?.id;
+        if (name) out.push({ id: agentId(c.id, name), connection: c.id, connectionLabel: c.label, model: name });
+      }
+      if (!models.length) errors.push({ connection: c.id, label: c.label, error: 'No agents listed' });
+    } catch (e) {
+      errors.push({ connection: c.id, label: c.label, error: `Couldn't reach ${c.label}: ${e.message}` });
+    }
+  }
+  return { agents: out, errors };
+}
+
+/** Quick check that a connection answers (GET /health on the server root). */
+export async function testConnection(db, connectionId, { fetchImpl = fetch, env = process.env } = {}) {
+  const conn = await resolve(db, connectionId, env);
+  const root = conn.base.replace(/\/v1$/i, '');
+  try {
+    const res = await fetchImpl(`${root}/health`, { headers: conn.headers, signal: AbortSignal.timeout(5000) });
+    return { ok: res.ok, status: res.status };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+// ---------------------------------------------------------------- conversations
+
+export async function listConversations(db, { limit = 50 } = {}) {
+  return (await db.query(
+    `SELECT c.*, (SELECT count(*)::int FROM chat_messages m WHERE m.conversation_id = c.id) AS messages
+       FROM chat_conversations c ORDER BY updated_at DESC LIMIT $1`,
+    [Math.min(200, Number(limit) || 50)],
+  )).rows;
+}
+
+export async function getConversation(db, id) {
+  const c = (await db.query('SELECT * FROM chat_conversations WHERE id = $1', [id])).rows[0];
+  if (!c) throw new HttpError(404, 'Conversation not found');
+  const messages = (await db.query('SELECT * FROM chat_messages WHERE conversation_id = $1 ORDER BY at, id', [id])).rows;
+  return { ...c, messages };
+}
+
+/** Plain-text note of what the owner is looking at, so "this property" makes sense to the agent. */
+export function contextNote(context) {
+  if (!context || typeof context !== 'object') return null;
+  const parts = [];
+  if (context.page) parts.push(`page ${String(context.page).slice(0, 200)}`);
+  if (context.recordType && context.recordId) parts.push(`${String(context.recordType).slice(0, 40)} ${String(context.recordId).slice(0, 80)}`);
+  if (context.title) parts.push(`"${String(context.title).slice(0, 200)}"`);
+  return parts.length ? `The owner is looking at ${parts.join(', ')} in the app. "This" or "here" means that.` : null;
+}
+
+/** Reads an OpenAI-style stream (SSE "data:" lines) or a plain JSON reply. */
+async function readReply(res, onDelta) {
+  let text = '';
+  let usage = null;
+  const type = res.headers.get('content-type') || '';
+  if (!type.includes('text/event-stream') || !res.body) {
+    const body = await res.json();
+    text = body?.choices?.[0]?.message?.content || body?.output_text || '';
+    usage = body?.usage || null;
+    if (text) onDelta(text);
+    return { text, usage };
+  }
+  const decoder = new TextDecoder();
+  let buf = '';
+  const handle = (line) => {
+    if (!line.startsWith('data:')) return;
+    const data = line.slice(5).trim();
+    if (!data || data === '[DONE]') return;
+    let j;
+    try { j = JSON.parse(data); } catch { return; }
+    const d = j?.choices?.[0]?.delta?.content ?? j?.choices?.[0]?.message?.content;
+    if (d) { text += d; onDelta(d); }
+    if (j?.usage) usage = j.usage;
+  };
+  for await (const chunk of res.body) {
+    buf += typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      handle(buf.slice(0, nl).replace(/\r$/, ''));
+      buf = buf.slice(nl + 1);
+    }
+  }
+  if (buf) handle(buf);
+  return { text, usage };
+}
+
+/**
+ * Sends the owner's message to the chosen agent and streams the answer through `onDelta`.
+ * Saves both messages. Returns { conversation, message }.
+ */
+export async function chat(db, { conversationId = null, message, context = null, agent = null }, { actor = 'owner', fetchImpl = fetch, env = process.env, onDelta = () => {}, onStart = () => {} } = {}) {
+  const textIn = String(message || '').trim();
+  if (!textIn) throw badRequest('Type a message first');
+  if (textIn.length > MAX_MESSAGE) throw badRequest(`Messages are limited to ${MAX_MESSAGE} characters`);
+  const s = await hermesSettings(db);
+
+  let convo = conversationId ? (await db.query('SELECT * FROM chat_conversations WHERE id = $1', [conversationId])).rows[0] : null;
+  if (conversationId && !convo) throw new HttpError(404, 'Conversation not found');
+  const chosen = parseAgent(agent || convo?.agent || s.agent);
+  if (!chosen) throw badRequest('Pick a Hermes agent first in Settings > Hermes chat');
+  const conn = await resolve(db, chosen.connection, env);
+
+  if (!convo) {
+    convo = (await db.query(
+      'INSERT INTO chat_conversations (id, title, agent, created_by) VALUES ($1, $2, $3, $4) RETURNING *',
+      [newId(), textIn.replace(/\s+/g, ' ').slice(0, 60), agentId(chosen.connection, chosen.model), actor],
+    )).rows[0];
+  }
+  onStart(convo);
+  const ctx = s.sendPageContext === false ? null : context;
+  await db.query(
+    'INSERT INTO chat_messages (id, conversation_id, role, content, context) VALUES ($1, $2, $3, $4, $5)',
+    [newId(), convo.id, 'user', textIn, ctx ? JSON.stringify(ctx) : null],
+  );
+
+  const keep = Math.max(2, Math.min(100, Number(s.historyMessages) || 20));
+  const history = (await db.query(
+    `SELECT role, content FROM (SELECT role, content, at, id FROM chat_messages WHERE conversation_id = $1 AND ok
+       ORDER BY at DESC, id DESC LIMIT $2) x ORDER BY at, id`,
+    [convo.id, keep],
+  )).rows;
+  const system = [s.systemPrompt, contextNote(ctx)].filter(Boolean).join('\n\n');
+  const messages = [...(system ? [{ role: 'system', content: system }] : []), ...history];
+
+  let reply = '';
+  let usage = null;
+  let ok = true;
+  try {
+    const res = await fetchImpl(`${conn.base}/chat/completions`, {
+      method: 'POST',
+      headers: { ...conn.headers, 'content-type': 'application/json', accept: 'text/event-stream, application/json' },
+      body: JSON.stringify({ model: chosen.model, messages, stream: true, stream_options: { include_usage: true }, user: `property-os:${convo.id}` }),
+      signal: AbortSignal.timeout(10 * 60 * 1000),
+    });
+    if (!res.ok) {
+      const detail = (await res.text().catch(() => '')).slice(0, 300);
+      throw new Error(res.status === 401 || res.status === 403 ? 'Hermes refused the key. Check it in Settings > Hermes chat.' : `Hermes replied ${res.status}${detail ? `: ${detail}` : ''}`);
+    }
+    ({ text: reply, usage } = await readReply(res, onDelta));
+    if (!reply) reply = '(Hermes sent an empty answer)';
+  } catch (e) {
+    ok = false;
+    reply = e.name === 'TimeoutError' ? 'Hermes took too long to answer.' : e.message.startsWith('Hermes') ? e.message : `Couldn't reach ${conn.label}: ${e.message}`;
+  }
+
+  const saved = (await db.query(
+    `INSERT INTO chat_messages (id, conversation_id, role, content, ok, prompt_tokens, completion_tokens)
+     VALUES ($1, $2, 'assistant', $3, $4, $5, $6) RETURNING *`,
+    [newId(), convo.id, reply, ok, usage?.prompt_tokens ?? null, usage?.completion_tokens ?? null],
+  )).rows[0];
+  await db.query('UPDATE chat_conversations SET updated_at = now() WHERE id = $1', [convo.id]);
+  await logUsage(db, {
+    job: 'chat', provider: `hermes:${conn.id}`, model: chosen.model, actor, ok,
+    promptTokens: usage?.prompt_tokens || 0, completionTokens: usage?.completion_tokens || 0,
+    note: ok ? null : reply,
+  });
+  return { conversation: convo, message: saved };
+}
+
+/** What to put in Hermes so it can read the app: MCP server entry and API server lines. */
+export function setupSnippet({ appUrl, agentName = 'property_os' } = {}) {
+  const url = appUrl || 'http://YOUR-SERVER:8787';
+  return {
+    env: ['API_SERVER_ENABLED=true', 'API_SERVER_KEY=choose-a-long-random-key', 'API_SERVER_HOST=0.0.0.0   # only if the app runs on another machine', 'API_SERVER_PORT=8642'].join('\n'),
+    mcp: [
+      'mcp_servers:',
+      `  ${agentName}:`,
+      '    command: node',
+      '    args: ["/path/to/landlord-evaluator/connectors/hermes-mcp/index.js"]',
+      '    env:',
+      `      APP_URL: "${url}"`,
+      '      APP_TOKEN: "the API_TOKEN from the app server\'s .env"',
+      '      APP_ACTOR: "hermes"',
+    ].join('\n'),
+    appUrl: url,
+  };
+}

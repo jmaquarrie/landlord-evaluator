@@ -62,6 +62,11 @@ All ids are text (UUIDs, or ids carried over from the browser). Most tables have
 | `settings` | Settings and rate tables | key, effective_from, value |
 | `outreach_campaigns`, `outreach_targets` | Vendor letters (owner only) | name, letter; address, postcode, owner_name, status, sends, follow_up_on, deal_id, contact_id |
 | `learned_wording` | Statement wording learned from corrections | kind (category/property), phrase, category, property_id, times, status |
+| `app_secrets` | Keys typed into Settings (Hermes keys, Google refresh token), sealed with APP_SECRET | name, value |
+| `chat_conversations`, `chat_messages` | Hermes chats | agent (`connection::model`); role, content, context, tokens |
+| `freeagent_categories` | Each entity's FreeAgent chart of accounts | entity_id, url, nominal_code, description, kind |
+| `area_lookups`, `area_rents` | Cached EPC/planning/postcode lookups; ONS rents | key, source, data; area, month, bedrooms, rent |
+| `sign_in_links` | One-time sign-in links (hash only) | token_hash, user_id, expires_at, used_at |
 | `goals` | Goals and pace (owner only) | label, metric, target, start_value, start_on, target_on, entity_id |
 | `automation_rules` | Automations | trigger, conditions, action, needs_approval, enabled |
 | `app_state` | Browser app non-deal state | key (`assumptions`, `buyBox`, `settings`, `areaRents`) |
@@ -255,17 +260,55 @@ OCR: `indexAttachment` reads images and text-less PDFs with Tesseract (`ocr_pend
 `properties.strategy` (single_let, hmo, sa, commercial, other) with `compliance_rules[].strategies`.
 MCP server for assistants: `connectors/hermes-mcp/`.
 
+### Hermes chat (`routes/hermes.js`, `domain/hermes.js`; owner only)
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/api/hermes/config` | Connections (from setting `hermes_chat` plus `HERMES_URL`), chosen agent; never keys |
+| PUT | `/api/hermes/connections/:id/key` | `{ key }` stored in `app_secrets` (sealed with APP_SECRET); empty clears |
+| POST | `/api/hermes/connections/:id/test` | GET `/health` on that Hermes |
+| GET | `/api/hermes/agents` | Each connection's `/v1/models`; agent id is `connection::model` |
+| GET | `/api/hermes/setup` | `.env` and `config.yaml` lines for Hermes |
+| GET/PATCH/DELETE | `/api/hermes/conversations[/:id]` | Saved chats (`chat_conversations`, `chat_messages`) |
+| POST | `/api/hermes/chat` | `{ conversationId?, message, context?, agent? }`, answers as Server-Sent Events: `start`, `delta`, `done`, `error` |
+
+### FreeAgent books (`domain/freeagentBooks.js`, `domain/executors.js`)
+
+`POST /api/freeagent/:entityId/categories` reads the chart of accounts into `freeagent_categories`;
+`GET /api/freeagent/categories` gives the mapping (setting `freeagent_categories.map[entityId][appCategory] = nominal code`) with suggestions;
+`PUT /api/freeagent/categories/map`. `POST /api/freeagent/transactions/:id/explain` puts an explanation in the approval
+queue (`kind: freeagent`, `executor: app`); approving runs it at once (`runAppExecutor`) and sets
+`bank_transactions.explanation_status`. Sync proposes matched agent payments automatically (`proposeMatched`).
+
+### Area data (`routes/area.js`, `domain/areaData.js`)
+
+`GET /api/area?postcode=&address=&beds=`, `POST /api/properties/:id/area-data` (kept in `properties.area_data`),
+`POST /api/properties/:id/epc-compliance`, `GET /api/area/rents`, `POST /api/area/rents/import`. Lookups cached in `area_lookups`;
+ONS rents in `area_rents`.
+
+### Storage, sign-in links, approvals webhook
+
+`domain/storage.js` (`createStorage`): local disk always, Google Drive copy when setting `storage.mode = gdrive`
+(`attachments.drive_file_id`, `local_copy`); `/api/storage/status`, `/api/storage/gdrive/connect|callback|push`.
+`/api/auth/link` and `/api/auth/link/redeem` (`sign_in_links`, setting `sign_in`, `SIGN_IN_WEBHOOK_URL`).
+`webhookNotifier` in `domain/approvals.js` posts new approvals to `APPROVAL_WEBHOOK_URL`.
+
+### Deal strategies (browser)
+
+`src/lib/finance/strategy.js`: `hmoIncome`, `saIncome`, `applyStrategy` turn `deal.strategy` (`single`, `hmo`, `sa`) with
+`deal.hmo` / `deal.sa` into the engine's rent, a lender rent (`refiRent` in `calcBrr`) and operating-cost overrides.
+
 `people.other_income` is an owner-only column (`ownerOnlyColumns` in `resources.js`): members never see or filter on it.
 
 ## Environment
 
 See `.env.example`: `DATABASE_URL`, `API_TOKEN`, `PORT`, `HOST`, `ATTACHMENTS_DIR`,
 `MAX_UPLOAD_MB`, `STATIC_DIR` (defaults to `dist/`), `STATEMENT_AI_URL`/`_KEY`/`_MODEL` and
-`STATEMENT_PARSER` (optional AI statement reader, see docs/AUTOMATIONS.md), `COMPANIES_HOUSE_API_KEY`, `FREEAGENT_CLIENT_ID`/`_SECRET`/`_REDIRECT_URI`/`FREEAGENT_ENV`, `APP_SECRET`, `ASK_AI_URL`/`_KEY`/`_MODEL`, `HA_URL`/`HA_TOKEN`/`HA_NOTIFY_SERVICE`, `APPROVAL_TOKEN`, `PUBLIC_URL`, and build-time `VITE_API_URL`.
+`STATEMENT_PARSER` (optional AI statement reader, see docs/AUTOMATIONS.md), `COMPANIES_HOUSE_API_KEY`, `FREEAGENT_CLIENT_ID`/`_SECRET`/`_REDIRECT_URI`/`FREEAGENT_ENV`, `APP_SECRET`, `ASK_AI_URL`/`_KEY`/`_MODEL`, `HA_URL`/`HA_TOKEN`/`HA_NOTIFY_SERVICE`, `APPROVAL_TOKEN`, `APPROVAL_WEBHOOK_URL`/`_SECRET`, `HERMES_URL`/`HERMES_KEY`, `EPC_API_KEY` (or `EPC_LEGACY_EMAIL`/`_KEY`), `GDRIVE_CLIENT_ID`/`_SECRET`/`_REDIRECT_URI`, `SIGN_IN_WEBHOOK_URL`/`_SECRET`, `PUBLIC_URL`, and build-time `VITE_API_URL`.
 
 ## Known limits (Phase 0)
 
-- Passwords only (scrypt). Passkeys or magic links could come later.
+- Passwords (scrypt) or sign-in links by email. No passkeys yet.
 - Saved contact views are stored in the browser (localStorage), not on the server.
 - A few small prompts use the browser's own dialogs (`window.prompt`/`confirm`).
 - Compliance `next_due` is filled from the rule interval on write (`beforeWrite` hook in

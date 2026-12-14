@@ -4,9 +4,10 @@
 // Then: POST /api/auth/login returns a session token for "Authorization: Bearer <token>".
 // Owners manage users and their per-entity access under /api/users.
 import {
-  checkLoginRate, clearLoginFailures, createSession, endSession, hashPassword,
-  publicUser, recordLoginFailure, usersExist, verifyPassword,
+  checkLoginRate, clearLoginFailures, createSession, createSignInLink, endSession, hashPassword,
+  publicUser, recordLoginFailure, redeemSignInLink, usersExist, verifyPassword,
 } from '../domain/auth.js';
+import { setting } from '../domain/settings.js';
 import { requireOwner } from '../domain/access.js';
 import { audit } from '../domain/audit.js';
 import { badRequest, HttpError, notFound } from '../domain/errors.js';
@@ -32,11 +33,47 @@ async function userWithAccess(db, id) {
   return { ...publicUser(user), access };
 }
 
-export default async function authRoutes(app, { db }) {
+export default async function authRoutes(app, { db, env = process.env, fetchImpl = fetch }) {
+  const linksOn = async () => !!env.SIGN_IN_WEBHOOK_URL && ((await setting(db, 'sign_in')) || {}).magicLinks === true;
+
   app.get('/api/auth/status', async (req) => ({
     usersExist: await usersExist(db),
     signedIn: req.user ? publicUser(req.user) : null,
+    magicLinks: await linksOn(),
   }));
+
+  // Ask for a sign-in link. The answer is the same whether or not the email has an account.
+  app.post('/api/auth/link', async (req) => {
+    if (!(await linksOn())) throw new HttpError(404, 'Sign-in links are not switched on');
+    const email = cleanEmail(req.body?.email);
+    if (!checkLoginRate(`link:${email}`)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
+    recordLoginFailure(`link:${email}`); // counts requests, so a flood of links is slowed too
+    const user = EMAIL.test(email) && (await db.query('SELECT * FROM users WHERE email = $1 AND NOT disabled', [email])).rows[0];
+    if (user) {
+      const cfg = (await setting(db, 'sign_in')) || {};
+      const { token, expires } = await createSignInLink(db, user, { minutes: cfg.linkMinutes });
+      const origin = String(env.PUBLIC_URL || req.headers.origin || '').replace(/\/$/, '');
+      const url = `${origin}/#/sign-in-link?token=${encodeURIComponent(token)}`;
+      try {
+        await fetchImpl(env.SIGN_IN_WEBHOOK_URL, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...(env.SIGN_IN_WEBHOOK_SECRET ? { 'x-webhook-secret': env.SIGN_IN_WEBHOOK_SECRET } : {}) },
+          body: JSON.stringify({ event: 'sign_in.link', email: user.email, name: user.name, url, expires_at: expires }),
+        });
+      } catch {
+        // Say nothing different: the person can use their password instead.
+      }
+      await audit(db, { actor: user.email, action: 'sign-in-link', recordType: 'users', recordId: user.id });
+    }
+    return { ok: true, message: 'If that email has an account, a sign-in link is on its way.' };
+  });
+
+  app.post('/api/auth/link/redeem', async (req) => {
+    const user = await redeemSignInLink(db, req.body?.token);
+    if (!user) throw new HttpError(401, 'This sign-in link has expired or was already used. Ask for a new one.');
+    await audit(db, { actor: user.email, action: 'sign-in', recordType: 'users', recordId: user.id, after: { via: 'link' } });
+    return { token: await createSession(db, user.id), user: publicUser(user) };
+  });
 
   app.post('/api/auth/setup', async (req, reply) => {
     if (await usersExist(db)) throw new HttpError(409, 'Already set up: sign in instead');
