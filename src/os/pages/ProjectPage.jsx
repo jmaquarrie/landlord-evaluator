@@ -3,7 +3,8 @@ import { Button, Card, Notice, Row, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { AttachmentsPanel, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
-import { RecordModal } from '../records.jsx';
+import { RecordModal, RecordSection } from '../records.jsx';
+import { ledgerFields, money } from '../fields.js';
 import { dayMonth, daysUntil } from '../format.js';
 import { projectProgress } from './ProjectsPage.jsx';
 
@@ -58,7 +59,7 @@ function Project({ id }) {
         switcher={false}
         actions={p.entity_id && <EntityChip id={p.entity_id} />}
       />
-      <Card className="mb-5">
+      {stageNames.length > 0 && <Card className="mb-5">
         <ol className="grid gap-3" style={{ gridTemplateColumns: `repeat(${Math.max(stageNames.length, 1)}, minmax(0, 1fr))` }}>
           {stageNames.map((s, i) => {
             const st = stageState(s);
@@ -71,7 +72,7 @@ function Project({ id }) {
             );
           })}
         </ol>
-      </Card>
+      </Card>}
       {prog.behind > 0 && (
         <div className="mb-5"><Notice tone="warning"><strong>{prog.behind} days behind plan.</strong> {prog.late} task{prog.late > 1 ? 's are' : ' is'} past due.</Notice></div>
       )}
@@ -105,6 +106,7 @@ function Project({ id }) {
           {canWrite && (
             <Button onClick={() => setEditingTask({ stage: prog.next?.stage || stageNames[0] })}>+ Add task</Button>
           )}
+          <Budget p={p} canWrite={canWrite} />
         </div>
         <div className="space-y-5">
           <Card title="Key dates">
@@ -132,6 +134,77 @@ function Project({ id }) {
           onSaved={() => { setEditingTask(null); tasks.reload(); }}
           onDelete={() => { setEditingTask(null); tasks.reload(); }}
         />
+      )}
+    </>
+  );
+}
+
+// Budget vs actual. Spend is any ledger line tagged with this project: added here, on the
+// Finance page, or from an agent statement line.
+function Budget({ p, canWrite }) {
+  const budget = useLoad(() => api.get(`/api/projects/${p.id}/budget`), `budget-${p.id}`);
+  const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
+  const [adding, setAdding] = useState(false);
+  const categories = lists.data?.cost_categories || [];
+  const catOptions = [{ value: '', label: 'Choose…' }, ...categories.map((c) => ({ value: c, label: c }))];
+  if (budget.loading && !budget.data) return <Loading />;
+  if (budget.error) return <ErrorNotice error={budget.error} onRetry={budget.reload} />;
+  const { rows, totals, ledger } = budget.data;
+  const pct = (r) => Math.min(100, r.budget ? (r.actual / r.budget) * 100 : r.actual > 0 ? 100 : 0);
+  return (
+    <>
+      <Card title="Budget vs actual" subtitle={`Spent ${money(totals.actual)} of ${money(totals.budget)}${totals.contingency ? `, plus ${money(totals.contingency)} contingency` : ''}`}
+        actions={canWrite && <Button size="sm" variant="primary" onClick={() => setAdding(true)}>Add spend</Button>}>
+        {totals.overWithContingency && <div className="mb-3"><Notice tone="danger">Over budget, even after contingency, by {money(totals.actual - totals.budget - totals.contingency)}.</Notice></div>}
+        {!totals.overWithContingency && totals.overBudget && <div className="mb-3"><Notice tone="warning">Over the budget by {money(totals.actual - totals.budget)}, inside the contingency.</Notice></div>}
+        {rows.length === 0 ? <p className="text-sm text-muted">Set a budget below, then add spend as invoices come in.</p> : (
+          <ul className="space-y-3">
+            {rows.map((r) => (
+              <li key={r.category}>
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="font-medium">{r.category}{r.unbudgeted && <span className="ml-2 text-xs font-normal text-amber-700">not in budget</span>}</span>
+                  <span className="tabular-nums"><span className={r.over ? 'font-semibold text-rose-700' : ''}>{money(r.actual)}</span><span className="text-muted"> / {money(r.budget)}</span></span>
+                </div>
+                <div className="mt-1 h-2 rounded-full bg-line">
+                  <div className={cx('h-2 rounded-full', r.over ? 'bg-rose-600' : pct(r) > 85 ? 'bg-amber-500' : 'bg-teal')} style={{ width: `${pct(r)}%` }} />
+                </div>
+                <div className="mt-0.5 text-xs text-muted">{r.over ? `${money(-r.remaining)} over` : `${money(r.remaining)} left`}{r.lines ? ` · ${r.lines} payment${r.lines === 1 ? '' : 's'}` : ''}</div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {ledger.length > 0 && (
+          <details className="mt-4 text-sm">
+            <summary className="cursor-pointer text-muted">Payments ({ledger.length})</summary>
+            <ul className="mt-2 divide-y divide-line">
+              {ledger.map((l) => (
+                <li key={l.id} className="flex justify-between gap-3 py-1.5">
+                  <span className="min-w-0 truncate">{dayMonth(l.date)} · {l.description || l.category}</span>
+                  <span className="tabular-nums">{money(-l.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </Card>
+      <RecordSection title="Budget lines" subtitle="What you plan to spend, per category" path="project-budget" query={{ project_id: p.id, sort: 'position' }}
+        fields={[
+          { key: 'category', label: 'Category', type: 'select', required: true, options: catOptions },
+          { key: 'description', label: 'What for', hint: 'e.g. kitchen, rewire, skip hire' },
+          { key: 'amount', label: 'Budget (£)', type: 'money', required: true },
+          { key: 'capital_or_revenue', label: 'Capital or revenue', type: 'select', options: [{ value: '', label: 'Not set' }, { value: 'capital', label: 'Capital' }, { value: 'revenue', label: 'Revenue' }] },
+        ]}
+        defaults={{ project_id: p.id }} canWrite={canWrite} addLabel="Add budget line" onChange={budget.reload}
+        columns={[
+          { key: 'category', label: 'Category' },
+          { key: 'description', label: 'What for', render: (b) => b.description || '—' },
+          { key: 'amount', label: 'Budget', align: 'right', render: (b) => money(b.amount) },
+        ]} />
+      {adding && (
+        <RecordModal title="Add spend" path="ledger" record={null}
+          defaults={{ project_id: p.id, ...(p.property_id ? { property_id: p.property_id } : { entity_id: p.entity_id }), capital_or_revenue: 'capital', date: new Date().toISOString().slice(0, 10) }}
+          fields={ledgerFields(categories).map((f) => (f.key === 'amount' ? { ...f, hint: 'Money paid out is negative, e.g. -2500' } : f))}
+          onClose={() => setAdding(false)} onSaved={() => { setAdding(false); budget.reload(); }} />
       )}
     </>
   );

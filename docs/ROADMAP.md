@@ -73,7 +73,8 @@ triggers a drafted email to the letting agent for approval.
 - [x] Loans with fixed-rate end alerts (Finance and Today), ERC, personal guarantees
 - [ ] LTV from valuations (Phase 2 valuations)
 - [x] Insurance register: renewal dates, sum insured vs rebuild cost flag
-- [~] Personal guarantees: recorded on each loan; a combined register view is still to do
+- [x] Personal guarantees: recorded on each loan; Finance > Guarantees totals what each person
+      has guaranteed across every entity
 - [x] Company admin dates: accounts and confirmation statement due, from Companies House
       (free key, `COMPANIES_HOUSE_API_KEY`) or typed in; shown on the entity page and Today
 - [x] Contacts table, HubSpot style: choose columns (custom fields included), sort, saved views
@@ -81,7 +82,9 @@ triggers a drafted email to the letting agent for approval.
 - [x] Contact page: details, linked properties/projects/deals/entities, documents, change history
 - [x] Project board and project page from templates: stage progress, tasks with due dates,
       behind-plan warning, owners from contacts, photos and evidence
-- [ ] Budget vs actual on projects (needs ledger lines tagged to a project)
+- [x] Budget vs actual on projects: budget lines per category, spend = ledger lines tagged with
+      the project (added on the project, in Finance, or from an agent statement line), overspend
+      and contingency warnings (setting `project_budget`)
 
 ## Phase 2: Money (FreeAgent, P&L, MTD)
 

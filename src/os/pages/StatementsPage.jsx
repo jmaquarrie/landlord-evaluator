@@ -128,6 +128,7 @@ function Statement({ id }) {
   const props = useLoad(() => api.get('/api/properties', { sort: 'name' }), 'all-properties');
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
   const cfg = useLoad(() => api.get('/api/statements/config'), 'statements-config');
+  const projects = useLoad(() => api.get('/api/projects', { sort: 'name' }), 'all-projects');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -240,8 +241,8 @@ function Statement({ id }) {
               </thead>
               <tbody>
                 {lines.map((l) => (
-                  <LineRow key={`${l.id}-${l.property_id}-${l.category}-${l.amount}-${l.skip}`} line={l} editable={editable && !busy} problems={lineProblems(l.id)}
-                    propOptions={propOptions} categories={categories} onSave={(patch) => saveLine(l.id, patch)}
+                  <LineRow key={`${l.id}-${l.property_id}-${l.category}-${l.amount}-${l.skip}-${l.project_id}`} line={l} editable={editable && !busy} problems={lineProblems(l.id)}
+                    propOptions={propOptions} categories={categories} projects={projects.data || []} onSave={(patch) => saveLine(l.id, patch)}
                     onDelete={() => act(() => api.del(`/api/statements/${id}/lines/${l.id}`))} />
                 ))}
               </tbody>
@@ -275,7 +276,7 @@ function Statement({ id }) {
   );
 }
 
-function LineRow({ line, editable, problems, propOptions, categories, onSave, onDelete }) {
+function LineRow({ line, editable, problems, propOptions, categories, projects, onSave, onDelete }) {
   const [draft, setDraft] = useState(line);
   useEffect(() => setDraft(line), [line]);
   const commit = (key, value) => {
@@ -300,6 +301,12 @@ function LineRow({ line, editable, problems, propOptions, categories, onSave, on
       <td className="min-w-[220px] px-3 py-2 align-top">
         <input className={inputCls} disabled={!editable} value={draft.description}
           onChange={(e) => setDraft({ ...draft, description: e.target.value })} onBlur={(e) => commit('description', e.target.value)} />
+        {projects.length > 0 && (line.project_id || ['Repairs', 'Refurbishment'].includes(line.category)) && (
+          <select aria-label="Project" className={cx(inputCls, 'mt-1 text-xs')} disabled={!editable} value={line.project_id || ''} onChange={(e) => commit('project_id', e.target.value)}>
+            <option value="">No project</option>
+            {projects.filter((pr) => !pr.property_id || pr.property_id === line.property_id).map((pr) => <option key={pr.id} value={pr.id}>Project: {pr.name}</option>)}
+          </select>
+        )}
       </td>
       <td className="px-3 py-2 align-top">
         <select className={inputCls} disabled={!editable} value={draft.category} onChange={(e) => commit('category', e.target.value)}>

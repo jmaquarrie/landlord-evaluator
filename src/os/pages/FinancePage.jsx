@@ -13,6 +13,7 @@ import { StatementsList } from './StatementsPage.jsx';
 const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'loans', label: 'Loans' },
+  { id: 'guarantees', label: 'Guarantees' },
   { id: 'insurance', label: 'Insurance' },
   { id: 'ledger', label: 'Money in and out' },
   { id: 'statements', label: 'Agent statements' },
@@ -32,6 +33,8 @@ function Finance({ tab }) {
   const key = JSON.stringify(filter);
   const props = useLoad(() => api.get('/api/properties', { ...filter, sort: 'name' }), key);
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
+  const projects = useLoad(() => api.get('/api/projects', { ...filter, sort: 'name' }), `p${key}`);
+  const projectField = { key: 'project_id', label: 'Project', type: 'select', options: [{ value: '', label: 'No project' }, ...(projects.data || []).map((x) => ({ value: x.id, label: x.name }))] };
   const single = session.entity && session.canWrite(session.entity.id);
   const propertyField = { key: 'property_id', label: 'Property', type: 'select', options: [{ value: '', label: 'Not tied to one property' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))] };
   const propName = (id) => props.data?.find((p) => p.id === id)?.name ?? '—';
@@ -43,6 +46,7 @@ function Finance({ tab }) {
       <div className="mb-5"><Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/finance/${t}`)} /></div>
       {tab === 'overview' && <Overview filter={filter} propName={propName} />}
       {tab === 'statements' && <StatementsList />}
+      {tab === 'guarantees' && <Guarantees filter={filter} propName={propName} />}
       {tab === 'loans' && (
         <div className="space-y-3">
           {pickEntity}
@@ -77,7 +81,7 @@ function Finance({ tab }) {
         <div className="space-y-3">
           {pickEntity}
           <RecordSection key={key} title="Money in and out" path="ledger" query={{ ...filter, sort: 'date', dir: 'desc' }}
-            fields={[propertyField, ...ledgerFields(lists.data?.cost_categories || [])]} defaults={session.entity ? { entity_id: session.entity.id } : {}}
+            fields={[propertyField, projectField, ...ledgerFields(lists.data?.cost_categories || [])]} defaults={session.entity ? { entity_id: session.entity.id } : {}}
             customType="ledger" canWrite={!!single} addLabel="Add line"
             columns={[
               { key: 'date', label: 'Date', render: (l) => dayMonth(l.date) },
@@ -146,6 +150,44 @@ function Overview({ filter, propName }) {
             { key: 'costs', label: 'Costs', align: 'right', render: (r) => money(r.costs) },
             { key: 'net', label: 'Profit', align: 'right', render: (r) => <span className={r.net < 0 ? 'text-rose-700' : 'font-semibold'}>{money(r.net)}</span> },
             { key: 'capital', label: 'Capital spend', align: 'right', render: (r) => money(r.capital) },
+          ]} />
+      </Card>
+    </div>
+  );
+}
+
+// Personal guarantees: who is personally on the hook for which loans, across every entity.
+function Guarantees({ filter, propName }) {
+  const loans = useLoad(() => api.get('/api/loans', { ...filter, sort: 'lender' }), JSON.stringify(filter));
+  if (loans.loading) return <Loading />;
+  if (loans.error) return <ErrorNotice error={loans.error} onRetry={loans.reload} />;
+  const guaranteed = loans.data.filter((l) => l.personal_guarantee_by?.length);
+  const people = {};
+  for (const l of guaranteed) {
+    for (const who of l.personal_guarantee_by) {
+      people[who] ||= { name: who, total: 0, loans: [] };
+      people[who].total += Number(l.balance) || 0;
+      people[who].loans.push(l);
+    }
+  }
+  const list = Object.values(people).sort((a, b) => b.total - a.total);
+  return (
+    <div className="space-y-5">
+      <Notice>Lenders to limited companies usually ask the directors to guarantee the loan personally. Record who signed on each loan (Loans tab) and they all appear here.</Notice>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {list.map((p) => <Stat key={p.name} label={p.name} value={money(p.total)} hint={`${p.loans.length} loan${p.loans.length === 1 ? '' : 's'} guaranteed`} />)}
+        {!list.length && <Stat label="Personal guarantees" value="None" hint="No loan has a guarantor recorded" />}
+      </div>
+      <Card padded={false}>
+        <TableHeader title="Guaranteed loans" subtitle="Each guarantor can be liable for the whole balance, not just a share" />
+        <Table rows={guaranteed} empty={<p className="px-5 pb-5 text-sm text-muted">No guarantees recorded.</p>}
+          columns={[
+            { key: 'lender', label: 'Lender', render: (l) => <div><div className="font-medium">{l.lender}</div><div className="text-xs text-muted">{l.product}</div></div> },
+            { key: 'property_id', label: 'Property', render: (l) => propName(l.property_id) },
+            { key: 'entity_id', label: 'Borrower', render: (l) => <EntityChip id={l.entity_id} /> },
+            { key: 'by', label: 'Guaranteed by', render: (l) => l.personal_guarantee_by.join(', ') },
+            { key: 'balance', label: 'Balance', align: 'right', render: (l) => money(l.balance) },
+            { key: 'term_end', label: 'Term ends', render: (l) => dayMonth(l.term_end) },
           ]} />
       </Card>
     </div>

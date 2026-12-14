@@ -137,6 +137,12 @@ export const RESOURCES = {
     beforeWrite: complianceDue,
     required: ['property_id', 'rule_key'],
   },
+  'project-budget': {
+    scope: { via: 'projects', col: 'project_id' },
+    table: 'project_budget_lines',
+    columns: ['project_id', 'category', 'description', 'amount', 'capital_or_revenue', 'position'],
+    required: ['project_id', 'category', 'amount'],
+  },
   tenancies: {
     scope: { via: 'properties', col: 'property_id' },
     table: 'tenancies',
@@ -151,7 +157,7 @@ export const RESOURCES = {
   ledger: {
     scope: { col: 'entity_id' },
     table: 'ledger_lines',
-    columns: ['entity_id', 'property_id', 'date', 'amount', 'category', 'capital_or_revenue', 'source', 'external_ref', 'description', 'custom'],
+    columns: ['entity_id', 'property_id', 'project_id', 'date', 'amount', 'category', 'capital_or_revenue', 'source', 'external_ref', 'description', 'custom'],
     json: ['custom'],
     custom: 'ledger',
     required: ['date', 'amount', 'category'],

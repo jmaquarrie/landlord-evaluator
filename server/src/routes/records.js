@@ -5,6 +5,8 @@ import { badRequest, notFound } from '../domain/errors.js';
 import { audit } from '../domain/audit.js';
 import { today } from '../domain/ids.js';
 import { refreshEntity } from '../domain/companiesHouse.js';
+import { budgetVsActual } from '../domain/budgets.js';
+import { setting } from '../domain/settings.js';
 
 import { FULL_ACCESS, assertCan, requireOwner } from '../domain/access.js';
 
@@ -32,6 +34,15 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
       }
     }
     return results;
+  });
+  // Budget vs actual for a project: budget lines vs ledger lines tagged with the project.
+  app.get('/api/projects/:id/budget', async (req) => {
+    const access = accessOf(req);
+    const project = await getRecord(db, 'projects', req.params.id, { access });
+    const budget = (await db.query('SELECT * FROM project_budget_lines WHERE project_id = $1 ORDER BY position, created_at', [project.id])).rows;
+    const ledger = (await db.query('SELECT * FROM ledger_lines WHERE project_id = $1 ORDER BY date', [project.id])).rows
+      .filter((l) => access.isOwner || access.read.has(l.entity_id));
+    return { project_id: project.id, budget, ledger, ...budgetVsActual(budget, ledger, (await setting(db, 'project_budget')) || {}) };
   });
   app.get('/api/companies-house/config', async () => ({ available: Boolean(companiesHouseKey) }));
 

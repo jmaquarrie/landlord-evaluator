@@ -107,7 +107,7 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
  * columns: Table columns. Custom fields for `customType` are added as extra columns automatically
  * when `showCustom` is true.
  */
-export function RecordSection({ title, subtitle, path, query, fields, defaults, customType, columns, canWrite = true, addLabel = 'Add', showCustom = false, empty = 'Nothing yet.' }) {
+export function RecordSection({ title, subtitle, path, query, fields, defaults, customType, columns, canWrite = true, addLabel = 'Add', showCustom = false, empty = 'Nothing yet.', onChange }) {
   const list = useLoad(() => api.get(`/api/${path}`, query), JSON.stringify([path, query]));
   const defs = useFieldDefs(showCustom && customType ? customType : null);
   const [editing, setEditing] = useState(null);
@@ -117,6 +117,7 @@ export function RecordSection({ title, subtitle, path, query, fields, defaults, 
   const done = () => {
     setEditing(null);
     list.reload();
+    onChange?.();
   };
   return (
     <Card padded={false}>

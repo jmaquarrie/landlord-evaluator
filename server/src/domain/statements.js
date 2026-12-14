@@ -197,7 +197,7 @@ function assertDraft(statement) {
 }
 
 const STATEMENT_FIELDS = ['agent_contact_id', 'period_start', 'period_end', 'received_on', 'stated_payout', 'status'];
-const LINE_FIELDS = ['property_id', 'date', 'description', 'category', 'amount', 'capital_or_revenue', 'skip'];
+const LINE_FIELDS = ['property_id', 'project_id', 'date', 'description', 'category', 'amount', 'capital_or_revenue', 'skip'];
 
 function pickFields(body, allowed) {
   const out = {};
@@ -283,6 +283,7 @@ export async function postStatement(db, id, { force = false, actor }) {
     if (l.skip || l.ledger_line_id) continue;
     const ledger = await createRecord(db, 'ledger', {
       property_id: l.property_id,
+      project_id: l.project_id || null,
       date: l.date || statement.period_end || statement.received_on,
       amount: l.amount,
       category: l.category,

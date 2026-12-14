@@ -23,9 +23,9 @@ Browser (React PWA, src/)  ──HTTP JSON──▶  API server (Fastify, server
 | `server/src/db.js` | Postgres (`pg`) and PGlite adapters with the same `query`/`exec` interface; `migrate()` |
 | `server/src/app.js` | `buildApp({ db, attachmentsDir, apiToken, staticDir })`: plugins, auth, errors, routes |
 | `server/src/index.js` | Starts the server from env vars |
-| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements), `tenancies.js` (rent maths and checks), `companiesHouse.js` |
+| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements), `tenancies.js` (rent maths and checks), `companiesHouse.js`, `budgets.js` |
 | `server/src/routes/` | HTTP routes: `auth.js`, `records.js`, `config.js`, `attachments.js`, `state.js`, `statements.js` |
-| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js`, `statements.test.js` and `tenancies.test.js` (end to end on PGlite; statements use a PDF made with pdf-lib) |
+| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js`, `statements.test.js`, `tenancies.test.js` and `budgets.test.js` (end to end on PGlite; statements use a PDF made with pdf-lib) |
 | `docs/` | Design, roadmap, decisions, this file, UI design (`docs/ui/`) |
 
 ## Data model (Phase 0)
@@ -50,6 +50,7 @@ All ids are text (UUIDs, or ids carried over from the browser). Most tables have
 | `ledger_lines` | Money in and out | entity_id (required), property_id, date, amount, category, capital_or_revenue, source, external_ref |
 | `statements`, `statement_lines` | Letting agent statements and the lines read from them (migration 004) | status draft/posted/rejected, stated_payout, raw_text, problems; lines: property_id, amount, category, skip, ledger_line_id |
 | `tenancies` | Tenancy summary per property (migration 005) | tenants[], status, start_on, fixed_term_end, rent, rent_frequency, deposit, deposit_scheme, deposit_protected_on, prescribed_info_on, how_to_rent_on, agent_contact_id |
+| `project_budget_lines` | Planned spend per category for a project (migration 006); `ledger_lines.project_id` and `statement_lines.project_id` tag actual spend | project_id, category, description, amount, capital_or_revenue |
 | `attachments` | Files on any record | record_type, record_id, storage, storage_key, tags[] |
 | `field_definitions` | Custom fields | record_type, key, type, options, required |
 | `pipelines` | Stage lists | record_type, stages |
@@ -99,7 +100,7 @@ their record.
 
 Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property-ownership`,
 `deals`, `contacts`, `record-links`, `projects`, `tasks`, `loans`, `insurance`, `compliance`,
-`ledger`, `tenancies`, `field-definitions`, `pipelines`, `automation-rules`. Entities also carry `accounts_due`, `confirmation_due`, `company_status` (migration 005).
+`ledger`, `tenancies`, `project-budget`, `field-definitions`, `pipelines`, `automation-rules`. Entities also carry `accounts_due`, `confirmation_due`, `company_status` (migration 005).
 
 | Method | Path | Notes |
 | --- | --- | --- |
@@ -118,6 +119,7 @@ Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property
 | POST | `/api/properties/:id/transfer` | `{ entity_id, date }`: move a property to another entity from a date, keeping history |
 | POST | `/api/projects/from-template` | `{ template_id, name, start_on, entity_id?, property_id?, deal_id? }`: creates the project and dated tasks |
 | GET | `/api/audit?record_type=&record_id=&limit=` | Newest first |
+| GET | `/api/projects/:id/budget` | `{ budget, ledger, rows: [{ category, budget, actual, remaining, over, unbudgeted, usedPercent }], totals }` |
 | POST | `/api/entities/:id/companies-house` | Fill `accounts_due`, `confirmation_due`, `company_status` from Companies House (needs `COMPANIES_HOUSE_API_KEY`) |
 | POST | `/api/companies-house/refresh` | Owner: refresh every company, for a weekly n8n schedule |
 | GET | `/api/companies-house/config` | `{ available }` |
