@@ -2,12 +2,14 @@
 //   GET /api/reports/pnl?tax_year=2026 | ?from=&to=  [&entity_id=]   JSON
 //   GET /api/reports/pnl.csv?...                                      one row per property
 //   GET /api/reports/mtd?tax_year=2026                                owner only
+//   GET /api/reports/cashflow?entity_id=&months=12&rateRisePoints=&voidMonthsPerProperty=&rentDropPercent=&bigRepairGbp=&stressFixed=
 // Members see only the entities they can read, and no per-person figures.
 import { badRequest } from '../domain/errors.js';
 import { requireOwner } from '../domain/access.js';
 import { mtdPack, profitAndLoss, taxYearOf } from '../domain/reports.js';
 import { today } from '../domain/ids.js';
 import { accessOf } from './records.js';
+import { forecastFor } from '../domain/cashflow.js';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -51,6 +53,25 @@ export default async function reportRoutes(app, { db }) {
     reply.header('content-type', 'text/csv; charset=utf-8');
     reply.header('content-disposition', `attachment; filename="profit-and-loss-${r.from}-to-${r.to}.csv"`);
     return rows.map((row) => row.map(csvCell).join(',')).join('\n');
+  });
+
+  app.get('/api/reports/cashflow', async (req) => {
+    const access = accessOf(req);
+    const months = Math.min(60, Math.max(1, Number(req.query.months) || 12));
+    const stress = {};
+    for (const k of ['rateRisePoints', 'voidMonthsPerProperty', 'rentDropPercent', 'bigRepairGbp']) {
+      if (req.query[k] !== undefined && req.query[k] !== '') {
+        const v = Number(req.query[k]);
+        if (!Number.isFinite(v) || v < 0) throw badRequest(`${k} must be a number, 0 or more`);
+        stress[k] = v;
+      }
+    }
+    if (req.query.stressFixed !== undefined) stress.stressFixed = req.query.stressFixed === 'true';
+    let ids = req.query.entity_id ? [String(req.query.entity_id)] : (await db.query('SELECT id FROM entities WHERE archived_at IS NULL ORDER BY name')).rows.map((r) => r.id);
+    if (!access.isOwner) ids = ids.filter((id) => access.read.has(id));
+    const out = [];
+    for (const id of ids) out.push(await forecastFor(db, id, { from: today(), months, stress }));
+    return out;
   });
 
   app.get('/api/reports/mtd', async (req) => {

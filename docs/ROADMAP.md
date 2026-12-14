@@ -104,7 +104,9 @@ shows each person's share for Self Assessment, and the MTD quarterly figures are
       shareholding), household; finance costs separate (Section 24 credit for individuals);
       Finance > Profit and loss, CSV export
 - [ ] Capital vs revenue on every cost; capital gains base cost per property
-- [ ] Cashflow forecast and stress test (rates +2%, void, big repair) per entity
+- [x] Cashflow forecast and stress test per entity: 12 months from tenancies, agent fee,
+      allowances, loans (revert rate after a fix; interest-only or repayment) and insurance;
+      adjustable rate rise, voids, rent drop and big repair; reserve target check (Finance > Cashflow)
 - [x] MTD for income tax pack per person: cumulative quarterly figures and the qualifying-income
       check (thresholds in setting `mtd_thresholds`; property income only, add self-employment)
 - [ ] Valuations over time, equity, net worth; lender packs (portfolio schedule, A&L)
