@@ -6,6 +6,7 @@ import { postcodeSector } from '../../../src/lib/evidence.js';
 import { audit } from './audit.js';
 import { newId, today } from './ids.js';
 import { setting } from './settings.js';
+import { chatJson } from './ai.js';
 
 const PORTALS = [
   { portal: 'rightmove', re: /https?:\/\/(?:www\.)?rightmove\.co\.uk\/properties\/(\d{6,12})[^\s"'<>\])]*/gi },
@@ -199,4 +200,20 @@ export async function rentEstimate(db, { postcode, beds }, cfg = null) {
   const mid = Math.floor(rents.length / 2);
   const median = rents.length % 2 ? rents[mid] : (rents[mid - 1] + rents[mid]) / 2;
   return { sector, beds, count: rents.length, median: Math.round(median), low: rents[0], high: rents[rents.length - 1] };
+}
+
+/**
+ * For alert emails the built-in reader can't read (a new layout, tracked links): ask the AI model
+ * for the listings. Only used when the built-in reader finds none and an AI model is set up.
+ */
+export async function parseAlertWithAi(email, { ai, db, fetchImpl, kind = 'sale', actor = 'intake' }) {
+  const text = emailText(email).slice(0, 30000);
+  if (!text.trim()) return [];
+  const json = await chatJson({
+    ai, db, fetchImpl, actor, job: 'alert_email', maxTokens: 3000,
+    system: 'You read UK property portal alert emails. Reply with JSON only.',
+    user: `List every ${kind === 'rent' ? 'property to rent' : 'property for sale'} in this email as JSON {"listings": [{"portal": "rightmove|zoopla|onthemarket|other", "listingId": string|null, "url": string|null, "address": string, "postcode": string|null, "price": number|null (${kind === 'rent' ? 'rent per month' : 'asking price'} in pounds), "beds": number|null, "propertyType": "terraced|semi|detached|flat|bungalow|other"|null, "reduced": boolean, "description": string|null}]}. Use only what the email says; null when not given.\n\nSubject: ${email.subject || ''}\n\n${text}`,
+  });
+  const list = Array.isArray(json?.listings) ? json.listings : [];
+  return list.filter((l) => l && (l.url || l.address)).slice(0, 100).map((l) => (kind === 'rent' ? { ...l, rent: l.price } : l));
 }

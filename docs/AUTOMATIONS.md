@@ -221,7 +221,31 @@ paste it. Google reads it every few hours, so the server must be reachable from 
 (set `PUBLIC_URL`); Apple Calendar on the home network works without that. No n8n needed.
 Anyone with the address sees the dates (property names, no money), so use "New address" if it leaks.
 
-## 10. Ideas for next recipes
+## 10. Emails on contact timelines
 
-- Certificate expiry reminders to the letting agent (Phase 1, needs approval before sending)
-- Log emails with a contact to their timeline (`POST /api/contact-activities`)
+An n8n Gmail (or IMAP) trigger on new mail, sent and received, then an HTTP Request node:
+
+```
+POST {APP}/api/intake/email   Authorization: Bearer {API_TOKEN}   X-Actor: n8n-mail
+{ "messageId": "{{$json.messageId}}", "from": "{{$json.from}}", "to": "{{$json.to}}", "cc": "{{$json.cc}}",
+  "subject": "{{$json.subject}}", "text": "{{$json.text}}", "date": "{{$json.date}}" }
+```
+
+Only emails from or to an address saved on a contact are kept (subject and the first lines, no
+attachments). Add your own addresses in Settings > Rules > Emails on contact timelines so sent
+mail is logged as "out". Portal alert domains are ignored by default.
+
+The listing and rent intake (section 5) now asks the AI model (`ASK_AI_*` or `STATEMENT_AI_*`)
+when the built-in reader finds nothing in an alert email; the reply says `reader: "ai"`. Without
+an AI model nothing changes.
+
+## 11. Hermes (MCP server)
+
+`connectors/hermes-mcp/` is an MCP server Hermes starts over stdio: read today's work, properties,
+deals, contacts and documents; propose emails and tasks into the approval queue; draft chasers;
+check and log AI spend. Setup and the tool list: `connectors/hermes-mcp/README.md`.
+
+## 12. Ideas for next recipes
+
+- Weekly: Hermes reads `today`, drafts a summary email to you into the approval queue
+- Monthly: export FreeAgent bank CSV and import it (Settings > Import) until the live link is set up

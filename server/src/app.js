@@ -13,9 +13,10 @@ import statementRoutes from './routes/statements.js';
 import freeagentRoutes from './routes/freeagent.js';
 import reportRoutes from './routes/reports.js';
 import prospectingRoutes from './routes/prospecting.js';
-import agentRoutes from './routes/agent.js';
+import agentRoutes, { askAiConfig } from './routes/agent.js';
 import planningRoutes from './routes/planning.js';
 import reviewRoutes from './routes/review.js';
+import importRoutes from './routes/imports.js';
 import { accessFor, userFromToken, usersExist } from './domain/auth.js';
 
 /**
@@ -88,9 +89,10 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(attachmentRoutes, { db, attachmentsDir });
   await app.register(statementRoutes, { db, attachmentsDir, ...(statementAi !== undefined ? { ai: statementAi } : {}), fetchImpl });
   await app.register(reportRoutes, { db });
-  await app.register(prospectingRoutes, { db });
+  await app.register(prospectingRoutes, { db, fetchImpl, askAi: agent.askAi !== undefined ? agent.askAi : askAiConfig() });
   await app.register(planningRoutes, { db });
   await app.register(reviewRoutes, { db });
+  await app.register(importRoutes, { db });
   await app.register(agentRoutes, { db, attachmentsDir, fetchImpl, ...agent });
   await app.register(freeagentRoutes, { db, fetchImpl, ...(freeagent !== undefined ? { cfg: freeagent } : {}) });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });

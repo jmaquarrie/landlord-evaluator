@@ -37,7 +37,7 @@ describe('migrations and config', () => {
     const settings = await call('GET', '/api/config/settings');
     expect(settings.body.approval_limits.repairGbp).toBe(500);
     const tpls = await call('GET', '/api/config/templates?kind=project');
-    expect(tpls.body[0].id).toBe('tpl-brr-purchase-to-let-v1');
+    expect(tpls.body.map((t) => t.id)).toContain('tpl-brr-purchase-to-let-v1');
   });
 
   it('versions templates instead of overwriting them', async () => {
@@ -45,9 +45,9 @@ describe('migrations and config', () => {
     expect(v2.status).toBe(201);
     expect(v2.body.version).toBe(2);
     const latest = await call('GET', '/api/config/templates?kind=project');
-    expect(latest.body[0].version).toBe(2);
+    expect(latest.body.find((t) => t.name === 'BRR purchase to let').version).toBe(2);
     const all = await call('GET', '/api/config/templates?kind=project&all=true');
-    expect(all.body).toHaveLength(2);
+    expect(all.body.filter((t) => t.name === 'BRR purchase to let')).toHaveLength(2);
   });
 
   it('applies settings from their effective date', async () => {

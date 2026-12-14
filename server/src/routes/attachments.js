@@ -55,7 +55,9 @@ export default async function attachmentRoutes(app, { db, attachmentsDir }) {
       await audit(db, { actor: actorOf(req), action: 'attach', recordType, recordId, after: rows[0] });
       // Read the text now so the file is searchable straight away (PDF and text files).
       const { search: _s, text_content: _t, ...row } = rows[0];
-      row.text_status = await indexAttachment(db, attachmentsDir, rows[0]);
+      row.text_status = await indexAttachment(db, attachmentsDir, rows[0], { ocrNow: false });
+      // OCR can take a while: read photos and scans after replying.
+      if (row.text_status === 'ocr_pending') indexAttachment(db, attachmentsDir, rows[0]).catch(() => {});
       saved.push(row);
     }
     if (!saved.length) throw badRequest('No file in the upload');

@@ -41,3 +41,9 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 35 | Refurb history matches money lines to line items by words in the description | Cost categories are broad ("Refurbishment"); keyword matching needs no extra tagging and is shown as "yours" so it can be checked |
 | 36 | Incorporation check works each property out on its own and leaves the profit in the company by default | Matches how most portfolio landlords use a company (reinvest); extraction % is a setting. CGT shown before incorporation relief, which needs advice |
 | 37 | Outreach letters are printed and posted by you; the app only tracks them | No paid mailing service (budget), and nothing leaves the app without a person |
+| 38 | Learned statement wording is used only after a person accepts it or makes the same fix twice | One odd correction shouldn't change how every statement is read; rejected phrases are never used |
+| 39 | Emails are logged only when a saved contact is on them, as subject plus first lines | Keeps the timeline useful without storing private mail; no attachments |
+| 40 | CSV imports always preview first and dedupe money lines by a fingerprint of date, amount and description | Re-importing a statement or a bank export must be safe |
+| 41 | Capital vs revenue is suggested, and set automatically only when the category decides it | The repair vs improvement line needs the invoice; a wrong automatic choice would change tax |
+| 42 | OCR uses the Tesseract command line when present, in the background after upload | Free and local (no document leaves the server); uploads stay fast |
+| 43 | Hermes connects through an MCP server that calls the HTTP API with the automation token | Works with Hermes, Claude Desktop and other MCP clients; the token can't approve, so the assistant only proposes |

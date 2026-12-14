@@ -6,11 +6,12 @@ import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
-import { NATIONS, todayIso } from '../format.js';
+import { NATIONS, STRATEGIES, todayIso } from '../format.js';
 import { FreeAgentSettings } from './FreeAgentPage.jsx';
 import { AssistantSettings } from './AssistantPage.jsx';
 import { AreaRulesEditor, CalendarSettings, DealStagesEditor } from './PlanningPage.jsx';
 import { ViewingChecklistEditor } from './ReviewPage.jsx';
+import { ImportSection, LearnedWording, ListSettingCard } from './ImportPage.jsx';
 
 const SECTIONS = [
   { id: 'server', label: 'Server and data' },
@@ -22,6 +23,7 @@ const SECTIONS = [
   { id: 'freeagent', label: 'FreeAgent' },
   { id: 'assistant', label: 'Assistant and AI' },
   { id: 'calendar', label: 'Calendar' },
+  { id: 'import', label: 'Import' },
   { id: 'users', label: 'People and access' },
 ];
 
@@ -59,6 +61,7 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'freeagent' && <FreeAgentSettings />}
               {active === 'assistant' && <AssistantSettings />}
               {active === 'calendar' && <CalendarSettings />}
+              {active === 'import' && <ImportSection />}
             </>
           )}
         </div>
@@ -497,6 +500,8 @@ const THRESHOLDS = {
   sell_vs_hold: { label: 'Sell or hold', fields: { years: 'Compare over (years)', sellingCostPercent: 'Selling costs (% of price)', houseGrowthPercent: 'House price growth (% a year)', rentGrowthPercent: 'Rent growth (% a year)', alternativeReturnPercent: 'Return on cash if sold (% a year)', cgtBasicPercent: 'CGT basic rate (%)', cgtHigherPercent: 'CGT higher rate (%)', cgtAllowanceGbp: 'CGT allowance per person (£)' } },
   incorporation: { label: 'Incorporation check', fields: { companyRatePremiumPercent: 'Company mortgage rate above personal (%)', companyRunningCostGbp: 'Company running costs a year (£)', legalCostGbp: 'Legal costs to move each property (£)', extractPercent: 'Take out as dividends (% of profit)', dividendAllowanceGbp: 'Dividend allowance (£)', dividendBasicPercent: 'Dividend tax, basic (%)', dividendHigherPercent: 'Dividend tax, higher (%)', dividendAdditionalPercent: 'Dividend tax, additional (%)' } },
   outreach: { label: 'Outreach letters', text: ['senderName', 'senderPhone', 'senderEmail', 'senderAddress'], fields: { senderName: 'Your name on letters', senderPhone: 'Phone', senderEmail: 'Email', senderAddress: 'Return address', followUpDays: 'Send the next letter after (days)', maxSends: 'Most letters to one address' } },
+  statement_learning: { label: 'Statement learning', fields: { autoAcceptAfter: 'Use learned wording after the same fix this many times (0: only when accepted)' } },
+  ocr: { label: 'Reading photos and scans (OCR)', fields: { maxPages: 'Pages to read in a scanned PDF' } },
   capital_planner: { label: 'Capital planner and lender pack', fields: { targetLtvPercent: 'Refinance to LTV (%)', stressRatePercent: 'Lender stress rate (%)', icrCompanyPercent: 'Rental cover needed, company (%)', icrPersonalPercent: 'Rental cover needed, personal (%)', refinanceCostGbp: 'Cost to refinance (£)', minReleaseGbp: 'Smallest release worth doing (£)', dealCashNeededGbp: 'Cash a deal needs (£)' } },
   cashflow: { label: 'Cashflow forecast', fields: { maintenancePercentOfRent: 'Maintenance allowance (% of rent)', compliancePerPropertyGbp: 'Certificates per property per year (£)' } },
   mtd_thresholds: { label: 'MTD for Income Tax thresholds', fields: { 2026: 'From 2026/27 (£)', 2027: 'From 2027/28 (£)', 2028: 'From 2028/29 (£)' } },
@@ -519,7 +524,7 @@ function RulesSection() {
       setError(e);
     }
   };
-  const extra = Object.keys(settings.data || {}).filter((k) => !['compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history'].includes(k) && !THRESHOLDS[k]);
+  const extra = Object.keys(settings.data || {}).filter((k) => !['compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue'].includes(k) && !THRESHOLDS[k]);
   return (
     <>
       <ErrorNotice error={error || settings.error} />
@@ -535,6 +540,13 @@ function RulesSection() {
       {settings.data?.statement_rules && (
         <StatementRules key={JSON.stringify(settings.data.statement_rules)} value={settings.data.statement_rules} canEdit={session.isOwner} onSave={(v) => save('statement_rules', v)} />
       )}
+      <LearnedWording />
+      <ListSettingCard key={`cr${JSON.stringify(settings.data?.capital_revenue || {})}`} title="Capital or revenue suggestions" subtitle="Used to suggest a choice for each cost (Finance > Capital or revenue) and on imports."
+        value={settings.data?.capital_revenue || {}} canEdit={session.isOwner} onSave={(v) => save('capital_revenue', v)}
+        lists={{ capitalCategories: 'Categories that are always capital', revenueCategories: 'Categories that are always revenue', capitalWords: 'Words that suggest capital (improvements)', revenueWords: 'Words that suggest revenue (repairs, running costs)' }} />
+      <ListSettingCard key={`em${JSON.stringify(settings.data?.email_logging || {})}`} title="Emails on contact timelines" subtitle="Emails n8n forwards to the app are logged on the contacts they were from or to. Emails with no known contact are not kept."
+        value={settings.data?.email_logging || {}} canEdit={session.isOwner} onSave={(v) => save('email_logging', v)}
+        lists={{ ownAddresses: 'Your own email addresses (so sent emails count as "out")', ignoreDomains: 'Never log emails from these domains' }} />
       {extra.map((key) => (
         <Card key={key} title={key} subtitle="Stored setting"><pre className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{JSON.stringify(settings.data[key], null, 2)}</pre></Card>
       ))}
@@ -578,11 +590,11 @@ function ComplianceRules({ rules, canEdit, onSave }) {
   const dirty = JSON.stringify(rows) !== JSON.stringify(rules);
   const set = (i, patch) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   return (
-    <Card title="Compliance rules" subtitle="Each property gets these checks for its nation. Change an interval here when the law changes."
+    <Card title="Compliance rules" subtitle="Each property gets these checks for its nation, and for its strategy when 'Only for' is set (blank: every property). Change an interval here when the law changes."
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave(rows)}>Save rules</Button>}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead><tr className="text-left text-xs text-muted"><th className="py-1.5 font-medium">Check</th><th className="font-medium">Every (months)</th><th className="font-medium">Or</th><th className="font-medium">Nations</th><th className="font-medium">Remind (days before)</th><th /></tr></thead>
+          <thead><tr className="text-left text-xs text-muted"><th className="py-1.5 font-medium">Check</th><th className="font-medium">Every (months)</th><th className="font-medium">Or</th><th className="font-medium">Nations</th><th className="font-medium">Only for</th><th className="font-medium">Remind (days before)</th><th /></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.key} className="border-t border-line">
@@ -595,6 +607,15 @@ function ComplianceRules({ rules, canEdit, onSave }) {
                       const on = (r.nations || []).includes(n.value);
                       return <button key={n.value} type="button" disabled={!canEdit} aria-pressed={on} onClick={() => set(i, { nations: on ? r.nations.filter((x) => x !== n.value) : [...(r.nations || []), n.value] })}
                         className={cx('rounded-full border px-2 py-0.5 text-[11px]', on ? 'border-ink bg-ink text-white' : 'border-line')}>{n.label.split(' ')[0]}</button>;
+                    })}
+                  </span>
+                </td>
+                <td className="pr-2">
+                  <span className="flex flex-wrap gap-1" title="Blank: every property">
+                    {STRATEGIES.filter((s) => s.value !== 'other').map((s) => {
+                      const on = (r.strategies || []).includes(s.value);
+                      return <button key={s.value} type="button" disabled={!canEdit} aria-pressed={on} onClick={() => set(i, { strategies: on ? r.strategies.filter((x) => x !== s.value) : [...(r.strategies || []), s.value] })}
+                        className={cx('rounded-full border px-2 py-0.5 text-[11px]', on ? 'border-teal bg-teal text-white' : 'border-line')}>{s.value === 'sa' ? 'SA' : s.label.split(' ')[0]}</button>;
                     })}
                   </span>
                 </td>

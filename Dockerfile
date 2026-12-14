@@ -10,6 +10,8 @@ RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine
 WORKDIR /app
+# Free OCR for photos and scanned PDFs (domain/ocr.js). Remove to make the image smaller.
+RUN apk add --no-cache tesseract-ocr tesseract-ocr-data-eng poppler-utils
 ENV NODE_ENV=production PORT=8787 ATTACHMENTS_DIR=/data/attachments
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./

@@ -61,6 +61,7 @@ All ids are text (UUIDs, or ids carried over from the browser). Most tables have
 | `lists` | Editable lists | key, items (trades, contact kinds, cost categories...) |
 | `settings` | Settings and rate tables | key, effective_from, value |
 | `outreach_campaigns`, `outreach_targets` | Vendor letters (owner only) | name, letter; address, postcode, owner_name, status, sends, follow_up_on, deal_id, contact_id |
+| `learned_wording` | Statement wording learned from corrections | kind (category/property), phrase, category, property_id, times, status |
 | `goals` | Goals and pace (owner only) | label, metric, target, start_value, start_on, target_on, entity_id |
 | `automation_rules` | Automations | trigger, conditions, action, needs_approval, enabled |
 | `app_state` | Browser app non-deal state | key (`assumptions`, `buyBox`, `settings`, `areaRents`) |
@@ -238,6 +239,21 @@ tokens. Use it for any new AI feature.
 | POST | `/api/outreach/targets/:id/deal` | Makes a Lead deal and a Vendor contact, linked |
 
 Generic resources `outreach-campaigns` and `outreach-targets` (owner only).
+
+### Imports, learning, email (`routes/imports.js`, `domain/imports.js`, `domain/learning.js`, `domain/emails.js`, `domain/ocr.js`; owner only)
+
+| Method | Path | What it does |
+|---|---|---|
+| GET/PATCH | `/api/statements/learned[/:id]` | Wording learned from statement corrections (`learned_wording`); `{ status: accepted\|rejected }` |
+| POST | `/api/intake/email` | `{ messageId, from, to, cc, subject, text, date }` logged on matching contacts (`contact_activities.external_ref` dedupes) |
+| POST | `/api/import/:kind` | `ledger`, `compliance`, `tenancies`: `{ csv, mapping?, entity_id?, property_id?, source?, dryRun (default true) }` |
+| GET | `/api/ledger/to-classify` | Money out with no capital/revenue choice, each with a suggestion (`src/lib/capitalRevenue.js`) |
+| POST | `/api/ledger/classify` | `{ items: [{ id, value }] }` |
+
+Intake of alert emails falls back to `parseAlertWithAi` (`domain/listings.js`) when the built-in reader finds nothing.
+OCR: `indexAttachment` reads images and text-less PDFs with Tesseract (`ocr_pending` then `ocr`).
+`properties.strategy` (single_let, hmo, sa, commercial, other) with `compliance_rules[].strategies`.
+MCP server for assistants: `connectors/hermes-mcp/`.
 
 `people.other_income` is an owner-only column (`ownerOnlyColumns` in `resources.js`): members never see or filter on it.
 

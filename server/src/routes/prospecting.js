@@ -7,7 +7,7 @@
 //   GET  /api/deals/:id/which-entity    POST /api/which-entity { deal }
 import { badRequest, notFound } from '../domain/errors.js';
 import { requireOwner } from '../domain/access.js';
-import { ingestListings, ingestRents, parseAlertEmail, rentEstimate } from '../domain/listings.js';
+import { ingestListings, ingestRents, parseAlertEmail, parseAlertWithAi, rentEstimate } from '../domain/listings.js';
 import { digest, digestText, followUps, whichEntity } from '../domain/prospecting.js';
 import { accessOf, actorOf } from './records.js';
 
@@ -17,23 +17,35 @@ function emailOf(body) {
   return { subject: String(e.subject || '').slice(0, 500), text: String(e.text || '').slice(0, 500000), html: String(e.html || '').slice(0, 2000000) };
 }
 
-export default async function prospectingRoutes(app, { db }) {
+export default async function prospectingRoutes(app, { db, askAi = null, fetchImpl }) {
+  // The built-in reader first; the AI model only for emails it can't read (and only if set up).
+  const read = async (email, kind, req) => {
+    const found = parseAlertEmail(email, { kind });
+    if (found.length || !askAi) return { list: found, reader: 'built-in' };
+    try {
+      return { list: await parseAlertWithAi(email, { ai: askAi, db, fetchImpl, kind, actor: actorOf(req) }), reader: 'ai' };
+    } catch (e) {
+      return { list: [], reader: 'built-in', aiError: e.message };
+    }
+  };
   app.post('/api/intake/listings', async (req) => {
     requireOwner(accessOf(req));
     const email = emailOf(req.body);
-    const listings = email ? parseAlertEmail(email, { kind: 'sale' }) : req.body?.listings;
+    const parsed = email ? await read(email, 'sale', req) : { list: req.body?.listings, reader: 'given' };
+    const listings = parsed.list;
     if (!Array.isArray(listings)) throw badRequest('Send { email: { subject, text, html } } or { listings: [...] }');
     const r = await ingestListings(db, listings, { actor: actorOf(req) });
-    return { found: listings.length, ...r, ...(email && !listings.length ? { message: 'No Rightmove, Zoopla or OnTheMarket listing links found in this email' } : {}) };
+    return { found: listings.length, reader: parsed.reader, ...r, ...(parsed.aiError ? { aiError: parsed.aiError } : {}), ...(email && !listings.length ? { message: 'No Rightmove, Zoopla or OnTheMarket listing links found in this email' } : {}) };
   });
 
   app.post('/api/intake/rents', async (req) => {
     requireOwner(accessOf(req));
     const email = emailOf(req.body);
-    const rents = email ? parseAlertEmail(email, { kind: 'rent' }) : req.body?.rents;
+    const parsed = email ? await read(email, 'rent', req) : { list: req.body?.rents, reader: 'given' };
+    const rents = parsed.list;
     if (!Array.isArray(rents)) throw badRequest('Send { email: { subject, text, html } } or { rents: [...] }');
     const r = await ingestRents(db, rents, { actor: actorOf(req), source: email ? 'email' : 'portal' });
-    return { found: rents.length, ...r };
+    return { found: rents.length, reader: parsed.reader, ...r };
   });
 
   app.get('/api/rent-estimate', async (req) => {

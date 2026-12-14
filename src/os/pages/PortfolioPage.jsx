@@ -4,7 +4,7 @@ import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, Table, TableHeader, useFieldDefs } from '../components.jsx';
-import { ENTITY_KINDS, NATIONS, dayMonth, kindLabel, sharePct, todayIso } from '../format.js';
+import { ENTITY_KINDS, NATIONS, dayMonth, kindLabel, sharePct, todayIso, STRATEGIES } from '../format.js';
 
 const TABS = [
   { id: 'properties', label: 'Properties' },
@@ -88,6 +88,7 @@ export function AddPropertyModal({ entities, defaultEntity, onClose, onSaved }) 
           <TextInput label="Address" value={form.address} onChange={(v) => set({ address: v })} />
           <TextInput label="Postcode" value={form.postcode} onChange={(v) => set({ postcode: v.toUpperCase() })} />
           <Select label="Nation" value={form.nation} onChange={(v) => set({ nation: v })} options={NATIONS} />
+          <Select label="Strategy" value={form.strategy || 'single_let'} onChange={(v) => set({ strategy: v })} options={STRATEGIES} />
           <Select label="Tenure" value={form.tenure} onChange={(v) => set({ tenure: v })} options={[{ value: 'freehold', label: 'Freehold' }, { value: 'leasehold', label: 'Leasehold' }, { value: 'share_of_freehold', label: 'Share of freehold' }]} />
           <TextInput label="Bought on" type="date" hint="Starts the ownership history" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
         </div>

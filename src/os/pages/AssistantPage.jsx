@@ -91,7 +91,7 @@ export function AssistantSettings() {
     setReindex('Reading…');
     try {
       const r = await api.post('/api/documents/reindex', {});
-      setReindex(`Checked ${r.checked}: ${r.ok} with text, ${r.no_text} without (photos, scans), ${r.failed} failed.`);
+      setReindex(`Checked ${r.checked}: ${r.ok} with text, ${r.ocr || 0} read by OCR, ${r.ocr_pending || 0} being read, ${r.no_text} without text, ${r.failed} failed.`);
       cfg.reload();
     } catch (e) {
       setReindex(e.message);
@@ -132,6 +132,7 @@ export function AssistantSettings() {
         <ul className="space-y-2 text-sm">
           <li className="flex justify-between gap-3"><span>Home Assistant phone notifications (HA_URL, HA_TOKEN, HA_NOTIFY_SERVICE)</span><Tag tone={cfg.data?.homeAssistant ? 'success' : 'neutral'}>{cfg.data?.homeAssistant ? 'On' : 'Off'}</Tag></li>
           <li className="flex justify-between gap-3"><span>Approve from the phone (APPROVAL_TOKEN)</span><Tag tone={cfg.data?.approvalToken ? 'success' : 'neutral'}>{cfg.data?.approvalToken ? 'On' : 'Off'}</Tag></li>
+          <li className="flex justify-between gap-3"><span>Reading photos and scanned PDFs (Tesseract OCR on the server)</span><Tag tone={cfg.data?.ocr ? 'success' : 'neutral'}>{cfg.data?.ocr ? 'On' : 'Not installed'}</Tag></li>
           <li className="flex justify-between gap-3"><span>AI answers for Ask (ASK_AI_* or STATEMENT_AI_*)</span><Tag tone={cfg.data?.askAiModel ? 'success' : 'neutral'}>{cfg.data?.askAiModel || 'Off: search only'}</Tag></li>
         </ul>
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm">

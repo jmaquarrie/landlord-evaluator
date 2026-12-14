@@ -16,6 +16,7 @@ import { badRequest } from '../domain/errors.js';
 import { complete, createApproval, decide, homeAssistantNotifier, listApprovals } from '../domain/approvals.js';
 import { allowance, budgetStatus, logUsage } from '../domain/ai.js';
 import { askDocuments, reindexAll, searchDocuments } from '../domain/documents.js';
+import { ocrAvailable } from '../domain/ocr.js';
 import { afterDone, runChasers } from '../domain/chasers.js';
 import { getRecord } from '../domain/records.js';
 import { RECORD_TYPE_PATHS } from '../domain/resources.js';
@@ -121,7 +122,7 @@ export default async function agentRoutes(app, { db, attachmentsDir, fetchImpl, 
     requireOwner(accessOf(req));
     const indexed = (await db.query("SELECT text_status, count(*)::int AS n FROM attachments GROUP BY text_status")).rows;
     return {
-      homeAssistant: Boolean(notifier), approvalToken: Boolean(approvalToken), askAiModel: askAi?.model || null,
+      homeAssistant: Boolean(notifier), approvalToken: Boolean(approvalToken), askAiModel: askAi?.model || null, ocr: await ocrAvailable(),
       documents: Object.fromEntries(indexed.map((r) => [r.text_status || 'not_read', r.n])),
     };
   });

@@ -106,3 +106,7 @@ DATABASE_URL=postgres://... API_TOKEN=... ATTACHMENTS_DIR=/var/lib/property-os/f
 
 Leaving `DATABASE_URL` unset runs an in-memory database: fine for trying it out, but everything
 is lost when it stops.
+
+For text from photos and scanned PDFs (Ask, search), install the free OCR tools:
+`apt install tesseract-ocr poppler-utils` (the Docker image already has them). Settings >
+Assistant shows whether they were found; `OCR_COMMAND` and `PDFTOPPM_COMMAND` override the paths.

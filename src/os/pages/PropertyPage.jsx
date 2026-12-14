@@ -7,7 +7,7 @@ import { AttachmentsPanel, CustomFieldInputs, EntityChip, ErrorNotice, Loading, 
 import { RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, ledgerFields, money, monthlyRent, tenancyFields } from '../fields.js';
 import { AreaFlags, SellOrHold } from './PlanningPage.jsx';
-import { NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
+import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -41,7 +41,7 @@ function Property({ id, tab }) {
       <a href="#/portfolio/properties" className="text-sm text-muted hover:text-ink">← Portfolio</a>
       <PageHeader
         title={p.name}
-        subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label].filter(Boolean).join(' · ')}
+        subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label, p.strategy && p.strategy !== 'single_let' ? STRATEGIES.find((s) => s.value === p.strategy)?.label : null].filter(Boolean).join(' · ')}
         switcher={false}
         actions={<EntityChip id={p.entity_id} />}
       />
@@ -184,6 +184,7 @@ function Overview({ p, canWrite, reload }) {
           <Row label="Address" value={p.address || '—'} />
           <Row label="Postcode" value={p.postcode || '—'} />
           <Row label="Tenure" value={p.tenure || '—'} />
+          <Row label="Strategy" value={STRATEGIES.find((s) => s.value === (p.strategy || 'single_let'))?.label} />
           <Row label="Status" value={p.status} />
           <Row label="Bought" value={dayMonth(p.acquired_on)} />
           <Row label="Purchase price" value={money(p.purchase_price)} />
@@ -209,7 +210,7 @@ function Overview({ p, canWrite, reload }) {
 }
 
 function EditPropertyModal({ p, defs, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', custom: p.custom || {} });
+  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', custom: p.custom || {} });
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const save = async () => {
@@ -230,6 +231,7 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
           <TextInput label="Postcode" value={form.postcode} onChange={(v) => set({ postcode: v.toUpperCase() })} />
           <Select label="Nation" value={form.nation} onChange={(v) => set({ nation: v })} options={NATIONS} />
           <TextInput label="Tenure" value={form.tenure} onChange={(v) => set({ tenure: v })} />
+          <Select label="Strategy" hint="Decides which compliance checks apply" value={form.strategy} onChange={(v) => set({ strategy: v })} options={STRATEGIES} />
           <Select label="Status" value={form.status} onChange={(v) => set({ status: v })} options={['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((s) => ({ value: s, label: s.replace('_', ' ') }))} />
           <TextInput label="Bought on" type="date" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
           <TextInput label="UPRN" value={form.uprn} onChange={(v) => set({ uprn: v })} />
@@ -272,7 +274,7 @@ function Compliance({ p, canWrite }) {
   const settings = useLoad(() => api.get('/api/config/settings'), 'settings');
   const [error, setError] = useState(null);
   const [key, setKey] = useState(0);
-  const rules = (settings.data?.compliance_rules || []).filter((r) => !r.nations || r.nations.includes(p.nation));
+  const rules = rulesFor(settings.data?.compliance_rules, p);
   const items = useLoad(() => api.get('/api/compliance', { property_id: p.id }), `${p.id}:${key}`);
   const missing = rules.filter((r) => !(items.data || []).some((i) => i.rule_key === r.key));
   const addStandard = async () => {

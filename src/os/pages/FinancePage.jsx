@@ -16,6 +16,7 @@ import { CapitalPlanner } from './LendingPage.jsx';
 import { AgentScorecard } from './AssistantPage.jsx';
 import { Goals } from './PlanningPage.jsx';
 import { Incorporation } from './ReviewPage.jsx';
+import { ClassifyCosts } from './ImportPage.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -25,6 +26,7 @@ const TABS = [
   { id: 'capital', label: 'Capital planner' },
   { id: 'goals', label: 'Goals' },
   { id: 'incorporation', label: 'Incorporation' },
+  { id: 'classify', label: 'Capital or revenue' },
   { id: 'loans', label: 'Loans' },
   { id: 'guarantees', label: 'Guarantees' },
   { id: 'insurance', label: 'Insurance' },
@@ -69,6 +71,7 @@ function Finance({ tab }) {
       {tab === 'agents' && <AgentScorecard />}
       {tab === 'goals' && <Goals />}
       {tab === 'incorporation' && <Incorporation />}
+      {tab === 'classify' && <ClassifyCosts />}
       {tab === 'guarantees' && <Guarantees filter={filter} propName={propName} />}
       {tab === 'loans' && (
         <div className="space-y-3">

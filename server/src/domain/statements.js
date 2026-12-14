@@ -1,5 +1,6 @@
 // Letting agent statements: save what a reader found, check it, and post it to the ledger.
 // Flow: upload (draft) -> review and fix lines -> post (ledger lines created) | reject.
+import { activeWording, applyWording, learnFromCorrection } from './learning.js';
 import { badRequest, HttpError, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { audit } from './audit.js';
@@ -23,7 +24,9 @@ async function allProperties(db) {
 /** Read text with the chosen reader. Falls back to the free reader if the AI one fails. */
 export async function readStatement(db, text, { parser = 'rules', ai = null, fetchImpl, fallbackDate = today() } = {}) {
   const settings = await latestSettings(db);
-  const properties = await allProperties(db);
+  const learned = applyWording(settings.statement_rules || {}, await allProperties(db), await activeWording(db));
+  const properties = learned.properties;
+  settings.statement_rules = learned.rules;
   if (parser === 'ai') {
     try {
       const parsed = await parseWithAi(text, { properties, categories: (await lists(db)).cost_categories || [], ai, fetchImpl, db });
@@ -234,8 +237,10 @@ export async function upsertLine(db, id, lineId, body, { actor }) {
     fields.amount = round2(fields.amount);
   }
   if (lineId) {
-    if (!lines.some((l) => l.id === lineId)) throw notFound('Line not found');
+    const before = lines.find((l) => l.id === lineId);
+    if (!before) throw notFound('Line not found');
     await updateRow(db, 'statement_lines', lineId, fields);
+    await learnFromCorrection(db, before, fields);
   } else {
     if (fields.amount === undefined) throw badRequest('amount is required');
     const position = lines.length ? Math.max(...lines.map((l) => l.position)) + 1 : 0;

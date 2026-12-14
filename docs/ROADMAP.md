@@ -39,7 +39,7 @@ change is in the audit log; a nightly backup is restored successfully once.
       restore script, round-trip tested; see `docs/OPERATIONS.md`
 - [ ] Owner to set up the cron job and do one restore test on the real server
 - [ ] Attachments to Google Drive (`storage = 'gdrive'`) as an option, with thumbnails for photos
-- [ ] Historical import: FreeAgent transactions (CSV first), past agent statements, certificates
+- [x] Historical import from CSV with preview: money lines (bank or FreeAgent export, deduped), certificates, tenancies (Settings > Import)
 - [x] Settings screens: custom fields, lists, project templates (editor, versions), compliance
       rules and thresholds (effective dates), automations, people and access, settings file
 - [x] Settings: edit deal pipeline stages (Settings › Rules › Deal stages; Lead and Dropped are fixed, kept in the synced Deal Finder settings)
@@ -71,7 +71,7 @@ triggers a drafted email to the letting agent for approval.
       recipe in docs/AUTOMATIONS.md
 - [x] Statement follow-ups: over-limit repairs on posted statements become a drafted query to the
       agent in the approval queue; rent expected vs received is checked on each statement
-- [ ] Learn new statement wording from corrections
+- [x] Learn new statement wording from corrections (categories and property names; used after accept or two same fixes; Settings > Rules)
 - [x] Agent scorecard (Finance > Letting agents): rent collected vs expected, months with no rent,
       fees vs agreed, repairs and over-limit repairs, certificates overdue or missing, statement
       timing, chasers sent; 0-100 score with reasons. Days to fix repairs needs repair jobs logged
@@ -108,8 +108,9 @@ shows each person's share for Self Assessment, and the MTD quarterly figures are
 - [x] P&L per property, per entity, per person (income tax split; company profit shown by
       shareholding), household; finance costs separate (Section 24 credit for individuals);
       Finance > Profit and loss, CSV export
-- [~] Capital vs revenue on every cost (field on every ledger, statement and budget line);
-      capital gains base cost per property done (purchase price + buying costs + capital spend)
+- [x] Capital vs revenue on every cost (field on every ledger, statement and budget line);
+      capital gains base cost per property done (purchase price + buying costs + capital spend);
+      suggestions and a review list (Finance > Capital or revenue, setting `capital_revenue`)
 - [x] Cashflow forecast and stress test per entity: 12 months from tenancies, agent fee,
       allowances, loans (revert rate after a fix; interest-only or repayment) and insurance;
       adjustable rate rise, voids, rent drop and big repair; reserve target check (Finance > Cashflow)
@@ -134,7 +135,7 @@ move a lead to an offer in two taps, and every agent conversation is on the cont
 - [x] Morning digest with buy-box score (Today > New listings; `/api/digest.txt` for n8n to email)
 - [x] "Which entity should buy?" comparison in the deal page (tab "Which entity buys")
 - [x] Contact page with timeline, follow-up cadences (per contact or per type), follow-ups on Today
-- [ ] Log emails to the timeline automatically (n8n: match sender to a contact) and AI reader
+- [x] Log emails to the timeline automatically (`POST /api/intake/email`, n8n recipe) and AI reader
       fallback for alert emails the built-in reader misses
 - [x] Viewing checklist with photos (deal tab Viewing; questions editable in Settings › Rules); refurb estimator learns from past projects' money lines (£/m², overrun, price per item)
 - [x] Vendor outreach letters (Deals › Outreach: paste addresses or pick deals, print, follow-ups, reply → deal + vendor contact); licensing and Article 4 checks; deal post-mortems (project page Review)
@@ -149,18 +150,19 @@ page or Home Assistant, with token spend under the monthly cap.
 - [x] Token log per job and monthly cap (`ai_usage`, setting `ai_budget`, model price table);
       in-app AI calls logged and stopped at the cap; `/api/ai/allowance` and `/api/ai/usage`
       for Hermes and n8n
-- [ ] Hermes connector itself (runs on the owner's Hermes: reads the API, proposes, logs tokens;
-      recipe in docs/AUTOMATIONS.md section 6)
+- [x] Hermes connector: MCP server in `connectors/hermes-mcp/` (reads the API, proposes, logs tokens;
+      can't approve)
 - [x] Home Assistant notifications with approve/reject (HA_* env, YAML in AUTOMATIONS.md)
 - [x] Ask your documents: text from PDFs and text files indexed on upload, full-text search,
       optional AI answer with sources (Ask page)
-- [ ] OCR for photos and scanned PDFs so they become searchable
+- [x] OCR for photos and scanned PDFs so they become searchable (Tesseract when installed; Docker image has it)
 - [~] Google Calendar sync (done: subscribe-by-link ICS feed, Settings › Calendar); goals and pace (done: Finance › Goals, Today card); sell vs hold (done: property tab); incorporation check (done: Finance › Incorporation)
 
 ## Later
 
-- [ ] New strategies: HMO, serviced accommodation, commercial — as property types with their
-      own compliance rules and templates
+- [x] New strategies: HMO, serviced accommodation, commercial — `properties.strategy`, compliance
+      rules limited by `strategies`, project templates "HMO conversion" and "Serviced accommodation setup"
+- [ ] HMO room-by-room rents and SA nightly income in the deal calculator
 
 ---
 

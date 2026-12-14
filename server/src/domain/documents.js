@@ -1,24 +1,42 @@
 // "Ask your documents": text is pulled out of each attachment (PDF and plain text; photos and
-// scans have none until OCR is added), indexed with Postgres full-text search, and searched.
+// scanned PDFs through OCR when Tesseract is installed, see ocr.js), indexed with Postgres full-text search, and searched.
 // With an AI model set up (ASK_AI_* or STATEMENT_AI_*), a question gets an answer that quotes the
 // passages it used; without one, the passages alone come back.
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pdfToText } from './statementParser.js';
 import { chatJson } from './ai.js';
+import { IMAGE, ocrAvailable, ocrImage, ocrPdf } from './ocr.js';
+import { setting } from './settings.js';
 
 const TEXT_TYPES = /^(text\/|application\/(json|xml|csv))/;
 const MAX_CHARS = 200000;
 
 /** Extract and index one attachment. Never throws: the status says what happened. */
-export async function indexAttachment(db, attachmentsDir, att) {
+export async function indexAttachment(db, attachmentsDir, att, { ocrNow = true } = {}) {
   let text = null;
   let status = 'no_text';
   try {
     const file = path.join(attachmentsDir, att.storage_key);
+    const cfg = (await setting(db, 'ocr')) || {};
+    const ocr = cfg.enabled !== false && (await ocrAvailable());
+    const opts = { language: cfg.language || 'eng', maxPages: Number(cfg.maxPages) || 10 };
     if (att.mime === 'application/pdf' || /\.pdf$/i.test(att.filename)) {
       text = await pdfToText(await readFile(file));
       status = text.trim() ? 'ok' : 'no_text';
+      if (status === 'no_text' && ocr && !ocrNow) {
+        status = 'ocr_pending';
+      } else if (status === 'no_text' && ocr) {
+        text = await ocrPdf(file, opts);
+        status = text ? 'ocr' : 'no_text';
+      }
+    } else if (IMAGE.test(att.mime || '') || /\.(png|jpe?g|tiff?|webp)$/i.test(att.filename)) {
+      if (ocr && !ocrNow) {
+        status = 'ocr_pending';
+      } else if (ocr) {
+        text = await ocrImage(file, opts);
+        status = text ? 'ocr' : 'no_text';
+      }
     } else if (TEXT_TYPES.test(att.mime || '') || /\.(txt|csv|md|json|eml)$/i.test(att.filename)) {
       text = (await readFile(file, 'utf8')).slice(0, MAX_CHARS);
       status = 'ok';
@@ -37,8 +55,10 @@ export async function indexAttachment(db, attachmentsDir, att) {
 }
 
 export async function reindexAll(db, attachmentsDir, { onlyMissing = true } = {}) {
-  const rows = (await db.query(`SELECT * FROM attachments ${onlyMissing ? 'WHERE text_status IS NULL' : ''} ORDER BY created_at`)).rows;
-  const counts = { ok: 0, no_text: 0, failed: 0 };
+  // "Missing" includes files with no text yet, so turning OCR on later reads old photos and scans.
+  const rows = (await db.query(`SELECT * FROM attachments ${onlyMissing ? "WHERE text_status IS NULL OR text_status = 'no_text'" : ''} ORDER BY created_at`)).rows
+    .concat(onlyMissing ? (await db.query("SELECT * FROM attachments WHERE text_status = 'ocr_pending'")).rows : []);
+  const counts = { ok: 0, ocr: 0, no_text: 0, failed: 0, ocr_pending: 0 };
   for (const a of rows) counts[await indexAttachment(db, attachmentsDir, a)]++;
   return { checked: rows.length, ...counts };
 }

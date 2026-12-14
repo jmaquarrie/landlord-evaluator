@@ -54,6 +54,19 @@ export function findAmounts(line) {
   return out;
 }
 
+const STOP = new Set(['the', 'a', 'an', 'of', 'to', 'for', 'and', 'at', 'on', 'in', 'ref', 'no', 'inv', 'invoice']);
+
+/** The words of a description that identify it: no dates, amounts, references or postcodes. */
+export function phraseOf(text, max = 4) {
+  const words = String(text || '').toLowerCase()
+    .replace(/\b[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}\b/g, ' ') // postcodes
+    .replace(/[^a-z\s]+/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 1 && !STOP.has(w));
+  const phrase = words.slice(0, max).join(' ');
+  return phrase.length >= 4 ? phrase : null;
+}
+
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const compact = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -68,6 +81,11 @@ export function matchProperty(line, properties) {
   for (const p of properties) {
     const keys = [p.name, String(p.address || '').split(/[,\n]/)[0]].map(norm).filter((k) => k.length >= 6);
     if (keys.some((k) => n.includes(` ${k} `))) return p;
+  }
+  // Wording learned from corrections (domain/learning.js): letters only, as phraseOf keeps them.
+  const words = ` ${phraseOf(line, 40) || ''} `;
+  for (const p of properties) {
+    if ((p.aliases || []).some((a) => words.includes(` ${a} `))) return p;
   }
   return null;
 }
@@ -154,7 +172,9 @@ export function parseWithRules(text, { properties = [], rules = {}, fallbackDate
     let description = line;
     for (const d of dates) description = description.replace(d.text, ' ');
     description = description.replace(MONEY, ' ').replace(/£/g, ' ').replace(/\s+/g, ' ').trim();
-    const rule = keywords.find((k) => description.toLowerCase().includes(String(k.match).toLowerCase()));
+    const lower = description.toLowerCase();
+    const words = ` ${phraseOf(description, 40) || ''} `;
+    const rule = keywords.find((k) => (k.learned ? words.includes(` ${k.match} `) : lower.includes(String(k.match).toLowerCase())));
     const sign = rule?.sign || rules.defaultSign || 'out';
     const amount = first.explicit ? first.value : (sign === 'in' ? Math.abs(first.value) : -Math.abs(first.value));
     result.lines.push({
