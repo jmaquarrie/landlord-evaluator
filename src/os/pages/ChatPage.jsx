@@ -1,0 +1,469 @@
+// Chat with your Hermes agent. A full page (#/chat) and a panel that opens from any page and tells
+// the agent what you're looking at. Settings > Hermes chat picks the agent and holds the setup steps.
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Button, Card, Notice, Select, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { apiBase, getServerConfig } from '../../state/sync.js';
+import { api, useLoad } from '../api.js';
+import { useSession } from '../session.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+
+const RECORD_ROUTES = { property: 'property', deal: 'deal', contact: 'contact', project: 'project', entity: 'entity', statement: 'statement' };
+
+/** What the owner is looking at, from the address bar. */
+export function pageContext() {
+  const hash = window.location.hash.replace(/^#/, '') || '/';
+  const [section, id] = hash.split('?')[0].split('/').filter(Boolean);
+  const heading = document.querySelector('main h1')?.textContent?.trim();
+  return {
+    page: `#${hash}`,
+    ...(RECORD_ROUTES[section] && id ? { recordType: RECORD_ROUTES[section], recordId: id } : {}),
+    ...(heading ? { title: heading.slice(0, 200) } : {}),
+  };
+}
+
+/** POSTs a message and reads the Server-Sent Events stream. */
+async function streamChat(body, { onEvent, signal }) {
+  const cfg = getServerConfig();
+  const res = await fetch(`${apiBase(cfg.url)}/api/hermes/chat`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(cfg.token ? { authorization: `Bearer ${cfg.token}` } : {}) },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok || !res.body) {
+    const j = await res.json().catch(() => null);
+    throw new Error(j?.error || `Server replied ${res.status}`);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, i);
+      buf = buf.slice(i + 2);
+      const event = /^event: (\w+)/m.exec(block)?.[1];
+      const data = /^data: (.*)$/m.exec(block)?.[1];
+      if (event && data) onEvent(event, JSON.parse(data));
+    }
+  }
+}
+
+// ---------------------------------------------------------------- a small, safe Markdown reader
+
+function inline(text, keyBase) {
+  const out = [];
+  const re = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\((?:https?:\/\/|#)[^)\s]+\))/g;
+  let last = 0;
+  let m;
+  let k = 0;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    const t = m[0];
+    if (t.startsWith('**')) out.push(<strong key={`${keyBase}-${k++}`}>{t.slice(2, -2)}</strong>);
+    else if (t.startsWith('`')) out.push(<code key={`${keyBase}-${k++}`} className="rounded bg-ink/5 px-1 text-[0.85em]">{t.slice(1, -1)}</code>);
+    else {
+      const [, label, href] = /\[([^\]]+)\]\(([^)]+)\)/.exec(t);
+      out.push(<a key={`${keyBase}-${k++}`} href={href} className="font-medium text-teal underline" {...(href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{label}</a>);
+    }
+    last = m.index + t.length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+export function Markdown({ text }) {
+  const blocks = [];
+  const lines = String(text || '').split('\n');
+  let list = null;
+  let code = null;
+  const flushList = () => { if (list) { blocks.push(list); list = null; } };
+  lines.forEach((line, i) => {
+    if (line.startsWith('```')) {
+      if (code) { blocks.push({ type: 'code', text: code.join('\n') }); code = null; } else { flushList(); code = []; }
+      return;
+    }
+    if (code) { code.push(line); return; }
+    const item = /^\s*(?:[-*]|\d+\.)\s+(.*)$/.exec(line);
+    if (item) {
+      if (!list) list = { type: /^\s*\d/.test(line) ? 'ol' : 'ul', items: [] };
+      list.items.push(item[1]);
+      return;
+    }
+    flushList();
+    const h = /^#{1,4}\s+(.*)$/.exec(line);
+    if (h) blocks.push({ type: 'h', text: h[1] });
+    else if (line.trim()) blocks.push({ type: 'p', text: line, i });
+  });
+  if (code) blocks.push({ type: 'code', text: code.join('\n') });
+  flushList();
+  return (
+    <div className="space-y-2 text-sm leading-relaxed">
+      {blocks.map((b, i) => {
+        if (b.type === 'code') return <pre key={i} className="overflow-x-auto rounded-lg bg-ink/5 p-3 text-xs">{b.text}</pre>;
+        if (b.type === 'h') return <p key={i} className="font-semibold">{inline(b.text, i)}</p>;
+        if (b.type === 'ul' || b.type === 'ol') {
+          const Tag = b.type;
+          return <Tag key={i} className={cx('space-y-1 pl-5', b.type === 'ul' ? 'list-disc' : 'list-decimal')}>{b.items.map((t, j) => <li key={j}>{inline(t, `${i}-${j}`)}</li>)}</Tag>;
+        }
+        return <p key={i}>{inline(b.text, i)}</p>;
+      })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the conversation itself
+
+function Conversation({ conversationId, onConversation, compact = false, withContext = false }) {
+  const [messages, setMessages] = useState([]);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const idRef = useRef(conversationId);
+  const endRef = useRef(null);
+  const abortRef = useRef(null);
+
+  const loadedRef = useRef(false);
+  useEffect(() => {
+    // The conversation this component just started streaming into: nothing to reload.
+    if (loadedRef.current && conversationId && conversationId === idRef.current) return undefined;
+    loadedRef.current = true;
+    abortRef.current?.abort();
+    idRef.current = conversationId;
+    setError(null);
+    if (!conversationId) { setMessages([]); return undefined; }
+    let live = true;
+    api.get(`/api/hermes/conversations/${conversationId}`).then((c) => { if (live) setMessages(c.messages); }).catch((e) => live && setError(e));
+    return () => { live = false; };
+  }, [conversationId]);
+
+  useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [messages]);
+
+  const send = async () => {
+    const text = draft.trim();
+    if (!text || busy) return;
+    setDraft('');
+    setBusy(true);
+    setError(null);
+    setMessages((m) => [...m, { id: `local-${Date.now()}`, role: 'user', content: text }, { id: 'streaming', role: 'assistant', content: '', streaming: true }]);
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    try {
+      await streamChat({ conversationId: idRef.current, message: text, ...(withContext ? { context: pageContext() } : {}) }, {
+        signal: ctrl.signal,
+        onEvent: (event, data) => {
+          if (event === 'start') {
+            if (!idRef.current) { idRef.current = data.conversationId; onConversation?.(data.conversationId); }
+          } else if (event === 'delta') {
+            setMessages((m) => m.map((x) => (x.id === 'streaming' ? { ...x, content: x.content + data.text } : x)));
+          } else if (event === 'done') {
+            setMessages((m) => m.map((x) => (x.id === 'streaming' ? data.message : x)));
+          } else if (event === 'error') {
+            setMessages((m) => m.filter((x) => x.id !== 'streaming'));
+            setError(new Error(data.error));
+          }
+        },
+      });
+    } catch (e) {
+      if (e.name !== 'AbortError') setError(e);
+      setMessages((m) => m.map((x) => (x.id === 'streaming' ? { ...x, streaming: false, content: x.content || '(stopped)' } : x)));
+    } finally {
+      setBusy(false);
+      abortRef.current = null;
+    }
+  };
+
+  return (
+    <div className={cx('flex min-h-0 flex-col', compact ? 'h-full' : 'h-[calc(100vh-220px)] min-h-[420px]')}>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
+        {!messages.length && (
+          <div className="rounded-2xl bg-white p-4 text-sm text-muted ring-1 ring-line">
+            Ask about your portfolio, deals, money or documents.
+            {withContext && ' It knows which page you have open.'}
+          </div>
+        )}
+        {messages.map((m) => (
+          <div key={m.id} className={cx('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
+            <div className={cx('max-w-[85%] rounded-2xl px-4 py-2.5', m.role === 'user' ? 'bg-ink text-white' : m.ok === false ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-white text-ink ring-1 ring-line')}>
+              {m.role === 'user' ? <p className="whitespace-pre-wrap text-sm">{m.content}</p> : m.content ? <Markdown text={m.content} /> : <p className="text-sm text-muted">Thinking…</p>}
+              {m.at && !compact && <p className={cx('mt-1 text-[11px]', m.role === 'user' ? 'text-white/60' : 'text-muted')}>{new Date(m.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
+            </div>
+          </div>
+        ))}
+        <div ref={endRef} />
+      </div>
+      {error && <div className="mt-3"><ErrorNotice error={error} /></div>}
+      <form className="mt-3 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
+        <label className="sr-only" htmlFor={compact ? 'chat-input-panel' : 'chat-input'}>Message</label>
+        <textarea
+          id={compact ? 'chat-input-panel' : 'chat-input'}
+          rows={compact ? 2 : 3}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
+          placeholder="Ask Hermes…"
+          className="min-w-0 flex-1 resize-none rounded-xl border border-line bg-white px-3 py-2 text-sm focus:border-teal focus:outline-none"
+        />
+        {busy
+          ? <Button onClick={() => abortRef.current?.abort()}>Stop</Button>
+          : <Button variant="primary" type="submit" disabled={!draft.trim()}>Send</Button>}
+      </form>
+    </div>
+  );
+}
+
+function useChatConfig() {
+  return useLoad(() => api.get('/api/hermes/config'), 'hermes-config');
+}
+
+function NotSetUp() {
+  return (
+    <Notice>
+      Hermes chat isn't set up yet. Add your Hermes server and pick an agent in{' '}
+      <a href="#/settings/hermes" className="font-medium underline">Settings › Hermes chat</a>.
+    </Notice>
+  );
+}
+
+// ---------------------------------------------------------------- full page
+
+export default function ChatPage({ id }) {
+  return (
+    <RequireServer title="Chat">
+      <ChatPageInner id={id} />
+    </RequireServer>
+  );
+}
+
+function ChatPageInner({ id }) {
+  const session = useSession();
+  const cfg = useChatConfig();
+  const list = useLoad(() => api.get('/api/hermes/conversations'), 'chats');
+  const [current, setCurrent] = useState(id || null);
+  useEffect(() => { setCurrent(id || null); }, [id]);
+  if (!session.isOwner) return <><PageHeader title="Chat" switcher={false} /><Notice>Only an owner can chat with Hermes.</Notice></>;
+  const remove = async (c) => {
+    if (!window.confirm(`Delete "${c.title}"?`)) return;
+    await api.del(`/api/hermes/conversations/${c.id}`);
+    if (current === c.id) setCurrent(null);
+    list.reload();
+  };
+  return (
+    <>
+      <PageHeader title="Chat" subtitle="Your Hermes agent" switcher={false}
+        actions={<Button onClick={() => { setCurrent(null); window.location.hash = '#/chat'; }}>New chat</Button>} />
+      {cfg.loading ? <Loading /> : cfg.error ? <ErrorNotice error={cfg.error} onRetry={cfg.reload} /> : !cfg.data?.agent ? <NotSetUp /> : (
+        <div className="grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
+          <nav aria-label="Chats" className="space-y-1">
+            <p className="px-2 text-xs font-medium uppercase tracking-wide text-muted">Recent</p>
+            {(list.data || []).map((c) => (
+              <div key={c.id} className={cx('group flex items-center gap-1 rounded-xl pr-1', current === c.id ? 'bg-white shadow-sm ring-1 ring-line' : 'hover:bg-white/60')}>
+                <a href={`#/chat/${c.id}`} className="min-w-0 flex-1 truncate px-3 py-2 text-sm" aria-current={current === c.id ? 'page' : undefined}>{c.title}</a>
+                <button type="button" onClick={() => remove(c)} className="rounded px-1.5 text-xs text-muted opacity-0 hover:text-ink group-hover:opacity-100 focus:opacity-100" aria-label={`Delete ${c.title}`}>✕</button>
+              </div>
+            ))}
+            {list.data && !list.data.length && <p className="px-3 text-sm text-muted">No chats yet.</p>}
+          </nav>
+          <Card padded>
+            <p className="mb-3 text-xs text-muted">Agent: {agentLabel(cfg.data.agent, cfg.data.connections)}</p>
+            <Conversation conversationId={current} onConversation={(cid) => { setCurrent(cid); list.reload(); }} />
+          </Card>
+        </div>
+      )}
+    </>
+  );
+}
+
+function agentLabel(agent, connections = []) {
+  const [conn, model] = String(agent || '').split('::');
+  const c = connections.find((x) => x.id === conn);
+  return model ? `${model}${c ? ` on ${c.label}` : ''}` : 'none';
+}
+
+// ---------------------------------------------------------------- panel on every page
+
+export function ChatLauncher() {
+  const session = useSession();
+  const [open, setOpen] = useState(false);
+  const [convo, setConvo] = useState(null);
+  const [cfg, setCfg] = useState(null);
+  const load = useCallback(() => { api.get('/api/hermes/config').then(setCfg).catch(() => setCfg(null)); }, []);
+  useEffect(() => { if (open && !cfg) load(); }, [open, cfg, load]);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  if (session.status !== 'ready' || !session.isOwner) return null;
+  return (
+    <Fragment>
+      {!open && (
+        <button type="button" onClick={() => setOpen(true)} className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-ink px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-ink-soft no-print" aria-label="Ask Hermes">
+          <span className="h-2 w-2 rounded-full bg-lime" aria-hidden="true" /> Ask Hermes
+        </button>
+      )}
+      {open && (
+        <section role="dialog" aria-label="Chat with Hermes" className="fixed inset-x-3 bottom-3 z-50 flex h-[min(620px,calc(100vh-24px))] flex-col rounded-[22px] bg-paper p-4 shadow-2xl ring-1 ring-line sm:left-auto sm:w-[420px] no-print">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <p className="font-display text-base font-bold">Hermes</p>
+              {cfg?.agent && <p className="text-xs text-muted">{agentLabel(cfg.agent, cfg.connections)} · knows this page</p>}
+            </div>
+            <div className="flex items-center gap-1">
+              {convo && <Button size="sm" onClick={() => setConvo(null)}>New</Button>}
+              <a href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:bg-white">Full page</a>
+              <button type="button" onClick={() => setOpen(false)} className="rounded-full px-2.5 py-1 text-sm text-muted hover:bg-white" aria-label="Close chat">✕</button>
+            </div>
+          </div>
+          {!cfg ? <Loading /> : !cfg.agent ? <NotSetUp /> : (
+            <div className="min-h-0 flex-1">
+              <Conversation conversationId={convo} onConversation={setConvo} compact withContext />
+            </div>
+          )}
+        </section>
+      )}
+    </Fragment>
+  );
+}
+
+// ---------------------------------------------------------------- Settings › Hermes chat
+
+const newConnectionId = (label, existing) => {
+  const base = String(label || 'hermes').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'hermes';
+  let id = base;
+  for (let i = 2; existing.includes(id) || id === 'env'; i++) id = `${base}-${i}`;
+  return id;
+};
+
+export function HermesSettings() {
+  const session = useSession();
+  const cfg = useChatConfig();
+  const setting = useLoad(() => api.get('/api/config/settings').then((all) => all.hermes_chat || {}), 'hermes-setting');
+  const setup = useLoad(() => api.get('/api/hermes/setup'), 'hermes-setup');
+  const [agents, setAgents] = useState(null);
+  const [finding, setFinding] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [error, setError] = useState(null);
+  const [form, setForm] = useState({ label: '', url: '', key: '' });
+  const [keys, setKeys] = useState({});
+  const [tests, setTests] = useState({});
+
+  if (cfg.loading || setting.loading) return <Loading />;
+  if (cfg.error) return <ErrorNotice error={cfg.error} onRetry={cfg.reload} />;
+  const value = setting.data || {};
+  const own = (value.connections || []).filter((c) => c.id !== 'env');
+  const owner = session.isOwner;
+
+  const save = async (patch, note) => {
+    setError(null);
+    try {
+      await api.put('/api/config/settings/hermes_chat', { value: { ...value, ...patch } });
+      setMsg(note || 'Saved.');
+      setting.reload();
+      cfg.reload();
+    } catch (e) { setError(e); }
+  };
+  const findAgents = async () => {
+    setFinding(true);
+    setError(null);
+    try { setAgents(await api.get('/api/hermes/agents')); } catch (e) { setError(e); } finally { setFinding(false); }
+  };
+  const addConnection = async () => {
+    if (!form.url.trim()) return;
+    const id = newConnectionId(form.label || form.url.replace(/^https?:\/\//, ''), own.map((c) => c.id));
+    await save({ connections: [...own, { id, label: form.label.trim() || id, url: form.url.trim() }] }, 'Connection added.');
+    if (form.key.trim()) await api.put(`/api/hermes/connections/${id}/key`, { key: form.key.trim() });
+    setForm({ label: '', url: '', key: '' });
+    cfg.reload();
+  };
+  const saveKey = async (id) => {
+    try { await api.put(`/api/hermes/connections/${id}/key`, { key: keys[id] || '' }); setKeys((k) => ({ ...k, [id]: '' })); setMsg('Key saved.'); cfg.reload(); } catch (e) { setError(e); }
+  };
+  const test = async (id) => {
+    setTests((t) => ({ ...t, [id]: 'Checking…' }));
+    try { const r = await api.post(`/api/hermes/connections/${id}/test`); setTests((t) => ({ ...t, [id]: r.ok ? 'Answering' : `Not answering${r.status ? ` (${r.status})` : r.error ? `: ${r.error}` : ''}` })); } catch (e) { setTests((t) => ({ ...t, [id]: e.message })); }
+  };
+
+  const agentOptions = [
+    { value: '', label: 'Pick an agent' },
+    ...(agents?.agents || []).map((a) => ({ value: a.id, label: `${a.model} (${a.connectionLabel})` })),
+    ...(value.agent && !(agents?.agents || []).some((a) => a.id === value.agent) ? [{ value: value.agent, label: agentLabel(value.agent, cfg.data.connections) }] : []),
+  ];
+
+  return (
+    <div className="space-y-5">
+      {msg && <Notice tone="success">{msg}</Notice>}
+      {error && <ErrorNotice error={error} />}
+      <Card title="Agent" subtitle="Which agent answers">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[260px] flex-1">
+            <Select label="Chat with" value={value.agent || ''} onChange={(v) => save({ agent: v || null }, 'Agent chosen.')} options={agentOptions} />
+          </div>
+          <Button onClick={findAgents} disabled={finding || !cfg.data.connections.length}>{finding ? 'Looking…' : 'Find my agents'}</Button>
+        </div>
+        {agents?.errors?.map((e) => <p key={e.connection} className="mt-2 text-sm text-amber-800">{e.error}</p>)}
+        {agents && !agents.agents.length && !agents.errors.length && <p className="mt-2 text-sm text-muted">No agents found.</p>}
+        {!cfg.data.connections.length && <p className="mt-2 text-sm text-muted">Add a Hermes server below first.</p>}
+        <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
+          <Toggle checked={value.sendPageContext !== false} onChange={(v) => save({ sendPageContext: v })} label="Tell Hermes which page I'm on" hint="So 'this property' works from the chat panel" />
+          <Select label="Messages of history sent each time" value={String(value.historyMessages || 20)} onChange={(v) => save({ historyMessages: Number(v) })}
+            options={[6, 10, 20, 40].map((n) => ({ value: String(n), label: String(n) }))} />
+        </div>
+        <label className="mt-4 block text-sm font-medium" htmlFor="hermes-prompt">Instructions sent with every chat</label>
+        <textarea id="hermes-prompt" defaultValue={value.systemPrompt || ''} rows={4} disabled={!owner}
+          onBlur={(e) => { if (e.target.value !== (value.systemPrompt || '')) save({ systemPrompt: e.target.value }, 'Instructions saved.'); }}
+          className="mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm" />
+      </Card>
+
+      <Card title="Hermes servers" subtitle="One per Hermes profile">
+        <div className="space-y-3">
+          {cfg.data.connections.map((c) => (
+            <div key={c.id} className="rounded-xl border border-line p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-medium">{c.label}</p>
+                  <p className="text-xs text-muted">{c.url} · {c.hasKey ? 'key saved' : 'no key'}{c.fromEnv ? ' · from the server settings (HERMES_URL)' : ''}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {tests[c.id] && <span className="text-xs text-muted">{tests[c.id]}</span>}
+                  <Button size="sm" onClick={() => test(c.id)}>Test</Button>
+                  {!c.fromEnv && <Button size="sm" onClick={() => save({ connections: own.filter((x) => x.id !== c.id), ...(String(value.agent || '').startsWith(`${c.id}::`) ? { agent: null } : {}) }, 'Connection removed.')}>Remove</Button>}
+                </div>
+              </div>
+              {!c.fromEnv && (
+                <div className="mt-2 flex items-end gap-2">
+                  <TextInput label="API key (API_SERVER_KEY)" type="password" value={keys[c.id] || ''} onChange={(v) => setKeys((k) => ({ ...k, [c.id]: v }))} className="flex-1" />
+                  <Button size="sm" onClick={() => saveKey(c.id)}>{keys[c.id] ? 'Save key' : 'Clear key'}</Button>
+                </div>
+              )}
+            </div>
+          ))}
+          <div className="grid gap-2 rounded-xl bg-paper p-3 sm:grid-cols-[1fr_1.4fr_1fr_auto] sm:items-end">
+            <TextInput label="Name" value={form.label} onChange={(v) => setForm((f) => ({ ...f, label: v }))} placeholder="Work profile" />
+            <TextInput label="Address" value={form.url} onChange={(v) => setForm((f) => ({ ...f, url: v }))} placeholder="http://hermes.lan:8642" />
+            <TextInput label="API key" type="password" value={form.key} onChange={(v) => setForm((f) => ({ ...f, key: v }))} />
+            <Button onClick={addConnection} disabled={!owner || !form.url.trim()}>Add</Button>
+          </div>
+        </div>
+      </Card>
+
+      <Card title="Set up Hermes" subtitle="Run once on the Hermes machine">
+        <ol className="list-decimal space-y-3 pl-5 text-sm">
+          <li>
+            Switch on Hermes's API server: add these lines to <code>~/.hermes/.env</code> (or a profile's <code>.env</code> in <code>~/.hermes/profiles/&lt;name&gt;/</code>, with its own port), then run <code>hermes gateway</code>.
+            <pre className="mt-2 overflow-x-auto rounded-lg bg-ink p-3 text-xs text-white">{setup.data?.env}</pre>
+          </li>
+          <li>
+            Give Hermes the Property OS tools: add this to Hermes's <code>config.yaml</code>, using the app's automation token (<code>API_TOKEN</code> in the app server's <code>.env</code>), then restart Hermes.
+            <pre className="mt-2 overflow-x-auto rounded-lg bg-ink p-3 text-xs text-white">{setup.data?.mcp}</pre>
+          </li>
+          <li>Add the Hermes address and the <code>API_SERVER_KEY</code> above, press <strong>Find my agents</strong> and pick one.</li>
+          <li>Ask something from the <a className="font-medium underline" href="#/chat">Chat</a> page or the <strong>Ask Hermes</strong> button on any page.</li>
+        </ol>
+      </Card>
+    </div>
+  );
+}

@@ -1,0 +1,283 @@
+# Automations
+
+Recipes for n8n (self-hosted, free) and other tools that talk to the Property OS server.
+Every recipe uses the automation token:
+
+- Header `Authorization: Bearer <API_TOKEN>` (set `API_TOKEN` in the server's `.env`)
+- Header `X-Actor: n8n` so the audit log shows who did it
+
+Nothing here sends messages to anyone or posts money on its own. Statements arrive as drafts
+and wait for a person to press "Post to ledger".
+
+## 1. Letting agent statements by email
+
+The agent emails a PDF statement each month. This workflow sends it straight into
+Finance > Agent statements, where it is read, checked and waits for your review.
+
+### What you need
+
+- n8n with a Gmail (or IMAP) credential for the mailbox that receives statements
+- The server address as n8n sees it, for example `http://property-os:8787`
+- The id of the letting agent's contact (open the contact in the app; the id is in the address
+  bar after `#/contact/`). Optional, but it lets the duplicate check work per agent.
+
+### Nodes
+
+1. **Gmail Trigger** (or **Email Trigger (IMAP)**)
+   - Poll every hour
+   - Filters: `from:` the agent's address, `has:attachment filename:pdf`
+   - Options: Download attachments = on
+2. **HTTP Request**
+   - Method `POST`
+   - URL `http://property-os:8787/api/statements?agent_contact_id=<contact id>`
+   - Authentication: Generic > Header Auth, name `Authorization`, value `Bearer <API_TOKEN>`
+   - Send headers: `X-Actor` = `n8n`
+   - Body content type: `Form-Data (multipart)`
+   - Body parameter: type `n8n Binary File`, name `file`, input data field name `attachment_0`
+     (add more parameters named `file` for `attachment_1` and so on if the agent sends several PDFs)
+3. **Gmail** (optional): add a label such as `Statements/Imported` to the message, so you can
+   see what has been sent in.
+4. **IF** on the reply (optional): `{{ $json.statement.problems.some(p => p.level === 'error') }}`
+   is true, then send yourself a notification (Home Assistant, Telegram, email) with
+   `{{ $json.statement.problems.map(p => p.message).join('\n') }}`.
+
+The server answers with the statement, its lines, the checks and the split by owner. A file that
+is not a PDF is refused with a 400.
+
+### Testing without email
+
+```bash
+curl -X POST "http://localhost:8787/api/statements?parser=rules" \
+  -H "Authorization: Bearer $API_TOKEN" -H "X-Actor: test" \
+  -F "file=@statement.pdf;type=application/pdf"
+```
+
+Or paste text instead of a PDF:
+
+```bash
+curl -X POST http://localhost:8787/api/statements \
+  -H "Authorization: Bearer $API_TOKEN" -H "content-type: application/json" \
+  -d '{"text": "12 Sample Street, AB1 2CD\n01/11/2026 Rent received 950.00\nTotal paid to you 950.00"}'
+```
+
+## 2. Reading statements with an AI model (optional)
+
+The built-in reader is free and works offline. It recognises properties by postcode, name or
+first address line, and sorts lines with the phrases in Settings > Rules > Agent statement wording.
+If your agent's layout confuses it, set an AI reader on the server:
+
+| Variable | Example | What |
+| --- | --- | --- |
+| `STATEMENT_AI_URL` | `https://openrouter.ai/api/v1`, `http://hermes:8080/v1`, `https://api.openai.com/v1` | Any OpenAI-compatible endpoint (it must accept `POST /chat/completions`) |
+| `STATEMENT_AI_KEY` | | API key, if the endpoint needs one |
+| `STATEMENT_AI_MODEL` | a free model on your Hermes or OpenRouter account | Model name |
+| `STATEMENT_PARSER` | `rules` or `ai` | Default reader when a request does not say. `rules` if unset |
+
+Privacy: the AI reader sends the statement's text and your property names and postcodes to that
+endpoint. The built-in reader sends nothing anywhere. You can pick the reader per upload, and
+"Read with AI" on a statement re-reads one statement only. If the AI call fails, the built-in
+reader is used and the statement says so.
+
+## 3. Company filing dates, weekly
+
+With `COMPANIES_HOUSE_API_KEY` set on the server (free from developer.company-information.service.gov.uk):
+
+1. **Schedule Trigger**: every Monday 07:00
+2. **HTTP Request**: `POST http://property-os:8787/api/companies-house/refresh` with the
+   automation token and `X-Actor: n8n`
+
+Each company's next accounts and confirmation statement dates update, and Today shows them when
+they are close (Settings > Rules > Company filing alerts).
+
+## 4. FreeAgent bank fetch, daily
+
+Once each entity is connected (Settings > FreeAgent):
+
+1. **Schedule Trigger**: every day 06:30
+2. **HTTP Request**: `POST http://property-os:8787/api/freeagent/sync-all` with the automation
+   token and `X-Actor: n8n`
+
+New bank lines are imported and each entity's share of the agent's payment is matched to the
+posted statement when there is exactly one payment of that amount in the window (Settings >
+Rules > `reconciliation`). Anything else waits in Finance > Bank. Today warns when a statement's
+money has not arrived after `alertAfterDays`.
+
+## 5. Portal alerts into deals, daily digest
+
+Set up saved-search email alerts on Rightmove, Zoopla and OnTheMarket (free) for your buy box,
+sent to a mailbox n8n can read. Do the same with to-rent searches for your areas: those become
+rent comparables, which give each new listing a yield estimate.
+
+1. **Gmail Trigger**: poll every 15 minutes; filter `from:(rightmove.co.uk OR zoopla.co.uk OR onthemarket.com)`
+2. **IF** the subject contains "to rent" (or check the sender's alert type)
+   - yes: **HTTP Request** `POST /api/intake/rents`
+   - no: **HTTP Request** `POST /api/intake/listings`
+   - JSON body for both: `{ "email": { "subject": {{$json.subject}}, "text": {{$json.text}}, "html": {{$json.html}} } }`
+3. The reply says how many were `found`, `created` and `priceChanged`. `found: 0` means the reader
+   saw no portal links (portals send tracked redirect links sometimes): forward one such email to
+   yourself and adjust, or have n8n pull the listings out (its AI node or an HTML extract node) and
+   send `{ "listings": [...] }` instead.
+
+Morning digest:
+
+1. **Schedule Trigger** every day at 07:00
+2. **HTTP Request** `GET /api/digest.txt?base=https://your-server` (text)
+3. **Gmail: Send** to yourself (or Home Assistant notify). This only emails you.
+
+Scores: 50 to start, +15 price within the buy box (−25 over), +10 in your areas (−20 outside),
++20 yield at or above target from the rent estimate (−15 well under), +5 for each motivated-seller
+signal (up to +15), −10 for each lender red flag. Deals with ARV, rent and works filled in use the
+full BRR score instead. Tune in Settings > Rules (`digest`, `listing_intake`) and the buy box.
+
+## 6. Hermes (or any assistant) and the approval queue
+
+The rule: an assistant may read anything and draft anything, but whatever leaves the system
+(an email, a message) or changes money (posting to the books, FreeAgent) goes through the
+approval queue first. The app never carries out an approved item itself; the executor does.
+
+1. **Propose**: `POST /api/approvals` with the automation token and `X-Actor: hermes`:
+   ```json
+   { "kind": "email", "title": "Ask the agent for the EICR at 12 Sample Street",
+     "summary": "The EICR on file ran out on 1 December.",
+     "payload": { "to": "agent@example.com", "subject": "EICR", "body": "..." },
+     "record_type": "property", "record_id": "<id>", "executor": "n8n" }
+   ```
+   It shows on Today under "Waiting for your approval" (and on your phone, see below). You can
+   approve, reject, or (through the API) approve with an edited `payload`. Unanswered items
+   expire after `approvals.expireAfterDays`.
+2. **Carry out**: n8n polls `GET /api/approvals?status=approved&executor=n8n` every few minutes,
+   does the action (Gmail: Send with `payload.to/subject/body`), then reports
+   `POST /api/approvals/<id>/complete` with `{ "ok": true, "result": { ... } }` (or `ok: false`).
+3. **Cannot self-approve**: `POST /api/approvals/<id>/decide` refuses the automation token on
+   its own. A person signed in to the app, or Home Assistant with `X-Approval-Token`, decides.
+
+Token spending:
+
+- Before a paid job: `GET /api/ai/allowance?estimateGbp=0.05` → `{ allowed, spent, cap }`.
+  Free models (price 0) are always allowed.
+- After each call: `POST /api/ai/usage` `{ "job": "overnight-drafts", "model": "...",
+  "promptTokens": 1200, "completionTokens": 300 }` (or `costGbp` if the provider tells you).
+  Cost comes from Settings > Assistant > Model prices when not given.
+- The app's own AI calls (statement reader, Ask) are logged automatically and stop with a
+  clear error when the month's cap is spent on a paid model.
+- Cap and warning level: Settings > Rules > AI spending cap.
+
+Chasers the app drafts itself:
+
+- **Schedule Trigger** every weekday 08:00 → **HTTP Request** `POST /api/chasers/run` (body `{}`).
+  It drafts one email per letting agent listing certificates missing or due within
+  `chasers.complianceLeadDays`, and one query per repair over `approval_limits.repairGbp` on posted
+  statements. The same chaser isn't drafted again while one is waiting, or for
+  `chasers.repeatAfterDays` after it was sent. When n8n reports a certificate chaser `done`, those
+  certificates are marked "requested"; entering the new certificate date sets them back to ok.
+
+## 7. Approve from your phone (n8n, or Home Assistant)
+
+Set `APPROVAL_WEBHOOK_URL` to an n8n Webhook node. Each new proposal is posted to it:
+
+```json
+{ "event": "approval.created",
+  "approval": { "id": "…", "kind": "email", "title": "Chase gas safety for 12 Sample Street", "summary": "…" },
+  "decide": { "method": "POST", "url": "https://app.example/api/approvals/<id>/decide",
+              "approve": { "decision": "approve" }, "reject": { "decision": "reject" } },
+  "open": "https://app.example/#/" }
+```
+
+A simple n8n flow: Webhook → Telegram (or email, or a message to Hermes) with two buttons →
+on a button press, an HTTP Request node calls `decide.url` with the body for that button and the
+headers `Authorization: Bearer <API_TOKEN>`, `X-Approval-Token: <APPROVAL_TOKEN>` and
+`X-Actor: n8n-phone`. Set `APPROVAL_WEBHOOK_SECRET` and check `X-Webhook-Secret` in the webhook
+so only this server can post to it. Items the app carries out itself (explaining a bank line in
+FreeAgent) run the moment they are approved; everything else is picked up by the executor
+(section 6).
+
+Home Assistant still works if you use it (`HA_URL`, `HA_TOKEN`, `HA_NOTIFY_SERVICE`): add to HA's
+`configuration.yaml` (secrets in `secrets.yaml`):
+
+```yaml
+rest_command:
+  property_os_decide:
+    url: "http://property-os:8787/api/approvals/{{ id }}/decide"
+    method: POST
+    headers:
+      Authorization: !secret property_os_bearer       # "Bearer <API_TOKEN>"
+      X-Approval-Token: !secret property_os_approval  # APPROVAL_TOKEN
+      X-Actor: home-assistant
+    content_type: application/json
+    payload: '{"decision": "{{ decision }}"}'
+```
+
+and an automation on `mobile_app_notification_action` whose action starts with `PROPERTY_OS_`
+(`PROPERTY_OS_APPROVE_<id>` or `PROPERTY_OS_REJECT_<id>`).
+
+## 8. Ask your documents
+
+PDFs and text files are read when uploaded and indexed for search (Postgres full-text). Photos
+and scanned PDFs are read with OCR when Tesseract is installed (the Docker image has it). Files uploaded before this
+existed: Settings > Assistant > "Read new documents".
+
+The Ask page searches them; with `ASK_AI_*` (or `STATEMENT_AI_*`) set it also answers the
+question from the best matching passages and marks which documents it used. Privacy: those
+passages are sent to that AI endpoint. Use "Search only" to keep everything on the server.
+
+## 9. Dates in your calendar
+
+Settings › Calendar shows a private address. In Google Calendar: Other calendars › + › From URL,
+paste it. Google reads it every few hours, so the server must be reachable from the internet
+(set `PUBLIC_URL`); Apple Calendar on the home network works without that. No n8n needed.
+Anyone with the address sees the dates (property names, no money), so use "New address" if it leaks.
+
+## 10. Emails on contact timelines
+
+An n8n Gmail (or IMAP) trigger on new mail, sent and received, then an HTTP Request node:
+
+```
+POST {APP}/api/intake/email   Authorization: Bearer {API_TOKEN}   X-Actor: n8n-mail
+{ "messageId": "{{$json.messageId}}", "from": "{{$json.from}}", "to": "{{$json.to}}", "cc": "{{$json.cc}}",
+  "subject": "{{$json.subject}}", "text": "{{$json.text}}", "date": "{{$json.date}}" }
+```
+
+Only emails from or to an address saved on a contact are kept (subject and the first lines, no
+attachments). Add your own addresses in Settings > Rules > Emails on contact timelines so sent
+mail is logged as "out". Portal alert domains are ignored by default.
+
+The listing and rent intake (section 5) now asks the AI model (`ASK_AI_*` or `STATEMENT_AI_*`)
+when the built-in reader finds nothing in an alert email; the reply says `reader: "ai"`. Without
+an AI model nothing changes.
+
+## 11. Hermes: tools and chat
+
+Two links, both set up once:
+
+1. **Hermes reads the app** through the MCP server in `connectors/hermes-mcp/` (today's work,
+   properties, deals, contacts, documents, cashflow; it proposes emails and tasks into the approval
+   queue and can't approve). Setup: `connectors/hermes-mcp/README.md`.
+2. **You chat with Hermes from the app** (Chat page, or "Ask Hermes" on any page). The app talks
+   to Hermes's OpenAI-compatible API server. Settings › Hermes chat lists each Hermes server (one
+   per profile), finds the agents with "Find my agents", and picks the one to use. The panel tells
+   Hermes which page you're on, so "is this one compliant?" works from a property.
+
+## 12. FreeAgent explanations
+
+After the morning fetch (section 4), each agent payment that matched a statement is split by
+category (rent in, fees and repairs out) and put in the approval queue, once the categories are
+mapped in Settings › FreeAgent (one mapping per entity, because each has its own FreeAgent
+account). Approving writes the explanations to that entity's FreeAgent; rejecting leaves the
+bank line for you. Payments out can be sent the same way from Finance › Bank.
+
+## 13. Sign-in links
+
+Settings › People and access › Sign-in links. Set `SIGN_IN_WEBHOOK_URL` to an n8n Webhook node;
+the app posts `{ "event": "sign_in.link", "email", "name", "url", "expires_at" }` and n8n sends
+`url` to `email` (Gmail node). Links work once and expire (15 minutes by default).
+
+## 14. Google Drive copies, nightly
+
+With Drive switched on (Settings › Server and data › File storage), new files are copied as they
+arrive. A nightly `POST /api/storage/gdrive/push` copies any that failed and, if "keep a copy on
+this server" is off, removes local copies that are safely in Drive.
+
+## 15. Ideas for next recipes
+
+- Weekly: Hermes reads `today`, drafts a summary email to you into the approval queue
+- Monthly: export FreeAgent bank CSV and import it (Settings > Import) until the live link is set up

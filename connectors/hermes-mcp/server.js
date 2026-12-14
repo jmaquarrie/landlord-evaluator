@@ -1,0 +1,111 @@
+// MCP server that lets Hermes (or any MCP client: Claude Desktop, OpenAI agents) work with the
+// Property OS API. It reads, searches and drafts; anything that leaves the app goes into the
+// approval queue, which only a person can approve. It talks to the app over HTTP with the
+// automation token, so it can run on the machine where Hermes runs.
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+
+const addDays = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+
+export function apiClient({ url, token, actor = 'hermes', fetchImpl = fetch }) {
+  const base = String(url || '').replace(/\/$/, '');
+  if (!base) throw new Error('APP_URL is not set');
+  return async (method, path, body) => {
+    const res = await fetchImpl(`${base}${path}`, {
+      method,
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'x-actor': actor, ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const type = res.headers.get('content-type') || '';
+    const data = type.includes('json') ? await res.json() : await res.text();
+    if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${typeof data === 'object' ? data.message || data.error : data}`);
+    return data;
+  };
+}
+
+const text = (data) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] });
+const q = (params) => {
+  const s = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])).toString();
+  return s ? `?${s}` : '';
+};
+
+export function createServer({ url, token, actor = 'hermes', fetchImpl } = {}) {
+  const api = apiClient({ url, token, actor, fetchImpl });
+  const server = new McpServer({ name: 'property-os', version: '1.0.0' });
+  const tool = (name, description, shape, fn) => server.registerTool(name, { description, inputSchema: shape }, async (args) => {
+    try {
+      return text(await fn(args || {}));
+    } catch (e) {
+      return { ...text(`Error: ${e.message}`), isError: true };
+    }
+  });
+
+  tool('today', 'What needs attention: certificates due in 30 days, follow-ups, approvals waiting, goals, and new listings.', {}, async () => {
+    const [compliance, followUps, approvals, goals, digest] = await Promise.all([
+      api('GET', `/api/compliance${q({ sort: 'next_due', limit: 500 })}`),
+      api('GET', '/api/follow-ups?within=7').catch(() => []),
+      api('GET', '/api/approvals?status=pending').catch(() => []),
+      api('GET', '/api/goals/progress').catch(() => []),
+      api('GET', '/api/digest.txt').catch(() => ''),
+    ]);
+    const soon = addDays(30);
+    return {
+      certificates: compliance.filter((c) => c.status === 'missing' || (c.next_due && c.next_due <= soon)).map((c) => ({ id: c.id, property_id: c.property_id, check: c.rule_key, next_due: c.next_due, status: c.status })),
+      followUps, waitingForApproval: approvals.map((a) => ({ id: a.id, kind: a.kind, title: a.title, created_at: a.created_at })),
+      goals: goals.map((g) => ({ label: g.label, current: g.current, target: g.target, onPace: g.onPace, projected: g.projected })),
+      newListings: digest,
+    };
+  });
+
+  tool('list_properties', 'All properties with owner entity, postcode, strategy and status.', {}, async () =>
+    (await api('GET', '/api/properties?sort=name')).map((p) => ({ id: p.id, name: p.name, postcode: p.postcode, entity_id: p.entity_id, strategy: p.strategy, status: p.status })));
+
+  tool('property', 'One property with its certificates, tenancies and loans.', { id: z.string() }, async ({ id }) => {
+    const [p, compliance, tenancies, loans] = await Promise.all([
+      api('GET', `/api/properties/${id}`), api('GET', `/api/compliance${q({ property_id: id })}`),
+      api('GET', `/api/tenancies${q({ property_id: id })}`), api('GET', `/api/loans${q({ property_id: id })}`),
+    ]);
+    return { property: p, compliance, tenancies, loans };
+  });
+
+  tool('list_deals', 'Deals in the pipeline, optionally one stage.', { stage: z.string().optional() }, async ({ stage }) =>
+    (await api('GET', `/api/deals${q({ stage, limit: 500 })}`)).map((d) => ({ id: d.id, stage: d.stage, address: d.data?.address, postcode: d.data?.postcode, askingPrice: d.data?.askingPrice, signals: d.data?.signals })));
+
+  tool('find_contacts', 'Search contacts by name, company, email or phone.', { query: z.string() }, async ({ query }) =>
+    (await api('GET', `/api/contacts${q({ q: query, limit: 50 })}`)).map((c) => ({ id: c.id, name: c.name, company: c.company, kind: c.kind, email: c.email, phone: c.phone })));
+
+  tool('log_contact_note', 'Add a note, call or email to a contact\'s timeline.', {
+    contact_id: z.string(), summary: z.string().max(2000), kind: z.enum(['note', 'call', 'email', 'meeting', 'message', 'letter']).default('note'),
+  }, async ({ contact_id, summary, kind }) => api('POST', '/api/contact-activities', { contact_id, summary, kind, created_by: actor }));
+
+  tool('search_documents', 'Full-text search over uploaded documents (certificates, statements, contracts).', { query: z.string() }, async ({ query }) =>
+    api('GET', `/api/documents/search${q({ q: query })}`));
+
+  tool('ask_documents', 'Answer a question from the documents, with sources. useAi=false returns passages only (free).', {
+    question: z.string(), useAi: z.boolean().default(false),
+  }, async ({ question, useAi }) => api('POST', '/api/documents/ask', { question, useAi }));
+
+  tool('list_approvals', 'Items in the approval queue.', { status: z.enum(['pending', 'approved', 'rejected', 'done', 'failed', 'expired']).optional() }, async ({ status }) =>
+    api('GET', `/api/approvals${q({ status })}`));
+
+  tool('propose', 'Propose an action for a person to approve (an email to send, a task, a ledger change). Nothing happens until approved.', {
+    kind: z.enum(['email', 'message', 'ledger', 'freeagent', 'task', 'payment', 'other']),
+    title: z.string().max(200), summary: z.string().max(4000), payload: z.record(z.string(), z.any()).optional(),
+    record_type: z.string().optional(), record_id: z.string().optional(), executor: z.string().optional(),
+  }, async (args) => api('POST', '/api/approvals', args));
+
+  tool('draft_chasers', 'Draft emails to letting agents for certificates due and repairs over the limit, into the approval queue. dryRun=true only lists them.', {
+    dryRun: z.boolean().default(true),
+  }, async ({ dryRun }) => api('POST', '/api/chasers/run', { dryRun }));
+
+  tool('ai_allowance', 'May a paid AI job costing about this much run now (monthly cap)?', { estimateGbp: z.number().min(0) }, async ({ estimateGbp }) =>
+    api('GET', `/api/ai/allowance${q({ estimateGbp })}`));
+
+  tool('log_ai_usage', 'Record tokens a job used, so the monthly cap counts them.', {
+    job: z.string(), model: z.string(), promptTokens: z.number().int().min(0), completionTokens: z.number().int().min(0), provider: z.string().optional(),
+  }, async (args) => api('POST', '/api/ai/usage', args));
+
+  tool('cashflow', 'Twelve-month cashflow forecast per entity.', {}, async () => api('GET', '/api/reports/cashflow'));
+
+  return server;
+}

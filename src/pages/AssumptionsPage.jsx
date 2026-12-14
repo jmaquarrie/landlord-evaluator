@@ -45,8 +45,8 @@ export default function AssumptionsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Assumptions</h1>
-          <p className="text-sm text-slate-500">Defaults used for every deal. Changes apply straight away and save in this browser.</p>
+          <h1 className="text-xl font-semibold text-ink">Assumptions</h1>
+          <p className="text-sm text-muted">Defaults used for every deal. Changes apply straight away and save in this browser.</p>
         </div>
         <Button variant="ghost" onClick={() => window.confirm('Reset all assumptions to the defaults? Your deals and buy box are kept.') && resetAssumptions()}>
           Reset to defaults
@@ -102,7 +102,7 @@ export default function AssumptionsPage() {
                 checked={A.buyer.propertyRates2027}
                 onChange={(v) => set('buyer', { propertyRates2027: v })}
                 label="Use 2027 property income tax rates"
-                hint="22/42/47% on rental profit from April 2027, as announced in the November 2025 Budget"
+                hint="22/42/47% on rental profit from April 2027"
               />
             </>
           )}
@@ -115,18 +115,18 @@ export default function AssumptionsPage() {
         <NumberInput label="Min gross yield" kind="percent" value={buyBox.minYield} onChange={(v) => setBuyBox({ minYield: v })} hint="Rent ÷ purchase price" />
         <NumberInput label="Min cashflow after tax" kind="money" suffix="/mo" value={buyBox.minCashflow} onChange={(v) => setBuyBox({ minCashflow: v })} />
         <div className="sm:col-span-2">
-          <div className="mb-1 text-xs font-medium text-slate-600">Areas</div>
+          <div className="mb-1 text-xs font-medium text-muted">Areas</div>
           <div className="flex flex-wrap items-center gap-1.5">
             {buyBox.areas.length ? (
               buyBox.areas.map((s) => (
-                <button key={s} type="button" onClick={() => setBuyBox({ areas: buyBox.areas.filter((x) => x !== s) })} className="rounded-md bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100">
+                <button key={s} type="button" onClick={() => setBuyBox({ areas: buyBox.areas.filter((x) => x !== s) })} className="rounded-md bg-teal-soft px-2 py-1 text-xs font-medium text-teal hover:bg-teal-soft">
                   {s} ✕
                 </button>
               ))
             ) : (
-              <span className="text-sm text-slate-500">Any area.</span>
+              <span className="text-sm text-muted">Any area.</span>
             )}
-            <a href="#/areas" className="ml-1 text-xs font-medium text-indigo-700 hover:underline">
+            <a href="#/areas" className="ml-1 text-xs font-medium text-teal hover:underline">
               Add from Area finder
             </a>
           </div>
@@ -198,7 +198,9 @@ export default function AssumptionsPage() {
         <NumberInput label="Selling costs" kind="percent" value={A.exit.sellingPct} onChange={(v) => set('exit', { sellingPct: v })} />
       </Section>
 
-      <Card title="Backup" subtitle="Your data lives in this browser only. Download a backup to keep it safe or move it to another device.">
+      <ServerSync />
+
+      <Card title="Backup" subtitle="Download a backup">
         <div className="flex flex-wrap gap-2">
           <Button onClick={exportData}>Download backup</Button>
           <Button onClick={() => fileRef.current?.click()}>Restore from backup</Button>
@@ -206,5 +208,17 @@ export default function AssumptionsPage() {
         </div>
       </Card>
     </div>
+  );
+}
+
+function ServerSync() {
+  const { server } = useStore();
+  return (
+    <Card title="Server sync" subtitle="Keep deals on your own server and use them on any device.">
+      <p className="text-sm text-muted">
+        {server.url ? `Connected: ${server.status === 'synced' ? 'synced' : server.status}.` : 'Not connected: deals are saved in this browser only.'}{' '}
+        <a href="#/settings/server" className="font-medium text-teal underline">Server settings</a>
+      </p>
+    </Card>
   );
 }

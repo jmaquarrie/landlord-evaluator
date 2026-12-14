@@ -1,0 +1,207 @@
+// Where uploaded files live. Always written to local disk first (ATTACHMENTS_DIR) so text can be
+// read and OCR run; with Settings > Server and data > Storage set to Google Drive, each file is also
+// copied into a "Property OS" folder in the owner's Drive. If "keep a local copy" is off, the local
+// file is removed once it is safely in Drive and read, and fetched back from Drive when needed.
+//
+// Google sign-in uses the narrow `drive.file` scope: the app can only see files it created.
+// Server env: GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REDIRECT_URI (…/api/storage/gdrive/callback).
+// The refresh token is stored encrypted (APP_SECRET) in app_secrets.
+import { randomBytes } from 'node:crypto';
+import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { badRequest, HttpError } from './errors.js';
+import { open, seal } from './secrets.js';
+import { setting } from './settings.js';
+
+const AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
+const TOKEN = 'https://oauth2.googleapis.com/token';
+const FILES = 'https://www.googleapis.com/drive/v3/files';
+const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+export function driveConfig(env = process.env) {
+  if (!env.GDRIVE_CLIENT_ID || !env.GDRIVE_CLIENT_SECRET || !env.GDRIVE_REDIRECT_URI) return null;
+  return { clientId: env.GDRIVE_CLIENT_ID, clientSecret: env.GDRIVE_CLIENT_SECRET, redirectUri: env.GDRIVE_REDIRECT_URI };
+}
+
+const exists = async (file) => stat(file).then(() => true, () => false);
+
+export function createStorage({ db, dir, env = process.env, fetchImpl = fetch }) {
+  const cfg = driveConfig(env);
+  let access = null; // { token, until }
+
+  const secret = async (name) => {
+    const row = (await db.query('SELECT value FROM app_secrets WHERE name = $1', [name])).rows[0];
+    return row ? open(row.value) : null;
+  };
+  const putSecret = (name, value) => db.query(
+    `INSERT INTO app_secrets (name, value) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+    [name, seal(value)],
+  );
+  const prefs = async () => ({ mode: 'local', keepLocalCopy: true, folderName: 'Property OS', ...((await setting(db, 'storage')) || {}) });
+
+  async function token() {
+    if (access && access.until > Date.now() + 60000) return access.token;
+    const refresh = await secret('gdrive:refresh');
+    if (!cfg || !refresh) throw badRequest('Google Drive is not connected');
+    const res = await fetchImpl(TOKEN, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: cfg.clientId, client_secret: cfg.clientSecret, refresh_token: refresh, grant_type: 'refresh_token' }).toString(),
+    });
+    if (!res.ok) throw new HttpError(502, `Google refused the Drive sign-in (${res.status}). Connect again in Settings.`);
+    const t = await res.json();
+    access = { token: t.access_token, until: Date.now() + (Number(t.expires_in) || 3600) * 1000 };
+    return access.token;
+  }
+
+  async function drive(url, init = {}) {
+    const res = await fetchImpl(url, { ...init, headers: { ...(init.headers || {}), authorization: `Bearer ${await token()}` } });
+    if (!res.ok && res.status !== 404) throw new HttpError(502, `Google Drive replied ${res.status}`);
+    return res;
+  }
+
+  async function folderId() {
+    const known = await secret('gdrive:folder');
+    if (known) return known;
+    const p = await prefs();
+    const res = await drive(FILES, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: p.folderName || 'Property OS', mimeType: 'application/vnd.google-apps.folder' }),
+    });
+    const id = (await res.json()).id;
+    await putSecret('gdrive:folder', id);
+    return id;
+  }
+
+  async function upload(att, buf) {
+    const parent = await folderId();
+    const boundary = `pos${randomBytes(12).toString('hex')}`;
+    const meta = {
+      name: `${att.record_type}-${att.filename}`,
+      parents: [parent],
+      appProperties: { attachmentId: att.id, recordType: att.record_type, recordId: String(att.record_id) },
+    };
+    const body = Buffer.concat([
+      Buffer.from(`--${boundary}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${boundary}\r\ncontent-type: ${att.mime || 'application/octet-stream'}\r\n\r\n`),
+      buf,
+      Buffer.from(`\r\n--${boundary}--`),
+    ]);
+    const res = await drive(`${UPLOAD}?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'content-type': `multipart/related; boundary=${boundary}` }, body });
+    return (await res.json()).id;
+  }
+
+  const connected = async () => !!cfg && !!(await secret('gdrive:refresh'));
+  const useDrive = async () => (await prefs()).mode === 'gdrive' && (await connected());
+
+  return {
+    dir,
+    configured: !!cfg,
+
+    async status() {
+      const p = await prefs();
+      const counts = (await db.query(
+        `SELECT count(*)::int AS files, count(drive_file_id)::int AS in_drive, count(*) FILTER (WHERE NOT local_copy)::int AS drive_only FROM attachments`,
+      )).rows[0];
+      return { configured: !!cfg, connected: await connected(), mode: p.mode, keepLocalCopy: p.keepLocalCopy !== false, ...counts };
+    },
+
+    /** Writes the file locally, then copies it to Drive when Drive is on. Returns the columns to store. */
+    async save(att, buf) {
+      await mkdir(path.join(dir, path.dirname(att.storage_key)), { recursive: true });
+      await writeFile(path.join(dir, att.storage_key), buf);
+      if (!(await useDrive())) return { storage: 'local', drive_file_id: null };
+      try {
+        return { storage: 'gdrive', drive_file_id: await upload(att, buf) };
+      } catch {
+        return { storage: 'local', drive_file_id: null }; // copied later by "Copy to Drive"
+      }
+    },
+
+    /** A local path for the file, fetching it back from Drive when only Drive has it. */
+    async localFile(att) {
+      const file = path.join(dir, att.storage_key);
+      if (await exists(file)) return file;
+      if (!att.drive_file_id) throw new HttpError(404, 'The file is missing from the server');
+      const res = await drive(`${FILES}/${encodeURIComponent(att.drive_file_id)}?alt=media`);
+      if (res.status === 404) throw new HttpError(404, 'The file is missing from Google Drive');
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, Buffer.from(await res.arrayBuffer()));
+      return file;
+    },
+
+    async remove(att) {
+      await unlink(path.join(dir, att.storage_key)).catch(() => {});
+      if (att.drive_file_id && (await connected())) {
+        await drive(`${FILES}/${encodeURIComponent(att.drive_file_id)}`, { method: 'DELETE' }).catch(() => {});
+      }
+    },
+
+    /** Drops the local copy of a file that is in Drive and read, when Settings say so. */
+    async tidy(att) {
+      const p = await prefs();
+      if (p.keepLocalCopy !== false || !att.drive_file_id || att.text_status === 'ocr_pending') return false;
+      await unlink(path.join(dir, att.storage_key)).catch(() => {});
+      await db.query('UPDATE attachments SET local_copy = false WHERE id = $1', [att.id]);
+      return true;
+    },
+
+    /** Copies files not yet in Drive, then tidies local copies. For "Copy to Drive" and a nightly n8n call. */
+    async push({ limit = 200 } = {}) {
+      if (!(await useDrive())) throw badRequest('Turn on Google Drive storage first');
+      const rows = (await db.query('SELECT * FROM attachments WHERE drive_file_id IS NULL ORDER BY created_at LIMIT $1', [limit])).rows;
+      let copied = 0;
+      let failed = 0;
+      for (const a of rows) {
+        try {
+          const id = await upload(a, await readFile(path.join(dir, a.storage_key)));
+          await db.query("UPDATE attachments SET drive_file_id = $2, storage = 'gdrive' WHERE id = $1", [a.id, id]);
+          copied++;
+        } catch {
+          failed++;
+        }
+      }
+      let tidied = 0;
+      for (const a of (await db.query('SELECT * FROM attachments WHERE drive_file_id IS NOT NULL AND local_copy')).rows) if (await this.tidy(a)) tidied++;
+      return { copied, failed, tidied, left: Math.max(0, rows.length - copied) };
+    },
+
+    // ----- sign-in
+    async connectUrl() {
+      if (!cfg) throw badRequest('Google Drive is not set up on the server (GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REDIRECT_URI)');
+      const state = randomBytes(24).toString('hex');
+      await db.query("DELETE FROM app_secrets WHERE name LIKE 'gdrive:state:%' AND updated_at < now() - interval '1 hour'");
+      await putSecret(`gdrive:state:${state}`, '1');
+      const q = new URLSearchParams({ client_id: cfg.clientId, redirect_uri: cfg.redirectUri, response_type: 'code', scope: SCOPE, access_type: 'offline', prompt: 'consent', state });
+      return `${AUTH}?${q}`;
+    },
+
+    async complete({ code, state }) {
+      if (!cfg) throw badRequest('Google Drive is not set up on the server');
+      const row = (await db.query(
+        "DELETE FROM app_secrets WHERE name = $1 AND updated_at > now() - interval '1 hour' RETURNING name",
+        [`gdrive:state:${String(state || '')}`],
+      )).rows[0];
+      if (!row) throw badRequest('This Google sign-in link has expired. Start again from Settings.');
+      if (!code) throw badRequest('Google did not send an approval code');
+      const res = await fetchImpl(TOKEN, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ code, client_id: cfg.clientId, client_secret: cfg.clientSecret, redirect_uri: cfg.redirectUri, grant_type: 'authorization_code' }).toString(),
+      });
+      if (!res.ok) throw new HttpError(502, `Google refused the sign-in (${res.status})`);
+      const t = await res.json();
+      if (!t.refresh_token) throw badRequest('Google did not give a lasting sign-in. Remove the app at myaccount.google.com/permissions and connect again.');
+      await putSecret('gdrive:refresh', t.refresh_token);
+      access = { token: t.access_token, until: Date.now() + (Number(t.expires_in) || 3600) * 1000 };
+      return { connected: true };
+    },
+
+    async disconnect() {
+      await db.query("DELETE FROM app_secrets WHERE name IN ('gdrive:refresh', 'gdrive:folder')");
+      access = null;
+      return { connected: false };
+    },
+  };
+}

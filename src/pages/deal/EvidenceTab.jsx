@@ -23,11 +23,11 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
   const pc = encodeURIComponent(deal.postcode);
   const links = (
     <div className="flex flex-wrap gap-2">
-      <a className="text-sm font-medium text-indigo-700 hover:underline" href={`https://find-energy-certificate.service.gov.uk/find-a-certificate/search-by-postcode?postcode=${pc}`} target="_blank" rel="noreferrer">
+      <a className="text-sm font-medium text-teal hover:underline" href={`https://find-energy-certificate.service.gov.uk/find-a-certificate/search-by-postcode?postcode=${pc}`} target="_blank" rel="noreferrer">
         EPC certificates for {deal.postcode} ↗
       </a>
-      <span className="text-slate-300">·</span>
-      <a className="text-sm font-medium text-indigo-700 hover:underline" href={`https://www.planning.data.gov.uk/map/?#${place?.lat ?? ''},${place?.lon ?? ''},17z`} target="_blank" rel="noreferrer">
+      <span className="text-muted/50">·</span>
+      <a className="text-sm font-medium text-teal hover:underline" href={`https://www.planning.data.gov.uk/map/?#${place?.lat ?? ''},${place?.lon ?? ''},17z`} target="_blank" rel="noreferrer">
         Planning map ↗
       </a>
     </div>
@@ -76,7 +76,7 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
       >
         <CeilingChart stats={stats} arv={a.inputs.arv} height={260} />
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted">
             {a.inputs.arv > stats.ceiling
               ? `Your ARV of ${gbp(a.inputs.arv)} is above every sale on this street. Expect a surveyor to come in nearer ${gbp(a.ceiling.surveyorArv)}.`
               : `Your ARV of ${gbp(a.inputs.arv)} is backed by sales on this street.`}
@@ -94,7 +94,7 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-sm">
               <thead>
-                <tr className="text-left text-xs text-slate-500">
+                <tr className="text-left text-xs text-muted">
                   <th className="px-5 py-2 font-medium">Address</th>
                   <th className="px-3 py-2 font-medium">Type</th>
                   <th className="px-3 py-2 font-medium">Date</th>
@@ -103,16 +103,16 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
               </thead>
               <tbody>
                 {shown.map((s, i) => (
-                  <tr key={`${s.date}-${s.paon}-${i}`} className="border-t border-slate-100">
-                    <td className="px-5 py-2 text-slate-700">
+                  <tr key={`${s.date}-${s.paon}-${i}`} className="border-t border-line">
+                    <td className="px-5 py-2 text-ink/80">
                       {[s.saon, s.paon, titleCase(s.street)].filter(Boolean).join(' ')} · {s.postcode}
                     </td>
-                    <td className="px-3 py-2 text-slate-600">
+                    <td className="px-3 py-2 text-muted">
                       {s.propertyType}
                       {s.tenure === 'leasehold' ? ' · leasehold' : ''}
                       {s.newBuild ? ' · new' : ''}
                     </td>
-                    <td className="px-3 py-2 text-slate-600">{shortDate(s.date)}</td>
+                    <td className="px-3 py-2 text-muted">{shortDate(s.date)}</td>
                     <td className="px-5 py-2 text-right font-medium tabular-nums">{gbp(s.price)}</td>
                   </tr>
                 ))}
@@ -120,8 +120,8 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
             </table>
           </div>
           {sales.length > 10 && (
-            <div className="border-t border-slate-100 px-5 py-2">
-              <button type="button" className="text-sm font-medium text-indigo-700 hover:underline" onClick={() => setShowAll((s) => !s)}>
+            <div className="border-t border-line px-5 py-2">
+              <button type="button" className="text-sm font-medium text-teal hover:underline" onClick={() => setShowAll((s) => !s)}>
                 {showAll ? 'Show fewer' : `Show all ${sales.length}`}
               </button>
             </div>
@@ -133,8 +133,8 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
             {street.history.length ? (
               <>
                 {street.history.map((s) => (
-                  <div key={s.date} className="flex justify-between border-t border-slate-100 py-2 text-sm first:border-t-0">
-                    <span className="text-slate-600">{shortDate(s.date)}</span>
+                  <div key={s.date} className="flex justify-between border-t border-line py-2 text-sm first:border-t-0">
+                    <span className="text-muted">{shortDate(s.date)}</span>
                     <span className="font-medium tabular-nums">{gbp(s.price)}</span>
                   </div>
                 ))}
@@ -144,12 +144,12 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
                   return years < 2 ? (
                     <Notice tone="warning">Sold {shortDate(last.date)} — a recent sale can mean a flip, or a seller who needs out.</Notice>
                   ) : (
-                    <p className="mt-2 text-xs text-slate-500">Last sold {Math.floor(years)} years ago.</p>
+                    <p className="mt-2 text-xs text-muted">Last sold {Math.floor(years)} years ago.</p>
                   );
                 })()}
               </>
             ) : (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-muted">
                 {/^\d/.test(deal.address || '') ? 'No past sales recorded for this house number.' : 'Add the house number to the address to see its sale history.'}
               </p>
             )}
@@ -157,7 +157,7 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
 
           <Card title="Planning constraints">
             {evidence.planningError || !planning ? (
-              <p className="text-sm text-slate-500">Couldn't check planning data right now.</p>
+              <p className="text-sm text-muted">Couldn't check planning data right now.</p>
             ) : (
               <div className="space-y-2 text-sm">
                 {planning.article4.length ? (
@@ -168,10 +168,10 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
                     </Notice>
                   ))
                 ) : (
-                  <p className="text-slate-600">No Article 4 directions recorded.</p>
+                  <p className="text-muted">No Article 4 directions recorded.</p>
                 )}
-                {planning.conservation.length ? <Notice tone="warning">Conservation area: {planning.conservation.join(', ')}</Notice> : <p className="text-slate-600">Not in a recorded conservation area.</p>}
-                <p className="text-xs text-slate-500">From planning.data.gov.uk. Not every council publishes there yet — confirm locally before relying on it.</p>
+                {planning.conservation.length ? <Notice tone="warning">Conservation area: {planning.conservation.join(', ')}</Notice> : <p className="text-muted">Not in a recorded conservation area.</p>}
+                <p className="text-xs text-muted">From planning.data.gov.uk. Not every council publishes there yet — confirm locally before relying on it.</p>
               </div>
             )}
           </Card>

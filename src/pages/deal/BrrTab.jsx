@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { stressTests } from '../../lib/finance/deal.js';
 import { purchaseTaxName } from '../../lib/finance/tax.js';
 import { lenderFlags } from '../../lib/signals.js';
@@ -12,7 +12,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
   const [showEstimator, setShowEstimator] = useState(false);
   const b = a.brr;
   const A = a.A;
-  const stress = stressTests(a.inputs, A, buyBox.maxLeftIn);
+  const stress = useMemo(() => stressTests(a.inputs, A, buyBox.maxLeftIn), [a.inputs, A, buyBox.maxLeftIn]);
   const flags = lenderFlags({ ...deal, ...a.inputs });
   const ev = deal.evidence;
 
@@ -30,7 +30,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
             />
             <div>
               <NumberInput label="Refurb cost" kind="money" value={deal.refurbCost} onChange={(v) => update({ refurbCost: v })} hint={`+${pct(A.refurb.contingencyPct, 0)} contingency added`} />
-              <button type="button" className="mt-1 text-xs font-medium text-indigo-700 hover:underline" onClick={() => setShowEstimator((s) => !s)}>
+              <button type="button" className="mt-1 text-xs font-medium text-teal hover:underline" onClick={() => setShowEstimator((s) => !s)}>
                 {showEstimator ? 'Hide estimator' : 'Estimate works'}
               </button>
             </div>
@@ -48,26 +48,28 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               }
             />
             <NumberInput
-              label="Rent per month"
+              label={a.strategyIncome ? 'Long-let rent per month' : 'Rent per month'}
               kind="money"
               value={deal.rent}
               onChange={(v) => update({ rent: v, estimated: { ...deal.estimated, rent: false } })}
-              hint={deal.estimated?.rent ? 'Estimated — check local asking rents' : undefined}
+              hint={a.strategyIncome
+                ? `${a.strategyIncome.strategy === 'hmo' ? 'HMO' : 'SA'} income ${gbp(a.inputs.rent)}/mo is used (Strategy tab); lender counts ${gbp(b.refiRent)}/mo`
+                : deal.estimated?.rent ? 'Estimated — check local asking rents' : undefined}
             />
             <NumberInput label="Months to refinance" value={deal.monthsToRefi} onChange={(v) => update({ monthsToRefi: v })} min={1} max={24} suffix="mo" />
             {deal.tenure === 'leasehold' ? (
               <NumberInput label="Service charge and ground rent" kind="money" suffix="/mo" value={deal.serviceCharge} onChange={(v) => update({ serviceCharge: v })} />
             ) : (
-              <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              <div className="rounded-lg bg-paper px-3 py-2 text-xs text-muted">
                 Bridging {pct(A.bridging.ltv, 0)} at {pct(A.bridging.monthlyRate, 2)}/mo · refinance {pct(A.refi.ltv, 0)} LTV at {pct(A.refi.rate, 1)}.{' '}
-                <a href="#/assumptions" className="font-medium text-indigo-700 hover:underline">
+                <a href="#/assumptions" className="font-medium text-teal hover:underline">
                   Change
                 </a>
               </div>
             )}
           </div>
           {showEstimator && (
-            <div className="mt-5 border-t border-slate-200 pt-4">
+            <div className="mt-5 border-t border-line pt-4">
               <RefurbEstimator
                 deal={deal}
                 regionFactor={settings.regionFactor}
@@ -94,7 +96,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
           <Row label="Refinance fees" value={gbp(-b.refiFees)} />
           <Row label="Cash back at refinance" value={gbp(b.released)} tone="success" />
           <Row label="Money left in" value={gbp(b.moneyLeftIn)} strong tone={b.moneyLeftIn <= buyBox.maxLeftIn ? 'success' : 'danger'} />
-          <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+          <div className="mt-3 rounded-lg bg-paper px-3 py-2 text-sm text-ink/80">
             Max offer for ≤ {gbpK(buyBox.maxLeftIn)} left in: <strong className="tabular-nums">{a.maxOffer ? gbp(a.maxOffer) : 'not achievable at these numbers'}</strong>
             {a.maxOffer > 0 && deal.purchasePrice !== a.maxOffer && (
               <Button size="sm" variant="ghost" className="ml-2" onClick={() => update({ purchasePrice: a.maxOffer })}>
@@ -109,7 +111,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
         <Card title="Stress test" subtitle="Does the deal survive when things go wrong?">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs text-slate-500">
+              <tr className="text-left text-xs text-muted">
                 <th className="pb-2 font-medium">Scenario</th>
                 <th className="pb-2 text-right font-medium">Left in</th>
                 <th className="pb-2 text-right font-medium">Cashflow</th>
@@ -118,8 +120,8 @@ export default function BrrTab({ deal, a, update, buyBox }) {
             </thead>
             <tbody>
               {stress.map((s) => (
-                <tr key={s.id} className="border-t border-slate-100">
-                  <td className="py-2 text-slate-700">{s.label}</td>
+                <tr key={s.id} className="border-t border-line">
+                  <td className="py-2 text-ink/80">{s.label}</td>
                   <td className="py-2 text-right tabular-nums">{gbpK(s.moneyLeftIn)}</td>
                   <td className="py-2 text-right tabular-nums">{gbpK(s.monthly)}/mo</td>
                   <td className="py-2 text-right">
@@ -129,9 +131,8 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               ))}
             </tbody>
           </table>
-          <p className="mt-3 text-xs text-slate-500">
-            Works: within your money-left-in target and cash positive. Tight: up to {gbpK(Math.max(5000, buyBox.maxLeftIn))} over target. A lower valuation means a
-            smaller mortgage, so cashflow can rise even as more cash stays in.
+          <p className="mt-3 text-xs text-muted">
+            Works: within target and cash positive. Tight: up to {gbpK(Math.max(5000, buyBox.maxLeftIn))} over.
           </p>
         </Card>
 

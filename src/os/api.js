@@ -1,0 +1,97 @@
+// Talking to the Property OS server. The address and session token come from sync.js
+// (Settings > Server, saved in this browser).
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiBase, getServerConfig } from '../state/sync.js';
+
+export class ApiError extends Error {
+  constructor(status, message, details) {
+    super(message);
+    this.status = status;
+    this.details = details;
+  }
+}
+
+export function serverConfigured() {
+  return apiBase(getServerConfig().url) !== null;
+}
+
+/** request('GET', '/api/properties', undefined, { query: { entity_id } }) */
+export async function request(method, path, body, { query, cfg = getServerConfig() } = {}) {
+  const base = apiBase(cfg.url);
+  if (base === null) throw new ApiError(0, 'No server set. Add it in Settings > Server.');
+  const qs = query
+    ? '?' + new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString()
+    : '';
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+  let res;
+  try {
+    res = await fetch(`${base}${path}${qs}`, {
+      method,
+      headers: {
+        ...(body !== undefined && !isForm ? { 'content-type': 'application/json' } : {}),
+        ...(cfg.token ? { authorization: `Bearer ${cfg.token}` } : {}),
+      },
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "Can't reach the server. Check the address and that it's running.");
+  }
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
+  }
+  if (!res.ok) throw new ApiError(res.status, data?.error || `Server replied ${res.status}`, data?.details);
+  return data;
+}
+
+export const api = {
+  get: (path, query) => request('GET', path, undefined, { query }),
+  post: (path, body) => request('POST', path, body),
+  patch: (path, body) => request('PATCH', path, body),
+  put: (path, body) => request('PUT', path, body),
+  del: (path) => request('DELETE', path),
+};
+
+/** Builds a download/view URL for an attachment (token in header isn't possible for <a>, so fetch). */
+export function openAttachment(att) {
+  return openFile(`/api/attachments/file/${att.id}`);
+}
+
+/** Opens a file the server serves (PDF, photo) in a new tab, sending the sign-in token. */
+export async function openFile(path) {
+  const cfg = getServerConfig();
+  const res = await fetch(`${apiBase(cfg.url)}${path}`, {
+    headers: cfg.token ? { authorization: `Bearer ${cfg.token}` } : {},
+  });
+  if (!res.ok) throw new ApiError(res.status, 'Could not open the file');
+  const url = URL.createObjectURL(await res.blob());
+  window.open(url, '_blank', 'noopener');
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+/**
+ * Loads data and reloads when `key` changes. `loader` returns a promise.
+ * Returns { data, error, loading, reload, setData }.
+ */
+export function useLoad(loader, key) {
+  const [state, setState] = useState({ data: null, error: null, loading: true });
+  const loaderRef = useRef(loader);
+  loaderRef.current = loader;
+  const run = useCallback(async () => {
+    setState((s) => ({ ...s, loading: true, error: null }));
+    try {
+      const data = await loaderRef.current();
+      setState({ data, error: null, loading: false });
+    } catch (error) {
+      setState({ data: null, error, loading: false });
+    }
+  }, []);
+  useEffect(() => {
+    run();
+  }, [run, key]);
+  const setData = useCallback((fn) => setState((s) => ({ ...s, data: typeof fn === 'function' ? fn(s.data) : fn })), []);
+  return { ...state, reload: run, setData };
+}

@@ -32,13 +32,13 @@ export default function NotesTab({ deal, a, update }) {
             </Button>
           </div>
           {offers.length > 0 && (
-            <ul className="mt-4 divide-y divide-slate-100">
+            <ul className="mt-4 divide-y divide-line">
               {offers.map((o) => (
                 <li key={o.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                   <span className="font-medium tabular-nums">{gbp(o.amount)}</span>
-                  <span className="text-slate-500">{new Date(o.date).toLocaleDateString('en-GB')}</span>
+                  <span className="text-muted">{new Date(o.date).toLocaleDateString('en-GB')}</span>
                   <select
-                    className="h-8 rounded-md border border-slate-300 px-2 text-xs"
+                    className="h-8 rounded-md border border-line px-2 text-xs"
                     value={o.status}
                     onChange={(e) => setOffer(o.id, { status: e.target.value })}
                     aria-label="Offer status"
@@ -100,7 +100,7 @@ export default function NotesTab({ deal, a, update }) {
           <TextInput className="sm:col-span-2" label="Listing link" value={deal.listingUrl} onChange={(v) => update({ listingUrl: v })} />
         </div>
         <div className="mt-4">
-          <div className="mb-2 text-xs font-medium text-slate-600">Signals</div>
+          <div className="mb-2 text-xs font-medium text-muted">Signals</div>
           <div className="flex flex-wrap gap-1.5">
             {SIGNALS.map((s) => {
               const on = (deal.signals || []).includes(s.id);
@@ -110,7 +110,7 @@ export default function NotesTab({ deal, a, update }) {
                   type="button"
                   aria-pressed={on}
                   onClick={() => toggleSignal(s.id)}
-                  className={cx('rounded-md border px-2 py-1 text-xs font-medium transition', on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-600 hover:border-slate-400')}
+                  className={cx('rounded-md border px-2 py-1 text-xs font-medium transition', on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:border-ink/30')}
                 >
                   {s.label}
                 </button>

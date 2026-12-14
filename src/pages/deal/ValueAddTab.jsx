@@ -118,21 +118,21 @@ export default function ValueAddTab({ deal, a, update, evidence, assumptions, bu
               onClick={() => setSelected(o.id)}
               className={cx(
                 'rounded-xl border bg-white p-4 text-left transition',
-                selected === o.id ? 'border-indigo-500 ring-2 ring-indigo-100' : 'border-slate-200 hover:border-slate-300',
+                selected === o.id ? 'border-teal ring-2 ring-teal/20' : 'border-line hover:border-line',
               )}
             >
               <div className="min-h-[22px]">{tag && <Tag tone={tag[1]}>{tag[0]}</Tag>}</div>
-              <div className="mt-2 font-semibold text-slate-900">{o.label}</div>
-              <div className="text-xs text-slate-500">{o.note}</div>
+              <div className="mt-2 font-semibold text-ink">{o.label}</div>
+              <div className="text-xs text-muted">{o.note}</div>
               <div className="mt-3 space-y-0.5 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Left in</span>
+                  <span className="text-muted">Left in</span>
                   <span className={cx('font-semibold tabular-nums', res.atSurveyor.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'text-emerald-700' : 'text-rose-700')}>
                     {gbpK(res.atSurveyor.brr.moneyLeftIn)}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Cashflow</span>
+                  <span className="text-muted">Cashflow</span>
                   <span className="font-semibold tabular-nums">{gbpK(res.atSurveyor.monthly)}/mo</span>
                 </div>
               </div>
@@ -169,8 +169,8 @@ export default function ValueAddTab({ deal, a, update, evidence, assumptions, bu
         {evidence.status === 'ready' && !stats && <Notice>No recorded sales on this street in the last 10 years, so there is no ceiling to check against.</Notice>}
         {stats && <CeilingChart stats={stats} arv={current.arv} />}
         {r.check.status === 'over' && (
-          <p className="mt-2 text-sm text-slate-600">
-            No home on this street has sold above {gbp(ceilingValue)}. A surveyor is likely to value this near {gbp(r.check.surveyorArv)}, so the results below use that figure.
+          <p className="mt-2 text-sm text-muted">
+            No home on this street has sold above {gbp(ceilingValue)}. Expect a valuation near {gbp(r.check.surveyorArv)}, used below.
           </p>
         )}
       </Card>
@@ -226,11 +226,10 @@ export default function ValueAddTab({ deal, a, update, evidence, assumptions, bu
               (article4 === null ? (
                 <Notice tone="warning">Couldn't check Article 4 directions. Confirm with the council before planning an HMO.</Notice>
               ) : hmoBlocked ? (
-                <Notice tone="danger">This address is inside an Article 4 area that removes the right to convert to a small HMO. You'd need full planning permission.</Notice>
+                <Notice tone="danger">Article 4 area: a small HMO needs full planning permission.</Notice>
               ) : (
                 <Notice tone="warning">
-                  No Article 4 direction recorded on planning.data.gov.uk{article4.length ? ' that affects HMOs' : ''}. Not every council publishes there, so confirm with the
-                  council. HMO lenders value on bricks and mortar, not rent.
+                  No Article 4 direction recorded on planning.data.gov.uk{article4.length ? ' that affects HMOs' : ''}. Confirm with the council.
                 </Notice>
               ))}
             {current.id === 'extension' && evidence.planning?.conservation?.length > 0 && (

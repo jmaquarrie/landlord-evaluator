@@ -1,0 +1,185 @@
+# Roadmap
+
+Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
+Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
+
+Status key: `[x]` done · `[~]` partly done · `[ ]` not started.
+
+---
+
+## Phase 0: Foundation (database, API, sync, configuration)
+
+**Done when:** the owner can run the server on the LXC, import the browser backup, and see the
+same deals on phone and laptop; every record type can carry custom fields and attachments; every
+change is in the audit log; a nightly backup is restored successfully once.
+
+- [x] Postgres schema for people, entities, dated shares, properties, ownership history, deals,
+      contacts, record links, projects, tasks, loans, insurance, compliance, ledger, attachments
+      (`server/migrations/001_init.sql`)
+- [x] Configuration tables and seed: custom fields, pipelines, versioned templates, lists,
+      effective-dated settings, automation rules (`002_seed_config.sql`)
+- [x] Node API (Fastify): generic CRUD with filters, search, sort, custom-field validation,
+      audit log (`X-Actor`), optional bearer token
+- [x] Ownership rules: rows tied to a property must match the entity that owned it on the date;
+      property transfer between entities keeps history (`POST /api/properties/:id/transfer`)
+- [x] Ownership maths: shares on a date, 100% check, look-through, income tax split
+      (married couple 50/50 unless Form 17), penny-exact splitting (`domain/ownership.js`)
+- [x] Config API: templates (new version on save), lists, settings with `?at=`, export/import
+- [x] Attachments on any record: upload, list, download, delete (local disk)
+- [x] Projects from a template version with dated, dependent tasks
+- [x] Browser app sync: `GET/PUT /api/state`, backup import `POST /api/import`,
+      Assumptions > Server sync (browser-only mode unchanged)
+- [x] Docker Compose (Postgres + server serving the built app), `.env.example`
+- [x] Handoff docs and UI design in the repo
+- [x] Money in and out entered by hand per property, profit by property per tax year (Finance)
+- [x] Sign-in for several people (owner, spouse, accountant, broker) with per-entity view or
+      edit access; automation token for n8n/Hermes (`003_auth.sql`, `domain/access.js`)
+- [x] Sign-in links by email (n8n sends them; off by default, Settings › People and access). Passkeys not done
+- [x] Nightly backup script (database + documents, `age` encryption, `rclone` off-site) and
+      restore script, round-trip tested; see `docs/OPERATIONS.md`
+- [ ] Owner to set up the cron job and do one restore test on the real server
+- [x] Attachments copied to Google Drive (`drive.file` scope, Settings › Server and data › File storage), optional local copy, photo thumbnails in every documents list
+- [x] Historical import from CSV with preview: money lines (bank or FreeAgent export, deduped), certificates, tenancies (Settings > Import)
+- [x] Settings screens: custom fields, lists, project templates (editor, versions), compliance
+      rules and thresholds (effective dates), automations, people and access, settings file
+- [x] Settings: edit deal pipeline stages (Settings › Rules › Deal stages; Lead and Dropped are fixed, kept in the synced Deal Finder settings)
+- [x] App shell from the design: dark sidebar, entity switcher (Household / each entity), Today
+      page with what's coming up, live projects and the deal pipeline
+
+## Phase 1: Portfolio and compliance
+
+**Done when:** every owned property is in the app under the right entity with its loans, policy
+and certificates; the Today page lists what's due in the next 60 days; a missing certificate
+triggers a drafted email to the letting agent for approval.
+
+- [x] Entities and people screens; ownership shares editor with dated history, the 100% check,
+      Form 17 dates, economic vs income tax split on any date
+- [x] Property page with tabs: overview and ownership history (with transfer), compliance, loans,
+      insurance, money, documents
+- [x] Tenancy summary on the property page: tenants, rent and frequency, fixed term, deposit,
+      scheme and protection dates; flags for unprotected deposits and fixed terms ending; rent
+      on each agent statement checked against it
+- [x] Compliance register driven by `settings.compliance_rules`, per nation; next due date worked
+      out from the interval; "add the standard checks" per property; due items on Today
+- [x] Reminder emails to the letting agent: certificate chasers drafted into the approval queue,
+      sent by n8n once approved, certificates then marked requested (`POST /api/chasers/run`,
+      wording in Settings > Assistant, timings in setting `chasers`)
+- [x] Letting agent PDF statement parser: extract per-property rent, fees, repairs; check totals
+      add up to the lump sum paid; post to `ledger_lines` per entity; flag repairs over the
+      approval limit. Free built-in reader with wording rules in Settings, optional AI reader
+      (any OpenAI-compatible endpoint), review screen in Finance > Agent statements, n8n email
+      recipe in docs/AUTOMATIONS.md
+- [x] Statement follow-ups: over-limit repairs on posted statements become a drafted query to the
+      agent in the approval queue; rent expected vs received is checked on each statement
+- [x] Learn new statement wording from corrections (categories and property names; used after accept or two same fixes; Settings > Rules)
+- [x] Agent scorecard (Finance > Letting agents): rent collected vs expected, months with no rent,
+      fees vs agreed, repairs and over-limit repairs, certificates overdue or missing, statement
+      timing, chasers sent; 0-100 score with reasons. Days to fix repairs needs repair jobs logged
+- [x] Loans with fixed-rate end alerts (Finance and Today), ERC, personal guarantees
+- [x] LTV from valuations (property Value tab, Finance > Net worth)
+- [x] Insurance register: renewal dates, sum insured vs rebuild cost flag
+- [x] Personal guarantees: recorded on each loan; Finance > Guarantees totals what each person
+      has guaranteed across every entity
+- [x] Company admin dates: accounts and confirmation statement due, from Companies House
+      (free key, `COMPANIES_HOUSE_API_KEY`) or typed in; shown on the entity page and Today
+- [x] Contacts table, HubSpot style: choose columns (custom fields included), sort, saved views
+      (stored per browser), core-team star, trade filter chips, bulk actions, CSV export
+- [x] Contact page: details, linked properties/projects/deals/entities, documents, change history
+- [x] Project board and project page from templates: stage progress, tasks with due dates,
+      behind-plan warning, owners from contacts, photos and evidence
+- [x] Budget vs actual on projects: budget lines per category, spend = ledger lines tagged with
+      the project (added on the project, in Finance, or from an agent statement line), overspend
+      and contingency warnings (setting `project_budget`)
+
+## Phase 2: Money (FreeAgent, P&L, MTD)
+
+**Done when:** each entity's P&L per property for a tax year matches FreeAgent, the person view
+shows each person's share for Self Assessment, and the MTD quarterly figures are produced.
+
+- [x] FreeAgent OAuth (free API; one connection per FreeAgent account/entity, tokens encrypted
+      with APP_SECRET); import bank accounts and transactions; match each entity's share of the
+      agent's lump sum to posted statements (auto when unambiguous, manual otherwise); Finance >
+      Bank; Today alert when a payment is not in the bank (built against a fake FreeAgent in
+      tests; first real connection still to do)
+- [x] FreeAgent categories and explanations: chart of accounts per entity, mapping with suggestions
+      (Settings › FreeAgent), matched agent payments split by category and explained in FreeAgent
+      after approval (executor `app`); payments out explained from Finance › Bank
+- [ ] Note: FreeAgent's Properties endpoint only works for UK unincorporated landlord accounts;
+      for companies tag by project or keep the property link in this app
+- [x] P&L per property, per entity, per person (income tax split; company profit shown by
+      shareholding), household; finance costs separate (Section 24 credit for individuals);
+      Finance > Profit and loss, CSV export
+- [x] Capital vs revenue on every cost (field on every ledger, statement and budget line);
+      capital gains base cost per property done (purchase price + buying costs + capital spend);
+      suggestions and a review list (Finance > Capital or revenue, setting `capital_revenue`)
+- [x] Cashflow forecast and stress test per entity: 12 months from tenancies, agent fee,
+      allowances, loans (revert rate after a fix; interest-only or repayment) and insurance;
+      adjustable rate rise, voids, rent drop and big repair; reserve target check (Finance > Cashflow)
+- [x] MTD for income tax pack per person: cumulative quarterly figures and the qualifying-income
+      check (thresholds in setting `mtd_thresholds`; property income only, add self-employment)
+- [x] Valuations over time, equity, net worth per property, entity and person
+- [x] Lender packs (portfolio schedule, assets and liabilities, rental cover, guarantees) as a
+      printable page (`#/lender-pack`, from Finance > Capital planner)
+- [x] Capital allocation planner: cash above reserve plus equity release per property at a target
+      LTV, capped by the lender's rental cover test; what-if inputs (setting `capital_planner`)
+
+## Phase 3: Prospecting and CRM
+
+**Done when:** listings arrive in a morning digest scored against the buy box, the owner can
+move a lead to an offer in two taps, and every agent conversation is on the contact.
+
+- [x] Listing intake from portal alert emails (Rightmove/Zoopla/OnTheMarket alerts) via n8n:
+      built-in reader, new Lead deals, duplicates matched, price drops recorded; browser sync no
+      longer deletes deals the server made after the browser's last read
+- [x] Rent comparables from to-let alert emails; rent estimate per sector and beds (Deals > Rents)
+- [x] Free data: EPC register (`EPC_API_KEY`), planning constraints, ONS rents (CSV import) on the
+      property Area tab and the deal Evidence tab; Land Registry already in the deal finder
+- [x] Morning digest with buy-box score (Today > New listings; `/api/digest.txt` for n8n to email)
+- [x] "Which entity should buy?" comparison in the deal page (tab "Which entity buys")
+- [x] Contact page with timeline, follow-up cadences (per contact or per type), follow-ups on Today
+- [x] Log emails to the timeline automatically (`POST /api/intake/email`, n8n recipe) and AI reader
+      fallback for alert emails the built-in reader misses
+- [x] Viewing checklist with photos (deal tab Viewing; questions editable in Settings › Rules); refurb estimator learns from past projects' money lines (£/m², overrun, price per item)
+- [x] Vendor outreach letters (Deals › Outreach: paste addresses or pick deals, print, follow-ups, reply → deal + vendor contact); licensing and Article 4 checks; deal post-mortems (project page Review)
+
+## Phase 4: Agent operations (Hermes)
+
+**Done when:** Hermes drafts the routine work overnight and the owner approves it from the Today
+page or Home Assistant, with token spend under the monthly cap.
+
+- [x] Approval queue table and API; Today page "Waiting for your approval"; history in
+      Settings > Assistant; the automation token can't approve its own proposals
+- [x] Token log per job and monthly cap (`ai_usage`, setting `ai_budget`, model price table);
+      in-app AI calls logged and stopped at the cap; `/api/ai/allowance` and `/api/ai/usage`
+      for Hermes and n8n
+- [x] Hermes connector: MCP server in `connectors/hermes-mcp/` (reads the API, proposes, logs tokens;
+      can't approve)
+- [x] Chat with Hermes in the app (Chat page and "Ask Hermes" on every page; agents picked in
+      Settings › Hermes chat from each Hermes API server; page context; history saved)
+- [x] Approvals announced by webhook to n8n (`APPROVAL_WEBHOOK_URL`) for phone buttons; Home
+      Assistant optional
+- [x] Home Assistant notifications with approve/reject (optional; HA_* env, YAML in AUTOMATIONS.md)
+- [x] Ask your documents: text from PDFs and text files indexed on upload, full-text search,
+      optional AI answer with sources (Ask page)
+- [x] OCR for photos and scanned PDFs so they become searchable (Tesseract when installed; Docker image has it)
+- [~] Google Calendar sync (done: subscribe-by-link ICS feed, Settings › Calendar); goals and pace (done: Finance › Goals, Today card); sell vs hold (done: property tab); incorporation check (done: Finance › Incorporation)
+
+## Later
+
+- [x] New strategies: HMO, serviced accommodation, commercial — `properties.strategy`, compliance
+      rules limited by `strategies`, project templates "HMO conversion" and "Serviced accommodation setup"
+- [x] HMO room-by-room rents and SA nightly income in the deal calculator (deal tab Strategy; `src/lib/finance/strategy.js`)
+
+---
+
+## Open decisions for the owner
+
+Decided: FreeAgent is one account per entity (each company has its own). Hermes is the AI
+interface and n8n runs workflows; Home Assistant is not used.
+
+
+- Self-host on the LXC (recommended) or a small cloud VM
+- MTD start date for each person
+- Which automations may send without approval, and the monthly token cap
+- Whether a Form 17 is filed for the jointly held property (the app assumes 50/50 for income tax
+  until a signed date is recorded on the shares)

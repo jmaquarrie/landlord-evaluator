@@ -1,0 +1,221 @@
+// FreeAgent: OAuth, bank import and matching agent payments, against a fake FreeAgent.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { connectMemory, connectPostgres, migrate } from '../src/db.js';
+import { buildApp } from '../src/app.js';
+import { open, seal } from '../src/domain/secrets.js';
+
+let db;
+let app;
+let joint;
+let company;
+const calls = [];
+const CFG = { clientId: 'cid', clientSecret: 'csecret', redirectUri: 'http://localhost:8787/api/freeagent/callback', environment: 'sandbox' };
+const BASE = 'https://api.sandbox.freeagent.com';
+
+// Each entity's FreeAgent account, keyed by access token.
+const ACCOUNTS = {
+  'tok-joint': {
+    company: { name: 'Joint A (landlord)', type: 'UkUnincorporatedLandlord' },
+    bank_accounts: [{ url: `${BASE}/v2/bank_accounts/1`, name: 'Joint current', type: 'StandardBankAccount', currency: 'GBP', current_balance: '5000.0' }],
+    tx: [
+      { url: `${BASE}/v2/bank_transactions/11`, dated_on: '2026-12-05', amount: '193.2', description: 'SAMPLE LETTINGS NOV', unexplained_amount: '193.2' },
+      { url: `${BASE}/v2/bank_transactions/12`, dated_on: '2026-12-06', amount: '-40.0', description: 'Phone' },
+    ],
+  },
+  'tok-company': {
+    company: { name: 'Company B Ltd', type: 'UkLimitedCompany' },
+    bank_accounts: [{ url: `${BASE}/v2/bank_accounts/2`, name: 'Company current', currency: 'GBP', current_balance: '9000.0' }],
+    tx: [
+      { url: `${BASE}/v2/bank_transactions/21`, dated_on: '2026-12-04', amount: '609.8', description: 'SAMPLE LETTINGS' },
+      { url: `${BASE}/v2/bank_transactions/22`, dated_on: '2026-12-04', amount: '609.8', description: 'Other payer, same amount, outside window?' },
+    ],
+  },
+};
+let nextToken = 'tok-joint';
+const explained = [];
+
+const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+async function fakeFetch(url, init = {}) {
+  calls.push({ url, init });
+  const u = new URL(url);
+  if (u.pathname === '/v2/token_endpoint') {
+    const body = new URLSearchParams(init.body);
+    if (init.headers.authorization !== `Basic ${Buffer.from('cid:csecret').toString('base64')}`) return json({}, 401);
+    if (body.get('grant_type') === 'authorization_code') return json({ access_token: nextToken, refresh_token: `r-${nextToken}`, expires_in: 3600 });
+    if (body.get('grant_type') === 'refresh_token') return json({ access_token: body.get('refresh_token').slice(2), refresh_token: body.get('refresh_token'), expires_in: 3600 });
+  }
+  const acct = ACCOUNTS[String(init.headers?.authorization || '').replace('Bearer ', '')];
+  if (!acct) return json({}, 401);
+  if (u.pathname === '/v2/company') return json({ company: acct.company });
+  if (u.pathname === '/v2/categories') return json({
+    admin_expenses_categories: [
+      { url: `${BASE}/v2/categories/285`, description: 'Repairs and Renewals', nominal_code: '285', allowable_for_tax: true },
+      { url: `${BASE}/v2/categories/366`, description: 'Letting Agent Fees', nominal_code: '366', allowable_for_tax: true },
+    ],
+    income_categories: [{ url: `${BASE}/v2/categories/001`, description: 'Rental Income', nominal_code: '001' }],
+    general_categories: [{ url: `${BASE}/v2/categories/750`, description: 'Director Loan Account', nominal_code: '750' }],
+  });
+  if (u.pathname === '/v2/bank_transaction_explanations' && init.method === 'POST') {
+    explained.push(JSON.parse(init.body).bank_transaction_explanation);
+    return new Response(JSON.stringify({ bank_transaction_explanation: { url: `${BASE}/v2/bank_transaction_explanations/${explained.length}` } }), { status: 201, headers: { location: `${BASE}/v2/bank_transaction_explanations/${explained.length}` } });
+  }
+  if (u.pathname === '/v2/bank_accounts') return json({ bank_accounts: acct.bank_accounts });
+  if (u.pathname === '/v2/bank_transactions') return json({ bank_transactions: acct.tx.filter(() => u.searchParams.get('bank_account')) });
+  return json({}, 404);
+}
+
+const call = async (method, url, payload) => {
+  const res = await app.inject({ method, url, payload });
+  return { status: res.statusCode, headers: res.headers, body: res.body && res.headers['content-type']?.includes('json') ? JSON.parse(res.body) : res.body };
+};
+
+async function connect(entityId, token) {
+  nextToken = token;
+  const { body } = await call('POST', '/api/freeagent/connect', { entity_id: entityId });
+  const state = new URL(body.url).searchParams.get('state');
+  return call('GET', `/api/freeagent/callback?code=abc&state=${state}`);
+}
+
+beforeAll(async () => {
+  process.env.APP_SECRET = 'test-secret';
+  db = process.env.TEST_DATABASE_URL ? await connectPostgres(process.env.TEST_DATABASE_URL) : await connectMemory();
+  await migrate(db);
+  app = await buildApp({ db, attachmentsDir: await mkdtemp(path.join(tmpdir(), 'att-')), freeagent: CFG, fetchImpl: fakeFetch, statementAi: null });
+  joint = (await call('POST', '/api/entities', { name: 'Joint A', kind: 'joint' })).body;
+  company = (await call('POST', '/api/entities', { name: 'Company B Ltd', kind: 'ltd_company' })).body;
+  const oak = (await call('POST', '/api/properties', { entity_id: joint.id, name: '12 Oak Street', postcode: 'AB1 2CD', acquired_on: '2020-01-01' })).body;
+  const elm = (await call('POST', '/api/properties', { entity_id: company.id, name: '7 Elm Road', postcode: 'CD3 4EF', acquired_on: '2020-01-01' })).body;
+  expect(oak.id && elm.id).toBeTruthy();
+  const text = [
+    'Statement period: 01/11/2026 to 30/11/2026',
+    '12 Oak Street, AB1 2CD', '01/11/2026 Rent received 950.00', '01/11/2026 Management fee (136.80)', '14/11/2026 Plumber 620.00',
+    '7 Elm Road, CD3 4EF', '01/11/2026 Rent received 800.00', '01/11/2026 Management fee (115.20)', '20/11/2026 Gas safety certificate 75.00',
+    'Total paid to you 803.00',
+  ].join('\n');
+  const st = (await call('POST', '/api/statements', { text })).body;
+  expect((await call('POST', `/api/statements/${st.statement.id}/post`, {})).status).toBe(200);
+});
+
+afterAll(async () => {
+  delete process.env.APP_SECRET;
+  await app.close();
+  await db.close();
+});
+
+describe('token encryption', () => {
+  it('round-trips and is not plain text', () => {
+    const s = seal('abc', 'k');
+    expect(s).not.toContain('abc');
+    expect(open(s, 'k')).toBe('abc');
+    expect(seal('abc', '')).toBe('abc');
+  });
+});
+
+describe('FreeAgent', () => {
+  it('reports when it is set up', async () => {
+    const res = await call('GET', '/api/freeagent/status');
+    expect(res.body).toMatchObject({ configured: true, environment: 'sandbox', connections: [] });
+  });
+
+  it('connects an entity through OAuth and stores encrypted tokens', async () => {
+    const res = await connect(joint.id, 'tok-joint');
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(`/#/settings/freeagent?connected=${encodeURIComponent(joint.id)}`);
+    const row = (await db.query('SELECT * FROM freeagent_connections WHERE entity_id = $1', [joint.id])).rows[0];
+    expect(row.company_name).toBe('Joint A (landlord)');
+    expect(row.access_token.startsWith('enc:v1:')).toBe(true);
+    const approve = calls.find((c) => c.url.includes('/v2/token_endpoint'));
+    expect(new URLSearchParams(approve.init.body).get('redirect_uri')).toBe(CFG.redirectUri);
+  });
+
+  it('refuses a reused or unknown state', async () => {
+    const res = await call('GET', '/api/freeagent/callback?code=abc&state=nope');
+    expect(res.headers.location).toMatch(/error=/);
+  });
+
+  it('imports bank transactions and matches each entity\'s share of the agent payment', async () => {
+    await connect(company.id, 'tok-company');
+    const a = await call('POST', `/api/freeagent/${joint.id}/sync`, { from_date: '2026-11-01' });
+    expect(a.body).toMatchObject({ accounts: 1, added: 2, matched: 1 });
+    const again = await call('POST', `/api/freeagent/${joint.id}/sync`, { from_date: '2026-11-01' });
+    expect(again.body.added).toBe(0);
+    // Two identical amounts in the window: ambiguous, so left for a person.
+    const b = await call('POST', `/api/freeagent/${company.id}/sync`, { from_date: '2026-11-01' });
+    expect(b.body).toMatchObject({ added: 2, matched: 0 });
+
+    const rec = (await call('GET', '/api/freeagent/reconciliation')).body;
+    expect(rec.find((r) => r.entity_id === joint.id)).toMatchObject({ amount: 193.2, status: 'paid' });
+    expect(rec.find((r) => r.entity_id === company.id)).toMatchObject({ amount: 609.8, transaction: null });
+
+    const open = (await call('GET', `/api/freeagent/transactions?entity_id=${company.id}&status=unmatched&direction=in`)).body;
+    expect(open).toHaveLength(2);
+    const fixed = await call('PATCH', `/api/freeagent/transactions/${open[0].id}`, { statement_id: rec[0].statement_id });
+    expect(fixed.body.match_status).toBe('matched');
+    expect((await call('PATCH', `/api/freeagent/transactions/${open[1].id}`, { match_status: 'ignored' })).body.match_status).toBe('ignored');
+    const rec2 = (await call('GET', '/api/freeagent/reconciliation')).body;
+    expect(rec2.every((r) => r.status === 'paid')).toBe(true);
+  });
+
+  it('refreshes an expired access token', async () => {
+    await db.query("UPDATE freeagent_connections SET expires_at = now() - interval '1 minute' WHERE entity_id = $1", [joint.id]);
+    const before = calls.length;
+    expect((await call('POST', `/api/freeagent/${joint.id}/sync`, {})).status).toBe(200);
+    const refresh = calls.slice(before).find((c) => c.url.endsWith('/v2/token_endpoint'));
+    expect(new URLSearchParams(refresh.init.body).get('grant_type')).toBe('refresh_token');
+  });
+
+  it('reads FreeAgent categories per entity, maps them, and explains a bank line only after approval', async () => {
+    expect((await call('POST', `/api/freeagent/${joint.id}/categories`)).body).toMatchObject({ categories: 4 });
+    let map = (await call('GET', `/api/freeagent/categories?entity_id=${joint.id}`)).body[0];
+    const row = (name) => map.rows.find((r) => r.appCategory === name);
+    expect(row('Rent').suggestion.nominal_code).toBe('001');
+    expect(row('Repairs').suggestion.nominal_code).toBe('285');
+    expect(row('Letting agent fees').suggestion.nominal_code).toBe('366');
+
+    const tx = (await call('GET', `/api/freeagent/transactions?entity_id=${joint.id}&status=matched`)).body[0];
+    const early = await call('POST', `/api/freeagent/transactions/${tx.id}/explain`, {});
+    expect(early.status).toBe(400);
+    expect(early.body.error).toMatch(/Map these/);
+
+    for (const [cat, code] of [['Rent', '001'], ['Repairs', '285'], ['Letting agent fees', '366']]) {
+      map = (await call('PUT', '/api/freeagent/categories/map', { entity_id: joint.id, appCategory: cat, nominal_code: code })).body[0];
+    }
+    expect(row('Rent').chosen.nominal_code).toBe('001');
+    const preview = (await call('GET', `/api/freeagent/transactions/${tx.id}/explanation`)).body;
+    expect(preview.reduce((s, e) => s + e.gross_value, 0)).toBeCloseTo(193.2, 2);
+
+    const a = await call('POST', `/api/freeagent/transactions/${tx.id}/explain`, {});
+    expect(a.status).toBe(201);
+    expect(a.body).toMatchObject({ kind: 'freeagent', executor: 'app', status: 'pending' });
+    expect((await call('POST', `/api/freeagent/transactions/${tx.id}/explain`, {})).status).toBe(409);
+    expect(explained).toHaveLength(0);
+
+    const done = (await call('POST', `/api/approvals/${a.body.id}/decide`, { decision: 'approve' })).body;
+    expect(done.status).toBe('done');
+    expect(explained).toHaveLength(3);
+    expect(explained.map((e) => e.category).sort()).toEqual([`${BASE}/v2/categories/001`, `${BASE}/v2/categories/285`, `${BASE}/v2/categories/366`]);
+    expect(explained.every((e) => e.bank_transaction === `${BASE}/v2/bank_transactions/11` && e.dated_on === '2026-12-05')).toBe(true);
+    expect((await db.query('SELECT explanation_status FROM bank_transactions WHERE id = $1', [tx.id])).rows[0].explanation_status).toBe('explained');
+
+    // Any other line: one category, chosen by you.
+    const phone = (await db.query("SELECT id FROM bank_transactions WHERE description = 'Phone'")).rows[0];
+    expect((await call('POST', `/api/freeagent/transactions/${phone.id}/explain`, {})).body.error).toMatch(/Pick a category/);
+    const b = await call('POST', `/api/freeagent/transactions/${phone.id}/explain`, { category: 'Repairs' });
+    expect(b.body.payload.explanations[0]).toMatchObject({ gross_value: -40, appCategory: 'Repairs' });
+    await call('POST', `/api/approvals/${b.body.id}/decide`, { decision: 'reject' });
+    expect(explained).toHaveLength(3);
+    expect((await db.query('SELECT explanation_status FROM bank_transactions WHERE id = $1', [phone.id])).rows[0].explanation_status).toBe('none');
+    // A sync proposes matched lines on its own once categories are mapped (this one is already explained).
+    expect((await call('POST', `/api/freeagent/${joint.id}/sync`, {})).body.proposed).toEqual({ proposed: 0, skipped: 0 });
+  });
+
+  it('syncs everything for a scheduled job, and disconnects', async () => {
+    const all = (await call('POST', '/api/freeagent/sync-all')).body;
+    expect(all.filter((r) => r.ok)).toHaveLength(2);
+    expect((await call('DELETE', `/api/freeagent/${company.id}`)).status).toBe(200);
+    expect((await call('GET', '/api/freeagent/status')).body.connections).toHaveLength(1);
+  });
+});

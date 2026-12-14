@@ -87,8 +87,8 @@ export default function AreasPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">Area finder</h1>
-        <p className="text-sm text-slate-500">Find postcode sectors where tired houses sell well below done-up ones — that gap is your BRR uplift.</p>
+        <h1 className="text-xl font-semibold text-ink">Area finder</h1>
+        <p className="text-sm text-muted">Find postcode sectors where tired houses sell well below done-up ones — that gap is your BRR uplift.</p>
       </div>
 
       <Card>
@@ -102,7 +102,7 @@ export default function AreasPage() {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && search()}
-                  className="h-9 w-full rounded-lg border border-slate-300 px-3 text-sm uppercase focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                  className="h-9 w-full rounded-lg border border-line px-3 text-sm uppercase focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal/20"
                 />
                 <datalist id="districts">
                   {SUGGESTED.map((d) => (
@@ -130,7 +130,7 @@ export default function AreasPage() {
       {state.status === 'ready' && sectors.length > 0 && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-muted">
               {sectors.length} sectors with 15+ sales · {state.sales.length.toLocaleString('en-GB')} sales analysed
             </p>
             <Segmented
@@ -148,7 +148,7 @@ export default function AreasPage() {
           </div>
 
           <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <Card title="Sector map" subtitle="One tile per postcode sector, darker is better for the chosen measure.">
+            <Card title="Sector map" subtitle="Darker is better">
               <div className="grid grid-cols-[repeat(auto-fill,minmax(78px,1fr))] gap-1.5">
                 {grid.map((s) => (
                   <button
@@ -158,7 +158,7 @@ export default function AreasPage() {
                     className={cx(
                       'flex min-h-[52px] flex-col justify-between rounded-md px-2 py-1.5 text-left text-xs transition',
                       RAMP[band(M.get(s))],
-                      sel?.sector === s.sector ? 'ring-2 ring-slate-900 ring-offset-1' : 'hover:ring-2 hover:ring-slate-400',
+                      sel?.sector === s.sector ? 'ring-2 ring-ink ring-offset-1' : 'hover:ring-2 hover:ring-ink/30',
                     )}
                   >
                     <span className="font-semibold">{s.sector}</span>
@@ -190,7 +190,7 @@ export default function AreasPage() {
                     {inBox ? 'Remove from buy box' : 'Add to buy box'}
                   </Button>
                 </div>
-                <p className="mt-3 text-xs text-slate-500">
+                <p className="mt-3 text-xs text-muted">
                   Median {gbp(sel.median)}. {sel.count >= 25 ? 'Plenty of sales, so ARV evidence will be solid.' : 'Fewer sales, so expect thinner ARV evidence.'}
                   {dealsHere ? ` You have ${dealsHere} deal${dealsHere > 1 ? 's' : ''} here.` : ''}
                 </p>
@@ -202,7 +202,7 @@ export default function AreasPage() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] text-sm">
                 <thead>
-                  <tr className="text-right text-xs text-slate-500">
+                  <tr className="text-right text-xs text-muted">
                     <th className="px-5 py-2 text-left font-medium">#</th>
                     <th className="px-3 py-2 text-left font-medium">Sector</th>
                     <th className="px-3 py-2 font-medium">Tired</th>
@@ -217,10 +217,10 @@ export default function AreasPage() {
                     <tr
                       key={s.sector}
                       onClick={() => setSelected(s.sector)}
-                      className={cx('cursor-pointer border-t border-slate-100 text-right tabular-nums hover:bg-slate-50', sel?.sector === s.sector && 'bg-slate-50')}
+                      className={cx('cursor-pointer border-t border-line text-right tabular-nums hover:bg-paper', sel?.sector === s.sector && 'bg-paper')}
                     >
-                      <td className="px-5 py-2 text-left text-slate-400">{i + 1}</td>
-                      <td className="px-3 py-2 text-left font-medium text-slate-900">
+                      <td className="px-5 py-2 text-left text-muted/70">{i + 1}</td>
+                      <td className="px-3 py-2 text-left font-medium text-ink">
                         {s.sector} {buyBox.areas.includes(s.sector) && <Tag tone="accent">Buy box</Tag>}
                       </td>
                       <td className="px-3 py-2">{gbpK(s.tired)}</td>
@@ -234,8 +234,8 @@ export default function AreasPage() {
               </table>
             </div>
           </Card>
-          <p className="text-xs text-slate-500">
-            The gap uses price, not price per m², so a sector with mixed house sizes can look better than it is. Check individual streets on a deal's Evidence tab.
+          <p className="text-xs text-muted">
+            Uses price, not £/m². Check streets on a deal's Evidence tab.
           </p>
         </>
       )}

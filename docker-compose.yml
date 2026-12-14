@@ -1,0 +1,37 @@
+# Runs the whole system on one box (e.g. a Proxmox LXC with Docker):
+#   cp .env.example .env   # set POSTGRES_PASSWORD and API_TOKEN
+#   docker compose up -d --build
+# App and API: http://<host>:8787
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: property
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: property
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U property"]
+      interval: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://property:${POSTGRES_PASSWORD}@db:5432/property
+      API_TOKEN: ${API_TOKEN:-}
+      ATTACHMENTS_DIR: /data/attachments
+    ports:
+      - "8787:8787"
+    volumes:
+      - appdata:/data
+
+volumes:
+  pgdata:
+  appdata:

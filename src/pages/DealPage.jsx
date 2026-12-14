@@ -2,7 +2,9 @@ import { useMemo } from 'react';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { gbpK, pct } from '../lib/format.js';
-import { STAGES } from '../lib/defaults.js';
+import { dealStages } from '../lib/defaults.js';
+import { serverConfigured } from '../os/api.js';
+import { AreaFlags } from '../os/pages/PlanningPage.jsx';
 import { Button, EmptyState, Metric, Tabs, Tag, cx, scoreTone } from '../components/ui.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import { navigate } from '../router.js';
@@ -13,19 +15,26 @@ import CashflowTab from './deal/CashflowTab.jsx';
 import LongTermTab from './deal/LongTermTab.jsx';
 import EvidenceTab from './deal/EvidenceTab.jsx';
 import NotesTab from './deal/NotesTab.jsx';
+import WhoBuysTab from './deal/WhoBuysTab.jsx';
+import ViewingTab from './deal/ViewingTab.jsx';
+import StrategyTab from './deal/StrategyTab.jsx';
+import { DealArea } from '../os/pages/AreaPage.jsx';
 
 const TABS = [
   { id: 'brr', label: 'BRR' },
+  { id: 'strategy', label: 'Strategy (HMO / SA)' },
   { id: 'value-add', label: 'Value-add options' },
   { id: 'cashflow', label: 'Monthly cashflow' },
   { id: 'long-term', label: 'Long-term vs index fund' },
+  { id: 'viewing', label: 'Viewing' },
   { id: 'evidence', label: 'Evidence' },
   { id: 'notes', label: 'Notes and offers' },
+  { id: 'who-buys', label: 'Which entity buys' },
 ];
 
 export default function DealPage({ id, tab = 'brr' }) {
   const store = useStore();
-  const { deals, assumptions, buyBox, updateDeal, deleteDeal } = store;
+  const { deals, assumptions, buyBox, updateDeal, deleteDeal, settings } = store;
   const deal = deals.find((d) => d.id === id);
   const evidence = useDealEvidence(deal, updateDeal);
   const a = useMemo(() => (deal ? analyseDeal(deal, assumptions, buyBox) : null), [deal, assumptions, buyBox]);
@@ -36,7 +45,7 @@ export default function DealPage({ id, tab = 'brr' }) {
         title="Deal not found"
         body="It may have been deleted."
         action={
-          <Button variant="primary" onClick={() => navigate('/')}>
+          <Button variant="primary" onClick={() => navigate('/deals')}>
             Back to deals
           </Button>
         }
@@ -45,37 +54,38 @@ export default function DealPage({ id, tab = 'brr' }) {
   }
 
   const update = (patch) => updateDeal(deal.id, patch);
-  const stageIndex = STAGES.indexOf(deal.stage);
+  const stages = dealStages(settings);
+  const stageIndex = stages.indexOf(deal.stage);
   const props = { deal, a, update, evidence, assumptions, buyBox };
   const activeTab = TABS.some((t) => t.id === tab) ? tab : 'brr';
 
   const remove = () => {
     if (window.confirm(`Delete ${deal.address}? This can't be undone.`)) {
       deleteDeal(deal.id);
-      navigate('/');
+      navigate('/deals');
     }
   };
 
   return (
     <div className="space-y-5">
       <div>
-        <a href="#/" className="text-sm text-slate-500 hover:text-slate-800">
+        <a href="#/deals" className="text-sm text-muted hover:text-ink">
           ← Deals
         </a>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-semibold text-slate-900">{deal.address}</h1>
+              <h1 className="text-xl font-semibold text-ink">{deal.address}</h1>
               {deal.sample && <Tag title="Example deal with made-up figures. Delete it whenever you like.">Sample</Tag>}
               {a.passes ? <Tag tone="success">Passes buy box</Tag> : <Tag tone="danger">Misses buy box</Tag>}
             </div>
-            <p className="mt-0.5 text-sm text-slate-500">
+            <p className="mt-0.5 text-sm text-muted">
               {deal.postcode} · {deal.beds} bed {deal.propertyType} · {deal.floorArea ? `${deal.floorArea}m² · ` : ''}EPC {deal.epc || '—'} · {deal.tenure}
               {deal.tenure === 'leasehold' && deal.leaseYears ? ` (${deal.leaseYears} yrs)` : ''} · asking {gbpK(deal.askingPrice)}
               {deal.listingUrl && (
                 <>
                   {' · '}
-                  <a href={deal.listingUrl} target="_blank" rel="noreferrer" className="text-indigo-700 hover:underline">
+                  <a href={deal.listingUrl} target="_blank" rel="noreferrer" className="text-teal hover:underline">
                     Listing
                   </a>
                 </>
@@ -84,6 +94,11 @@ export default function DealPage({ id, tab = 'brr' }) {
             <div className="mt-2">
               <SignalTags deal={deal} />
             </div>
+            {serverConfigured() && deal.postcode && (
+              <div className="mt-2">
+                <AreaFlags postcode={deal.postcode} />
+              </div>
+            )}
           </div>
           <div className="flex flex-wrap gap-2 no-print">
             <Button onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
@@ -95,7 +110,7 @@ export default function DealPage({ id, tab = 'brr' }) {
       </div>
 
       <ol className="flex flex-wrap items-center gap-1 text-sm" aria-label="Deal stage">
-        {STAGES.filter((s) => s !== 'Dropped').map((s, i) => (
+        {stages.filter((s) => s !== 'Dropped').map((s, i) => (
           <li key={s} className="flex items-center gap-1">
             <button
               type="button"
@@ -104,22 +119,22 @@ export default function DealPage({ id, tab = 'brr' }) {
               className={cx(
                 'rounded-md px-2.5 py-1 font-medium transition',
                 deal.stage === s
-                  ? 'bg-slate-900 text-white'
+                  ? 'bg-ink text-white'
                   : i < stageIndex && deal.stage !== 'Dropped'
-                    ? 'text-slate-800 hover:bg-slate-100'
-                    : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700',
+                    ? 'text-ink hover:bg-paper'
+                    : 'text-muted/70 hover:bg-paper hover:text-ink/80',
               )}
             >
               {s}
             </button>
-            {i < 5 && <span className="text-slate-300">›</span>}
+            {i < 5 && <span className="text-muted/50">›</span>}
           </li>
         ))}
         <li className="ml-2">
           <button
             type="button"
             onClick={() => update({ stage: deal.stage === 'Dropped' ? 'Lead' : 'Dropped' })}
-            className={cx('rounded-md px-2.5 py-1 text-sm font-medium', deal.stage === 'Dropped' ? 'bg-rose-50 text-rose-700' : 'text-slate-400 hover:bg-slate-100')}
+            className={cx('rounded-md px-2.5 py-1 text-sm font-medium', deal.stage === 'Dropped' ? 'bg-rose-50 text-rose-700' : 'text-muted/70 hover:bg-paper')}
           >
             {deal.stage === 'Dropped' ? 'Dropped · reopen' : 'Drop'}
           </button>
@@ -151,8 +166,11 @@ export default function DealPage({ id, tab = 'brr' }) {
         {activeTab === 'value-add' && <ValueAddTab {...props} />}
         {activeTab === 'cashflow' && <CashflowTab {...props} />}
         {activeTab === 'long-term' && <LongTermTab {...props} />}
-        {activeTab === 'evidence' && <EvidenceTab {...props} />}
+        {activeTab === 'evidence' && <><EvidenceTab {...props} /><div className="mt-5"><DealArea deal={deal} /></div></>}
         {activeTab === 'notes' && <NotesTab {...props} />}
+        {activeTab === 'who-buys' && <WhoBuysTab {...props} />}
+        {activeTab === 'viewing' && <ViewingTab {...props} />}
+        {activeTab === 'strategy' && <StrategyTab {...props} />}
       </div>
     </div>
   );

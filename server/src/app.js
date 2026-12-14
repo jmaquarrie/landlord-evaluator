@@ -1,0 +1,113 @@
+// Builds the HTTP app. index.js starts it; tests call buildApp with an in-memory database.
+import Fastify from 'fastify';
+import multipart from '@fastify/multipart';
+import fastifyStatic from '@fastify/static';
+import { existsSync } from 'node:fs';
+import { HttpError } from './domain/errors.js';
+import recordRoutes from './routes/records.js';
+import configRoutes from './routes/config.js';
+import attachmentRoutes from './routes/attachments.js';
+import stateRoutes from './routes/state.js';
+import authRoutes from './routes/auth.js';
+import statementRoutes from './routes/statements.js';
+import freeagentRoutes from './routes/freeagent.js';
+import reportRoutes from './routes/reports.js';
+import prospectingRoutes from './routes/prospecting.js';
+import agentRoutes, { askAiConfig } from './routes/agent.js';
+import planningRoutes from './routes/planning.js';
+import reviewRoutes from './routes/review.js';
+import hermesRoutes from './routes/hermes.js';
+import areaRoutes from './routes/area.js';
+import storageRoutes from './routes/storage.js';
+import { createStorage } from './domain/storage.js';
+import importRoutes from './routes/imports.js';
+import { accessFor, userFromToken, usersExist } from './domain/auth.js';
+
+/**
+ * @param {object} opts
+ * @param {{query: Function}} opts.db          from db.js connect()
+ * @param {string} opts.attachmentsDir         where uploaded files go
+ * @param {string} [opts.apiToken]             automation token (n8n, Hermes): full access, actor from X-Actor
+ * @param {string} [opts.staticDir]            built frontend (dist/) to serve, if present
+ * @param {number} [opts.maxUploadMb]
+ * @param {object|null} [opts.statementAi]   AI statement reader {url,key,model}; defaults to STATEMENT_AI_* env
+ * @param {Function} [opts.fetchImpl]        fetch for the AI reader and Companies House (tests)
+ * @param {object|null} [opts.freeagent]     FreeAgent OAuth app {clientId, clientSecret, redirectUri, environment}; defaults to FREEAGENT_* env
+ * @param {string} [opts.companiesHouseKey]  defaults to COMPANIES_HOUSE_API_KEY env
+ * @param {object} [opts.agent]              { notify, askAi, approvalToken } overrides for tests
+ */
+export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey, freeagent, agent = {} }) {
+  const app = Fastify({ logger, bodyLimit: 20 * 1024 * 1024 });
+
+  await app.register(multipart, { limits: { fileSize: maxUploadMb * 1024 * 1024, files: 20 } });
+
+  // Who is calling. Order: automation token, then a user's session token. With no users and no
+  // automation token set, the server is open (first run / local use) and acts as the owner.
+  const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/auth/link', '/api/auth/link/redeem', '/api/freeagent/callback', '/api/storage/gdrive/callback']);
+  app.addHook('onRequest', async (req, reply) => {
+    const url = req.url.split('?')[0];
+    if (!url.startsWith('/api/')) return;
+    const token = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null;
+    const xActor = String(req.headers['x-actor'] || '').slice(0, 60);
+    if (apiToken && token === apiToken) {
+      req.access = { actor: xActor || 'automation', isOwner: true, automation: true, read: new Set(), write: new Set() };
+      return;
+    }
+    if (token) {
+      const user = await userFromToken(db, token);
+      if (user) {
+        req.user = user;
+        req.access = await accessFor(db, user);
+        return;
+      }
+    }
+    if (PUBLIC.has(url) || url.startsWith('/api/calendar/feed/')) return;
+    if (!apiToken && !(await usersExist(db))) {
+      req.access = { actor: xActor || 'owner', isOwner: true, read: new Set(), write: new Set() };
+      return;
+    }
+    return reply.code(401).send({ error: token ? 'Session expired: sign in again' : 'Sign in first' });
+  });
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof HttpError) {
+      return reply.code(err.status).send({ error: err.message, details: err.details });
+    }
+    // Postgres constraint errors are the caller's fault, not a server crash.
+    if (err.code && /^(23|22)/.test(String(err.code))) {
+      return reply.code(400).send({ error: err.message, code: err.code });
+    }
+    if (err.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.message });
+    req.log.error(err);
+    return reply.code(500).send({ error: 'Server error' });
+  });
+
+  app.get('/api/health', async () => {
+    await db.query('SELECT 1');
+    return { ok: true };
+  });
+
+  await app.register(authRoutes, { db, ...(agent.env ? { env: agent.env } : {}), ...(fetchImpl ? { fetchImpl } : {}) });
+  await app.register(stateRoutes, { db });
+  await app.register(configRoutes, { db });
+  const storage = createStorage({ db, dir: attachmentsDir, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
+  await app.register(storageRoutes, { storage });
+  await app.register(attachmentRoutes, { db, attachmentsDir, storage });
+  await app.register(statementRoutes, { db, attachmentsDir, storage, ...(statementAi !== undefined ? { ai: statementAi } : {}), fetchImpl });
+  await app.register(reportRoutes, { db });
+  await app.register(prospectingRoutes, { db, fetchImpl, askAi: agent.askAi !== undefined ? agent.askAi : askAiConfig() });
+  await app.register(planningRoutes, { db });
+  await app.register(reviewRoutes, { db });
+  await app.register(importRoutes, { db });
+  await app.register(areaRoutes, { db, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
+  await app.register(hermesRoutes, { db, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
+  await app.register(agentRoutes, { db, attachmentsDir, storage, fetchImpl, ...(freeagent !== undefined ? { freeagent } : {}), ...agent });
+  await app.register(freeagentRoutes, { db, fetchImpl, ...(freeagent !== undefined ? { cfg: freeagent } : {}) });
+  await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
+
+  if (staticDir && existsSync(staticDir)) {
+    await app.register(fastifyStatic, { root: staticDir });
+  }
+
+  return app;
+}

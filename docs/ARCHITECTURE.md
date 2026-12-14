@@ -1,0 +1,321 @@
+# Architecture
+
+```
+Browser (React PWA, src/)  ──HTTP JSON──▶  API server (Fastify, server/src)  ──SQL──▶  Postgres 16
+   │ localStorage cache                         │ audit_log on every write
+   │ works offline / without a server           │ attachments on disk (ATTACHMENTS_DIR)
+                                                ▲
+              n8n workflows, Hermes agent ──────┘  (same API, X-Actor header, approval queue in Phase 4)
+              FreeAgent, EPC, Companies House, Land Registry (integrations, Phase 1–3)
+```
+
+## Folders
+
+| Path | What |
+| --- | --- |
+| `src/` | The browser app (BRR Deal Finder today). `src/lib/finance` is the pure BRR/tax engine |
+| `src/state/store.jsx` | App state; saves to localStorage and, if a server is set, syncs to `/api/state` |
+| `src/state/sync.js` | Server address and session token (Settings > Server, or `VITE_API_URL`) and the Deal Finder sync helper |
+| `src/App.jsx` | Shell: dark sidebar, routes (`#/`, `#/deals`, `#/projects`, `#/portfolio`, `#/property/:id/:tab`, `#/entity/:id`, `#/contacts`, `#/contact/:id`, `#/finance/:tab`, `#/statement/:id`, `#/settings/:section`) |
+| `src/os/` | Property OS screens that talk to the server: `api.js` (fetch + `useLoad`), `session.jsx` (sign-in, entities, entity switcher state), `components.jsx` (page header, switcher, tables, custom-field inputs, attachments, connect/sign-in panel), `records.jsx` (generic list + form for any record type), `fields.js` (form field lists), `format.js`, `pages/*` |
+| `scripts/` | `backup.sh`, `restore.sh` (see docs/OPERATIONS.md) |
+| `server/migrations/` | SQL migrations, applied in order once each (`schema_migrations` table) |
+| `server/src/db.js` | Postgres (`pg`) and PGlite adapters with the same `query`/`exec` interface; `migrate()` |
+| `server/src/app.js` | `buildApp({ db, attachmentsDir, apiToken, staticDir })`: plugins, auth, errors, routes |
+| `server/src/index.js` | Starts the server from env vars |
+| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements), `tenancies.js` (rent maths and checks), `companiesHouse.js`, `budgets.js`, `freeagent.js` (OAuth, import, matching), `secrets.js`, `reports.js` (P&L, MTD), `cashflow.js`, `networth.js`, `lending.js` (lender pack, capital planner), `listings.js` (alert email reader, intake, rent comps), `prospecting.js` (digest score, follow-ups, which entity buys), `approvals.js`, `ai.js` (AI calls, token log, cap), `documents.js` (text extraction, search, ask), `chasers.js`, `scorecard.js` |
+| `server/src/routes/` | HTTP routes: `auth.js`, `records.js`, `config.js`, `attachments.js`, `state.js`, `statements.js`, `freeagent.js` |
+| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js`, `statements.test.js`, `tenancies.test.js`, `budgets.test.js`, `freeagent.test.js` (fake FreeAgent) `reports.test.js`, `cashflow.test.js`, `networth.test.js`, `lending.test.js`, `prospecting.test.js` and `agent.test.js` (end to end on PGlite; statements use a PDF made with pdf-lib) |
+| `docs/` | Design, roadmap, decisions, this file, UI design (`docs/ui/`) |
+
+## Data model (Phase 0)
+
+All ids are text (UUIDs, or ids carried over from the browser). Most tables have `created_at`,
+`updated_at` and `custom jsonb` for user-defined fields.
+
+| Table | Purpose | Key columns |
+| --- | --- | --- |
+| `people` | Owners and shareholders | name |
+| `entities` | Owning entities | kind (`sole`, `joint`, `ltd_company`, `llp`, `partnership`, `trust`, `other`), married_couple, company_number, freeagent_account, color |
+| `entity_shares` | Dated shares | entity_id, person_id, share (0–1), kind (`beneficial`/`shareholding`), effective_from/to, form17_signed_on |
+| `properties` | Owned properties | entity_id (current owner), nation, acquired_on, letting_agent_id |
+| `property_ownership` | Ownership history | property_id, entity_id, owned_from, owned_to |
+| `deals` | Pipeline deals | stage, data (browser deal object), entity_id, property_id |
+| `contacts` | CRM | kind, trades[], tags[], core_team |
+| `record_links` | A contact's role on any record | contact_id, record_type, record_id, role |
+| `projects`, `tasks` | Purchase-to-let projects | template_id (a specific version), depends_on[], due_on, done_at |
+| `loans` | Mortgages and bridging | balance, rate, fixed_until, erc, personal_guarantee_by[] |
+| `insurance_policies` | Policies | renews_on, sum_insured, rebuild_cost |
+| `compliance_items` | Certificates and checks | rule_key, last_done, next_due, status |
+| `ledger_lines` | Money in and out | entity_id (required), property_id, date, amount, category, capital_or_revenue, source, external_ref |
+| `statements`, `statement_lines` | Letting agent statements and the lines read from them (migration 004) | status draft/posted/rejected, stated_payout, raw_text, problems; lines: property_id, amount, category, skip, ledger_line_id |
+| `tenancies` | Tenancy summary per property (migration 005) | tenants[], status, start_on, fixed_term_end, rent, rent_frequency, deposit, deposit_scheme, deposit_protected_on, prescribed_info_on, how_to_rent_on, agent_contact_id |
+| `project_budget_lines` | Planned spend per category for a project (migration 006); `ledger_lines.project_id` and `statement_lines.project_id` tag actual spend | project_id, category, description, amount, capital_or_revenue |
+| `valuations` | Value over time per property (migration 010); properties also carry `purchase_price`, `purchase_costs` | property_id, valued_on, amount, source |
+| `freeagent_connections`, `freeagent_oauth_states` | One FreeAgent connection per entity (migration 007); tokens sealed with `APP_SECRET` (`domain/secrets.js`) | entity_id, environment, access_token, refresh_token, expires_at, company_name, last_sync_at, last_error |
+| `bank_accounts`, `bank_transactions` | Imported from FreeAgent; transactions matched to statements | external_url (unique), dated_on, amount, statement_id, match_status unmatched/matched/ignored |
+| `attachments` | Files on any record | record_type, record_id, storage, storage_key, tags[] |
+| `field_definitions` | Custom fields | record_type, key, type, options, required |
+| `pipelines` | Stage lists | record_type, stages |
+| `templates` | Versioned templates | kind, name, version, body |
+| `lists` | Editable lists | key, items (trades, contact kinds, cost categories...) |
+| `settings` | Settings and rate tables | key, effective_from, value |
+| `outreach_campaigns`, `outreach_targets` | Vendor letters (owner only) | name, letter; address, postcode, owner_name, status, sends, follow_up_on, deal_id, contact_id |
+| `learned_wording` | Statement wording learned from corrections | kind (category/property), phrase, category, property_id, times, status |
+| `app_secrets` | Keys typed into Settings (Hermes keys, Google refresh token), sealed with APP_SECRET | name, value |
+| `chat_conversations`, `chat_messages` | Hermes chats | agent (`connection::model`); role, content, context, tokens |
+| `freeagent_categories` | Each entity's FreeAgent chart of accounts | entity_id, url, nominal_code, description, kind |
+| `area_lookups`, `area_rents` | Cached EPC/planning/postcode lookups; ONS rents | key, source, data; area, month, bedrooms, rent |
+| `sign_in_links` | One-time sign-in links (hash only) | token_hash, user_id, expires_at, used_at |
+| `goals` | Goals and pace (owner only) | label, metric, target, start_value, start_on, target_on, entity_id |
+| `automation_rules` | Automations | trigger, conditions, action, needs_approval, enabled |
+| `app_state` | Browser app non-deal state | key (`assumptions`, `buyBox`, `settings`, `areaRents`) |
+| `audit_log` | Every change | actor, action, record_type, record_id, before, after |
+| `users` | People who sign in | email, name, role (`owner`/`member`), password_hash (scrypt), disabled |
+| `user_entity_access` | What a member sees | user_id, entity_id, level (`read`/`write`) |
+| `sessions` | Sign-in sessions (30 days) | token_hash (sha256), user_id, expires_at |
+
+## API
+
+All under `/api`. JSON in and out. Errors: `{ error, details? }` with 400/401/403/404/409/429.
+
+### Who is calling
+
+Every request carries `Authorization: Bearer <token>`, where the token is either:
+- a **session token** from `POST /api/auth/login` (people). The audit actor is their email.
+- the **automation token** `API_TOKEN` (n8n, Hermes): owner rights; the actor is the `X-Actor`
+  header (default `automation`).
+
+With no users and no `API_TOKEN`, the server is open and acts as the owner (first run, tests).
+
+Access (`server/src/domain/access.js`): owners see everything. Members see only entities in
+`user_entity_access`; each resource declares a `scope` in `resources.js` that maps its rows to an
+entity (directly, itself, or via a parent such as tasks → projects, compliance → properties).
+Contacts and record links are shared (members with any write access can edit them). People,
+configuration and templates are readable by all and writable by owners. The Deal Finder state,
+audit log, users, config export/import and property transfers are owner-only. Attachments follow
+their record.
+
+| Method | Path | What |
+| --- | --- | --- |
+| GET | `/api/auth/status` | `{ usersExist, signedIn }` (no auth) |
+| POST | `/api/auth/setup` | `{ name, email, password }`: first owner, only while no users exist |
+| POST | `/api/auth/login` | `{ email, password }` → `{ token, user }` (10 failures per 15 min per email) |
+| POST | `/api/auth/logout` | Ends this session |
+| GET | `/api/auth/me` | `{ user, actor, isOwner, read[], write[] }` |
+| POST | `/api/auth/password` | `{ current, next }` |
+| GET/POST | `/api/users` | Owners: list, or create `{ email, name, password, role, access: [{ entity_id, level }] }` |
+| GET/PATCH/DELETE | `/api/users/:id` | Owners: `access` replaces the list; disabling or a new password ends their sessions |
+
+### Generic records
+
+Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property-ownership`,
+`deals`, `contacts`, `record-links`, `projects`, `tasks`, `loans`, `insurance`, `compliance`,
+`ledger`, `tenancies`, `project-budget`, `valuations`, `field-definitions`, `pipelines`, `automation-rules`. Entities also carry `accounts_due`, `confirmation_due`, `company_status` (migration 005) and `cash_balance`, `cash_balance_on`; loans `repayment_type`, `monthly_payment`, `revert_rate` (migration 009).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/<type>` | Filters: any column `?col=value` (array columns match if they contain the value; `true`/`false`/`null` understood), `?custom.<key>=value`, `?q=` text search, `?sort=col` or `?sort=custom.<key>`, `?dir=desc`, `?limit=` (max 5000), `?offset=` |
+| GET | `/api/<type>/:id` | |
+| POST | `/api/<type>` | Unknown fields rejected; required fields checked; `custom` validated against field definitions; entity filled in or checked from property ownership |
+| PATCH | `/api/<type>/:id` | Partial; `custom` is merged with the stored values |
+| DELETE | `/api/<type>/:id` | |
+
+### Special routes
+
+| Method | Path | What |
+| --- | --- | --- |
+| GET | `/api/health` | No auth |
+| GET | `/api/entities/:id/ownership?at=YYYY-MM-DD` | Shares in force, problems (not 100%), look-through and income tax split |
+| POST | `/api/properties/:id/transfer` | `{ entity_id, date }`: move a property to another entity from a date, keeping history |
+| POST | `/api/projects/from-template` | `{ template_id, name, start_on, entity_id?, property_id?, deal_id? }`: creates the project and dated tasks |
+| GET | `/api/audit?record_type=&record_id=&limit=` | Newest first |
+| GET | `/api/reports/pnl?tax_year=2026` or `?from=&to=` `&entity_id=` | Per entity and property: income, expenses, financeCosts, profitBeforeFinance, profit, capital, byCategory; persons (owner only) |
+| GET | `/api/reports/pnl.csv?...` | One row per property plus entity totals |
+| GET | `/api/reports/cashflow?entity_id=&months=12&rateRisePoints=&voidMonthsPerProperty=&rentDropPercent=&bigRepairGbp=&stressFixed=` | Per entity: base and stressed monthly rows, totals, lowest cash, first month below reserve / negative, missing inputs |
+| GET | `/api/reports/net-worth?at=&entity_id=` | Per property value (latest valuation or purchase price), debt, equity, LTV, base cost, gain; per entity incl. cash; per person look-through (owner only) |
+| GET | `/api/reports/lender-pack?at=&entity_id=` | Portfolio schedule per entity: property, purchase, value and source, loans, rent, payment, rental cover; assets and liabilities; personal guarantees. Printable page `#/lender-pack?entity=` |
+| GET | `/api/reports/capital-plan?at=&entity_id=&targetLtvPercent=&stressRatePercent=&refinanceCostGbp=&dealCashNeededGbp=…` | Owner only. Cash above reserve + equity release per property (target LTV, capped by rental cover at the stress rate), what-if overrides of setting `capital_planner` |
+| GET | `/api/reports/mtd?tax_year=2026` | Owner. Cumulative quarters per person and qualifying-income check |
+| GET | `/api/freeagent/status` | Owner. `{ configured, environment, connections }` |
+| POST | `/api/freeagent/connect` | `{ entity_id }` -> `{ url }` (FreeAgent approval page) |
+| GET | `/api/freeagent/callback` | Public; FreeAgent returns here; checked by one-time `state`; redirects to `#/settings/freeagent` |
+| POST | `/api/freeagent/:entityId/sync` | `{ from_date? }`: import bank accounts and transactions, then auto-match |
+| POST | `/api/freeagent/sync-all` | For a daily n8n job |
+| DELETE | `/api/freeagent/:entityId` | Forget tokens |
+| GET | `/api/freeagent/transactions?entity_id=&status=&direction=in` | Imported transactions |
+| PATCH | `/api/freeagent/transactions/:id` | `{ statement_id }` to match, or `{ match_status: ignored\|unmatched }` |
+| GET | `/api/freeagent/reconciliation?entity_id=` | Each posted statement's share per entity, with its bank line and status paid/waiting/missing |
+| GET | `/api/projects/:id/budget` | `{ budget, ledger, rows: [{ category, budget, actual, remaining, over, unbudgeted, usedPercent }], totals }` |
+| POST | `/api/entities/:id/companies-house` | Fill `accounts_due`, `confirmation_due`, `company_status` from Companies House (needs `COMPANIES_HOUSE_API_KEY`) |
+| POST | `/api/companies-house/refresh` | Owner: refresh every company, for a weekly n8n schedule |
+| GET | `/api/companies-house/config` | `{ available }` |
+| GET/PUT | `/api/state` | Browser app state; GET includes `serverTime`. PUT replaces (deals missing from the body are deleted), except deals created on the server after `?pulledAt=` (the browser's last read): those are kept and returned in `newDeals`, and the browser adds them |
+| POST | `/api/import` | Browser backup file. Adds and updates; never deletes |
+| GET | `/api/config/templates?kind=&all=true` | Latest version of each (or all versions) |
+| GET | `/api/config/templates/:id` | |
+| POST | `/api/config/templates` | `{ kind, name, body }`: saves a new version |
+| GET | `/api/config/lists` | `{ key: items }` |
+| PUT | `/api/config/lists/:key` | `{ items: [...] }` |
+| GET | `/api/config/settings?at=` or `?history=true` | Values in force on a date |
+| PUT | `/api/config/settings/:key` | `{ value, effective_from? }` |
+| GET | `/api/config/export` | Whole configuration as one JSON file |
+| POST | `/api/config/import` | Upserts a config export; deletes nothing |
+| GET | `/api/attachments/:recordType/:recordId` | List files on a record |
+| POST | `/api/attachments/:recordType/:recordId?tags=a,b` | Multipart upload, one or more files |
+| GET | `/api/attachments/file/:id` | Download |
+| DELETE | `/api/attachments/file/:id` | |
+
+### Letting agent statements (owner only)
+
+A statement is read into lines (`statement_lines`), checked, reviewed, then posted to `ledger_lines`
+in the entity that owned each property on the line's date. Code: `server/src/domain/statementParser.js`
+(PDF text, built-in and AI readers), `server/src/domain/statements.js` (checks, split, posting),
+`server/src/routes/statements.js`. Wording rules: setting `statement_rules`.
+
+| Method | Path | What |
+| --- | --- | --- |
+| GET | `/api/statements/config` | `{ aiAvailable, aiModel }` |
+| GET | `/api/statements?status=` | List with line count, net total and checks |
+| POST | `/api/statements?agent_contact_id=&parser=rules\|ai` | Multipart PDF(s) in field `file`, or JSON `{ text, filename?, agent_contact_id?, parser? }`. Returns the detail (an array for several PDFs) |
+| GET | `/api/statements/:id` | `{ statement, lines, total, split }`. `statement.problems`: `[{ level: error\|warning\|info, code, message, line_id? }]`; codes `total_mismatch`, `no_payout`, `no_property`, `over_limit`, `duplicate`, `no_lines`, `rent_short`, `rent_missing` (vs tenancies), `reader_note` |
+| GET | `/api/statements/:id/file` | The original PDF |
+| PATCH | `/api/statements/:id` | `period_start`, `period_end`, `received_on`, `stated_payout`, `agent_contact_id`, `status` (`draft`/`rejected`) |
+| POST | `/api/statements/:id/lines` | Add a line |
+| PATCH/DELETE | `/api/statements/:id/lines/:lineId` | `property_id`, `date`, `description`, `category`, `amount`, `capital_or_revenue`, `skip` |
+| POST | `/api/statements/:id/reparse` | `{ parser }`: read the stored text again (line edits are lost) |
+| POST | `/api/statements/:id/post` | `{ force? }`: errors block posting; `force` overrides only `total_mismatch`. Idempotent per line (`external_ref = statement:<id>:<line>`); a posted statement is locked |
+| DELETE | `/api/statements/:id` | Drafts and rejected only; removes the stored PDF |
+
+### Prospecting and CRM (`domain/listings.js`, `domain/prospecting.js`; owner only unless noted)
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/api/intake/listings` | `{ email: { subject, text, html } }` (built-in reader finds Rightmove, Zoopla and OnTheMarket links and the price, beds, type, address and signals near each) or `{ listings: [{ portal, listingId, url, address, postcode, price, beds, propertyType, signals, description, listedOn, reduced }] }`. New listing = Lead deal (`deals.listing_key = portal:id`); seen again with a new price = `priceHistory` entry and `price-cut` signal |
+| POST | `/api/intake/rents` | Same shapes (`rents: [{ …, rentMonthly }]`); pcm and pw read; upserts `rent_comparables` by listing |
+| GET | `/api/rent-estimate?postcode=&beds=` | Median asking rent in the postcode sector over `listing_intake.rentCompMonths`; null under `minRentComps` |
+| GET | `/api/digest?since=&all=true` / `/api/digest.txt?base=` | New and reduced listings since `since` (default the last `digest.hours`), scored 0-100 against the buy box with reasons; text version for n8n to email |
+| GET | `/api/follow-ups?within=7` | Any signed-in user. Contacts due: `next_follow_up_on`, else last timeline entry + `follow_up_days`, else the cadence for the contact type (setting `follow_up_cadences`) |
+| GET | `/api/deals/:id/which-entity`, POST `/api/which-entity { deal }` | The deal run through each owning entity: company vs personal tax with each owner's share and `people.other_income`, stamp duty, money left in, cash after tax, free cash (capital planner) |
+| CRUD | `/api/rent-comparables`, `/api/contact-activities` | Generic resources (rent comps owner only; timeline shared like contacts) |
+
+### Agent operations (`routes/agent.js`, `domain/approvals.js`, `domain/ai.js`, `domain/documents.js`; owner only unless noted)
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/api/approvals` | Propose `{ kind: email\|message\|ledger\|freeagent\|task\|payment\|other, title, summary, payload, record_type, record_id, entity_id, executor, expiresInDays }`; notifies Home Assistant when set up |
+| GET | `/api/approvals?status=&executor=` | List (expired items are marked on read) |
+| POST | `/api/approvals/:id/decide` | `{ decision: approve\|reject, note, payload? }`. Not with the automation token alone; HA adds `X-Approval-Token` |
+| POST | `/api/approvals/:id/complete` | Executor reports `{ ok, result }` → done/failed |
+| POST | `/api/chasers/run` | `{ dryRun? }` draft certificate and over-limit repair emails to letting agents into the queue (`domain/chasers.js`, settings `chasers`, `chaser_templates`); deduped by `approvals.dedupe_key` |
+| GET | `/api/reports/agent-scorecard?months=12` | Per letting agent: rent collected vs expected, fees, repairs, certificates, statement timing, score with reasons (`domain/scorecard.js`) |
+| GET | `/api/ai/budget`, `/api/ai/allowance?estimateGbp=` | Month's spend by job and model vs cap; may a paid job run |
+| POST | `/api/ai/usage` | Log a call `{ job, model, promptTokens, completionTokens, costGbp? }` |
+| GET | `/api/documents/search?q=` | Any user; members only see files on records they can read |
+| POST | `/api/documents/ask` | `{ question, useAi? }` → `{ answer, mode: ai\|search, sources[{ filename, record_type, record_id, passages, used }] }` |
+| POST | `/api/documents/reindex` | `{ all? }` read text from attachments not yet read |
+| GET | `/api/agent/config`, `/api/documents/config` | What is set up (no secrets) |
+
+`domain/ai.js` `chatJson()` is the one way the server calls an AI model: it checks the cap and logs
+tokens. Use it for any new AI feature.
+
+### Planning (`routes/planning.js`, `domain/planning.js`, `domain/calendar.js`)
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/api/goals/progress` | Owner. Each goal with current, expected (straight line), progress %, onPace, projected date. Goals are a generic resource (`/api/goals`) |
+| GET | `/api/metrics?entity_id=` | Owner. Properties, equity, portfolio value, rent, cashflow, debt, LTV, cash |
+| GET | `/api/properties/:id/sell-vs-hold?years=` | Owner. Sell now (costs, ERC, CGT per owner by share and other income, or corporation tax) vs hold N years then sell |
+| GET | `/api/area-flags?postcode=` | Any user. Licensing and Article 4 rules matching a postcode (`src/lib/areaRules.js`, setting `area_rules`) |
+| GET | `/api/calendar/link`, POST `/api/calendar/rotate` | Owner. The secret feed address (token in `app_state.calendar_token`); rotate replaces it |
+| GET | `/api/calendar/feed/:token.ics` | Public; the token is the secret. All-day events: certificates, fixed rates ending, insurance renewals, company filings, fixed terms ending, open tasks, follow-ups |
+
+### Review and outreach (`routes/review.js`, `domain/review.js`, `domain/incorporation.js`, `domain/outreach.js`)
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/api/refurb/history` | Owner. Per project refurb spend (setting `refurb_history` leaves out categories), £/m², overrun vs plan, median price per line item (`src/lib/refurb.js`) |
+| GET | `/api/projects/:id/review` | Planned (linked deal) vs actual: purchase, refurb, value, rent, months to refinance (`projects.data.review`), money left in, budget overruns |
+| GET | `/api/reports/incorporation` | Owner. Personal (Section 24) vs company per personally held property, one-off moving costs, payback (setting `incorporation`) |
+| GET | `/api/outreach/summary` | Owner. Campaigns with counts, letters due, reply rate |
+| POST | `/api/outreach/:id/targets` | `{ text }` one address per line (`; owner`), or `{ dealIds }`; skips duplicates and do-not-contact |
+| GET | `/api/outreach/:id/letters` | Letters due, filled in (setting `outreach` for sender and follow-up days) |
+| POST | `/api/outreach/:id/sent` | `{ targetIds }` marks posted, sets next letter date, logs on linked contacts |
+| POST | `/api/outreach/targets/:id/deal` | Makes a Lead deal and a Vendor contact, linked |
+
+Generic resources `outreach-campaigns` and `outreach-targets` (owner only).
+
+### Imports, learning, email (`routes/imports.js`, `domain/imports.js`, `domain/learning.js`, `domain/emails.js`, `domain/ocr.js`; owner only)
+
+| Method | Path | What it does |
+|---|---|---|
+| GET/PATCH | `/api/statements/learned[/:id]` | Wording learned from statement corrections (`learned_wording`); `{ status: accepted\|rejected }` |
+| POST | `/api/intake/email` | `{ messageId, from, to, cc, subject, text, date }` logged on matching contacts (`contact_activities.external_ref` dedupes) |
+| POST | `/api/import/:kind` | `ledger`, `compliance`, `tenancies`: `{ csv, mapping?, entity_id?, property_id?, source?, dryRun (default true) }` |
+| GET | `/api/ledger/to-classify` | Money out with no capital/revenue choice, each with a suggestion (`src/lib/capitalRevenue.js`) |
+| POST | `/api/ledger/classify` | `{ items: [{ id, value }] }` |
+
+Intake of alert emails falls back to `parseAlertWithAi` (`domain/listings.js`) when the built-in reader finds nothing.
+OCR: `indexAttachment` reads images and text-less PDFs with Tesseract (`ocr_pending` then `ocr`).
+`properties.strategy` (single_let, hmo, sa, commercial, other) with `compliance_rules[].strategies`.
+MCP server for assistants: `connectors/hermes-mcp/`.
+
+### Hermes chat (`routes/hermes.js`, `domain/hermes.js`; owner only)
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/api/hermes/config` | Connections (from setting `hermes_chat` plus `HERMES_URL`), chosen agent; never keys |
+| PUT | `/api/hermes/connections/:id/key` | `{ key }` stored in `app_secrets` (sealed with APP_SECRET); empty clears |
+| POST | `/api/hermes/connections/:id/test` | GET `/health` on that Hermes |
+| GET | `/api/hermes/agents` | Each connection's `/v1/models`; agent id is `connection::model` |
+| GET | `/api/hermes/setup` | `.env` and `config.yaml` lines for Hermes |
+| GET/PATCH/DELETE | `/api/hermes/conversations[/:id]` | Saved chats (`chat_conversations`, `chat_messages`) |
+| POST | `/api/hermes/chat` | `{ conversationId?, message, context?, agent? }`, answers as Server-Sent Events: `start`, `delta`, `done`, `error` |
+
+### FreeAgent books (`domain/freeagentBooks.js`, `domain/executors.js`)
+
+`POST /api/freeagent/:entityId/categories` reads the chart of accounts into `freeagent_categories`;
+`GET /api/freeagent/categories` gives the mapping (setting `freeagent_categories.map[entityId][appCategory] = nominal code`) with suggestions;
+`PUT /api/freeagent/categories/map`. `POST /api/freeagent/transactions/:id/explain` puts an explanation in the approval
+queue (`kind: freeagent`, `executor: app`); approving runs it at once (`runAppExecutor`) and sets
+`bank_transactions.explanation_status`. Sync proposes matched agent payments automatically (`proposeMatched`).
+
+### Area data (`routes/area.js`, `domain/areaData.js`)
+
+`GET /api/area?postcode=&address=&beds=`, `POST /api/properties/:id/area-data` (kept in `properties.area_data`),
+`POST /api/properties/:id/epc-compliance`, `GET /api/area/rents`, `POST /api/area/rents/import`. Lookups cached in `area_lookups`;
+ONS rents in `area_rents`.
+
+### Storage, sign-in links, approvals webhook
+
+`domain/storage.js` (`createStorage`): local disk always, Google Drive copy when setting `storage.mode = gdrive`
+(`attachments.drive_file_id`, `local_copy`); `/api/storage/status`, `/api/storage/gdrive/connect|callback|push`.
+`/api/auth/link` and `/api/auth/link/redeem` (`sign_in_links`, setting `sign_in`, `SIGN_IN_WEBHOOK_URL`).
+`webhookNotifier` in `domain/approvals.js` posts new approvals to `APPROVAL_WEBHOOK_URL`.
+
+### Deal strategies (browser)
+
+`src/lib/finance/strategy.js`: `hmoIncome`, `saIncome`, `applyStrategy` turn `deal.strategy` (`single`, `hmo`, `sa`) with
+`deal.hmo` / `deal.sa` into the engine's rent, a lender rent (`refiRent` in `calcBrr`) and operating-cost overrides.
+
+`people.other_income` is an owner-only column (`ownerOnlyColumns` in `resources.js`): members never see or filter on it.
+
+## Environment
+
+See `.env.example`: `DATABASE_URL`, `API_TOKEN`, `PORT`, `HOST`, `ATTACHMENTS_DIR`,
+`MAX_UPLOAD_MB`, `STATIC_DIR` (defaults to `dist/`), `STATEMENT_AI_URL`/`_KEY`/`_MODEL` and
+`STATEMENT_PARSER` (optional AI statement reader, see docs/AUTOMATIONS.md), `COMPANIES_HOUSE_API_KEY`, `FREEAGENT_CLIENT_ID`/`_SECRET`/`_REDIRECT_URI`/`FREEAGENT_ENV`, `APP_SECRET`, `ASK_AI_URL`/`_KEY`/`_MODEL`, `HA_URL`/`HA_TOKEN`/`HA_NOTIFY_SERVICE`, `APPROVAL_TOKEN`, `APPROVAL_WEBHOOK_URL`/`_SECRET`, `HERMES_URL`/`HERMES_KEY`, `EPC_API_KEY` (or `EPC_LEGACY_EMAIL`/`_KEY`), `GDRIVE_CLIENT_ID`/`_SECRET`/`_REDIRECT_URI`, `SIGN_IN_WEBHOOK_URL`/`_SECRET`, `PUBLIC_URL`, and build-time `VITE_API_URL`.
+
+## Known limits (Phase 0)
+
+- Passwords (scrypt) or sign-in links by email. No passkeys yet.
+- Saved contact views are stored in the browser (localStorage), not on the server.
+- A few small prompts use the browser's own dialogs (`window.prompt`/`confirm`).
+- Compliance `next_due` is filled from the rule interval on write (`beforeWrite` hook in
+  `resources.js`); other derived values should use the same hook.
+- Writes aren't wrapped in transactions yet (a property and its first ownership row are two
+  statements). Add a `transaction()` helper to `db.js` before heavy automation.
+- Browser sync sends the whole state on each change (debounced 0.8 s). Fine for hundreds of deals;
+  switch to per-deal PATCH when the deal screens move to the API.
+- Live data sources (Land Registry, postcodes.io, planning.data.gov.uk) are called from the
+  browser; they're not reachable from some sandboxes, so test them on a normal network.

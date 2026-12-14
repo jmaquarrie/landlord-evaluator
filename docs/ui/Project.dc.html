@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Project: 7 Demo Lane</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&amp;family=Geist:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F3F2EC}
+a{color:#0B7A5E}a:hover{color:#075C46}
+.side a{color:#B9C4BF;text-decoration:none}.side a:hover{background:#1C2B26;color:#fff}
+.side a.on{background:#D4F24A;color:#0F1A16;font-weight:600}.side a.on svg{stroke:#0F1A16}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:999px;font:600 14px Geist,sans-serif;cursor:pointer;text-decoration:none;box-sizing:border-box}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%;font-size:14px}
+.t th,.t td{padding:11px 12px;border-bottom:1px solid #ECEAE3;text-align:left;vertical-align:middle}
+.t thead th{font-size:12.5px;font-weight:500;color:#5B6660;background:#F7F6F1}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:none}
+.t tbody tr:hover td,.t tbody tr:hover th{background:#FAFAF6}
+.seg button{min-height:44px;border:none;background:transparent;padding:0 16px;border-radius:999px;font:600 13px Geist,sans-serif;color:#3A4540;cursor:pointer}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:100vh;font-family:Geist,system-ui,sans-serif;color:#0F1A16;background:#F3F2EC">
+<div style="flex:1 1 220px;max-width:100%;padding:12px;box-sizing:border-box"><nav class="side" aria-label="Main" style="background:#0F1A16;border-radius:22px;padding:22px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px;min-height:calc(100vh - 24px)">
+<div style="display:flex;align-items:center;gap:10px;padding:2px 10px 22px">
+<div style="width:34px;height:34px;border-radius:11px;background:#D4F24A;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0F1A16" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg></div>
+<span style="font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:20px;color:#fff;letter-spacing:-.02em">Property OS</span>
+</div>
+<a href="Main.dc.html" class="" style="display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;border-radius:999px;font-size:14.5px;font-weight:500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B9C4BF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>Today</a>
+<a href="Deals.dc.html" class="" style="display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;border-radius:999px;font-size:14.5px;font-weight:500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B9C4BF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>Deals</a>
+<a href="Project.dc.html" class="on" style="display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;border-radius:999px;font-size:14.5px;font-weight:500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B9C4BF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15 4v16"/></svg>Projects</a>
+<a href="Property.dc.html" class="" style="display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;border-radius:999px;font-size:14.5px;font-weight:500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B9C4BF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Portfolio</a>
+<a href="Contacts.dc.html" class="" style="display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;border-radius:999px;font-size:14.5px;font-weight:500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B9C4BF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5.5"/></svg>Contacts</a>
+<a href="Finance.dc.html" class="" style="display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;border-radius:999px;font-size:14.5px;font-weight:500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B9C4BF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Finance</a>
+<a href="Settings.dc.html" class="" style="display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;border-radius:999px;font-size:14.5px;font-weight:500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B9C4BF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Settings</a>
+<div style="margin-top:auto;background:#1C2B26;border-radius:16px;padding:14px;color:#DCE5E0;font-size:13px;line-height:1.45"><div style="display:flex;align-items:center;gap:8px;font-weight:600;color:#fff;margin-bottom:4px"><span style="width:8px;height:8px;border-radius:50%;background:#D4F24A;animation:pulse 2s infinite"></span>Hermes is on it</div>Watching your inbox, FreeAgent and every due date. Sample data.</div>
+</nav></div>
+<main style="flex:999 1 560px;min-width:0;padding:32px 32px 56px 20px;box-sizing:border-box">
+<div style="max-width:1180px;margin:0 auto">
+<header style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:28px">
+<div><h1 style="font-family:'Bricolage Grotesque',sans-serif;font-size:38px;font-weight:700;letter-spacing:-.025em;margin:0;color:#0F1A16">7 Demo Lane</h1>
+<p style="margin:6px 0 0;font-size:14.5px;color:#5B6660">Purchase to let project · Company B · template “BRR terrace v3”</p></div>
+<div class="seg" role="group" aria-label="Owning entity" style="display:flex;gap:2px;background:#fff;border:1px solid #E6E4DC;padding:4px;border-radius:999px;flex-wrap:wrap"><button type="button" style=""><span style="width:8px;height:8px;border-radius:50%;background:#9AA59F;margin-right:8px;display:inline-block"></span>Household</button><button type="button" style=""><span style="width:8px;height:8px;border-radius:50%;background:#7B5CF0;margin-right:8px;display:inline-block"></span>Joint holding A</button><button type="button" style="background:#0F1A16;color:#fff"><span style="width:8px;height:8px;border-radius:50%;background:#2563EB;margin-right:8px;display:inline-block"></span>Company B</button></div>
+</header>
+<section style="background:#fff;border:1px solid #E6E4DC;border-radius:20px;padding:20px;margin-bottom:20px">
+<div style="display:flex;gap:12px;flex-wrap:wrap"><div style="flex:1 1 120px;min-width:120px;display:flex;flex-direction:column;gap:6px"><div style="height:6px;border-radius:3px;background:#0B7A5E"></div><div style="font-size:13px;font-weight:600">1. Offer accepted</div><div style="font-size:12px;color:#0B7A5E">Done</div></div><div style="flex:1 1 120px;min-width:120px;display:flex;flex-direction:column;gap:6px"><div style="height:6px;border-radius:3px;background:#0B7A5E"></div><div style="font-size:13px;font-weight:600">2. Conveyancing</div><div style="font-size:12px;color:#0B7A5E">Done</div></div><div style="flex:1 1 120px;min-width:120px;display:flex;flex-direction:column;gap:6px"><div style="height:6px;border-radius:3px;background:#0B7A5E"></div><div style="font-size:13px;font-weight:600">3. Refurb planning</div><div style="font-size:12px;color:#0B7A5E">Done</div></div><div style="flex:1 1 120px;min-width:120px;display:flex;flex-direction:column;gap:6px"><div style="height:6px;border-radius:3px;background:#0B7A5E"></div><div style="font-size:13px;font-weight:600">4. Refurb</div><div style="font-size:12px;color:#0B7A5E">In progress</div></div><div style="flex:1 1 120px;min-width:120px;display:flex;flex-direction:column;gap:6px"><div style="height:6px;border-radius:3px;background:#D5D5CF"></div><div style="font-size:13px;font-weight:600">5. Compliance and handover</div><div style="font-size:12px;color:#5B6660">Next</div></div><div style="flex:1 1 120px;min-width:120px;display:flex;flex-direction:column;gap:6px"><div style="height:6px;border-radius:3px;background:#D5D5CF"></div><div style="font-size:13px;font-weight:600">6. Let</div><div style="font-size:12px;color:#5B6660">Next</div></div><div style="flex:1 1 120px;min-width:120px;display:flex;flex-direction:column;gap:6px"><div style="height:6px;border-radius:3px;background:#D5D5CF"></div><div style="font-size:13px;font-weight:600">7. Refinance</div><div style="font-size:12px;color:#5B6660">Next</div></div></div>
+</section>
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:#FDF3E7;border:1px solid #F3D9B5;border-radius:20px;padding:14px 18px;margin-bottom:20px;font-size:14px">
+<strong style="color:#8A3F06">Refurb is 4 days past plan.</strong><span style="color:#5C3A12">Holding cost £21 a day (interest, council tax, insurance, utilities) · £84 so far</span>
+<a href="Main.dc.html" class="btn" style="margin-left:auto;background:#fff;border:1px solid #E5C9A0;color:#8A3F06">Review chaser to builder</a>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+<div style="flex:3 1 560px;min-width:0;display:flex;flex-direction:column;gap:20px">
+<section style="background:#fff;border:1px solid #E6E4DC;border-radius:20px;padding:22px;min-width:0;box-shadow:0 1px 0 rgba(15,26,22,.04)"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px"><h2 style="font-family:'Bricolage Grotesque',sans-serif;font-size:19px;font-weight:700;letter-spacing:-.01em;margin:0">Refurb tasks</h2><span style="font-size:13px;color:#5B6660">{{doneCount}} of {{total}} done</span></div>
+<div style="display:flex;flex-direction:column">
+<sc-for list="{{tasks}}" as="t" hint-placeholder-count="7">
+<label style="display:flex;align-items:center;gap:12px;min-height:52px;border-top:1px solid #EFEDE6;cursor:pointer">
+<input type="checkbox" checked="{{t.done}}" onChange="{{t.toggle}}" style="width:20px;height:20px;accent-color:#0B7A5E">
+<span style="flex:1 1 auto;min-width:0"><span style="display:block;font-size:14px;font-weight:500;text-decoration:{{t.deco}}">{{t.name}}</span><span style="display:block;font-size:12.5px;color:#5B6660">{{t.rule}}</span></span>
+<span style="font-size:12.5px;color:#3A4540;white-space:nowrap">{{t.owner}}</span>
+<span style="font-size:12.5px;font-weight:600;white-space:nowrap;color:{{t.dueColor}};min-width:64px;text-align:right">{{t.due}}</span>
+</label>
+</sc-for>
+</div>
+</section>
+<section style="background:#fff;border:1px solid #E6E4DC;border-radius:20px;padding:22px;min-width:0;box-shadow:0 1px 0 rgba(15,26,22,.04)"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px"><h2 style="font-family:'Bricolage Grotesque',sans-serif;font-size:19px;font-weight:700;letter-spacing:-.01em;margin:0">Budget vs actual</h2><span style="font-size:13px;color:#5B6660">From the BRR appraisal</span></div>
+<div style="overflow-x:auto">
+<table class="t" style="min-width:520px">
+<thead><tr><th scope="col" style="width:34%">Cost line</th><th scope="col" style="width:16%;text-align:right">Budget</th><th scope="col" style="width:16%;text-align:right">Committed</th><th scope="col" style="width:16%;text-align:right">Paid</th><th scope="col" style="width:18%;text-align:right">Variance</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="font-weight:500">Strip-out and skip</th><td style="text-align:right">£1,800</td><td style="text-align:right">£1,800</td><td style="text-align:right">£1,800</td><td style="text-align:right">£0</td></tr>
+<tr><th scope="row" style="font-weight:500">Rewire</th><td style="text-align:right">£4,200</td><td style="text-align:right">£4,650</td><td style="text-align:right">£2,300</td><td style="text-align:right;color:#B42318;font-weight:600">+£450</td></tr>
+<tr><th scope="row" style="font-weight:500">Heating and boiler</th><td style="text-align:right">£3,900</td><td style="text-align:right">£3,750</td><td style="text-align:right">£0</td><td style="text-align:right;color:#157F3D;font-weight:600">−£150</td></tr>
+<tr><th scope="row" style="font-weight:500">Kitchen</th><td style="text-align:right">£5,500</td><td style="text-align:right">£5,500</td><td style="text-align:right">£2,750</td><td style="text-align:right">£0</td></tr>
+<tr><th scope="row" style="font-weight:500">Bathroom</th><td style="text-align:right">£3,600</td><td style="text-align:right">£3,600</td><td style="text-align:right">£0</td><td style="text-align:right">£0</td></tr>
+<tr><th scope="row" style="font-weight:500">Plaster and decoration</th><td style="text-align:right">£3,100</td><td style="text-align:right">£0</td><td style="text-align:right">£0</td><td style="text-align:right">£0</td></tr>
+<tr><th scope="row" style="font-weight:500">Contingency</th><td style="text-align:right">£2,400</td><td style="text-align:right">£300</td><td style="text-align:right">£0</td><td style="text-align:right">£0</td></tr>
+</tbody>
+<tfoot><tr><th scope="row" style="font-weight:700;border-top:2px solid #D5D5CF">Total</th><td style="text-align:right;font-weight:700;border-top:2px solid #D5D5CF">£24,500</td><td style="text-align:right;font-weight:700;border-top:2px solid #D5D5CF">£19,600</td><td style="text-align:right;font-weight:700;border-top:2px solid #D5D5CF">£6,850</td><td style="text-align:right;font-weight:700;border-top:2px solid #D5D5CF">+£300</td></tr></tfoot>
+</table>
+</div>
+</section>
+</div>
+<div style="flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:20px">
+<section style="background:#fff;border:1px solid #E6E4DC;border-radius:20px;padding:22px;min-width:0;box-shadow:0 1px 0 rgba(15,26,22,.04)"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px"><h2 style="font-family:'Bricolage Grotesque',sans-serif;font-size:19px;font-weight:700;letter-spacing:-.01em;margin:0">Key dates</h2></div>
+<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #EFEDE6;font-size:14px"><span style="color:#5B6660">Completed</span><span style="font-weight:500">2 Oct</span></div><div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #EFEDE6;font-size:14px"><span style="color:#5B6660">Refurb finish (plan)</span><span style="font-weight:500">10 Dec</span></div><div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #EFEDE6;font-size:14px"><span style="color:#5B6660">Refurb finish (forecast)</span><span style="font-weight:500">14 Dec</span></div><div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #EFEDE6;font-size:14px"><span style="color:#5B6660">Handover to letting agent</span><span style="font-weight:500">21 Dec</span></div><div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #EFEDE6;font-size:14px"><span style="color:#5B6660">Earliest refinance</span><span style="font-weight:500">May, lender rule</span></div>
+</section>
+<section style="background:#fff;border:1px solid #E6E4DC;border-radius:20px;padding:22px;min-width:0;box-shadow:0 1px 0 rgba(15,26,22,.04)"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px"><h2 style="font-family:'Bricolage Grotesque',sans-serif;font-size:19px;font-weight:700;letter-spacing:-.01em;margin:0">Team on this project</h2></div>
+<div style="display:flex;flex-direction:column;gap:12px;font-size:14px">
+<a href="Contact.dc.html" style="color:#0F1A16;text-decoration:none"><div style="font-weight:500">R. Builder Ltd</div><div style="font-size:12.5px;color:#5B6660">Main contractor · owns 4 open tasks</div></a>
+<div><div style="font-weight:500">Spark Electrical</div><div style="font-size:12.5px;color:#5B6660">Rewire, EICR · insurance valid to Aug</div></div>
+<div><div style="font-weight:500">City Lettings</div><div style="font-size:12.5px;color:#5B6660">Letting agent · handover pack 60% ready</div></div>
+<div><div style="font-weight:500">Moneywise Brokers</div><div style="font-size:12.5px;color:#5B6660">Refinance · valuation pack in progress</div></div>
+</div>
+</section>
+<section style="background:#fff;border:1px solid #E6E4DC;border-radius:20px;padding:22px;min-width:0;box-shadow:0 1px 0 rgba(15,26,22,.04)"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px"><h2 style="font-family:'Bricolage Grotesque',sans-serif;font-size:19px;font-weight:700;letter-spacing:-.01em;margin:0">Evidence for valuation</h2></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+<div style="aspect-ratio:1;background:#E9E7DF;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#5B6660">Kitchen</div>
+<div style="aspect-ratio:1;background:#E9E7DF;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#5B6660">Bathroom</div>
+<div style="aspect-ratio:1;background:#E9E7DF;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#5B6660">Rewire</div>
+</div>
+<p style="font-size:12.5px;color:#5B6660;margin:10px 0 0">Photos attach to the task they evidence and roll into the refinance pack.</p>
+</section>
+</div>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1340}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { done: { 1: true, 2: true, 3: true } }; }
+renderVals() {
+const list = [
+{ id: 1, name: 'Strip-out', rule: 'Starts on completion + 7 days', owner: 'R. Builder', due: '16 Oct' },
+{ id: 2, name: 'Rewire first fix', rule: 'After strip-out', owner: 'Spark Electrical', due: '30 Oct' },
+{ id: 3, name: 'Plumbing first fix', rule: 'After strip-out', owner: 'R. Builder', due: '6 Nov' },
+{ id: 4, name: 'Plaster', rule: 'After both first fixes', owner: 'R. Builder', due: '20 Nov', late: true },
+{ id: 5, name: 'Kitchen and bathroom fit', rule: 'Plaster + 5 days drying', owner: 'R. Builder', due: '3 Dec', late: true },
+{ id: 6, name: 'Second fix electrics', rule: 'After kitchen fit', owner: 'Spark Electrical', due: '8 Dec', late: true },
+{ id: 7, name: 'EICR and snagging', rule: 'Second fix + 3 days; photos required', owner: 'You', due: '14 Dec' }
+];
+const tasks = list.map((t) => {
+const d = !!this.state.done[t.id];
+return { ...t, done: d, deco: d ? 'line-through' : 'none', dueColor: !d && t.late ? '#B42318' : '#3A4540',
+toggle: () => this.setState({ done: { ...this.state.done, [t.id]: !d } }) };
+});
+return { tasks, total: String(list.length), doneCount: String(tasks.filter((t) => t.done).length) };
+}
+}
+</script>
+</body>
+</html>

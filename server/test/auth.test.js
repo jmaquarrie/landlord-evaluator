@@ -1,0 +1,149 @@
+// Sign-in, users and per-entity access.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { connectMemory, migrate } from '../src/db.js';
+import { buildApp } from '../src/app.js';
+
+let db;
+let app;
+const tokens = {};
+const ids = {};
+
+const call = async (method, url, payload, who) => {
+  const headers = who ? { authorization: `Bearer ${tokens[who] ?? who}` } : {};
+  const res = await app.inject({ method, url, payload, headers });
+  return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : null };
+};
+
+beforeAll(async () => {
+  db = await connectMemory();
+  await migrate(db);
+  app = await buildApp({ db, attachmentsDir: await mkdtemp(path.join(tmpdir(), 'att-')), apiToken: 'automation-secret' });
+});
+
+afterAll(async () => {
+  await app.close();
+  await db.close();
+});
+
+describe('first run and sign-in', () => {
+  it('starts with no users and needs sign-in once an automation token is set', async () => {
+    expect((await call('GET', '/api/auth/status')).body.usersExist).toBe(false);
+    expect((await call('GET', '/api/entities')).status).toBe(401);
+  });
+
+  it('creates the first owner once only', async () => {
+    const short = await call('POST', '/api/auth/setup', { email: 'owner@example.com', name: 'Owner', password: 'short' });
+    expect(short.status).toBe(400);
+    const res = await call('POST', '/api/auth/setup', { email: 'Owner@Example.com', name: 'Owner', password: 'correct horse battery' });
+    expect(res.status).toBe(201);
+    expect(res.body.user.password_hash).toBeUndefined();
+    tokens.owner = res.body.token;
+    expect((await call('POST', '/api/auth/setup', { email: 'x@example.com', name: 'X', password: 'another long one' })).status).toBe(409);
+  });
+
+  it('signs in with email and password', async () => {
+    expect((await call('POST', '/api/auth/login', { email: 'owner@example.com', password: 'wrong password!' })).status).toBe(401);
+    const ok = await call('POST', '/api/auth/login', { email: 'OWNER@example.com', password: 'correct horse battery' });
+    expect(ok.status).toBe(200);
+    const me = await call('GET', '/api/auth/me', null, ok.body.token);
+    expect(me.body).toMatchObject({ isOwner: true, actor: 'owner@example.com' });
+    await call('POST', '/api/auth/logout', null, ok.body.token);
+    expect((await call('GET', '/api/auth/me', null, ok.body.token)).status).toBe(401);
+  });
+
+  it('lets automation in with the API token and records its name', async () => {
+    const res = await app.inject({
+      method: 'POST', url: '/api/people', payload: { name: 'Spouse' },
+      headers: { authorization: 'Bearer automation-secret', 'x-actor': 'hermes' },
+    });
+    expect(res.statusCode).toBe(201);
+    const log = await call('GET', '/api/audit?record_type=people', null, 'owner');
+    expect(log.body[0].actor).toBe('hermes');
+  });
+});
+
+describe('per-entity access', () => {
+  beforeAll(async () => {
+    ids.joint = (await call('POST', '/api/entities', { name: 'Joint A', kind: 'joint', married_couple: true }, 'owner')).body.id;
+    ids.company = (await call('POST', '/api/entities', { name: 'Company B Ltd', kind: 'ltd_company' }, 'owner')).body.id;
+    ids.houseA = (await call('POST', '/api/properties', { entity_id: ids.joint, name: '1 Sample St' }, 'owner')).body.id;
+    ids.houseB = (await call('POST', '/api/properties', { entity_id: ids.company, name: '2 Sample St' }, 'owner')).body.id;
+    await call('POST', '/api/ledger', { property_id: ids.houseA, date: '2026-01-01', amount: 700, category: 'Rent' }, 'owner');
+    await call('POST', '/api/ledger', { property_id: ids.houseB, date: '2026-01-01', amount: 900, category: 'Rent' }, 'owner');
+    ids.project = (await call('POST', '/api/projects', { name: 'Refurb B', entity_id: ids.company }, 'owner')).body.id;
+    await call('POST', '/api/tasks', { project_id: ids.project, name: 'Strip out' }, 'owner');
+
+    const acc = await call('POST', '/api/users', {
+      email: 'accountant@example.com', name: 'Accountant', password: 'accounts only please',
+      access: [{ entity_id: ids.company, level: 'read' }],
+    }, 'owner');
+    expect(acc.status).toBe(201);
+    const sp = await call('POST', '/api/users', {
+      email: 'spouse@example.com', name: 'Spouse', password: 'joint holding writer',
+      access: [{ entity_id: ids.joint, level: 'write' }, { entity_id: ids.company, level: 'read' }],
+    }, 'owner');
+    expect(sp.body.access).toHaveLength(2);
+    tokens.accountant = (await call('POST', '/api/auth/login', { email: 'accountant@example.com', password: 'accounts only please' })).body.token;
+    tokens.spouse = (await call('POST', '/api/auth/login', { email: 'spouse@example.com', password: 'joint holding writer' })).body.token;
+  });
+
+  it('shows members only their entities', async () => {
+    const ents = await call('GET', '/api/entities', null, 'accountant');
+    expect(ents.body.map((e) => e.name)).toEqual(['Company B Ltd']);
+    const ledger = await call('GET', '/api/ledger', null, 'accountant');
+    expect(ledger.body.map((l) => l.amount)).toEqual([900]);
+    expect((await call('GET', `/api/properties/${ids.houseA}`, null, 'accountant')).status).toBe(403);
+    const tasks = await call('GET', '/api/tasks', null, 'accountant');
+    expect(tasks.body).toHaveLength(1);
+  });
+
+  it('lets read-only members read but not write', async () => {
+    const res = await call('POST', '/api/ledger', { property_id: ids.houseB, date: '2026-02-01', amount: 1, category: 'Rent' }, 'accountant');
+    expect(res.status).toBe(403);
+    expect((await call('PATCH', `/api/properties/${ids.houseB}`, { postcode: 'X' }, 'accountant')).status).toBe(403);
+    expect((await call('POST', '/api/contacts', { name: 'New' }, 'accountant')).status).toBe(403);
+  });
+
+  it('lets writers change their own entity only', async () => {
+    const ok = await call('POST', '/api/ledger', { property_id: ids.houseA, date: '2026-02-01', amount: 5, category: 'Repairs' }, 'spouse');
+    expect(ok.status).toBe(201);
+    expect(ok.body.entity_id).toBe(ids.joint);
+    const no = await call('POST', '/api/ledger', { property_id: ids.houseB, date: '2026-02-01', amount: 5, category: 'Repairs' }, 'spouse');
+    expect(no.status).toBe(403);
+    expect((await call('POST', '/api/contacts', { name: 'Plumber Pat' }, 'spouse')).status).toBe(201);
+  });
+
+  it('keeps owner-only areas closed to members', async () => {
+    expect((await call('POST', '/api/entities', { name: 'Mine', kind: 'sole' }, 'spouse')).status).toBe(403);
+    expect((await call('GET', '/api/state', null, 'spouse')).status).toBe(403);
+    expect((await call('GET', '/api/audit', null, 'spouse')).status).toBe(403);
+    expect((await call('GET', '/api/users', null, 'spouse')).status).toBe(403);
+    expect((await call('PUT', '/api/config/lists/trades', { items: [] }, 'spouse')).status).toBe(403);
+    expect((await call('GET', '/api/config/lists', null, 'spouse')).status).toBe(200);
+    expect((await call('POST', `/api/properties/${ids.houseA}/transfer`, { entity_id: ids.company, date: '2026-06-01' }, 'spouse')).status).toBe(403);
+  });
+
+  it('applies access to attachments through their record', async () => {
+    const boundary = '----x';
+    const payload = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\nContent-Type: text/plain\r\n\r\nhi\r\n--${boundary}--\r\n`;
+    const up = (who, id) => app.inject({
+      method: 'POST', url: `/api/attachments/property/${id}`, payload,
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}`, authorization: `Bearer ${tokens[who]}` },
+    });
+    expect((await up('spouse', ids.houseA)).statusCode).toBe(201);
+    expect((await up('spouse', ids.houseB)).statusCode).toBe(403);
+    expect((await call('GET', `/api/attachments/property/${ids.houseA}`, null, 'accountant')).status).toBe(403);
+  });
+
+  it('ends sessions when a user is disabled, and stops self-lockout', async () => {
+    const list = (await call('GET', '/api/users', null, 'owner')).body;
+    const acc = list.find((u) => u.email === 'accountant@example.com');
+    await call('PATCH', `/api/users/${acc.id}`, { disabled: true }, 'owner');
+    expect((await call('GET', '/api/entities', null, 'accountant')).status).toBe(401);
+    const owner = list.find((u) => u.role === 'owner');
+    expect((await call('PATCH', `/api/users/${owner.id}`, { role: 'member' }, 'owner')).status).toBe(400);
+  });
+});
