@@ -111,8 +111,10 @@ shows each person's share for Self Assessment, and the MTD quarterly figures are
 - [x] MTD for income tax pack per person: cumulative quarterly figures and the qualifying-income
       check (thresholds in setting `mtd_thresholds`; property income only, add self-employment)
 - [x] Valuations over time, equity, net worth per property, entity and person
-- [ ] Lender packs (portfolio schedule, assets and liabilities) as a printable page
-- [ ] Capital allocation planner
+- [x] Lender packs (portfolio schedule, assets and liabilities, rental cover, guarantees) as a
+      printable page (`#/lender-pack`, from Finance > Capital planner)
+- [x] Capital allocation planner: cash above reserve plus equity release per property at a target
+      LTV, capped by the lender's rental cover test; what-if inputs (setting `capital_planner`)
 
 ## Phase 3: Prospecting and CRM
 

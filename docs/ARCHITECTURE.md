@@ -23,9 +23,9 @@ Browser (React PWA, src/)  ──HTTP JSON──▶  API server (Fastify, server
 | `server/src/db.js` | Postgres (`pg`) and PGlite adapters with the same `query`/`exec` interface; `migrate()` |
 | `server/src/app.js` | `buildApp({ db, attachmentsDir, apiToken, staticDir })`: plugins, auth, errors, routes |
 | `server/src/index.js` | Starts the server from env vars |
-| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements), `tenancies.js` (rent maths and checks), `companiesHouse.js`, `budgets.js`, `freeagent.js` (OAuth, import, matching), `secrets.js`, `reports.js` (P&L, MTD), `cashflow.js`, `networth.js` |
+| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements), `tenancies.js` (rent maths and checks), `companiesHouse.js`, `budgets.js`, `freeagent.js` (OAuth, import, matching), `secrets.js`, `reports.js` (P&L, MTD), `cashflow.js`, `networth.js`, `lending.js` (lender pack, capital planner) |
 | `server/src/routes/` | HTTP routes: `auth.js`, `records.js`, `config.js`, `attachments.js`, `state.js`, `statements.js`, `freeagent.js` |
-| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js`, `statements.test.js`, `tenancies.test.js`, `budgets.test.js`, `freeagent.test.js` (fake FreeAgent) `reports.test.js`, `cashflow.test.js` and `networth.test.js` (end to end on PGlite; statements use a PDF made with pdf-lib) |
+| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js`, `statements.test.js`, `tenancies.test.js`, `budgets.test.js`, `freeagent.test.js` (fake FreeAgent) `reports.test.js`, `cashflow.test.js`, `networth.test.js` and `lending.test.js` (end to end on PGlite; statements use a PDF made with pdf-lib) |
 | `docs/` | Design, roadmap, decisions, this file, UI design (`docs/ui/`) |
 
 ## Data model (Phase 0)
@@ -126,6 +126,8 @@ Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property
 | GET | `/api/reports/pnl.csv?...` | One row per property plus entity totals |
 | GET | `/api/reports/cashflow?entity_id=&months=12&rateRisePoints=&voidMonthsPerProperty=&rentDropPercent=&bigRepairGbp=&stressFixed=` | Per entity: base and stressed monthly rows, totals, lowest cash, first month below reserve / negative, missing inputs |
 | GET | `/api/reports/net-worth?at=&entity_id=` | Per property value (latest valuation or purchase price), debt, equity, LTV, base cost, gain; per entity incl. cash; per person look-through (owner only) |
+| GET | `/api/reports/lender-pack?at=&entity_id=` | Portfolio schedule per entity: property, purchase, value and source, loans, rent, payment, rental cover; assets and liabilities; personal guarantees. Printable page `#/lender-pack?entity=` |
+| GET | `/api/reports/capital-plan?at=&entity_id=&targetLtvPercent=&stressRatePercent=&refinanceCostGbp=&dealCashNeededGbp=…` | Owner only. Cash above reserve + equity release per property (target LTV, capped by rental cover at the stress rate), what-if overrides of setting `capital_planner` |
 | GET | `/api/reports/mtd?tax_year=2026` | Owner. Cumulative quarters per person and qualifying-income check |
 | GET | `/api/freeagent/status` | Owner. `{ configured, environment, connections }` |
 | POST | `/api/freeagent/connect` | `{ entity_id }` -> `{ url }` (FreeAgent approval page) |

@@ -2,6 +2,8 @@
 //   GET /api/reports/pnl?tax_year=2026 | ?from=&to=  [&entity_id=]   JSON
 //   GET /api/reports/pnl.csv?...                                      one row per property
 //   GET /api/reports/mtd?tax_year=2026                                owner only
+//   GET /api/reports/lender-pack?at=&entity_id=                      schedule, assets and liabilities
+//   GET /api/reports/capital-plan?at=&entity_id=&targetLtvPercent=...  owner only
 //   GET /api/reports/cashflow?entity_id=&months=12&rateRisePoints=&voidMonthsPerProperty=&rentDropPercent=&bigRepairGbp=&stressFixed=
 // Members see only the entities they can read, and no per-person figures.
 import { badRequest } from '../domain/errors.js';
@@ -11,6 +13,7 @@ import { today } from '../domain/ids.js';
 import { accessOf } from './records.js';
 import { forecastFor } from '../domain/cashflow.js';
 import { netWorth } from '../domain/networth.js';
+import { capitalPlan, lenderPack } from '../domain/lending.js';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -84,6 +87,33 @@ export default async function reportRoutes(app, { db }) {
     if (!access.isOwner) entityIds = (entityIds || [...access.read]).filter((id) => access.read.has(id));
     const r = await netWorth(db, { at, entityIds });
     return access.isOwner && !req.query.entity_id ? r : { ...r, persons: [] };
+  });
+
+  // Portfolio schedule, assets and liabilities, rental cover. Members: their entities only.
+  app.get('/api/reports/lender-pack', async (req) => {
+    const access = accessOf(req);
+    const at = req.query.at || today();
+    if (!ISO.test(at)) throw badRequest('at must be YYYY-MM-DD');
+    let entityIds = req.query.entity_id ? [String(req.query.entity_id)] : null;
+    if (!access.isOwner) entityIds = (entityIds || [...access.read]).filter((id) => access.read.has(id));
+    return lenderPack(db, { at, entityIds });
+  });
+
+  // Cash above reserve plus equity release, with what-if overrides of the capital_planner setting.
+  app.get('/api/reports/capital-plan', async (req) => {
+    requireOwner(accessOf(req));
+    const at = req.query.at || today();
+    if (!ISO.test(at)) throw badRequest('at must be YYYY-MM-DD');
+    const overrides = {};
+    for (const k of ['targetLtvPercent', 'stressRatePercent', 'icrCompanyPercent', 'icrPersonalPercent', 'refinanceCostGbp', 'minReleaseGbp', 'dealCashNeededGbp']) {
+      if (req.query[k] !== undefined && req.query[k] !== '') {
+        const v = Number(req.query[k]);
+        if (!Number.isFinite(v) || v < 0) throw badRequest(`${k} must be a number, 0 or more`);
+        overrides[k] = v;
+      }
+    }
+    if (overrides.targetLtvPercent > 100) throw badRequest('targetLtvPercent is at most 100');
+    return capitalPlan(db, { at, entityIds: req.query.entity_id ? [String(req.query.entity_id)] : null, overrides });
   });
 
   app.get('/api/reports/mtd', async (req) => {

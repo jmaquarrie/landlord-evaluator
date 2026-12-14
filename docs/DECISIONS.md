@@ -25,3 +25,4 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 19 | Statements are drafts until a person posts them; errors (total mismatch, unmatched property) block posting | Money in the books should always be checked by a person; the agent's lump sum must reconcile |
 | 20 | FreeAgent is read-only for now: import bank lines and match; nothing written back | Books stay as the accountant sees them until write-back is reviewed and approved |
 | 21 | FreeAgent tokens encrypted at rest with APP_SECRET (AES-256-GCM) | Tokens give access to the books; a database backup alone should not expose them |
+| 22 | Capital planner uses the lender's rental cover (ICR) test as well as LTV: 125% at the stress rate for companies, 145% for personal names (editable) | Most UK buy-to-let lenders cap the loan by rent as well as value; LTV alone overstates what can be released |

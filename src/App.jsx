@@ -19,6 +19,7 @@ import ProjectPage from './os/pages/ProjectPage.jsx';
 import FinancePage from './os/pages/FinancePage.jsx';
 import StatementPage from './os/pages/StatementsPage.jsx';
 import SettingsPage from './os/pages/SettingsPage.jsx';
+import LenderPackPage from './os/pages/LendingPage.jsx';
 
 const icon = (d) => (
   <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -136,6 +137,7 @@ function Shell() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   if (section === 'deal' && tab === 'pack') return <OfferPackPage id={id} />;
+  if (section === 'lender-pack') return <LenderPackPage />;
 
   let page;
   switch (section) {
