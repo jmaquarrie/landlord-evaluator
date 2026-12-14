@@ -136,8 +136,8 @@ move a lead to an offer in two taps, and every agent conversation is on the cont
 - [x] Contact page with timeline, follow-up cadences (per contact or per type), follow-ups on Today
 - [ ] Log emails to the timeline automatically (n8n: match sender to a contact) and AI reader
       fallback for alert emails the built-in reader misses
-- [ ] Viewing app with checklist and photos; refurb estimator from past actuals
-- [~] Vendor outreach lists; licensing and Article 4 checks (done: hand-kept list in Settings › Rules, tags on properties and deals); deal post-mortems
+- [x] Viewing checklist with photos (deal tab Viewing; questions editable in Settings › Rules); refurb estimator learns from past projects' money lines (£/m², overrun, price per item)
+- [x] Vendor outreach letters (Deals › Outreach: paste addresses or pick deals, print, follow-ups, reply → deal + vendor contact); licensing and Article 4 checks; deal post-mortems (project page Review)
 
 ## Phase 4: Agent operations (Hermes)
 
@@ -155,7 +155,7 @@ page or Home Assistant, with token spend under the monthly cap.
 - [x] Ask your documents: text from PDFs and text files indexed on upload, full-text search,
       optional AI answer with sources (Ask page)
 - [ ] OCR for photos and scanned PDFs so they become searchable
-- [~] Google Calendar sync (done: subscribe-by-link ICS feed, Settings › Calendar); goals and pace (done: Finance › Goals, Today card); sell vs hold (done: property tab); incorporation analysis not started
+- [~] Google Calendar sync (done: subscribe-by-link ICS feed, Settings › Calendar); goals and pace (done: Finance › Goals, Today card); sell vs hold (done: property tab); incorporation check (done: Finance › Incorporation)
 
 ## Later
 

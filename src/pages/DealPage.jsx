@@ -16,12 +16,14 @@ import LongTermTab from './deal/LongTermTab.jsx';
 import EvidenceTab from './deal/EvidenceTab.jsx';
 import NotesTab from './deal/NotesTab.jsx';
 import WhoBuysTab from './deal/WhoBuysTab.jsx';
+import ViewingTab from './deal/ViewingTab.jsx';
 
 const TABS = [
   { id: 'brr', label: 'BRR' },
   { id: 'value-add', label: 'Value-add options' },
   { id: 'cashflow', label: 'Monthly cashflow' },
   { id: 'long-term', label: 'Long-term vs index fund' },
+  { id: 'viewing', label: 'Viewing' },
   { id: 'evidence', label: 'Evidence' },
   { id: 'notes', label: 'Notes and offers' },
   { id: 'who-buys', label: 'Which entity buys' },
@@ -164,6 +166,7 @@ export default function DealPage({ id, tab = 'brr' }) {
         {activeTab === 'evidence' && <EvidenceTab {...props} />}
         {activeTab === 'notes' && <NotesTab {...props} />}
         {activeTab === 'who-buys' && <WhoBuysTab {...props} />}
+        {activeTab === 'viewing' && <ViewingTab {...props} />}
       </div>
     </div>
   );

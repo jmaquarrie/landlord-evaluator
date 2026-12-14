@@ -22,6 +22,7 @@ import SettingsPage from './os/pages/SettingsPage.jsx';
 import LenderPackPage from './os/pages/LendingPage.jsx';
 import RentsPage from './os/pages/RentsPage.jsx';
 import AskPage from './os/pages/AssistantPage.jsx';
+import OutreachPage, { OutreachLetters } from './os/pages/OutreachPage.jsx';
 
 const icon = (d) => (
   <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -41,7 +42,7 @@ const NAV = [
 ];
 
 const SECTION_NAV = {
-  deal: 'deals', deals: 'deals', areas: 'deals', rents: 'deals', assumptions: 'deals',
+  deal: 'deals', deals: 'deals', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts',
@@ -122,6 +123,7 @@ function DealsSubnav({ section }) {
     { id: 'deals', label: 'Deals', href: '#/deals' },
     { id: 'areas', label: 'Area finder', href: '#/areas' },
     { id: 'rents', label: 'Rents', href: '#/rents' },
+    { id: 'outreach', label: 'Outreach', href: '#/outreach' },
     { id: 'assumptions', label: 'Assumptions', href: '#/assumptions' },
   ];
   return (
@@ -142,6 +144,7 @@ function Shell() {
 
   if (section === 'deal' && tab === 'pack') return <OfferPackPage id={id} />;
   if (section === 'lender-pack') return <LenderPackPage />;
+  if (section === 'outreach-letters') return <OutreachLetters id={id} />;
 
   let page;
   switch (section) {
@@ -149,6 +152,7 @@ function Shell() {
     case 'deals': page = <InboxPage />; break;
     case 'areas': page = <AreasPage />; break;
     case 'rents': page = <RentsPage />; break;
+    case 'outreach': page = <OutreachPage id={id} />; break;
     case 'ask': page = <AskPage />; break;
     case 'assumptions': page = <AssumptionsPage />; break;
     case 'projects': page = <ProjectsPage />; break;
@@ -164,7 +168,7 @@ function Shell() {
     default: page = <TodayPage />;
   }
   const active = SECTION_NAV[section] ?? 'today';
-  const dealArea = ['deal', 'deals', 'areas', 'rents', 'assumptions'].includes(section);
+  const dealArea = ['deal', 'deals', 'areas', 'rents', 'outreach', 'assumptions'].includes(section);
 
   return (
     <div className="min-h-screen bg-paper">

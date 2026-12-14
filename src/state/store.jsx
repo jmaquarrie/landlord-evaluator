@@ -182,6 +182,7 @@ export function StoreProvider({ children }) {
       ...state,
       addDeal,
       updateDeal: (id, patch) => dispatch({ type: 'updateDeal', id, patch }),
+      mergeDeals: (deals) => dispatch({ type: 'mergeDeals', deals }),
       deleteDeal: (id) => dispatch({ type: 'deleteDeal', id }),
       setAssumptions: (patch) => dispatch({ type: 'setAssumptions', patch }),
       resetAssumptions: () => dispatch({ type: 'resetAssumptions' }),

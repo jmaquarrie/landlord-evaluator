@@ -60,6 +60,7 @@ All ids are text (UUIDs, or ids carried over from the browser). Most tables have
 | `templates` | Versioned templates | kind, name, version, body |
 | `lists` | Editable lists | key, items (trades, contact kinds, cost categories...) |
 | `settings` | Settings and rate tables | key, effective_from, value |
+| `outreach_campaigns`, `outreach_targets` | Vendor letters (owner only) | name, letter; address, postcode, owner_name, status, sends, follow_up_on, deal_id, contact_id |
 | `goals` | Goals and pace (owner only) | label, metric, target, start_value, start_on, target_on, entity_id |
 | `automation_rules` | Automations | trigger, conditions, action, needs_approval, enabled |
 | `app_state` | Browser app non-deal state | key (`assumptions`, `buyBox`, `settings`, `areaRents`) |
@@ -222,6 +223,21 @@ tokens. Use it for any new AI feature.
 | GET | `/api/area-flags?postcode=` | Any user. Licensing and Article 4 rules matching a postcode (`src/lib/areaRules.js`, setting `area_rules`) |
 | GET | `/api/calendar/link`, POST `/api/calendar/rotate` | Owner. The secret feed address (token in `app_state.calendar_token`); rotate replaces it |
 | GET | `/api/calendar/feed/:token.ics` | Public; the token is the secret. All-day events: certificates, fixed rates ending, insurance renewals, company filings, fixed terms ending, open tasks, follow-ups |
+
+### Review and outreach (`routes/review.js`, `domain/review.js`, `domain/incorporation.js`, `domain/outreach.js`)
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/api/refurb/history` | Owner. Per project refurb spend (setting `refurb_history` leaves out categories), £/m², overrun vs plan, median price per line item (`src/lib/refurb.js`) |
+| GET | `/api/projects/:id/review` | Planned (linked deal) vs actual: purchase, refurb, value, rent, months to refinance (`projects.data.review`), money left in, budget overruns |
+| GET | `/api/reports/incorporation` | Owner. Personal (Section 24) vs company per personally held property, one-off moving costs, payback (setting `incorporation`) |
+| GET | `/api/outreach/summary` | Owner. Campaigns with counts, letters due, reply rate |
+| POST | `/api/outreach/:id/targets` | `{ text }` one address per line (`; owner`), or `{ dealIds }`; skips duplicates and do-not-contact |
+| GET | `/api/outreach/:id/letters` | Letters due, filled in (setting `outreach` for sender and follow-up days) |
+| POST | `/api/outreach/:id/sent` | `{ targetIds }` marks posted, sets next letter date, logs on linked contacts |
+| POST | `/api/outreach/targets/:id/deal` | Makes a Lead deal and a Vendor contact, linked |
+
+Generic resources `outreach-campaigns` and `outreach-targets` (owner only).
 
 `people.other_income` is an owner-only column (`ownerOnlyColumns` in `resources.js`): members never see or filter on it.
 

@@ -128,6 +128,23 @@ export function personalPropertyTax({ otherIncome, profitBeforeFinance, financeC
   return round2(Math.max(0, withProperty - base - credit));
 }
 
+/**
+ * Tax on dividends taken on top of other income. Dividends sit at the top of income; the
+ * dividend allowance is taxed at 0% but still uses up the band. Rates from 6 April 2026
+ * (10.75% / 35.75% / 39.35%); pass others to override.
+ */
+export function dividendTax(otherIncome, dividends, { allowance = 500, basic = 0.1075, higher = 0.3575, additional = 0.3935 } = {}) {
+  if (!(dividends > 0)) return 0;
+  const other = Math.max(0, otherIncome);
+  const total = other + dividends;
+  const pa = personalAllowance(total);
+  const basicTop = pa + BASIC_BAND;
+  const from = Math.max(other, Math.min(pa, total)); // unused personal allowance covers dividends first
+  const taxedFrom = Math.min(total, from + allowance);
+  const overlap = (lo, hi) => Math.max(0, Math.min(total, hi) - Math.max(taxedFrom, lo));
+  return round2(overlap(pa, basicTop) * basic + overlap(basicTop, ADDITIONAL_THRESHOLD) * higher + overlap(ADDITIONAL_THRESHOLD, Infinity) * additional);
+}
+
 /** Marginal income tax rate for someone on this income (for display and ICR choice). */
 export function marginalRate(income) {
   if (income <= personalAllowance(income)) return 0;

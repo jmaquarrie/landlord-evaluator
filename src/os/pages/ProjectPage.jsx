@@ -7,6 +7,7 @@ import { RecordModal, RecordSection } from '../records.jsx';
 import { ledgerFields, money } from '../fields.js';
 import { dayMonth, daysUntil } from '../format.js';
 import { projectProgress } from './ProjectsPage.jsx';
+import { ProjectReview } from './ReviewPage.jsx';
 
 export default function ProjectPage({ id }) {
   return (
@@ -107,6 +108,7 @@ function Project({ id }) {
             <Button onClick={() => setEditingTask({ stage: prog.next?.stage || stageNames[0] })}>+ Add task</Button>
           )}
           <Budget p={p} canWrite={canWrite} />
+          <ProjectReview p={p} canWrite={canWrite} onSaved={project.reload} />
         </div>
         <div className="space-y-5">
           <Card title="Key dates">

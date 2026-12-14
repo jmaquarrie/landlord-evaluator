@@ -15,6 +15,7 @@ import { Cashflow } from './CashflowPage.jsx';
 import { CapitalPlanner } from './LendingPage.jsx';
 import { AgentScorecard } from './AssistantPage.jsx';
 import { Goals } from './PlanningPage.jsx';
+import { Incorporation } from './ReviewPage.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -23,6 +24,7 @@ const TABS = [
   { id: 'networth', label: 'Net worth' },
   { id: 'capital', label: 'Capital planner' },
   { id: 'goals', label: 'Goals' },
+  { id: 'incorporation', label: 'Incorporation' },
   { id: 'loans', label: 'Loans' },
   { id: 'guarantees', label: 'Guarantees' },
   { id: 'insurance', label: 'Insurance' },
@@ -66,6 +68,7 @@ function Finance({ tab }) {
       {tab === 'capital' && <CapitalPlanner filter={filter} />}
       {tab === 'agents' && <AgentScorecard />}
       {tab === 'goals' && <Goals />}
+      {tab === 'incorporation' && <Incorporation />}
       {tab === 'guarantees' && <Guarantees filter={filter} propName={propName} />}
       {tab === 'loans' && (
         <div className="space-y-3">

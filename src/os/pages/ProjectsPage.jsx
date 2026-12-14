@@ -3,6 +3,7 @@ import { Button, Modal, Select, TextInput } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
+import { RefurbHistoryCard } from './ReviewPage.jsx';
 import { EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty } from '../components.jsx';
 import { dayMonth, daysUntil, todayIso } from '../format.js';
 
@@ -69,6 +70,7 @@ function Projects() {
           ))}
         </div>
       )}
+      {session.isOwner && <div className="mt-6"><RefurbHistoryCard /></div>}
       {adding && <NewProjectModal entities={writable} defaultEntity={session.entity?.id} onClose={() => setAdding(false)} onSaved={(p) => navigate(`/project/${p.id}`)} />}
     </>
   );

@@ -171,6 +171,21 @@ export const RESOURCES = {
     columns: ['label', 'metric', 'target', 'start_value', 'start_on', 'target_on', 'entity_id', 'notes', 'archived'],
     required: ['label', 'metric', 'target', 'target_on'],
   },
+  'outreach-campaigns': {
+    scope: 'owner',
+    table: 'outreach_campaigns',
+    columns: ['name', 'letter', 'notes', 'archived'],
+    required: ['name'],
+    search: ['name'],
+  },
+  'outreach-targets': {
+    scope: 'owner',
+    table: 'outreach_targets',
+    columns: ['campaign_id', 'address', 'postcode', 'owner_name', 'contact_id', 'deal_id', 'status', 'sends', 'sent_on', 'follow_up_on', 'notes'],
+    required: ['campaign_id', 'address'],
+    search: ['address', 'postcode', 'owner_name'],
+    beforeWrite: async (db, row) => (row.postcode ? { ...row, postcode: String(row.postcode).toUpperCase().trim() } : row),
+  },
   'rent-comparables': {
     scope: 'owner',
     table: 'rent_comparables',
