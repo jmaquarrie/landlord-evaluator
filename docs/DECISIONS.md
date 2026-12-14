@@ -29,3 +29,7 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 23 | Listing intake creates deals on the server; browser sync keeps deals created after the browser's last read and hands them back | The browser was the only writer of deals; without this a phone or n8n could add a deal that the laptop then deleted |
 | 24 | Digest score is a simple, explained points score until ARV and rent are known, then the full BRR score | Alert emails only give price, beds and words; a transparent score is easier to tune than a guess at ARV |
 | 25 | A person's other income is visible to owners only | Needed for the company vs personal comparison, but private to the household |
+| 26 | The app never carries out approved actions; an executor (n8n) polls approved items and reports back | One place sends email (n8n with its own Gmail credential); the app stays free of mail credentials and every outbound action has a person's yes on record |
+| 27 | The automation token cannot approve; a signed-in person or Home Assistant with a separate APPROVAL_TOKEN can | An assistant must not be able to approve its own drafts |
+| 28 | One AI call helper (`chatJson`) with a token log and a monthly £ cap; free models never blocked | Owner's budget: pay-per-token only, with a hard stop |
+| 29 | Document search uses Postgres full-text search, not embeddings | Free, no extra service, works offline; embeddings can be added later if recall is poor |

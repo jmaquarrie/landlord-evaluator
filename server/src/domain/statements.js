@@ -26,7 +26,7 @@ export async function readStatement(db, text, { parser = 'rules', ai = null, fet
   const properties = await allProperties(db);
   if (parser === 'ai') {
     try {
-      const parsed = await parseWithAi(text, { properties, categories: (await lists(db)).cost_categories || [], ai, fetchImpl });
+      const parsed = await parseWithAi(text, { properties, categories: (await lists(db)).cost_categories || [], ai, fetchImpl, db });
       return { ...parsed, parser: 'ai' };
     } catch (err) {
       const parsed = parseWithRules(text, { properties, rules: settings.statement_rules || {}, fallbackDate });

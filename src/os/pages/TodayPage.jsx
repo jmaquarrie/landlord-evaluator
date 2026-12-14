@@ -7,6 +7,7 @@ import { ConnectPanel, EntityChip, ErrorNotice, Loading, PageHeader } from '../c
 import { addDays, dayMonth, daysUntil, dueLabel, dueTone } from '../format.js';
 import { projectProgress } from './ProjectsPage.jsx';
 import { Stat, tenancyFlags } from './PropertyPage.jsx';
+import { ApprovalsCard } from './AssistantPage.jsx';
 
 function greeting() {
   const h = new Date().getHours();
@@ -139,9 +140,7 @@ function Dashboard() {
             ))}
           </Card>
           <DealPipeline compact />
-          <Card title="Waiting for your approval" subtitle="Drafts from your assistant (Hermes) appear here once it's connected in Phase 4.">
-            <p className="text-sm text-muted">Nothing waiting.</p>
-          </Card>
+          {session.isOwner && <ApprovalsCard />}
         </div>
       </div>
       {session.entity && <p className="text-xs text-muted">Showing <EntityChip id={session.entity.id} /> only. Pick Household to see everything.</p>}

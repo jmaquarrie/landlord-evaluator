@@ -139,11 +139,17 @@ move a lead to an offer in two taps, and every agent conversation is on the cont
 **Done when:** Hermes drafts the routine work overnight and the owner approves it from the Today
 page or Home Assistant, with token spend under the monthly cap.
 
-- [ ] Approval queue table and API; Today page "Waiting for your approval"
-- [ ] Hermes connector: reads the API, writes with `X-Actor: hermes`, free models for routine
-      jobs, Claude/OpenAI for judgement jobs; token log per job and monthly cap
-- [ ] Home Assistant notifications with approve/reject
-- [ ] Ask your documents (search over attachments)
+- [x] Approval queue table and API; Today page "Waiting for your approval"; history in
+      Settings > Assistant; the automation token can't approve its own proposals
+- [x] Token log per job and monthly cap (`ai_usage`, setting `ai_budget`, model price table);
+      in-app AI calls logged and stopped at the cap; `/api/ai/allowance` and `/api/ai/usage`
+      for Hermes and n8n
+- [ ] Hermes connector itself (runs on the owner's Hermes: reads the API, proposes, logs tokens;
+      recipe in docs/AUTOMATIONS.md section 6)
+- [x] Home Assistant notifications with approve/reject (HA_* env, YAML in AUTOMATIONS.md)
+- [x] Ask your documents: text from PDFs and text files indexed on upload, full-text search,
+      optional AI answer with sources (Ask page)
+- [ ] OCR for photos and scanned PDFs so they become searchable
 - [ ] Google Calendar sync; goals and pace; sell vs hold and incorporation analysis
 
 ## Later

@@ -23,9 +23,9 @@ Browser (React PWA, src/)  ──HTTP JSON──▶  API server (Fastify, server
 | `server/src/db.js` | Postgres (`pg`) and PGlite adapters with the same `query`/`exec` interface; `migrate()` |
 | `server/src/app.js` | `buildApp({ db, attachmentsDir, apiToken, staticDir })`: plugins, auth, errors, routes |
 | `server/src/index.js` | Starts the server from env vars |
-| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements), `tenancies.js` (rent maths and checks), `companiesHouse.js`, `budgets.js`, `freeagent.js` (OAuth, import, matching), `secrets.js`, `reports.js` (P&L, MTD), `cashflow.js`, `networth.js`, `lending.js` (lender pack, capital planner), `listings.js` (alert email reader, intake, rent comps), `prospecting.js` (digest score, follow-ups, which entity buys) |
+| `server/src/domain/` | Logic with no HTTP: `records.js` (CRUD + ownership + access + audit), `resources.js` (registry), `access.js` (who sees what), `auth.js` (passwords, sessions), `ownership.js`, `customFields.js`, `projects.js`, `settings.js`, `state.js`, `audit.js`, `statementParser.js` + `statements.js` (agent statements), `tenancies.js` (rent maths and checks), `companiesHouse.js`, `budgets.js`, `freeagent.js` (OAuth, import, matching), `secrets.js`, `reports.js` (P&L, MTD), `cashflow.js`, `networth.js`, `lending.js` (lender pack, capital planner), `listings.js` (alert email reader, intake, rent comps), `prospecting.js` (digest score, follow-ups, which entity buys), `approvals.js`, `ai.js` (AI calls, token log, cap), `documents.js` (text extraction, search, ask) |
 | `server/src/routes/` | HTTP routes: `auth.js`, `records.js`, `config.js`, `attachments.js`, `state.js`, `statements.js`, `freeagent.js` |
-| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js`, `statements.test.js`, `tenancies.test.js`, `budgets.test.js`, `freeagent.test.js` (fake FreeAgent) `reports.test.js`, `cashflow.test.js`, `networth.test.js`, `lending.test.js` and `prospecting.test.js` (end to end on PGlite; statements use a PDF made with pdf-lib) |
+| `server/test/` | vitest: `ownership.test.js` (pure), `api.test.js`, `auth.test.js`, `statements.test.js`, `tenancies.test.js`, `budgets.test.js`, `freeagent.test.js` (fake FreeAgent) `reports.test.js`, `cashflow.test.js`, `networth.test.js`, `lending.test.js`, `prospecting.test.js` and `agent.test.js` (end to end on PGlite; statements use a PDF made with pdf-lib) |
 | `docs/` | Design, roadmap, decisions, this file, UI design (`docs/ui/`) |
 
 ## Data model (Phase 0)
@@ -191,13 +191,31 @@ in the entity that owned each property on the line's date. Code: `server/src/dom
 | GET | `/api/deals/:id/which-entity`, POST `/api/which-entity { deal }` | The deal run through each owning entity: company vs personal tax with each owner's share and `people.other_income`, stamp duty, money left in, cash after tax, free cash (capital planner) |
 | CRUD | `/api/rent-comparables`, `/api/contact-activities` | Generic resources (rent comps owner only; timeline shared like contacts) |
 
+### Agent operations (`routes/agent.js`, `domain/approvals.js`, `domain/ai.js`, `domain/documents.js`; owner only unless noted)
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/api/approvals` | Propose `{ kind: email\|message\|ledger\|freeagent\|task\|payment\|other, title, summary, payload, record_type, record_id, entity_id, executor, expiresInDays }`; notifies Home Assistant when set up |
+| GET | `/api/approvals?status=&executor=` | List (expired items are marked on read) |
+| POST | `/api/approvals/:id/decide` | `{ decision: approve\|reject, note, payload? }`. Not with the automation token alone; HA adds `X-Approval-Token` |
+| POST | `/api/approvals/:id/complete` | Executor reports `{ ok, result }` → done/failed |
+| GET | `/api/ai/budget`, `/api/ai/allowance?estimateGbp=` | Month's spend by job and model vs cap; may a paid job run |
+| POST | `/api/ai/usage` | Log a call `{ job, model, promptTokens, completionTokens, costGbp? }` |
+| GET | `/api/documents/search?q=` | Any user; members only see files on records they can read |
+| POST | `/api/documents/ask` | `{ question, useAi? }` → `{ answer, mode: ai\|search, sources[{ filename, record_type, record_id, passages, used }] }` |
+| POST | `/api/documents/reindex` | `{ all? }` read text from attachments not yet read |
+| GET | `/api/agent/config`, `/api/documents/config` | What is set up (no secrets) |
+
+`domain/ai.js` `chatJson()` is the one way the server calls an AI model: it checks the cap and logs
+tokens. Use it for any new AI feature.
+
 `people.other_income` is an owner-only column (`ownerOnlyColumns` in `resources.js`): members never see or filter on it.
 
 ## Environment
 
 See `.env.example`: `DATABASE_URL`, `API_TOKEN`, `PORT`, `HOST`, `ATTACHMENTS_DIR`,
 `MAX_UPLOAD_MB`, `STATIC_DIR` (defaults to `dist/`), `STATEMENT_AI_URL`/`_KEY`/`_MODEL` and
-`STATEMENT_PARSER` (optional AI statement reader, see docs/AUTOMATIONS.md), `COMPANIES_HOUSE_API_KEY`, `FREEAGENT_CLIENT_ID`/`_SECRET`/`_REDIRECT_URI`/`FREEAGENT_ENV`, `APP_SECRET`, and build-time `VITE_API_URL`.
+`STATEMENT_PARSER` (optional AI statement reader, see docs/AUTOMATIONS.md), `COMPANIES_HOUSE_API_KEY`, `FREEAGENT_CLIENT_ID`/`_SECRET`/`_REDIRECT_URI`/`FREEAGENT_ENV`, `APP_SECRET`, `ASK_AI_URL`/`_KEY`/`_MODEL`, `HA_URL`/`HA_TOKEN`/`HA_NOTIFY_SERVICE`, `APPROVAL_TOKEN`, `PUBLIC_URL`, and build-time `VITE_API_URL`.
 
 ## Known limits (Phase 0)
 

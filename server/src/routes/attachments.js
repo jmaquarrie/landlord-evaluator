@@ -10,6 +10,7 @@ import { audit } from '../domain/audit.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { newId } from '../domain/ids.js';
 import { accessOf, actorOf } from './records.js';
+import { indexAttachment } from '../domain/documents.js';
 
 // Files follow their record: you can see a file if you can see the record it's on.
 async function checkRecord(db, req, recordType, recordId, mode) {
@@ -29,7 +30,7 @@ export default async function attachmentRoutes(app, { db, attachmentsDir }) {
   app.get('/api/attachments/:recordType/:recordId', async (req) => {
     await checkRecord(db, req, req.params.recordType, req.params.recordId, 'read');
     return (await db.query(
-      'SELECT * FROM attachments WHERE record_type = $1 AND record_id = $2 ORDER BY created_at DESC',
+      'SELECT id, record_type, record_id, filename, mime, size, storage, storage_key, tags, created_at, text_status FROM attachments WHERE record_type = $1 AND record_id = $2 ORDER BY created_at DESC',
       [req.params.recordType, req.params.recordId],
     )).rows;
   });
@@ -52,7 +53,10 @@ export default async function attachmentRoutes(app, { db, attachmentsDir }) {
         [id, recordType, recordId, filename, part.mimetype, buf.length, key, tags],
       );
       await audit(db, { actor: actorOf(req), action: 'attach', recordType, recordId, after: rows[0] });
-      saved.push(rows[0]);
+      // Read the text now so the file is searchable straight away (PDF and text files).
+      const { search: _s, text_content: _t, ...row } = rows[0];
+      row.text_status = await indexAttachment(db, attachmentsDir, rows[0]);
+      saved.push(row);
     }
     if (!saved.length) throw badRequest('No file in the upload');
     reply.code(201);

@@ -6,6 +6,7 @@
 //          set with STATEMENT_AI_URL / STATEMENT_AI_KEY / STATEMENT_AI_MODEL. Sends the statement text
 //          and your property names and postcodes to that endpoint, so only turn it on if you're happy with that.
 // Both return { period_start, period_end, stated_payout, lines[], notes[] }; nothing is saved here.
+import { chatJson } from './ai.js';
 
 const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
 const pad = (n) => String(n).padStart(2, '0');
@@ -178,7 +179,7 @@ export function parseWithRules(text, { properties = [], rules = {}, fallbackDate
 }
 
 /** The AI reader, through any OpenAI-compatible /chat/completions endpoint. */
-export async function parseWithAi(text, { properties = [], categories = [], ai, fetchImpl = fetch }) {
+export async function parseWithAi(text, { properties = [], categories = [], ai, fetchImpl = fetch, db = null }) {
   if (!ai?.url || !ai?.model) throw new Error('AI reader is not set up (STATEMENT_AI_URL and STATEMENT_AI_MODEL)');
   const known = properties.map((p) => ({ id: p.id, name: p.name, postcode: p.postcode || null }));
   const system = [
@@ -192,20 +193,7 @@ export async function parseWithAi(text, { properties = [], categories = [], ai, 
     'Dates on UK statements are day first.',
   ].join(' ');
   const user = `Known properties: ${JSON.stringify(known)}\n\nStatement text:\n${String(text).slice(0, 40000)}`;
-  const res = await fetchImpl(`${ai.url.replace(/\/$/, '')}/chat/completions`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...(ai.key ? { authorization: `Bearer ${ai.key}` } : {}) },
-    body: JSON.stringify({
-      model: ai.model,
-      temperature: 0,
-      response_format: { type: 'json_object' },
-      messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-    }),
-  });
-  if (!res.ok) throw new Error(`AI reader returned ${res.status}`);
-  const data = await res.json();
-  const content = data?.choices?.[0]?.message?.content || '';
-  const json = JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+  const json = await chatJson({ ai, system, user, fetchImpl, db, job: 'statement-reader' });
   const ids = new Map(properties.map((p) => [p.id, p]));
   const isDate = (s) => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);
   const lines = (Array.isArray(json.lines) ? json.lines : [])

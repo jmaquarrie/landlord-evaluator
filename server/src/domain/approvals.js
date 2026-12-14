@@ -1,0 +1,114 @@
+// Approval queue. An assistant (Hermes, n8n) proposes; a person approves or rejects (Today page or
+// a Home Assistant phone notification); the executor polls for approved items, carries them out
+// and reports back. The app itself never sends anything.
+import { audit } from './audit.js';
+import { badRequest, conflict, notFound } from './errors.js';
+import { newId } from './ids.js';
+import { setting } from './settings.js';
+
+const KINDS = ['email', 'message', 'ledger', 'freeagent', 'task', 'payment', 'other'];
+
+export async function expireOld(db) {
+  await db.query("UPDATE approvals SET status = 'expired', updated_at = now() WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at < now()");
+}
+
+export async function createApproval(db, body, { actor = 'automation', notify = null } = {}) {
+  const title = String(body?.title || '').trim();
+  if (!title) throw badRequest('title is required');
+  const kind = KINDS.includes(body.kind) ? body.kind : 'other';
+  const cfg = (await setting(db, 'approvals')) || {};
+  const days = Number(body.expiresInDays ?? cfg.expireAfterDays) || 0;
+  const payload = body.payload && typeof body.payload === 'object' ? body.payload : {};
+  if (JSON.stringify(payload).length > 200000) throw badRequest('payload is too big');
+  const { rows } = await db.query(
+    `INSERT INTO approvals (id, kind, title, summary, payload, record_type, record_id, entity_id, executor, requested_by, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $11::int > 0 THEN now() + make_interval(days => $11::int) END) RETURNING *`,
+    [newId(), kind, title.slice(0, 200), body.summary ? String(body.summary).slice(0, 4000) : null, JSON.stringify(payload),
+      body.record_type ? String(body.record_type).slice(0, 40) : null, body.record_id ? String(body.record_id).slice(0, 80) : null,
+      body.entity_id || null, String(body.executor || 'n8n').slice(0, 40), actor, days],
+  );
+  const a = rows[0];
+  await audit(db, { actor, action: 'propose', recordType: 'approvals', recordId: a.id, after: a });
+  if (notify && cfg.notify !== false) {
+    try {
+      if (await notify(a)) await db.query('UPDATE approvals SET notified_at = now() WHERE id = $1', [a.id]);
+    } catch {
+      // A failed notification must not lose the proposal; it is still on the Today page.
+    }
+  }
+  return a;
+}
+
+export async function listApprovals(db, { status = null, executor = null, limit = 100 } = {}) {
+  await expireOld(db);
+  const where = [];
+  const params = [];
+  if (status) { params.push(String(status).split(',')); where.push(`status = ANY($${params.length})`); }
+  if (executor) { params.push(executor); where.push(`executor = $${params.length}`); }
+  return (await db.query(
+    `SELECT * FROM approvals ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC LIMIT ${Math.min(500, Number(limit) || 100)}`,
+    params,
+  )).rows;
+}
+
+async function get(db, id) {
+  const a = (await db.query('SELECT * FROM approvals WHERE id = $1', [id])).rows[0];
+  if (!a) throw notFound('Approval not found');
+  return a;
+}
+
+/** approve | reject, by a person. Only pending items; edits to the payload may come with approval. */
+export async function decide(db, id, { decision, note = null, payload = undefined }, { actor }) {
+  await expireOld(db);
+  const before = await get(db, id);
+  if (before.status !== 'pending') throw conflict(`Already ${before.status}`);
+  if (!['approve', 'reject'].includes(decision)) throw badRequest('decision is approve or reject');
+  const status = decision === 'approve' ? 'approved' : 'rejected';
+  const nextPayload = payload && typeof payload === 'object' && decision === 'approve' ? payload : before.payload;
+  const { rows } = await db.query(
+    `UPDATE approvals SET status = $2, decided_by = $3, decided_at = now(), decision_note = $4, payload = $5, updated_at = now()
+     WHERE id = $1 AND status = 'pending' RETURNING *`,
+    [id, status, actor, note ? String(note).slice(0, 1000) : null, JSON.stringify(nextPayload)],
+  );
+  if (!rows[0]) throw conflict('Decided by someone else just now');
+  await audit(db, { actor, action: decision, recordType: 'approvals', recordId: id, before, after: rows[0] });
+  return rows[0];
+}
+
+/** The executor reports what happened to an approved item. */
+export async function complete(db, id, { ok = true, result = null }, { actor }) {
+  const before = await get(db, id);
+  if (before.status !== 'approved') throw conflict(`Only approved items can be completed (this one is ${before.status})`);
+  const { rows } = await db.query(
+    'UPDATE approvals SET status = $2, executed_at = now(), result = $3, updated_at = now() WHERE id = $1 RETURNING *',
+    [id, ok ? 'done' : 'failed', result === null ? null : JSON.stringify(result)],
+  );
+  await audit(db, { actor, action: ok ? 'done' : 'failed', recordType: 'approvals', recordId: id, before, after: rows[0] });
+  return rows[0];
+}
+
+/**
+ * Home Assistant phone notification with Approve / Reject buttons (HA companion app actions).
+ * Config: HA_URL, HA_TOKEN (long-lived access token), HA_NOTIFY_SERVICE (e.g. mobile_app_my_phone).
+ */
+export function homeAssistantNotifier({ url, token, service, fetchImpl = fetch }) {
+  if (!url || !token || !service) return null;
+  return async (a) => {
+    const res = await fetchImpl(`${url.replace(/\/$/, '')}/api/services/notify/${encodeURIComponent(service)}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        title: 'Approval needed',
+        message: `${a.title}${a.summary ? `\n${a.summary.slice(0, 300)}` : ''}`,
+        data: {
+          tag: `approval-${a.id}`,
+          actions: [
+            { action: `PROPERTY_OS_APPROVE_${a.id}`, title: 'Approve' },
+            { action: `PROPERTY_OS_REJECT_${a.id}`, title: 'Reject' },
+          ],
+        },
+      }),
+    });
+    return res.ok;
+  };
+}

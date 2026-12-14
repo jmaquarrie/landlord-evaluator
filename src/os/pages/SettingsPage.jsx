@@ -8,6 +8,7 @@ import { useSession } from '../session.jsx';
 import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
 import { NATIONS, todayIso } from '../format.js';
 import { FreeAgentSettings } from './FreeAgentPage.jsx';
+import { AssistantSettings } from './AssistantPage.jsx';
 
 const SECTIONS = [
   { id: 'server', label: 'Server and data' },
@@ -17,6 +18,7 @@ const SECTIONS = [
   { id: 'rules', label: 'Rules and thresholds' },
   { id: 'automations', label: 'Automations' },
   { id: 'freeagent', label: 'FreeAgent' },
+  { id: 'assistant', label: 'Assistant and AI' },
   { id: 'users', label: 'People and access' },
 ];
 
@@ -52,6 +54,7 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'automations' && <AutomationsSection />}
               {active === 'users' && <UsersSection />}
               {active === 'freeagent' && <FreeAgentSettings />}
+              {active === 'assistant' && <AssistantSettings />}
             </>
           )}
         </div>
@@ -484,6 +487,8 @@ const THRESHOLDS = {
   listing_intake: { label: 'Listing intake and rent estimates', fields: { longListedDays: 'Long time listed after (days)', rentCompMonths: 'Use rents seen in the last (months)', minRentComps: 'Rents needed for an estimate' } },
   digest: { label: 'Morning digest', fields: { minScore: 'Hide listings scoring under', maxItems: 'Most listings shown', hours: 'Look back (hours)' } },
   follow_up_cadences: { label: 'Follow-up cadence by contact type (days)', dynamic: true },
+  ai_budget: { label: 'AI spending cap', fields: { monthlyCapGbp: 'Monthly cap (£)', warnAtPercent: 'Warn at (% of cap)' } },
+  approvals: { label: 'Approvals', fields: { expireAfterDays: 'Unanswered proposals expire after (days)' } },
   capital_planner: { label: 'Capital planner and lender pack', fields: { targetLtvPercent: 'Refinance to LTV (%)', stressRatePercent: 'Lender stress rate (%)', icrCompanyPercent: 'Rental cover needed, company (%)', icrPersonalPercent: 'Rental cover needed, personal (%)', refinanceCostGbp: 'Cost to refinance (£)', minReleaseGbp: 'Smallest release worth doing (£)', dealCashNeededGbp: 'Cash a deal needs (£)' } },
   cashflow: { label: 'Cashflow forecast', fields: { maintenancePercentOfRent: 'Maintenance allowance (% of rent)', compliancePerPropertyGbp: 'Certificates per property per year (£)' } },
   mtd_thresholds: { label: 'MTD for Income Tax thresholds', fields: { 2026: 'From 2026/27 (£)', 2027: 'From 2027/28 (£)', 2028: 'From 2028/29 (£)' } },

@@ -1,0 +1,267 @@
+// Phase 4 screens: approvals (Today card and history), Settings > Assistant (AI spend and cap,
+// Home Assistant), and Ask (search and questions over your documents).
+// Server: server/src/routes/agent.js.
+import { useState } from 'react';
+import { Button, Card, Notice, Tag, cx } from '../../components/ui.jsx';
+import { api, openFile, useLoad } from '../api.js';
+import { useSession } from '../session.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
+
+const KIND_LABEL = { email: 'Email', message: 'Message', ledger: 'Books', freeagent: 'FreeAgent', task: 'Task', payment: 'Payment', other: 'Other' };
+const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+const gbp2 = (n) => `£${Number(n || 0).toFixed(2)}`;
+
+/** What an approved item will do, in plain words (emails show to, subject and body). */
+function PayloadView({ payload }) {
+  if (!payload || !Object.keys(payload).length) return null;
+  if (payload.to || payload.subject || payload.body) {
+    return (
+      <div className="mt-2 rounded-lg border border-line bg-paper p-3 text-sm">
+        {payload.to && <div><span className="text-muted">To:</span> {Array.isArray(payload.to) ? payload.to.join(', ') : payload.to}</div>}
+        {payload.subject && <div><span className="text-muted">Subject:</span> {payload.subject}</div>}
+        {payload.body && <p className="mt-2 whitespace-pre-wrap">{payload.body}</p>}
+      </div>
+    );
+  }
+  return <pre className="mt-2 max-h-48 overflow-auto rounded-lg bg-paper p-3 text-xs">{JSON.stringify(payload, null, 2)}</pre>;
+}
+
+/** Today: what the assistant wants to do, with approve and reject. */
+export function ApprovalsCard() {
+  const list = useLoad(() => api.get('/api/approvals', { status: 'pending', limit: 20 }), 'approvals');
+  const [open, setOpen] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  const act = async (a, decision) => {
+    setBusy(a.id);
+    setError(null);
+    try {
+      await api.post(`/api/approvals/${a.id}/decide`, { decision });
+      list.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const items = list.data || [];
+  return (
+    <Card title="Waiting for your approval" subtitle="Drafts from your assistant. Nothing is sent or changed until you approve."
+      actions={<a href="#/settings/assistant" className="text-sm text-teal underline">History</a>}>
+      <ErrorNotice error={error || list.error} onRetry={list.reload} />
+      {list.loading ? <Loading /> : items.length === 0 ? <p className="text-sm text-muted">Nothing waiting.</p> : (
+        <ul className="divide-y divide-line">
+          {items.map((a) => (
+            <li key={a.id} className="py-3 first:pt-0">
+              <button type="button" className="block w-full text-left" onClick={() => setOpen(open === a.id ? null : a.id)} aria-expanded={open === a.id}>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-sm font-medium">{a.title}</span>
+                  <Tag>{KIND_LABEL[a.kind] || a.kind}</Tag>
+                </div>
+                <div className="text-xs text-muted">From {a.requested_by} · {when(a.created_at)}</div>
+              </button>
+              {open === a.id && (
+                <>
+                  {a.summary && <p className="mt-2 whitespace-pre-wrap text-sm">{a.summary}</p>}
+                  <PayloadView payload={a.payload} />
+                </>
+              )}
+              <div className="mt-2 flex gap-2">
+                <Button size="sm" variant="primary" disabled={busy === a.id} onClick={() => act(a, 'approve')}>Approve</Button>
+                <Button size="sm" disabled={busy === a.id} onClick={() => act(a, 'reject')}>Reject</Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** Settings > Assistant: spend against the monthly cap, prices, set-up status and history. */
+export function AssistantSettings() {
+  const budget = useLoad(() => api.get('/api/ai/budget'), 'budget');
+  const cfg = useLoad(() => api.get('/api/agent/config'), 'agentcfg');
+  const settings = useLoad(() => api.get('/api/config/settings'), 'settings');
+  const history = useLoad(() => api.get('/api/approvals', { limit: 50 }), 'approval-history');
+  const [reindex, setReindex] = useState(null);
+  if (budget.loading || settings.loading) return <Loading />;
+  const b = budget.data;
+  const doReindex = async () => {
+    setReindex('Reading…');
+    try {
+      const r = await api.post('/api/documents/reindex', {});
+      setReindex(`Checked ${r.checked}: ${r.ok} with text, ${r.no_text} without (photos, scans), ${r.failed} failed.`);
+      cfg.reload();
+    } catch (e) {
+      setReindex(e.message);
+    }
+  };
+  return (
+    <div className="space-y-5">
+      <ErrorNotice error={budget.error} onRetry={budget.reload} />
+      {b && (
+        <Card title={`AI spend, ${new Date(`${b.month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`}
+          subtitle="Every AI call the app makes is logged here; Hermes and n8n report theirs to /api/ai/usage. Free models cost £0 and always run.">
+          <div className="flex flex-wrap items-end gap-6">
+            <div><div className="text-xs text-muted">Spent</div><div className="font-display text-3xl font-bold tabular-nums">{gbp2(b.spent)}</div></div>
+            <div><div className="text-xs text-muted">Monthly cap</div><div className="font-display text-3xl font-bold tabular-nums">{b.cap ? gbp2(b.cap) : 'None'}</div></div>
+            <div><div className="text-xs text-muted">Tokens</div><div className="font-display text-3xl font-bold tabular-nums">{b.tokens.toLocaleString('en-GB')}</div></div>
+          </div>
+          {b.cap > 0 && (
+            <div className="mt-4">
+              <div className="h-2 overflow-hidden rounded-full bg-paper" role="progressbar" aria-valuenow={b.usedPercent} aria-valuemin={0} aria-valuemax={100} aria-label="Share of the monthly cap used">
+                <div className={cx('h-full rounded-full', b.over ? 'bg-rose-600' : b.warn ? 'bg-amber-500' : 'bg-teal')} style={{ width: `${Math.min(100, b.usedPercent)}%` }} />
+              </div>
+              <p className="mt-1 text-xs text-muted">{b.usedPercent}% used{b.over ? ': paid models are paused until next month or a higher cap' : b.warn ? ': nearly at the cap' : ''}. Change the cap in Rules and thresholds.</p>
+            </div>
+          )}
+          {b.byJob.length > 0 && (
+            <table className="mt-4 w-full text-sm">
+              <thead><tr className="text-left text-xs text-muted"><th className="py-1 font-medium">Job</th><th className="font-medium">Model</th><th className="text-right font-medium">Calls</th><th className="text-right font-medium">Tokens</th><th className="text-right font-medium">Cost</th></tr></thead>
+              <tbody>{b.byJob.map((r) => (
+                <tr key={`${r.job}${r.model}`} className="border-t border-line"><td className="py-1.5">{r.job}</td><td>{r.model || '—'}</td><td className="text-right tabular-nums">{r.calls}</td><td className="text-right tabular-nums">{(r.prompt_tokens + r.completion_tokens).toLocaleString('en-GB')}</td><td className="text-right tabular-nums">{gbp2(r.cost)}</td></tr>
+              ))}</tbody>
+            </table>
+          )}
+        </Card>
+      )}
+      <Prices value={settings.data?.ai_budget || {}} onSaved={() => { settings.reload(); budget.reload(); }} />
+      <Card title="Connections" subtitle="Set on the server in .env; see docs/AUTOMATIONS.md">
+        <ul className="space-y-2 text-sm">
+          <li className="flex justify-between gap-3"><span>Home Assistant phone notifications (HA_URL, HA_TOKEN, HA_NOTIFY_SERVICE)</span><Tag tone={cfg.data?.homeAssistant ? 'success' : 'neutral'}>{cfg.data?.homeAssistant ? 'On' : 'Off'}</Tag></li>
+          <li className="flex justify-between gap-3"><span>Approve from the phone (APPROVAL_TOKEN)</span><Tag tone={cfg.data?.approvalToken ? 'success' : 'neutral'}>{cfg.data?.approvalToken ? 'On' : 'Off'}</Tag></li>
+          <li className="flex justify-between gap-3"><span>AI answers for Ask (ASK_AI_* or STATEMENT_AI_*)</span><Tag tone={cfg.data?.askAiModel ? 'success' : 'neutral'}>{cfg.data?.askAiModel || 'Off: search only'}</Tag></li>
+        </ul>
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm">
+          <span>Documents read for search: {Object.entries(cfg.data?.documents || {}).map(([k, n]) => `${n} ${k.replace('_', ' ')}`).join(', ') || 'none yet'}</span>
+          <Button size="sm" onClick={doReindex}>Read new documents</Button>
+          {reindex && <span className="text-muted">{reindex}</span>}
+        </div>
+      </Card>
+      <Card padded={false}>
+        <TableHeader title="Approval history" subtitle="Last 50 proposals and what happened to them" />
+        <Table rows={history.data || []} empty={<p className="px-5 pb-5 text-sm text-muted">Nothing yet.</p>}
+          columns={[
+            { key: 'title', label: 'What', render: (a) => <div><div className="font-medium">{a.title}</div><div className="text-xs text-muted">{KIND_LABEL[a.kind] || a.kind} · from {a.requested_by} · run by {a.executor}</div></div> },
+            { key: 'created_at', label: 'Asked', render: (a) => when(a.created_at) },
+            { key: 'status', label: 'Status', render: (a) => <Tag tone={{ pending: 'warning', approved: 'accent', done: 'success', rejected: 'neutral', failed: 'danger', expired: 'neutral' }[a.status]}>{a.status}</Tag> },
+            { key: 'decided_by', label: 'Decided', render: (a) => (a.decided_by ? `${a.decided_by}, ${when(a.decided_at)}` : '—') },
+          ]} />
+      </Card>
+    </div>
+  );
+}
+
+/** Price per million tokens for each model, in £. Models not listed use "default". */
+function Prices({ value, onSaved }) {
+  const [rows, setRows] = useState(() => Object.entries(value.pricesPerMillionTokensGbp || { default: { in: 0, out: 0 } }).map(([model, p]) => ({ model, in: p.in ?? 0, out: p.out ?? 0 })));
+  const [error, setError] = useState(null);
+  const set = (i, patch) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const save = async () => {
+    setError(null);
+    try {
+      const prices = Object.fromEntries(rows.filter((r) => r.model.trim()).map((r) => [r.model.trim(), { in: Number(r.in) || 0, out: Number(r.out) || 0 }]));
+      await api.put('/api/config/settings/ai_budget', { value: { ...value, pricesPerMillionTokensGbp: prices } });
+      onSaved();
+    } catch (e) {
+      setError(e);
+    }
+  };
+  const input = 'h-8 w-full rounded-md border border-line bg-white px-2 text-sm';
+  return (
+    <Card title="Model prices" subtitle="£ per million tokens, in and out. Use the model name exactly as the server sends it. Free models: leave at 0."
+      actions={<Button variant="primary" size="sm" onClick={save}>Save prices</Button>}>
+      <ErrorNotice error={error} />
+      <table className="w-full text-sm">
+        <thead><tr className="text-left text-xs text-muted"><th className="py-1 font-medium">Model</th><th className="font-medium">In (£/M)</th><th className="font-medium">Out (£/M)</th><th /></tr></thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} className="border-t border-line">
+              <td className="py-1.5 pr-2"><input aria-label="Model" className={input} value={r.model} disabled={r.model === 'default'} onChange={(e) => set(i, { model: e.target.value })} /></td>
+              <td className="pr-2"><input aria-label="Price in" inputMode="decimal" className={input} value={r.in} onChange={(e) => set(i, { in: e.target.value })} /></td>
+              <td className="pr-2"><input aria-label="Price out" inputMode="decimal" className={input} value={r.out} onChange={(e) => set(i, { out: e.target.value })} /></td>
+              <td>{r.model !== 'default' && <button type="button" className="text-xs text-muted underline" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>Remove</button>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button type="button" className="mt-2 text-sm font-medium text-teal underline" onClick={() => setRows((r) => [...r, { model: '', in: 0, out: 0 }])}>Add a model</button>
+    </Card>
+  );
+}
+
+/** Ask: search your documents, or ask a question and get an answer with its sources. */
+export default function AskPage() {
+  return (
+    <RequireServer title="Ask your documents">
+      <Ask />
+    </RequireServer>
+  );
+}
+
+const RECORD_HREF = {
+  property: (id) => `#/property/${id}/documents`, contact: (id) => `#/contact/${id}`, project: (id) => `#/project/${id}`,
+  entity: (id) => `#/entity/${id}`, deal: (id) => `#/deal/${id}`,
+};
+
+function Ask() {
+  const session = useSession();
+  const cfg = useLoad(() => api.get('/api/documents/config'), 'askcfg');
+  const [q, setQ] = useState('');
+  const [state, setState] = useState(null);
+  const run = async (useAi) => {
+    if (!q.trim()) return;
+    setState({ loading: true });
+    try {
+      const r = await api.post('/api/documents/ask', { question: q.trim(), useAi });
+      setState({ r });
+    } catch (e) {
+      setState({ error: e });
+    }
+  };
+  const ai = cfg.data?.aiAvailable;
+  return (
+    <>
+      <PageHeader title="Ask your documents" subtitle="Tenancy agreements, certificates, mortgage offers, policies: anything uploaded as a PDF or text file." switcher={false} />
+      <Card>
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(true); }}>
+          <input aria-label="Question" className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-4 text-base" placeholder="When does the gas certificate at 12 Sample Street run out?" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Button variant="primary" type="submit" disabled={!q.trim() || state?.loading}>{ai ? 'Ask' : 'Search'}</Button>
+          {ai && <Button type="button" onClick={() => run(false)} disabled={!q.trim() || state?.loading}>Search only</Button>}
+        </form>
+        <p className="mt-2 text-xs text-muted">
+          {ai ? `Answers come from ${cfg.data.aiModel}: the matching passages are sent to it, so use a model you trust with these documents. AI calls count towards the monthly cap.` : 'No AI model set up on the server, so this shows the matching passages. Photos and scanned PDFs have no text to search yet.'}
+          {session.isOwner && <> <a className="underline" href="#/settings/assistant">Settings › Assistant</a></>}
+        </p>
+      </Card>
+      <div className="mt-5 space-y-4">
+        {state?.loading && <Loading />}
+        {state?.error && <ErrorNotice error={state.error} />}
+        {state?.r && (
+          <>
+            {state.r.answer && (
+              <div className="rounded-2xl bg-ink p-5 text-white">
+                <div className="text-xs font-medium text-white/70">Answer</div>
+                <p className="mt-1 whitespace-pre-wrap text-lg">{state.r.answer}</p>
+              </div>
+            )}
+            {state.r.note && <Notice>{state.r.note}</Notice>}
+            {state.r.sources.map((s) => (
+              <Card key={s.id}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <button type="button" className="font-medium text-teal underline" onClick={() => openFile(`/api/attachments/file/${s.id}`)}>{s.filename}</button>
+                  <span className="flex items-center gap-2 text-xs text-muted">
+                    {s.used && <Tag tone="success">Used in the answer</Tag>}
+                    {RECORD_HREF[s.record_type] ? <a className="underline" href={RECORD_HREF[s.record_type](s.record_id)}>Open the {s.record_type}</a> : s.record_type}
+                  </span>
+                </div>
+                {s.passages.map((p, i) => <p key={i} className="mt-2 text-sm text-ink/80">{p}</p>)}
+              </Card>
+            ))}
+          </>
+        )}
+      </div>
+    </>
+  );
+}

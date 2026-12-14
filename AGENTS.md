@@ -16,7 +16,8 @@ roughly 90% of routine work automated and approved with one tap.
 - Code layout, schema and API: `docs/ARCHITECTURE.md`
 - Phases, checklists and done-when gates: `docs/ROADMAP.md`
 - Installing, backups, restore and updates: `docs/OPERATIONS.md`
-- n8n recipes, automation token and the optional AI statement reader: `docs/AUTOMATIONS.md`
+- n8n recipes, automation token, AI readers, approval queue, Home Assistant and token cap: `docs/AUTOMATIONS.md`
+- Any new AI feature must call `chatJson()` in `server/src/domain/ai.js` (cap check and token log), and anything that sends or changes money outside the app must go through `POST /api/approvals`
 - UI design (8 screens, with PNG screenshots): `docs/ui/README.md`
 
 ## Hard rules

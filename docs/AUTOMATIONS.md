@@ -129,7 +129,83 @@ Scores: 50 to start, +15 price within the buy box (−25 over), +10 in your area
 signal (up to +15), −10 for each lender red flag. Deals with ARV, rent and works filled in use the
 full BRR score instead. Tune in Settings > Rules (`digest`, `listing_intake`) and the buy box.
 
-## 6. Ideas for next recipes
+## 6. Hermes (or any assistant) and the approval queue
+
+The rule: an assistant may read anything and draft anything, but whatever leaves the system
+(an email, a message) or changes money (posting to the books, FreeAgent) goes through the
+approval queue first. The app never carries out an approved item itself; the executor does.
+
+1. **Propose**: `POST /api/approvals` with the automation token and `X-Actor: hermes`:
+   ```json
+   { "kind": "email", "title": "Ask the agent for the EICR at 12 Sample Street",
+     "summary": "The EICR on file ran out on 1 December.",
+     "payload": { "to": "agent@example.com", "subject": "EICR", "body": "..." },
+     "record_type": "property", "record_id": "<id>", "executor": "n8n" }
+   ```
+   It shows on Today under "Waiting for your approval" (and on your phone, see below). You can
+   approve, reject, or (through the API) approve with an edited `payload`. Unanswered items
+   expire after `approvals.expireAfterDays`.
+2. **Carry out**: n8n polls `GET /api/approvals?status=approved&executor=n8n` every few minutes,
+   does the action (Gmail: Send with `payload.to/subject/body`), then reports
+   `POST /api/approvals/<id>/complete` with `{ "ok": true, "result": { ... } }` (or `ok: false`).
+3. **Cannot self-approve**: `POST /api/approvals/<id>/decide` refuses the automation token on
+   its own. A person signed in to the app, or Home Assistant with `X-Approval-Token`, decides.
+
+Token spending:
+
+- Before a paid job: `GET /api/ai/allowance?estimateGbp=0.05` → `{ allowed, spent, cap }`.
+  Free models (price 0) are always allowed.
+- After each call: `POST /api/ai/usage` `{ "job": "overnight-drafts", "model": "...",
+  "promptTokens": 1200, "completionTokens": 300 }` (or `costGbp` if the provider tells you).
+  Cost comes from Settings > Assistant > Model prices when not given.
+- The app's own AI calls (statement reader, Ask) are logged automatically and stop with a
+  clear error when the month's cap is spent on a paid model.
+- Cap and warning level: Settings > Rules > AI spending cap.
+
+## 7. Approve from your phone (Home Assistant)
+
+With `HA_URL`, `HA_TOKEN` and `HA_NOTIFY_SERVICE` set, each new proposal sends a notification to
+the HA companion app with Approve and Reject buttons. To act on the buttons, add to HA's
+`configuration.yaml` (secrets in `secrets.yaml`):
+
+```yaml
+rest_command:
+  property_os_decide:
+    url: "http://property-os:8787/api/approvals/{{ id }}/decide"
+    method: POST
+    headers:
+      Authorization: !secret property_os_bearer       # "Bearer <API_TOKEN>"
+      X-Approval-Token: !secret property_os_approval  # APPROVAL_TOKEN
+      X-Actor: home-assistant
+    content_type: application/json
+    payload: '{"decision": "{{ decision }}"}'
+
+automation:
+  - alias: Property OS approval buttons
+    trigger:
+      - platform: event
+        event_type: mobile_app_notification_action
+    condition: "{{ trigger.event.data.action.startswith('PROPERTY_OS_') }}"
+    action:
+      - service: rest_command.property_os_decide
+        data:
+          decision: "{{ 'approve' if trigger.event.data.action.startswith('PROPERTY_OS_APPROVE_') else 'reject' }}"
+          id: "{{ trigger.event.data.action.split('_')[-1] }}"
+```
+
+Approval ids are UUIDs (no underscores), so the last part of the action name is the id.
+
+## 8. Ask your documents
+
+PDFs and text files are read when uploaded and indexed for search (Postgres full-text). Photos
+and scanned PDFs have no text yet (OCR would be a later addition). Files uploaded before this
+existed: Settings > Assistant > "Read new documents".
+
+The Ask page searches them; with `ASK_AI_*` (or `STATEMENT_AI_*`) set it also answers the
+question from the best matching passages and marks which documents it used. Privacy: those
+passages are sent to that AI endpoint. Use "Search only" to keep everything on the server.
+
+## 9. Ideas for next recipes
 
 - Certificate expiry reminders to the letting agent (Phase 1, needs approval before sending)
 - Log emails with a contact to their timeline (`POST /api/contact-activities`)
