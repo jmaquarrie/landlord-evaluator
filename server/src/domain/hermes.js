@@ -136,7 +136,9 @@ export function contextNote(context) {
   if (context.page) parts.push(`page ${String(context.page).slice(0, 200)}`);
   if (context.recordType && context.recordId) parts.push(`${String(context.recordType).slice(0, 40)} ${String(context.recordId).slice(0, 80)}`);
   if (context.title) parts.push(`"${String(context.title).slice(0, 200)}"`);
-  return parts.length ? `The owner is looking at ${parts.join(', ')} in the app. "This" or "here" means that.` : null;
+  const note = parts.length ? `The owner is looking at ${parts.join(', ')} in the app. "This" or "here" means that.` : null;
+  const body = context.text ? `What it says:\n---\n${String(context.text).slice(0, 8000)}\n---` : null;
+  return [note, body].filter(Boolean).join('\n\n') || null;
 }
 
 /** Reads an OpenAI-style stream (SSE "data:" lines) or a plain JSON reply. */
@@ -246,6 +248,36 @@ export async function chat(db, { conversationId = null, message, context = null,
     note: ok ? null : reply,
   });
   return { conversation: convo, message: saved };
+}
+
+/**
+ * One question to the chosen agent, not saved as a chat (e.g. "draft a reply to this email").
+ * Returns the answer text. Throws a clear error if Hermes isn't set up or can't be reached.
+ */
+export async function askAgent(db, { system, user, job = 'agent' }, { actor = 'app', fetchImpl = fetch, env = process.env } = {}) {
+  const s = await hermesSettings(db);
+  const chosen = parseAgent(s.agent);
+  if (!chosen) throw badRequest('Pick a Hermes agent first in Settings > Hermes chat');
+  const conn = await resolve(db, chosen.connection, env);
+  let res;
+  try {
+    res = await fetchImpl(`${conn.base}/chat/completions`, {
+      method: 'POST',
+      headers: { ...conn.headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: chosen.model, stream: false, messages: [{ role: 'system', content: [s.systemPrompt, system].filter(Boolean).join('\n\n') }, { role: 'user', content: user }] }),
+      signal: AbortSignal.timeout(5 * 60 * 1000),
+    });
+  } catch (e) {
+    throw new HttpError(502, `Couldn't reach ${conn.label}: ${e.message}`);
+  }
+  if (!res.ok) throw new HttpError(502, res.status === 401 || res.status === 403 ? 'Hermes refused the key. Check it in Settings > Hermes chat.' : `Hermes replied ${res.status}`);
+  const { text, usage } = await readReply(res, () => {});
+  await logUsage(db, {
+    job, provider: `hermes:${conn.id}`, model: chosen.model, actor, ok: Boolean(text),
+    promptTokens: usage?.prompt_tokens || 0, completionTokens: usage?.completion_tokens || 0,
+  });
+  if (!text.trim()) throw new HttpError(502, 'Hermes sent an empty answer');
+  return text.trim();
 }
 
 /** What to put in Hermes so it can read the app: MCP server entry and API server lines. */

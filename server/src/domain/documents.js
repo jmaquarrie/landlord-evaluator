@@ -91,17 +91,21 @@ const STOP = new Set(['the', 'and', 'for', 'what', 'when', 'where', 'which', 'wh
  * Search. `allowed(row)` filters out documents the user may not see (members).
  * Returns [{ id, filename, record_type, record_id, tags, rank, passages }].
  */
-export async function searchDocuments(db, q, { limit = 10, allowed = null } = {}) {
+export async function searchDocuments(db, q, { limit = 10, allowed = null, recordType = null, recordId = null } = {}) {
   const query = String(q || '').trim().slice(0, 300);
   if (!query) return [];
+  // Within one record's documents. A property also covers its projects' documents.
+  const scoped = Boolean(recordType && recordId);
   const rows = (await db.query(
     `SELECT id, record_type, record_id, filename, tags, created_at, text_content,
             ts_rank(search, websearch_to_tsquery('english', $1)) AS rank
        FROM attachments
       WHERE search @@ websearch_to_tsquery('english', $1)
+        AND (NOT $2::boolean OR (record_type = $3 AND record_id = $4)
+             OR ($3 = 'property' AND record_type = 'project' AND record_id IN (SELECT id FROM projects WHERE property_id = $4)))
       ORDER BY rank DESC, created_at DESC
       LIMIT 100`,
-    [query],
+    [query, scoped, recordType, recordId],
   )).rows;
   const terms = [...new Set(query.toLowerCase().split(/[^a-z0-9£.]+/).filter((t) => t.length > 2 && !STOP.has(t)))];
   const out = [];

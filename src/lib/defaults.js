@@ -104,3 +104,16 @@ export function dealStages(settings) {
     : STAGES.filter((s) => s !== 'Lead' && s !== 'Dropped');
   return ['Lead', ...middle, 'Dropped'];
 }
+
+/** The stage from which a deal is no longer a prospect (Settings > Rules > Deal stages). */
+export function inactiveFrom(settings) {
+  const stages = dealStages(settings);
+  return stages.includes(settings?.inactiveFrom) ? settings.inactiveFrom : stages.includes('Accepted') ? 'Accepted' : 'Dropped';
+}
+
+/** Accepted (or the chosen stage) and later, and Dropped, are inactive: hidden from Deals by default. */
+export function isInactiveDeal(deal, settings) {
+  const stages = dealStages(settings);
+  const i = stages.indexOf(deal?.stage);
+  return deal?.stage === 'Dropped' || (i >= 0 && i >= stages.indexOf(inactiveFrom(settings)));
+}

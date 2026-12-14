@@ -24,6 +24,8 @@ import { afterDone, runChasers } from '../domain/chasers.js';
 import { getRecord } from '../domain/records.js';
 import { RECORD_TYPE_PATHS } from '../domain/resources.js';
 import { accessOf, actorOf } from './records.js';
+import { syncDraftWithApproval } from '../domain/email.js';
+import emailRoutes from './email.js';
 
 const sameSecret = (a, b) => {
   const x = Buffer.from(String(a || ''));
@@ -38,12 +40,13 @@ export function askAiConfig(env = process.env) {
   return { url, model, key: env.ASK_AI_KEY || (env.ASK_AI_URL ? '' : env.STATEMENT_AI_KEY) || '' };
 }
 
-export default async function agentRoutes(app, { db, attachmentsDir, storage = null, fetchImpl, notify, askAi = askAiConfig(), approvalToken = process.env.APPROVAL_TOKEN, freeagent = freeagentConfig() }) {
+export default async function agentRoutes(app, { db, attachmentsDir, storage = null, fetchImpl, notify, askAi = askAiConfig(), approvalToken = process.env.APPROVAL_TOKEN, freeagent = freeagentConfig(), env = null, statementAi }) {
   // New approvals are announced by webhook (n8n → Telegram, email, Hermes...) and/or Home Assistant.
   const notifier = notify !== undefined ? notify : combineNotifiers(
     webhookNotifier({ url: process.env.APPROVAL_WEBHOOK_URL, secret: process.env.APPROVAL_WEBHOOK_SECRET, appUrl: process.env.PUBLIC_URL, fetchImpl }),
     homeAssistantNotifier({ url: process.env.HA_URL, token: process.env.HA_TOKEN, service: process.env.HA_NOTIFY_SERVICE, fetchImpl }),
   );
+  await app.register(emailRoutes, { db, storage, notify: notifier, fetchImpl, ...(env ? { env } : {}), ...(statementAi !== undefined ? { statementAi } : {}) });
 
   app.post('/api/approvals', async (req, reply) => {
     requireOwner(accessOf(req));
@@ -69,6 +72,7 @@ export default async function agentRoutes(app, { db, attachmentsDir, storage = n
     // Items the app carries out itself (e.g. explaining a bank line in FreeAgent) run straight away.
     if (a.status === 'approved' && a.executor === 'app') return runAppExecutor(db, a, { freeagent, fetchImpl, actor });
     if (a.status === 'rejected') await afterRejected(db, a);
+    await syncDraftWithApproval(db, a);
     return a;
   });
 
@@ -76,6 +80,7 @@ export default async function agentRoutes(app, { db, attachmentsDir, storage = n
     requireOwner(accessOf(req));
     const a = await complete(db, req.params.id, { ok: req.body?.ok !== false, result: req.body?.result ?? null }, { actor: actorOf(req) });
     if (a.status === 'done') await afterDone(db, a);
+    await syncDraftWithApproval(db, a);
     return a;
   });
 
@@ -114,7 +119,10 @@ export default async function agentRoutes(app, { db, attachmentsDir, storage = n
   app.get('/api/documents/search', async (req) => {
     const access = accessOf(req);
     if (!req.query.q) throw badRequest('q is required');
-    return searchDocuments(db, req.query.q, { limit: Math.min(50, Number(req.query.limit) || 20), allowed: allowedFor(access) });
+    return searchDocuments(db, req.query.q, {
+      limit: Math.min(50, Number(req.query.limit) || 20), allowed: allowedFor(access),
+      recordType: req.query.record_type || null, recordId: req.query.record_id || null,
+    });
   });
 
   app.post('/api/documents/ask', async (req) => {

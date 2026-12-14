@@ -55,3 +55,7 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 49 | Google Drive uses the `drive.file` scope and copies files; the server keeps the working copy unless told not to | Narrowest Google permission (only files the app made); text reading and OCR need a local file |
 | 50 | Sign-in links are off by default and sent by n8n; the answer never says whether an email has an account | No mail credentials in the app; avoids revealing who has an account |
 | 51 | HMO and SA income feed the same BRR engine as rent, with their costs as a management % and fixed yearly costs; SA can refinance on a different lender rent | One engine for every strategy, so the cashflow, long-term and stress tabs all work unchanged |
+| 52 | Email is read by Hermes (or n8n), not by the app; the app only stores mail from listed domains | No mailbox passwords in the app, and private mail never reaches it |
+| 53 | Every email action is an approval: filing documents, posting statements, money lines and sending replies. Pressing Send is the owner's approval | Nothing leaves or changes the books without the owner |
+| 54 | Drafts learn from the owner's last sent replies (and their edits to the AI's text) and rejection reasons, per sender type, in the prompt | Improves without fine-tuning or paid services |
+| 55 | Deals from the "inactive from" stage (default Accepted) and Dropped are hidden from Deals by default | The pipeline shows only live prospects; the stage is configurable |
