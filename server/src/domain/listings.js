@@ -104,7 +104,7 @@ const normAddress = (a, pc) => `${String(a || '').toLowerCase().replace(/[^a-z0-
  * Creates a Lead deal for each new listing; for one already seen, records a new asking price.
  * A listing matches an existing deal by portal + id, else by the start of the address and postcode.
  */
-export async function ingestListings(db, listings, { actor = 'intake' } = {}) {
+export async function ingestListings(db, listings, { actor = 'intake', via = 'email' } = {}) {
   const counts = { created: 0, priceChanged: 0, unchanged: 0, skipped: 0 };
   const deals = [];
   const existing = (await db.query('SELECT id, listing_key, data FROM deals')).rows;
@@ -118,6 +118,10 @@ export async function ingestListings(db, listings, { actor = 'intake' } = {}) {
       signals: Array.isArray(raw.signals) ? raw.signals.map((s) => String(s).slice(0, 40)).slice(0, 20) : [],
       description: cleanStr(raw.description, 2000), listedOn: /^\d{4}-\d{2}-\d{2}$/.test(raw.listedOn || '') ? raw.listedOn : null,
       reduced: !!raw.reduced, agent: cleanStr(raw.agent, 120),
+      tenure: ['freehold', 'leasehold', 'share-of-freehold'].includes(raw.tenure) ? raw.tenure : null,
+      leaseYears: cleanNum(raw.leaseYears), floorArea: cleanNum(raw.floorArea), epc: /^[A-G]$/i.test(raw.epc || '') ? raw.epc.toUpperCase() : null,
+      notes: cleanStr(raw.notes, 4000),
+      nation: ['england', 'scotland', 'wales'].includes(raw.nation) ? raw.nation : null,
     };
     const key = l.portal && l.listingId ? `${l.portal}:${l.listingId}` : null;
     if (!l.url && !l.address && !key) { counts.skipped++; continue; }
@@ -138,19 +142,21 @@ export async function ingestListings(db, listings, { actor = 'intake' } = {}) {
       } else {
         await db.query("UPDATE deals SET data = jsonb_set(data, '{lastSeenOn}', to_jsonb($2::text)) WHERE id = $1", [match.id, day]);
         counts.unchanged++;
+        deals.push({ id: match.id, change: 'unchanged', price: l.price });
       }
       continue;
     }
     if (!l.url && !l.address) { counts.skipped++; continue; }
     const id = newId();
     const data = {
-      id, createdAt: new Date().toISOString(), stage: 'Lead', source: l.portal || 'email', url: l.url, listingKey: key,
+      id, createdAt: new Date().toISOString(), stage: 'Lead', source: l.portal || via, url: l.url, listingKey: key,
       address: l.address || l.url, postcode: l.postcode || '', propertyType: l.propertyType || 'terraced', beds: l.beds ?? 3,
       askingPrice: l.price || 0, purchasePrice: l.price || 0, refurbCost: 0, arv: 0, rent: 0,
       signals: [...new Set([...l.signals, ...(l.reduced ? ['price-cut'] : []), ...detectSignals(l.description || '')])],
       listedOn: l.listedOn || day, firstSeenOn: day, lastSeenOn: day, agent: l.agent,
-      notes: l.description ? `From ${l.portal || 'alert'} email: ${l.description}` : '',
-      offers: [], refurbItems: [], monthsToRefi: 6, serviceCharge: 0, nation: 'england', tenure: 'freehold', priceHistory: [],
+      notes: l.notes ?? (l.description ? (via === 'email' ? `From ${l.portal || 'alert'} email: ${l.description}` : `From the ${l.portal || 'agent'} page: ${l.description}`) : ''),
+      offers: [], refurbItems: [], monthsToRefi: 6, serviceCharge: 0, nation: l.nation || 'england', tenure: l.tenure || 'freehold', priceHistory: [],
+      ...(l.leaseYears ? { leaseYears: l.leaseYears } : {}), ...(l.floorArea ? { floorArea: l.floorArea } : {}), ...(l.epc ? { epc: l.epc } : {}),
     };
     const { rows } = await db.query('INSERT INTO deals (id, stage, data, listing_key) VALUES ($1, $2, $3, $4) RETURNING *', [id, 'Lead', JSON.stringify(data), key]);
     await audit(db, { actor, action: 'create', recordType: 'deals', recordId: id, after: rows[0] });
@@ -160,6 +166,17 @@ export async function ingestListings(db, listings, { actor = 'intake' } = {}) {
     deals.push({ id, change: 'new', price: l.price });
   }
   return { ...counts, deals };
+}
+
+/** The deal a listing already became, matched as ingestListings does (portal + id, then address + postcode). */
+export async function findListingDeal(db, { portal, listingId, url, address, postcode } = {}) {
+  const key = portal && listingId ? `${String(portal).slice(0, 30)}:${String(listingId).slice(0, 40)}` : null;
+  const rows = (await db.query('SELECT id, stage, listing_key, data FROM deals')).rows;
+  const cleanUrl = url ? String(url).split(/[?#]/)[0] : null;
+  const hit = (key && rows.find((d) => d.listing_key === key))
+    || (cleanUrl && rows.find((d) => d.data?.url && String(d.data.url).split(/[?#]/)[0] === cleanUrl))
+    || (address && postcode && rows.find((d) => d.data?.address && d.data?.postcode && normAddress(d.data.address, d.data.postcode) === normAddress(address, postcode)));
+  return hit ? { id: hit.id, stage: hit.stage || hit.data?.stage || null, address: hit.data?.address || null, askingPrice: hit.data?.askingPrice ?? null } : null;
 }
 
 /** Saves asking rents; the same listing seen again updates its rent and date. */

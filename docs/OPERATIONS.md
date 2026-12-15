@@ -28,6 +28,13 @@ Don't expose port 8787 to the internet directly. Use one of:
 - Tailscale (free for personal use) on the LXC and your phone, or
 - Cloudflare Tunnel (free) with Cloudflare Access in front.
 
+## Chrome extension: save listings as deals
+
+The extension in `extension/` reads the Rightmove, Zoopla, OnTheMarket or estate agent page you're
+looking at and saves it as a Lead deal after you check the fields. Install steps (load unpacked, set
+the address, sign in): `extension/README.md`. It talks to the server on your home network, so it
+only saves while you're at home (or on your VPN).
+
 ## People and access
 
 **Settings > People and access** (owners only):

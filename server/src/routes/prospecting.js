@@ -1,5 +1,6 @@
 // Prospecting: listing intake, rent comparables, morning digest, follow-ups, which entity should buy.
 //   POST /api/intake/listings   { email: {subject, text, html} } or { listings: [...] }   owner / automation token
+//   GET  /api/intake/listings/match?portal=&listingId=&url=&address=&postcode=   is this listing a deal yet? (browser extension)
 //   POST /api/intake/rents      { email: {...} } or { rents: [...] }
 //   GET  /api/rent-estimate?postcode=&beds=
 //   GET  /api/digest?since=&all=true      JSON;  GET /api/digest.txt  plain text for n8n to send
@@ -7,7 +8,7 @@
 //   GET  /api/deals/:id/which-entity    POST /api/which-entity { deal }
 import { badRequest, notFound } from '../domain/errors.js';
 import { requireOwner } from '../domain/access.js';
-import { ingestListings, ingestRents, parseAlertEmail, parseAlertWithAi, rentEstimate } from '../domain/listings.js';
+import { findListingDeal, ingestListings, ingestRents, parseAlertEmail, parseAlertWithAi, rentEstimate } from '../domain/listings.js';
 import { digest, digestText, followUps, whichEntity } from '../domain/prospecting.js';
 import { accessOf, actorOf } from './records.js';
 
@@ -34,8 +35,14 @@ export default async function prospectingRoutes(app, { db, askAi = null, fetchIm
     const parsed = email ? await read(email, 'sale', req) : { list: req.body?.listings, reader: 'given' };
     const listings = parsed.list;
     if (!Array.isArray(listings)) throw badRequest('Send { email: { subject, text, html } } or { listings: [...] }');
-    const r = await ingestListings(db, listings, { actor: actorOf(req) });
+    const via = req.body?.via === 'extension' ? 'extension' : 'email';
+    const r = await ingestListings(db, listings, { actor: actorOf(req), via });
     return { found: listings.length, reader: parsed.reader, ...r, ...(parsed.aiError ? { aiError: parsed.aiError } : {}), ...(email && !listings.length ? { message: 'No Rightmove, Zoopla or OnTheMarket listing links found in this email' } : {}) };
+  });
+
+  app.get('/api/intake/listings/match', async (req) => {
+    requireOwner(accessOf(req));
+    return { deal: await findListingDeal(db, req.query || {}) };
   });
 
   app.post('/api/intake/rents', async (req) => {

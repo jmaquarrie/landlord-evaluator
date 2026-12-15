@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <title>NectarOS deal capture: settings</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>main { max-width: 520px; margin: 24px auto; } h2 { font: 600 14px/1.2 'Bricolage Grotesque', system-ui, sans-serif; margin: 0 0 4px; }</style>
+</head>
+<body>
+  <div class="bar">
+    <img src="icons/icon-32.png" alt="">
+    <h1 class="grow">NectarOS deal capture</h1>
+  </div>
+  <main>
+    <div id="status" class="note hidden"></div>
+
+    <section class="card">
+      <h2>NectarOS address</h2>
+      <p class="muted">Where NectarOS runs on your network, as you type it in the browser.</p>
+      <label for="server">Address</label>
+      <input id="server" placeholder="http://192.168.1.152:8120">
+      <button class="primary" id="save-server">Save and test</button>
+    </section>
+
+    <section class="card">
+      <h2>Sign in</h2>
+      <p class="muted" id="who">Use your NectarOS email and password. Only owners can add deals.</p>
+      <div id="signin">
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="username">
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password">
+        <button class="primary" id="sign-in">Sign in</button>
+        <p class="hint">The password isn't stored: NectarOS gives the extension a 30-day sign-in, kept on this computer only.</p>
+        <details>
+          <summary class="hint">Use the automation token instead</summary>
+          <label for="token">API_TOKEN from the server's .env</label>
+          <input id="token" type="password">
+          <button class="primary" id="save-token">Use this token</button>
+          <p class="hint">Never expires. Saves are logged with the actor "extension".</p>
+        </details>
+      </div>
+      <button class="primary hidden" id="sign-out">Sign out</button>
+    </section>
+  </main>
+  <script type="module" src="options.js"></script>
+</body>
+</html>
