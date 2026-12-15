@@ -98,11 +98,11 @@ export function ImportSection() {
           </div>
           <div className="-mx-5 overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted"><th className="px-5 py-1.5 font-medium">Line</th><th className="font-medium">Property</th><th className="font-medium">What it becomes</th><th className="pr-5 font-medium">Problems</th></tr></thead>
+              <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted"><th className="px-3 sm:px-4 py-1.5 font-medium">Line</th><th className="font-medium">Property</th><th className="font-medium">What it becomes</th><th className="pr-5 font-medium">Problems</th></tr></thead>
               <tbody>
                 {preview.rows.map((r) => (
                   <tr key={r.line} className={cx('border-b border-line', !r.ok && 'bg-amber-50/60')}>
-                    <td className="px-5 py-1.5 tabular-nums text-muted">{r.line}</td>
+                    <td className="px-3 sm:px-4 py-1.5 tabular-nums text-muted">{r.line}</td>
                     <td>{r.property || '—'}</td>
                     <td className="py-1.5">{describe(kind, r.record)}</td>
                     <td className="pr-5 text-xs">{r.duplicate ? <Tag>already in</Tag> : r.errors.join(', ')}</td>
@@ -198,10 +198,10 @@ export function ClassifyCosts() {
       {!rows.length ? <p className="text-sm text-muted">Every cost has a choice. New ones appear here.</p> : (
         <div className="-mx-5 overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted"><th className="px-5 py-1.5 font-medium">Date</th><th className="font-medium">Property</th><th className="font-medium">Description</th><th className="text-right font-medium">Amount</th><th className="pl-4 font-medium">Suggestion</th><th className="pr-5" /></tr></thead>
+            <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted"><th className="px-3 sm:px-4 py-1.5 font-medium">Date</th><th className="font-medium">Property</th><th className="font-medium">Description</th><th className="text-right font-medium">Amount</th><th className="pl-4 font-medium">Suggestion</th><th className="pr-5" /></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.id} className="border-b border-line">
-                <td className="px-5 py-2 tabular-nums">{dayMonth(r.date)}</td>
+                <td className="px-3 sm:px-4 py-2 tabular-nums">{dayMonth(r.date)}</td>
                 <td>{r.property_name || '—'}</td>
                 <td>{r.description || r.category}<div className="text-xs text-muted">{r.category}</div></td>
                 <td className="text-right tabular-nums">{money(r.amount)}</td>

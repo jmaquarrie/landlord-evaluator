@@ -71,10 +71,10 @@ function Dashboards() {
         </Card>
       )}
       {books.error ? <ErrorNotice error={books.error} onRetry={books.reload} /> : (
-        <div className="space-y-5">
+        <div className="space-y-3 sm:space-y-4">
           <SyncBar books={b} onSynced={books.reload} />
           {on('kpis') && (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
               <KpiTile label={`Money in ${b.label}`} value={gbp(b.totals.income)} />
               <KpiTile label="Costs" value={gbp(b.totals.costs)} />
               <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint={b.totals.income ? `${Math.round((b.totals.net / b.totals.income) * 100)}% margin` : 'Before tax'} />
@@ -86,12 +86,12 @@ function Dashboards() {
           {on('unexplained') && b.unexplained.count > 0 && (
             <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp(b.unexplained.total, 2)}) still to explain in FreeAgent. They join these figures once explained and fetched.</Notice>
           )}
-          <div className="grid gap-5 xl:grid-cols-2">
+          <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
             {on('pnl_months') && <Card title="Money in and out by month" subtitle={`From your books, ${b.label}`}><MonthsChart months={b.months} /></Card>}
             {on('cashflow') && <CashflowWidget data={flow.data} loading={flow.loading} />}
           </div>
           {on('freeagent_pnl') && session.isOwner && b.connected.length > 0 && <FreeAgentPnl connected={b.connected} year={year} />}
-          <div className="grid gap-5 lg:grid-cols-3">
+          <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
             {on('rent_by_property') && (
               <Card padded={false} className={cx(on('costs_by_category') ? 'lg:col-span-2' : 'lg:col-span-3')}>
                 <TableHeader title="Profit by property" subtitle={b.label} actions={<a href="#/finance/pnl" className="text-sm font-medium text-teal hover:underline">Full P&amp;L ›</a>} />
@@ -128,7 +128,7 @@ function CashflowWidget({ data, loading }) {
     <Card title="Rental cashflow, next 12 months" subtitle={rows.length ? `Forecast net ${gbp(net)} · from tenancies, loans and policies` : 'Add tenancies and loans to forecast'}
       actions={<a href="#/finance/cashflow" className="text-sm font-medium text-teal hover:underline">Stress test ›</a>}>
       {rows.length ? (
-        <div style={{ height: 260 }} role="img" aria-label="Forecast rent and outgoings by month">
+        <div className="h-48 sm:h-[260px]" role="img" aria-label="Forecast rent and outgoings by month">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={rows} barGap={2} barCategoryGap="18%" margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid stroke="#E7E5DD" vertical={false} />
@@ -159,17 +159,17 @@ function FreeAgentPnl({ connected, year }) {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted">
-              <th className="px-5 py-2.5 font-medium">Account</th><th className="px-3 py-2.5 text-right font-medium">Income</th><th className="px-3 py-2.5 text-right font-medium">Expenses</th><th className="px-3 py-2.5 text-right font-medium">Operating profit</th><th className="px-5 py-2.5 text-right font-medium">Retained profit</th>
+              <th className="px-3 sm:px-4 py-2.5 font-medium">Account</th><th className="px-3 py-2.5 text-right font-medium">Income</th><th className="px-3 py-2.5 text-right font-medium">Expenses</th><th className="px-3 py-2.5 text-right font-medium">Operating profit</th><th className="px-3 sm:px-4 py-2.5 text-right font-medium">Retained profit</th>
             </tr></thead>
             <tbody>
               {(data.data || []).map((r) => (
                 <tr key={r.entity_id} className="border-b border-line last:border-0">
-                  <td className="px-5 py-2.5 font-medium">{r.account || connected.find((c) => c.entity_id === r.entity_id)?.company_name || 'FreeAgent'}</td>
+                  <td className="px-3 sm:px-4 py-2.5 font-medium">{r.account || connected.find((c) => c.entity_id === r.entity_id)?.company_name || 'FreeAgent'}</td>
                   {r.error ? <td colSpan={4} className="px-3 py-2.5 text-rose-700">{r.error}</td> : <>
                     <td className="px-3 py-2.5 text-right tabular-nums">{gbp(r.income, 2)}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">{gbp(r.expenses, 2)}</td>
                     <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{gbp(r.operating_profit, 2)}</td>
-                    <td className="px-5 py-2.5 text-right tabular-nums">{gbp(r.retained_profit, 2)}</td>
+                    <td className="px-3 sm:px-4 py-2.5 text-right tabular-nums">{gbp(r.retained_profit, 2)}</td>
                   </>}
                 </tr>
               ))}

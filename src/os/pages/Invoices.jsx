@@ -63,19 +63,19 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
       <TableHeader title="Invoices" subtitle={owed ? `${money(owed)} owed` : 'From FreeAgent'}
         actions={<div className="flex flex-wrap gap-2">
           {!entityId && fa.connected.length > 1 && (
-            <select aria-label="FreeAgent account" value={id} onChange={(e) => fa.setPicked(e.target.value)} className="h-9 rounded-full border border-line bg-white px-3 text-sm">
+            <select aria-label="FreeAgent account" value={id} onChange={(e) => fa.setPicked(e.target.value)} className="h-8 rounded-md border border-line bg-white px-3 text-sm">
               {fa.connected.map((c) => <option key={c.entity_id} value={c.entity_id}>{c.name}</option>)}
             </select>
           )}
           {!propertyId && <Button size="sm" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Refreshing…' : 'Refresh'}</Button>}
           <Button size="sm" variant="primary" onClick={() => setAdding(true)}>New invoice</Button>
         </div>} />
-      <div className="px-5">
+      <div className="px-3 sm:px-4">
         <ErrorNotice error={error || list.error} />
         {msg && <Notice tone="success">{msg}</Notice>}
       </div>
-      {list.loading ? <div className="p-5"><Loading /></div> : (
-        <Table rows={rows} empty={<p className="px-5 pb-5 text-sm text-muted">No invoices{propertyName ? ' for this property' : ''} yet.</p>}
+      {list.loading ? <div className="p-3 sm:p-4"><Loading /></div> : (
+        <Table rows={rows} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No invoices{propertyName ? ' for this property' : ''} yet.</p>}
           columns={[
             { key: 'dated_on', label: 'Date', render: (r) => dayMonth(r.dated_on) },
             { key: 'reference', label: 'Ref', render: (r) => r.reference || '—' },
@@ -187,7 +187,7 @@ export function FreeAgentPnl({ entityId, from, to, appProfit = null }) {
     <Card title="FreeAgent" subtitle={p?.account || 'Profit and loss from your books'}
       actions={<div className="flex gap-2">
         {!entityId && fa.connected.length > 1 && (
-          <select aria-label="FreeAgent account" value={fa.id} onChange={(e) => fa.setPicked(e.target.value)} className="h-9 rounded-full border border-line bg-white px-3 text-sm">
+          <select aria-label="FreeAgent account" value={fa.id} onChange={(e) => fa.setPicked(e.target.value)} className="h-8 rounded-md border border-line bg-white px-3 text-sm">
             {fa.connected.map((c) => <option key={c.entity_id} value={c.entity_id}>{c.name}</option>)}
           </select>
         )}

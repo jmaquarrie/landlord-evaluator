@@ -242,14 +242,14 @@ export function BankReconciliation() {
   };
   const label = (r) => `${r.period_start ? `${dayMonth(r.period_start)} to ${dayMonth(r.period_end)}` : dayMonth(r.received_on)} · ${r.entity_name} · ${gbp(r.amount)}`;
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <ErrorNotice error={error} />
       {note && <Notice tone="success">{note}</Notice>}
       {!rows.some((r) => r.connected) && <Notice>Connect FreeAgent in <a className="underline" href="#/settings/freeagent">Settings › FreeAgent</a> to check agent payments against the bank.</Notice>}
       <Card padded={false}>
         <TableHeader title="Agent payments" subtitle="Did each owner get paid?" />
         <Table rows={rows} rowKey={(r) => `${r.statement_id}-${r.entity_id}`}
-          empty={<p className="px-5 pb-5 text-sm text-muted">No posted statements yet.</p>}
+          empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No posted statements yet.</p>}
           columns={[
             { key: 'period', label: 'Statement', render: (r) => <a className="font-medium hover:underline" href={`#/statement/${r.statement_id}`}>{r.period_start ? `${dayMonth(r.period_start)} to ${dayMonth(r.period_end)}` : dayMonth(r.received_on)}</a> },
             { key: 'entity', label: 'Owner', render: (r) => <EntityChip id={r.entity_id} /> },
@@ -266,11 +266,11 @@ export function BankReconciliation() {
       </Card>
       <Card padded={false}>
         <TableHeader title="Money in to check" subtitle="Not yet tied to a statement" />
-        <Table rows={tx.data || []} empty={<p className="px-5 pb-5 text-sm text-muted">Nothing to check.</p>}
+        <Table rows={tx.data || []} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">Nothing to check.</p>}
           columns={[
             { key: 'dated_on', label: 'Date', render: (t) => dayMonth(t.dated_on) },
             { key: 'entity', label: 'Owner', render: (t) => <EntityChip id={t.entity_id} /> },
-            { key: 'description', label: 'Description', render: (t) => <div><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
+            { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
             { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className="text-teal">{gbp(t.amount)}</span> },
             { key: 'act', label: '', align: 'right', render: (t) => {
               const options = waiting.filter((r) => r.entity_id === t.entity_id);
@@ -291,11 +291,11 @@ export function BankReconciliation() {
       </Card>
       <Card padded={false}>
         <TableHeader title="Money out to explain" subtitle="Pick a category to explain" />
-        <Table rows={(out.data || []).slice(0, 50)} empty={<p className="px-5 pb-5 text-sm text-muted">Nothing to explain.</p>}
+        <Table rows={(out.data || []).slice(0, 50)} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">Nothing to explain.</p>}
           columns={[
             { key: 'dated_on', label: 'Date', render: (t) => dayMonth(t.dated_on) },
             { key: 'entity', label: 'Owner', render: (t) => <EntityChip id={t.entity_id} /> },
-            { key: 'description', label: 'Description', render: (t) => t.description || '—' },
+            { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => t.description || '—' },
             { key: 'amount', label: 'Amount', align: 'right', render: (t) => gbp(t.amount) },
             { key: 'act', label: '', align: 'right', render: (t) => (
               <select aria-label="Explain as" className="h-8 rounded-md border border-line bg-white px-2 text-xs" defaultValue="" onChange={(e) => e.target.value && explain(t, e.target.value)}>

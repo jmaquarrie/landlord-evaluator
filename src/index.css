@@ -33,3 +33,16 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Horizontal strips (tabs, chips) scroll sideways on phones without a visible bar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Grid children may shrink below their content, so long text truncates instead of widening the page. */
+.grid > * {
+  min-width: 0;
+}

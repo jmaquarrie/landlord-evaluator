@@ -36,10 +36,19 @@ All screens on one canvas: [screens/_overview.png](screens/_overview.png).
 Layout (HubSpot-style, 2026-12-15): flush dark left rail grouped Today/Dashboards, CRM (Deals,
 Contacts, Projects, Portfolio), Inbox (Email, Chat, Ask), Money (Finance), Settings at the bottom with the
 status card; active item has a lime bar. A white top bar holds the global search (contacts,
-properties, deals). Entity switcher top right of each page. Page titles 28px. Table headers are
+properties, deals). Entity switcher top right of each page (one scrolling row on phones). Page titles 24px (20px on phones). Table headers are
 11px uppercase. Records (Contact) use three columns: profile and properties left, activity middle,
 associations right, with an Actions menu top right and right-click menus on table rows.
 Deals default to a Kanban board.
+
+Density (condensed pass, 2026-12-15; mobile first). Use the shared components so this stays consistent:
+- Page padding 12px on phones, 24px on desktop. Gaps between cards 12px (`space-y-3 sm:space-y-4`).
+- Cards (`Card`) pad 12px on phones, 16px from `sm`. Card title 14px semibold, subtitle one short 12px line.
+- Headline figures use `Stat` only (11px uppercase label, 20–24px figure, one-line hint), two per row on phones.
+- Buttons 32px high (`md`) or 28px (`sm`), radius 6px; inputs 36px. No pill-shaped buttons or inputs.
+- Tabs, filters, chips and stage steps are one row that scrolls sideways on phones (`no-scrollbar`), never a wrapped block.
+- Tables (`Table`) don't wrap cells and scroll sideways on phones; long text columns set `wrap`.
+- Phone header is 48px: menu, logo, search. Ask Hermes is a round icon button on phones.
 
 Charts: money in `#0B7A5E` (teal), costs/outgoings `#C2410C`; this pair passes the colour-blind
 checks (validated 2026-12-15). Bars have 4px rounded tops, a legend, and a tooltip; no dual axes.

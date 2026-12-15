@@ -25,9 +25,9 @@ export default function ViewingTab({ deal, update }) {
   const newJobs = s.jobs.filter((j) => !(deal.refurbItems || []).includes(j));
 
   return (
-    <div className="space-y-5">
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-3 sm:space-y-4">
           <Card>
             <div className="grid gap-3 sm:grid-cols-3">
               <TextInput label="Viewed on" type="date" value={viewing.on || ''} onChange={(v) => set({ on: v })} />
@@ -70,7 +70,7 @@ export default function ViewingTab({ deal, update }) {
             <TextArea label="Notes" rows={4} value={viewing.notes || ''} onChange={(v) => set({ notes: v })} placeholder="First impressions, what the agent said, offers already made…" />
           </Card>
         </div>
-        <div className="space-y-5">
+        <div className="space-y-3 sm:space-y-4">
           <Card title="Summary">
             <div className="text-sm text-muted">{s.answered} of {s.total} checked</div>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-paper"><div className="h-full rounded-full bg-teal" style={{ width: `${(s.answered / Math.max(1, s.total)) * 100}%` }} /></div>

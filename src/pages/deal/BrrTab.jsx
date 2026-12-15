@@ -17,8 +17,8 @@ export default function BrrTab({ deal, a, update, buyBox }) {
   const ev = deal.evidence;
 
   return (
-    <div className="space-y-5">
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+    <div className="space-y-3 sm:space-y-4">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <Card title="Deal inputs" subtitle="Change any figure and everything updates.">
           <div className="grid gap-3 sm:grid-cols-2">
             <NumberInput
@@ -107,7 +107,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
         </Card>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
         <Card title="Stress test" subtitle="Does the deal survive when things go wrong?">
           <table className="w-full text-sm">
             <thead>

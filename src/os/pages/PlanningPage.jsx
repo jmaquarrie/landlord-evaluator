@@ -62,7 +62,7 @@ export function Goals() {
   const g = useLoad(() => api.get('/api/goals/progress'), 'goals-full');
   const now = useLoad(() => api.get('/api/metrics'), 'metrics');
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <Card title="Progress" subtitle="Above the line is on pace">
         <ErrorNotice error={g.error} onRetry={g.reload} />
         {g.loading ? <Loading /> : !g.data?.length ? <p className="text-sm text-muted">No goals yet. Add one below, for example 10 properties by 2030 or £2,000 a month after mortgages.</p>
@@ -103,7 +103,7 @@ export function SellOrHold({ p }) {
   if (x.missing) return <Notice>To compare, add {x.missing.join(', ')}.</Notice>;
   const g = (n) => `${n < 0 ? '−' : ''}£${Math.abs(Math.round(n)).toLocaleString('en-GB')}`;
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-muted">Compare over</span>
         {[5, 10, 15, 20].map((y) => (
@@ -111,11 +111,11 @@ export function SellOrHold({ p }) {
             className={cx('rounded-full px-3 py-1 font-medium', years === y ? 'bg-ink text-white' : 'bg-white ring-1 ring-line')}>{y} years</button>
         ))}
       </div>
-      <div className={cx('rounded-2xl p-5', 'bg-ink text-white')}>
+      <div className={cx('rounded-lg p-3 sm:p-4', 'bg-ink text-white')}>
         <div className="text-xs text-white/70">After {x.years} years, in today's assumptions</div>
         <div className="mt-1 font-display text-2xl font-bold"><span className="text-lime">{x.better === 'hold' ? 'Holding' : 'Selling now'}</span> comes out about {g(x.difference)} ahead</div>
       </div>
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
         <Card title="Sell now">
           <Table2 rows={[
             ['Value', g(x.now.value)], ['Selling costs', g(-x.now.sellingCosts)], ['Mortgage repaid', g(-x.now.debt)],
@@ -133,7 +133,7 @@ export function SellOrHold({ p }) {
         </Card>
       </div>
       <Card padded={false}>
-        <div className="overflow-x-auto px-5 py-4">
+        <div className="overflow-x-auto px-3 sm:px-4 py-4">
           <table className="w-full text-sm">
             <thead><tr className="text-left text-xs text-muted"><th className="py-1 font-medium">Year</th><th className="text-right font-medium">Rent</th><th className="text-right font-medium">Costs</th><th className="text-right font-medium">Interest</th><th className="text-right font-medium">Tax</th><th className="text-right font-medium">Cash after tax</th><th className="text-right font-medium">Value</th></tr></thead>
             <tbody>{x.hold.rows.map((row) => (

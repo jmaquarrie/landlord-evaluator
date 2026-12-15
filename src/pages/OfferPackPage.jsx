@@ -35,7 +35,7 @@ export default function OfferPackPage({ id }) {
           Print or save as PDF
         </Button>
       </div>
-      <article className="mx-auto max-w-3xl space-y-6 bg-white p-10 text-sm text-ink shadow-sm print:max-w-none print:p-0 print:shadow-none">
+      <article className="mx-auto max-w-3xl space-y-4 bg-white p-10 text-sm text-ink shadow-sm print:max-w-none print:p-0 print:shadow-none">
         <header className="border-b border-line pb-4">
           <p className="text-xs uppercase tracking-wide text-muted">Offer summary · {new Date().toLocaleDateString('en-GB')}</p>
           <h1 className="mt-1 text-2xl font-semibold text-ink">{deal.address}</h1>

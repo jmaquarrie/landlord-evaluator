@@ -78,8 +78,8 @@ function Project({ id }) {
         <div className="mb-5"><Notice tone="warning"><strong>{prog.behind} days behind plan.</strong> {prog.late} task{prog.late > 1 ? 's are' : ' is'} past due.</Notice></div>
       )}
       <ErrorNotice error={error || tasks.error} />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-5">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="space-y-3 sm:space-y-4">
           {stageNames.map((s) => {
             const ts = list.filter((t) => t.stage === s);
             if (!ts.length) return null;
@@ -110,7 +110,7 @@ function Project({ id }) {
           <Budget p={p} canWrite={canWrite} />
           <ProjectReview p={p} canWrite={canWrite} onSaved={project.reload} />
         </div>
-        <div className="space-y-5">
+        <div className="space-y-3 sm:space-y-4">
           <Card title="Key dates">
             <Row label="Started" value={dayMonth(p.data?.startOn)} />
             <Row label="Next task due" value={prog.next ? dayMonth(prog.next.due_on) : '—'} />
@@ -199,7 +199,7 @@ function Budget({ p, canWrite }) {
         defaults={{ project_id: p.id }} canWrite={canWrite} addLabel="Add budget line" onChange={budget.reload}
         columns={[
           { key: 'category', label: 'Category' },
-          { key: 'description', label: 'What for', render: (b) => b.description || '—' },
+          { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'What for', render: (b) => b.description || '—' },
           { key: 'amount', label: 'Budget', align: 'right', render: (b) => money(b.amount) },
         ]} />
       {adding && (

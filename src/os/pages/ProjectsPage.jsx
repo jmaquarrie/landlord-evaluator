@@ -50,7 +50,7 @@ function Projects() {
       <PageHeader title="Projects" subtitle="Purchases, refurbs and maintenance" actions={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New project</Button>} />
       <ErrorNotice error={data.error} onRetry={data.reload} />
       {types.length > 1 && (
-        <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="Project type">
+        <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Project type">
           {['', ...types].map((t) => (
             <button key={t || 'all'} type="button" aria-pressed={type === t} onClick={() => setType(t)}
               className={`rounded-full border px-3 py-1 text-xs font-medium ${type === t ? 'border-ink bg-ink text-white' : 'border-line bg-white'}`}>{t || 'All'}</button>
@@ -66,7 +66,7 @@ function Projects() {
               <h2 className="mb-2 px-1 text-sm font-semibold text-ink">{stage} <span className="text-muted">{cards.filter((c) => c.prog.stage === stage).length}</span></h2>
               <div className="space-y-3">
                 {cards.filter((c) => c.prog.stage === stage).map(({ p, prog }) => (
-                  <button key={p.id} type="button" onClick={() => navigate(`/project/${p.id}`)} className="block w-full rounded-2xl border border-line bg-white p-4 text-left hover:border-ink/30">
+                  <button key={p.id} type="button" onClick={() => navigate(`/project/${p.id}`)} className="block w-full rounded-lg border border-line bg-white p-4 text-left hover:border-ink/30">
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="font-semibold text-ink">{p.name}</h3>
                       {p.entity_id && <EntityChip id={p.entity_id} />}
@@ -84,7 +84,7 @@ function Projects() {
           ))}
         </div>
       )}
-      {session.isOwner && <div className="mt-6"><RefurbHistoryCard /></div>}
+      {session.isOwner && <div className="mt-4"><RefurbHistoryCard /></div>}
       {adding && <NewProjectModal entities={writable} defaultEntity={session.entity?.id} onClose={() => setAdding(false)} onSaved={(p) => navigate(`/project/${p.id}`)} />}
     </>
   );

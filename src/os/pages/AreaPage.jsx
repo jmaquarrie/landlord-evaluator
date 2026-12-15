@@ -16,11 +16,11 @@ export function AreaReport({ data, onUseEpc, canWrite = false }) {
   const epc = data.epc;
   const certs = epc?.certificates || [];
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       {data.errors?.length > 0 && (
         <Notice tone="warning">Not checked: {data.errors.map((e) => `${e.source} (${e.error})`).join('; ')}.</Notice>
       )}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
         <Card title="Energy certificate" subtitle={`EPC register${data.postcode ? ` · ${data.postcode}` : ''}`}>
           {!epc ? <p className="text-sm text-muted">Not checked.</p> : !epc.configured ? (
             <p className="text-sm text-muted">Not set up. Add a free <code>EPC_API_KEY</code> on the server.</p>
@@ -110,7 +110,7 @@ export function PropertyArea({ p, canWrite, reload }) {
     try { await api.post(`/api/properties/${p.id}/epc-compliance`, { certificate: c.certificate }); setNote(`EPC recorded: valid to ${dayMonth(c.expires)}. See the Compliance tab.`); } catch (e) { setError(e); }
   };
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">{data?.checked_at ? `Checked ${new Date(data.checked_at).toLocaleDateString('en-GB')}` : 'Free government data for this postcode.'}</p>
         {canWrite && <Button variant="primary" onClick={lookUp} disabled={busy || !p.postcode}>{busy ? 'Looking up…' : data ? 'Check again' : 'Look up'}</Button>}
@@ -160,7 +160,7 @@ export function OnsRentsImport() {
       {session.isOwner && (
         <div className="space-y-3">
           <input type="file" accept=".csv,text/csv" aria-label="ONS rents CSV file" onChange={(e) => readFile(e.target.files?.[0])} className="text-sm" />
-          <textarea aria-label="ONS rents CSV" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Time period,Area code,Area name,Bedrooms,Rental price" className="w-full rounded-xl border border-line bg-white px-3 py-2 font-mono text-xs" />
+          <textarea aria-label="ONS rents CSV" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Time period,Area code,Area name,Bedrooms,Rental price" className="w-full rounded-lg border border-line bg-white px-3 py-2 font-mono text-xs" />
           <div className="flex gap-2">
             <Button onClick={() => run(false)} disabled={!text.trim()}>Preview</Button>
             {preview && <Button variant="primary" onClick={() => run(true)}>Save {preview.count} rents</Button>}

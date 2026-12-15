@@ -125,15 +125,15 @@ function Guarantees({ filter, propName }) {
   }
   const list = Object.values(people).sort((a, b) => b.total - a.total);
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <Notice>Add guarantors on each loan and they show here.</Notice>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         {list.map((p) => <Stat key={p.name} label={p.name} value={money(p.total)} hint={`${p.loans.length} loan${p.loans.length === 1 ? '' : 's'} guaranteed`} />)}
         {!list.length && <Stat label="Personal guarantees" value="None" hint="No loan has a guarantor recorded" />}
       </div>
       <Card padded={false}>
         <TableHeader title="Guaranteed loans" subtitle="Each can owe the whole balance" />
-        <Table rows={guaranteed} empty={<p className="px-5 pb-5 text-sm text-muted">No guarantees recorded.</p>}
+        <Table rows={guaranteed} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No guarantees recorded.</p>}
           columns={[
             { key: 'lender', label: 'Lender', render: (l) => <div><div className="font-medium">{l.lender}</div><div className="text-xs text-muted">{l.product}</div></div> },
             { key: 'property_id', label: 'Property', render: (l) => propName(l.property_id) },
