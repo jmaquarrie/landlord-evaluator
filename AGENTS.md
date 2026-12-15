@@ -22,6 +22,7 @@ roughly 90% of routine work automated and approved with one tap.
 - FreeAgent writes: explanations go through approvals; invoices are created as Drafts by the owner's own click (DECISIONS #56-57), always in the property owner's entity account
 - Any new AI feature must call `chatJson()` in `server/src/domain/ai.js` (cap check and token log), and anything that sends or changes money outside the app must go through `POST /api/approvals`
 - UI design (8 screens, with PNG screenshots): `docs/ui/README.md`
+- Chrome extension that saves listings as deals: `extension/README.md` (scraper notes for each portal are there)
 
 ## Hard rules
 

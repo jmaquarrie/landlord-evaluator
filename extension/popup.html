@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <title>NectarOS deal capture</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>body { width: 380px; }</style>
+</head>
+<body>
+  <div class="bar">
+    <img src="icons/icon-32.png" alt="">
+    <h1 class="grow">Save to NectarOS</h1>
+    <a href="#" id="open-settings">Settings</a>
+  </div>
+  <main>
+    <div id="status" class="note info">Reading this page…</div>
+
+    <form id="form" class="hidden" autocomplete="off">
+      <label for="address">Address</label>
+      <input id="address" required>
+      <div class="row">
+        <div>
+          <label for="postcode">Postcode</label>
+          <input id="postcode">
+          <div id="postcode-hint" class="hint hidden"></div>
+        </div>
+        <div>
+          <label for="price">Asking price (£)</label>
+          <input id="price" inputmode="numeric">
+          <div id="price-hint" class="hint hidden"></div>
+        </div>
+      </div>
+      <div class="row3">
+        <div>
+          <label for="beds">Beds</label>
+          <input id="beds" type="number" min="0" max="30">
+        </div>
+        <div>
+          <label for="propertyType">Type</label>
+          <select id="propertyType">
+            <option value="">—</option>
+            <option value="terraced">Terraced</option>
+            <option value="semi-detached">Semi-detached</option>
+            <option value="detached">Detached</option>
+            <option value="flat">Flat</option>
+            <option value="bungalow">Bungalow</option>
+          </select>
+        </div>
+        <div>
+          <label for="nation">Nation</label>
+          <select id="nation">
+            <option value="england">England</option>
+            <option value="wales">Wales</option>
+            <option value="scotland">Scotland</option>
+          </select>
+        </div>
+      </div>
+      <div class="row3">
+        <div>
+          <label for="tenure">Tenure</label>
+          <select id="tenure">
+            <option value="">Not stated</option>
+            <option value="freehold">Freehold</option>
+            <option value="leasehold">Leasehold</option>
+            <option value="share-of-freehold">Share of freehold</option>
+          </select>
+        </div>
+        <div>
+          <label for="leaseYears">Lease left (yrs)</label>
+          <input id="leaseYears" type="number" min="0" max="999">
+        </div>
+        <div>
+          <label for="floorArea">Floor area (m²)</label>
+          <input id="floorArea" type="number" min="0" max="5000">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="agent">Agent</label>
+          <input id="agent">
+        </div>
+        <div>
+          <label for="epc">EPC</label>
+          <select id="epc">
+            <option value="">—</option>
+            <option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option><option>G</option>
+          </select>
+        </div>
+      </div>
+      <label for="notes">Notes</label>
+      <textarea id="notes" rows="4"></textarea>
+      <div id="signals" class="chips"></div>
+      <label for="url">Listing link</label>
+      <input id="url" type="url">
+      <button type="submit" class="primary" id="save">Save as new deal</button>
+      <div id="readers" class="hint"></div>
+    </form>
+  </main>
+  <script src="scrape.js"></script>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

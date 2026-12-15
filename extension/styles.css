@@ -1,0 +1,37 @@
+/* NectarOS look: ink, lime accent, paper background (tokens from tailwind.config.js). */
+:root {
+  --ink: #0F1A16; --ink-soft: #1E2A25; --lime: #D4F24A; --lime-soft: #F1FAC4; --teal: #0B7A5E; --teal-soft: #E3F2EC;
+  --paper: #F3F2EC; --line: #E7E5DD; --muted: #5B6660; --warn: #8A5A00; --warn-soft: #FFF4DB; --bad: #A3261B; --bad-soft: #FCE9E6;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 13px/1.4 Geist, system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--ink); background: var(--paper); }
+h1 { font: 600 15px/1.2 'Bricolage Grotesque', system-ui, sans-serif; margin: 0; }
+.bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--ink); color: #fff; }
+.bar img { width: 20px; height: 20px; }
+.bar .grow { flex: 1; }
+.bar a { color: var(--lime); text-decoration: none; font-size: 12px; }
+main { padding: 12px; }
+label { display: block; font-size: 11px; color: var(--muted); margin: 8px 0 3px; }
+input, select, textarea { width: 100%; font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--lime); border-color: var(--ink); }
+textarea { resize: vertical; min-height: 56px; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+button { font: 600 13px/1 inherit; font-family: inherit; border: 0; border-radius: 8px; padding: 9px 12px; cursor: pointer; }
+.primary { background: var(--lime); color: var(--ink); width: 100%; margin-top: 12px; }
+.primary:disabled { opacity: .5; cursor: default; }
+.ghost { background: transparent; color: var(--teal); padding: 2px 0; font-weight: 500; text-decoration: underline; }
+.note { border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 12px; }
+.note.info { background: var(--teal-soft); color: var(--teal); }
+.note.warn { background: var(--warn-soft); color: var(--warn); }
+.note.bad { background: var(--bad-soft); color: var(--bad); }
+.note.ok { background: var(--lime-soft); color: var(--ink); }
+.note a { color: inherit; font-weight: 600; }
+.hint { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.hint button { font-size: 11px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.chip { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; font-size: 11px; color: var(--muted); }
+.blank { border-color: #E9C46A; background: #FFFCF2; }
+.muted { color: var(--muted); }
+.hidden { display: none !important; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; }

@@ -18,7 +18,7 @@ function scrapeListing() {
   const str = (v) => (v === null || v === undefined ? '' : String(v)).replace(/\s+/g, ' ').trim();
   const num = (v) => {
     if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-    const m = str(v).replace(/,/g, '').match(/\d+(?:\.\d+)?/);
+    const m = str(v).replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
     return m ? Number(m[0]) : null;
   };
   const stripHtml = (h) => {
@@ -131,7 +131,9 @@ function scrapeListing() {
     else setOutcode((str(out.address).match(/\b([A-Z]{1,2}\d[A-Z\d]?)$/) || [])[1]);
     const lease = (document.body.innerText.match(/leasehold[^\n]{0,40}?(\d{2,4})\s*years? (?:remaining|left)/i) || [])[1];
     if (lease) set('leaseYears', Number(lease));
-    if (/"chainFree":true/.test(all)) out.features.push('Chain free');
+    const bullets = pick(/"features":\{"bullets":(\[[^\]]*\])/);
+    try { if (bullets) out.features = JSON.parse(bullets).map(str).filter(Boolean).slice(0, 20); } catch (e) { /* ignore */ }
+    if (/"chainFree":true/.test(all) && !out.features.some((f) => /chain/i.test(f))) out.features.push('Chain free');
   }
 
   // ---------- OnTheMarket: __NEXT_DATA__ redux state ----------
@@ -254,7 +256,11 @@ function scrapeListing() {
   if (!out.description) set('description', str(ogDesc) || null);
   if (!out.propertyType) set('propertyType', type(text.slice(0, 3000)));
   if (/\b(reduced|price cut|price reduction|now only)\b/i.test(`${headline} ${(out.features || []).join(' ')}`)) out.reduced = true;
-  if (out.address && out.postcode && !out.postcodePartial) out.address = out.address.replace(new RegExp(`,?\\s*${out.postcode.replace(' ', '\\s*')}\\s*$`, 'i'), '').trim();
+  if (out.address && out.postcode) {
+    // Keep the postcode in its own field: drop it (or its first half) from the end of the address.
+    const [oc, ic] = out.postcode.split(' ');
+    out.address = out.address.replace(new RegExp(`,?\\s*${oc}${ic ? `(\\s*${ic})?` : ''}\\s*$`, 'i'), '').trim() || out.address;
+  }
   if (!out.portal) out.portal = null;
   out.readers.push('page');
   out.pageTitle = ogTitle.slice(0, 200);
