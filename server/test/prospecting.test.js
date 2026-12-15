@@ -126,3 +126,34 @@ describe('contacts and entities', () => {
     expect(r.body.bestOnCashflow).toBeTruthy();
   });
 });
+
+describe('browser extension capture', () => {
+  it('saves a reviewed listing with its extra fields and finds it again', async () => {
+    const listing = {
+      portal: 'rightmove', listingId: '160000009', url: 'https://www.rightmove.co.uk/properties/160000009#/?channel=RES_BUY',
+      address: '7 Example Road, Sampletown', postcode: 'ab3 4cd', price: 120000, beds: 2, propertyType: 'flat',
+      tenure: 'leasehold', leaseYears: 99, floorArea: 58, epc: 'd', nation: 'wales', agent: 'Sample Estates',
+      description: 'Needs modernisation, no onward chain', notes: 'Looked good from the street',
+    };
+    const before = await call('GET', '/api/intake/listings/match?portal=rightmove&listingId=160000009');
+    expect(before.body.deal).toBeNull();
+    const r = await call('POST', '/api/intake/listings', { via: 'extension', listings: [listing] });
+    expect(r.body).toMatchObject({ created: 1 });
+    const id = r.body.deals[0].id;
+    const deal = (await call('GET', `/api/deals/${id}`)).body;
+    expect(deal.data).toMatchObject({ source: 'rightmove', postcode: 'AB3 4CD', tenure: 'leasehold', leaseYears: 99, floorArea: 58, epc: 'D', nation: 'wales', notes: 'Looked good from the street', askingPrice: 120000 });
+    expect(deal.data.signals).toEqual(expect.arrayContaining(['modernisation', 'no-chain']));
+
+    const byKey = await call('GET', '/api/intake/listings/match?portal=rightmove&listingId=160000009');
+    expect(byKey.body.deal).toMatchObject({ id, askingPrice: 120000 });
+    const byUrl = await call('GET', `/api/intake/listings/match?url=${encodeURIComponent('https://www.rightmove.co.uk/properties/160000009')}`);
+    expect(byUrl.body.deal?.id).toBe(id);
+    const again = await call('POST', '/api/intake/listings', { via: 'extension', listings: [listing] });
+    expect(again.body.deals[0]).toMatchObject({ id, change: 'unchanged' });
+
+    const generic = await call('POST', '/api/intake/listings', { via: 'extension', listings: [{ url: 'https://agent.example/p/1', address: '3 Sample Close', postcode: 'AB5 6EF', price: 90000, description: 'Cash buyers only' }] });
+    const g = (await call('GET', `/api/deals/${generic.body.deals[0].id}`)).body;
+    expect(g.data).toMatchObject({ source: 'extension', tenure: 'freehold', nation: 'england' });
+    expect(g.data.notes).toContain('From the agent page');
+  });
+});
