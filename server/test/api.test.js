@@ -169,6 +169,29 @@ describe('contacts and custom fields', () => {
     const upd = await call('PATCH', `/api/contacts/${c.id}`, { custom: { day_rate: 250 } });
     expect(upd.body.custom).toEqual({ gas_safe_number: '123456', day_rate: 250 });
   });
+
+  it('archives a deleted contact, restores it, and purges it after the archive period', async () => {
+    const c = (await call('POST', '/api/contacts', { name: 'Arch Ive', kind: 'Other' })).body;
+    await call('POST', '/api/record-links', { contact_id: c.id, record_type: 'property', record_id: 'p-x', role: 'Builder' });
+    expect((await call('DELETE', `/api/contacts/${c.id}?permanent=true`)).status).toBe(400); // archive first
+    const archived = await call('DELETE', `/api/contacts/${c.id}`);
+    expect(archived.body.deleted_at).toBeTruthy();
+    expect((await call('GET', '/api/contacts?q=Arch')).body).toHaveLength(0);
+    expect((await call('GET', '/api/contacts?archived=true')).body.map((x) => x.name)).toEqual(['Arch Ive']);
+    expect((await call('POST', `/api/contacts/${c.id}/restore`)).body.deleted_at).toBeNull();
+    expect((await call('GET', '/api/contacts?q=Arch')).body).toHaveLength(1);
+    await call('DELETE', `/api/contacts/${c.id}`);
+    // Not yet 90 days: kept. Backdate it: purged, links and all.
+    expect((await call('POST', '/api/contacts/purge-archived')).body).toMatchObject({ purged: 0, days: 90 });
+    await db.query("UPDATE contacts SET deleted_at = now() - interval '91 days' WHERE id = $1", [c.id]);
+    expect((await call('POST', '/api/contacts/purge-archived')).body.purged).toBe(1);
+    expect((await call('GET', `/api/contacts/${c.id}`)).status).toBe(404);
+    // Deleting for good straight from the archive also works.
+    const d = (await call('POST', '/api/contacts', { name: 'Gone Soon' })).body;
+    await call('DELETE', `/api/contacts/${d.id}`);
+    expect((await call('DELETE', `/api/contacts/${d.id}?permanent=true`)).status).toBe(200);
+    expect((await db.query('SELECT count(*)::int AS n FROM audit_log WHERE record_id = $1 AND action = $2', [c.id, 'archive'])).rows[0].n).toBe(2);
+  });
 });
 
 describe('projects', () => {

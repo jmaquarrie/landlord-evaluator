@@ -5,6 +5,8 @@
 //   GET /api/reports/lender-pack?at=&entity_id=                      schedule, assets and liabilities
 //   GET /api/reports/capital-plan?at=&entity_id=&targetLtvPercent=...  owner only
 //   GET /api/reports/cashflow?entity_id=&months=12&rateRisePoints=&voidMonthsPerProperty=&rentDropPercent=&bigRepairGbp=&stressFixed=
+//   GET /api/reports/books?from=&to=|tax_year=[&entity_id=]           FreeAgent books: months, categories, properties, bank
+//   GET /api/reports/bank-lines?from=&to=&q=&status=explained|unexplained[&entity_id=]
 // Members see only the entities they can read, and no per-person figures.
 import { badRequest } from '../domain/errors.js';
 import { requireOwner } from '../domain/access.js';
@@ -15,6 +17,7 @@ import { forecastFor } from '../domain/cashflow.js';
 import { netWorth } from '../domain/networth.js';
 import { capitalPlan, lenderPack } from '../domain/lending.js';
 import { agentScorecard } from '../domain/scorecard.js';
+import { bankLines, booksReport } from '../domain/books.js';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -46,6 +49,24 @@ export default async function reportRoutes(app, { db }) {
   };
 
   app.get('/api/reports/pnl', build);
+
+  const readable = async (req) => {
+    const access = accessOf(req);
+    let ids = req.query.entity_id ? [String(req.query.entity_id)] : (await db.query('SELECT id FROM entities ORDER BY name')).rows.map((r) => r.id);
+    if (!access.isOwner) ids = ids.filter((id) => access.read.has(id));
+    return ids;
+  };
+  app.get('/api/reports/books', async (req) => {
+    const range = rangeOf(req.query);
+    return { ...(await booksReport(db, { from: range.from, to: range.to, entityIds: await readable(req) })), label: range.label };
+  });
+  app.get('/api/reports/bank-lines', async (req) => {
+    for (const k of ['from', 'to']) if (req.query[k] && !ISO.test(req.query[k])) throw badRequest(`${k} must be YYYY-MM-DD`);
+    return bankLines(db, {
+      entityIds: await readable(req), from: req.query.from || null, to: req.query.to || null,
+      q: req.query.q ? String(req.query.q).slice(0, 100) : null, status: req.query.status || null, limit: req.query.limit,
+    });
+  });
 
   app.get('/api/reports/pnl.csv', async (req, reply) => {
     const r = await build(req);

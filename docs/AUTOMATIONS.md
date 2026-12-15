@@ -97,7 +97,9 @@ Once each entity is connected (Settings > FreeAgent):
 2. **HTTP Request**: `POST http://nectaros:8787/api/freeagent/sync-all` with the automation
    token and `X-Actor: n8n`
 
-New bank lines are imported and each entity's share of the agent's payment is matched to the
+Each run also mirrors the last 60 days of FreeAgent explanations into the books, so Finance,
+Dashboards and every report match FreeAgent by the morning (lines changed or deleted in FreeAgent
+change here too). New bank lines are imported and each entity's share of the agent's payment is matched to the
 posted statement when there is exactly one payment of that amount in the window (Settings >
 Rules > `reconciliation`). Anything else waits in Finance > Bank. Today warns when a statement's
 money has not arrived after `alertAfterDays`.

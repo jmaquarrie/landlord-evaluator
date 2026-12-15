@@ -54,7 +54,7 @@ export async function calendarEvents(db, { baseUrl = '' } = {}) {
   for (const t of await q('SELECT t.*, pr.name AS project FROM tasks t JOIN projects pr ON pr.id = t.project_id WHERE t.due_on IS NOT NULL AND t.done_at IS NULL')) {
     ev.push({ uid: `task-${t.id}`, date: t.due_on, title: `${t.name} · ${t.project}`, url: link(`/project/${t.project_id}`) });
   }
-  for (const c of await q('SELECT id, name, next_follow_up_on FROM contacts WHERE next_follow_up_on IS NOT NULL')) {
+  for (const c of await q('SELECT id, name, next_follow_up_on FROM contacts WHERE next_follow_up_on IS NOT NULL AND deleted_at IS NULL')) {
     ev.push({ uid: `followup-${c.id}`, date: c.next_follow_up_on, title: `Follow up · ${c.name}`, url: link(`/contact/${c.id}`) });
   }
   return ev.sort((a, b) => a.date.localeCompare(b.date));

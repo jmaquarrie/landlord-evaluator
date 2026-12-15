@@ -1,4 +1,4 @@
-import { createRecord, deleteRecord, getRecord, listRecords, resource, transferProperty, updateRecord } from '../domain/records.js';
+import { createRecord, deleteRecord, getRecord, listRecords, purgeArchived, resource, restoreRecord, transferProperty, updateRecord } from '../domain/records.js';
 import { incomeTaxSplit, lookThrough, validateShares } from '../domain/ownership.js';
 import { projectFromTemplate } from '../domain/projects.js';
 import { badRequest, notFound } from '../domain/errors.js';
@@ -83,6 +83,11 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
     )).rows;
   });
 
+  app.post('/api/contacts/purge-archived', async (req) => {
+    requireOwner(accessOf(req));
+    return purgeArchived(db);
+  });
+
   // Generic CRUD for every type in domain/resources.js.
   app.get('/api/:type', async (req) => listRecords(db, req.params.type, req.query, { access: accessOf(req) }));
   app.get('/api/:type/:id', async (req) => getRecord(db, req.params.type, req.params.id, { access: accessOf(req) }));
@@ -93,5 +98,7 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
   app.patch('/api/:type/:id', async (req) =>
     updateRecord(db, req.params.type, req.params.id, req.body || {}, { access: accessOf(req) }));
   app.delete('/api/:type/:id', async (req) =>
-    deleteRecord(db, req.params.type, req.params.id, { access: accessOf(req) }));
+    deleteRecord(db, req.params.type, req.params.id, { access: accessOf(req), permanent: req.query.permanent === 'true' }));
+  // Archive (soft delete) for contacts: list with ?archived=true, bring back with restore.
+  app.post('/api/:type/:id/restore', async (req) => restoreRecord(db, req.params.type, req.params.id, { access: accessOf(req) }));
 }

@@ -4,6 +4,7 @@
 //   GET    /api/storage/gdrive/callback           Google returns here; redirects to Settings
 //   POST   /api/storage/gdrive/push               copy files not yet in Drive; drop local copies if set (n8n nightly)
 //   DELETE /api/storage/gdrive                    forget the Drive sign-in (files stay in Drive)
+//   GET    /api/storage/gdrive/picker             { token, apiKey, appId } for Google's file picker
 import { requireOwner } from '../domain/access.js';
 import { HttpError } from '../domain/errors.js';
 import { accessOf } from './records.js';
@@ -15,12 +16,13 @@ export default async function storageRoutes(app, { storage }) {
   app.get('/api/storage/gdrive/callback', async (req, reply) => {
     try {
       await storage.complete({ code: req.query.code, state: req.query.state });
-      return reply.redirect('/#/settings/server?drive=connected');
+      return reply.redirect('/#/settings/drive=connected');
     } catch (e) {
       const msg = e instanceof HttpError ? e.message : 'Google sign-in failed';
-      return reply.redirect(`/#/settings/server?drive_error=${encodeURIComponent(msg)}`);
+      return reply.redirect(`/#/settings/drive_error=${encodeURIComponent(msg)}`);
     }
   });
   app.post('/api/storage/gdrive/push', async (req) => { owner(req); return storage.push(); });
   app.delete('/api/storage/gdrive', async (req) => { owner(req); return storage.disconnect(); });
+  app.get('/api/storage/gdrive/picker', async (req) => { owner(req); return storage.pickerConfig(); });
 }

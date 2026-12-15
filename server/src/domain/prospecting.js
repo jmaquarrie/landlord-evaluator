@@ -105,7 +105,7 @@ export async function followUps(db, { on = today(), withinDays = 7 } = {}) {
   const rows = (await db.query(
     `SELECT c.id, c.name, c.company, c.kind, c.core_team, c.follow_up_days, c.next_follow_up_on,
             (SELECT max(happened_at) FROM contact_activities a WHERE a.contact_id = c.id) AS last_at
-       FROM contacts c`,
+       FROM contacts c WHERE c.deleted_at IS NULL`,
   )).rows;
   const out = [];
   const horizon = new Date(Date.parse(on) + withinDays * 86400000).toISOString().slice(0, 10);

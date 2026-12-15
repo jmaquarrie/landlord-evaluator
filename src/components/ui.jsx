@@ -7,7 +7,7 @@ export function cx(...parts) {
 
 export function Card({ title, subtitle, actions, children, className, padded = true }) {
   return (
-    <section className={cx('rounded-2xl border border-line bg-white', padded && 'p-5', className)}>
+    <section className={cx('rounded-lg border border-line bg-white', padded && 'p-5', className)}>
       {(title || actions) && (
         <header className="mb-4 flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -41,7 +41,7 @@ export const TONE_TEXT = {
 /** Headline figure card, as on Today. `dark` makes the lead card ink with a lime figure. */
 export function Stat({ label, value, hint, dark, tone = 'neutral' }) {
   return (
-    <div className={dark ? 'rounded-2xl bg-ink p-5 text-white' : 'rounded-2xl border border-line bg-white p-5'}>
+    <div className={dark ? 'rounded-lg bg-ink p-5 text-white' : 'rounded-lg border border-line bg-white p-5'}>
       <div className={dark ? 'text-xs text-white/70' : 'text-xs text-muted'}>{label}</div>
       <div className={cx('mt-1 font-display text-3xl font-bold tabular-nums', dark ? (tone === 'danger' ? 'text-rose-300' : 'text-lime') : TONE_TEXT[tone])}>{value}</div>
       {hint && <div className={dark ? 'mt-1 text-xs text-white/60' : 'mt-1 text-xs text-muted'}>{hint}</div>}
@@ -136,11 +136,11 @@ export function TextInput({ label, hint, value, onChange, className, ...props })
   );
 }
 
-export function Select({ label, hint, value, onChange, options, className }) {
+export function Select({ label, hint, value, onChange, options, className, 'aria-label': ariaLabel }) {
   return (
     <Field label={label} hint={hint} className={className}>
       {(id) => (
-        <select id={id} className={inputClass} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+        <select id={id} aria-label={ariaLabel} className={inputClass} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
           {options.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -266,7 +266,7 @@ export function Tabs({ tabs, active, onChange }) {
           aria-current={active === t.id ? 'page' : undefined}
           className={cx(
             'whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition',
-            active === t.id ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink',
+            active === t.id ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
           )}
         >
           {t.label}

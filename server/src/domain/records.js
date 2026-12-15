@@ -1,4 +1,5 @@
 // Generic create/read/update/delete for the resources in resources.js.
+import { setting } from './settings.js';
 import { RESOURCES } from './resources.js';
 import { validateCustom } from './customFields.js';
 import { audit } from './audit.js';
@@ -88,7 +89,7 @@ export async function listRecords(db, path, query = {}, { access = FULL_ACCESS }
   const hidden = access.isOwner ? [] : r.ownerOnlyColumns || [];
   const allCols = new Set([...r.columns, 'id', 'created_at'].filter((c) => !hidden.includes(c)));
   for (const [k, raw] of Object.entries(query)) {
-    if (['q', 'sort', 'dir', 'limit', 'offset'].includes(k)) continue;
+    if (['q', 'sort', 'dir', 'limit', 'offset', 'archived'].includes(k)) continue;
     if (k.startsWith('custom.')) {
       const key = k.slice(7);
       if (!IDENT.test(key)) throw badRequest(`Bad custom field: ${key}`);
@@ -103,6 +104,8 @@ export async function listRecords(db, path, query = {}, { access = FULL_ACCESS }
   }
   const scoped = scopeCondition(r, access, add);
   if (scoped) where.push(scoped);
+  // Archived (soft-deleted) rows only show when asked for with archived=true.
+  if (r.softDelete) where.push(query.archived === 'true' ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL');
   if (query.q && r.search?.length) {
     const p = add(`%${query.q}%`);
     where.push(`(${r.search.map((c) => `${c} ILIKE ${p}`).join(' OR ')})`);
@@ -186,15 +189,55 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS } 
   return rows[0];
 }
 
-export async function deleteRecord(db, path, id, { access = FULL_ACCESS } = {}) {
+export async function deleteRecord(db, path, id, { access = FULL_ACCESS, permanent = false } = {}) {
   const { actor } = access;
   const r = resource(path);
   const before = await getRecord(db, path, id, { access });
   await assertCan(db, r, access, before, 'write');
+  // Soft-delete types (contacts) go to the archive first; only an archived row can be deleted for good.
+  if (r.softDelete && !permanent) {
+    if (before.deleted_at) return before;
+    const { rows } = await db.query(`UPDATE ${r.table} SET deleted_at = now() WHERE id = $1 RETURNING *`, [id]);
+    await audit(db, { actor, action: 'archive', recordType: path, recordId: id, before, after: rows[0] });
+    return rows[0];
+  }
+  if (r.softDelete && !before.deleted_at) throw badRequest('Archive it first; archived records can then be deleted for good');
+  if (path === 'contacts') await unlinkContact(db, id);
   if (path === 'properties') await db.query('DELETE FROM property_ownership WHERE property_id = $1', [id]);
   await db.query(`DELETE FROM ${r.table} WHERE id = $1`, [id]);
   await audit(db, { actor, action: 'delete', recordType: path, recordId: id, before });
   return before;
+}
+
+/** Brings an archived (soft-deleted) record back. */
+export async function restoreRecord(db, path, id, { access = FULL_ACCESS } = {}) {
+  const r = resource(path);
+  if (!r.softDelete) throw badRequest(`${path} can't be archived`);
+  const before = await getRecord(db, path, id, { access });
+  await assertCan(db, r, access, before, 'write');
+  const { rows } = await db.query(`UPDATE ${r.table} SET deleted_at = NULL WHERE id = $1 RETURNING *`, [id]);
+  await audit(db, { actor: access.actor, action: 'restore', recordType: path, recordId: id, before, after: rows[0] });
+  return rows[0];
+}
+
+// Links that would block deleting a contact for good (the rest are ON DELETE SET NULL/CASCADE).
+async function unlinkContact(db, id) {
+  await db.query('DELETE FROM record_links WHERE contact_id = $1', [id]);
+  await db.query('UPDATE tasks SET owner_contact_id = NULL WHERE owner_contact_id = $1', [id]);
+  await db.query('UPDATE properties SET letting_agent_id = NULL WHERE letting_agent_id = $1', [id]);
+}
+
+/** Deletes for good contacts archived longer than Settings > archive.contactDays (default 90). */
+export async function purgeArchived(db, { now = new Date() } = {}) {
+  const days = Number((await setting(db, 'archive'))?.contactDays ?? 90);
+  const cutoff = new Date(now.getTime() - Math.max(1, days) * 86400000).toISOString();
+  const old = (await db.query('SELECT * FROM contacts WHERE deleted_at IS NOT NULL AND deleted_at < $1', [cutoff])).rows;
+  for (const c of old) {
+    await unlinkContact(db, c.id);
+    await db.query('DELETE FROM contacts WHERE id = $1', [c.id]);
+    await audit(db, { actor: 'system', action: 'purge', recordType: 'contacts', recordId: c.id, before: c });
+  }
+  return { purged: old.length, days };
 }
 
 /** Moves a property to another entity from `date` (e.g. incorporation), keeping history. */

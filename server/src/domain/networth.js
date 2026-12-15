@@ -19,7 +19,8 @@ export async function netWorth(db, { at, entityIds = null }) {
   )).rows : [];
   const loans = (await db.query('SELECT * FROM loans WHERE entity_id = ANY($1)', [ids])).rows;
   const capital = pids.length ? (await db.query(
-    "SELECT property_id, sum(-amount) AS spend FROM ledger_lines WHERE property_id = ANY($1) AND capital_or_revenue = 'capital' AND date <= $2 GROUP BY property_id",
+    "SELECT property_id, sum(-amount) AS spend FROM ledger_lines WHERE property_id = ANY($1) AND capital_or_revenue = 'capital' AND date <= $2 " +
+    "AND (source = 'freeagent' OR entity_id NOT IN (SELECT entity_id FROM freeagent_connections)) GROUP BY property_id",
     [pids, at],
   )).rows : [];
   const bank = (await db.query('SELECT entity_id, sum(current_balance) AS total FROM bank_accounts WHERE entity_id = ANY($1) GROUP BY entity_id', [ids])).rows;

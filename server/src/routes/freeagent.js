@@ -21,6 +21,8 @@
 //   POST /api/freeagent/invoices/:id/mark-sent
 //   PATCH /api/freeagent/invoices/:id              { property_id }
 //   GET  /api/freeagent/pnl?entity_id=&from=&to=    profit and loss summary from FreeAgent
+//   GET  /api/freeagent/:entityId/targets          FreeAgent properties/projects and this entity's properties, with suggestions
+//   PUT  /api/freeagent/properties/:propertyId     { freeagent_ref } link a property; re-tags its mirrored lines
 import { forbidden, requireOwner } from '../domain/access.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { audit } from '../domain/audit.js';
@@ -30,6 +32,9 @@ import {
 import { categoryMapping, draftExplanation, proposeExplanation, proposeMatched, saveMapping, syncCategories } from '../domain/freeagentBooks.js';
 import { createInvoice, freeagentContacts, freeagentPnl, linkInvoice, listInvoices, markInvoiceSent, syncInvoices } from '../domain/invoices.js';
 import { accessOf, actorOf } from './records.js';
+import { freeagentTargets, retagProperties } from '../domain/freeagentMirror.js';
+import { clientFor } from '../domain/freeagent.js';
+import { updateRecord } from '../domain/records.js';
 
 export default async function freeagentRoutes(app, { db, cfg = freeagentConfig(), fetchImpl, notify = null }) {
   app.addHook('preHandler', async (req) => {
@@ -158,6 +163,17 @@ export default async function freeagentRoutes(app, { db, cfg = freeagentConfig()
     return markInvoiceSent(db, cfg, req.params.id, { fetchImpl, actor: actorOf(req) });
   });
   app.patch('/api/freeagent/invoices/:id', async (req) => linkInvoice(db, req.params.id, { property_id: req.body?.property_id || null }, { actor: actorOf(req) }));
+  app.get('/api/freeagent/:entityId/targets', async (req) => {
+    const client = await clientFor(db, cfg, req.params.entityId, { fetchImpl });
+    return freeagentTargets(db, client, req.params.entityId);
+  });
+  app.put('/api/freeagent/properties/:propertyId', async (req) => {
+    const ref = req.body?.freeagent_ref ? String(req.body.freeagent_ref) : null;
+    const row = await updateRecord(db, 'properties', req.params.propertyId, { freeagent_ref: ref }, { access: accessOf(req) });
+    const tagged = await retagProperties(db, row.entity_id);
+    return { ...row, tagged };
+  });
+
   app.get('/api/freeagent/pnl', async (req) => {
     if (!req.query.entity_id) throw badRequest('entity_id is required');
     return freeagentPnl(db, cfg, req.query.entity_id, { from: req.query.from || null, to: req.query.to || null, fetchImpl });

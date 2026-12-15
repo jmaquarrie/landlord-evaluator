@@ -3,7 +3,8 @@ import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { gbpK, pct } from '../lib/format.js';
 import { dealStages, inactiveFrom, isInactiveDeal } from '../lib/defaults.js';
-import { Button, Card, EmptyState, Select, Stat, Tag, Toggle, cx } from '../components/ui.jsx';
+import { Button, Card, EmptyState, Segmented, Select, Stat, Tag, Toggle, cx } from '../components/ui.jsx';
+import DealBoard from '../components/DealBoard.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import AddDealModal from '../components/AddDealModal.jsx';
 import { navigate } from '../router.js';
@@ -22,6 +23,9 @@ export default function InboxPage() {
   const [onlyPassing, setOnlyPassing] = useState(false);
   const [stage, setStage] = useState('active');
   const [sort, setSort] = useState('score');
+  const [layout, setLayoutState] = useState(() => localStorage.getItem('nectaros:deals-layout') || 'board');
+  const setLayout = (v) => { setLayoutState(v); localStorage.setItem('nectaros:deals-layout', v); };
+  const board = layout === 'board';
 
   const rows = useMemo(
     () => deals.map((d) => ({ deal: d, a: analyseDeal(d, assumptions, buyBox) })),
@@ -29,7 +33,7 @@ export default function InboxPage() {
   );
 
   const visible = rows
-    .filter((r) => (stage === 'active' ? !isInactiveDeal(r.deal, settings) : stage === 'inactive' ? isInactiveDeal(r.deal, settings) : stage === 'all' ? true : r.deal.stage === stage))
+    .filter((r) => board || (stage === 'active' ? !isInactiveDeal(r.deal, settings) : stage === 'inactive' ? isInactiveDeal(r.deal, settings) : stage === 'all' ? true : r.deal.stage === stage))
     .filter((r) => !onlyPassing || r.a.passes)
     .sort((x, y) => {
       if (sort === 'left') return x.a.brr.moneyLeftIn - y.a.brr.moneyLeftIn;
@@ -53,9 +57,12 @@ export default function InboxPage() {
         <p className="text-sm text-muted">
           {rows.filter((r) => !isInactiveDeal(r.deal, settings)).length} active deals · {passing} pass your buy box
         </p>
-        <Button variant="primary" onClick={() => setAdding(true)}>
-          + Add deal
-        </Button>
+        <div className="flex items-center gap-2">
+          <Segmented size="sm" label="Layout" value={layout} onChange={setLayout} options={[{ value: 'board', label: 'Board' }, { value: 'table', label: 'Table' }]} />
+          <Button variant="primary" onClick={() => setAdding(true)}>
+            + Add deal
+          </Button>
+        </div>
       </div>
 
       <Card
@@ -83,7 +90,16 @@ export default function InboxPage() {
         <Stat label="Live deals" value={live.length} hint="Accepted or in refurb" />
       </div>
 
-      <Card padded={false}>
+      {board && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Toggle checked={onlyPassing} onChange={setOnlyPassing} label="Only deals that pass" />
+            <span className="text-xs text-muted">Drag a card to change its stage · ⋯ on a column to rename, move or remove it</span>
+          </div>
+          <DealBoard rows={visible} />
+        </div>
+      )}
+      {!board && <Card padded={false}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
           <Toggle checked={onlyPassing} onChange={setOnlyPassing} label="Only deals that pass" />
           <div className="flex flex-wrap gap-2">
@@ -161,7 +177,7 @@ export default function InboxPage() {
             </table>
           </div>
         )}
-      </Card>
+      </Card>}
 
       <AddDealModal open={adding} onClose={() => setAdding(false)} />
     </div>

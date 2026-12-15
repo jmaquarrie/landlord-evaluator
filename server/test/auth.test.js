@@ -132,6 +132,28 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/field-definitions', { record_type: 'contact', key: 'x', label: 'X', type: 'text', starred: true }, 'spouse')).status).toBe(403);
   });
 
+  it('shows members only their own books, bank lines and dashboards data', async () => {
+    const books = (await call('GET', '/api/reports/books?from=2025-04-06&to=2026-04-05', null, 'accountant')).body;
+    expect(books.totals.income).toBe(900);
+    expect(books.notConnected).toEqual([ids.company]);
+    const mine = (await call('GET', `/api/reports/books?from=2025-04-06&to=2026-04-05&entity_id=${ids.joint}`, null, 'accountant')).body;
+    expect(mine.totals.income).toBe(0);
+    expect((await call('GET', '/api/reports/bank-lines', null, 'accountant')).status).toBe(200);
+    expect((await call('GET', `/api/freeagent/${ids.joint}/targets`, null, 'spouse')).status).toBe(403);
+    expect((await call('PUT', `/api/freeagent/properties/${ids.houseA}`, { freeagent_ref: 'x' }, 'spouse')).status).toBe(403);
+  });
+
+  it('archives contacts only for writers, and keeps purging and Drive picking for owners', async () => {
+    const c = (await call('POST', '/api/contacts', { name: 'Archive Me' }, 'owner')).body;
+    expect((await call('DELETE', `/api/contacts/${c.id}`, null, 'accountant')).status).toBe(403);
+    expect((await call('DELETE', `/api/contacts/${c.id}`, null, 'spouse')).status).toBe(200);
+    expect((await call('POST', `/api/contacts/${c.id}/restore`, null, 'accountant')).status).toBe(403);
+    expect((await call('POST', `/api/contacts/${c.id}/restore`, null, 'spouse')).status).toBe(200);
+    expect((await call('POST', '/api/contacts/purge-archived', null, 'spouse')).status).toBe(403);
+    expect((await call('GET', '/api/storage/gdrive/picker', null, 'spouse')).status).toBe(403);
+    expect((await call('POST', `/api/attachments/property/${ids.houseA}/drive`, { files: [{ id: 'abcdefghijkl' }] }, 'spouse')).status).toBe(403);
+  });
+
   it('applies access to attachments through their record', async () => {
     const boundary = '----x';
     const payload = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\nContent-Type: text/plain\r\n\r\nhi\r\n--${boundary}--\r\n`;

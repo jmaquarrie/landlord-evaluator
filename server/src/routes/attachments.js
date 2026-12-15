@@ -1,12 +1,13 @@
 // Documents and photos on any record: POST multipart to /api/attachments/:recordType/:recordId.
 // Files are stored on local disk (ATTACHMENTS_DIR) and, when switched on, copied to Google Drive
 // (server/src/domain/storage.js).
+//   POST /api/attachments/:recordType/:recordId/drive { files: [{ id }] }  attach files picked in Google Drive (owner)
 import { createReadStream } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { RECORD_TYPES, RECORD_TYPE_PATHS } from '../domain/resources.js';
 import { getRecord, resource } from '../domain/records.js';
-import { assertCan } from '../domain/access.js';
+import { assertCan, requireOwner } from '../domain/access.js';
 import { audit } from '../domain/audit.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { newId } from '../domain/ids.js';
@@ -65,6 +66,38 @@ export default async function attachmentRoutes(app, { db, attachmentsDir, storag
       saved.push(row);
     }
     if (!saved.length) throw badRequest('No file in the upload');
+    reply.code(201);
+    return saved;
+  });
+
+  // Files already in Google Drive, picked with Google's picker. Kept in Drive (storage 'gdrive-link');
+  // the text is read once so they show in searches.
+  app.post('/api/attachments/:recordType/:recordId/drive', async (req, reply) => {
+    const { recordType, recordId } = req.params;
+    requireOwner(accessOf(req));
+    await checkRecord(db, req, recordType, recordId, 'write');
+    const files = Array.isArray(req.body?.files) ? req.body.files.slice(0, 50) : [];
+    if (!files.length) throw badRequest('Pick at least one file');
+    const tags = Array.isArray(req.body?.tags) ? req.body.tags.map(String).slice(0, 20) : [];
+    const saved = [];
+    for (const f of files) {
+      const meta = await storage.driveFile(f.id);
+      const id = newId();
+      const filename = safeName(meta.name);
+      const key = path.join(recordType, recordId.replace(/[^\w-]/g, '_'), `${id}-${filename}`);
+      const { rows } = await db.query(
+        `INSERT INTO attachments (id, record_type, record_id, filename, mime, size, storage, storage_key, tags, drive_file_id, local_copy)
+         VALUES ($1, $2, $3, $4, $5, $6, 'gdrive-link', $7, $8, $9, false) RETURNING *`,
+        [id, recordType, recordId, filename, meta.mimeType || null, meta.size ? Number(meta.size) : null, key, tags, meta.id],
+      );
+      await audit(db, { actor: actorOf(req), action: 'attach', recordType, recordId, after: { ...rows[0], from: 'google-drive' } });
+      const { search: _s, text_content: _t, ...row } = rows[0];
+      // Google Docs/Sheets can't be downloaded as-is; they stay as links without searchable text.
+      row.text_status = /^application\/vnd\.google-apps/.test(meta.mimeType || '') ? 'no_text'
+        : await indexAttachment(db, storage, rows[0], { ocrNow: false }).catch(() => 'no_text');
+      if (row.text_status !== 'ocr_pending') await storage.tidy({ ...rows[0], text_status: row.text_status }).catch(() => {});
+      saved.push(row);
+    }
     reply.code(201);
     return saved;
   });

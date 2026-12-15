@@ -7,6 +7,7 @@ import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityChip, EntityDot, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
 import { dayMonth } from '../format.js';
+import { PropertyLinks } from './Books.jsx';
 
 const gbp = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Number(n)).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const when = (ts) => (ts ? new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never');
@@ -68,11 +69,15 @@ export function FreeAgentSettings() {
     const { url } = await api.post('/api/freeagent/connect', { entity_id: id });
     window.location.href = url;
   });
-  const sync = (id) => run(`s${id}`, async () => {
-    const r = await api.post(`/api/freeagent/${id}/sync`, {});
+  const sync = (id, fromDate) => run(`s${id}`, async () => {
+    const r = await api.post(`/api/freeagent/${id}/sync`, fromDate ? { from_date: fromDate } : {});
     const p = r.proposed?.proposed ? ` ${r.proposed.proposed} sent for your approval to explain in FreeAgent.` : '';
-    setResult(`Fetched ${r.accounts} bank account${r.accounts === 1 ? '' : 's'}, ${r.added} new transaction${r.added === 1 ? '' : 's'}, ${r.matched} matched to statements.${p}`);
+    setResult(`Read ${r.fetched} bank line${r.fetched === 1 ? '' : 's'} since ${r.from} from ${r.accounts} account${r.accounts === 1 ? '' : 's'} (${r.added} new). Books: ${r.lines_added} added, ${r.lines_updated} updated, ${r.lines_removed} removed. ${r.matched} matched to statements.${p}`);
   });
+  const syncFrom = (id) => {
+    const d = window.prompt('Fetch everything from which date? (YYYY-MM-DD)', `${new Date().getFullYear() - 2}-04-06`);
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) sync(id, d);
+  };
   const disconnect = (id) => {
     if (!window.confirm('Disconnect FreeAgent for this entity? Imported transactions stay. Also remove the app in FreeAgent (Settings > Connected apps).')) return;
     run(`d${id}`, () => api.del(`/api/freeagent/${id}`));
@@ -117,6 +122,7 @@ export function FreeAgentSettings() {
                 return c ? (
                   <span className="flex justify-end gap-2">
                     <Button size="sm" variant="primary" disabled={!!busy} onClick={() => sync(e.id)}>{busy === `s${e.id}` ? 'Fetching…' : 'Fetch now'}</Button>
+                    <Button size="sm" disabled={!!busy} onClick={() => syncFrom(e.id)}>Fetch from…</Button>
                     <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => disconnect(e.id)}>Disconnect</Button>
                   </span>
                 ) : <Button size="sm" variant="accent" disabled={!!busy} onClick={() => connect(e.id)}>Connect</Button>;
@@ -125,6 +131,7 @@ export function FreeAgentSettings() {
         </Card>
       )}
       {s.configured && <RedirectCheck uri={s.redirectUri} environment={s.environment} />}
+      {s.connections.map((c) => <PropertyLinks key={c.entity_id} entityId={c.entity_id} name={session.entityById[c.entity_id]?.name || c.company_name} />)}
       {s.configured && s.connections.length > 0 && <CategoryMapping />}
       <Card title="Schedule" subtitle="Fetch every morning with n8n">
         <p className="text-sm text-muted">Call <code>POST /api/freeagent/sync-all</code> with the automation token each morning. See docs/AUTOMATIONS.md.</p>

@@ -175,6 +175,23 @@ page or Home Assistant, with token spend under the monthly cap.
 - [x] Today's approval list drops emails once they're done, ignored or answered
 - [ ] Next: email an invoice from FreeAgent through the approval queue; contact table columns for starred fields
 
+## Requested 2026-12-15 (batch 3)
+
+- [x] Finance mirrors FreeAgent: each fetch reads bank lines and their explanations (category, property/project)
+      into the books (`ledger_lines.source = 'freeagent'`); no manual money entry; Finance › Overview and
+      Transactions, property Money tab and every report read the books (DECISIONS #61)
+- [x] Link each property to its FreeAgent property (landlord accounts) or project (companies): Settings › FreeAgent
+- [x] Contacts: delete from the table, the right-click menu and the contact's Actions menu; deleted contacts
+      go to an archive (Contacts › Archive), restore or delete for good; purged after 90 days (`archive.contactDays`)
+- [x] HubSpot-style UI: grouped left rail, top search bar (contacts, properties, deals), flatter cards,
+      three-column contact record with quick actions
+- [x] Deals as a Kanban board (Board/Table toggle), drag between stages, add/rename/reorder/remove stages on the board
+- [x] Dashboards in the left menu: books KPIs, money in/out by month, FreeAgent P&L per account, rental cashflow
+      forecast, profit by property, biggest costs; tiles chosen with Customise (`dashboards.widgets`)
+- [x] Google Drive: own Settings page; attach files already in Drive with Google's picker (`GDRIVE_API_KEY`, `GDRIVE_APP_ID`)
+- [ ] Next: open the exact FreeAgent bank line from Transactions (needs FreeAgent's web URL pattern); saved
+      dashboard layouts per user; drag to reorder dashboard tiles
+
 ## Later
 
 - [x] New strategies: HMO, serviced accommodation, commercial — `properties.strategy`, compliance

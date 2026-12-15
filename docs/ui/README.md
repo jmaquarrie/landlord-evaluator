@@ -27,15 +27,22 @@ All screens on one canvas: [screens/_overview.png](screens/_overview.png).
 | Lime accent | `#D4F24A` | Active nav, highlights, approve buttons |
 | Teal | `#0B7A5E` | Links, progress, positive values |
 | Background | `#F3F2EC` | Page |
-| Card | `#FFFFFF`, border `#E7E5DD`, radius 18–20px | Panels |
+| Card | `#FFFFFF`, border `#E7E5DD`, radius 8px (`rounded-lg`, HubSpot-style since 2026-12-15) | Panels |
 | Muted text | `#5B6660` | Labels, help text |
 | Warning | `#C2410C` / soft `#FFF4E8` | Late, behind plan |
 | Danger | `#B91C1C` | Overdue, over budget |
 | Entity colours | Joint holding `#7B5CF0`, Company `#2563EB` (editable list `entity_colors`) | Entity dots and chips |
 
-Layout: fixed dark sidebar (Today, Deals, Projects, Portfolio, Contacts, Finance, Settings) with
-an agent status card at the bottom; entity switcher (Household / each entity) top right on every
-page; cards on a warm off-white background.
+Layout (HubSpot-style, 2026-12-15): flush dark left rail grouped Today/Dashboards, CRM (Deals,
+Contacts, Projects, Portfolio), Inbox (Email, Chat, Ask), Money (Finance), Settings at the bottom with the
+status card; active item has a lime bar. A white top bar holds the global search (contacts,
+properties, deals). Entity switcher top right of each page. Page titles 28px. Table headers are
+11px uppercase. Records (Contact) use three columns: profile and properties left, activity middle,
+associations right, with an Actions menu top right and right-click menus on table rows.
+Deals default to a Kanban board.
+
+Charts: money in `#0B7A5E` (teal), costs/outgoings `#C2410C`; this pair passes the colour-blind
+checks (validated 2026-12-15). Bars have 4px rounded tops, a legend, and a tooltip; no dual axes.
 
 ## The `.dc.html` format
 

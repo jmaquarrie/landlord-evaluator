@@ -33,7 +33,7 @@ export async function logEmail(db, email, { actor = 'intake' } = {}) {
   if (!from) return { logged: [], skipped: 'No sender address' };
   const others = addressesIn([...(Array.isArray(email.to) ? email.to : [email.to]), ...(Array.isArray(email.cc) ? email.cc : [email.cc])]);
   const ignored = (a) => ignore.some((d) => a.endsWith(`@${d}`) || a.endsWith(`.${d}`));
-  const contacts = (await db.query('SELECT id, name, email FROM contacts WHERE email IS NOT NULL')).rows;
+  const contacts = (await db.query('SELECT id, name, email FROM contacts WHERE email IS NOT NULL AND deleted_at IS NULL')).rows;
   const byEmail = new Map();
   for (const c of contacts) for (const a of addressesIn(c.email)) byEmail.set(a, c);
 

@@ -10,7 +10,7 @@ import { apiBase, contextNote, parseAgent } from '../src/domain/hermes.js';
 import { matchEpc, normaliseEpc, normalisePostcode } from '../src/domain/areaData.js';
 
 const TOKEN = 'tok';
-const ENV = { HERMES_URL: 'http://hermes.test:8642', HERMES_KEY: 'hk', EPC_API_KEY: 'ek', SIGN_IN_WEBHOOK_URL: 'http://n8n.test/webhook/sign-in', PUBLIC_URL: 'https://app.example', GDRIVE_CLIENT_ID: 'gid', GDRIVE_CLIENT_SECRET: 'gsecret', GDRIVE_REDIRECT_URI: 'http://localhost/api/storage/gdrive/callback' };
+const ENV = { HERMES_URL: 'http://hermes.test:8642', HERMES_KEY: 'hk', EPC_API_KEY: 'ek', SIGN_IN_WEBHOOK_URL: 'http://n8n.test/webhook/sign-in', PUBLIC_URL: 'https://app.example', GDRIVE_CLIENT_ID: 'gid', GDRIVE_CLIENT_SECRET: 'gsecret', GDRIVE_REDIRECT_URI: 'http://localhost/api/storage/gdrive/callback', GDRIVE_API_KEY: 'pk', GDRIVE_APP_ID: '1234' };
 let db;
 let app;
 let dir;
@@ -233,7 +233,7 @@ describe('Google Drive storage', () => {
     const bad = await app.inject({ method: 'GET', url: '/api/storage/gdrive/callback?code=c&state=nope' });
     expect(bad.headers.location).toMatch(/drive_error=/);
     const ok = await app.inject({ method: 'GET', url: `/api/storage/gdrive/callback?code=c&state=${q.get('state')}` });
-    expect(ok.headers.location).toBe('/#/settings/server?drive=connected');
+    expect(ok.headers.location).toBe('/#/settings/drive=connected');
     const stored = (await db.query("SELECT value FROM app_secrets WHERE name = 'gdrive:refresh'")).rows[0].value;
     expect(stored).toBeTruthy();
   });
@@ -255,6 +255,23 @@ describe('Google Drive storage', () => {
     expect(driveFiles.has('f1')).toBe(false);
     const found = (await call('GET', '/api/documents/search?q=boiler')).body;
     expect(Array.isArray(found) ? found.length : found.results?.length ?? 0).toBe(0);
+  });
+
+  it('attaches a file picked in Drive, reads its text, and never deletes it from Drive', async () => {
+    let deleted = 0;
+    on((u) => u.startsWith('https://www.googleapis.com/drive/v3/files/pickedfile123?fields='), () => json({ id: 'pickedfile123', name: 'Gas cert 2026.txt', mimeType: 'text/plain', size: '22' }));
+    on((u) => u === 'https://www.googleapis.com/drive/v3/files/pickedfile123?alt=media', () => new Response('gas safety record CP12', { status: 200 }));
+    on((u, init) => u === 'https://www.googleapis.com/drive/v3/files/pickedfile123' && init.method === 'DELETE', () => { deleted++; return new Response(null, { status: 204 }); });
+    expect((await call('GET', '/api/storage/status')).body.picker).toBe(true);
+    expect((await call('GET', '/api/storage/gdrive/picker')).body).toMatchObject({ apiKey: 'pk', appId: '1234' });
+    expect((await call('POST', `/api/attachments/entity/${entityId}/drive`, { files: [{ id: '../etc' }] })).status).toBe(400);
+    const r = await call('POST', `/api/attachments/entity/${entityId}/drive`, { files: [{ id: 'pickedfile123' }] });
+    expect(r.status).toBe(201);
+    expect(r.body[0]).toMatchObject({ filename: 'Gas cert 2026.txt', storage: 'gdrive-link', drive_file_id: 'pickedfile123', text_status: 'ok' });
+    const found = (await call('GET', '/api/documents/search?q=CP12')).body;
+    expect(JSON.stringify(found)).toContain('Gas cert 2026.txt');
+    await call('DELETE', `/api/attachments/file/${r.body[0].id}`);
+    expect(deleted).toBe(0);
   });
 });
 
