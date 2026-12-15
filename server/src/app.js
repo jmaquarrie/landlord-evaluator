@@ -15,6 +15,7 @@ import reportRoutes from './routes/reports.js';
 import prospectingRoutes from './routes/prospecting.js';
 import agentRoutes, { askAiConfig } from './routes/agent.js';
 import planningRoutes from './routes/planning.js';
+import feedbackRoutes from './routes/feedback.js';
 import reviewRoutes from './routes/review.js';
 import hermesRoutes from './routes/hermes.js';
 import areaRoutes from './routes/area.js';
@@ -97,6 +98,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(reportRoutes, { db });
   await app.register(prospectingRoutes, { db, fetchImpl, askAi: agent.askAi !== undefined ? agent.askAi : askAiConfig() });
   await app.register(planningRoutes, { db });
+  await app.register(feedbackRoutes, { db });
   await app.register(reviewRoutes, { db });
   await app.register(importRoutes, { db });
   await app.register(areaRoutes, { db, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });

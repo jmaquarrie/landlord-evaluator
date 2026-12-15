@@ -67,6 +67,7 @@ All ids are text (UUIDs, or ids carried over from the browser). Most tables have
 | `freeagent_categories` | Each entity's FreeAgent chart of accounts | entity_id, url, nominal_code, description, kind |
 | `area_lookups`, `area_rents` | Cached EPC/planning/postcode lookups; ONS rents | key, source, data; area, month, bedrooms, rent |
 | `sign_in_links` | One-time sign-in links (hash only) | token_hash, user_id, expires_at, used_at |
+| `feedback` | Owner's notes per screen (owner only, migration 023): `F-<number>`, page (route with `:id`), page_title, route, context, body, status open/done/dropped | page, body, status |
 | `goals` | Goals and pace (owner only) | label, metric, target, start_value, start_on, target_on, entity_id |
 | `automation_rules` | Automations | trigger, conditions, action, needs_approval, enabled |
 | `app_state` | Browser app non-deal state | key (`assumptions`, `buyBox`, `settings`, `areaRents`) |
@@ -224,6 +225,7 @@ tokens. Use it for any new AI feature.
 
 | Method | Path | What it does |
 |---|---|---|
+| GET | `/api/feedback/export?format=md\|json&status=` | Owner. All feedback for an AI agent: Markdown grouped by page (Settings > Enhancements). CRUD is the generic `/api/feedback` |
 | GET | `/api/goals/progress` | Owner. Each goal with current, expected (straight line), progress %, onPace, projected date. Goals are a generic resource (`/api/goals`) |
 | GET | `/api/metrics?entity_id=` | Owner. Properties, equity, portfolio value, rent, cashflow, debt, LTV, cash |
 | GET | `/api/properties/:id/sell-vs-hold?years=` | Owner. Sell now (costs, ERC, CGT per owner by share and other income, or corporation tax) vs hold N years then sell |
