@@ -5,6 +5,11 @@
 //
 // Google sign-in uses the narrow `drive.file` scope: the app can only see files it created.
 // Server env: GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REDIRECT_URI (…/api/storage/gdrive/callback).
+// Attaching a file that is already in Drive uses Google's file picker, which needs two more free
+// values from the same Cloud project: GDRIVE_API_KEY (an API key limited to the Picker API) and
+// GDRIVE_APP_ID (the project number). Picking a file grants the app access to that one file
+// (drive.file scope). Such files are stored as 'gdrive-link': deleting the attachment never
+// deletes the file from Drive.
 // The refresh token is stored encrypted (APP_SECRET) in app_secrets.
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
@@ -21,7 +26,10 @@ const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
 export function driveConfig(env = process.env) {
   if (!env.GDRIVE_CLIENT_ID || !env.GDRIVE_CLIENT_SECRET || !env.GDRIVE_REDIRECT_URI) return null;
-  return { clientId: env.GDRIVE_CLIENT_ID, clientSecret: env.GDRIVE_CLIENT_SECRET, redirectUri: env.GDRIVE_REDIRECT_URI };
+  return {
+    clientId: env.GDRIVE_CLIENT_ID, clientSecret: env.GDRIVE_CLIENT_SECRET, redirectUri: env.GDRIVE_REDIRECT_URI,
+    apiKey: env.GDRIVE_API_KEY || null, appId: env.GDRIVE_APP_ID || null,
+  };
 }
 
 const exists = async (file) => stat(file).then(() => true, () => false);
@@ -104,7 +112,10 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
       const counts = (await db.query(
         `SELECT count(*)::int AS files, count(drive_file_id)::int AS in_drive, count(*) FILTER (WHERE NOT local_copy)::int AS drive_only FROM attachments`,
       )).rows[0];
-      return { configured: !!cfg, connected: await connected(), mode: p.mode, keepLocalCopy: p.keepLocalCopy !== false, ...counts };
+      return {
+        configured: !!cfg, connected: await connected(), picker: !!(cfg?.apiKey && cfg?.appId),
+        mode: p.mode, keepLocalCopy: p.keepLocalCopy !== false, ...counts,
+      };
     },
 
     /** Writes the file locally, then copies it to Drive when Drive is on. Returns the columns to store. */
@@ -133,6 +144,7 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
 
     async remove(att) {
       await unlink(path.join(dir, att.storage_key)).catch(() => {});
+      if (att.storage === 'gdrive-link') return; // the person's own Drive file: never deleted from here
       if (att.drive_file_id && (await connected())) {
         await drive(`${FILES}/${encodeURIComponent(att.drive_file_id)}`, { method: 'DELETE' }).catch(() => {});
       }
@@ -141,7 +153,8 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
     /** Drops the local copy of a file that is in Drive and read, when Settings say so. */
     async tidy(att) {
       const p = await prefs();
-      if (p.keepLocalCopy !== false || !att.drive_file_id || att.text_status === 'ocr_pending') return false;
+      const keep = att.storage === 'gdrive-link' ? false : p.keepLocalCopy !== false; // picked Drive files: never kept here
+      if (keep || !att.drive_file_id || att.text_status === 'ocr_pending') return false;
       await unlink(path.join(dir, att.storage_key)).catch(() => {});
       await db.query('UPDATE attachments SET local_copy = false WHERE id = $1', [att.id]);
       return true;
@@ -165,6 +178,21 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
       let tidied = 0;
       for (const a of (await db.query('SELECT * FROM attachments WHERE drive_file_id IS NOT NULL AND local_copy')).rows) if (await this.tidy(a)) tidied++;
       return { copied, failed, tidied, left: Math.max(0, rows.length - copied) };
+    },
+
+    /** What the browser needs to open Google's file picker: a short-lived drive.file token. */
+    async pickerConfig() {
+      if (!cfg?.apiKey || !cfg?.appId) throw badRequest('Set GDRIVE_API_KEY and GDRIVE_APP_ID on the server to pick files from Drive');
+      if (!(await connected())) throw badRequest('Connect Google Drive in Settings first');
+      return { token: await token(), apiKey: cfg.apiKey, appId: cfg.appId };
+    },
+
+    /** Name, type and size of a Drive file the person picked (checks the app can read it). */
+    async driveFile(fileId) {
+      if (!/^[\w-]{10,200}$/.test(String(fileId || ''))) throw badRequest('Not a Google Drive file id');
+      const res = await drive(`${FILES}/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size,webViewLink`);
+      if (res.status === 404) throw badRequest('That Drive file could not be read. Pick it again.');
+      return res.json();
     },
 
     // ----- sign-in

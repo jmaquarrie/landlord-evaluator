@@ -1,0 +1,100 @@
+// The books, as FreeAgent has them: lines by month, category and property, bank balances and
+// what is still to explain in FreeAgent. Feeds Finance > Overview, Finance > Transactions and
+// Dashboards. For entities not connected to FreeAgent, the app's own ledger lines are used.
+import { booksEntities, booksLines } from './freeagentMirror.js';
+
+const round2 = (n) => Math.round(n * 100) / 100;
+
+export async function booksReport(db, { from, to, entityIds }) {
+  const ids = entityIds || (await db.query('SELECT id FROM entities')).rows.map((r) => r.id);
+  const connected = await booksEntities(db);
+  const lines = ids.length ? booksLines((await db.query(
+    `SELECT l.id, l.entity_id, l.property_id, l.date, l.amount, l.category, l.capital_or_revenue, l.source, l.description, p.name AS property_name
+       FROM ledger_lines l LEFT JOIN properties p ON p.id = l.property_id
+      WHERE l.date >= $1 AND l.date <= $2 AND l.entity_id = ANY($3) ORDER BY l.date DESC`,
+    [from, to, ids],
+  )).rows, connected) : [];
+
+  const months = new Map();
+  for (let d = new Date(`${from.slice(0, 7)}-01T00:00:00Z`); d.toISOString().slice(0, 10) <= to; d.setUTCMonth(d.getUTCMonth() + 1)) {
+    months.set(d.toISOString().slice(0, 7), { month: d.toISOString().slice(0, 7), income: 0, costs: 0, capital: 0 });
+  }
+  const cats = new Map();
+  const props = new Map();
+  let income = 0;
+  let costs = 0;
+  let capital = 0;
+  for (const l of lines) {
+    const amt = Number(l.amount);
+    const m = months.get(String(l.date).slice(0, 7));
+    const pKey = l.property_id || '';
+    if (!props.has(pKey)) props.set(pKey, { property_id: l.property_id, name: l.property_name || 'Not tied to a property', income: 0, costs: 0, capital: 0 });
+    const p = props.get(pKey);
+    if (l.capital_or_revenue === 'capital') {
+      capital += -amt;
+      p.capital += -amt;
+      if (m) m.capital += -amt;
+      continue;
+    }
+    if (amt >= 0) {
+      income += amt;
+      p.income += amt;
+      if (m) m.income += amt;
+    } else {
+      costs += -amt;
+      p.costs += -amt;
+      if (m) m.costs += -amt;
+    }
+    cats.set(l.category, (cats.get(l.category) || 0) + amt);
+  }
+  const bank = ids.length ? (await db.query(
+    `SELECT a.entity_id, a.name, a.current_balance, a.updated_at,
+            (SELECT count(*)::int FROM bank_transactions t WHERE t.bank_account_id = a.id AND coalesce(t.unexplained_amount, 0) <> 0) AS unexplained
+       FROM bank_accounts a WHERE a.entity_id = ANY($1) ORDER BY a.name`, [ids],
+  )).rows : [];
+  const unexplained = ids.length ? (await db.query(
+    `SELECT count(*)::int AS n, coalesce(sum(abs(unexplained_amount)), 0) AS total FROM bank_transactions
+      WHERE entity_id = ANY($1) AND coalesce(unexplained_amount, 0) <> 0`, [ids],
+  )).rows[0] : { n: 0, total: 0 };
+  const sync = ids.length ? (await db.query(
+    'SELECT entity_id, company_name, last_sync_at, last_error, subdomain FROM freeagent_connections WHERE entity_id = ANY($1)', [ids],
+  )).rows : [];
+  return {
+    from,
+    to,
+    connected: sync,
+    notConnected: ids.filter((id) => !connected.has(id)),
+    totals: { income: round2(income), costs: round2(costs), net: round2(income - costs), capital: round2(capital) },
+    months: [...months.values()].map((m) => ({ ...m, income: round2(m.income), costs: round2(m.costs), capital: round2(m.capital), net: round2(m.income - m.costs) })),
+    categories: [...cats.entries()].map(([category, amount]) => ({ category, amount: round2(amount) })).sort((a, b) => a.amount - b.amount),
+    properties: [...props.values()]
+      .map((p) => ({ ...p, income: round2(p.income), costs: round2(p.costs), capital: round2(p.capital), net: round2(p.income - p.costs) }))
+      .sort((a, b) => (a.property_id ? 0 : 1) - (b.property_id ? 0 : 1) || b.income - a.income),
+    bank: bank.map((b) => ({ ...b, current_balance: b.current_balance == null ? null : Number(b.current_balance) })),
+    unexplained: { count: unexplained.n, total: round2(Number(unexplained.total)) },
+    lineCount: lines.length,
+  };
+}
+
+/** Bank lines from FreeAgent with their categories, newest first. */
+export async function bankLines(db, { entityIds, from = null, to = null, q = null, status = null, limit = 500 }) {
+  if (!entityIds.length) return [];
+  const params = [entityIds];
+  const where = ['t.entity_id = ANY($1)'];
+  if (from) where.push(`t.dated_on >= $${params.push(from)}`);
+  if (to) where.push(`t.dated_on <= $${params.push(to)}`);
+  if (q) {
+    const p = params.push(`%${q}%`);
+    where.push(`(t.description ILIKE $${p} OR t.category ILIKE $${p})`);
+  }
+  if (status === 'unexplained') where.push('coalesce(t.unexplained_amount, 0) <> 0');
+  if (status === 'explained') where.push('coalesce(t.unexplained_amount, 0) = 0');
+  return (await db.query(
+    `SELECT t.id, t.entity_id, t.dated_on, t.amount, t.description, t.category, t.unexplained_amount, t.external_url,
+            a.name AS account_name, c.subdomain
+       FROM bank_transactions t JOIN bank_accounts a ON a.id = t.bank_account_id
+       LEFT JOIN freeagent_connections c ON c.entity_id = t.entity_id
+      WHERE ${where.join(' AND ')} ORDER BY t.dated_on DESC, t.id LIMIT ${Math.min(Number(limit) || 500, 5000)}`,
+    params,
+  )).rows;
+}

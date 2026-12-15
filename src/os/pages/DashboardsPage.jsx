@@ -1,0 +1,182 @@
+// Dashboards: every money report in one place, HubSpot style. Reads the FreeAgent books
+// (/api/reports/books), FreeAgent's own P&L per account (/api/freeagent/pnl, owner only), the
+// rental cashflow forecast (/api/reports/cashflow) and net worth (/api/reports/net-worth).
+// Which tiles show is a setting (`dashboards.widgets`), changed with Customise.
+import { useState } from 'react';
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Button, Card, Notice, Select, cx } from '../../components/ui.jsx';
+import { api, useLoad } from '../api.js';
+import { entityFilter, useSession } from '../session.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer, TableHeader } from '../components.jsx';
+import { COSTS, CategoryList, INCOME, KpiTile, MonthsChart, PropertyTable, SyncBar, gbp, taxYears, useBooks } from './Books.jsx';
+
+const WIDGETS = [
+  { id: 'kpis', label: 'Headline figures' },
+  { id: 'pnl_months', label: 'Money in and out by month' },
+  { id: 'freeagent_pnl', label: 'Profit and loss from FreeAgent' },
+  { id: 'cashflow', label: 'Rental cashflow forecast' },
+  { id: 'rent_by_property', label: 'Profit by property' },
+  { id: 'costs_by_category', label: 'Biggest costs' },
+  { id: 'unexplained', label: 'Lines to explain in FreeAgent' },
+];
+const AXIS = { fontSize: 12, fill: '#5B6660' };
+
+export default function DashboardsPage() {
+  return (
+    <RequireServer title="Dashboards">
+      <Dashboards />
+    </RequireServer>
+  );
+}
+
+function Dashboards() {
+  const session = useSession();
+  const filter = entityFilter(session);
+  const key = JSON.stringify(filter);
+  const [year, setYear] = useState(taxYears()[0].value);
+  const [customising, setCustomising] = useState(false);
+  const cfg = useLoad(() => api.get('/api/config/settings').then((all) => all.dashboards || {}).catch(() => ({})), 'dash-cfg');
+  const books = useBooks(filter, year);
+  const worth = useLoad(() => api.get('/api/reports/net-worth', filter).catch(() => null), `worth-${key}`);
+  const flow = useLoad(() => api.get('/api/reports/cashflow', { ...filter, months: 12 }).catch(() => []), `flow-${key}`);
+  const on = (id) => (cfg.data?.widgets || WIDGETS.map((w) => w.id)).includes(id);
+  const toggle = async (id) => {
+    const cur = cfg.data?.widgets || WIDGETS.map((w) => w.id);
+    const widgets = cur.includes(id) ? cur.filter((w) => w !== id) : WIDGETS.map((w) => w.id).filter((w) => w === id || cur.includes(w));
+    await api.put('/api/config/settings/dashboards', { value: { ...(cfg.data || {}), widgets } });
+    cfg.reload();
+  };
+
+  if (books.loading || cfg.loading) return <><PageHeader title="Dashboards" /><Loading /></>;
+  const b = books.data;
+  const h = worth.data?.household;
+  const cash = b ? b.bank.reduce((t, a) => t + (a.current_balance || 0), 0) : 0;
+
+  return (
+    <>
+      <PageHeader title="Dashboards" subtitle="Finance, rental cashflow and profit, together"
+        actions={<>
+          <Select value={year} onChange={setYear} aria-label="Tax year" options={taxYears()} />
+          {session.isOwner && <Button onClick={() => setCustomising((c) => !c)} aria-expanded={customising}>{customising ? 'Done' : 'Customise'}</Button>}
+        </>} />
+      {customising && (
+        <Card title="Show on this dashboard" className="mb-5">
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            {WIDGETS.map((w) => (
+              <label key={w.id} className="inline-flex items-center gap-2 text-sm">
+                <input type="checkbox" className="h-4 w-4 accent-teal" checked={on(w.id)} onChange={() => toggle(w.id)} />{w.label}
+              </label>
+            ))}
+          </div>
+        </Card>
+      )}
+      {books.error ? <ErrorNotice error={books.error} onRetry={books.reload} /> : (
+        <div className="space-y-5">
+          <SyncBar books={b} onSynced={books.reload} />
+          {on('kpis') && (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+              <KpiTile label={`Money in ${b.label}`} value={gbp(b.totals.income)} />
+              <KpiTile label="Costs" value={gbp(b.totals.costs)} />
+              <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint={b.totals.income ? `${Math.round((b.totals.net / b.totals.income) * 100)}% margin` : 'Before tax'} />
+              <KpiTile label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint="FreeAgent balances" />
+              <KpiTile label="Portfolio value" value={h ? gbp(h.value) : '—'} hint={h?.ltv != null ? `LTV ${h.ltv}%` : 'Add valuations'} />
+              <KpiTile label="Equity" value={h ? gbp(h.equity) : '—'} hint={h ? `Debt ${gbp(h.debt)}` : ''} />
+            </div>
+          )}
+          {on('unexplained') && b.unexplained.count > 0 && (
+            <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp(b.unexplained.total, 2)}) still to explain in FreeAgent. They join these figures once explained and fetched.</Notice>
+          )}
+          <div className="grid gap-5 xl:grid-cols-2">
+            {on('pnl_months') && <Card title="Money in and out by month" subtitle={`From your books, ${b.label}`}><MonthsChart months={b.months} /></Card>}
+            {on('cashflow') && <CashflowWidget data={flow.data} loading={flow.loading} />}
+          </div>
+          {on('freeagent_pnl') && session.isOwner && b.connected.length > 0 && <FreeAgentPnl connected={b.connected} year={year} />}
+          <div className="grid gap-5 lg:grid-cols-3">
+            {on('rent_by_property') && (
+              <Card padded={false} className={cx(on('costs_by_category') ? 'lg:col-span-2' : 'lg:col-span-3')}>
+                <TableHeader title="Profit by property" subtitle={b.label} actions={<a href="#/finance/pnl" className="text-sm font-medium text-teal hover:underline">Full P&amp;L ›</a>} />
+                <PropertyTable rows={b.properties} />
+              </Card>
+            )}
+            {on('costs_by_category') && <Card title="Biggest costs" subtitle="By FreeAgent category"><CategoryList rows={b.categories} /></Card>}
+          </div>
+          <p className="text-xs text-muted">More: <a className="underline" href="#/finance/transactions">Transactions</a> · <a className="underline" href="#/finance/cashflow">Cashflow stress test</a> · <a className="underline" href="#/finance/networth">Net worth</a> · <a className="underline" href="#/finance/goals">Goals</a></p>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Next 12 months: rent in vs everything out, all selected entities added up (base case). */
+function CashflowWidget({ data, loading }) {
+  if (loading) return <Card title="Rental cashflow, next 12 months"><Loading /></Card>;
+  const months = new Map();
+  for (const e of data || []) {
+    for (const r of e.base?.rows || []) {
+      const m = months.get(r.month) || { month: r.month, rent: 0, out: 0, net: 0 };
+      m.rent += r.rent;
+      m.out += r.out;
+      m.net += r.net;
+      months.set(r.month, m);
+    }
+  }
+  const rows = [...months.values()].sort((a, b) => a.month.localeCompare(b.month)).map((m) => ({
+    ...m, label: new Date(`${m.month.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }),
+  }));
+  const net = rows.reduce((t, r) => t + r.net, 0);
+  return (
+    <Card title="Rental cashflow, next 12 months" subtitle={rows.length ? `Forecast net ${gbp(net)} · from tenancies, loans and policies` : 'Add tenancies and loans to forecast'}
+      actions={<a href="#/finance/cashflow" className="text-sm font-medium text-teal hover:underline">Stress test ›</a>}>
+      {rows.length ? (
+        <div style={{ height: 260 }} role="img" aria-label="Forecast rent and outgoings by month">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={rows} barGap={2} barCategoryGap="18%" margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid stroke="#E7E5DD" vertical={false} />
+              <XAxis dataKey="label" tick={AXIS} axisLine={{ stroke: '#E7E5DD' }} tickLine={false} />
+              <YAxis tickFormatter={(v) => gbp(v)} tick={AXIS} axisLine={false} tickLine={false} width={72} />
+              <Tooltip formatter={(v, n) => [gbp(v, 2), n]} cursor={{ fill: '#F3F2EC' }} contentStyle={{ borderRadius: 8, borderColor: '#E7E5DD', fontSize: 12 }} />
+              <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: '#0F1A16' }} />
+              <Bar dataKey="rent" name="Rent" fill={INCOME} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+              <Bar dataKey="out" name="Outgoings" fill={COSTS} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      ) : <p className="text-sm text-muted">Nothing to forecast yet.</p>}
+    </Card>
+  );
+}
+
+/** FreeAgent's own P&L summary for each connected account, for the tax year. */
+function FreeAgentPnl({ connected, year }) {
+  const from = `${year}-04-06`;
+  const to = `${Number(year) + 1}-04-05`;
+  const ids = connected.map((c) => c.entity_id).join(',');
+  const data = useLoad(() => Promise.all(connected.map((c) => api.get('/api/freeagent/pnl', { entity_id: c.entity_id, from, to }).catch((e) => ({ entity_id: c.entity_id, error: e.message })))), `fa-pnl-${ids}-${year}`);
+  return (
+    <Card padded={false}>
+      <TableHeader title="Profit and loss in FreeAgent" subtitle="Straight from each account's P&L summary" />
+      {data.loading ? <Loading /> : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted">
+              <th className="px-5 py-2.5 font-medium">Account</th><th className="px-3 py-2.5 text-right font-medium">Income</th><th className="px-3 py-2.5 text-right font-medium">Expenses</th><th className="px-3 py-2.5 text-right font-medium">Operating profit</th><th className="px-5 py-2.5 text-right font-medium">Retained profit</th>
+            </tr></thead>
+            <tbody>
+              {(data.data || []).map((r) => (
+                <tr key={r.entity_id} className="border-b border-line last:border-0">
+                  <td className="px-5 py-2.5 font-medium">{r.account || connected.find((c) => c.entity_id === r.entity_id)?.company_name || 'FreeAgent'}</td>
+                  {r.error ? <td colSpan={4} className="px-3 py-2.5 text-rose-700">{r.error}</td> : <>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{gbp(r.income, 2)}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{gbp(r.expenses, 2)}</td>
+                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{gbp(r.operating_profit, 2)}</td>
+                    <td className="px-5 py-2.5 text-right tabular-nums">{gbp(r.retained_profit, 2)}</td>
+                  </>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}

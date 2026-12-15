@@ -57,7 +57,7 @@ export const RESOURCES = {
   properties: {
     scope: { col: 'entity_id' },
     table: 'properties',
-    columns: ['entity_id', 'name', 'address', 'postcode', 'uprn', 'nation', 'tenure', 'status', 'acquired_on', 'letting_agent_id', 'custom', 'purchase_price', 'purchase_costs', 'strategy'],
+    columns: ['entity_id', 'name', 'address', 'postcode', 'uprn', 'nation', 'tenure', 'status', 'acquired_on', 'letting_agent_id', 'custom', 'purchase_price', 'purchase_costs', 'strategy', 'freeagent_ref'],
     json: ['custom'],
     custom: 'property',
     required: ['entity_id', 'name'],
@@ -82,6 +82,7 @@ export const RESOURCES = {
     scope: 'shared',
     table: 'contacts',
     columns: ['kind', 'name', 'company', 'email', 'phone', 'trades', 'tags', 'core_team', 'custom', 'follow_up_days', 'next_follow_up_on'],
+    softDelete: true, // DELETE archives (deleted_at); purged after settings.archive.contactDays
     json: ['custom'],
     arrays: ['trades', 'tags'],
     custom: 'contact',

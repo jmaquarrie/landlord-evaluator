@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Button, Card, Modal, Row, Select, Tag } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
-import { AttachmentsPanel, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
+import { ActionsMenu, AttachmentsPanel, ErrorNotice, Loading, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
+import { navigate } from '../../router.js';
+import { Notice } from '../../components/ui.jsx';
 import { dayMonth, initials } from '../format.js';
 import { ContactModal } from './ContactsPage.jsx';
 import { AllFieldsModal } from './ContactFields.jsx';
@@ -33,6 +35,8 @@ function Contact({ id }) {
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
   const [allFields, setAllFields] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
   const canWrite = session.isOwner || session.me?.write?.length > 0;
 
   if (contact.loading) return <Loading />;
@@ -42,18 +46,62 @@ function Contact({ id }) {
     await api.del(`/api/record-links/${l.id}`);
     links.reload();
   };
+  const act = async (fn) => {
+    setBusy(true);
+    setErr(null);
+    try { await fn(); } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  const remove = () => {
+    if (!window.confirm(`Delete ${c.name}? It goes to the Contacts archive and can be restored for 90 days.`)) return;
+    act(async () => { await api.del(`/api/contacts/${c.id}`); navigate('/contacts'); });
+  };
+  const quick = [
+    { label: 'Email', icon: '✉', href: c.email ? `mailto:${c.email}` : null },
+    { label: 'Call', icon: '☎', href: c.phone ? `tel:${c.phone}` : null },
+    { label: 'Log', icon: '✎', onClick: () => document.getElementById('contact-timeline')?.scrollIntoView({ behavior: 'smooth' }) },
+    { label: 'Link', icon: '⧉', onClick: () => setLinking(true), hide: !canWrite },
+  ].filter((q) => !q.hide);
+  // HubSpot-style record: profile and properties left, activity in the middle, associations right.
   return (
     <>
-      <a href="#/contacts" className="text-sm text-muted hover:text-ink">← Contacts</a>
-      <PageHeader
-        title={<span className="inline-flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-full bg-teal-soft text-base font-bold text-teal">{initials(c.name)}</span>{c.name}{c.core_team && <span className="text-2xl" title="Core team">★</span>}</span>}
-        subtitle={[c.kind, c.company].filter(Boolean).join(' · ')}
-        switcher={false}
-        actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}
-      />
-      <div className="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
-        <div className="space-y-5">
-          <Card title="Details">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <a href="#/contacts" className="text-sm font-medium text-teal hover:underline">‹ Contacts</a>
+        {canWrite && !c.deleted_at && (
+          <ActionsMenu items={[
+            { label: 'Edit details', onClick: () => setEditing(true) },
+            { label: 'Edit custom fields', onClick: () => setAllFields(true) },
+            { label: c.core_team ? 'Remove from core team' : 'Add to core team', onClick: () => act(async () => { await api.patch(`/api/contacts/${c.id}`, { core_team: !c.core_team }); contact.reload(); }) },
+            { label: 'Link to a record', onClick: () => setLinking(true) },
+            'divider',
+            { label: 'Delete', danger: true, onClick: remove },
+          ]} />
+        )}
+      </div>
+      <ErrorNotice error={err} />
+      {c.deleted_at && (
+        <div className="mb-4"><Notice tone="warning">
+          This contact was deleted on {dayMonth(c.deleted_at.slice(0, 10))} and is in the archive.
+          {canWrite && <button type="button" disabled={busy} className="ml-2 font-medium underline" onClick={() => act(async () => { await api.post(`/api/contacts/${c.id}/restore`); contact.reload(); })}>Restore</button>}
+        </Notice></div>
+      )}
+      <div className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_300px]">
+        <div className="space-y-4">
+          <section className="rounded-lg border border-line bg-white p-5 text-center">
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-teal-soft text-xl font-bold text-teal">{initials(c.name)}</span>
+            <h1 className="mt-3 font-display text-xl font-bold text-ink">{c.name}{c.core_team && <span className="ml-1.5" title="Core team">★</span>}</h1>
+            <p className="text-sm text-muted">{[c.kind, c.company].filter(Boolean).join(' · ')}</p>
+            {c.email && <p className="mt-1 truncate text-sm"><a className="text-teal hover:underline" href={`mailto:${c.email}`}>{c.email}</a></p>}
+            <div className="mt-4 flex justify-center gap-3">
+              {quick.map((q) => {
+                const inner = <><span className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-paper text-base text-ink group-hover:border-teal group-hover:text-teal" aria-hidden="true">{q.icon}</span><span className="mt-1 text-[11px] text-muted">{q.label}</span></>;
+                return q.href || q.onClick ? (
+                  q.href ? <a key={q.label} href={q.href} className="group flex flex-col items-center">{inner}</a>
+                    : <button key={q.label} type="button" onClick={q.onClick} className="group flex flex-col items-center">{inner}</button>
+                ) : <span key={q.label} className="flex flex-col items-center opacity-40" title={`No ${q.label === 'Email' ? 'email' : 'phone'}`}>{inner}</span>;
+              })}
+            </div>
+          </section>
+          <Card title="About this contact">
             <Row label="Email" value={c.email ? <a className="text-teal underline" href={`mailto:${c.email}`}>{c.email}</a> : '—'} />
             <Row label="Phone" value={c.phone ? <a className="text-teal underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
             <Row label="Trades" value={c.trades?.length ? <span className="flex flex-wrap justify-end gap-1">{c.trades.map((t) => <Tag key={t} tone="warning">{t}</Tag>)}</span> : '—'} />
@@ -61,16 +109,19 @@ function Contact({ id }) {
             {(defs.data || []).filter((d) => !d.archived && d.starred).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />)}
             <Row label="Follow up" value={c.next_follow_up_on ? `On ${dayMonth(c.next_follow_up_on)}` : c.follow_up_days ? `Every ${c.follow_up_days} days` : 'Cadence for the type'} />
             <Row label="Added" value={dayMonth(c.created_at?.slice(0, 10))} />
-            <button type="button" onClick={() => setAllFields(true)} className="mt-3 text-sm font-medium text-teal hover:underline">Edit custom fields</button>
+            <button type="button" onClick={() => setAllFields(true)} className="mt-3 text-sm font-medium text-teal hover:underline">View all properties</button>
           </Card>
         </div>
-        <div className="space-y-5">
-          <Card title="Works on" subtitle="Where they're involved" actions={canWrite && <Button size="sm" onClick={() => setLinking(true)}>Link</Button>}>
+        <div className="space-y-4" id="contact-timeline">
+          <Timeline contactId={c.id} canWrite={canWrite} kinds={lists.data?.activity_kinds} onLogged={contact.reload} />
+        </div>
+        <div className="space-y-4 lg:col-start-2 xl:col-start-3">
+          <Card title="Works on" subtitle="Associated records" actions={canWrite && <Button size="sm" onClick={() => setLinking(true)}>+ Add</Button>}>
             <ErrorNotice error={links.error} />
             {(links.data || []).length === 0 ? <p className="text-sm text-muted">Not linked to anything yet.</p> : (
               <ul className="divide-y divide-line">
                 {links.data.map((l) => (
-                  <li key={l.id} className="flex items-center gap-3 py-2 text-sm">
+                  <li key={l.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
                     <Tag>{LINKABLE[l.record_type]?.label ?? l.record_type}</Tag>
                     <LinkedName link={l} />
                     {l.role && <span className="text-muted">as {l.role}</span>}
@@ -80,13 +131,12 @@ function Contact({ id }) {
               </ul>
             )}
           </Card>
-          <Timeline contactId={c.id} canWrite={canWrite} kinds={lists.data?.activity_kinds} onLogged={contact.reload} />
-          <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Documents" />
+          <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Attachments" />
           {session.isOwner && (
-            <Card title="Change history" subtitle="Edits to this contact's details">
+            <Card title="Change history">
               {(history.data || []).map((h) => (
-                <div key={h.id} className="flex justify-between border-t border-line py-2 text-sm first:border-t-0">
-                  <span>{h.action === 'create' ? 'Added' : h.action === 'update' ? 'Updated' : h.action} by {h.actor}</span>
+                <div key={h.id} className="flex justify-between gap-2 border-t border-line py-2 text-sm first:border-t-0">
+                  <span>{{ create: 'Added', update: 'Updated', archive: 'Deleted', restore: 'Restored' }[h.action] || h.action} by {h.actor}</span>
                   <span className="text-muted">{new Date(h.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
                 </div>
               ))}

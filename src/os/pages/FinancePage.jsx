@@ -5,9 +5,9 @@ import { entityFilter, useSession } from '../session.jsx';
 import { EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
 import { Card } from '../../components/ui.jsx';
 import { RecordSection } from '../records.jsx';
-import { INSURANCE_FIELDS, LOAN_FIELDS, ledgerFields, money } from '../fields.js';
-import { dayMonth, daysUntil, dueTone, todayIso } from '../format.js';
-import { Stat, taxYear } from './PropertyPage.jsx';
+import { INSURANCE_FIELDS, LOAN_FIELDS, money } from '../fields.js';
+import { dayMonth, dueTone } from '../format.js';
+import { Stat } from './PropertyPage.jsx';
 import { StatementsList } from './StatementsPage.jsx';
 import { BankReconciliation } from './FreeAgentPage.jsx';
 import { NetWorth, ProfitAndLoss } from './ReportsPage.jsx';
@@ -18,9 +18,11 @@ import { Goals } from './PlanningPage.jsx';
 import { Incorporation } from './ReviewPage.jsx';
 import { ClassifyCosts } from './ImportPage.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
+import { BooksOverview, Transactions } from './Books.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'transactions', label: 'Transactions' },
   { id: 'pnl', label: 'Profit and loss' },
   { id: 'cashflow', label: 'Cashflow' },
   { id: 'networth', label: 'Net worth' },
@@ -31,7 +33,6 @@ const TABS = [
   { id: 'loans', label: 'Loans' },
   { id: 'guarantees', label: 'Guarantees' },
   { id: 'insurance', label: 'Insurance' },
-  { id: 'ledger', label: 'Money in and out' },
   { id: 'invoices', label: 'Invoices' },
   { id: 'statements', label: 'Agent statements' },
   { id: 'agents', label: 'Letting agents' },
@@ -41,7 +42,7 @@ const TABS = [
 export default function FinancePage({ tab = 'overview' }) {
   return (
     <RequireServer title="Finance">
-      <Finance tab={TABS.some((t) => t.id === tab) ? tab : 'overview'} />
+      <Finance tab={tab === 'ledger' ? 'transactions' : TABS.some((t) => t.id === tab) ? tab : 'overview'} />
     </RequireServer>
   );
 }
@@ -51,9 +52,6 @@ function Finance({ tab }) {
   const filter = entityFilter(session);
   const key = JSON.stringify(filter);
   const props = useLoad(() => api.get('/api/properties', { ...filter, sort: 'name' }), key);
-  const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
-  const projects = useLoad(() => api.get('/api/projects', { ...filter, sort: 'name' }), `p${key}`);
-  const projectField = { key: 'project_id', label: 'Project', type: 'select', options: [{ value: '', label: 'No project' }, ...(projects.data || []).map((x) => ({ value: x.id, label: x.name }))] };
   const single = session.entity && session.canWrite(session.entity.id);
   const propertyField = { key: 'property_id', label: 'Property', type: 'select', options: [{ value: '', label: 'Not tied to one property' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))] };
   const propName = (id) => props.data?.find((p) => p.id === id)?.name ?? '—';
@@ -61,9 +59,10 @@ function Finance({ tab }) {
 
   return (
     <>
-      <PageHeader title="Finance"  />
+      <PageHeader title="Finance" subtitle="Mirrored from FreeAgent" />
       <div className="mb-5"><Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/finance/${t}`)} /></div>
-      {tab === 'overview' && <Overview filter={filter} propName={propName} />}
+      {tab === 'overview' && <BooksOverview filter={filter} />}
+      {tab === 'transactions' && <Transactions filter={filter} />}
       {tab === 'statements' && <StatementsList />}
       {tab === 'invoices' && <InvoicesPanel key={filter.entity_id || 'all'} entityId={filter.entity_id || null} />}
       {tab === 'bank' && <BankReconciliation />}
@@ -106,82 +105,7 @@ function Finance({ tab }) {
             ]} />
         </div>
       )}
-      {tab === 'ledger' && (
-        <div className="space-y-3">
-          {pickEntity}
-          <RecordSection key={key} title="Money in and out" path="ledger" query={{ ...filter, sort: 'date', dir: 'desc' }}
-            fields={[propertyField, projectField, ...ledgerFields(lists.data?.cost_categories || [])]} defaults={session.entity ? { entity_id: session.entity.id } : {}}
-            customType="ledger" canWrite={!!single} addLabel="Add line"
-            columns={[
-              { key: 'date', label: 'Date', render: (l) => dayMonth(l.date) },
-              { key: 'property_id', label: 'Property', render: (l) => propName(l.property_id) },
-              { key: 'category', label: 'Category' },
-              { key: 'description', label: 'Description' },
-              { key: 'entity_id', label: 'Entity', render: (l) => <EntityChip id={l.entity_id} /> },
-              { key: 'amount', label: 'Amount', align: 'right', render: (l) => <span className={l.amount < 0 ? 'text-rose-700' : 'text-teal'}>{money(l.amount)}</span> },
-            ]} />
-        </div>
-      )}
     </>
-  );
-}
-
-function Overview({ filter, propName }) {
-  const key = JSON.stringify(filter);
-  const year = taxYear(todayIso());
-  const data = useLoad(async () => {
-    const [loans, insurance, ledger] = await Promise.all([
-      api.get('/api/loans', filter),
-      api.get('/api/insurance', filter),
-      api.get('/api/ledger', { ...filter, limit: 5000 }),
-    ]);
-    return { loans, insurance, ledger };
-  }, key);
-  if (data.loading) return <Loading />;
-  if (data.error) return <ErrorNotice error={data.error} onRetry={data.reload} />;
-  const { loans, insurance, ledger } = data.data;
-  const debt = loans.reduce((t, l) => t + (l.balance || 0), 0);
-  const fixEnding = loans.filter((l) => l.fixed_until && daysUntil(l.fixed_until) <= 183).sort((a, b) => a.fixed_until.localeCompare(b.fixed_until));
-  const renewing = insurance.filter((i) => i.renews_on && daysUntil(i.renews_on) <= 60);
-  const underInsured = insurance.filter((i) => i.rebuild_cost && i.sum_insured && i.rebuild_cost > i.sum_insured);
-  const yearLines = ledger.filter((l) => l.date >= year.start && l.date <= year.end);
-  const byProperty = {};
-  for (const l of yearLines) {
-    const k = l.property_id || 'none';
-    byProperty[k] ||= { property_id: l.property_id, income: 0, costs: 0, capital: 0 };
-    if (l.capital_or_revenue === 'capital') byProperty[k].capital -= l.amount;
-    else if (l.amount >= 0) byProperty[k].income += l.amount;
-    else byProperty[k].costs -= l.amount;
-  }
-  const rows = Object.values(byProperty).map((r) => ({ ...r, id: r.property_id || 'none', net: r.income - r.costs }));
-  const totals = rows.reduce((t, r) => ({ income: t.income + r.income, costs: t.costs + r.costs }), { income: 0, costs: 0 });
-
-  return (
-    <div className="space-y-5">
-      {fixEnding.map((l) => (
-        <div key={l.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-ink px-5 py-4 text-white">
-          <span><span className="mr-2 rounded-full bg-lime px-2 py-0.5 text-xs font-bold text-ink">{daysUntil(l.fixed_until) < 0 ? 'Fix ended' : 'Fix ending'}</span>
-            {l.lender} on {propName(l.property_id)}: fixed rate ends {dayMonth(l.fixed_until)}. Ask your broker about a product transfer or remortgage.</span>
-        </div>
-      ))}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat dark label={`Income ${year.label}`} value={money(totals.income)} hint="From money in and out" />
-        <Stat label={`Running costs ${year.label}`} value={money(totals.costs)} />
-        <Stat label="Borrowing" value={money(debt)} hint={`${loans.length} loan${loans.length === 1 ? '' : 's'}`} />
-        <Stat label="Renewals in 60 days" value={String(renewing.length)} hint={underInsured.length ? `${underInsured.length} policy under-insured` : 'Insurance'} />
-      </div>
-      <Card padded={false}>
-        <TableHeader title={`Profit by property, ${year.label}`} subtitle="Revenue only" />
-        <Table rows={rows} empty={<p className="px-5 pb-5 text-sm text-muted">No money recorded this tax year yet.</p>}
-          columns={[
-            { key: 'property', label: 'Property', render: (r) => (r.property_id ? propName(r.property_id) : 'Entity-level') },
-            { key: 'income', label: 'Income', align: 'right', render: (r) => money(r.income) },
-            { key: 'costs', label: 'Costs', align: 'right', render: (r) => money(r.costs) },
-            { key: 'net', label: 'Profit', align: 'right', render: (r) => <span className={r.net < 0 ? 'text-rose-700' : 'font-semibold'}>{money(r.net)}</span> },
-            { key: 'capital', label: 'Capital spend', align: 'right', render: (r) => money(r.capital) },
-          ]} />
-      </Card>
-    </div>
   );
 }
 

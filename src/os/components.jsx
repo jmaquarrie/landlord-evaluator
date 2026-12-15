@@ -62,7 +62,7 @@ export function PageHeader({ eyebrow, title, subtitle, actions, switcher = true 
     <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
         {eyebrow && <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-teal">{eyebrow}</div>}
-        <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">{title}</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-[28px]">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -104,7 +104,7 @@ export function TableHeader({ title, subtitle, actions }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3 px-5 pb-4 pt-5">
       <div>
-        <h2 className="text-[17px] font-semibold text-ink">{title}</h2>
+        <h2 className="text-[15px] font-semibold text-ink">{title}</h2>
         {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -119,7 +119,7 @@ export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-line bg-paper/60 text-left text-xs font-medium text-muted">
+          <tr className="border-b border-line bg-paper/60 text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
             {columns.map((c) => (
               <th key={c.key} scope="col" className={cx('px-4 py-2.5 font-medium', c.align === 'right' && 'text-right', c.className)}>
                 {c.label}
@@ -232,8 +232,43 @@ function Thumb({ att }) {
   return url ? <img src={url} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover ring-1 ring-line" /> : <span className="h-10 w-10 shrink-0 rounded-lg bg-line/60" aria-hidden="true" />;
 }
 
+// Google's file picker, loaded on first use. Picking grants the app access to just those files.
+let pickerReady = null;
+function loadPicker() {
+  pickerReady ||= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://apis.google.com/js/api.js';
+    s.onload = () => window.gapi.load('picker', { callback: resolve, onerror: reject });
+    s.onerror = () => { pickerReady = null; reject(new Error("Couldn't load Google's file picker")); };
+    document.head.appendChild(s);
+  });
+  return pickerReady;
+}
+
+async function pickFromDrive() {
+  const cfg = await api.get('/api/storage/gdrive/picker');
+  await loadPicker();
+  const g = window.google.picker;
+  return new Promise((resolve) => {
+    const view = new g.DocsView(g.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(false);
+    new g.PickerBuilder()
+      .addView(view)
+      .addView(new g.DocsUploadView())
+      .enableFeature(g.Feature.MULTISELECT_ENABLED)
+      .setOAuthToken(cfg.token).setDeveloperKey(cfg.apiKey).setAppId(cfg.appId)
+      .setTitle('Attach from Google Drive')
+      .setCallback((data) => {
+        if (data.action === g.Action.PICKED) resolve(data.docs.map((d) => ({ id: d.id })));
+        else if (data.action === g.Action.CANCEL) resolve([]);
+      })
+      .build().setVisible(true);
+  });
+}
+
 export function AttachmentsPanel({ recordType, recordId, canWrite = true, title = 'Documents and photos' }) {
   const files = useLoad(() => api.get(`/api/attachments/${recordType}/${recordId}`), `${recordType}/${recordId}`);
+  const session = useSession();
+  const drive = useLoad(() => (session.isOwner ? api.get('/api/storage/status').catch(() => null) : Promise.resolve(null)), 'storage-status');
   const input = useRef(null);
   const [tags, setTags] = useState('');
   const [busy, setBusy] = useState(false);
@@ -267,8 +302,28 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
       if (input.current) input.current.value = '';
     }
   };
+  const fromDrive = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const picked = await pickFromDrive();
+      if (picked.length) {
+        const t = tags.split(',').map((x) => x.trim()).filter(Boolean);
+        await api.post(`/api/attachments/${recordType}/${recordId}/drive`, { files: picked, tags: t });
+        files.reload();
+      }
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const canDrive = drive.data?.connected && drive.data?.picker;
+  const open = (a) => (a.storage === 'gdrive-link' && /^application\/vnd\.google-apps/.test(a.mime || '')
+    ? Promise.resolve(window.open(`https://drive.google.com/file/d/${a.drive_file_id}/view`, '_blank', 'noopener'))
+    : openAttachment(a));
   const remove = async (att) => {
-    if (!window.confirm(`Delete ${att.filename}?`)) return;
+    if (!window.confirm(att.storage === 'gdrive-link' ? `Remove ${att.filename} from this record? It stays in your Google Drive.` : `Delete ${att.filename}?`)) return;
     try {
       await api.del(`/api/attachments/file/${att.id}`);
       files.reload();
@@ -291,8 +346,12 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
           <p className="text-sm text-muted">Drop files here, or</p>
           <div className="mt-2 flex flex-wrap items-end justify-center gap-2">
             <TextInput label="Tags (optional)" placeholder="certificate, gas" value={tags} onChange={setTags} className="w-48 text-left" />
-            <Button disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Uploading…' : 'Choose files'}</Button>
+            <Button disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Working…' : 'Choose files'}</Button>
+            {canDrive && <Button disabled={busy} onClick={fromDrive}>From Google Drive</Button>}
           </div>
+          {session.isOwner && drive.data && !canDrive && (
+            <p className="mt-2 text-xs text-muted">Attach from Google Drive: <a className="text-teal underline" href="#/settings/drive">connect Drive in Settings</a></p>
+          )}
           <input ref={input} type="file" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
         </div>
       )}
@@ -319,11 +378,11 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
           {files.data.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5">
               <Thumb att={a} />
-              <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium text-teal hover:underline" onClick={() => openAttachment(a).catch(setError)}>
+              <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium text-teal hover:underline" onClick={() => open(a).catch(setError)}>
                 {a.filename}
               </button>
               {a.tags?.map((t) => <Tag key={t}>{t}</Tag>)}
-              {a.drive_file_id && <Tag tone="success" title="A copy is in Google Drive">Drive</Tag>}
+              {a.storage === 'gdrive-link' ? <Tag tone="accent" title="Linked from your Google Drive">From Drive</Tag> : a.drive_file_id && <Tag tone="success" title="A copy is in Google Drive">Drive</Tag>}
               {a.text_status === 'ocr_pending' && <Tag title="Reading the text from this scan">Reading…</Tag>}
               {a.text_status === 'no_text' && <Tag title="No text found, so it won't show in searches">No text</Tag>}
               <span className="text-xs text-muted">{Math.max(1, Math.round((a.size || 0) / 1024))} KB · {a.created_at?.slice(0, 10)}</span>
@@ -460,4 +519,61 @@ export function RequireServer({ children, title }) {
 
 export function SectionEmpty({ title, body, action }) {
   return <EmptyState title={title} body={body} action={action} />;
+}
+
+/**
+ * Right-click menu. items: [{ label, onClick, danger?, disabled?, hint? } | 'divider'].
+ * Open with openAt(event) from onContextMenu; closes on click elsewhere, Escape or scroll.
+ */
+export function useContextMenu() {
+  const [menu, setMenu] = useState(null); // { x, y, items }
+  useEffect(() => {
+    if (!menu) return undefined;
+    const close = () => setMenu(null);
+    const key = (e) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('click', close);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener('click', close); window.removeEventListener('scroll', close, true); window.removeEventListener('keydown', key); };
+  }, [menu]);
+  const openAt = (e, items) => {
+    e.preventDefault();
+    const x = Math.min(e.clientX, window.innerWidth - 230);
+    const y = Math.min(e.clientY, window.innerHeight - 40 - items.length * 34);
+    setMenu({ x, y, items });
+  };
+  const element = menu && <MenuList style={{ position: 'fixed', left: menu.x, top: menu.y }} items={menu.items} onPick={() => setMenu(null)} />;
+  return { openAt, element, close: () => setMenu(null) };
+}
+
+function MenuList({ items, onPick, style, className }) {
+  return (
+    <div role="menu" style={style} className={cx('z-50 min-w-[210px] rounded-lg border border-line bg-white py-1 text-sm shadow-lg', className)} onClick={(e) => e.stopPropagation()}>
+      {items.filter(Boolean).map((it, i) => (it === 'divider' ? <div key={`d${i}`} className="my-1 border-t border-line" /> : (
+        <button key={it.label} type="button" role="menuitem" disabled={it.disabled}
+          onClick={() => { onPick(); it.onClick(); }}
+          className={cx('flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left hover:bg-paper disabled:opacity-40', it.danger ? 'text-rose-700' : 'text-ink')}>
+          {it.label}{it.hint && <span className="text-xs text-muted">{it.hint}</span>}
+        </button>
+      )))}
+    </div>
+  );
+}
+
+/** "Actions ▾" button with a dropdown, as on a HubSpot record. */
+export function ActionsMenu({ items, label = 'Actions' }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [open]);
+  return (
+    <div ref={ref} className="relative inline-block">
+      <Button onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}>{label} <span aria-hidden="true">▾</span></Button>
+      {open && <MenuList className="absolute right-0 top-full mt-1" items={items} onPick={() => setOpen(false)} />}
+    </div>
+  );
 }

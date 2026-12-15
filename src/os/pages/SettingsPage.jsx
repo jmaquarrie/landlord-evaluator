@@ -26,6 +26,7 @@ const SECTIONS = [
   { id: 'rules', label: 'Rules and thresholds' },
   { id: 'automations', label: 'Automations' },
   { id: 'freeagent', label: 'FreeAgent' },
+  { id: 'drive', label: 'Google Drive' },
   { id: 'email', label: 'Email' },
   { id: 'hermes', label: 'Hermes chat' },
   { id: 'assistant', label: 'Assistant and AI' },
@@ -53,6 +54,7 @@ export default function SettingsPage({ section = 'server' }) {
           {active === 'server' ? <ServerSection /> : session.status !== 'ready' ? <ConnectPanel /> : (
             <>
               {!session.isOwner && <Notice>Only an owner can change settings. You can see them here.</Notice>}
+              {active === 'drive' && <StorageSettings />}
               {active === 'fields' && <FieldsSection />}
               {active === 'lists' && <ListsSection />}
               {active === 'templates' && <TemplatesSection />}
@@ -124,7 +126,6 @@ function ServerSection() {
           </div>
         </Card>
       )}
-      {session.status === 'ready' && <StorageSettings />}
       <Card title="Backups" subtitle="Run on the server">
         <p className="text-sm text-muted">
           <code className="rounded bg-paper px-1">scripts/backup.sh</code> backs up nightly, encrypted, off-site.

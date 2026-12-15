@@ -60,7 +60,7 @@ async function contactKind(db, type) {
 
 /** Finds the contact for an address, adding one when the settings allow. */
 async function contactFor(db, address, { name, rule, settings, actor }) {
-  const existing = (await db.query('SELECT id, email FROM contacts WHERE email ILIKE $1', [`%${address}%`])).rows
+  const existing = (await db.query('SELECT id, email FROM contacts WHERE deleted_at IS NULL AND email ILIKE $1', [`%${address}%`])).rows
     .find((c) => addressesIn(c.email).includes(address));
   if (existing) return { id: existing.id, added: false };
   if (!settings.addContacts || rule?.addContacts === false) return null;

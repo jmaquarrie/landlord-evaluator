@@ -4,6 +4,7 @@
 // This is a working view for you and your accountant, not tax advice.
 import { incomeTaxSplit, lookThrough, splitAmount } from './ownership.js';
 import { latestSettings } from './settings.js';
+import { booksEntities, booksLines } from './freeagentMirror.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
@@ -59,10 +60,12 @@ export async function profitAndLoss(db, { from, to, entityIds = null }) {
   const financeCats = settings.pnl?.financeCategories || ['Mortgage interest'];
   const entities = (await db.query('SELECT * FROM entities ORDER BY name')).rows.filter((e) => !entityIds || entityIds.includes(e.id));
   const ids = entities.map((e) => e.id);
-  const lines = ids.length ? (await db.query(
+  // Entities connected to FreeAgent report from their books only (no double counting with
+  // statement or hand-made lines).
+  const lines = ids.length ? booksLines((await db.query(
     'SELECT * FROM ledger_lines WHERE date >= $1 AND date <= $2 AND entity_id = ANY($3) ORDER BY date',
     [from, to, ids],
-  )).rows : [];
+  )).rows, await booksEntities(db)) : [];
   const props = new Map((await db.query('SELECT id, name FROM properties')).rows.map((p) => [p.id, p.name]));
   const shares = (await db.query('SELECT * FROM entity_shares')).rows;
   const people = new Map((await db.query('SELECT id, name FROM people')).rows.map((p) => [p.id, p.name]));

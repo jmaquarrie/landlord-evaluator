@@ -3,9 +3,9 @@ import { Button, Card, Modal, Notice, Row, Select, Stat, Tabs, Tag, TextInput } 
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
-import { AttachmentsPanel, CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
+import { AttachmentsPanel, CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import { RecordSection } from '../records.jsx';
-import { INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, ledgerFields, money, monthlyRent, tenancyFields } from '../fields.js';
+import { INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
 import { AreaFlags, SellOrHold } from './PlanningPage.jsx';
 import { PropertyArea } from './AreaPage.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
@@ -81,7 +81,7 @@ function Property({ id, tab }) {
             { key: 'rebuild_cost', label: 'Rebuild cost', align: 'right', render: (x) => money(x.rebuild_cost) },
           ]} />
       )}
-      {tab === 'money' && <Money p={p} canWrite={canWrite} />}
+      {tab === 'money' && <Money p={p} />}
       {tab === 'invoices' && <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />}
       {tab === 'area' && <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />}
       {tab === 'sell' && (session.isOwner ? <SellOrHold p={p} /> : <Notice>Only owners can see sell or hold figures.</Notice>)}
@@ -379,32 +379,35 @@ function Compliance({ p, canWrite }) {
   );
 }
 
-function Money({ p, canWrite }) {
-  const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
-  const lines = useLoad(() => api.get('/api/ledger', { property_id: p.id, sort: 'date', dir: 'desc' }), p.id);
+// Money for one property comes from the books (FreeAgent for connected entities). Read-only:
+// change it in FreeAgent. Link the property to its FreeAgent property/project in Settings > FreeAgent.
+function Money({ p }) {
   const year = taxYear(todayIso());
-  const inYear = (lines.data || []).filter((l) => l.date >= year.start && l.date <= year.end);
-  const income = inYear.filter((l) => l.amount > 0).reduce((t, l) => t + l.amount, 0);
-  const costs = inYear.filter((l) => l.amount < 0 && l.capital_or_revenue !== 'capital').reduce((t, l) => t + l.amount, 0);
-  const capital = (lines.data || []).filter((l) => l.capital_or_revenue === 'capital').reduce((t, l) => t - l.amount, 0);
+  const books = useLoad(() => api.get('/api/reports/books', { entity_id: p.entity_id, tax_year: year.start.slice(0, 4) }), `books-${p.id}`);
+  const lines = useLoad(() => api.get('/api/ledger', { property_id: p.id, sort: 'date', dir: 'desc', limit: 2000 }), p.id);
+  const fromFa = (books.data?.connected || []).some((c) => c.entity_id === p.entity_id);
+  const rows = (lines.data || []).filter((l) => !fromFa || l.source === 'freeagent' || l.entity_id !== p.entity_id);
+  const mine = books.data?.properties?.find((x) => x.property_id === p.id) || { income: 0, costs: 0 };
+  const capital = rows.filter((l) => l.capital_or_revenue === 'capital').reduce((t, l) => t - l.amount, 0);
   return (
     <div className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label={`Income ${year.label}`} value={money(income)} />
-        <Stat label={`Running costs ${year.label}`} value={money(-costs)} />
+        <Stat label={`Income ${year.label}`} value={money(mine.income)} />
+        <Stat label={`Running costs ${year.label}`} value={money(mine.costs)} />
         <Stat label="Capital spent (all time)" value={money(capital)} hint="Adds to the base cost for capital gains" />
       </div>
-      <RecordSection title="Money in and out"  path="ledger"
-        query={{ property_id: p.id, sort: 'date', dir: 'desc' }} fields={ledgerFields(lists.data?.cost_categories || [])}
-        defaults={{ property_id: p.id }} customType="ledger" canWrite={canWrite} addLabel="Add line"
-        columns={[
-          { key: 'date', label: 'Date', render: (l) => dayMonth(l.date) },
-          { key: 'category', label: 'Category' },
-          { key: 'description', label: 'Description' },
-          { key: 'capital_or_revenue', label: 'Type', render: (l) => (l.capital_or_revenue ? <Tag>{l.capital_or_revenue}</Tag> : '—') },
-          { key: 'entity_id', label: 'Booked to', render: (l) => <EntityChip id={l.entity_id} /> },
-          { key: 'amount', label: 'Amount', align: 'right', render: (l) => <span className={l.amount < 0 ? 'text-rose-700' : 'text-teal'}>{money(l.amount)}</span> },
-        ]} />
+      <Card padded={false}>
+        <TableHeader title="Money in and out" subtitle={fromFa ? 'From FreeAgent. Change lines there.' : 'From posted agent statements. Connect FreeAgent in Settings to use your books.'} />
+        <Table rows={rows} empty={<p className="px-5 pb-5 text-sm text-muted">{fromFa ? 'No FreeAgent lines on this property. Link it to its FreeAgent property or project in Settings › FreeAgent.' : 'Nothing recorded yet.'}</p>}
+          columns={[
+            { key: 'date', label: 'Date', render: (l) => dayMonth(l.date) },
+            { key: 'category', label: 'Category' },
+            { key: 'description', label: 'Description' },
+            { key: 'capital_or_revenue', label: 'Type', render: (l) => (l.capital_or_revenue === 'capital' ? <Tag>capital</Tag> : '—') },
+            { key: 'entity_id', label: 'Booked to', render: (l) => <EntityChip id={l.entity_id} /> },
+            { key: 'amount', label: 'Amount', align: 'right', render: (l) => <span className={l.amount < 0 ? 'text-ink' : 'text-teal'}>{money(l.amount)}</span> },
+          ]} />
+      </Card>
     </div>
   );
 }

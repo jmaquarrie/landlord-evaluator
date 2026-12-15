@@ -5,7 +5,7 @@ import { Button, Card, Modal, Select, TextInput, Toggle, cx } from '../../compon
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
-import { CustomFieldInputs, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
+import { CustomFieldInputs, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useContextMenu, useFieldDefs } from '../components.jsx';
 import { dayMonth, initials } from '../format.js';
 
 const VIEWS_KEY = 'property-os:contact-views';
@@ -66,7 +66,50 @@ function Contacts() {
   const [selected, setSelected] = useState(new Set());
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState(null);
+  const [showArchive, setShowArchive] = useState(false);
+  const menu = useContextMenu();
   const canWrite = session.isOwner || session.me?.write?.length > 0;
+
+  // Delete = archive. Archived contacts are deleted for good after Settings > archive.contactDays.
+  const archive = async (ids) => {
+    const names = ids.map((id) => contacts.data.find((x) => x.id === id)?.name).filter(Boolean);
+    if (!window.confirm(`Delete ${names.length === 1 ? names[0] : `${names.length} contacts`}? ${names.length === 1 ? 'It goes' : 'They go'} to the archive and can be restored for 90 days.`)) return;
+    setError(null);
+    try {
+      for (const id of ids) await api.del(`/api/contacts/${id}`);
+      setSelected(new Set());
+      contacts.reload();
+    } catch (e) {
+      setError(e);
+    }
+  };
+  const rowMenu = (e, c) => {
+    if (selected.size > 1 && selected.has(c.id)) {
+      menu.openAt(e, [
+        { label: `${selected.size} selected`, onClick: () => {}, disabled: true },
+        'divider',
+        canWrite && { label: 'Add to core team', onClick: () => patchMany(() => ({ core_team: true })) },
+        canWrite && { label: 'Remove from core team', onClick: () => patchMany(() => ({ core_team: false })) },
+        { label: 'Export CSV', onClick: exportCsv },
+        canWrite && 'divider',
+        canWrite && { label: `Delete ${selected.size} contacts`, danger: true, onClick: () => archive([...selected]) },
+      ]);
+      return;
+    }
+    menu.openAt(e, [
+      { label: 'Open', onClick: () => navigate(`/contact/${c.id}`) },
+      { label: 'Open in new tab', onClick: () => window.open(`#/contact/${c.id}`, '_blank') },
+      canWrite && { label: 'Edit', onClick: () => setEditing(c) },
+      'divider',
+      { label: 'Email', hint: c.email ? '' : 'no email', disabled: !c.email, onClick: () => { window.location.href = `mailto:${c.email}`; } },
+      { label: 'Call', hint: c.phone ? '' : 'no phone', disabled: !c.phone, onClick: () => { window.location.href = `tel:${c.phone}`; } },
+      { label: 'Copy email', disabled: !c.email, onClick: () => navigator.clipboard?.writeText(c.email) },
+      { label: 'Copy phone', disabled: !c.phone, onClick: () => navigator.clipboard?.writeText(c.phone) },
+      canWrite && 'divider',
+      canWrite && { label: c.core_team ? 'Remove from core team' : 'Add to core team', onClick: () => toggleStar(c) },
+      canWrite && { label: 'Delete', danger: true, onClick: () => archive([c.id]) },
+    ]);
+  };
 
   const customDefs = (defs.data || []).filter((d) => !d.archived);
   const allColumns = [...BUILT_IN_COLUMNS, ...customDefs.map((d) => ({ key: `custom.${d.key}`, label: d.label, def: d }))];
@@ -186,7 +229,11 @@ function Contacts() {
   return (
     <>
       <PageHeader title="Contacts" subtitle="Everyone you work with" switcher={false}
-        actions={canWrite && <Button variant="primary" onClick={() => setEditing({})}>New contact</Button>} />
+        actions={<>
+          <Button onClick={() => setShowArchive((a) => !a)} aria-pressed={showArchive}>{showArchive ? '← All contacts' : 'Archive'}</Button>
+          {canWrite && !showArchive && <Button variant="primary" onClick={() => setEditing({})}>Create contact</Button>}
+        </>} />
+      {showArchive ? <ArchivedContacts canWrite={canWrite} onChanged={contacts.reload} /> : <>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {[...PRESET_VIEWS, ...savedViews].map((v) => {
@@ -252,6 +299,7 @@ function Contacts() {
             <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/20"
               onClick={() => { const t = window.prompt('Tag to add'); if (t) patchMany((c) => (c.tags?.includes(t) ? null : { tags: [...(c.tags || []), t] })); }}>Add tag</Button>
             <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/20" onClick={exportCsv}>Export CSV</Button>
+            <Button size="sm" variant="danger" onClick={() => archive([...selected])}>Delete</Button>
           </div>
         )}
         <div className="px-4"><ErrorNotice error={error || contacts.error} /></div>
@@ -259,7 +307,7 @@ function Contacts() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-y border-line bg-paper/60 text-left text-xs text-muted">
+                <tr className="border-y border-line bg-paper/60 text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
                   <th className="w-10 px-4 py-2.5">
                     <input type="checkbox" aria-label="Select all" checked={allSelected} className="h-4 w-4 accent-teal"
                       onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)))} />
@@ -277,7 +325,7 @@ function Contacts() {
               </thead>
               <tbody>
                 {rows.map((c) => (
-                  <tr key={c.id} className="border-b border-line last:border-0 hover:bg-paper/40">
+                  <tr key={c.id} onContextMenu={(e) => rowMenu(e, c)} className={cx('border-b border-line last:border-0 hover:bg-paper/40', selected.has(c.id) && 'bg-teal-soft/40')}>
                     <td className="px-4 py-2.5">
                       <input type="checkbox" aria-label={`Select ${c.name}`} checked={selected.has(c.id)} className="h-4 w-4 accent-teal"
                         onChange={() => setSelected((s) => { const n = new Set(s); n.has(c.id) ? n.delete(c.id) : n.add(c.id); return n; })} />
@@ -304,12 +352,58 @@ function Contacts() {
         )}
         <div className="flex justify-between border-t border-line px-4 py-3 text-xs text-muted">
           <span>{rows.length} contacts</span>
-          <span>Click a column name to sort</span>
+          <span>Click a column name to sort · right-click a row for actions</span>
         </div>
       </Card>
+      </>}
+      {menu.element}
       {editing && <ContactModal contact={editing.id ? editing : null} lists={lists.data} defs={customDefs}
         onClose={() => setEditing(null)} onSaved={(c) => { setEditing(null); contacts.reload(); if (!editing.id) navigate(`/contact/${c.id}`); }} />}
     </>
+  );
+}
+
+/** Deleted contacts: restore, or delete for good. Removed automatically after the archive period. */
+function ArchivedContacts({ canWrite, onChanged }) {
+  const list = useLoad(() => api.get('/api/contacts', { archived: 'true', sort: 'name', limit: 5000 }), 'contacts-archive');
+  const cfg = useLoad(() => api.get('/api/config/settings').then((all) => all.archive || {}).catch(() => ({})), 'archive-cfg');
+  const [error, setError] = useState(null);
+  const days = Number(cfg.data?.contactDays ?? 90);
+  const run = async (fn) => {
+    setError(null);
+    try { await fn(); list.reload(); onChanged(); } catch (e) { setError(e); }
+  };
+  const goesOn = (c) => new Date(Date.parse(c.deleted_at) + days * 86400000).toISOString().slice(0, 10);
+  return (
+    <Card padded={false}>
+      <div className="border-b border-line px-5 py-4">
+        <h2 className="text-[15px] font-semibold">Archive</h2>
+        <p className="text-sm text-muted">Deleted contacts stay here for {days} days, then go for good.</p>
+      </div>
+      <div className="px-4"><ErrorNotice error={error || list.error} /></div>
+      {list.loading ? <Loading /> : (list.data || []).length === 0 ? <p className="p-6 text-center text-sm text-muted">The archive is empty.</p> : (
+        <table className="w-full text-sm">
+          <thead><tr className="border-b border-line bg-paper/60 text-left text-xs text-muted"><th className="px-4 py-2.5 font-medium">Name</th><th className="px-3 py-2.5 font-medium">Deleted</th><th className="px-3 py-2.5 font-medium">Removed for good</th><th /></tr></thead>
+          <tbody>
+            {list.data.map((c) => (
+              <tr key={c.id} className="border-b border-line last:border-0">
+                <td className="px-4 py-2.5"><div className="font-medium">{c.name}</div><div className="text-xs text-muted">{[c.kind, c.company].filter(Boolean).join(' · ')}</div></td>
+                <td className="px-3 py-2.5">{dayMonth(c.deleted_at.slice(0, 10))}</td>
+                <td className="px-3 py-2.5">{dayMonth(goesOn(c))}</td>
+                <td className="px-4 py-2.5 text-right">
+                  {canWrite && (
+                    <span className="flex justify-end gap-2">
+                      <Button size="sm" onClick={() => run(() => api.post(`/api/contacts/${c.id}/restore`))}>Restore</Button>
+                      <Button size="sm" variant="danger" onClick={() => window.confirm(`Delete ${c.name} for good? This can't be undone.`) && run(() => api.del(`/api/contacts/${c.id}?permanent=true`))}>Delete for good</Button>
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
   );
 }
 

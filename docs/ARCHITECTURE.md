@@ -280,6 +280,39 @@ MCP server for assistants: `connectors/hermes-mcp/`.
 queue (`kind: freeagent`, `executor: app`); approving runs it at once (`runAppExecutor`) and sets
 `bank_transactions.explanation_status`. Sync proposes matched agent payments automatically (`proposeMatched`).
 
+### FreeAgent mirror, books and dashboards (migration 022; `domain/freeagentMirror.js`, `domain/books.js`)
+
+FreeAgent is the source of truth for money (DECISIONS #61-62). `syncEntity()` reads bank accounts and bank
+transactions (`bank_transactions.unexplained_amount`, `category`, `fa_explained`), then `mirrorExplanations()` reads
+`/v2/bank_transaction_explanations` for the same window and upserts `ledger_lines` with `source = 'freeagent'`,
+`external_ref` = explanation url, `external_target` = its FreeAgent property/project url. Lines no longer in FreeAgent
+for that window are deleted. First fetch: from 6 April of last tax year; later fetches: last 60 days; "Fetch from…"
+sends `from_date`. Categories are read automatically on the first fetch.
+`properties.freeagent_ref` links a property to its FreeAgent property/project: `GET /api/freeagent/:entityId/targets`
+(with name-match suggestions), `PUT /api/freeagent/properties/:propertyId {freeagent_ref}` (re-tags lines via `retagProperties`).
+`booksLines()` keeps only FreeAgent lines for connected entities; used by `profitAndLoss()`, `netWorth()` capital spend
+and `booksReport()`. Routes (members see their entities): `GET /api/reports/books?tax_year=|from=&to=[&entity_id=]`
+(totals, months, categories, properties, bank balances, unexplained count) and
+`GET /api/reports/bank-lines?from=&to=&q=&status=explained|unexplained[&entity_id=]`.
+UI: `src/os/pages/Books.jsx` (SyncBar, BooksOverview, Transactions, PropertyLinks, chart colours), Finance tabs
+Overview and Transactions (`#/finance/ledger` redirects), property Money tab (read-only), `src/os/pages/DashboardsPage.jsx`
+(`#/dashboards`, setting `dashboards.widgets`).
+
+### Contacts archive (migration 022)
+
+`resources.contacts.softDelete`: `DELETE /api/contacts/:id` sets `deleted_at`; `GET /api/contacts?archived=true` lists the
+archive; `POST /api/contacts/:id/restore`; `DELETE /api/contacts/:id?permanent=true` only for archived rows (clears
+`record_links`, task owners and `properties.letting_agent_id` first); `POST /api/contacts/purge-archived` (owner) and a
+12-hourly timer in `server/src/index.js` call `purgeArchived()` (setting `archive.contactDays`, default 90). Follow-ups,
+calendar and email matching skip archived contacts. UI: right-click menu (`useContextMenu` in `src/os/components.jsx`),
+bulk Delete, Contacts › Archive, contact Actions menu (`ActionsMenu`).
+
+### Deals board (browser)
+
+`src/components/DealBoard.jsx`: Kanban columns from `dealStages(settings)`; HTML5 drag-and-drop calls `updateDeal(id, {stage})`;
+column menu renames (moves its deals), reorders and removes (moves deals to the previous stage) middle stages via
+`setSettings({ stages })`. Board/Table choice in localStorage `nectaros:deals-layout`.
+
 ### Invoices and FreeAgent P&L (`domain/invoices.js`, routes in `routes/freeagent.js`; owner only)
 
 Migration 021. `invoices` keeps a copy of each FreeAgent invoice with the property and contact link
@@ -314,6 +347,9 @@ ONS rents in `area_rents`.
 
 `domain/storage.js` (`createStorage`): local disk always, Google Drive copy when setting `storage.mode = gdrive`
 (`attachments.drive_file_id`, `local_copy`); `/api/storage/status`, `/api/storage/gdrive/connect|callback|push`.
+Attach from Drive: `GET /api/storage/gdrive/picker` (owner; short-lived token + `GDRIVE_API_KEY`/`GDRIVE_APP_ID` for
+Google's picker, loaded in `AttachmentsPanel`), `POST /api/attachments/:type/:id/drive {files:[{id}], tags?}` saves
+`storage = 'gdrive-link'` rows (text indexed once; `remove()` never deletes the Drive file). Settings › Google Drive.
 `/api/auth/link` and `/api/auth/link/redeem` (`sign_in_links`, setting `sign_in`, `SIGN_IN_WEBHOOK_URL`).
 `webhookNotifier` in `domain/approvals.js` posts new approvals to `APPROVAL_WEBHOOK_URL`.
 
@@ -328,7 +364,7 @@ ONS rents in `area_rents`.
 
 See `.env.example`: `DATABASE_URL`, `API_TOKEN`, `PORT`, `HOST`, `ATTACHMENTS_DIR`,
 `MAX_UPLOAD_MB`, `STATIC_DIR` (defaults to `dist/`), `STATEMENT_AI_URL`/`_KEY`/`_MODEL` and
-`STATEMENT_PARSER` (optional AI statement reader, see docs/AUTOMATIONS.md), `COMPANIES_HOUSE_API_KEY`, `FREEAGENT_CLIENT_ID`/`_SECRET`/`_REDIRECT_URI`/`FREEAGENT_ENV`, `APP_SECRET`, `ASK_AI_URL`/`_KEY`/`_MODEL`, `HA_URL`/`HA_TOKEN`/`HA_NOTIFY_SERVICE`, `APPROVAL_TOKEN`, `APPROVAL_WEBHOOK_URL`/`_SECRET`, `HERMES_URL`/`HERMES_KEY`, `EPC_API_KEY` (or `EPC_LEGACY_EMAIL`/`_KEY`), `GDRIVE_CLIENT_ID`/`_SECRET`/`_REDIRECT_URI`, `SIGN_IN_WEBHOOK_URL`/`_SECRET`, `PUBLIC_URL`, and build-time `VITE_API_URL`.
+`STATEMENT_PARSER` (optional AI statement reader, see docs/AUTOMATIONS.md), `COMPANIES_HOUSE_API_KEY`, `FREEAGENT_CLIENT_ID`/`_SECRET`/`_REDIRECT_URI`/`FREEAGENT_ENV`, `APP_SECRET`, `ASK_AI_URL`/`_KEY`/`_MODEL`, `HA_URL`/`HA_TOKEN`/`HA_NOTIFY_SERVICE`, `APPROVAL_TOKEN`, `APPROVAL_WEBHOOK_URL`/`_SECRET`, `HERMES_URL`/`HERMES_KEY`, `EPC_API_KEY` (or `EPC_LEGACY_EMAIL`/`_KEY`), `GDRIVE_CLIENT_ID`/`_SECRET`/`_REDIRECT_URI`/`GDRIVE_API_KEY`/`GDRIVE_APP_ID`, `SIGN_IN_WEBHOOK_URL`/`_SECRET`, `PUBLIC_URL`, and build-time `VITE_API_URL`.
 
 ## Known limits (Phase 0)
 

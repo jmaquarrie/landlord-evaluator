@@ -9,6 +9,8 @@ import { audit } from './audit.js';
 import { open, seal } from './secrets.js';
 import { setting } from './settings.js';
 import { splitByEntity } from './statements.js';
+import { mirrorExplanations } from './freeagentMirror.js';
+import { taxYearOf } from './reports.js';
 
 const HOSTS = { live: 'https://api.freeagent.com', sandbox: 'https://api.sandbox.freeagent.com' };
 const UA = 'NectarOS (self-hosted)';
@@ -154,7 +156,9 @@ export async function syncEntity(db, cfg, entityId, { fetchImpl = fetch, fromDat
     const client = await clientFor(db, cfg, entityId, { fetchImpl });
     const accounts = await client.all('/v2/bank_accounts', 'bank_accounts');
     let added = 0;
-    const from = fromDate || (conn.last_sync_at ? addDays(new Date(conn.last_sync_at).toISOString().slice(0, 10), -10) : addDays(today(), -120));
+    // First fetch: from the start of last tax year. Later: the last 60 days, as FreeAgent lines are
+    // often explained (or re-explained) weeks after they arrive. "Fetch all" passes fromDate.
+    const from = fromDate || (conn.last_sync_at ? addDays(new Date(conn.last_sync_at).toISOString().slice(0, 10), -60) : `${taxYearOf(today()).startYear - 1}-04-06`);
     for (const a of accounts) {
       const acc = (await db.query(
         `INSERT INTO bank_accounts (id, entity_id, external_url, name, account_type, currency, current_balance)
@@ -167,20 +171,23 @@ export async function syncEntity(db, cfg, entityId, { fetchImpl = fetch, fromDat
       const txs = await client.all('/v2/bank_transactions', 'bank_transactions', { bank_account: a.url, from_date: from, to_date: today() });
       for (const t of txs) {
         const r = await db.query(
-          `INSERT INTO bank_transactions (id, entity_id, bank_account_id, external_url, dated_on, amount, description, unexplained_amount)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-           ON CONFLICT (external_url) DO UPDATE SET dated_on = $5, amount = $6, description = $7, unexplained_amount = $8, fetched_at = now()
+          `INSERT INTO bank_transactions (id, entity_id, bank_account_id, external_url, dated_on, amount, description, unexplained_amount, fa_explained)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           ON CONFLICT (external_url) DO UPDATE SET dated_on = $5, amount = $6, description = $7, unexplained_amount = $8, fa_explained = $9, fetched_at = now()
            RETURNING (xmax = 0) AS inserted`,
           [newId(), entityId, acc.id, t.url, t.dated_on, Number(t.amount), t.full_description || t.description || null,
-            t.unexplained_amount !== undefined ? Number(t.unexplained_amount) : null],
+            t.unexplained_amount !== undefined ? Number(t.unexplained_amount) : null,
+            t.unexplained_amount !== undefined && Math.abs(Number(t.unexplained_amount)) < 0.005],
         );
         if (r.rows[0]?.inserted) added++;
       }
     }
+    const books = await mirrorExplanations(db, client, entityId, { accounts, from, to: today(), fetchImpl, cfg, actor });
     await db.query('UPDATE freeagent_connections SET last_sync_at = now(), last_error = NULL WHERE entity_id = $1', [entityId]);
     const matched = await autoMatch(db, entityId);
-    await audit(db, { actor, action: 'freeagent-sync', recordType: 'entity', recordId: entityId, after: { accounts: accounts.length, added, matched } });
-    return { entity_id: entityId, accounts: accounts.length, added, matched };
+    const fetched = (await db.query('SELECT count(*)::int AS n FROM bank_transactions WHERE entity_id = $1 AND dated_on >= $2', [entityId, from])).rows[0].n;
+    await audit(db, { actor, action: 'freeagent-sync', recordType: 'entity', recordId: entityId, after: { accounts: accounts.length, added, matched, ...books } });
+    return { entity_id: entityId, from, accounts: accounts.length, added, fetched, matched, ...books };
   } catch (err) {
     await db.query('UPDATE freeagent_connections SET last_error = $2 WHERE entity_id = $1', [entityId, err.message]);
     throw err;

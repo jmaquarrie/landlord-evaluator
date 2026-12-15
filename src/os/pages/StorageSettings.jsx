@@ -1,4 +1,5 @@
-// Settings > Server and data > File storage: local disk, optionally copied to Google Drive.
+// Settings > Google Drive: connect Drive to attach files from it (Google's picker) and,
+// optionally, to keep a copy of every uploaded file there.
 import { useState } from 'react';
 import { Button, Card, Notice, Toggle } from '../../components/ui.jsx';
 import { hashQuery } from '../../router.js';
@@ -25,7 +26,7 @@ export function StorageSettings() {
   };
   const save = (patch) => run('save', () => api.put('/api/config/settings/storage', { value: { mode: s.mode, keepLocalCopy: s.keepLocalCopy, folderName: 'NectarOS', ...patch } }));
   return (
-    <Card title="File storage" subtitle="This server, plus an optional Drive copy">
+    <Card title="Google Drive" subtitle="Attach files from Drive, and keep copies of uploads there">
       {q.drive === 'connected' && <Notice tone="success">Google Drive is connected.</Notice>}
       {q.drive_error && <Notice tone="danger">Google sign-in did not finish: {q.drive_error}</Notice>}
       {msg && <Notice tone="success">{msg}</Notice>}
@@ -35,12 +36,16 @@ export function StorageSettings() {
         <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm">
           <li>In Google Cloud Console (free), create a project, turn on the Google Drive API and make an OAuth client of type "Web application".</li>
           <li>Add the redirect address: your server's address followed by <code>/api/storage/gdrive/callback</code>.</li>
-          <li>Put <code>GDRIVE_CLIENT_ID</code>, <code>GDRIVE_CLIENT_SECRET</code> and <code>GDRIVE_REDIRECT_URI</code> in the server's <code>.env</code> and restart. The app only asks to see files it creates.</li>
+          <li>Put <code>GDRIVE_CLIENT_ID</code>, <code>GDRIVE_CLIENT_SECRET</code> and <code>GDRIVE_REDIRECT_URI</code> in the server's <code>.env</code> and restart. The app only asks to see files it creates or you pick.</li>
+          <li>To attach files already in Drive: turn on the Google Picker API, create an API key restricted to it, and set <code>GDRIVE_API_KEY</code> and <code>GDRIVE_APP_ID</code> (the project number). All free.</li>
         </ol>
       ) : !s.connected ? (
         <Button className="mt-3" variant="primary" disabled={!!busy} onClick={() => run('c', async () => { window.location.href = (await api.post('/api/storage/gdrive/connect')).url; })}>Connect Google Drive</Button>
       ) : (
         <div className="mt-3 space-y-3">
+          {s.picker
+            ? <Notice tone="success">Connected. Use “From Google Drive” on any record's documents to attach a file.</Notice>
+            : <Notice>Connected. To attach files already in Drive, set <code>GDRIVE_API_KEY</code> and <code>GDRIVE_APP_ID</code> on the server (Google Picker API, free) and restart.</Notice>}
           <Toggle checked={s.mode === 'gdrive'} onChange={(v) => save({ mode: v ? 'gdrive' : 'local' })} label="Copy new files to Google Drive" />
           <Toggle checked={s.keepLocalCopy} onChange={(v) => save({ keepLocalCopy: v })} label="Keep a copy on this server too"
             hint="Off saves disk; files come back from Drive" />

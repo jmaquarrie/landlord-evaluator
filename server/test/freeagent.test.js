@@ -11,6 +11,7 @@ let db;
 let app;
 let joint;
 let company;
+let oak;
 const calls = [];
 const CFG = { clientId: 'cid', clientSecret: 'csecret', redirectUri: 'http://localhost:8787/api/freeagent/callback', environment: 'sandbox' };
 const BASE = 'https://api.sandbox.freeagent.com';
@@ -22,7 +23,14 @@ const ACCOUNTS = {
     bank_accounts: [{ url: `${BASE}/v2/bank_accounts/1`, name: 'Joint current', type: 'StandardBankAccount', currency: 'GBP', current_balance: '5000.0' }],
     tx: [
       { url: `${BASE}/v2/bank_transactions/11`, dated_on: '2026-12-05', amount: '193.2', description: 'SAMPLE LETTINGS NOV', unexplained_amount: '193.2' },
-      { url: `${BASE}/v2/bank_transactions/12`, dated_on: '2026-12-06', amount: '-40.0', description: 'Phone' },
+      { url: `${BASE}/v2/bank_transactions/12`, dated_on: '2026-12-06', amount: '-40.0', description: 'Phone', unexplained_amount: '0.0' },
+    ],
+    properties: [{ url: `${BASE}/v2/properties/9`, address1: '12 Oak Street' }],
+    explanations: [
+      { url: `${BASE}/v2/bank_transaction_explanations/E1`, bank_transaction: `${BASE}/v2/bank_transactions/12`, dated_on: '2026-12-06', gross_value: '-40.0', category: `${BASE}/v2/categories/285`, description: 'Phone repair', property: `${BASE}/v2/properties/9` },
+      { url: `${BASE}/v2/bank_transaction_explanations/E2`, bank_transaction: `${BASE}/v2/bank_transactions/11`, dated_on: '2026-12-05', gross_value: '193.2', category: `${BASE}/v2/categories/001`, description: 'Rent', property: `${BASE}/v2/properties/9` },
+      { url: `${BASE}/v2/bank_transaction_explanations/E3`, dated_on: '2026-12-07', gross_value: '-100.0', transfer_bank_account: `${BASE}/v2/bank_accounts/7` },
+      { url: `${BASE}/v2/bank_transaction_explanations/E4`, dated_on: '2026-12-07', gross_value: '-50.0', category: `${BASE}/v2/categories/750` },
     ],
   },
   'tok-company': {
@@ -62,6 +70,9 @@ async function fakeFetch(url, init = {}) {
     explained.push(JSON.parse(init.body).bank_transaction_explanation);
     return new Response(JSON.stringify({ bank_transaction_explanation: { url: `${BASE}/v2/bank_transaction_explanations/${explained.length}` } }), { status: 201, headers: { location: `${BASE}/v2/bank_transaction_explanations/${explained.length}` } });
   }
+  if (u.pathname === '/v2/bank_transaction_explanations') return json({ bank_transaction_explanations: (acct.explanations || []).filter(() => u.searchParams.get('bank_account')) });
+  if (u.pathname === '/v2/properties') return json({ properties: acct.properties || [] });
+  if (u.pathname === '/v2/projects') return json({ projects: [] });
   if (u.pathname === '/v2/bank_accounts') return json({ bank_accounts: acct.bank_accounts });
   if (u.pathname === '/v2/bank_transactions') return json({ bank_transactions: acct.tx.filter(() => u.searchParams.get('bank_account')) });
   return json({}, 404);
@@ -86,7 +97,7 @@ beforeAll(async () => {
   app = await buildApp({ db, attachmentsDir: await mkdtemp(path.join(tmpdir(), 'att-')), freeagent: CFG, fetchImpl: fakeFetch, statementAi: null });
   joint = (await call('POST', '/api/entities', { name: 'Joint A', kind: 'joint' })).body;
   company = (await call('POST', '/api/entities', { name: 'Company B Ltd', kind: 'ltd_company' })).body;
-  const oak = (await call('POST', '/api/properties', { entity_id: joint.id, name: '12 Oak Street', postcode: 'AB1 2CD', acquired_on: '2020-01-01' })).body;
+  oak = (await call('POST', '/api/properties', { entity_id: joint.id, name: '12 Oak Street', postcode: 'AB1 2CD', acquired_on: '2020-01-01' })).body;
   const elm = (await call('POST', '/api/properties', { entity_id: company.id, name: '7 Elm Road', postcode: 'CD3 4EF', acquired_on: '2020-01-01' })).body;
   expect(oak.id && elm.id).toBeTruthy();
   const text = [
@@ -157,6 +168,32 @@ describe('FreeAgent', () => {
     expect((await call('PATCH', `/api/freeagent/transactions/${open[1].id}`, { match_status: 'ignored' })).body.match_status).toBe('ignored');
     const rec2 = (await call('GET', '/api/freeagent/reconciliation')).body;
     expect(rec2.every((r) => r.status === 'paid')).toBe(true);
+  });
+
+  it('mirrors FreeAgent explanations into the books and follows edits and deletes there', async () => {
+    const lines = async () => (await db.query("SELECT * FROM ledger_lines WHERE source = 'freeagent' AND entity_id = $1 ORDER BY date", [joint.id])).rows;
+    // Transfers and balance-sheet categories are not profit or loss.
+    expect((await lines()).map((l) => [l.category, Number(l.amount)])).toEqual([['Rental Income', 193.2], ['Repairs and Renewals', -40]]);
+    // Reports for a connected entity use its FreeAgent books only, not the posted agent statement.
+    const pnl = (await call('GET', `/api/reports/pnl?tax_year=2026&entity_id=${joint.id}`)).body;
+    expect(pnl.entities[0].totals).toMatchObject({ income: 193.2, expenses: 40 });
+    // Link the FreeAgent property: lines move onto 12 Oak Street.
+    const targets = (await call('GET', `/api/freeagent/${joint.id}/targets`)).body;
+    const row = targets.properties.find((p) => p.id === oak.id);
+    expect(row.suggestion.url).toBe(`${BASE}/v2/properties/9`);
+    const linked = await call('PUT', `/api/freeagent/properties/${oak.id}`, { freeagent_ref: row.suggestion.url });
+    expect(linked.body.tagged).toBe(2);
+    const books = (await call('GET', `/api/reports/books?tax_year=2026&entity_id=${joint.id}`)).body;
+    expect(books.properties[0]).toMatchObject({ name: '12 Oak Street', income: 193.2, costs: 40, net: 153.2 });
+    expect(books.unexplained.count).toBe(1);
+    const bank = (await call('GET', `/api/reports/bank-lines?entity_id=${joint.id}`)).body;
+    expect(bank.find((t) => t.description === 'Phone').category).toBe('Repairs and Renewals');
+    // Deleted in FreeAgent: gone here at the next fetch.
+    const saved = ACCOUNTS['tok-joint'].explanations;
+    ACCOUNTS['tok-joint'].explanations = saved.filter((x) => !x.url.endsWith('/E1'));
+    await call('POST', `/api/freeagent/${joint.id}/sync`, { from_date: '2026-11-01' });
+    expect((await lines()).map((l) => l.category)).toEqual(['Rental Income']);
+    ACCOUNTS['tok-joint'].explanations = saved;
   });
 
   it('refreshes an expired access token', async () => {

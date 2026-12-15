@@ -1,4 +1,6 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { navigate } from './router.js';
+import { api } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
 import { cx } from './components/ui.jsx';
@@ -20,6 +22,7 @@ const ContactPage = lazy(() => import('./os/pages/ContactPage.jsx'));
 const ProjectsPage = lazy(() => import('./os/pages/ProjectsPage.jsx'));
 const ProjectPage = lazy(() => import('./os/pages/ProjectPage.jsx'));
 const FinancePage = lazy(() => import('./os/pages/FinancePage.jsx'));
+const DashboardsPage = lazy(() => import('./os/pages/DashboardsPage.jsx'));
 const StatementPage = lazy(() => import('./os/pages/StatementsPage.jsx'));
 const SettingsPage = lazy(() => import('./os/pages/SettingsPage.jsx'));
 const LenderPackPage = lazy(() => import('./os/pages/LendingPage.jsx'));
@@ -39,6 +42,7 @@ const icon = (d) => (
 
 const NAV = [
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M3 12h4l3-8 4 16 3-8h4" />) },
+  { id: 'dashboards', label: 'Dashboards', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
   { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
   { id: 'projects', label: 'Projects', href: '#/projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'portfolio', label: 'Portfolio', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
@@ -50,12 +54,19 @@ const NAV = [
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
+const GROUPS = [
+  { label: null, ids: ['today', 'dashboards'] },
+  { label: 'CRM', ids: ['deals', 'contacts', 'projects', 'portfolio'] },
+  { label: 'Inbox', ids: ['email', 'chat', 'ask'] },
+  { label: 'Money', ids: ['finance'] },
+];
+
 const SECTION_NAV = {
   deal: 'deals', deals: 'deals', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts',
-  finance: 'finance', statement: 'finance', settings: 'settings', ask: 'ask', chat: 'chat', email: 'email',
+  finance: 'finance', statement: 'finance', dashboards: 'dashboards', settings: 'settings', ask: 'ask', chat: 'chat', email: 'email',
 };
 
 function PageLoading() {
@@ -94,7 +105,7 @@ function StatusCard() {
   else if (session.status === 'error') line = "Can't reach the server.";
   else line = 'Connecting…';
   return (
-    <div className="rounded-2xl bg-ink-soft p-4 text-xs text-white/80">
+    <div className="rounded-md bg-ink-soft p-3 text-xs text-white/80">
       <div className="mb-1 flex items-center gap-2 font-semibold text-white">
         <span className={cx('h-2 w-2 rounded-full', session.status === 'ready' ? 'bg-lime' : 'bg-white/40')} />
         {session.status === 'ready' ? 'Connected' : 'Not connected'}
@@ -111,28 +122,101 @@ function StatusCard() {
 }
 
 function Sidebar({ active, onNavigate }) {
+  const item = (n) => (
+    <a
+      key={n.id}
+      href={n.href}
+      onClick={onNavigate}
+      aria-current={active === n.id ? 'page' : undefined}
+      className={cx(
+        'relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition',
+        active === n.id ? 'bg-white/10 text-white before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-lime' : 'text-white/70 hover:bg-white/5 hover:text-white',
+      )}
+    >
+      {n.icon}
+      {n.label}
+    </a>
+  );
+  const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
   return (
-    <div className="flex h-full flex-col gap-6 rounded-[22px] bg-ink p-5">
-      <Logo />
-      <nav aria-label="Main" className="flex flex-col gap-1">
-        {NAV.map((n) => (
-          <a
-            key={n.id}
-            href={n.href}
-            onClick={onNavigate}
-            aria-current={active === n.id ? 'page' : undefined}
-            className={cx(
-              'flex items-center gap-3 rounded-full px-4 py-2.5 text-sm font-medium transition',
-              active === n.id ? 'bg-lime text-ink' : 'text-white/80 hover:bg-white/10 hover:text-white',
-            )}
-          >
-            {n.icon}
-            {n.label}
-          </a>
+    <div className="flex h-full flex-col gap-5 bg-ink px-3 py-4">
+      <div className="px-2"><Logo /></div>
+      <nav aria-label="Main" className="flex flex-col gap-4 overflow-y-auto">
+        {GROUPS.map((g) => (
+          <div key={g.label || 'top'} className="flex flex-col gap-0.5">
+            {g.label && <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-white/40">{g.label}</div>}
+            {g.ids.map((id) => item(byId[id]))}
+          </div>
         ))}
       </nav>
-      <div className="mt-auto">
+      <div className="mt-auto flex flex-col gap-3">
+        {item(byId.settings)}
         <StatusCard />
+      </div>
+    </div>
+  );
+}
+
+/** HubSpot-style top bar: search contacts, properties and deals from anywhere. */
+function TopBar() {
+  const session = useSession();
+  const { deals } = useStore();
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
+  const [hits, setHits] = useState({ contacts: [], properties: [] });
+  const box = useRef(null);
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2 || session.status !== 'ready') { setHits({ contacts: [], properties: [] }); return undefined; }
+    const t = setTimeout(() => {
+      Promise.all([
+        api.get('/api/contacts', { q: term, limit: 5 }).catch(() => []),
+        api.get('/api/properties', { q: term, limit: 5 }).catch(() => []),
+      ]).then(([contacts, properties]) => setHits({ contacts, properties }));
+    }, 200);
+    return () => clearTimeout(t);
+  }, [q, session.status]);
+  useEffect(() => {
+    const close = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, []);
+  const term = q.trim().toLowerCase();
+  const dealHits = term.length >= 2 ? deals.filter((d) => [d.address, d.postcode].some((x) => x?.toLowerCase().includes(term))).slice(0, 5) : [];
+  const go = (path) => { setOpen(false); setQ(''); navigate(path); };
+  const groups = [
+    { label: 'Contacts', rows: hits.contacts.map((c) => ({ id: c.id, title: c.name, sub: [c.kind, c.company].filter(Boolean).join(' · '), path: `/contact/${c.id}` })) },
+    { label: 'Properties', rows: hits.properties.map((p) => ({ id: p.id, title: p.name, sub: p.postcode, path: `/property/${p.id}` })) },
+    { label: 'Deals', rows: dealHits.map((d) => ({ id: d.id, title: d.address, sub: [d.postcode, d.stage].filter(Boolean).join(' · '), path: `/deal/${d.id}` })) },
+  ].filter((g) => g.rows.length);
+  return (
+    <div className="sticky top-0 z-20 hidden h-14 items-center gap-4 border-b border-line bg-white px-8 lg:flex no-print">
+      <div ref={box} className="relative w-full max-w-md">
+        <input type="search" value={q} placeholder="Search contacts, properties and deals" aria-label="Search everything"
+          onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && groups[0]) go(groups[0].rows[0].path); if (e.key === 'Escape') setOpen(false); }}
+          className="h-9 w-full rounded-md border border-line bg-paper/60 px-3 text-sm placeholder:text-muted focus:border-teal focus:bg-white focus:outline-none" />
+        {open && term.length >= 2 && (
+          <div className="absolute left-0 right-0 top-full mt-1 max-h-[420px] overflow-y-auto rounded-lg border border-line bg-white py-1 shadow-lg">
+            {groups.length === 0 && <p className="px-3 py-2 text-sm text-muted">No matches. <button type="button" className="text-teal underline" onClick={() => go('/ask')}>Search inside documents</button></p>}
+            {groups.map((g) => (
+              <div key={g.label}>
+                <div className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted">{g.label}</div>
+                {g.rows.map((r) => (
+                  <button key={r.id} type="button" onClick={() => go(r.path)} className="block w-full px-3 py-1.5 text-left hover:bg-paper">
+                    <div className="text-sm font-medium text-ink">{r.title}</div>
+                    {r.sub && <div className="text-xs text-muted">{r.sub}</div>}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="ml-auto flex items-center gap-3 text-sm">
+        <a href="#/dashboards" className="text-muted hover:text-ink">Dashboards</a>
+        <a href="#/settings" className="text-muted hover:text-ink" aria-label="Settings">Settings</a>
+        {session.me?.user?.name && <span className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-soft text-xs font-bold text-teal" title={session.me.user.name}>{session.me.user.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>}
       </div>
     </div>
   );
@@ -148,7 +232,7 @@ function DealsSubnav({ section }) {
   ];
   return (
     <div className="no-print">
-      <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">Deals</h1>
+      <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-[28px]">Deals</h1>
       <nav aria-label="Deals" className="mb-6 mt-5 flex gap-1 overflow-x-auto border-b border-line">
         {items.map((i) => (
           <a key={i.id} href={i.href} aria-current={section === i.id ? 'page' : undefined}
@@ -189,6 +273,7 @@ function Shell() {
     case 'contacts': page = <ContactsPage />; break;
     case 'contact': page = <ContactPage id={id} />; break;
     case 'finance': page = <FinancePage tab={id} />; break;
+    case 'dashboards': page = <DashboardsPage />; break;
     case 'statement': page = <StatementPage id={id} />; break;
     case 'settings': page = <SettingsPage section={id} />; break;
     default: page = <TodayPage />;
@@ -198,7 +283,7 @@ function Shell() {
 
   return (
     <div className="min-h-screen bg-paper">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[232px] p-3 lg:block no-print">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[224px] lg:block no-print">
         <Sidebar active={active} />
       </aside>
       <header className="sticky top-0 z-30 flex items-center justify-between bg-ink px-4 py-3 lg:hidden no-print">
@@ -209,13 +294,14 @@ function Shell() {
       </header>
       {menuOpen && (
         <div className="fixed inset-0 z-40 bg-ink/40 p-3 lg:hidden" onClick={() => setMenuOpen(false)}>
-          <div className="h-full max-w-[260px]" onClick={(e) => e.stopPropagation()}>
+          <div className="h-full max-w-[260px] overflow-hidden rounded-xl" onClick={(e) => e.stopPropagation()}>
             <Sidebar active={active} onNavigate={() => setMenuOpen(false)} />
           </div>
         </div>
       )}
-      <main className="px-4 py-6 sm:px-6 lg:ml-[232px] lg:px-8 lg:py-8">
-        <div className="mx-auto max-w-[1200px]">
+      <div className="lg:ml-[224px]"><TopBar /></div>
+      <main className="px-4 py-6 sm:px-6 lg:ml-[224px] lg:px-8 lg:py-6">
+        <div className={cx('mx-auto', section === 'deals' || section === 'dashboards' || section === 'contacts' ? 'max-w-[1480px]' : 'max-w-[1240px]')}>
           {dealArea && section !== 'deal' && !(section === 'outreach' && id) && <DealsSubnav section={section} />}
           <Suspense fallback={<PageLoading />}>{page}</Suspense>
           {dealArea && (
