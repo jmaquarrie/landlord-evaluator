@@ -164,6 +164,17 @@ page or Home Assistant, with token spend under the monthly cap.
 - [x] OCR for photos and scanned PDFs so they become searchable (Tesseract when installed; Docker image has it)
 - [~] Google Calendar sync (done: subscribe-by-link ICS feed, Settings › Calendar); goals and pace (done: Finance › Goals, Today card); sell vs hold (done: property tab); incorporation check (done: Finance › Incorporation)
 
+## Requested 2026-12-14 (batch 2)
+
+- [x] Contacts: starred custom fields on the left panel (same for every user); "Edit custom fields" shows every field and adds new ones
+- [x] Invoices in FreeAgent: create (Finance › Invoices and the property's Invoices tab), refresh, mark sent, open in FreeAgent
+- [x] Profit and loss shows the selected entity's FreeAgent figures beside the app's
+- [x] Maintenance project type; emails that read like maintenance offer "Create maintenance task"
+- [x] Email shows which of your addresses received it (set them in Settings › Email › Replies › My addresses)
+- [x] Letting agent on the property (Overview › Edit) with all emails recorded from that agent
+- [x] Today's approval list drops emails once they're done, ignored or answered
+- [ ] Next: email an invoice from FreeAgent through the approval queue; contact table columns for starred fields
+
 ## Later
 
 - [x] New strategies: HMO, serviced accommodation, commercial — `properties.strategy`, compliance

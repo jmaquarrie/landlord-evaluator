@@ -1,5 +1,8 @@
 // Turns a project template version into tasks with due dates.
-import { badRequest } from './errors.js';
+import { badRequest, notFound } from './errors.js';
+import { audit } from './audit.js';
+import { today } from './ids.js';
+import { createRecord } from './records.js';
 
 const addDays = (date, n) => new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10);
 
@@ -29,4 +32,44 @@ export function scheduleTemplate(body, startOn) {
     return d;
   };
   return flat.map((t) => ({ ...t, dueOn: dueOf(t) }));
+}
+
+/**
+ * Start a project from a template: the project row (ownership checked by createRecord) and its
+ * scheduled tasks. `data` adds to the project's data (e.g. the email a maintenance job came from).
+ */
+export async function projectFromTemplate(db, body, { access }) {
+  const { template_id, name, start_on = today(), entity_id, property_id, deal_id, data = {} } = body;
+  if (!template_id || !name) throw badRequest('template_id and name are required');
+  const tpl = (await db.query('SELECT * FROM templates WHERE id = $1', [template_id])).rows[0];
+  if (!tpl) throw notFound(`Template ${template_id} not found`);
+  const planned = scheduleTemplate(tpl.body, start_on);
+  const project = await createRecord(db, 'projects', {
+    name,
+    template_id,
+    entity_id,
+    property_id,
+    deal_id,
+    stage: tpl.body.stages?.[0]?.name ?? null,
+    data: { ...(data && typeof data === 'object' ? data : {}), ...(tpl.body.type ? { type: tpl.body.type } : {}), startOn: start_on },
+  }, { access });
+  const idFor = (key) => `${project.id}:${key}`;
+  for (const t of planned) {
+    await db.query(
+      `INSERT INTO tasks (id, project_id, name, stage, depends_on, offset_days, due_on, data)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [idFor(t.key), project.id, t.name, t.stage, (t.dependsOn || []).map(idFor), t.offsetDays || 0, t.dueOn,
+        JSON.stringify({ key: t.key, owner: t.owner ?? null, evidence: t.evidence ?? [] })],
+    );
+  }
+  await audit(db, { actor: access.actor, action: 'create_tasks', recordType: 'projects', recordId: project.id, after: { tasks: planned.length } });
+  const tasks = (await db.query('SELECT * FROM tasks WHERE project_id = $1 ORDER BY due_on, id', [project.id])).rows;
+  return { project, tasks };
+}
+
+/** The newest version of the project template marked as a given type (e.g. maintenance). */
+export async function templateOfType(db, type) {
+  return (await db.query(
+    "SELECT * FROM templates WHERE kind = 'project' AND (body->>'type' = $1 OR lower(name) = $1) ORDER BY version DESC, created_at DESC LIMIT 1", [type],
+  )).rows[0] || null;
 }

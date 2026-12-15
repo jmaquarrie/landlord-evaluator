@@ -86,8 +86,9 @@ persona file (`SOUL.md`) or skills, add the same rule there so scheduled Hermes 
 | `submit_email` | Hand one email (and attachments, money lines you read, property) to the Email section |
 | `emails_to_send`, `report_sent` | Replies the owner approved; send them, then report back |
 
-**Email job.** Settings › Email shows a ready-made `hermes cron create ...` command with the right
-domains. It runs inside the Hermes gateway, reads your mailboxes, calls `submit_email` for each new
+**Email job.** Settings › Email shows a ready-made `hermes cron create ...` command. It holds no
+domain list: each run calls `email_settings` first, so domains added in Settings › Email are picked
+up on the next run with no change in Hermes. It reads your mailboxes, calls `submit_email` for each new
 message from those domains, then sends whatever `emails_to_send` returns. Nothing else is ever sent.
 
 Suggested routine for Hermes (a free model is enough): each morning call `today`, then

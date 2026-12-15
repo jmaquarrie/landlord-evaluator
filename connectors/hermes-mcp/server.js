@@ -108,7 +108,7 @@ export function createServer({ url, token, actor = 'hermes', fetchImpl } = {}) {
   tool('cashflow', 'Twelve-month cashflow forecast per entity.', {}, async () => api('GET', '/api/reports/cashflow'));
 
   // ----- Email: Hermes reads the owner's mailboxes and hands matching mail to the app -----
-  tool('email_settings', 'Which sender domains to pass to the app (with their type, e.g. Letting agent), how many days back to look, and whether you send approved replies.', {}, async () =>
+  tool('email_settings', 'Call this first on every email run: the current sender domains to read (with their type, e.g. Letting agent; subdomains count), how many days back to look, and whether you send approved replies. The list changes in Settings, so never keep your own copy.', {}, async () =>
     api('GET', '/api/email/settings'));
 
   tool('submit_email', 'Give the app one email from a domain in email_settings. It is filed in the Email section, the sender added to Contacts, attachments kept and proposed for filing, agent statements read, and a reply drafted for approval. Send each message once (message_id is the key). Attachments as base64. Optionally add money_lines you read from an invoice or statement (amount: + money in, - money out) and property_id when you are sure which property it is about.', {

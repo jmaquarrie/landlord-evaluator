@@ -14,13 +14,21 @@
 //   PUT  /api/freeagent/categories/map             { entity_id, appCategory, nominal_code } (empty clears)
 //   GET  /api/freeagent/transactions/:id/explanation?category=   preview what would be written
 //   POST /api/freeagent/transactions/:id/explain   { category?, description? } -> approval queue
-import { requireOwner } from '../domain/access.js';
+//   GET  /api/freeagent/contacts?entity_id=        active FreeAgent contacts (who to invoice)
+//   GET  /api/freeagent/invoices?entity_id=&property_id=&contact_id=
+//   POST /api/freeagent/invoices                   { entity_id|property_id, contact_id|freeagent_contact, dated_on?, payment_terms_in_days?, reference?, comments?, items[] } -> Draft in FreeAgent
+//   POST /api/freeagent/:entityId/invoices/sync    read the entity's invoices from FreeAgent
+//   POST /api/freeagent/invoices/:id/mark-sent
+//   PATCH /api/freeagent/invoices/:id              { property_id }
+//   GET  /api/freeagent/pnl?entity_id=&from=&to=    profit and loss summary from FreeAgent
+import { forbidden, requireOwner } from '../domain/access.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { audit } from '../domain/audit.js';
 import {
   authorizeUrl, completeAuthorization, disconnect, freeagentConfig, reconciliation, syncEntity,
 } from '../domain/freeagent.js';
 import { categoryMapping, draftExplanation, proposeExplanation, proposeMatched, saveMapping, syncCategories } from '../domain/freeagentBooks.js';
+import { createInvoice, freeagentContacts, freeagentPnl, linkInvoice, listInvoices, markInvoiceSent, syncInvoices } from '../domain/invoices.js';
 import { accessOf, actorOf } from './records.js';
 
 export default async function freeagentRoutes(app, { db, cfg = freeagentConfig(), fetchImpl, notify = null }) {
@@ -128,5 +136,30 @@ export default async function freeagentRoutes(app, { db, cfg = freeagentConfig()
     const a = await proposeExplanation(db, req.params.id, { category: req.body?.category || null, description: req.body?.description || null }, { actor: actorOf(req), notify });
     reply.code(201);
     return a;
+  });
+
+  // Invoices. Creating one or marking it sent is the owner's own action, so the automation token can't.
+  const person = (req) => { if (accessOf(req).automation) throw forbidden('Invoices need a person'); };
+  app.get('/api/freeagent/contacts', async (req) => {
+    if (!req.query.entity_id) throw badRequest('entity_id is required');
+    return freeagentContacts(db, cfg, req.query.entity_id, { fetchImpl });
+  });
+  app.get('/api/freeagent/invoices', async (req) => listInvoices(db, {
+    entityId: req.query.entity_id || null, propertyId: req.query.property_id || null, contactId: req.query.contact_id || null, limit: req.query.limit,
+  }));
+  app.post('/api/freeagent/invoices', async (req, reply) => {
+    person(req);
+    reply.code(201);
+    return createInvoice(db, cfg, req.body || {}, { actor: actorOf(req), fetchImpl });
+  });
+  app.post('/api/freeagent/:entityId/invoices/sync', async (req) => syncInvoices(db, cfg, req.params.entityId, { fetchImpl, actor: actorOf(req) }));
+  app.post('/api/freeagent/invoices/:id/mark-sent', async (req) => {
+    person(req);
+    return markInvoiceSent(db, cfg, req.params.id, { fetchImpl, actor: actorOf(req) });
+  });
+  app.patch('/api/freeagent/invoices/:id', async (req) => linkInvoice(db, req.params.id, { property_id: req.body?.property_id || null }, { actor: actorOf(req) }));
+  app.get('/api/freeagent/pnl', async (req) => {
+    if (!req.query.entity_id) throw badRequest('entity_id is required');
+    return freeagentPnl(db, cfg, req.query.entity_id, { from: req.query.from || null, to: req.query.to || null, fetchImpl });
   });
 }

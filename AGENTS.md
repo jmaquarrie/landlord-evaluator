@@ -18,6 +18,7 @@ roughly 90% of routine work automated and approved with one tap.
 - Installing, backups, restore and updates: `docs/OPERATIONS.md`
 - n8n recipes, automation token, AI readers, approval queue, phone approvals (n8n webhook; Home Assistant optional), Hermes chat and token cap: `docs/AUTOMATIONS.md`
 - Hermes: the MCP tools and the in-app chat are set up as in `connectors/hermes-mcp/README.md`
+- FreeAgent writes: explanations go through approvals; invoices are created as Drafts by the owner's own click (DECISIONS #56-57), always in the property owner's entity account
 - Any new AI feature must call `chatJson()` in `server/src/domain/ai.js` (cap check and token log), and anything that sends or changes money outside the app must go through `POST /api/approvals`
 - UI design (8 screens, with PNG screenshots): `docs/ui/README.md`
 

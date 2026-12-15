@@ -280,6 +280,30 @@ MCP server for assistants: `connectors/hermes-mcp/`.
 queue (`kind: freeagent`, `executor: app`); approving runs it at once (`runAppExecutor`) and sets
 `bank_transactions.explanation_status`. Sync proposes matched agent payments automatically (`proposeMatched`).
 
+### Invoices and FreeAgent P&L (`domain/invoices.js`, routes in `routes/freeagent.js`; owner only)
+
+Migration 021. `invoices` keeps a copy of each FreeAgent invoice with the property and contact link
+FreeAgent lacks. `GET /api/freeagent/contacts?entity_id=`, `GET /api/freeagent/invoices?entity_id=|property_id=|contact_id=`
+(adds `web_url` from `freeagent_connections.subdomain`), `POST /api/freeagent/invoices` (Draft; entity comes from the
+property's owner on `dated_on`; an app contact is matched by email or added to FreeAgent; needs a person, not the
+automation token), `POST /api/freeagent/:entityId/invoices/sync`, `POST /api/freeagent/invoices/:id/mark-sent`,
+`PATCH /api/freeagent/invoices/:id {property_id}`, `GET /api/freeagent/pnl?entity_id=&from=&to=` (FreeAgent's
+profit and loss summary, 12 months at most). UI: `src/os/pages/Invoices.jsx` (property tab Invoices, Finance › Invoices,
+FreeAgent card on Finance › Profit and loss).
+
+### Contacts, maintenance and email additions (migration 021)
+
+- `field_definitions.starred`: starred fields show on the contact's left panel for every user. "Edit custom fields"
+  (`src/os/pages/ContactFields.jsx`) lists every field, edits values, stars fields and adds new ones (`src/os/fieldDefs.jsx`).
+- Project template `tpl-maintenance-v1` (`body.type = "maintenance"`; `templateOfType()` in `domain/projects.js`).
+  `projectFromTemplate()` is the shared code behind `POST /api/projects/from-template`.
+- Email: `received_by` (own address in To/Cc from `email.ownAddresses` + `email_logging.ownAddresses`, else `mailbox`),
+  `maintenance` flag from list `maintenance_words`; `GET /api/email` also filters by `contact_id`, `domain`, `property_id`;
+  `POST /api/email/:id/maintenance {property_id?, name?}` starts a Maintenance project linked to the email (`data.emailId`).
+- `approvals.status` can be `withdrawn` (`withdrawForEmail()` in `domain/email.js`).
+- Property Overview: letting agent field (`properties.letting_agent_id`) and an agent card listing emails from the
+  agent's domain (or the contact only, for personal mail domains).
+
 ### Area data (`routes/area.js`, `domain/areaData.js`)
 
 `GET /api/area?postcode=&address=&beds=`, `POST /api/properties/:id/area-data` (kept in `properties.area_data`),

@@ -6,6 +6,7 @@ import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityDot, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
 import { todayIso } from '../format.js';
+import { FreeAgentPnl } from './Invoices.jsx';
 
 const gbp = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Number(n)).toLocaleString('en-GB', { maximumFractionDigits: 0 })}`);
 const currentStart = () => {
@@ -13,6 +14,12 @@ const currentStart = () => {
   return t.slice(5) >= '04-06' ? Number(t.slice(0, 4)) : Number(t.slice(0, 4)) - 1;
 };
 const label = (y) => `${y}/${String(y + 1).slice(2)}`;
+
+// Income less every cost, finance included, to compare with FreeAgent's operating profit.
+const appProfitOf = (r, entityId) => {
+  const t = entityId && r?.entities?.find((e) => e.entity_id === entityId)?.totals;
+  return t ? Math.round((t.income - t.expenses - t.financeCosts) * 100) / 100 : null;
+};
 
 export function ProfitAndLoss({ filter }) {
   const session = useSession();
@@ -39,6 +46,10 @@ export function ProfitAndLoss({ filter }) {
         <Button size="sm" onClick={csv}>Download CSV</Button>
       </div>
       <ErrorNotice error={error} />
+      {session.isOwner && (
+        <FreeAgentPnl key={filter.entity_id || 'all'} entityId={filter.entity_id || null} from={`${year}-04-06`} to={`${year + 1}-04-05`}
+          appProfit={appProfitOf(pnl.data, filter.entity_id)} />
+      )}
       {pnl.loading ? <Loading /> : pnl.error ? <ErrorNotice error={pnl.error} onRetry={pnl.reload} /> : <Report r={pnl.data} />}
       {mtd.data && <Mtd m={mtd.data} />}
       <p className="text-xs text-muted">Working figures, not tax advice. Tax year 6 April to 5 April.</p>
