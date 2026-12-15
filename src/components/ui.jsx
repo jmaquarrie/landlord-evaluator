@@ -7,12 +7,12 @@ export function cx(...parts) {
 
 export function Card({ title, subtitle, actions, children, className, padded = true }) {
   return (
-    <section className={cx('rounded-lg border border-line bg-white', padded && 'p-5', className)}>
+    <section className={cx('rounded-lg border border-line bg-white', padded && 'p-3 sm:p-4', className)}>
       {(title || actions) && (
-        <header className="mb-4 flex flex-wrap items-start justify-between gap-2">
+        <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
           <div>
-            {title && <h2 className="text-[15px] font-semibold text-ink">{title}</h2>}
-            {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
+            {title && <h2 className="text-sm font-semibold text-ink">{title}</h2>}
+            {subtitle && <p className="text-xs text-muted">{subtitle}</p>}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
@@ -41,10 +41,10 @@ export const TONE_TEXT = {
 /** Headline figure card, as on Today. `dark` makes the lead card ink with a lime figure. */
 export function Stat({ label, value, hint, dark, tone = 'neutral' }) {
   return (
-    <div className={dark ? 'rounded-lg bg-ink p-5 text-white' : 'rounded-lg border border-line bg-white p-5'}>
-      <div className={dark ? 'text-xs text-white/70' : 'text-xs text-muted'}>{label}</div>
-      <div className={cx('mt-1 font-display text-3xl font-bold tabular-nums', dark ? (tone === 'danger' ? 'text-rose-300' : 'text-lime') : TONE_TEXT[tone])}>{value}</div>
-      {hint && <div className={dark ? 'mt-1 text-xs text-white/60' : 'mt-1 text-xs text-muted'}>{hint}</div>}
+    <div className={cx('min-w-0 rounded-lg px-3 py-2.5 sm:px-4 sm:py-3', dark ? 'bg-ink text-white' : 'border border-line bg-white')}>
+      <div className={cx('truncate text-[11px] font-medium uppercase tracking-wide', dark ? 'text-white/70' : 'text-muted')}>{label}</div>
+      <div className={cx('mt-0.5 truncate font-display text-xl font-bold tabular-nums sm:text-2xl', dark ? (tone === 'danger' ? 'text-rose-300' : 'text-lime') : TONE_TEXT[tone])}>{value}</div>
+      {hint && <div className={cx('truncate text-xs', dark ? 'text-white/60' : 'text-muted')} title={typeof hint === 'string' ? hint : undefined}>{hint}</div>}
     </div>
   );
 }
@@ -59,9 +59,9 @@ export function Tag({ tone = 'neutral', children, className, title }) {
 
 export function Metric({ label, value, hint, tone = 'neutral', size = 'md' }) {
   return (
-    <div className="rounded-lg bg-paper px-4 py-3">
-      <div className="text-xs font-medium text-muted">{label}</div>
-      <div className={cx('mt-0.5 font-semibold tabular-nums', size === 'lg' ? 'text-2xl' : 'text-xl', TONE_TEXT[tone])}>{value}</div>
+    <div className="min-w-0 rounded-lg bg-paper px-3 py-2">
+      <div className="truncate text-xs font-medium text-muted">{label}</div>
+      <div className={cx('font-semibold tabular-nums', size === 'lg' ? 'text-xl' : 'text-lg', TONE_TEXT[tone])}>{value}</div>
       {hint && <div className="mt-0.5 text-xs text-muted">{hint}</div>}
     </div>
   );
@@ -75,11 +75,11 @@ export function Button({ variant = 'secondary', size = 'md', className, children
     ghost: 'bg-transparent text-ink/80 hover:bg-paper border-transparent',
     danger: 'bg-white text-rose-700 hover:bg-rose-50 border-rose-200',
   };
-  const sizes = { sm: 'h-8 px-3 text-xs', md: 'h-9 px-4 text-sm' };
+  const sizes = { sm: 'h-7 px-2.5 text-xs', md: 'h-8 px-3 text-sm' };
   return (
     <button
       type="button"
-      className={cx('inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium transition disabled:cursor-not-allowed disabled:opacity-50', styles[variant], sizes[size], className)}
+      className={cx('inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border font-medium transition disabled:cursor-not-allowed disabled:opacity-50', styles[variant], sizes[size], className)}
       {...props}
     >
       {children}
@@ -89,7 +89,7 @@ export function Button({ variant = 'secondary', size = 'md', className, children
 
 export function Segmented({ value, onChange, options, size = 'md', label }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-line bg-white p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-md border border-line bg-white p-0.5">
       {options.map((o) => (
         <button
           key={o.value}
@@ -98,8 +98,8 @@ export function Segmented({ value, onChange, options, size = 'md', label }) {
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'rounded-md font-medium transition',
-            size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-sm',
+            'whitespace-nowrap rounded font-medium transition',
+            size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-sm',
             value === o.value ? 'bg-ink text-white' : 'text-muted hover:bg-paper',
           )}
         >
@@ -126,7 +126,7 @@ export function Field({ label, hint, children, className }) {
 }
 
 const inputClass =
-  'h-9 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft';
+  'h-9 w-full rounded-md border border-line bg-white px-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft';
 
 export function TextInput({ label, hint, value, onChange, className, ...props }) {
   return (
@@ -257,7 +257,7 @@ export function Toggle({ checked, onChange, label, hint }) {
 
 export function Tabs({ tabs, active, onChange }) {
   return (
-    <nav className="-mb-px flex gap-1 overflow-x-auto border-b border-line" aria-label="Sections">
+    <nav className="no-scrollbar -mb-px flex gap-0.5 overflow-x-auto border-b border-line" aria-label="Sections">
       {tabs.map((t) => (
         <button
           key={t.id}
@@ -265,7 +265,7 @@ export function Tabs({ tabs, active, onChange }) {
           onClick={() => onChange(t.id)}
           aria-current={active === t.id ? 'page' : undefined}
           className={cx(
-            'whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition',
+            'whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium transition',
             active === t.id ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
           )}
         >
@@ -276,15 +276,12 @@ export function Tabs({ tabs, active, onChange }) {
   );
 }
 
-export function EmptyState({ title, body, action, icon = '○' }) {
+export function EmptyState({ title, body, action }) {
   return (
-    <div className="flex flex-col items-center rounded-xl border border-dashed border-line bg-white px-6 py-12 text-center">
-      <div className="mb-3 text-2xl text-muted/50" aria-hidden="true">
-        {icon}
-      </div>
-      <h3 className="text-[15px] font-semibold text-ink">{title}</h3>
+    <div className="flex flex-col items-center rounded-lg border border-dashed border-line bg-white px-4 py-6 text-center">
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
       {body && <p className="mt-1 max-w-md text-sm text-muted">{body}</p>}
-      {action && <div className="mt-4">{action}</div>}
+      {action && <div className="mt-3">{action}</div>}
     </div>
   );
 }
@@ -301,7 +298,7 @@ export function Notice({ tone = 'neutral', children }) {
 
 export function Row({ label, value, strong, tone, hint }) {
   return (
-    <div className={cx('flex items-baseline justify-between gap-4 border-t border-line py-2 text-sm first:border-t-0', strong && 'font-semibold')}>
+    <div className={cx('flex items-baseline justify-between gap-3 border-t border-line py-1.5 text-sm first:border-t-0', strong && 'font-semibold')}>
       <span className={strong ? 'text-ink' : 'text-muted'}>
         {label}
         {hint && <span className="ml-1 text-xs font-normal text-muted/70">{hint}</span>}
@@ -320,22 +317,22 @@ export function Modal({ open, title, onClose, children, footer, wide }) {
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 sm:p-8" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-2 sm:p-8" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={cx('w-full rounded-xl bg-white shadow-xl', wide ? 'max-w-3xl' : 'max-w-lg')}
+        className={cx('w-full rounded-lg bg-white shadow-xl', wide ? 'max-w-3xl' : 'max-w-lg')}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <header className="flex items-center justify-between border-b border-line px-5 py-4">
+        <header className="flex items-center justify-between border-b border-line px-4 py-3">
           <h2 className="text-base font-semibold text-ink">{title}</h2>
           <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-muted hover:bg-paper" aria-label="Close">
             ✕
           </button>
         </header>
-        <div className="px-5 py-4">{children}</div>
-        {footer && <footer className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</footer>}
+        <div className="px-4 py-3">{children}</div>
+        {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-2.5">{footer}</footer>}
       </div>
     </div>
   );

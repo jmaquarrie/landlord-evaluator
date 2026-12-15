@@ -52,7 +52,7 @@ function Campaigns() {
       </Card>
       <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {list.loading ? <Loading /> : (list.data || []).map((c) => (
-          <a key={c.id} href={`#/outreach/${c.id}`} className="block rounded-2xl bg-white p-5 shadow-sm ring-1 ring-line hover:ring-ink/30">
+          <a key={c.id} href={`#/outreach/${c.id}`} className="block rounded-lg bg-white p-3 sm:p-4 shadow-sm ring-1 ring-line hover:ring-ink/30">
             <div className="font-semibold">{c.name}</div>
             <div className="mt-1 text-sm text-muted">{c.total} addresses · {c.sent} written to · {c.replies} replies{c.replyRate != null ? ` (${c.replyRate}%)` : ''}</div>
             <div className="mt-3 flex flex-wrap gap-1.5">
@@ -123,7 +123,7 @@ function Campaign({ id }) {
         actions={<Button variant="primary" disabled={!s?.due} onClick={() => navigate(`/outreach-letters/${id}`)}>Print {s?.due || 0} letter{s?.due === 1 ? '' : 's'}</Button>} />
       <ErrorNotice error={error || targets.error} />
       {msg && <div className="mb-4"><Notice tone="success">{msg}</Notice></div>}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <Card title="Addresses">
           <div className="flex flex-wrap gap-1.5 pb-3">
             {[{ value: 'all', label: 'All' }, ...TARGET_STATUSES].map((o) => {
@@ -139,11 +139,11 @@ function Campaign({ id }) {
           </div>
           <div className="-mx-5 -mb-5 overflow-x-auto">
             <table className="w-full text-sm">
-              <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted"><th className="px-5 py-2 font-medium">Address</th><th className="font-medium">Owner</th><th className="font-medium">Letters</th><th className="font-medium">Next</th><th className="font-medium">Status</th><th /></tr></thead>
+              <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted"><th className="px-3 sm:px-4 py-2 font-medium">Address</th><th className="font-medium">Owner</th><th className="font-medium">Letters</th><th className="font-medium">Next</th><th className="font-medium">Status</th><th /></tr></thead>
               <tbody>
                 {rows.map((t) => (
                   <tr key={t.id} className="border-b border-line">
-                    <td className="px-5 py-2">{t.address}<div className="text-xs text-muted">{t.postcode}</div></td>
+                    <td className="px-3 sm:px-4 py-2">{t.address}<div className="text-xs text-muted">{t.postcode}</div></td>
                     <td>{t.owner_name || <span className="text-muted">—</span>}</td>
                     <td className="tabular-nums">{t.sends}{t.sent_on ? <span className="text-xs text-muted"> · {dayMonth(t.sent_on)}</span> : ''}</td>
                     <td className="text-xs">{t.follow_up_on ? dayMonth(t.follow_up_on) : '—'}</td>
@@ -158,12 +158,12 @@ function Campaign({ id }) {
                     </td>
                   </tr>
                 ))}
-                {!rows.length && <tr><td colSpan={6} className="px-5 py-6 text-center text-muted">No addresses yet. Paste some on the right.</td></tr>}
+                {!rows.length && <tr><td colSpan={6} className="px-3 sm:px-4 py-6 text-center text-muted">No addresses yet. Paste some on the right.</td></tr>}
               </tbody>
             </table>
           </div>
         </Card>
-        <div className="space-y-5">
+        <div className="space-y-3 sm:space-y-4">
           <Card title="Add addresses">
             <TextArea label="One per line, with the postcode. Add the owner's name after a ; if you know it." rows={5} value={paste} onChange={setPaste}
               placeholder={'12 Sample Street, Town AB1 2CD; Mr Example\n14 Sample Street, Town AB1 2CD'} />
@@ -224,7 +224,7 @@ export function OutreachLetters({ id }) {
         )}
       </div>
       {x.letters.map((l) => (
-        <article key={l.target.id} className="mx-auto mb-6 min-h-[1000px] max-w-[800px] whitespace-pre-wrap bg-white p-16 font-serif text-[15px] leading-relaxed shadow-sm ring-1 ring-line print:mb-0 print:min-h-0 print:shadow-none print:ring-0" style={{ breakAfter: 'page' }}>
+        <article key={l.target.id} className="mx-auto mb-4 min-h-[1000px] max-w-[800px] whitespace-pre-wrap bg-white p-16 font-serif text-[15px] leading-relaxed shadow-sm ring-1 ring-line print:mb-0 print:min-h-0 print:shadow-none print:ring-0" style={{ breakAfter: 'page' }}>
           {l.text}
         </article>
       ))}

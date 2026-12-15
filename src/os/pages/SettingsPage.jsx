@@ -41,16 +41,17 @@ export default function SettingsPage({ section = 'server' }) {
   return (
     <>
       <PageHeader title="Settings"  switcher={false} />
-      <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
-        <nav aria-label="Settings" className="flex flex-row flex-wrap gap-1 lg:flex-col">
+      <div className="grid gap-3 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-5">
+        <nav aria-label="Settings" className="no-scrollbar -mx-3 flex flex-row gap-0.5 overflow-x-auto border-b border-line px-3 sm:mx-0 sm:px-0 lg:flex-col lg:border-b-0">
           {SECTIONS.map((s) => (
             <a key={s.id} href={`#/settings/${s.id}`} aria-current={active === s.id ? 'page' : undefined}
-              className={cx('rounded-xl px-3 py-2 text-sm font-medium', active === s.id ? 'bg-white text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink')}>
+              className={cx('-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium lg:mb-0 lg:rounded-md lg:border-b-0 lg:py-1.5',
+                active === s.id ? 'border-teal text-ink lg:bg-white lg:shadow-sm lg:ring-1 lg:ring-line' : 'border-transparent text-muted hover:text-ink')}>
               {s.label}
             </a>
           ))}
         </nav>
-        <div className="min-w-0 space-y-5">
+        <div className="min-w-0 space-y-3 sm:space-y-4">
           {active === 'server' ? <ServerSection /> : session.status !== 'ready' ? <ConnectPanel /> : (
             <>
               {!session.isOwner && <Notice>Only an owner can change settings. You can see them here.</Notice>}
@@ -149,7 +150,7 @@ function OwnerSetup() {
     }
   };
   return (
-    <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+    <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
       <p className="text-sm text-amber-900"><strong>No accounts yet.</strong> The server is open until you create the owner account.</p>
       <ErrorNotice error={error} />
       <div className="grid gap-3 sm:grid-cols-3">
@@ -228,15 +229,15 @@ function FieldsSection() {
     <Card padded={false}>
       <TableHeader title="Custom fields" subtitle="Starred fields show by default"
         actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>Add field</Button>} />
-      <div className="flex flex-wrap gap-1.5 px-5 pb-4">
+      <div className="flex flex-wrap gap-1.5 px-3 sm:px-4 pb-4">
         {Object.entries(RECORD_TYPE_LABELS).map(([k, label]) => (
           <button key={k} type="button" onClick={() => setType(k)} aria-pressed={type === k}
             className={cx('rounded-full border px-3 py-1 text-xs font-medium', type === k ? 'border-ink bg-ink text-white' : 'border-line bg-white')}>{label}</button>
         ))}
       </div>
-      <div className="px-5"><ErrorNotice error={error || defs.error} /></div>
+      <div className="px-3 sm:px-4"><ErrorNotice error={error || defs.error} /></div>
       {defs.loading ? <Loading /> : (
-        <Table rows={defs.data} empty={<p className="px-5 pb-5 text-sm text-muted">No custom fields on {RECORD_TYPE_LABELS[type].toLowerCase()} yet.</p>}
+        <Table rows={defs.data} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No custom fields on {RECORD_TYPE_LABELS[type].toLowerCase()} yet.</p>}
           columns={[
             { key: 'label', label: 'Label', render: (d) => <span className={d.archived ? 'text-muted line-through' : 'font-medium'}>{d.label}</span> },
             { key: 'key', label: 'Key', render: (d) => <code className="text-xs">{d.key}</code> },
@@ -413,7 +414,7 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
       {!editable && canEdit && <Notice>This is an old version. Pick the latest to edit.</Notice>}
       <div className="space-y-4">
         {stages.map((s, si) => (
-          <div key={si} className="rounded-xl border border-line">
+          <div key={si} className="rounded-lg border border-line">
             <div className="flex flex-wrap items-center gap-2 border-b border-line bg-paper/50 px-3 py-2">
               <span className="text-xs font-semibold text-muted">{si + 1}.</span>
               <input aria-label="Stage name" disabled={!editable} className={cx(inputCls, 'max-w-xs font-semibold')} value={s.name} onChange={(e) => update((n) => { n[si].name = e.target.value; })} />
@@ -742,10 +743,10 @@ function UsersSection() {
     <Card padded={false}>
       <TableHeader title="People and access" subtitle="Logins for family, accountant or broker"
         actions={<Button variant="primary" onClick={() => setEditing({})}>Add person</Button>} />
-      <div className="px-5"><ErrorNotice error={users.error} /></div>
-      {!session.me?.usersExist && <div className="px-5 pb-4"><Notice tone="warning">Create the owner account first (sign-in screen) before adding others.</Notice></div>}
+      <div className="px-3 sm:px-4"><ErrorNotice error={users.error} /></div>
+      {!session.me?.usersExist && <div className="px-3 sm:px-4 pb-4"><Notice tone="warning">Create the owner account first (sign-in screen) before adding others.</Notice></div>}
       {users.loading ? <Loading /> : (
-        <Table rows={users.data} onRowClick={setEditing} empty={<p className="px-5 pb-5 text-sm text-muted">No accounts yet.</p>}
+        <Table rows={users.data} onRowClick={setEditing} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No accounts yet.</p>}
           columns={[
             { key: 'name', label: 'Name', render: (u) => <div><div className="font-medium">{u.name}</div><div className="text-xs text-muted">{u.email}</div></div> },
             { key: 'role', label: 'Role', render: (u) => <Tag tone={u.role === 'owner' ? 'success' : 'neutral'}>{u.role}</Tag> },

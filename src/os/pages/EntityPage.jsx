@@ -79,8 +79,8 @@ function Entity({ id }) {
         switcher={false}
         actions={session.isOwner && <><Button onClick={() => setEditing(true)}>Edit</Button><Button variant="ghost" onClick={archive}>Archive</Button></>}
       />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-5">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="space-y-3 sm:space-y-4">
           <ErrorNotice error={error || shares.error} />
           <Card padded={false}>
             <TableHeader
@@ -90,7 +90,7 @@ function Entity({ id }) {
             />
             <Table
               rows={shares.data}
-              empty={<p className="px-5 pb-5 text-sm text-muted">No shares yet. Add who owns this entity and in what proportion.</p>}
+              empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No shares yet. Add who owns this entity and in what proportion.</p>}
               columns={[
                 { key: 'person', label: 'Person', render: (s) => name(s.person_id) },
                 { key: 'share', label: 'Share', align: 'right', render: (s) => sharePct(s.share) },
@@ -112,12 +112,12 @@ function Entity({ id }) {
           <Card padded={false}>
             <TableHeader title="Properties" subtitle="Owned by this entity today" />
             <Table rows={properties.data} onRowClick={(p) => navigate(`/property/${p.id}`)}
-              empty={<p className="px-5 pb-5 text-sm text-muted">None yet.</p>}
+              empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">None yet.</p>}
               columns={[{ key: 'name', label: 'Property' }, { key: 'postcode', label: 'Postcode' }, { key: 'acquired_on', label: 'Bought', render: (p) => dayMonth(p.acquired_on) }]} />
           </Card>
           <AttachmentsPanel recordType="entity" recordId={e.id} canWrite={session.canWrite(e.id)} />
         </div>
-        <div className="space-y-5">
+        <div className="space-y-3 sm:space-y-4">
           <Card title="Who owns what" subtitle="On a chosen date">
             <TextInput label="As at" type="date" value={at} onChange={(v) => v && setAt(v)} />
             {ownership.data && (

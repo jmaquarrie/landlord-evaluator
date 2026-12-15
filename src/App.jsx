@@ -70,7 +70,7 @@ const SECTION_NAV = {
 };
 
 function PageLoading() {
-  return <div className="h-40 animate-pulse rounded-2xl bg-white/60" aria-busy="true" aria-label="Loading" />;
+  return <div className="h-32 animate-pulse rounded-lg bg-white/60" aria-busy="true" aria-label="Loading" />;
 }
 
 function NectarMark() {
@@ -82,13 +82,13 @@ function NectarMark() {
   );
 }
 
-function Logo() {
+function Logo({ small }) {
   return (
-    <a href="#/" className="flex items-center gap-3">
-      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-lime text-ink">
+    <a href="#/" className="flex items-center gap-2">
+      <span className={cx('flex items-center justify-center bg-lime text-ink', small ? 'h-7 w-7 rounded-md' : 'h-8 w-8 rounded-lg')}>
         <NectarMark />
       </span>
-      <span className="font-display text-xl font-bold tracking-tight text-white">
+      <span className={cx('font-display font-bold tracking-tight text-white', small ? 'text-lg' : 'text-xl')}>
         Nectar<span className="text-lime">OS</span>
       </span>
     </a>
@@ -100,12 +100,12 @@ function StatusCard() {
   const { server } = useStore();
   let line;
   if (session.status === 'ready') line = <>Signed in as {session.me?.user?.name || session.me?.actor}</>;
-  else if (session.status === 'no-server') line = 'Browser only. Connect a server in Settings to unlock the portfolio, contacts and projects.';
+  else if (session.status === 'no-server') line = 'Browser only. Connect a server in Settings.';
   else if (session.status === 'signin' || session.status === 'setup') line = 'Server connected. Sign in to continue.';
   else if (session.status === 'error') line = "Can't reach the server.";
   else line = 'Connecting…';
   return (
-    <div className="rounded-md bg-ink-soft p-3 text-xs text-white/80">
+    <div className="rounded-md bg-ink-soft px-2.5 py-2 text-xs text-white/80">
       <div className="mb-1 flex items-center gap-2 font-semibold text-white">
         <span className={cx('h-2 w-2 rounded-full', session.status === 'ready' ? 'bg-lime' : 'bg-white/40')} />
         {session.status === 'ready' ? 'Connected' : 'Not connected'}
@@ -129,7 +129,7 @@ function Sidebar({ active, onNavigate }) {
       onClick={onNavigate}
       aria-current={active === n.id ? 'page' : undefined}
       className={cx(
-        'relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition',
+        'relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition',
         active === n.id ? 'bg-white/10 text-white before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-lime' : 'text-white/70 hover:bg-white/5 hover:text-white',
       )}
     >
@@ -139,9 +139,9 @@ function Sidebar({ active, onNavigate }) {
   );
   const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
   return (
-    <div className="flex h-full flex-col gap-5 bg-ink px-3 py-4">
+    <div className="flex h-full flex-col gap-4 bg-ink px-2.5 py-3">
       <div className="px-2"><Logo /></div>
-      <nav aria-label="Main" className="flex flex-col gap-4 overflow-y-auto">
+      <nav aria-label="Main" className="flex flex-col gap-3 overflow-y-auto">
         {GROUPS.map((g) => (
           <div key={g.label || 'top'} className="flex flex-col gap-0.5">
             {g.label && <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-white/40">{g.label}</div>}
@@ -157,8 +157,8 @@ function Sidebar({ active, onNavigate }) {
   );
 }
 
-/** HubSpot-style top bar: search contacts, properties and deals from anywhere. */
-function TopBar() {
+/** Search contacts, properties and deals from anywhere (top bar on desktop, search button on phones). */
+function SearchBox({ autoFocus, onDone }) {
   const session = useSession();
   const { deals } = useStore();
   const [q, setQ] = useState('');
@@ -183,19 +183,18 @@ function TopBar() {
   }, []);
   const term = q.trim().toLowerCase();
   const dealHits = term.length >= 2 ? deals.filter((d) => [d.address, d.postcode].some((x) => x?.toLowerCase().includes(term))).slice(0, 5) : [];
-  const go = (path) => { setOpen(false); setQ(''); navigate(path); };
+  const go = (path) => { setOpen(false); setQ(''); onDone?.(); navigate(path); };
   const groups = [
     { label: 'Contacts', rows: hits.contacts.map((c) => ({ id: c.id, title: c.name, sub: [c.kind, c.company].filter(Boolean).join(' · '), path: `/contact/${c.id}` })) },
     { label: 'Properties', rows: hits.properties.map((p) => ({ id: p.id, title: p.name, sub: p.postcode, path: `/property/${p.id}` })) },
     { label: 'Deals', rows: dealHits.map((d) => ({ id: d.id, title: d.address, sub: [d.postcode, d.stage].filter(Boolean).join(' · '), path: `/deal/${d.id}` })) },
   ].filter((g) => g.rows.length);
   return (
-    <div className="sticky top-0 z-20 hidden h-14 items-center gap-4 border-b border-line bg-white px-8 lg:flex no-print">
       <div ref={box} className="relative w-full max-w-md">
-        <input type="search" value={q} placeholder="Search contacts, properties and deals" aria-label="Search everything"
+        <input type="search" value={q} placeholder="Search contacts, properties and deals" aria-label="Search everything" autoFocus={autoFocus}
           onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-          onKeyDown={(e) => { if (e.key === 'Enter' && groups[0]) go(groups[0].rows[0].path); if (e.key === 'Escape') setOpen(false); }}
-          className="h-9 w-full rounded-md border border-line bg-paper/60 px-3 text-sm placeholder:text-muted focus:border-teal focus:bg-white focus:outline-none" />
+          onKeyDown={(e) => { if (e.key === 'Enter' && groups[0]) go(groups[0].rows[0].path); if (e.key === 'Escape') { setOpen(false); onDone?.(); } }}
+          className="h-8 w-full rounded-md border border-line bg-paper/60 px-3 text-sm placeholder:text-muted focus:border-teal focus:bg-white focus:outline-none" />
         {open && term.length >= 2 && (
           <div className="absolute left-0 right-0 top-full mt-1 max-h-[420px] overflow-y-auto rounded-lg border border-line bg-white py-1 shadow-lg">
             {groups.length === 0 && <p className="px-3 py-2 text-sm text-muted">No matches. <button type="button" className="text-teal underline" onClick={() => go('/ask')}>Search inside documents</button></p>}
@@ -213,10 +212,19 @@ function TopBar() {
           </div>
         )}
       </div>
+  );
+}
+
+/** HubSpot-style top bar on desktop. */
+function TopBar() {
+  const session = useSession();
+  return (
+    <div className="sticky top-0 z-20 hidden h-12 items-center gap-4 border-b border-line bg-white px-6 lg:flex no-print">
+      <SearchBox />
       <div className="ml-auto flex items-center gap-3 text-sm">
         <a href="#/dashboards" className="text-muted hover:text-ink">Dashboards</a>
         <a href="#/settings" className="text-muted hover:text-ink" aria-label="Settings">Settings</a>
-        {session.me?.user?.name && <span className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-soft text-xs font-bold text-teal" title={session.me.user.name}>{session.me.user.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>}
+        {session.me?.user?.name && <span className="flex h-7 w-7 items-center justify-center rounded-full bg-teal-soft text-xs font-bold text-teal" title={session.me.user.name}>{session.me.user.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>}
       </div>
     </div>
   );
@@ -232,11 +240,11 @@ function DealsSubnav({ section }) {
   ];
   return (
     <div className="no-print">
-      <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-[28px]">Deals</h1>
-      <nav aria-label="Deals" className="mb-6 mt-5 flex gap-1 overflow-x-auto border-b border-line">
+      <h1 className="font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">Deals</h1>
+      <nav aria-label="Deals" className="no-scrollbar mb-3 mt-2 flex gap-0.5 overflow-x-auto border-b border-line sm:mb-4">
         {items.map((i) => (
           <a key={i.id} href={i.href} aria-current={section === i.id ? 'page' : undefined}
-            className={cx('-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition', section === i.id ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink')}>
+            className={cx('-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium transition', section === i.id ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink')}>
             {i.label}
           </a>
         ))}
@@ -248,6 +256,8 @@ function DealsSubnav({ section }) {
 function Shell() {
   const [section, id, tab] = useRoute();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => { setMenuOpen(false); setSearchOpen(false); }, [section, id]);
 
   if (section === 'deal' && tab === 'pack') return <Suspense fallback={null}><OfferPackPage id={id} /></Suspense>;
   if (section === 'lender-pack') return <Suspense fallback={null}><LenderPackPage /></Suspense>;
@@ -286,26 +296,32 @@ function Shell() {
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[224px] lg:block no-print">
         <Sidebar active={active} />
       </aside>
-      <header className="sticky top-0 z-30 flex items-center justify-between bg-ink px-4 py-3 lg:hidden no-print">
-        <Logo />
-        <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} className="rounded-full bg-white/10 px-4 py-2 text-sm font-medium text-white">
-          Menu
-        </button>
+      <header className="sticky top-0 z-30 bg-ink lg:hidden no-print">
+        <div className="flex h-12 items-center gap-1 px-1.5">
+          <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} aria-label="Menu" className="flex h-10 w-10 items-center justify-center rounded-md text-white hover:bg-white/10">
+            {icon(<path d="M4 7h16M4 12h16M4 17h16" />)}
+          </button>
+          <Logo small />
+          <button type="button" onClick={() => setSearchOpen((o) => !o)} aria-expanded={searchOpen} aria-label="Search" className="ml-auto flex h-10 w-10 items-center justify-center rounded-md text-white hover:bg-white/10">
+            {icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>)}
+          </button>
+        </div>
+        {searchOpen && <div className="px-3 pb-2"><SearchBox autoFocus onDone={() => setSearchOpen(false)} /></div>}
       </header>
       {menuOpen && (
-        <div className="fixed inset-0 z-40 bg-ink/40 p-3 lg:hidden" onClick={() => setMenuOpen(false)}>
-          <div className="h-full max-w-[260px] overflow-hidden rounded-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-40 bg-ink/40 lg:hidden" onClick={() => setMenuOpen(false)}>
+          <div className="h-full max-w-[260px] overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <Sidebar active={active} onNavigate={() => setMenuOpen(false)} />
           </div>
         </div>
       )}
       <div className="lg:ml-[224px]"><TopBar /></div>
-      <main className="px-4 py-6 sm:px-6 lg:ml-[224px] lg:px-8 lg:py-6">
+      <main className="px-3 py-3 sm:px-5 sm:py-4 lg:ml-[224px] lg:px-6 lg:py-5">
         <div className={cx('mx-auto', section === 'deals' || section === 'dashboards' || section === 'contacts' ? 'max-w-[1480px]' : 'max-w-[1240px]')}>
           {dealArea && section !== 'deal' && !(section === 'outreach' && id) && <DealsSubnav section={section} />}
           <Suspense fallback={<PageLoading />}>{page}</Suspense>
           {dealArea && (
-            <footer className="mt-10 text-xs text-muted no-print">
+            <footer className="mt-6 text-[11px] leading-snug text-muted no-print">
               Sold prices: HM Land Registry Price Paid Data, © Crown copyright, OGL v3.0. Postcodes: postcodes.io. Figures are estimates for
               screening deals, not financial or tax advice.
             </footer>

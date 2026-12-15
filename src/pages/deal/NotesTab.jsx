@@ -22,8 +22,8 @@ export default function NotesTab({ deal, a, update }) {
   const toggleSignal = (id) => update({ signals: (deal.signals || []).includes(id) ? deal.signals.filter((s) => s !== id) : [...(deal.signals || []), id] });
 
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
-      <div className="space-y-5">
+    <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
+      <div className="space-y-3 sm:space-y-4">
         <Card title="Offers" subtitle={`Your max offer is ${a.maxOffer ? gbp(a.maxOffer) : '—'}.`}>
           <div className="flex items-end gap-2">
             <NumberInput className="flex-1" label="Offer amount" kind="money" value={amount} onChange={setAmount} />

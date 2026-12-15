@@ -36,20 +36,20 @@ function Email({ id }) {
     <>
       <PageHeader title="Email" subtitle="From the domains you follow" switcher={false}
         actions={<a href="#/settings/email" className="text-sm text-teal underline">Domains</a>} />
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <Segmented value={status} onChange={setStatus} options={[{ value: 'open', label: 'To do' }, { value: 'done', label: 'Done' }, { value: 'all', label: 'All' }]} />
-        <select aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} className="h-9 rounded-full border border-line bg-white px-3 text-sm">
+        <select aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} className="h-8 rounded-md border border-line bg-white px-3 text-sm">
           <option value="">Every sender</option>
           {(types.data?.email_domain_types || []).map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
         <input type="search" aria-label="Search email" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)}
-          className="h-9 min-w-[180px] flex-1 rounded-full border border-line bg-white px-4 text-sm placeholder:text-muted/70" />
+          className="h-8 min-w-[160px] flex-1 rounded-md border border-line bg-white px-2.5 text-sm placeholder:text-muted/70" />
       </div>
       <ErrorNotice error={list.error} onRetry={list.reload} />
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <Card padded={false} className={cx(selected && 'hidden lg:block')}>
-          {list.loading ? <div className="p-5"><Loading /></div> : rows.length === 0 ? (
-            <p className="p-5 text-sm text-muted">No email here. Add domains in Settings › Email, then let Hermes pass mail in.</p>
+          {list.loading ? <div className="p-3 sm:p-4"><Loading /></div> : rows.length === 0 ? (
+            <p className="p-3 sm:p-4 text-sm text-muted">No email here. Add domains in Settings › Email, then let Hermes pass mail in.</p>
           ) : (
             <ul className="divide-y divide-line">
               {rows.map((e) => (
@@ -109,7 +109,7 @@ function EmailDetail({ id, onChanged }) {
   const active = d.drafts.find((x) => ['proposed', 'draft', 'failed'].includes(x.status));
   const done = d.drafts.filter((x) => ['queued', 'sent'].includes(x.status));
   return (
-    <div className="min-w-0 space-y-5">
+    <div className="min-w-0 space-y-3 sm:space-y-4">
       <Card>
         <button type="button" className="mb-3 text-sm text-muted hover:text-ink lg:hidden" onClick={() => navigate('/email')}>← Email</button>
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -134,12 +134,12 @@ function EmailDetail({ id, onChanged }) {
         </div>
         <ErrorNotice error={error} />
         <MaintenanceBar email={e} maintenance={d.maintenance} onCreated={() => { detail.reload(); onChanged(); }} />
-        <div className="mt-4 whitespace-pre-wrap break-words rounded-xl bg-paper p-4 text-sm leading-relaxed">{e.body_text || '(no text)'}</div>
+        <div className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-paper p-4 text-sm leading-relaxed">{e.body_text || '(no text)'}</div>
         {d.attachments.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-2">
             {d.attachments.map((a) => (
               <li key={a.id}>
-                <button type="button" onClick={() => openAttachment(a).catch(setError)} className="rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium hover:border-ink/30">
+                <button type="button" onClick={() => openAttachment(a).catch(setError)} className="rounded-md border border-line bg-white px-2 py-1 text-xs font-medium hover:border-ink/30">
                   {a.filename}{a.record_type === 'property' ? ' · filed' : ''}
                 </button>
               </li>
@@ -186,7 +186,7 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
   const projects = maintenance?.projects || [];
   if (projects.length) {
     return (
-      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-paper px-3 py-2 text-sm">
+      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-paper px-3 py-2 text-sm">
         <Tag tone="warning">Maintenance</Tag>
         {projects.map((p) => <a key={p.id} className="text-teal underline" href={`#/project/${p.id}`}>{p.name}</a>)}
       </div>
@@ -207,7 +207,7 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
     }
   };
   return (
-    <div className="mt-3 rounded-xl bg-lime-soft px-3 py-2 text-sm">
+    <div className="mt-3 rounded-lg bg-lime-soft px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>Looks like maintenance <span className="text-muted">({maintenance.words.slice(0, 3).join(', ')})</span></span>
         <Button size="sm" variant="primary" disabled={busy || !email.property_id} onClick={create}>{busy ? 'Creating…' : 'Create maintenance task'}</Button>
@@ -308,14 +308,14 @@ export function EmailSettings() {
   const command = `hermes cron create "${schedule}" "${prompt.replace(/"/g, '\\"')}" --name "NectarOS email"`;
   const byDomain = (d) => (senders.data || []).filter((s) => s.domain === d || s.domain?.endsWith(`.${d}`));
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <Card title="Domains" subtitle="Mail from these is pulled in and its senders added to Contacts"
         actions={<Button variant="primary" onClick={save}>Save</Button>}>
         <ErrorNotice error={error || settings.error} />
         {msg && <Notice tone="success">{msg}</Notice>}
         <div className="space-y-3">
           {form.domains.map((r, i) => (
-            <div key={i} className="rounded-xl border border-line p-3">
+            <div key={i} className="rounded-lg border border-line p-3">
               <div className="flex flex-wrap items-end gap-2">
                 <TextInput className="min-w-[200px] flex-1" label="Domain" placeholder="lettingagent.co.uk" value={r.domain || ''} onChange={(v) => setRow(i, { domain: v })} />
                 <Select label="Type" value={r.type || types[0]} onChange={(v) => setRow(i, { type: v })} options={types.map((t) => ({ value: t, label: t }))} />
@@ -356,7 +356,7 @@ export function EmailSettings() {
           <Select label="How often" value={schedule} onChange={(v) => { setSchedule(v); setCopied(false); }}
             options={[{ value: 'daily at 7am', label: 'Daily at 7am' }, { value: 'every 2h', label: 'Every 2 hours' }, { value: 'weekdays at 8am', label: 'Weekdays at 8am' }]} />
         </div>
-        <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-paper p-3 text-xs">{command}</pre>
+        <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-paper p-3 text-xs">{command}</pre>
         <div className="mt-2 flex items-center gap-2">
           <Button size="sm" onClick={async () => { await navigator.clipboard?.writeText(command); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
           <span className="text-xs text-muted">Needs the NectarOS tools in Hermes and its gateway running.</span>

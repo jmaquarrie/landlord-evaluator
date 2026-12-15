@@ -8,7 +8,7 @@ import { Button, Card, NumberInput, Segmented, Select, Tag, TextInput, Toggle } 
 function Section({ title, subtitle, children }) {
   return (
     <Card title={title} subtitle={subtitle}>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">{children}</div>
     </Card>
   );
 }
@@ -42,7 +42,7 @@ export default function AssumptionsPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">Defaults for every deal. Changes apply straight away.</p>
         <Button variant="ghost" onClick={() => window.confirm('Reset all assumptions to the defaults? Your deals and buy box are kept.') && resetAssumptions()}>

@@ -235,39 +235,39 @@ function Contacts() {
         </>} />
       {showArchive ? <ArchivedContacts canWrite={canWrite} onChanged={contacts.reload} /> : <>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="no-scrollbar mb-2 flex items-center gap-0.5 overflow-x-auto border-b border-line">
         {[...PRESET_VIEWS, ...savedViews].map((v) => {
           const on = view.name === v.name;
           const saved = savedViews.some((s) => s.name === v.name);
           return (
-            <span key={v.name} className="inline-flex">
+            <span key={v.name} className="inline-flex shrink-0 items-center">
               <button type="button" onClick={() => applyView(v)} aria-pressed={on}
-                className={cx('rounded-full border px-3.5 py-1.5 text-sm font-medium', on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-ink/30')}>
-                {v.name} {!saved && <span className={on ? 'text-white/70' : 'text-muted'}>{viewCount(v)}</span>}
+                className={cx('-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium', on ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink')}>
+                {v.name} {!saved && <span className="text-xs text-muted">{viewCount(v)}</span>}
               </button>
               {saved && on && <button type="button" onClick={() => deleteView(v.name)} className="ml-1 text-xs text-muted underline">delete</button>}
             </span>
           );
         })}
-        <button type="button" onClick={saveView} className="rounded-full border border-dashed border-line px-3.5 py-1.5 text-sm font-medium text-ink hover:bg-white">+ Save view</button>
+        <button type="button" onClick={saveView} className="shrink-0 whitespace-nowrap px-2.5 py-2 text-sm font-medium text-teal hover:text-ink">+ Save view</button>
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center gap-1.5">
-        <span className="mr-1 text-xs font-medium text-muted">Trade</span>
+      <div className="no-scrollbar mb-2 flex items-center gap-1 overflow-x-auto sm:mb-3 sm:flex-wrap">
+        <span className="mr-1 shrink-0 text-xs font-medium text-muted">Trade</span>
         {trades.map((t) => (
           <button key={t} type="button" aria-pressed={trade === t} onClick={() => setTrade(trade === t ? null : t)}
-            className={cx('rounded-full border px-2.5 py-1 text-xs font-medium', trade === t ? 'border-orange-700 bg-orange-700 text-white' : 'border-orange-100 bg-orange-50 text-orange-800')}>
-            {t} {tradeCount(t)}
+            className={cx('shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium', trade === t ? 'border-orange-700 bg-orange-700 text-white' : 'border-orange-100 bg-orange-50 text-orange-800')}>
+            {t} <span className="opacity-70">{tradeCount(t)}</span>
           </button>
         ))}
-        {session.isOwner && <a href="#/settings/lists" className="ml-1 text-xs font-medium text-teal underline">Edit trade list</a>}
+        {session.isOwner && <a href="#/settings/lists" className="ml-1 shrink-0 whitespace-nowrap text-xs font-medium text-teal underline">Edit</a>}
       </div>
 
       <Card padded={false}>
-        <div className="flex flex-wrap items-center gap-2 p-4">
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, company, trade or tag"
-            aria-label="Search contacts" className="h-10 min-w-[220px] flex-1 rounded-full border border-line bg-paper/60 px-4 text-sm focus:border-teal focus:outline-none" />
-          <Button onClick={() => setPicker((p) => !p)} aria-expanded={picker}>{picker ? 'Done' : '+ Add column'}</Button>
+        <div className="flex items-center gap-2 p-2 sm:p-3">
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search contacts"
+            aria-label="Search contacts" className="h-8 min-w-0 flex-1 rounded-md border border-line bg-paper/60 px-2.5 text-sm focus:border-teal focus:outline-none" />
+          <Button onClick={() => setPicker((p) => !p)} aria-expanded={picker}>{picker ? 'Done' : '+ Column'}</Button>
         </div>
         {picker && (
           <div className="border-t border-line bg-paper/40 px-4 py-3">
@@ -308,13 +308,13 @@ function Contacts() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-y border-line bg-paper/60 text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
-                  <th className="w-10 px-4 py-2.5">
+                  <th className="w-8 px-3 py-2">
                     <input type="checkbox" aria-label="Select all" checked={allSelected} className="h-4 w-4 accent-teal"
                       onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)))} />
                   </th>
                   <th className="w-8" aria-label="Core team" />
                   {['name', ...visibleCols].map((k) => (
-                    <th key={k} scope="col" className="px-3 py-2.5 font-medium" aria-sort={view.sort === k ? (view.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+                    <th key={k} scope="col" className="whitespace-nowrap px-3 py-2 font-medium" aria-sort={view.sort === k ? (view.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
                       <button type="button" onClick={() => sortBy(k)} className="inline-flex items-center gap-1 hover:text-ink">
                         {k === 'name' ? 'Name' : allColumns.find((c) => c.key === k)?.label}
                         {view.sort === k && <span aria-hidden="true">{view.dir === 'asc' ? '↑' : '↓'}</span>}
@@ -326,7 +326,7 @@ function Contacts() {
               <tbody>
                 {rows.map((c) => (
                   <tr key={c.id} onContextMenu={(e) => rowMenu(e, c)} className={cx('border-b border-line last:border-0 hover:bg-paper/40', selected.has(c.id) && 'bg-teal-soft/40')}>
-                    <td className="px-4 py-2.5">
+                    <td className="px-3 py-2">
                       <input type="checkbox" aria-label={`Select ${c.name}`} checked={selected.has(c.id)} className="h-4 w-4 accent-teal"
                         onChange={() => setSelected((s) => { const n = new Set(s); n.has(c.id) ? n.delete(c.id) : n.add(c.id); return n; })} />
                     </td>
@@ -336,23 +336,23 @@ function Contacts() {
                         {c.core_team ? '★' : '☆'}
                       </button>
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td className="whitespace-nowrap px-3 py-2">
                       <button type="button" onClick={() => navigate(`/contact/${c.id}`)} className="flex items-center gap-2.5 text-left font-medium text-ink hover:underline">
                         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[11px] font-bold text-teal">{initials(c.name)}</span>
                         {c.name}
                       </button>
                     </td>
-                    {visibleCols.map((k) => <td key={k} className="px-3 py-2.5">{renderCell(c, k)}</td>)}
+                    {visibleCols.map((k) => <td key={k} className="whitespace-nowrap px-3 py-2">{renderCell(c, k)}</td>)}
                   </tr>
                 ))}
               </tbody>
             </table>
-            {rows.length === 0 && <p className="p-6 text-center text-sm text-muted">{contacts.data?.length ? 'No contacts match.' : 'No contacts yet. Add your agents, broker, solicitor and trades.'}</p>}
+            {rows.length === 0 && <p className="p-4 text-center text-sm text-muted">{contacts.data?.length ? 'No contacts match.' : 'No contacts yet. Add your agents, broker, solicitor and trades.'}</p>}
           </div>
         )}
-        <div className="flex justify-between border-t border-line px-4 py-3 text-xs text-muted">
+        <div className="flex justify-between border-t border-line px-3 py-2 text-xs text-muted">
           <span>{rows.length} contacts</span>
-          <span>Click a column name to sort · right-click a row for actions</span>
+          <span className="hidden sm:inline">Click a column name to sort · right-click a row for actions</span>
         </div>
       </Card>
       </>}
@@ -376,20 +376,20 @@ function ArchivedContacts({ canWrite, onChanged }) {
   const goesOn = (c) => new Date(Date.parse(c.deleted_at) + days * 86400000).toISOString().slice(0, 10);
   return (
     <Card padded={false}>
-      <div className="border-b border-line px-5 py-4">
+      <div className="border-b border-line px-3 sm:px-4 py-4">
         <h2 className="text-[15px] font-semibold">Archive</h2>
         <p className="text-sm text-muted">Deleted contacts stay here for {days} days, then go for good.</p>
       </div>
       <div className="px-4"><ErrorNotice error={error || list.error} /></div>
-      {list.loading ? <Loading /> : (list.data || []).length === 0 ? <p className="p-6 text-center text-sm text-muted">The archive is empty.</p> : (
+      {list.loading ? <Loading /> : (list.data || []).length === 0 ? <p className="p-4 text-center text-sm text-muted">The archive is empty.</p> : (
         <table className="w-full text-sm">
           <thead><tr className="border-b border-line bg-paper/60 text-left text-xs text-muted"><th className="px-4 py-2.5 font-medium">Name</th><th className="px-3 py-2.5 font-medium">Deleted</th><th className="px-3 py-2.5 font-medium">Removed for good</th><th /></tr></thead>
           <tbody>
             {list.data.map((c) => (
               <tr key={c.id} className="border-b border-line last:border-0">
-                <td className="px-4 py-2.5"><div className="font-medium">{c.name}</div><div className="text-xs text-muted">{[c.kind, c.company].filter(Boolean).join(' · ')}</div></td>
-                <td className="px-3 py-2.5">{dayMonth(c.deleted_at.slice(0, 10))}</td>
-                <td className="px-3 py-2.5">{dayMonth(goesOn(c))}</td>
+                <td className="px-3 py-2"><div className="font-medium">{c.name}</div><div className="text-xs text-muted">{[c.kind, c.company].filter(Boolean).join(' · ')}</div></td>
+                <td className="whitespace-nowrap px-3 py-2">{dayMonth(c.deleted_at.slice(0, 10))}</td>
+                <td className="whitespace-nowrap px-3 py-2">{dayMonth(goesOn(c))}</td>
                 <td className="px-4 py-2.5 text-right">
                   {canWrite && (
                     <span className="flex justify-end gap-2">

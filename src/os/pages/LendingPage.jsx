@@ -1,7 +1,7 @@
 // Lender pack (printable, #/lender-pack?entity=...) and Finance > Capital planner.
 // Server: server/src/domain/lending.js.
 import { useState } from 'react';
-import { Button, Card, Notice, NumberInput, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, NumberInput, Tag, cx, Stat } from '../../components/ui.jsx';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading, RequireServer, Table, TableHeader } from '../components.jsx';
@@ -40,7 +40,7 @@ function LenderPack() {
           <Button variant="primary" onClick={() => window.print()}>Print or save as PDF</Button>
         </div>
       </div>
-      <article className="mx-auto max-w-5xl space-y-8 bg-white p-8 text-sm text-ink shadow-sm print:max-w-none print:p-0 print:shadow-none">
+      <article className="mx-auto max-w-5xl space-y-4 bg-white p-8 text-sm text-ink shadow-sm print:max-w-none print:p-0 print:shadow-none">
         <header className="border-b border-line pb-4">
           <p className="text-xs uppercase tracking-wide text-muted">Portfolio schedule · as at {ukDate(pack.at)}</p>
           <h1 className="mt-1 font-display text-2xl font-bold">{many ? 'Property portfolio' : pack.entities[0]?.name || 'Property portfolio'}</h1>
@@ -81,7 +81,7 @@ function EntitySection({ e }) {
         <h2 className="font-display text-xl font-bold">{e.name}</h2>
         <p className="text-xs text-muted">{kindLabel(e.kind)} · owners: {e.owners.map((o) => `${o.name} ${Math.round(o.share * 1000) / 10}%`).join(', ') || 'not recorded'}</p>
       </div>
-      <dl className="grid grid-cols-2 gap-3 rounded-xl bg-paper p-4 sm:grid-cols-6 print:bg-transparent print:p-0">
+      <dl className="grid grid-cols-2 gap-3 rounded-lg bg-paper p-4 sm:grid-cols-6 print:bg-transparent print:p-0">
         <Fig label="Properties" value={t.properties} />
         <Fig label="Value" value={gbp(t.value)} />
         <Fig label="Borrowing" value={gbp(t.debt)} />
@@ -177,7 +177,7 @@ export function CapitalPlanner({ filter }) {
   const plan = r.data;
   const t = plan.totals;
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <Card>
         <div className="flex flex-wrap items-end gap-4">
           {PLAN_FIELDS.map((f) => (
@@ -190,7 +190,7 @@ export function CapitalPlanner({ filter }) {
         </div>
         <p className="mt-3 text-xs text-muted">Rental cover needed: {plan.cfg.icrCompanyPercent}% for companies, {plan.cfg.icrPersonalPercent}% for personal names. Releases under {gbp(plan.cfg.minReleaseGbp)} are not counted.</p>
       </Card>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <BigStat dark label="Could put to work" value={gbp(t.available)} hint={t.deals != null ? `About ${t.deals} deal${t.deals === 1 ? '' : 's'} at ${gbp(t.dealCashNeeded)} each` : undefined} />
         <BigStat label="Cash above reserves" value={gbp(t.cashAboveReserve)} />
         <BigStat label="Equity release" value={gbp(t.release)} hint="Refinancing the properties marked worth it" />
@@ -201,7 +201,7 @@ export function CapitalPlanner({ filter }) {
           <TableHeader title={<span className="flex items-center gap-2"><EntityDot entity={e} />{e.name}</span>}
             subtitle={`Cash ${gbp(e.cash)}, reserve ${gbp(e.reserve)}, above reserve ${gbp(e.cashAboveReserve)} · release ${gbp(e.release)} · total ${gbp(e.available)}`} />
           <Table rows={e.properties} rowKey={(p) => p.property_id}
-            empty={<p className="px-5 pb-5 text-sm text-muted">No properties.</p>}
+            empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No properties.</p>}
             columns={[
               { key: 'name', label: 'Property', render: (p) => <a className="hover:underline" href={`#/property/${p.property_id}/value`}>{p.name}</a> },
               { key: 'value', label: 'Value', align: 'right', render: (p) => gbp(p.value) },
@@ -210,7 +210,7 @@ export function CapitalPlanner({ filter }) {
               { key: 'maxLoan', label: 'New loan up to', align: 'right', render: (p) => <span>{gbp(p.maxLoan)}{p.maxLoan != null && <span className="block text-xs text-muted">{p.limitedBy === 'rent' ? 'capped by rent' : 'capped by LTV'}</span>}</span> },
               { key: 'release', label: 'Release', align: 'right', render: (p) => <strong className={cx(!p.worthIt && 'font-normal text-muted')}>{gbp(p.release)}</strong> },
               { key: 'worthIt', label: '', render: (p) => (p.worthIt ? <Tag tone="success">Worth it</Tag> : null) },
-              { key: 'notes', label: 'Watch out', render: (p) => <span className="text-xs text-muted">{p.notes.join('. ')}</span> },
+              { wrap: true, className: 'min-w-[200px]', key: 'notes', label: 'Watch out', render: (p) => <span className="text-xs text-muted">{p.notes.join('. ')}</span> },
             ]} />
         </Card>
       ))}
@@ -219,12 +219,7 @@ export function CapitalPlanner({ filter }) {
   );
 }
 
-function BigStat({ label, value, hint, dark }) {
-  return (
-    <div className={cx('rounded-2xl p-5', dark ? 'bg-ink text-white' : 'border border-line bg-white')}>
-      <div className={cx('text-xs font-medium', dark ? 'text-white/70' : 'text-muted')}>{label}</div>
-      <div className={cx('mt-1 font-display text-3xl font-bold tabular-nums', dark && 'text-lime')}>{value}</div>
-      {hint && <div className={cx('mt-1 text-xs', dark ? 'text-white/60' : 'text-muted')}>{hint}</div>}
-    </div>
-  );
+/** Same look as Stat on every page. */
+function BigStat(props) {
+  return <Stat {...props} />;
 }

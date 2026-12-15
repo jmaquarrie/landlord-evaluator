@@ -121,8 +121,8 @@ export function Incorporation() {
   const ok = x.properties.filter((p) => !p.missing);
   if (!x.properties.length) return <Notice>No properties held in personal names. This check compares personal ownership with a company.</Notice>;
   return (
-    <div className="space-y-5">
-      <div className="rounded-2xl bg-ink p-5 text-white">
+    <div className="space-y-3 sm:space-y-4">
+      <div className="rounded-lg bg-ink p-3 sm:p-4 text-white">
         <div className="text-xs text-white/70">If every personally held property moved into a company</div>
         <div className="mt-1 font-display text-2xl font-bold">
           {x.totals.saving >= 0 ? <>About <span className="text-lime">{g(x.totals.saving)} a year</span> better off</> : <>About <span className="text-lime">{g(-x.totals.saving)} a year</span> worse off</>}
@@ -130,7 +130,7 @@ export function Incorporation() {
         </div>
         <div className="mt-1 text-sm text-white/70">{x.extractPercent ? `Taking ${x.extractPercent}% out as dividends.` : 'Leaving the profit in the company.'} Change this in Settings › Rules › Incorporation.</div>
       </div>
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
         {x.properties.map((p) => (
           <Card key={p.property_id} title={p.name} subtitle={`${p.entity}${p.owners ? ` · ${p.owners.map((o) => `${o.name} ${Math.round(o.share * 1000) / 10}%`).join(', ')}` : ''}`}>
             {p.missing ? <p className="text-sm text-muted">Add {p.missing.join(' and ')} to compare.</p> : (

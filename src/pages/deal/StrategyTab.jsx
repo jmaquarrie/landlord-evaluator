@@ -29,7 +29,7 @@ export default function StrategyTab({ deal, a, update }) {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <Segmented label="Strategy" value={strategy} onChange={choose} options={OPTIONS} />
       {strategy === 'single' && (
         <Notice>
@@ -48,7 +48,7 @@ function HmoCard({ hmo, setHmo, a }) {
   const rooms = hmo.rooms || [];
   const setRoom = (i, patch) => setHmo({ rooms: rooms.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
+    <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
       <Card title="Rooms" subtitle="Rent per room per month, bills included.">
         <div className="space-y-2">
           {rooms.map((r, i) => (
@@ -77,7 +77,7 @@ function HmoCard({ hmo, setHmo, a }) {
 function SaCard({ sa, setSa, a, longLet }) {
   const inc = saIncome(sa);
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
+    <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
       <Card title="Nightly income" subtitle="Average across the year: high and low seasons together.">
         <div className="grid gap-3 sm:grid-cols-2">
           <NumberInput label="Average nightly rate" kind="money" value={sa.nightlyRate} onChange={(v) => setSa({ nightlyRate: v })} />
@@ -103,7 +103,7 @@ function SaCard({ sa, setSa, a, longLet }) {
 function Summary({ a, gross, lines, extra }) {
   const y = a.y1;
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <div className="grid grid-cols-2 gap-3">
         <Metric label="Income" value={`${gbp(gross)}/mo`} hint={extra} />
         <Metric label="In your pocket" value={`${gbp(y.net / 12)}/mo`} tone={y.net >= 0 ? 'success' : 'danger'} hint="After costs, mortgage and tax" />

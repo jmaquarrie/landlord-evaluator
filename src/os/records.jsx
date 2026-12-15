@@ -122,10 +122,10 @@ export function RecordSection({ title, subtitle, path, query, fields, defaults, 
   return (
     <Card padded={false}>
       <TableHeader title={title} subtitle={subtitle} actions={canWrite && <Button variant="primary" onClick={() => setEditing({})}>{addLabel}</Button>} />
-      <div className="px-5"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
+      <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
       {list.loading ? <Loading /> : (
         <Table rows={list.data} onRowClick={canWrite ? setEditing : undefined} columns={[...columns, ...customCols]}
-          empty={<p className="px-5 pb-5 text-sm text-muted">{empty}</p>} />
+          empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">{empty}</p>} />
       )}
       {editing && (
         <RecordModal

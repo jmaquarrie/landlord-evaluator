@@ -85,7 +85,7 @@ export default function AreasPage() {
   const dealsHere = sel ? deals.filter((d) => postcodeSector(d.postcode) === sel.sector).length : 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <p className="text-sm text-muted">Sectors where tired houses sell well below done-up ones.</p>
 
       <Card>
@@ -144,7 +144,7 @@ export default function AreasPage() {
             />
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <Card title="Sector map" subtitle="Darker is better">
               <div className="grid grid-cols-[repeat(auto-fill,minmax(78px,1fr))] gap-1.5">
                 {grid.map((s) => (
@@ -200,13 +200,13 @@ export default function AreasPage() {
               <table className="w-full min-w-[640px] text-sm">
                 <thead>
                   <tr className="text-right text-xs text-muted">
-                    <th className="px-5 py-2 text-left font-medium">#</th>
+                    <th className="px-3 sm:px-4 py-2 text-left font-medium">#</th>
                     <th className="px-3 py-2 text-left font-medium">Sector</th>
                     <th className="px-3 py-2 font-medium">Tired</th>
                     <th className="px-3 py-2 font-medium">Done-up</th>
                     <th className="px-3 py-2 font-medium">BRR gap</th>
                     <th className="px-3 py-2 font-medium">Yield</th>
-                    <th className="px-5 py-2 font-medium">Sales</th>
+                    <th className="px-3 sm:px-4 py-2 font-medium">Sales</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -216,7 +216,7 @@ export default function AreasPage() {
                       onClick={() => setSelected(s.sector)}
                       className={cx('cursor-pointer border-t border-line text-right tabular-nums hover:bg-paper', sel?.sector === s.sector && 'bg-paper')}
                     >
-                      <td className="px-5 py-2 text-left text-muted/70">{i + 1}</td>
+                      <td className="px-3 sm:px-4 py-2 text-left text-muted/70">{i + 1}</td>
                       <td className="px-3 py-2 text-left font-medium text-ink">
                         {s.sector} {buyBox.areas.includes(s.sector) && <Tag tone="accent">Buy box</Tag>}
                       </td>
@@ -224,7 +224,7 @@ export default function AreasPage() {
                       <td className="px-3 py-2">{gbpK(s.doneUp)}</td>
                       <td className="px-3 py-2 font-semibold text-teal">{gbpK(s.spread)}</td>
                       <td className="px-3 py-2">{s.yield ? pct(s.yield, 1) : '—'}</td>
-                      <td className="px-5 py-2">{s.count}</td>
+                      <td className="px-3 sm:px-4 py-2">{s.count}</td>
                     </tr>
                   ))}
                 </tbody>

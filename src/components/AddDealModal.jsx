@@ -98,7 +98,7 @@ export default function AddDealModal({ open, onClose }) {
         </>
       }
     >
-      <div className="space-y-5">
+      <div className="space-y-3 sm:space-y-4">
         <div>
           <TextArea
             label="Paste the listing text (optional)"

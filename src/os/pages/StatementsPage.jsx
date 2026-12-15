@@ -86,7 +86,7 @@ export function StatementsList() {
         <Card padded={false}>
           <TableHeader title="Statements" subtitle={drafts.length ? `${drafts.length} waiting for review` : 'All reviewed'} />
           <Table rows={rows} onRowClick={(s) => navigate(`/statement/${s.id}`)}
-            empty={<p className="px-5 pb-5 text-sm text-muted">No statements yet. Upload one above, or forward agent emails with the n8n recipe in docs/AUTOMATIONS.md.</p>}
+            empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No statements yet. Upload one above, or forward agent emails with the n8n recipe in docs/AUTOMATIONS.md.</p>}
             columns={[
               { key: 'period', label: 'Period', render: (s) => <div><div className="font-medium">{period(s)}</div><div className="text-xs text-muted">{s.filename || 'Pasted text'}</div></div> },
               { key: 'agent_name', label: 'Agent', render: (s) => s.agent_name || '—' },
@@ -177,7 +177,7 @@ function Statement({ id }) {
           </>
         )} />
 
-      <div className="space-y-5">
+      <div className="space-y-3 sm:space-y-4">
         {error && <ErrorNotice error={{ message: error.message, details: Array.isArray(error.details) ? null : error.details }} />}
         {s.status === 'posted' && <Notice tone="success">Posted to the ledger {s.posted_at ? `on ${dayMonth(s.posted_at.slice(0, 10))}` : ''}.</Notice>}
 
@@ -247,12 +247,12 @@ function Statement({ id }) {
                 ))}
               </tbody>
             </table>
-            {!lines.length && <p className="px-5 py-5 text-sm text-muted">No lines were read. Add them by hand, or try the AI reader.</p>}
+            {!lines.length && <p className="px-3 sm:px-4 py-5 text-sm text-muted">No lines were read. Add them by hand, or try the AI reader.</p>}
           </div>
         </Card>
 
         {editable && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-ink px-5 py-4 text-white">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-ink px-3 sm:px-4 py-4 text-white">
             <span className="text-sm">
               {errors.length ? `${errors.length} thing${errors.length === 1 ? '' : 's'} to fix before posting.` : `Ready to post ${lines.filter((l) => !l.skip).length} lines to the ledger.`}
             </span>

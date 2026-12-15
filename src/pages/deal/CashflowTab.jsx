@@ -44,7 +44,7 @@ export default function CashflowTab({ deal, a, update }) {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <Segmented
           label="Who owns it"
@@ -72,7 +72,7 @@ export default function CashflowTab({ deal, a, update }) {
         <span className="text-xs text-muted">Applies to this deal only, including stamp duty and lender checks.</span>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
         <Card title="Where each month's rent goes" subtitle={`After refinance, year 1 · ${A.buyer.type === 'company' ? 'limited company' : 'personal ownership'}`}>
           <BarRow label="Rent" value={m(y.gross)} max={m(y.gross)} tone="income" />
           {lines.map(([label, v]) => (
@@ -88,7 +88,7 @@ export default function CashflowTab({ deal, a, update }) {
           )}
         </Card>
 
-        <div className="space-y-5">
+        <div className="space-y-3 sm:space-y-4">
           <Card title="Quick what-if">
             <div className="grid gap-3">
               {a.strategyIncome ? (
