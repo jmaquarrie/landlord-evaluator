@@ -20,7 +20,7 @@ export function projectProgress(tasks) {
   const total = tasks.length;
   const done = tasks.filter((t) => t.done_at).length;
   const open = tasks.filter((t) => !t.done_at).sort((a, b) => (a.due_on || '9').localeCompare(b.due_on || '9'));
-  const next = open[0] || null;
+  const next = open.find(t=>!(t.depends_on||[]).some(id=>open.some(d=>d.id===id))) || open[0] || null;
   const late = open.filter((t) => t.due_on && daysUntil(t.due_on) < 0);
   const behind = late.length ? Math.max(...late.map((t) => -daysUntil(t.due_on))) : 0;
   return { total, done, next, late: late.length, behind, stage: next?.stage ?? (total ? 'Complete' : '—') };
@@ -96,10 +96,13 @@ export function NewProjectModal({ entities, defaultEntity, onClose, onSaved, def
   const props = useLoad(() => (form.entity_id ? api.get('/api/properties', { entity_id: form.entity_id, sort: 'name' }) : Promise.resolve([])), form.entity_id);
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
-  const tplId = form.template_id || templates.data?.[0]?.id || '';
+  const team=useLoad(()=>defaults.investment?api.get('/api/contacts',{limit:5000,sort:'name'}):Promise.resolve([]),'team');
+  const preferred = defaults.investment && templates.data?.find(t => t.name === ({ hmo: 'HMO conversion', sa: 'Serviced accommodation setup' }[defaults.investment.deal.strategy] || 'BRR purchase to let'));
+  const tplId = form.template_id || preferred?.id || (defaults.investment ? '' : templates.data?.[0]?.id) || '';
+  const roles=[...new Set(templates.data?.find(t=>t.id===tplId)?.body?.stages?.flatMap(s=>s.tasks?.map(t=>t.owner)||[]).filter(r=>r&&r!=='You')||[])];
   const save = async () => {
     try {
-      const res = await api.post('/api/projects/from-template', { ...form, template_id: tplId, property_id: form.property_id || undefined });
+      const res = await api.post(form.investment ? '/api/investor/start' : '/api/projects/from-template', { ...form, template_id: tplId, property_id: form.property_id || undefined });
       onSaved(res.project);
     } catch (e) {
       setError(e);
@@ -109,8 +112,14 @@ export function NewProjectModal({ entities, defaultEntity, onClose, onSaved, def
     <Modal open title="New project" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name || !tplId}>Create project</Button></>}>
       <div className="space-y-3">
         <ErrorNotice error={error || templates.error} />
-        <Select label="Template" value={tplId} onChange={(v) => set({ template_id: v })} options={(templates.data || []).map((t) => ({ value: t.id, label: `${t.name} (v${t.version})` }))} />
+        {defaults.investment && <p className="text-sm text-muted">Save this appraisal using the selected buyer as the original plan, schedule the template tasks and carry the works estimate into the project budget. Confirm the buyer and template first.</p>}
+        <Select label="Template" value={tplId} onChange={(v) => set({ template_id: v, team:{} })} options={[{value:'',label:'Select template'},...(templates.data||[]).map(t=>({value:t.id,label:t.name+' (v'+t.version+')'}))]} />
         <TextInput label="Name" placeholder="12 Sample Street refurb" value={form.name} onChange={(v) => set({ name: v })} />
+        {defaults.investment && <details><summary className="cursor-pointer text-sm font-medium">Assign the purchase team</summary>
+          <ErrorNotice error={team.error}/>
+          {roles.map(role=><Select key={role} label={role} value={form.team?.[role]||''} onChange={v=>set({team:{...form.team,[role]:v}})}
+            options={[{value:'',label:'Choose later'},...(team.data||[]).map(c=>({value:c.id,label:c.name}))]}/>)}
+        </details>}
         <TextInput label="Start date" type="date" hint="Usually the day the offer was accepted" value={form.start_on} onChange={(v) => set({ start_on: v })} />
         <Select label="Owning entity" value={form.entity_id} onChange={(v) => set({ entity_id: v, property_id: '' })} options={entities.map((e) => ({ value: e.id, label: e.name }))} />
         <Select label="Property (optional)" value={form.property_id} onChange={(v) => set({ property_id: v })} options={[{ value: '', label: 'Not added yet' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))]} />

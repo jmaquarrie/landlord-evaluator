@@ -26,7 +26,7 @@ const TABS = [
   { id: 'pnl', label: 'Profit and loss' },
   { id: 'cashflow', label: 'Cashflow' },
   { id: 'networth', label: 'Net worth' },
-  { id: 'capital', label: 'Capital planner' },
+  { id: 'capital', label: 'Equity release' },
   { id: 'goals', label: 'Goals' },
   { id: 'incorporation', label: 'Incorporation' },
   { id: 'classify', label: 'Capital or revenue' },
@@ -59,7 +59,7 @@ function Finance({ tab }) {
 
   return (
     <>
-      <PageHeader title="Finance" subtitle="Mirrored from FreeAgent" />
+      <PageHeader title="Finance" subtitle="Mirrored from FreeAgent" actions={session.isOwner && <a href="#/growth" className="text-sm text-teal">Model a purchase →</a>} />
       <div className="mb-5"><Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/finance/${t}`)} /></div>
       {tab === 'overview' && <BooksOverview filter={filter} />}
       {tab === 'transactions' && <Transactions filter={filter} />}

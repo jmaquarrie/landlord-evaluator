@@ -37,7 +37,7 @@ export function ProjectReview({ p, canWrite, onSaved }) {
   if (r.loading && !r.data) return <Card title="Review"><Loading /></Card>;
   const x = r.data;
   return (
-    <Card title="Review: plan vs what happened" subtitle="Deal plan vs actual spend, value and rent">
+    <Card title="Review: plan vs what happened" subtitle={p.data?.baseline?'Original appraisal saved '+p.data.baseline.on:'Uses current deal figures. No original appraisal was saved.'}>
       <ErrorNotice error={error || r.error} />
       {x && (
         <>
@@ -90,6 +90,7 @@ export function ProjectReview({ p, canWrite, onSaved }) {
 
 /** Projects page: what past refurbs cost, which the estimator now uses. */
 export function RefurbHistoryCard() {
+  const {assumptions,setAssumptions}=useStore();
   const h = useLoad(() => api.get('/api/refurb/history'), 'refurb-history');
   if (h.loading || h.error || !h.data?.projects) return null;
   const x = h.data;
@@ -100,6 +101,10 @@ export function RefurbHistoryCard() {
         {x.overrunPercent != null && <Tag tone={x.overrunPercent > 0 ? 'warning' : 'success'}>{x.overrunPercent > 0 ? `${x.overrunPercent}% over plan` : `${Math.abs(x.overrunPercent)}% under plan`} typical</Tag>}
         {Object.entries(x.jobs).map(([k, v]) => <Tag key={k}>{LINE_ITEMS.find((i) => i.id === k)?.label}: {g(v.value)}{v.perM2 ? '/m²' : ''}</Tag>)}
       </div>
+      {x.completed?.overrunPercent>assumptions.refurb.contingencyPct*100 && <div className="my-3 text-sm">
+        Median overrun for {x.completed.withPlan} finished projects with saved appraisals was {x.completed.overrunPercent}%. Your current contingency is {(assumptions.refurb.contingencyPct*100).toFixed(1)}%.
+        <Button onClick={()=>setAssumptions({refurb:{contingencyPct:x.completed.overrunPercent/100}})}>Use {x.completed.overrunPercent}% for deals using defaults</Button>
+      </div>}
       <table className="mt-4 w-full text-sm">
         <thead><tr className="text-left text-xs text-muted"><th className="py-1 font-medium">Project</th><th className="text-right font-medium">Spent</th><th className="text-right font-medium">£/m²</th><th className="text-right font-medium">vs plan</th></tr></thead>
         <tbody>{x.rows.map((r) => (

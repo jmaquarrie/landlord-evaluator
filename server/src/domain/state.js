@@ -12,9 +12,9 @@ const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
 export const STATE_KEYS = ['assumptions', 'buyBox', 'settings', 'areaRents'];
 
 export async function readState(db) {
-  const deals = (await db.query('SELECT id, stage, data, created_at FROM deals ORDER BY created_at DESC, id')).rows;
+  const deals = (await db.query('SELECT d.id,d.stage,d.data,d.property_id,d.created_at,(SELECT p.id FROM projects p WHERE p.deal_id=d.id ORDER BY p.created_at LIMIT 1) AS project_id FROM deals d ORDER BY d.created_at DESC,d.id')).rows;
   const kv = (await db.query('SELECT key, value FROM app_state')).rows;
-  const state = { deals: deals.map((d) => ({ ...d.data, id: d.id, stage: d.stage })), serverTime: (await db.query('SELECT now() AS t')).rows[0].t };
+  const state = { deals: deals.map((d) => ({ ...d.data, ...(d.project_id ? {projectId:d.project_id}:{}), ...(d.property_id ? { propertyId: d.property_id } : {}), id: d.id, stage: d.stage })), serverTime: (await db.query('SELECT now() AS t')).rows[0].t };
   for (const { key, value } of kv) if (STATE_KEYS.includes(key)) state[key] = value;
   return state;
 }

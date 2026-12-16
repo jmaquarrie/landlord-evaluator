@@ -11,7 +11,9 @@ import { PropertyArea } from './AreaPage.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
 
+import { Journey } from './Investor.jsx';
 const TABS = [
+  { id:'activity', label:'Activity' },
   { id: 'overview', label: 'Overview' },
   { id: 'tenancy', label: 'Tenancy' },
   { id: 'compliance', label: 'Compliance' },
@@ -51,8 +53,9 @@ function Property({ id, tab }) {
       />
       {p.postcode && <div className="-mt-2 mb-4"><AreaFlags postcode={p.postcode} /></div>}
       <div className="mb-5">
-        <Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
+        <Tabs tabs={session.isOwner?TABS:TABS.filter(t=>t.id!=='activity')} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
       </div>
+      {session.isOwner && <Journey p={p} activity={tab==='activity'}/>}
       {tab === 'overview' && <Overview p={p} canWrite={canWrite} reload={prop.reload} />}
       {tab === 'tenancy' && <Tenancy p={p} canWrite={canWrite} />}
       {tab === 'value' && <Value p={p} canWrite={canWrite} />}

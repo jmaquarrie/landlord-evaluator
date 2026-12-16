@@ -1,11 +1,13 @@
 // Deal header actions: turn a deal into a property in the portfolio, or start its project.
 // Both need the server. The new records keep a link back to the deal (deal.propertyId,
 // deal.projectId on the deal; projects.deal_id on the server).
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { Button, Modal, NumberInput, Select, TextInput } from '../../components/ui.jsx';
 import { api, serverConfigured } from '../../os/api.js';
 import { useSession } from '../../os/session.jsx';
 import { ErrorNotice } from '../../os/components.jsx';
+import { dealStages,inactiveFrom } from '../../lib/defaults.js';
+import { useStore } from '../../state/store.jsx';
 import { navigate } from '../../router.js';
 
 const NewProjectModal = lazy(() => import('../../os/pages/ProjectsPage.jsx').then((m) => ({ default: m.NewProjectModal })));
@@ -13,10 +15,16 @@ const STATUSES = ['owned', 'refurb', 'let', 'void', 'for_sale'];
 
 export default function DealActions({ deal, update }) {
   const session = useSession();
+  const { assumptions, buyBox, settings } = useStore();
   const [open, setOpen] = useState(null);
+  const previous=useRef(deal.stage);
+  useEffect(()=>{
+    if(previous.current!==deal.stage && deal.stage===inactiveFrom(settings) && deal.stage!=='Dropped' && !deal.projectId&&!deal.propertyId)setOpen('project');
+    previous.current=deal.stage;
+  },[deal,settings]);
   if (!serverConfigured() || session.status !== 'ready') return null;
   const writable = session.entities.filter((e) => session.canWrite(e.id));
-  if (!writable.length) return null;
+  if (!writable.length || !session.isOwner || deal.sample) return null;
   return (
     <>
       {deal.propertyId
@@ -24,15 +32,15 @@ export default function DealActions({ deal, update }) {
         : <Button onClick={() => setOpen('property')}>Add to portfolio</Button>}
       {deal.projectId
         ? <Button onClick={() => navigate(`/project/${deal.projectId}`)}>Project</Button>
-        : <Button onClick={() => setOpen('project')}>Create project</Button>}
+        : <Button onClick={() => setOpen('project')}>{deal.stage === inactiveFrom(settings) && deal.stage!=='Dropped' ? 'Start purchase' : 'Create project'}</Button>}
       {open === 'property' && (
         <AddToPortfolio deal={deal} entities={writable} defaultEntity={session.entity?.id} onClose={() => setOpen(null)}
-          onSaved={(p) => { update({ propertyId: p.id }); setOpen(null); }} />
+          onSaved={(p) => { update({ propertyId: p.id,...(p.acquired_on&&p.status==='refurb'&&dealStages(settings).includes(settings.completionStage??'Refurb')&&deal.stage===inactiveFrom(settings)?{stage:settings.completionStage??'Refurb'}:{}) }); setOpen(null); }} />
       )}
       {open === 'project' && (
         <Suspense fallback={null}>
           <NewProjectModal entities={writable} defaultEntity={session.entity?.id} onClose={() => setOpen(null)}
-            defaults={{ name: `${deal.address} refurb`, deal_id: deal.id, ...(deal.propertyId ? { property_id: deal.propertyId } : {}) }}
+            defaults={{ name: `${deal.address} purchase`, deal_id: deal.id, investment: { deal, assumptions, buyBox }, ...(deal.propertyId ? { property_id: deal.propertyId } : {}) }}
             onSaved={(p) => { update({ projectId: p.id, ...(p.property_id && !deal.propertyId ? { propertyId: p.property_id } : {}) }); setOpen(null); }} />
         </Suspense>
       )}
@@ -58,7 +66,7 @@ function AddToPortfolio({ deal, entities, defaultEntity, onClose, onSaved }) {
     setError(null);
     try {
       const body = { ...form, address: deal.address, acquired_on: form.acquired_on || null, tenure: deal.tenure || null };
-      onSaved(await api.post('/api/properties', body));
+      onSaved(await api.post('/api/investor/complete', { dealId: deal.id, projectId: deal.projectId, property: body }));
     } catch (e) {
       setError(e);
       setBusy(false);

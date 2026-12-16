@@ -1,5 +1,7 @@
+import { booksEntities, booksLines } from '../domain/freeagentMirror.js';
 import { createRecord, deleteRecord, getRecord, listRecords, purgeArchived, resource, restoreRecord, transferProperty, updateRecord } from '../domain/records.js';
 import { incomeTaxSplit, lookThrough, validateShares } from '../domain/ownership.js';
+import { investorRoutes } from './investor.js';
 import { projectFromTemplate } from '../domain/projects.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { audit } from '../domain/audit.js';
@@ -14,6 +16,7 @@ export const accessOf = (req) => req.access || FULL_ACCESS;
 export const actorOf = (req) => accessOf(req).actor;
 
 export default async function recordRoutes(app, { db, companiesHouseKey = process.env.COMPANIES_HOUSE_API_KEY, fetchImpl }) {
+  investorRoutes(app, db);
   // Company filing dates from Companies House, for one entity or (owner) every company.
   app.post('/api/entities/:id/companies-house', async (req) => {
     const access = accessOf(req);
@@ -42,7 +45,11 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
     const budget = (await db.query('SELECT * FROM project_budget_lines WHERE project_id = $1 ORDER BY position, created_at', [project.id])).rows;
     const ledger = (await db.query('SELECT * FROM ledger_lines WHERE project_id = $1 ORDER BY date', [project.id])).rows
       .filter((l) => access.isOwner || access.read.has(l.entity_id));
-    return { project_id: project.id, budget, ledger, ...budgetVsActual(budget, ledger, (await setting(db, 'project_budget')) || {}) };
+    const actual = booksLines(ledger,await booksEntities(db));
+    const available = access.isOwner && project.property_id ? (await db.query(
+      "SELECT id,date,description,amount,category FROM ledger_lines WHERE entity_id=$1 AND property_id=$2 AND source='freeagent' AND project_id IS NULL ORDER BY date DESC",
+      [project.entity_id,project.property_id])).rows : [];
+    return { project_id: project.id, budget, ledger:actual, available, ...budgetVsActual(budget, actual, (await setting(db, 'project_budget')) || {}) };
   });
   app.get('/api/companies-house/config', async () => ({ available: Boolean(companiesHouseKey) }));
 

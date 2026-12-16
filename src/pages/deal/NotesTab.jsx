@@ -11,14 +11,19 @@ const OFFER_STATUS = [
   { value: 'accepted', label: 'Accepted' },
 ];
 
+import { useStore } from '../../state/store.jsx';
+import { inactiveFrom } from '../../lib/defaults.js';
 export default function NotesTab({ deal, a, update }) {
+  const {settings}=useStore();
   const [amount, setAmount] = useState(a.maxOffer || deal.askingPrice);
   const offers = deal.offers || [];
   const addOffer = () => {
     if (!(amount > 0)) return;
     update({ offers: [{ id: uid(), amount, date: new Date().toISOString().slice(0, 10), status: 'pending' }, ...offers], stage: deal.stage === 'Lead' || deal.stage === 'Viewed' ? 'Offered' : deal.stage });
   };
-  const setOffer = (id, patch) => update({ offers: offers.map((o) => (o.id === id ? { ...o, ...patch } : o)) });
+  const setOffer = (id, patch) => update({
+    ...(patch.status==='accepted'&&!deal.projectId&&!deal.propertyId?{purchasePrice:offers.find(o=>o.id===id).amount,...(inactiveFrom(settings)!=='Dropped'?{stage:inactiveFrom(settings)}:{})}:{}),
+    offers: offers.map((o) => (o.id === id ? { ...o, ...patch } : o)) });
   const toggleSignal = (id) => update({ signals: (deal.signals || []).includes(id) ? deal.signals.filter((s) => s !== id) : [...(deal.signals || []), id] });
 
   return (
@@ -63,6 +68,8 @@ export default function NotesTab({ deal, a, update }) {
         </Card>
 
         <Card title="Notes">
+          <TextArea label="Decision and reasons" rows={3} value={deal.decisionReason||''} onChange={decisionReason=>update({decisionReason})}/>
+          {(deal.decisions||[]).map((d,i)=><p className="text-xs text-muted" key={i}>{d.at?.slice(0,10)} · {d.from} → {d.to} {d.reason}</p>)}
           <TextArea rows={8} value={deal.notes} onChange={(v) => update({ notes: v })} placeholder="Viewing notes, what the agent said about the seller, works spotted…" />
         </Card>
       </div>

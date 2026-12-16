@@ -1,3 +1,4 @@
+import { booksEntities, booksLines } from './freeagentMirror.js';
 // Learning from finished work: refurb costs from past projects, and a review of each project
 // against the deal that was planned.
 import { LINE_ITEMS, jobOf, summariseRefurbHistory } from '../../../src/lib/refurb.js';
@@ -27,11 +28,11 @@ async function projectRows(db, { projectId = null } = {}) {
   const cfg = (await setting(db, 'refurb_history')) || {};
   const exclude = new Set(cfg.excludeCategories || []);
   const projects = (await db.query(
-    `SELECT p.id, p.name, p.data, p.deal_id, p.property_id, p.entity_id, p.created_at, d.data AS deal
+    `SELECT p.id, p.name, p.data, p.deal_id, p.property_id, p.entity_id, p.created_at, EXISTS (SELECT 1 FROM tasks WHERE project_id=p.id) AND NOT EXISTS (SELECT 1 FROM tasks WHERE project_id=p.id AND done_at IS NULL) AS finished, COALESCE(p.data->'baseline'->'inputs', d.data) AS deal
        FROM projects p LEFT JOIN deals d ON d.id = p.deal_id ${projectId ? 'WHERE p.id = $1' : ''}`,
     projectId ? [projectId] : [],
   )).rows;
-  const lines = (await db.query(`SELECT * FROM ledger_lines WHERE project_id IS NOT NULL ${projectId ? 'AND project_id = $1' : ''}`, projectId ? [projectId] : [])).rows;
+  const lines = booksLines((await db.query(`SELECT * FROM ledger_lines WHERE project_id IS NOT NULL ${projectId ? 'AND project_id = $1' : ''}`, projectId ? [projectId] : [])).rows, await booksEntities(db));
   const budgets = (await db.query(`SELECT project_id, sum(amount) AS total FROM project_budget_lines ${projectId ? 'WHERE project_id = $1' : ''} GROUP BY project_id`, projectId ? [projectId] : [])).rows;
   return projects.map((p) => {
     const own = lines.filter((l) => l.project_id === p.id);
@@ -41,7 +42,7 @@ async function projectRows(db, { projectId = null } = {}) {
       id: p.id, name: p.name, deal_id: p.deal_id, property_id: p.property_id, entity_id: p.entity_id,
       spend, jobs,
       floorArea: num(p.data?.floorArea) || num(p.deal?.floorArea) || null,
-      planned: num(p.deal?.refurbCost) || budget,
+      planned: num(p.deal?.refurbCost) ?? budget,
       budget,
       lines: own,
       project: p,
@@ -51,9 +52,10 @@ async function projectRows(db, { projectId = null } = {}) {
 
 /** Your own refurb prices: £/m², overrun against plan, and per line item. */
 export async function refurbHistory(db) {
-  const rows = (await projectRows(db)).filter((r) => r.spend > 0);
+  const rows = (await projectRows(db)).filter((r) => r.spend > 0 && r.project.data?.type!=='maintenance');
+  const completed = summariseRefurbHistory(rows.filter(r=>r.project.finished&&r.project.data?.baseline));
   return {
-    ...summariseRefurbHistory(rows),
+    ...summariseRefurbHistory(rows),completed,
     rows: rows.map(({ id, name, spend, floorArea, planned, jobs }) => ({
       id, name, spend, floorArea, planned,
       perM2: floorArea ? Math.round(spend / floorArea) : null,

@@ -117,6 +117,15 @@ export function Markdown({ text }) {
 
 // ---------------------------------------------------------------- the conversation itself
 
+const prompts={
+  deal:['Challenge this appraisal and cite evidence gaps.','Compare the maximum offer with a delayed refinance.','Draft a due diligence request for approval.'],
+  contact:['Summarise our recent conversations and commitments.','Draft the next follow-up for approval.'],
+  project:['Which dependencies are blocking progress?','Compare quotes and allocated costs with the original plan.','Draft a chase for the next overdue task.'],
+  property:['Explain recent costs and compare rent with plan.','Review refinance readiness and missing documents.','What should I request from the agent?'],
+  email:['Extract deadlines and propose tasks.','Check related activity and draft a reply.'],
+  growth:['Model my strongest leads by buyer.','Which commitments put reserves at risk?'],
+  finance:['Explain the largest changes and cite records.','Check liquidity by entity.']
+};
 export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
@@ -182,7 +191,10 @@ export function Conversation({ conversationId, onConversation, compact = false, 
         {!messages.length && (
           <div className="rounded-lg bg-white p-4 text-sm text-muted ring-1 ring-line">
             {placeholder || 'Ask about your portfolio, deals, money or documents.'}
-            {!placeholder && withContext && ' It knows which page you have open.'}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {(prompts[context?.recordType || (withContext && window.location.hash.split('/')[1])] || ['Prepare a weekly business briefing with source links.','What needs my attention today?']).map(q=>
+                <button type="button" className="rounded-lg bg-teal-soft px-3 py-2 text-left text-xs text-teal" key={q} onClick={()=>setDraft(q)}>{q}</button>)}
+            </div>
           </div>
         )}
         {messages.map((m) => (

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { api, openAttachment, useLoad } from '../api.js';
-import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { Insights, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { navigate } from '../../router.js';
 import { Conversation } from './ChatPage.jsx';
 
@@ -142,6 +142,7 @@ function EmailDetail({ id, onChanged }) {
                 <button type="button" onClick={() => openAttachment(a).catch(setError)} className="rounded-md border border-line bg-white px-2 py-1 text-xs font-medium hover:border-ink/30">
                   {a.filename}{a.record_type === 'property' ? ' · filed' : ''}
                 </button>
+                {['ok','ocr'].includes(a.text_status) && <Insights attachment={a.id}/>}
               </li>
             ))}
           </ul>

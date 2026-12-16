@@ -17,12 +17,18 @@ const SORTS = [
   { value: 'new', label: 'Newest' },
 ];
 
+function useFilter(key,initial){
+  const name='nectaros:deals:'+key;
+  const [value,setValue]=useState(()=>JSON.parse(sessionStorage.getItem(name)??'null')??initial);
+  return [value,v=>{sessionStorage.setItem(name,JSON.stringify(v));setValue(v);}];
+}
+
 export default function InboxPage() {
   const { deals, assumptions, buyBox, settings } = useStore();
   const [adding, setAdding] = useState(false);
-  const [onlyPassing, setOnlyPassing] = useState(false);
-  const [stage, setStage] = useState('active');
-  const [sort, setSort] = useState('score');
+  const [onlyPassing, setOnlyPassing] = useFilter('passing',false);
+  const [stage, setStage] = useFilter('stage','active');
+  const [sort, setSort] = useFilter('sort','score');
   const [layout, setLayoutState] = useState(() => localStorage.getItem('nectaros:deals-layout') || 'board');
   const setLayout = (v) => { setLayoutState(v); localStorage.setItem('nectaros:deals-layout', v); };
   const board = layout === 'board';
@@ -84,12 +90,13 @@ export default function InboxPage() {
       </Card>
 
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <Stat dark label="Cash pot available" value={gbpK(available)} hint={committed ? `${gbpK(committed)} tied up in live deals` : 'Set on the Assumptions page'} />
-        <Stat label="Deals you can start now" value={avgCashIn ? (Math.max(0, available) / avgCashIn).toFixed(1) : '—'} hint={avgCashIn ? `Avg ${gbpK(avgCashIn)} cash in per deal` : 'No deals pass yet'} />
+        <Stat dark label="Assumed cash pot" value={gbpK(available)} hint={committed ? `${gbpK(committed)} tied up in live deals` : 'Set on the Assumptions page'} />
+        <Stat label="Estimated buying capacity" value={avgCashIn ? (Math.max(0, available) / avgCashIn).toFixed(1) : '—'} hint={avgCashIn ? `Avg ${gbpK(avgCashIn)} cash in per deal` : 'No deals pass yet'} />
         <Stat label="Avg capital recycled" value={candidates.length ? pct(avgRecycled, 0) : '—'} hint="Across deals that pass" />
         <Stat label="Live deals" value={live.length} hint="Accepted or in refurb" />
       </div>
 
+      <a className="block text-sm text-teal hover:underline" href="#/growth">Compare deals with actual balances and project commitments →</a>
       {board && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">

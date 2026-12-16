@@ -38,7 +38,10 @@ function reducer(state, action) {
     case 'addDeal':
       return { ...state, deals: [action.deal, ...state.deals] };
     case 'updateDeal':
-      return { ...state, deals: state.deals.map((d) => (d.id === action.id ? { ...d, ...action.patch } : d)) };
+      return { ...state, deals: state.deals.map((d) => (d.id === action.id ? { ...d, ...action.patch,
+        ...(action.patch.stage==='Dropped'&&d.stage!=='Dropped'?{rejectedAtPrice:d.askingPrice}:{}),
+        ...(action.patch.stage && action.patch.stage!==d.stage ? {decisions:[...(d.decisions||[]),{at:action.at,from:d.stage,to:action.patch.stage,reason:d.decisionReason}]}:{})
+      } : d)) };
     case 'deleteDeal':
       return { ...state, deals: state.deals.filter((d) => d.id !== action.id) };
     case 'setAssumptions':
@@ -192,7 +195,7 @@ export function StoreProvider({ children }) {
     () => ({
       ...state,
       addDeal,
-      updateDeal: (id, patch) => dispatch({ type: 'updateDeal', id, patch }),
+      updateDeal: (id, patch) => dispatch({ type: 'updateDeal', id, patch, at:new Date().toISOString() }),
       mergeDeals: (deals) => dispatch({ type: 'mergeDeals', deals }),
       deleteDeal: (id) => dispatch({ type: 'deleteDeal', id }),
       setAssumptions: (patch) => dispatch({ type: 'setAssumptions', patch }),

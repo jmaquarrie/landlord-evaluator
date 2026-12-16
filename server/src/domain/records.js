@@ -162,6 +162,9 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS } 
   const before = await getRecord(db, path, id, { access });
   await assertCan(db, r, access, before, 'write');
   let patch = pick(r, body);
+  if (path === 'projects' && patch.data !== undefined && before.data?.baseline) {
+    patch.data = { ...patch.data, baseline: before.data.baseline };
+  }
   if (path === 'properties' && patch.entity_id && patch.entity_id !== before.entity_id) {
     throw badRequest('Move a property between entities with POST /api/properties/:id/transfer, so history is kept');
   }

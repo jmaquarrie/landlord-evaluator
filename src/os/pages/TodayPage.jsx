@@ -11,6 +11,7 @@ import { ApprovalsCard } from './AssistantPage.jsx';
 import { GoalsCard } from './PlanningPage.jsx';
 import { dealStages, isInactiveDeal } from '../../lib/defaults.js';
 
+import { Business } from './Investor.jsx';
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening';
@@ -64,11 +65,11 @@ function Dashboard() {
     ...compliance.filter((c) => propIds.has(c.property_id) && c.status !== 'not_needed' && (c.status === 'missing' || (c.next_due && daysUntil(c.next_due) <= 60)))
       .map((c) => ({ id: `c${c.id}`, when: c.next_due, title: `${settingsRules[c.rule_key] || c.rule_key.replace(/_/g, ' ')} · ${propName(c.property_id)}`, detail: c.status === 'missing' ? 'Not on file' : c.status === 'requested' ? 'Requested from letting agent' : 'Certificate due', href: `#/property/${c.property_id}/compliance`, tone: c.status === 'missing' ? 'danger' : dueTone(c.next_due) })),
     ...tasks.filter((t) => projIds.has(t.project_id) && !t.done_at && t.due_on && daysUntil(t.due_on) <= 14)
-      .map((t) => ({ id: `t${t.id}`, when: t.due_on, title: t.name, detail: projects.find((p) => p.id === t.project_id)?.name, href: `#/project/${t.project_id}`, tone: dueTone(t.due_on, 3) })),
+      .map((t) => ({ id: `t${t.id}`, when: t.due_on, title: t.name, detail: projects.find((p) => p.id === t.project_id)?.name, href: `#/project/${t.project_id}?task=${encodeURIComponent(t.id)}`, tone: dueTone(t.due_on, 3) })),
     ...loans.filter((l) => l.fixed_until && daysUntil(l.fixed_until) <= 183)
-      .map((l) => ({ id: `l${l.id}`, when: l.fixed_until, title: `Fixed rate ends · ${l.lender}`, detail: propName(l.property_id) || 'Review with your broker', href: '#/finance/loans', tone: dueTone(l.fixed_until, 60) })),
+      .map((l) => ({ id: `l${l.id}`, when: l.fixed_until, title: `Fixed rate ends · ${l.lender}`, detail: propName(l.property_id) || 'Review with your broker', href: l.property_id?'#/property/'+l.property_id+'/loans':'#/finance/loans', tone: dueTone(l.fixed_until, 60) })),
     ...insurance.filter((i) => i.renews_on && daysUntil(i.renews_on) <= 45)
-      .map((i) => ({ id: `i${i.id}`, when: i.renews_on, title: `Insurance renewal · ${i.insurer}`, detail: propName(i.property_id), href: '#/finance/insurance', tone: dueTone(i.renews_on, 14) })),
+      .map((i) => ({ id: `i${i.id}`, when: i.renews_on, title: `Insurance renewal · ${i.insurer}`, detail: propName(i.property_id), href: i.property_id?'#/property/'+i.property_id+'/insurance':'#/finance/insurance', tone: dueTone(i.renews_on, 14) })),
     ...tenancies.filter((t) => propIds.has(t.property_id)).flatMap((t) => tenancyFlags(t, settings.tenancy_alerts)
       .filter((f) => f.tone !== 'warning' || f.text.startsWith('Fixed term'))
       .map((f, n) => {
@@ -105,6 +106,7 @@ function Dashboard() {
         <Stat label="Live projects" value={String(live.length)} hint={live.some((x) => x.prog.behind) ? 'Some behind plan' : 'On plan'} />
         <Stat label="Borrowing" value={`£${Math.round(loans.reduce((t, l) => t + (l.balance || 0), 0)).toLocaleString('en-GB')}`} hint={`${loans.length} loan${loans.length === 1 ? '' : 's'}`} />
       </div>
+      {session.isOwner && <Business key={session.entityId} compact/>}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-3 sm:space-y-4">
         <Card title="Coming up" subtitle="Everything due">

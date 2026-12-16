@@ -231,6 +231,8 @@ export function DealStagesEditor() {
       </ol>
       <button type="button" className="mt-2 text-sm font-medium text-teal underline" onClick={() => setRows((r) => [...r, ''])}>Add a stage</button>
       <div className="mt-4 max-w-xs">
+        {[['completionStage','Completion','Refurb'],['refinanceStage','Refinance','Refinanced']].map(([key,label,fallback])=>
+          <Select key={key} label={'Deal stage after '+label.toLowerCase()} value={settings[key]??fallback} onChange={v=>setSettings({[key]:v})} options={[{value:'',label:'Keep current stage'},...dealStages(settings).slice(1,-1).map(s=>({value:s,label:s}))]}/>)}
         <Select label="Inactive from" hint="This stage and later are hidden from Deals by default"
           value={inactiveFrom(settings)} onChange={(v) => setSettings({ inactiveFrom: v })}
           options={dealStages(settings).slice(1).map((s) => ({ value: s, label: s }))} />
