@@ -217,6 +217,7 @@ interface and n8n runs workflows; Home Assistant is not used.
 ## Connected investment workspace
 
 - [x] Start a purchase from a deal with an appraisal snapshot, task assignments and a works budget.
+- [x] Keep purchase links across syncs, reject conflicting edits and test ownership and rollback at completion.
 - [x] Carry the team and project into the portfolio and show dated property activity.
 - [x] Allocate mirrored payments to projects and separate project commitments from available cash.
 - [x] Show follow-ups, rent shortfalls, project progress and possible releases. Model multiple purchases per buyer.

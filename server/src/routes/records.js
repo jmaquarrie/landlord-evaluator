@@ -2,6 +2,7 @@ import { booksEntities, booksLines } from '../domain/freeagentMirror.js';
 import { createRecord, deleteRecord, getRecord, listRecords, purgeArchived, resource, restoreRecord, transferProperty, updateRecord } from '../domain/records.js';
 import { incomeTaxSplit, lookThrough, validateShares } from '../domain/ownership.js';
 import { investorRoutes } from './investor.js';
+import { updateProjectTask } from '../domain/purchases.js';
 import { projectFromTemplate } from '../domain/projects.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { audit } from '../domain/audit.js';
@@ -72,7 +73,7 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
 
   // Start a project from a specific template version: creates the project and its dated tasks.
   app.post('/api/projects/from-template', async (req, reply) => {
-    const out = await projectFromTemplate(db, req.body || {}, { access: accessOf(req) });
+    const out = await db.transaction((tx) => projectFromTemplate(tx, req.body || {}, { access: accessOf(req) }));
     reply.code(201);
     return out;
   });
@@ -102,8 +103,12 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
     reply.code(201);
     return createRecord(db, req.params.type, req.body || {}, { access: accessOf(req) });
   });
-  app.patch('/api/:type/:id', async (req) =>
-    updateRecord(db, req.params.type, req.params.id, req.body || {}, { access: accessOf(req) }));
+  app.patch('/api/:type/:id', async (req) => {
+    const opts = { access: accessOf(req) };
+    if (req.params.type === 'tasks' && req.body?.done_at)
+      return db.transaction((tx) => updateProjectTask(tx, req.params.id, req.body, opts));
+    return updateRecord(db, req.params.type, req.params.id, req.body || {}, opts);
+  });
   app.delete('/api/:type/:id', async (req) =>
     deleteRecord(db, req.params.type, req.params.id, { access: accessOf(req), permanent: req.query.permanent === 'true' }));
   // Archive (soft delete) for contacts: list with ?archived=true, bring back with restore.

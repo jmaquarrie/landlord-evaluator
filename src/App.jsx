@@ -185,7 +185,12 @@ function QuickView({item,close,go}) {
   </div>;
 }
 
-function SearchBox({ autoFocus, onDone }) {
+function SearchBox(props) {
+  const session = useSession();
+  return <RecordSearch key={[session.status, session.me?.user?.id, session.entityId].join('/')} {...props} />;
+}
+
+function RecordSearch({ autoFocus, onDone }) {
   const [preview,setPreview]=useState(null);
   const session = useSession();
   const { deals } = useStore();
@@ -293,6 +298,7 @@ function DealsSubnav({ section }) {
 }
 
 function Shell() {
+  const { server } = useStore();
   const [section, id, tab] = useRoute();
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -305,7 +311,7 @@ function Shell() {
 
   let page;
   switch (section) {
-    case 'deal': page = <DealPage id={id} tab={tab} />; break;
+    case 'deal': page = <DealPage key={id} id={id} tab={tab} />; break;
     case 'deals': page = <InboxPage />; break;
     case 'areas': page = <AreasPage />; break;
     case 'rents': page = <RentsPage />; break;
@@ -359,6 +365,7 @@ function Shell() {
       <main className="px-3 py-3 sm:px-5 sm:py-4 lg:ml-[224px] lg:px-6 lg:py-5">
         <div className={cx('mx-auto', section === 'deals' || section === 'dashboards' || section === 'contacts' ? 'max-w-[1480px]' : 'max-w-[1240px]')}>
           {dealArea && section !== 'deal' && !(section === 'outreach' && id) && <DealsSubnav section={section} />}
+          {server.status === 'error' && <div role="alert" className="mb-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900">Deals could not be saved. {server.error}</div>}
           <Suspense fallback={<PageLoading />}>{page}</Suspense>
           {dealArea && (
             <footer className="mt-6 text-[11px] leading-snug text-muted no-print">

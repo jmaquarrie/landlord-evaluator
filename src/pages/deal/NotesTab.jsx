@@ -9,10 +9,11 @@ const OFFER_STATUS = [
   { value: 'rejected', label: 'Rejected' },
   { value: 'countered', label: 'Countered' },
   { value: 'accepted', label: 'Accepted' },
+  { value: 'superseded', label: 'Superseded' },
 ];
 
 import { useStore } from '../../state/store.jsx';
-import { inactiveFrom } from '../../lib/defaults.js';
+import { nextMilestone } from '../../lib/defaults.js';
 export default function NotesTab({ deal, a, update }) {
   const {settings}=useStore();
   const [amount, setAmount] = useState(a.maxOffer || deal.askingPrice);
@@ -21,9 +22,17 @@ export default function NotesTab({ deal, a, update }) {
     if (!(amount > 0)) return;
     update({ offers: [{ id: uid(), amount, date: new Date().toISOString().slice(0, 10), status: 'pending' }, ...offers], stage: deal.stage === 'Lead' || deal.stage === 'Viewed' ? 'Offered' : deal.stage });
   };
-  const setOffer = (id, patch) => update({
-    ...(patch.status==='accepted'&&!deal.projectId&&!deal.propertyId?{purchasePrice:offers.find(o=>o.id===id).amount,...(inactiveFrom(settings)!=='Dropped'?{stage:inactiveFrom(settings)}:{})}:{}),
-    offers: offers.map((o) => (o.id === id ? { ...o, ...patch } : o)) });
+  const setOffer = (id, patch) => {
+    const accepted = patch.status === 'accepted';
+    const price = offers.find((o) => o.id === id)?.amount;
+    update({
+      ...(accepted && price > 0 && !deal.projectId && !deal.propertyId
+        ? { purchasePrice: price, stage: nextMilestone(deal, settings, 'accepted') }
+        : {}),
+      offers: offers.map((o) => o.id === id ? { ...o, ...patch }
+        : accepted && o.status === 'accepted' ? { ...o, status: 'superseded' } : o),
+    });
+  };
   const toggleSignal = (id) => update({ signals: (deal.signals || []).includes(id) ? deal.signals.filter((s) => s !== id) : [...(deal.signals || []), id] });
 
   return (

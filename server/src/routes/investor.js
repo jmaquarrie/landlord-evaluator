@@ -1,19 +1,22 @@
-import { requireOwner } from '../domain/access.js';
-import { createRecord, getRecord, updateRecord } from '../domain/records.js';
-import { projectFromTemplate } from '../domain/projects.js';
+import { forbidden, requireOwner } from '../domain/access.js';
+import { getRecord, updateRecord } from '../domain/records.js';
+import { purchase } from '../domain/purchases.js';
 import { badRequest } from '../domain/errors.js';
-import { analyseDeal } from '../../../src/lib/analyse.js';
-import { forBuyer, simulate, scenario } from '../../../src/lib/investor.js';
+import { simulate, scenario } from '../../../src/lib/investor.js';
 import { readState } from '../domain/state.js';
 import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions } from '../../../src/lib/defaults.js';
-import { today } from '../domain/ids.js';
-import { buyerFor, business, investorSearch, propertyHistory } from '../domain/investor.js';
+import { business, investorSearch, propertyHistory } from '../domain/investor.js';
 
 export function investorRoutes(app, db) {
   // Deal sync and correspondence belong to the owner. Never expose them via a shared project.
   const owner = (req) => {
     requireOwner(req.access);
     return { access: req.access };
+  };
+  const person = (req) => {
+    const opts = owner(req);
+    if (req.access.automation) throw forbidden('Sign in to confirm this change.');
+    return opts;
   };
   app.get('/api/investor', (req) => {
     owner(req);
@@ -74,121 +77,16 @@ export function investorRoutes(app, db) {
   });
   for (const action of ['start', 'complete']) {
     app.post('/api/investor/' + action, async (req) => {
-      const opts = owner(req);
-      const b = req.body;
-      const id = b.deal_id || b.dealId;
-      return db.transaction(async (tx) => {
-        const d = (await tx.query('SELECT * FROM deals WHERE id=$1 FOR UPDATE', [id])).rows[0];
-        if (!d) throw badRequest('Wait for the deal to sync before continuing.');
-        const entity = b.property?.entity_id || b.entity_id;
-        if (!entity || (d.entity_id && d.entity_id !== entity))
-          throw badRequest('Choose the buyer already linked to this deal.');
-        const existing = (await tx.query('SELECT * FROM projects WHERE deal_id=$1', [id])).rows;
-        const linked = d.property_id || d.data.propertyId || existing.find((p) => p.property_id)?.property_id;
-        const save = (propertyId, projectId) =>
-          updateRecord(
-            tx,
-            'deals',
-            id,
-            {
-              entity_id: entity,
-              property_id: propertyId || null,
-              data: { ...d.data, propertyId: propertyId || null, projectId: projectId || null },
-            },
-            opts,
-          );
-        if (action === 'start') {
-          if (existing.length || d.data.projectId)
-            throw badRequest('This deal already has a project. Refresh to open it.');
-          if (linked && linked !== b.property_id) throw badRequest('Select the linked property.');
-          const { deal, assumptions, buyBox } = b.investment;
-          if (deal.id !== id) throw badRequest('Check the appraisal.');
-          const { inputs, brr, monthly, maxOffer, score, A } = analyseDeal(
-            forBuyer(deal, await buyerFor(tx, entity)),
-            assumptions,
-            buyBox,
-          );
-          const baseline = {
-            on: today(),
-            inputs: { ...inputs, floorArea: deal.floorArea },
-            brr,
-            monthly,
-            maxOffer,
-            score,
-            assumptions: { ...A, buyer: { ...A.buyer, owners: undefined } },
-            buyBox,
-          };
-          const result = await projectFromTemplate(tx, { ...b, data: { baseline } }, opts);
-          for (const role of new Set(result.tasks.map((t) => t.data?.owner).filter(Boolean))) {
-            const contact = b.team?.[role];
-            if (!contact || typeof contact !== 'string') continue;
-            for (const task of result.tasks.filter((t) => t.data?.owner === role)) {
-              await updateRecord(tx, 'tasks', task.id, { owner_contact_id: contact }, opts);
-            }
-            for (const [record_type, record_id] of [
-              ['project', result.project.id],
-              ['deal', id],
-            ]) {
-              await createRecord(tx, 'record-links', { contact_id: contact, role, record_type, record_id }, opts);
-            }
-          }
-          if (inputs.refurbCost > 0)
-            await createRecord(
-              tx,
-              'project-budget',
-              {
-                project_id: result.project.id,
-                category: 'Works',
-                description: 'Original refurb estimate',
-                amount: inputs.refurbCost,
-              },
-              opts,
-            );
-          await save(b.property_id, result.project.id);
-          return result;
-        }
-        if (linked) throw badRequest('This deal already has a property.');
-        if (
-          existing.length > 1 ||
-          existing.some((p) => p.entity_id !== entity) ||
-          ((b.projectId || d.data.projectId) && existing[0]?.id !== (b.projectId || d.data.projectId))
-        )
-          throw badRequest('Check the project and its buyer before completing.');
-        const property = await createRecord(tx, 'properties', b.property, opts);
-        const project = existing[0];
-        if (project) {
-          await updateRecord(tx, 'projects', project.id, { property_id: property.id }, opts);
-          const team = (
-            await tx.query("SELECT contact_id,role FROM record_links WHERE record_type='project' AND record_id=$1", [
-              project.id,
-            ])
-          ).rows;
-          for (const member of team)
-            await createRecord(
-              tx,
-              'record-links',
-              { ...member, record_type: 'property', record_id: property.id },
-              opts,
-            );
-          if (property.acquired_on && property.acquired_on <= today()) {
-            const task = (
-              await tx.query(
-                "SELECT id FROM tasks WHERE project_id=$1 AND data->>'key'='completion' AND done_at IS NULL",
-                [project.id],
-              )
-            ).rows[0];
-            if (task) await updateRecord(tx, 'tasks', task.id, { done_at: property.acquired_on }, opts);
-          }
-        }
-        await save(property.id, project?.id);
-        return property;
-      });
+      const opts = person(req);
+      return db.transaction((tx) => purchase(tx, action, req.body || {}, opts));
     });
   }
   app.post('/api/investor/allocate', (req) => {
-    const opts = owner(req);
+    const opts = person(req);
     return db.transaction(async (tx) => {
-      const { line, project, remove } = req.body;
+      const { line, project, remove, refund } = req.body || {};
+      if (!line || !project || (remove !== undefined && typeof remove !== 'boolean'))
+        throw badRequest('Choose the project and transaction.');
       const p = await getRecord(tx, 'projects', project, opts);
       const l = (await tx.query('SELECT * FROM ledger_lines WHERE id=$1 FOR UPDATE', [line])).rows[0];
       if (
@@ -200,7 +98,9 @@ export function investorRoutes(app, db) {
         (remove ? l.project_id !== project : l.project_id)
       )
         throw badRequest('Check the property, buyer and existing allocation.');
-      return updateRecord(tx, 'ledger', line, { project_id: remove ? null : project }, opts);
+      if (!remove && l.amount >= 0 && !(l.amount > 0 && refund === true))
+        throw badRequest('Only allocate income if you confirm it is a refund for this project.');
+      return updateRecord(tx, 'ledger', line, { project_id: remove ? null : project }, { ...opts, allocation: true });
     });
   });
 }

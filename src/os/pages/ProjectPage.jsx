@@ -1,5 +1,4 @@
 import { useStore } from '../../state/store.jsx';
-import { dealStages } from '../../lib/defaults.js';
 import { hashQuery } from '../../router.js';
 import { useState } from 'react';
 import { Button, Card, Notice, Row, cx } from '../../components/ui.jsx';
@@ -22,7 +21,7 @@ export default function ProjectPage({ id }) {
 
 function Project({ id }) {
   const session = useSession();
-  const {deals,updateDeal,settings}=useStore();
+  const { syncNow } = useStore();
   const project = useLoad(() => api.get(`/api/projects/${id}`), id);
   const tasks = useLoad(() => api.get('/api/tasks', { project_id: id, sort: 'due_on' }), id);
   const template = useLoad(() => (project.data?.template_id ? api.get(`/api/config/templates/${project.data.template_id}`) : Promise.resolve(null)), project.data?.template_id);
@@ -52,11 +51,8 @@ function Project({ id }) {
     setError(null);
     try {
       const upd = await api.patch(`/api/tasks/${t.id}`, { done_at: t.done_at ? null : new Date().toISOString() });
-      const deal=deals.find(d=>d.id===p.deal_id);
-      const milestone={completion:settings.completionStage??'Refurb','refi-complete':settings.refinanceStage??'Refinanced'}[t.data?.key];
-      if(session.isOwner&&deal&&upd.done_at&&milestone&&deal.stage!=='Dropped'&&dealStages(settings).indexOf(milestone)>dealStages(settings).indexOf(deal.stage)){
-        updateDeal(deal.id,{stage:milestone});
-      }
+      if (session.isOwner && p.deal_id && upd.done_at && ['completion','refi-complete','refi'].includes(t.data?.key))
+        syncNow().catch(() => {});
       tasks.setData((l) => l.map((x) => (x.id === t.id ? upd : x)));
     } catch (e) {
       setError(e);
@@ -74,12 +70,12 @@ function Project({ id }) {
       />
       <div className="mb-4 flex flex-wrap gap-4 text-sm text-teal">
         {p.deal_id && <a href={'#/deal/'+p.deal_id}>Original deal ↗</a>}
+        {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion →</a>}
         {p.property_id && <a href={'#/property/'+p.property_id}>Property ↗</a>}
         {p.data?.emailId && <a href={'#/email/'+p.data.emailId}>Source email ↗</a>}
-        {p.data?.baseline && <span className="text-muted">Appraisal saved {p.data.baseline.on} · {money(p.data.baseline.brr.cashIn)} required · {money(p.data.baseline.monthly)}/mo estimated</span>}
+        {p.data?.baseline && <span className="text-muted">Appraisal saved {p.data.baseline.on} · {money(p.data.baseline.brr.cashIn)} required · {p.data.baseline.monthly == null ? 'Rent or valuation missing' : money(p.data.baseline.monthly)+'/mo estimated'}</span>}
       </div>
       {prog.next && <Card className="mb-4" title={'Next · '+prog.next.name} subtitle={[prog.next.stage,prog.next.due_on,contactName(prog.next.owner_contact_id)||prog.next.data?.owner].filter(Boolean).join(' · ')}>
-        {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id} className="mr-4 text-sm text-teal">Record completion →</a>}
         {p.property_id && <div className="flex flex-wrap gap-4 text-sm text-teal">
           <a href={'#/property/'+p.property_id+'/compliance'}>Check certificates</a>
           <a href={'#/property/'+p.property_id+'/tenancy'}>Record tenancy</a>
@@ -177,10 +173,12 @@ function Budget({ p, canWrite, changed }) {
   const [problem,setProblem] = useState(null);
   const [busy,setBusy] = useState(false);
   async function allocate(line) {
+    const refund = !line.project_id && line.amount > 0;
+    if (refund && !window.confirm('Confirm ' + money(line.amount) + ' is a refund for this project. It will reduce the recorded spend.')) return;
     setBusy(true);
     setProblem(null);
     try {
-      await api.post('/api/investor/allocate',{project:p.id,line:line.id,remove:!!line.project_id});
+      await api.post('/api/investor/allocate',{project:p.id,line:line.id,remove:!!line.project_id,refund});
       await budget.reload();changed();
     } catch(e) { setProblem(e); } finally { setBusy(false); }
   }
@@ -190,7 +188,7 @@ function Budget({ p, canWrite, changed }) {
   if (budget.error) return <ErrorNotice error={budget.error} onRetry={budget.reload} />;
   const { rows, totals, ledger } = budget.data;
   const payments = [...(budget.data.available || []), ...ledger.filter(l=>l.source==="freeagent")];
-  const pct = (r) => Math.min(100, r.budget ? (r.actual / r.budget) * 100 : r.actual > 0 ? 100 : 0);
+  const pct = (r) => Math.max(0, Math.min(100, r.budget ? (r.actual / r.budget) * 100 : r.actual > 0 ? 100 : 0));
   return (
     <>
       <Card title="Budget vs actual" subtitle={`Spent ${money(totals.actual)} of ${money(totals.budget)}${totals.contingency ? `, plus ${money(totals.contingency)} contingency` : ''}`}
@@ -246,7 +244,7 @@ function Budget({ p, canWrite, changed }) {
         {p.property_id && !payments.length && <p>No payments found. Check your property mapping and sync in <a href="#/settings/freeagent" className="text-teal underline">FreeAgent settings</a>.</p>}
         {payments.map(l=><div key={l.id} className="flex items-center gap-3 border-b border-line py-2 text-sm">
           <span className="flex-1">{l.date} · {l.description || l.category}</span>{money(l.amount)}
-          <Button disabled={busy} onClick={()=>allocate(l)}>{l.project_id ? 'Unlink' : 'Allocate'}</Button>
+          <Button disabled={busy} onClick={()=>allocate(l)}>{l.project_id ? 'Unlink' : l.amount > 0 ? 'Apply refund' : 'Allocate'}</Button>
         </div>)}
       </Card>}
     </>
