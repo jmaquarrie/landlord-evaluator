@@ -217,3 +217,88 @@ describe('purchase hand-off', () => {
     expect((await call('GET', '/api/ledger/cost')).project_id).toBeNull();
   });
 });
+
+describe('one source for spendable cash and forecast inputs', () => {
+  it('reserves an unfinished purchase and future carrying costs before considering any release', async () => {
+    await add('entities', {
+      id: 'growth',
+      kind: 'ltd_company',
+      name: 'Acquisition Company',
+      cash_balance: 160000,
+      cash_balance_on: today(),
+    });
+    await call('POST', '/api/import', { deals: [deal('candidate'), deal('next')] });
+    const first = await start('candidate', { entity_id: 'growth' });
+    const plan = first.project.data.baseline.brr;
+    const view = async () => (await call('GET', '/api/investor?entity_id=growth')).forecasts[0];
+    const expected = 160000 - 10000 - plan.cashIn;
+    expect((await view()).available).toBeCloseTo(expected);
+    const test = { entity_id: 'growth', ids: ['next'] };
+    const base = await post('scenario', test);
+    expect(base.availableToday).toBeCloseTo(expected);
+    expect(base.baseline.low).toBeCloseTo(base.low);
+    const stress = await post('scenario', {
+      ...test,
+      starts: { next: 4 },
+      stress: { works: 20, value: 100, rate: 1, delay: 2, void: 1 },
+    });
+    expect(stress.now).toBe(0);
+    expect(stress.upfront).toBeGreaterThan(base.upfront);
+    expect(stress.months[3].cost).toBe(stress.upfront);
+    expect(stress.months.at(-1).returned).toBeLessThan(0);
+    expect(stress.purchases[0].refinanceMonth).toBe(12);
+    const p = await post('complete', {
+      dealId: 'candidate',
+      property: { ...bought, entity_id: 'growth', acquired_on: today() },
+    });
+    expect((await view()).committed).toBeCloseTo(plan.works + plan.holding + plan.bridgeInterest);
+    await add('loans', { entity_id: 'growth', property_id: p.id, balance: 40000, rate: 4, lender: 'Example Bank' });
+    await add('tenancies', { property_id: p.id, rent: 1300, status: 'current', start_on: today() });
+    await add('valuations', { property_id: p.id, amount: 200000, valued_on: today() });
+    const f = await view();
+    expect(f.committed).toBeCloseTo(plan.works + plan.holding);
+    const finance = (await call('GET', '/api/reports/capital-plan?entity_id=growth')).entities[0];
+    expect(finance.availableToday).toBe(f.available);
+    expect(finance.release).toBeGreaterThan(0);
+    expect(finance.available).toBeGreaterThan(f.available);
+    const comparison = (await call('GET', '/api/deals/next/which-entity')).entities.find(
+      (e) => e.entity_id === 'growth',
+    );
+    expect(comparison.cashAvailable).toBe(f.available);
+    expect(comparison.possibleRelease).toBe(finance.release);
+    expect(comparison.monthlyNet).toBe(Math.round(base.monthly));
+    for (const patch of [
+      { ids: ['candidate'] },
+      { ids: ['next', 'next'] },
+      { ids: ['dropped'] },
+      { starts: { next: 12 } },
+      { stress: null },
+      { stress: { value: 101 } },
+      { stress: { delay: 1.5 } },
+      { project_ids: ['wrong'] },
+      { entity_id: 'unknown' },
+    ])
+      await post('scenario', { ...test, ...patch }, 400);
+  });
+
+  it('distinguishes a valid zero from missing cash, incomplete budgets and non-GBP balances', async () => {
+    const f = async () => (await call('GET', '/api/investor?entity_id=other')).forecasts[0];
+    expect((await f()).available).toBeNull();
+    expect((await post('scenario', { entity_id: 'other', ids: ['next'] })).low).toBeNull();
+    await db.query(
+      "INSERT INTO bank_accounts(id,entity_id,name,currency,current_balance) VALUES ('bank','other','Example','GBP',NULL)",
+    );
+    expect((await f()).cashKnown).toBe(false);
+    await db.query("UPDATE bank_accounts SET current_balance=120000, currency='USD' WHERE id='bank'");
+    expect((await f()).available).toBeNull();
+    await db.query("UPDATE bank_accounts SET current_balance=0, currency='GBP' WHERE id='bank'");
+    const zero = await f();
+    expect(zero.cashKnown).toBe(true);
+    expect(zero.available).toBeNull();
+    expect(zero.incomplete).toContain('Other');
+    expect(zero.knownHeadroom).toBe(-10000);
+    const other = (await call('GET', '/api/projects?entity_id=other'))[0];
+    await add('project-budget', { project_id: other.id, amount: 1250, category: 'Survey' });
+    expect((await f()).available).toBe(-11250);
+  });
+});

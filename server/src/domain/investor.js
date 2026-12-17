@@ -5,7 +5,7 @@ import { today } from './ids.js';
 import { capitalPlan } from './lending.js';
 import { forecastFor } from './cashflow.js';
 import { goalProgress } from './planning.js';
-import { booksEntities, booksLines } from './freeagentMirror.js';
+import { projectFunding } from './capital.js';
 import { analyseDeal } from '../../../src/lib/analyse.js';
 import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions } from '../../../src/lib/defaults.js';
 import { badRequest } from './errors.js';
@@ -76,46 +76,21 @@ export async function business(db, entityId) {
   );
   if (entityId && !entities.length) throw badRequest('Choose an active entity');
   const ids = [entities.map((e) => e.id)];
-  const projects = await rows(
-    `SELECT p.id,p.name,p.entity_id,p.property_id,p.deal_id,p.data->'baseline'->'brr' AS plan,p.data->'review'->>'lessons' AS lessons,
-      (SELECT sum(amount) FROM project_budget_lines WHERE project_id=p.id) AS budget,
-      (SELECT count(*)::int FROM tasks WHERE project_id=p.id AND done_at IS NULL) AS open,
-      (SELECT count(*)::int FROM tasks WHERE project_id=p.id) AS total
-      FROM projects p WHERE p.entity_id=ANY($1)`,
-    ids,
-  );
-  const spend = booksLines(
-    await rows(
-      'SELECT entity_id,project_id,amount,source FROM ledger_lines WHERE entity_id=ANY($1) AND project_id IS NOT NULL',
-      ids,
-    ),
-    await booksEntities(db),
-  );
-  for (const p of projects) {
-    p.spent = spend
-      .filter((l) => l.project_id === p.id && l.entity_id === p.entity_id)
-      .reduce((n, l) => n - Number(l.amount), 0);
-    p.unpriced = Boolean(
-      (p.open || !p.total) && ((!p.property_id && p.deal_id && !p.plan) || (!p.plan && p.budget == null)),
-    );
-    const purchase = !p.property_id && p.plan ? p.plan.cashIn - p.plan.works : 0;
-    p.commitment =
-      p.open || !p.total || !p.property_id
-        ? purchase + Math.max(0, Math.max(p.budget || 0, p.plan?.works || 0) - p.spent)
-        : 0;
-  }
-  const capital = await capitalPlan(db, { at: today(), entityIds: ids[0] });
+  const on = today();
+  const projects = await projectFunding(db, ids[0], on);
+  const capital = await capitalPlan(db, { at: on, entityIds: ids[0], projects });
   const forecasts = [];
   for (const e of entities) {
-    const f = await forecastFor(db, e.id, { from: today() });
-    const committed = projects.filter((p) => p.entity_id === e.id).reduce((x, p) => x + p.commitment, 0);
+    const c = capital.entities.find((row) => row.entity_id === e.id);
+    const f = await forecastFor(db, e.id, { from: on, position: c });
     forecasts.push({
       ...f,
       buyer: await buyerFor(db, e.id),
-      opportunities: capital.entities.find((c) => c.entity_id === e.id)?.properties.filter((p) => p.worthIt) || [],
-      committed,
-      incomplete: projects.filter((p) => p.entity_id === e.id && p.unpriced).map((p) => p.name),
-      available: f.cashSource === 'not set' ? null : f.startCash - f.reserveTarget - committed,
+      opportunities: c.properties.filter((p) => p.worthIt),
+      committed: c.committed,
+      incomplete: c.incomplete,
+      knownHeadroom: c.knownHeadroom,
+      available: c.availableToday,
     });
   }
   const waiting = await rows(
@@ -133,7 +108,7 @@ export async function business(db, entityId) {
     ids,
   );
   const deals = state.deals
-    .filter((d) => !d.sample)
+    .filter((d) => !d.sample && (!d.buyerId || ids[0].includes(d.buyerId)))
     .map((d) => {
       const a = analyseDeal(d, mergeAssumptions(DEFAULT_ASSUMPTIONS, state.assumptions || {}), {
         ...DEFAULT_BUY_BOX,
@@ -144,6 +119,7 @@ export async function business(db, entityId) {
         address: d.address,
         stage: d.stage,
         agent: d.agent,
+        buyerId: d.buyerId,
         projectId: d.projectId,
         propertyId: d.propertyId,
         inputs: a.inputs,

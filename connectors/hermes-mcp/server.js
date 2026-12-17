@@ -70,14 +70,14 @@ export function createServer({ url, token, actor = 'hermes', fetchImpl } = {}) {
 
   tool('investment_brief','Current capital by buyer, goals, outstanding work, preferences and possible unanswered threads. Shared leads are not committed.',{entity_id:z.string().optional()},async args=>{
     const {forecasts,projects,waiting,people,goals,profile,on}=await api('GET','/api/investor'+q(args));
-    return {on,profile,goals,waiting,people,projects,capital:forecasts.map(({name,entity_id,startCash,available,committed,cashSource,reserveTarget,missing,incomplete})=>({name,entity_id,startCash,available,committed,cashSource,reserveTarget,missing,incomplete}))};
+    return {on,profile,goals,waiting,people,projects,capital:forecasts.map(({name,entity_id,startCash,cashKnown,available,committed,cashSource,reserveTarget,missing,incomplete})=>({name,entity_id,startCash:cashKnown?startCash:null,available,committed,cashSource,reserveTarget,missing,incomplete}))};
   });
   tool('appraisal','Saved underwriting, purchase costs, rental cover, ceiling, buy box, cashflow and maximum offer. Cite the deal.',{id:z.string()},async({id})=>{
     const {deals,profile,on}=await api('GET','/api/investor');
     return {on,profile,source:'#/deal/'+id,deal:deals.find(d=>d.id===id)||null};
   });
-  tool('model_purchases','Run NectarOS calculations for proposed acquisitions. Rate in points, works increase and valuation fall in percent, delay and void in months.',
-    {entity_id:z.string(),ids:z.array(z.string()),stress:z.object({delay:z.number().optional(),works:z.number().optional(),rate:z.number().optional(),value:z.number().optional(),void:z.number().optional(),portfolio:z.boolean().optional()}).optional()},
+  tool('model_purchases','Model purchases for one buyer. starts maps deal IDs to whole months from now. Only include unconfirmed project proceeds via project_ids when explicitly requested. Rate in points, works and value in percent, delay and void in months. Compare lowest pre-tax headroom, earliest starts and after-tax monthly net.',
+    {entity_id:z.string(),ids:z.array(z.string()),starts:z.record(z.string(),z.number().int().min(0).max(11)).optional(),project_ids:z.array(z.string()).optional(),stress:z.object({delay:z.number().optional(),works:z.number().optional(),rate:z.number().optional(),value:z.number().optional(),void:z.number().optional(),portfolio:z.boolean().optional()}).optional()},
     async args=>api('POST','/api/investor/scenario',args));
   tool('propose_project_task','Queue a project task for owner approval. Include the source record or document in the reason.',
     {id:z.string(),name:z.string().min(1).max(200),due_on:z.string().optional(),reason:z.string()},async({id,name,due_on,reason})=>{
