@@ -7,7 +7,7 @@ import { forecastFor } from './cashflow.js';
 import { goalProgress } from './planning.js';
 import { projectFunding } from './capital.js';
 import { analyseDeal } from '../../../src/lib/analyse.js';
-import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions } from '../../../src/lib/defaults.js';
+import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions, milestoneStage } from '../../../src/lib/defaults.js';
 import { badRequest } from './errors.js';
 
 export async function investorSearch(db, q) {
@@ -120,6 +120,7 @@ export async function business(db, entityId) {
         stage: d.stage,
         agent: d.agent,
         buyerId: d.buyerId,
+        awaitingPurchase: !d.propertyId && !d.projectId && d.stage === milestoneStage(state.settings, 'accepted'),
         projectId: d.projectId,
         propertyId: d.propertyId,
         inputs: a.inputs,

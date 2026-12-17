@@ -294,6 +294,7 @@ function PlanLibrary({ f, plan, options, restore, ids, stress }) {
         <Button size="sm" disabled={!ids.length} onClick={() => setOpen(!open)}>
           {open ? 'Cancel' : 'Save plan'}
         </Button>
+        {!!ids.length && <Button size="sm" onClick={() => window.dispatchEvent(new Event('nectar:plan-review'))}>Ask about plan</Button>}
         <Button size="sm" onClick={() => window.print()}>
           Print
         </Button>

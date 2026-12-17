@@ -4,18 +4,23 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Card, Notice, Select, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
+import { useStore } from '../../state/store.jsx';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 
 const RECORD_ROUTES = { property: 'property', deal: 'deal', contact: 'contact', project: 'project', entity: 'entity', statement: 'statement' };
 
 /** What the owner is looking at, from the address bar. */
-export function pageContext() {
-  const hash = window.location.hash.replace(/^#/, '') || '/';
+export function pageContext({ entityId, sharePlan } = {}) {
+  const hash = window.location.hash.replace(/^#/, '').split('?')[0] || '/';
   const [section, id] = hash.split('?')[0].split('/').filter(Boolean);
+  const raw = section === 'growth' && document.querySelector('[data-purchase-plan]')?.dataset.purchasePlan;
+  const plan = sharePlan && raw ? JSON.parse(raw) : null;
   const heading = document.querySelector('main h1')?.textContent?.trim();
   return {
     page: `#${hash}`,
+    ...(!RECORD_ROUTES[section] && entityId && !raw ? {entityId} : {}),
+    ...(plan ? {sharePlan:true, plan} : {}),
     ...(RECORD_ROUTES[section] && id ? { recordType: RECORD_ROUTES[section], recordId: id } : {}),
     ...(heading ? { title: heading.slice(0, 200) } : {}),
   };
@@ -123,12 +128,19 @@ const prompts={
   project:['Which dependencies are blocking progress?','Compare quotes and allocated costs with the original plan.','Draft a chase for the next overdue task.'],
   property:['Explain recent costs and compare rent with plan.','Review refinance readiness and missing documents.','What should I request from the agent?'],
   email:['Extract deadlines and propose tasks.','Check related activity and draft a reply.'],
-  growth:['Model my strongest leads by buyer.','Which commitments put reserves at risk?'],
+  growth:['Explain the funding gap and the earliest purchase dates in this plan.','How does the stress case change monthly net income and the reserve?','Compare the selected deals and identify the assumptions to check.'],
   finance:['Explain the largest changes and cite records.','Check liquidity by entity.']
 };
-export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null }) {
+export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null, reviewPlan = false }) {
+  const session = useSession();
+  const {syncNow} = useStore();
+  const [includePage,setIncludePage] = useState(true);
+  const [includePlan,setIncludePlan] = useState(reviewPlan);
+  const section = window.location.hash.split('?')[0].split('/')[1];
+  const offerPlan = withContext && section === 'growth' && !!document.querySelector('[data-purchase-plan]');
+  const questions = prompts[context?.recordType || (withContext && section)] || ['Prepare a weekly business briefing with source links.','What needs my attention today?'];
   const [messages, setMessages] = useState([]);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(reviewPlan && withContext ? prompts.growth[0] : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const idRef = useRef(conversationId);
@@ -150,6 +162,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   }, [conversationId]);
 
   useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [messages]);
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const send = async () => {
     const text = draft.trim();
@@ -161,7 +174,12 @@ export function Conversation({ conversationId, onConversation, compact = false, 
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     try {
-      await streamChat({ conversationId: idRef.current, message: text, ...(context ? { context } : withContext ? { context: pageContext() } : {}) }, {
+      const evidence = !includePage ? null : context || (withContext ? pageContext({
+        entityId:session.entity?.id, sharePlan:!!(offerPlan && includePlan),
+      }) : null);
+      if (evidence?.sharePlan || evidence?.recordType==='deal') await syncNow(false);
+      if (ctrl.signal.aborted) return;
+      await streamChat({ conversationId: idRef.current, message: text, ...(evidence ? {context:evidence} : {}) }, {
         signal: ctrl.signal,
         onEvent: (event, data) => {
           if (event === 'start') {
@@ -169,15 +187,17 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           } else if (event === 'delta') {
             setMessages((m) => m.map((x) => (x.id === 'streaming' ? { ...x, content: x.content + data.text } : x)));
           } else if (event === 'done') {
+            window.dispatchEvent(new Event('nectar:approvals'));
             setMessages((m) => m.map((x) => (x.id === 'streaming' ? data.message : x)));
           } else if (event === 'error') {
             setMessages((m) => m.filter((x) => x.id !== 'streaming'));
+            setDraft(text);
             setError(new Error(data.error));
           }
         },
       });
     } catch (e) {
-      if (e.name !== 'AbortError') setError(e);
+      if (e.name !== 'AbortError') { setError(e);setDraft(text); }
       setMessages((m) => m.map((x) => (x.id === 'streaming' ? { ...x, streaming: false, content: x.content || '(stopped)' } : x)));
     } finally {
       setBusy(false);
@@ -192,7 +212,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           <div className="rounded-lg bg-white p-4 text-sm text-muted ring-1 ring-line">
             {placeholder || 'Ask about your portfolio, deals, money or documents.'}
             <div className="mt-3 flex flex-wrap gap-2">
-              {(prompts[context?.recordType || (withContext && window.location.hash.split('/')[1])] || ['Prepare a weekly business briefing with source links.','What needs my attention today?']).map(q=>
+              {questions.map(q=>
                 <button type="button" className="rounded-lg bg-teal-soft px-3 py-2 text-left text-xs text-teal" key={q} onClick={()=>setDraft(q)}>{q}</button>)}
             </div>
           </div>
@@ -208,6 +228,19 @@ export function Conversation({ conversationId, onConversation, compact = false, 
         <div ref={endRef} />
       </div>
       {error && <div className="mt-3"><ErrorNotice error={error} /></div>}
+      {(withContext || context) && <div className="mt-2 space-y-1 text-xs text-muted">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={includePage} onChange={e=>setIncludePage(e.target.checked)}/>
+          Include {context?.recordType==='email' ? 'this email' : 'current page details'} with my message
+        </label>
+        {offerPlan && includePage && <label className="flex items-center gap-2">
+          <input type="checkbox" checked={includePlan} onChange={e=>setIncludePlan(e.target.checked)}/>
+          Share buyer, selected deals, timing, stress settings and forecast
+        </label>}
+        {!!messages.length && <details><summary className="cursor-pointer font-medium text-teal">Suggested questions</summary>
+          {questions.map(q=><button type="button" key={q} onClick={()=>setDraft(q)} className="block py-1 text-left text-teal">{q}</button>)}
+        </details>}
+      </div>}
       <form className="mt-3 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <label className="sr-only" htmlFor={compact ? 'chat-input-panel' : 'chat-input'}>Message</label>
         <textarea
@@ -299,21 +332,33 @@ function agentLabel(agent, connections = []) {
 
 export function ChatLauncher() {
   const session = useSession();
+  if (session.status !== 'ready' || !session.isOwner) return null;
+  // A record change starts with a fresh thread and a fresh sharing choice.
+  return <ContextChat key={[session.me?.user?.id,session.entityId,window.location.hash].join('/')}/>;
+}
+
+function ContextChat() {
+  const [reviewPlan,setReviewPlan] = useState(false);
+  const [problem,setProblem] = useState(null);
   const [open, setOpen] = useState(false);
   const [convo, setConvo] = useState(null);
   const [cfg, setCfg] = useState(null);
-  const load = useCallback(() => { api.get('/api/hermes/config').then(setCfg).catch(() => setCfg(null)); }, []);
+  const load = useCallback(() => { setProblem(null); api.get('/api/hermes/config').then(setCfg).catch(setProblem); }, []);
   useEffect(() => { if (open && !cfg) load(); }, [open, cfg, load]);
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  if (session.status !== 'ready' || !session.isOwner) return null;
+  useEffect(() => {
+    const review = () => {setReviewPlan(true);setConvo(null);setOpen(true);};
+    window.addEventListener('nectar:plan-review',review);
+    return () => window.removeEventListener('nectar:plan-review',review);
+  }, []);
   return (
     <Fragment>
       {!open && (
-        <button type="button" onClick={() => setOpen(true)} className="fixed bottom-3 right-3 z-40 flex h-11 w-11 items-center justify-center gap-2 rounded-full bg-ink text-sm font-semibold text-white shadow-lg hover:bg-ink-soft sm:bottom-5 sm:right-5 sm:h-auto sm:w-auto sm:px-4 sm:py-2.5 no-print" aria-label="Ask Hermes">
+        <button type="button" onClick={() => {setReviewPlan(false);setOpen(true);}} className="fixed bottom-3 right-3 z-40 flex h-11 w-11 items-center justify-center gap-2 rounded-full bg-ink text-sm font-semibold text-white shadow-lg hover:bg-ink-soft sm:bottom-5 sm:right-5 sm:h-auto sm:w-auto sm:px-4 sm:py-2.5 no-print" aria-label="Ask Hermes">
           <svg viewBox="0 0 24 24" className="h-5 w-5 sm:hidden" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>
           <span className="hidden h-2 w-2 rounded-full bg-lime sm:block" aria-hidden="true" /><span className="hidden sm:inline">Ask Hermes</span>
         </button>
@@ -323,7 +368,7 @@ export function ChatLauncher() {
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
               <p className="font-display text-base font-bold">Hermes</p>
-              {cfg?.agent && <p className="text-xs text-muted">{agentLabel(cfg.agent, cfg.connections)} · knows this page</p>}
+              {cfg?.agent && <p className="text-xs text-muted">{agentLabel(cfg.agent, cfg.connections)} · {cfg.sendPageContext === false ? 'page sharing off' : 'page sharing available'}</p>}
             </div>
             <div className="flex items-center gap-1">
               {convo && <Button size="sm" onClick={() => setConvo(null)}>New</Button>}
@@ -331,9 +376,9 @@ export function ChatLauncher() {
               <button type="button" onClick={() => setOpen(false)} className="rounded-full px-2.5 py-1 text-sm text-muted hover:bg-white" aria-label="Close chat">✕</button>
             </div>
           </div>
-          {!cfg ? <Loading /> : !cfg.agent ? <NotSetUp /> : (
+          {problem ? <ErrorNotice error={problem} onRetry={load}/> : !cfg ? <Loading /> : !cfg.agent ? <NotSetUp /> : (
             <div className="min-h-0 flex-1">
-              <Conversation conversationId={convo} onConversation={setConvo} compact withContext />
+              <Conversation conversationId={convo} onConversation={setConvo} compact withContext={cfg.sendPageContext !== false} reviewPlan={reviewPlan} />
             </div>
           )}
         </section>

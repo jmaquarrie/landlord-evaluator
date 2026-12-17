@@ -223,6 +223,7 @@ interface and n8n runs workflows; Home Assistant is not used.
 - [x] Show follow-ups, rent shortfalls, project progress and possible releases. Model multiple purchases per buyer.
 - [x] Stage purchases, save scenarios and compare cash above reserve across Deals, Finance and Capital & growth.
 - [x] Give Hermes appraisal, scenario, project, property and approval tools. Offer cited document findings and a weekly review.
+- [x] Review the selected purchase scenario in Hermes with sharing controls, check document sources and edit proposed tasks on Today. Verify the journey with a simulated provider.
 - [ ] Operational rollout and verification with the owner's FreeAgent mapping, mail intake and installed Hermes connector.
 
 See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.

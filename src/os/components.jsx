@@ -265,56 +265,155 @@ async function pickFromDrive() {
   });
 }
 
-function ProposeTask({finding,attachment,projectId}) {
-  const [open,toggle]=useState(false);
-  const [name,setName]=useState(finding.next);
-  const [due,setDue]=useState('');
-  const [status,setStatus]=useState('');
-  const [error,setError]=useState(null);
-  const submit=async()=>{
-    setStatus('Preparing…');setError(null);
-    try{
-      const p=await api.get('/api/projects/'+projectId);
-      await api.post('/api/approvals',{kind:'task',executor:'app',record_type:'project',record_id:p.id,entity_id:p.entity_id,
-        title:name,summary:[p.name,due,finding.title,finding.quote].filter(Boolean).join(' · '),
-        payload:{action:'project_follow_up',name,due_on:due||null,source:attachment||finding.path}});
-      setStatus('Queued for approval on Today');
-    }catch(e){setError(e);setStatus('');}
+function ProposeTask({ finding, attachment, projectId }) {
+  const [open, toggle] = useState(false);
+  const [name, setName] = useState(finding.next.slice(0, 200));
+  const [due, setDue] = useState('');
+  const [queued, setQueued] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const p = await api.get('/api/projects/' + projectId);
+      const a = await api.post('/api/approvals', {
+        kind: 'task',
+        executor: 'app',
+        record_type: 'project',
+        record_id: p.id,
+        entity_id: p.entity_id,
+        title: name,
+        payload: {
+          action: 'project_follow_up',
+          name,
+          due_on: due || null,
+          ...(attachment
+            ? { attachment_id: attachment, quote: finding.quote }
+            : { source: finding.facts || finding.title }),
+        },
+      });
+      setQueued(a.id);
+      window.dispatchEvent(new Event('nectar:approvals'));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
   };
-  if(status)return <p>{status}</p>;
-  return open?<div className="space-y-2"><TextInput label="Task" value={name} onChange={setName}/>
-    <TextInput label="Due" type="date" value={due} onChange={setDue}/><ErrorNotice error={error}/>
-    <Button disabled={!name.trim()} onClick={submit}>Queue for approval</Button>
-    <Button onClick={()=>toggle(false)}>Cancel</Button></div>:<Button size="sm" onClick={()=>toggle(true)}>Propose task</Button>;
+  if (queued)
+    return (
+      <p role="status" className="mt-2">
+        Queued for approval.{' '}
+        <a className="font-semibold text-teal underline" href={'#/?approval=' + queued}>
+          Review on Today →
+        </a>
+      </p>
+    );
+  return open ? (
+    <div className="mt-2 space-y-2">
+      <TextInput label="Task" maxLength={200} value={name} onChange={setName} />
+      <TextInput label="Due date (optional)" type="date" value={due} onChange={setDue} />
+      <ErrorNotice error={error} />
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" disabled={busy || !name.trim()} onClick={submit}>
+          {busy ? 'Queuing…' : 'Queue for approval'}
+        </Button>
+        <Button disabled={busy} onClick={() => toggle(false)}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  ) : (
+    <Button size="sm" className="mt-2" onClick={() => toggle(true)}>
+      Propose task
+    </Button>
+  );
 }
-export function Insights({attachment,entity_id,projectId}) {
-  const [items,setItems]=useState(null);
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState(null);
-  const run=async()=>{
-    setBusy(true);setError(null);
-    try{setItems(await api.post('/api/investor/insights',{attachment,entity_id}));}
-    catch(e){setError(e);}finally{setBusy(false);}
+
+export function Insights(props) {
+  // A response may arrive after the owner has changed entity or opened another record.
+  return <Review key={JSON.stringify([props.entity_id, props.attachment, props.projectId])} {...props} />;
+}
+
+function Review({ attachment, entity_id, projectId, config }) {
+  const model = useLoad(() => (config ? Promise.resolve(config) : api.get('/api/documents/config')), config);
+  const [items, setItems] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setItems(await api.post('/api/investor/insights', { attachment, entity_id }));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
   };
-  return <div className="my-2 text-sm">
-    <Button size="sm" disabled={busy} onClick={items?()=>setItems(null):run}>{busy?'Reading…':items?'Close review':attachment?'Review with AI':'Generate weekly AI briefing'}</Button>
-    <ErrorNotice error={error}/>
-    {items && <div className="mt-2 rounded-lg bg-paper p-3">
-      <p className="text-xs text-muted">{attachment?'AI review of the first 18,000 indexed characters. Check each extract.':'AI summary of up to 100 current records, including tasks completed in the last seven days.'}</p>
-      {!items.length && <p>No supported findings returned.</p>}
-      {items.map((i,n)=><div className="mt-3" key={n}>
-        {i.path?<a className="font-medium text-teal underline" href={i.path}>{i.title}</a>:<strong>{i.title}</strong>}
-        <p>{i.finding}</p>{i.quote&&<blockquote className="my-1 border-l-2 border-teal pl-3">“{i.quote}”</blockquote>}
-        <p className="text-muted">{i.next}</p>
-        {(projectId||i.path?.startsWith('#/project/'))&&<ProposeTask finding={i} attachment={attachment} projectId={projectId||i.path.split('/')[2]}/>}
-      </div>)}
-    </div>}
-  </div>;
+  if (model.loading) return null;
+  if (model.error) return <ErrorNotice error={model.error} onRetry={model.reload} />;
+  if (!model.data?.aiAvailable)
+    return (
+      <p className="my-2 text-xs text-muted">
+        Weekly totals come from your records.{' '}
+        <a href="#/settings/assistant" className="text-teal underline">
+          Set up AI reviews
+        </a>
+      </p>
+    );
+  return (
+    <div className={cx('my-2 min-w-0 break-words text-sm', items && 'w-full')}>
+      <Button size="sm" disabled={busy} onClick={items ? () => setItems(null) : run}>
+        {busy ? 'Reading…' : items ? 'Close review' : attachment ? 'Review with AI' : 'Generate weekly AI briefing'}
+      </Button>
+      {!items && (
+        <p className="mt-1 text-xs text-muted">
+          {attachment
+            ? 'Shares the first 18,000 indexed characters and relevant project costs'
+            : 'Shares up to 100 summaries of cash, projects, properties, offers, goals and email subjects'}{' '}
+          with {model.data.aiModel}.
+        </p>
+      )}
+      <ErrorNotice error={error} />
+      {items && (
+        <div className="mt-2 rounded-lg bg-paper p-3">
+          <p className="text-xs text-muted">
+            {attachment
+              ? 'Check each AI finding against the quoted text.'
+              : 'Check AI suggestions against the figures from your records. Task completions cover the last seven days.'}
+          </p>
+          {!items.length && <p>No supported findings returned.</p>}
+          {items.map((i, n) => (
+            <div className="mt-3 border-t border-line pt-3" key={n}>
+              {i.path ? (
+                <a className="font-semibold text-teal underline" href={i.path}>
+                  {i.title}
+                </a>
+              ) : (
+                <strong>{i.title}</strong>
+              )}
+              {i.facts && <p className="mt-1 text-xs tabular-nums text-muted">{i.facts}</p>}
+              <p className="mt-1">{i.finding}</p>
+              {i.quote && <blockquote className="my-1 border-l-2 border-teal pl-3">“{i.quote}”</blockquote>}
+              <p className="text-muted">{i.next}</p>
+              {(projectId || i.projectId) && (
+                <ProposeTask finding={i} attachment={attachment} projectId={projectId || i.projectId} />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function AttachmentsPanel({ recordType, recordId, canWrite = true, title = 'Documents and photos' }) {
   const files = useLoad(() => api.get(`/api/attachments/${recordType}/${recordId}`), `${recordType}/${recordId}`);
   const session = useSession();
+  const hasText = session.isOwner && files.data?.some(a => ['ok','ocr'].includes(a.text_status));
+  const reviewConfig = useLoad(() => hasText ? api.get('/api/documents/config') : Promise.resolve(null), hasText);
   const drive = useLoad(() => (session.isOwner ? api.get('/api/storage/status').catch(() => null) : Promise.resolve(null)), 'storage-status');
   const input = useRef(null);
   const [tags, setTags] = useState('');
@@ -326,11 +425,13 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
   useEffect(() => {
     const term = q.trim();
     if (term.length < 2) { setHits(null); return undefined; }
+    let current = true;
+    setHits(null);
     const t = setTimeout(() => {
       api.get('/api/documents/search', { q: term, record_type: recordType, record_id: recordId, limit: 20 })
-        .then(setHits).catch((e) => { setHits([]); setError(e); });
+        .then(rows => { if(current) setHits(rows); }).catch((e) => { if(current) { setHits([]); setError(e); } });
     }, 300);
-    return () => clearTimeout(t);
+    return () => { current = false; clearTimeout(t); };
   }, [q, recordType, recordId]);
   const upload = async (list) => {
     if (!list?.length) return;
@@ -437,7 +538,8 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
               {a.text_status === 'ocr_pending' && <Tag title="Reading the text from this scan">Reading…</Tag>}
               {a.text_status === 'no_text' && <Tag title="No text found, so it won't show in searches">No text</Tag>}
               <span className="text-xs text-muted">{Math.max(1, Math.round((a.size || 0) / 1024))} KB · {a.created_at?.slice(0, 10)}</span>
-              {session.isOwner && ['ok','ocr'].includes(a.text_status) && <Insights attachment={a.id} projectId={recordType==='project'?recordId:null}/>}
+              {session.isOwner && reviewConfig.data?.aiAvailable && ['ok','ocr'].includes(a.text_status) &&
+                <div className="order-last w-full"><Insights config={reviewConfig.data} attachment={a.id} projectId={recordType==='project'?recordId:null}/></div>}
               {canWrite && <Button size="sm" variant="ghost" onClick={() => remove(a)} aria-label={`Delete ${a.filename}`}>Delete</Button>}
             </li>
           ))}
