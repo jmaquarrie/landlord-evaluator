@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { api as callServer, getServerConfig, setServerConfig, syncable } from './sync.js';
 import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, DEFAULT_SETTINGS, mergeAssumptions } from '../lib/defaults.js';
+import { applyChanges, changesSince, same } from './changes.js';
 import { SAMPLE_DEALS } from '../lib/sampleDeals.js';
 import { uid } from '../lib/format.js';
 
@@ -33,12 +34,43 @@ function initialState() {
   }
 }
 
+function fromServer(state = {}) {
+  return {
+    deals: state.deals || [],
+    assumptions: mergeAssumptions(DEFAULT_ASSUMPTIONS, state.assumptions),
+    buyBox: { ...DEFAULT_BUY_BOX, ...state.buyBox },
+    settings: { ...DEFAULT_SETTINGS, ...state.settings },
+    areaRents: state.areaRents || {},
+  };
+}
+
 function reducer(state, action) {
   switch (action.type) {
     case 'addDeal':
       return { ...state, deals: [action.deal, ...state.deals] };
     case 'updateDeal':
-      return { ...state, deals: state.deals.map((d) => (d.id === action.id ? { ...d, ...action.patch } : d)) };
+      return {
+        ...state,
+        deals: state.deals.map((d) =>
+          d.id === action.id
+            ? {
+                ...d,
+                ...action.patch,
+                ...(action.patch.stage === 'Dropped' && d.stage !== 'Dropped'
+                  ? { rejectedAtPrice: d.askingPrice }
+                  : {}),
+                ...(action.patch.stage && action.patch.stage !== d.stage
+                  ? {
+                      decisions: [
+                        ...(d.decisions || []),
+                        { at: action.at, from: d.stage, to: action.patch.stage, reason: d.decisionReason },
+                      ],
+                    }
+                  : {}),
+              }
+            : d,
+        ),
+      };
     case 'deleteDeal':
       return { ...state, deals: state.deals.filter((d) => d.id !== action.id) };
     case 'setAssumptions':
@@ -56,6 +88,8 @@ function reducer(state, action) {
       const add = action.deals.filter((d) => d?.id && !have.has(d.id));
       return add.length ? { ...state, deals: [...add, ...state.deals] } : state;
     }
+    case 'remote':
+      return action.state;
     case 'replaceAll':
       return { ...initialState(), ...action.state };
     default:
@@ -66,13 +100,20 @@ function reducer(state, action) {
 const StoreContext = createContext(null);
 
 export function StoreProvider({ children }) {
-  const [state, dispatch] = useReducer(reducer, undefined, initialState);
+  const [state, dispatch] = useReducer(reducer, undefined, () =>
+    getServerConfig().url ? fromServer() : initialState(),
+  );
+  const [server, setServer] = useState(() => ({ ...getServerConfig(), status: 'off', error: null, lastSync: null }));
 
   // Save to this browser at most every 300 ms while typing, and always on leaving.
   const latest = useRef(state);
   latest.current = state;
+  // Keep the browser-only workspace separate. Server data must never be
+  // visible after signing out or opening a different account on this device.
   useEffect(() => {
+    if (server.url) return;
     const save = () => {
+      if (getServerConfig().url) return;
       try {
         localStorage.setItem(KEY, JSON.stringify(latest.current));
       } catch {
@@ -85,81 +126,117 @@ export function StoreProvider({ children }) {
       clearTimeout(t);
       window.removeEventListener('pagehide', save);
     };
-  }, [state]);
+  }, [state, server.url]);
 
   // ----- Server sync (optional) -----
-  // status: off | loading | synced | saving | error
-  const [server, setServer] = useState(() => ({ ...getServerConfig(), status: 'off', error: null, lastSync: null }));
-  const ready = useRef(false); // true once the first pull from the server is done
-  const skipPush = useRef(false); // don't push back what we just pulled
-  const pulledAt = useRef(null); // server time of the last read: deals the server made after it are kept
-  const stateRef = useRef(state);
-  stateRef.current = state;
-
-  const connect = useCallback(async (cfg) => {
-    ready.current = false;
-    if (!cfg.url) {
-      setServer((s) => ({ ...s, ...cfg, status: 'off', error: null }));
-      return;
-    }
-    setServer((s) => ({ ...s, ...cfg, status: 'loading', error: null }));
-    try {
-      const { serverTime, ...remote } = await callServer(cfg, 'GET', '/api/state');
-      pulledAt.current = serverTime || null;
-      const remoteEmpty = !remote.deals?.length && !remote.assumptions;
-      if (remoteEmpty) {
-        // First connection: upload what this browser has.
-        await callServer(cfg, 'POST', '/api/import', syncable(stateRef.current));
-      } else {
-        skipPush.current = true;
-        dispatch({ type: 'replaceAll', state: remote });
-      }
-      ready.current = true;
-      setServer((s) => ({ ...s, status: 'synced', lastSync: new Date().toISOString() }));
-    } catch (e) {
-      // 401: not signed in yet; 403: a member account (Deal Finder data is the owner's). Stay browser-only.
-      if (e.status === 401 || e.status === 403) setServer((s) => ({ ...s, status: 'off', error: null }));
-      else setServer((s) => ({ ...s, status: 'error', error: e.message }));
-    }
+  const connection = useRef(null);
+  const install = useCallback((next) => {
+    latest.current = next;
+    dispatch({ type: 'remote', state: next });
   }, []);
+
+  const connect = useCallback(
+    async (cfg) => {
+      const link = { cfg, saved: null, queue: Promise.resolve() };
+      connection.current = link;
+      if (!cfg.url) {
+        install(initialState());
+        setServer({ ...cfg, status: 'off', error: null, lastSync: null });
+        return;
+      }
+      install(fromServer());
+      setServer({ ...cfg, status: 'loading', error: null, lastSync: null });
+      try {
+        let remote = await callServer(cfg, 'GET', '/api/state');
+        if (link !== connection.current) return;
+        if (!remote.deals?.length && !remote.assumptions) {
+          await callServer(cfg, 'POST', '/api/import', syncable(initialState()));
+          remote = await callServer(cfg, 'GET', '/api/state');
+        }
+        if (link !== connection.current) return;
+        link.saved = fromServer(remote);
+        install(link.saved);
+        setServer((s) => ({ ...s, status: 'synced', lastSync: new Date().toISOString() }));
+      } catch (e) {
+        if (link !== connection.current) return;
+        if (e.status === 401 || e.status === 403) setServer((s) => ({ ...s, status: 'off', error: null }));
+        else setServer((s) => ({ ...s, status: 'error', error: e.message }));
+      }
+    },
+    [install],
+  );
 
   useEffect(() => {
     connect(getServerConfig());
+    return () => {
+      connection.current = null;
+    };
   }, [connect]);
 
-  const push = useCallback(async (cfg) => {
-    setServer((s) => ({ ...s, status: 'saving' }));
-    try {
-      const q = pulledAt.current ? `?pulledAt=${encodeURIComponent(pulledAt.current)}` : '';
-      const res = await callServer(cfg, 'PUT', `/api/state${q}`, syncable(stateRef.current));
-      if (res?.serverTime) pulledAt.current = res.serverTime;
-      // Deals made on the server since the last read (listing intake, another device): add them here.
-      if (res?.newDeals?.length) dispatch({ type: 'mergeDeals', deals: res.newDeals });
-      setServer((s) => ({ ...s, status: 'synced', error: null, lastSync: new Date().toISOString() }));
-    } catch (e) {
-      setServer((s) => ({ ...s, status: 'error', error: e.message }));
-    }
-  }, []);
+  // Serialise saves, including explicit flushes before a purchase. Refreshing
+  // with no edits is a read, so it cannot undo a change on another device.
+  const syncNow = useCallback(
+    (refresh = true) => {
+      const link = connection.current;
+      if (!link?.saved) return Promise.reject(new Error('Wait for deals to finish syncing, then try again.'));
+      const save = async () => {
+        if (link !== connection.current) throw new Error('The account changed. Reopen this record.');
+        const sent = latest.current;
+        const changes = changesSince(link.saved, sent);
+        const dirty = changes.deals.length || Object.keys(changes.values).length;
+        if (!dirty && !refresh) return link.saved;
+        setServer((s) => ({ ...s, status: 'saving' }));
+        try {
+          const response = dirty
+            ? await callServer(link.cfg, 'PATCH', '/api/state', changes)
+            : await callServer(link.cfg, 'GET', '/api/state');
+          if (link !== connection.current) throw new Error('The account changed. Reopen this record.');
+          const remote = fromServer(response);
+          const current = latest.current;
+          const pending = changesSince(sent, current);
+          const merged = applyChanges(remote, pending, (field) => {
+            throw new Error('Another edit changed ' + field + '. Copy your changes before reloading.');
+          });
+          link.saved = remote;
+          if (!same(current, merged)) install(merged);
+          setServer((s) => ({ ...s, status: 'synced', error: null, lastSync: new Date().toISOString() }));
+          return remote;
+        } catch (e) {
+          if (link === connection.current) setServer((s) => ({ ...s, status: 'error', error: e.message }));
+          throw e;
+        }
+      };
+      const result = link.queue.then(save);
+      link.queue = result.catch(() => {});
+      return result;
+    },
+    [install],
+  );
 
   useEffect(() => {
-    if (!ready.current || !server.url) return undefined;
-    if (skipPush.current) {
-      skipPush.current = false;
-      return undefined;
-    }
-    const timer = setTimeout(() => push(server), 800);
+    if (!connection.current?.saved || !server.url) return;
+    const timer = setTimeout(() => syncNow(false).catch(() => {}), 800);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state]);
+  }, [state, server.url, syncNow]);
 
-  // Coming back to the tab: save and pick up anything new from the server.
   useEffect(() => {
     const onFocus = () => {
-      if (ready.current && server.url && document.visibilityState === 'visible') push(server);
+      if (connection.current?.saved) syncNow(document.visibilityState === 'visible').catch(() => {});
+    };
+    const onLeave = (event) => {
+      const saved = connection.current?.saved;
+      if (saved && !same(saved, latest.current)) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
     };
     document.addEventListener('visibilitychange', onFocus);
-    return () => document.removeEventListener('visibilitychange', onFocus);
-  }, [server, push]);
+    window.addEventListener('beforeunload', onLeave);
+    return () => {
+      document.removeEventListener('visibilitychange', onFocus);
+      window.removeEventListener('beforeunload', onLeave);
+    };
+  }, [syncNow]);
 
   const setServerSettings = useCallback(
     (cfg) => {
@@ -192,7 +269,7 @@ export function StoreProvider({ children }) {
     () => ({
       ...state,
       addDeal,
-      updateDeal: (id, patch) => dispatch({ type: 'updateDeal', id, patch }),
+      updateDeal: (id, patch) => dispatch({ type: 'updateDeal', id, patch, at: new Date().toISOString() }),
       mergeDeals: (deals) => dispatch({ type: 'mergeDeals', deals }),
       deleteDeal: (id) => dispatch({ type: 'deleteDeal', id }),
       setAssumptions: (patch) => dispatch({ type: 'setAssumptions', patch }),
@@ -202,9 +279,10 @@ export function StoreProvider({ children }) {
       setAreaRent: (sector, rent) => dispatch({ type: 'setAreaRent', sector, rent }),
       replaceAll: (next) => dispatch({ type: 'replaceAll', state: next }),
       server,
+      syncNow,
       setServerSettings,
     }),
-    [state, addDeal, server, setServerSettings],
+    [state, addDeal, server, syncNow, setServerSettings],
   );
 
   return <StoreContext.Provider value={api}>{children}</StoreContext.Provider>;

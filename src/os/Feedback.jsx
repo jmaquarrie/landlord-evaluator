@@ -13,7 +13,7 @@ const SECTION_LABELS = {
   deals: 'Deals › Pipeline', deal: 'Deal', areas: 'Deals › Area finder', rents: 'Deals › Rents', outreach: 'Deals › Outreach', assumptions: 'Deals › Assumptions',
   projects: 'Projects', project: 'Project', portfolio: 'Portfolio', property: 'Property', entity: 'Entity',
   contacts: 'Contacts', contact: 'Contact', email: 'Email', chat: 'Chat', ask: 'Ask',
-  finance: 'Finance', statement: 'Statement', settings: 'Settings',
+  finance: 'Finance', growth: 'Growth', statement: 'Statement', settings: 'Settings',
 };
 
 const titleCase = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/[-_]/g, ' ');

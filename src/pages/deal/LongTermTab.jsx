@@ -24,7 +24,7 @@ export default function LongTermTab({ deal, a, update }) {
   const leftIn = Math.max(0, brr.moneyLeftIn);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <Card
         title="Wealth: this deal vs an index fund"
         subtitle="Sale proceeds after costs and tax, plus cashflow"
@@ -75,7 +75,7 @@ export default function LongTermTab({ deal, a, update }) {
             Equity (value − mortgage)
           </span>
         </div>
-        <div className="mt-2" style={{ height: 300 }}>
+        <div className="mt-2 h-52 sm:h-[300px]">
           <ResponsiveContainer>
             <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 4 }}>
               <CartesianGrid stroke="#e2e8f0" vertical={false} />
@@ -102,7 +102,7 @@ export default function LongTermTab({ deal, a, update }) {
       </div>
 
       <Card padded={false}>
-        <button type="button" onClick={() => setShowTable((s) => !s)} className="flex w-full items-center justify-between px-5 py-3 text-sm font-semibold text-ink">
+        <button type="button" onClick={() => setShowTable((s) => !s)} className="flex w-full items-center justify-between px-3 sm:px-4 py-3 text-sm font-semibold text-ink">
           Year-by-year table
           <span className="text-muted/70">{showTable ? '−' : '+'}</span>
         </button>
@@ -112,7 +112,7 @@ export default function LongTermTab({ deal, a, update }) {
               <thead>
                 <tr className="text-right text-xs text-muted">
                   {['Year', 'Rent/mo', 'Rate', 'Value', 'Mortgage', 'Cashflow', 'Cumulative', 'Property wealth', 'Index fund'].map((h, i) => (
-                    <th key={h} className={i === 0 ? 'px-5 py-2 text-left font-medium' : 'px-3 py-2 font-medium'}>
+                    <th key={h} className={i === 0 ? 'px-3 sm:px-4 py-2 text-left font-medium' : 'px-3 py-2 font-medium'}>
                       {h}
                     </th>
                   ))}
@@ -121,7 +121,7 @@ export default function LongTermTab({ deal, a, update }) {
               <tbody>
                 {rows.slice(1).map((r) => (
                   <tr key={r.year} className={r.year === exitYear ? 'bg-teal-soft' : 'border-t border-line'}>
-                    <td className="px-5 py-1.5">{r.year}</td>
+                    <td className="px-3 sm:px-4 py-1.5">{r.year}</td>
                     <td className="px-3 py-1.5 text-right">{gbp(r.rent)}</td>
                     <td className="px-3 py-1.5 text-right">{pct(r.rate, 1)}</td>
                     <td className="px-3 py-1.5 text-right">{gbpK(r.value)}</td>

@@ -105,6 +105,21 @@ export function dealStages(settings) {
   return ['Lead', ...middle, 'Dropped'];
 }
 
+// The point at which a deal leaves the prospect list is independent of
+// purchase milestones. An empty mapping disables that automatic transition.
+export function milestoneStage(settings, event) {
+  const defaults = { accepted: 'Accepted', completion: 'Refurb', refinance: 'Refinanced' };
+  const target = settings?.[event + 'Stage'] ?? defaults[event];
+  return dealStages(settings).slice(1, -1).includes(target) ? target : '';
+}
+
+export function nextMilestone(deal, settings, event) {
+  const target = milestoneStage(settings, event);
+  const stages = dealStages(settings);
+  const index = stages.indexOf(deal.stage);
+  return target && index >= 0 && stages.indexOf(target) > index ? target : deal.stage;
+}
+
 /** The stage from which a deal is no longer a prospect (Settings > Rules > Deal stages). */
 export function inactiveFrom(settings) {
   const stages = dealStages(settings);

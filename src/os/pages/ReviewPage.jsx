@@ -37,7 +37,7 @@ export function ProjectReview({ p, canWrite, onSaved }) {
   if (r.loading && !r.data) return <Card title="Review"><Loading /></Card>;
   const x = r.data;
   return (
-    <Card title="Review: plan vs what happened" subtitle="Deal plan vs actual spend, value and rent">
+    <Card title="Review: plan vs what happened" subtitle={p.data?.baseline?'Original appraisal saved '+p.data.baseline.on:'Uses current deal figures. No original appraisal was saved.'}>
       <ErrorNotice error={error || r.error} />
       {x && (
         <>
@@ -90,6 +90,7 @@ export function ProjectReview({ p, canWrite, onSaved }) {
 
 /** Projects page: what past refurbs cost, which the estimator now uses. */
 export function RefurbHistoryCard() {
+  const {assumptions,setAssumptions}=useStore();
   const h = useLoad(() => api.get('/api/refurb/history'), 'refurb-history');
   if (h.loading || h.error || !h.data?.projects) return null;
   const x = h.data;
@@ -100,6 +101,10 @@ export function RefurbHistoryCard() {
         {x.overrunPercent != null && <Tag tone={x.overrunPercent > 0 ? 'warning' : 'success'}>{x.overrunPercent > 0 ? `${x.overrunPercent}% over plan` : `${Math.abs(x.overrunPercent)}% under plan`} typical</Tag>}
         {Object.entries(x.jobs).map(([k, v]) => <Tag key={k}>{LINE_ITEMS.find((i) => i.id === k)?.label}: {g(v.value)}{v.perM2 ? '/m²' : ''}</Tag>)}
       </div>
+      {x.completed?.overrunPercent>assumptions.refurb.contingencyPct*100 && <div className="my-3 text-sm">
+        Median overrun for {x.completed.withPlan} finished projects with saved appraisals was {x.completed.overrunPercent}%. Your current contingency is {(assumptions.refurb.contingencyPct*100).toFixed(1)}%.
+        <Button onClick={()=>setAssumptions({refurb:{contingencyPct:x.completed.overrunPercent/100}})}>Use {x.completed.overrunPercent}% for deals using defaults</Button>
+      </div>}
       <table className="mt-4 w-full text-sm">
         <thead><tr className="text-left text-xs text-muted"><th className="py-1 font-medium">Project</th><th className="text-right font-medium">Spent</th><th className="text-right font-medium">£/m²</th><th className="text-right font-medium">vs plan</th></tr></thead>
         <tbody>{x.rows.map((r) => (
@@ -121,8 +126,8 @@ export function Incorporation() {
   const ok = x.properties.filter((p) => !p.missing);
   if (!x.properties.length) return <Notice>No properties held in personal names. This check compares personal ownership with a company.</Notice>;
   return (
-    <div className="space-y-5">
-      <div className="rounded-2xl bg-ink p-5 text-white">
+    <div className="space-y-3 sm:space-y-4">
+      <div className="rounded-lg bg-ink p-3 sm:p-4 text-white">
         <div className="text-xs text-white/70">If every personally held property moved into a company</div>
         <div className="mt-1 font-display text-2xl font-bold">
           {x.totals.saving >= 0 ? <>About <span className="text-lime">{g(x.totals.saving)} a year</span> better off</> : <>About <span className="text-lime">{g(-x.totals.saving)} a year</span> worse off</>}
@@ -130,7 +135,7 @@ export function Incorporation() {
         </div>
         <div className="mt-1 text-sm text-white/70">{x.extractPercent ? `Taking ${x.extractPercent}% out as dividends.` : 'Leaving the profit in the company.'} Change this in Settings › Rules › Incorporation.</div>
       </div>
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
         {x.properties.map((p) => (
           <Card key={p.property_id} title={p.name} subtitle={`${p.entity}${p.owners ? ` · ${p.owners.map((o) => `${o.name} ${Math.round(o.share * 1000) / 10}%`).join(', ')}` : ''}`}>
             {p.missing ? <p className="text-sm text-muted">Add {p.missing.join(' and ')} to compare.</p> : (

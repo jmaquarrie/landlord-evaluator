@@ -48,7 +48,7 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
   const uplift = stats.doneUp - stats.tired;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Metric label="Street ceiling" value={gbpK(stats.ceiling)} hint={`${shortDate(stats.ceilingSale.date)} · highest in 10 yrs`} />
         <Metric label="Done-up price (top 20%)" value={gbpK(stats.doneUp)} hint={stats.recentCount >= 4 ? 'Last 3 years' : 'Last 10 years'} />
@@ -89,22 +89,22 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
         </div>
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
         <Card title="Recent sales" padded={false}>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-sm">
               <thead>
                 <tr className="text-left text-xs text-muted">
-                  <th className="px-5 py-2 font-medium">Address</th>
+                  <th className="px-3 sm:px-4 py-2 font-medium">Address</th>
                   <th className="px-3 py-2 font-medium">Type</th>
                   <th className="px-3 py-2 font-medium">Date</th>
-                  <th className="px-5 py-2 text-right font-medium">Price</th>
+                  <th className="px-3 sm:px-4 py-2 text-right font-medium">Price</th>
                 </tr>
               </thead>
               <tbody>
                 {shown.map((s, i) => (
                   <tr key={`${s.date}-${s.paon}-${i}`} className="border-t border-line">
-                    <td className="px-5 py-2 text-ink/80">
+                    <td className="px-3 sm:px-4 py-2 text-ink/80">
                       {[s.saon, s.paon, titleCase(s.street)].filter(Boolean).join(' ')} · {s.postcode}
                     </td>
                     <td className="px-3 py-2 text-muted">
@@ -113,14 +113,14 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
                       {s.newBuild ? ' · new' : ''}
                     </td>
                     <td className="px-3 py-2 text-muted">{shortDate(s.date)}</td>
-                    <td className="px-5 py-2 text-right font-medium tabular-nums">{gbp(s.price)}</td>
+                    <td className="px-3 sm:px-4 py-2 text-right font-medium tabular-nums">{gbp(s.price)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           {sales.length > 10 && (
-            <div className="border-t border-line px-5 py-2">
+            <div className="border-t border-line px-3 sm:px-4 py-2">
               <button type="button" className="text-sm font-medium text-teal hover:underline" onClick={() => setShowAll((s) => !s)}>
                 {showAll ? 'Show fewer' : `Show all ${sales.length}`}
               </button>
@@ -128,7 +128,7 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
           )}
         </Card>
 
-        <div className="space-y-5">
+        <div className="space-y-3 sm:space-y-4">
           <Card title="This property's history">
             {street.history.length ? (
               <>

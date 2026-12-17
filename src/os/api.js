@@ -80,18 +80,22 @@ export function useLoad(loader, key) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
   const loaderRef = useRef(loader);
   loaderRef.current = loader;
+  const requestId = useRef(0);
   const run = useCallback(async () => {
-    setState((s) => ({ ...s, loading: true, error: null }));
+    const id = ++requestId.current;
+    setState((s) => ({ ...s, key, data: Object.is(s.key, key) ? s.data : null, loading: true, error: null }));
     try {
       const data = await loaderRef.current();
-      setState({ data, error: null, loading: false });
+      if (id === requestId.current) setState({ key, data, error: null, loading: false });
     } catch (error) {
-      setState({ data: null, error, loading: false });
+      if (id === requestId.current) setState({ key, data: null, error, loading: false });
     }
-  }, []);
+  }, [key]);
   useEffect(() => {
     run();
-  }, [run, key]);
+    return () => { requestId.current += 1; };
+  }, [run]);
   const setData = useCallback((fn) => setState((s) => ({ ...s, data: typeof fn === 'function' ? fn(s.data) : fn })), []);
-  return { ...state, reload: run, setData };
+  const visible = Object.is(key, state.key) ? state : { data: null, loading: true, error: null };
+  return { ...visible, reload: run, setData };
 }

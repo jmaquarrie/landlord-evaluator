@@ -73,7 +73,8 @@ export const RESOURCES = {
     noUpdatedAt: true,
   },
   deals: {
-    scope: { col: 'entity_id' },
+    // The deal JSON includes raw appraisal inputs, notes and owner income.
+    scope: 'owner',
     table: 'deals',
     columns: ['entity_id', 'property_id', 'stage', 'data', 'custom'],
     json: ['data', 'custom'],
@@ -92,7 +93,7 @@ export const RESOURCES = {
     search: ['name', 'company', 'email', 'phone'],
   },
   'record-links': {
-    scope: 'shared',
+    scope: 'linked',
     table: 'record_links',
     columns: ['contact_id', 'record_type', 'record_id', 'role'],
     required: ['contact_id', 'record_type', 'record_id'],

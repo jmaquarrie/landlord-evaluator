@@ -44,14 +44,14 @@ function PropertiesTab() {
     <Card padded={false}>
       <TableHeader title="Properties" subtitle={`${list.data?.length ?? 0} ${session.entity ? `in ${session.entity.name}` : 'across all entities'}`}
         actions={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>Add property</Button>} />
-      <div className="px-5"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
+      <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
       {list.loading ? <Loading /> : (
         <Table
           rows={list.data}
           onRowClick={(p) => navigate(`/property/${p.id}`)}
-          empty={<div className="p-5"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Owning entities tab), then add properties to it.'} /></div>}
+          empty={<div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Owning entities tab), then add properties to it.'} /></div>}
           columns={[
-            { key: 'name', label: 'Property', render: (p) => <div><div className="font-medium text-ink">{p.name}</div><div className="text-xs text-muted">{[p.address, p.postcode].filter(Boolean).join(', ')}</div></div> },
+            { key: 'name', label: 'Property', render: (p) => <div><div className="font-medium text-ink">{p.name}</div>{p.postcode && <div className="text-xs text-muted">{p.postcode}</div>}</div> },
             { key: 'entity_id', label: 'Owner', render: (p) => <EntityChip id={p.entity_id} /> },
             { key: 'nation', label: 'Nation', render: (p) => NATIONS.find((n) => n.value === p.nation)?.label ?? p.nation },
             { key: 'status', label: 'Status', render: (p) => <Tag>{p.status}</Tag> },
@@ -120,7 +120,7 @@ function EntitiesTab() {
         {session.entities.map((e, i) => {
           const o = ownership.data?.[i];
           return (
-            <button key={e.id} type="button" onClick={() => navigate(`/entity/${e.id}`)} className="rounded-2xl border border-line bg-white p-5 text-left transition hover:border-ink/30">
+            <button key={e.id} type="button" onClick={() => navigate(`/entity/${e.id}`)} className="rounded-lg border border-line bg-white p-3 sm:p-4 text-left transition hover:border-ink/30">
               <div className="flex items-center gap-2">
                 <EntityDot entity={e} className="h-3 w-3" />
                 <h3 className="font-display text-xl font-bold text-ink">{e.name}</h3>

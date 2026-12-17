@@ -11,7 +11,9 @@ import { PropertyArea } from './AreaPage.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
 
+import { Journey } from './Investor.jsx';
 const TABS = [
+  { id:'activity', label:'Activity' },
   { id: 'overview', label: 'Overview' },
   { id: 'tenancy', label: 'Tenancy' },
   { id: 'compliance', label: 'Compliance' },
@@ -51,8 +53,9 @@ function Property({ id, tab }) {
       />
       {p.postcode && <div className="-mt-2 mb-4"><AreaFlags postcode={p.postcode} /></div>}
       <div className="mb-5">
-        <Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
+        <Tabs tabs={session.isOwner?TABS:TABS.filter(t=>t.id!=='activity')} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
       </div>
+      {session.isOwner && <Journey p={p} activity={tab==='activity'}/>}
       {tab === 'overview' && <Overview p={p} canWrite={canWrite} reload={prop.reload} />}
       {tab === 'tenancy' && <Tenancy p={p} canWrite={canWrite} />}
       {tab === 'value' && <Value p={p} canWrite={canWrite} />}
@@ -140,10 +143,10 @@ function Value({ p, canWrite }) {
   const nw = useLoad(() => api.get('/api/reports/net-worth', { entity_id: p.entity_id }), `nw${p.id}`);
   const x = nw.data?.entities?.[0]?.properties?.find((r) => r.property_id === p.id);
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       {nw.error && <ErrorNotice error={nw.error} />}
       {x && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
           <Stat dark label="Value" value={money(x.value)} hint={x.valueSource ? `${x.valueSource}, ${dayMonth(x.valuedOn)}` : 'Add a valuation or the purchase price'} />
           <Stat label="Equity" value={money(x.equity)} hint={`Borrowing ${money(x.debt)}`} />
           <Stat label="Loan to value" value={x.ltv != null ? `${x.ltv}%` : '—'} hint={x.ltv != null && x.ltv > 75 ? 'Above 75%: fewer remortgage options' : 'Of current value'} />
@@ -163,7 +166,7 @@ function Value({ p, canWrite }) {
           { key: 'valued_on', label: 'Date', render: (v) => dayMonth(v.valued_on) },
           { key: 'amount', label: 'Value', align: 'right', render: (v) => money(v.amount) },
           { key: 'source', label: 'Source', render: (v) => SOURCES.find(([k]) => k === v.source)?.[1] || v.source },
-          { key: 'notes', label: 'Notes', render: (v) => v.notes || '—' },
+          { wrap: true, className: 'min-w-[200px]', key: 'notes', label: 'Notes', render: (v) => v.notes || '—' },
         ]} />
       {x && (
         <Card title="Base cost for capital gains" subtitle="Working figure, check with your accountant">
@@ -185,8 +188,8 @@ function Overview({ p, canWrite, reload }) {
   const [editing, setEditing] = useState(false);
   const [transferring, setTransferring] = useState(false);
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="space-y-5">
+    <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="space-y-3 sm:space-y-4">
         <Card title="Details" actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}>
           <Row label="Address" value={p.address || '—'} />
           <Row label="Postcode" value={p.postcode || '—'} />
@@ -200,7 +203,7 @@ function Overview({ p, canWrite, reload }) {
           {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
         </Card>
       </div>
-      <div className="space-y-5">
+      <div className="space-y-3 sm:space-y-4">
         <AgentCard p={p} agent={agent.data} canWrite={canWrite} onSet={() => setEditing(true)} />
         <Card title="Ownership history" subtitle="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button size="sm" onClick={() => setTransferring(true)}>Transfer</Button>}>
           <ErrorNotice error={history.error} />
@@ -390,7 +393,7 @@ function Money({ p }) {
   const mine = books.data?.properties?.find((x) => x.property_id === p.id) || { income: 0, costs: 0 };
   const capital = rows.filter((l) => l.capital_or_revenue === 'capital').reduce((t, l) => t - l.amount, 0);
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label={`Income ${year.label}`} value={money(mine.income)} />
         <Stat label={`Running costs ${year.label}`} value={money(mine.costs)} />
@@ -398,7 +401,7 @@ function Money({ p }) {
       </div>
       <Card padded={false}>
         <TableHeader title="Money in and out" subtitle={fromFa ? 'From FreeAgent. Change lines there.' : 'From posted agent statements. Connect FreeAgent in Settings to use your books.'} />
-        <Table rows={rows} empty={<p className="px-5 pb-5 text-sm text-muted">{fromFa ? 'No FreeAgent lines on this property. Link it to its FreeAgent property or project in Settings › FreeAgent.' : 'Nothing recorded yet.'}</p>}
+        <Table rows={rows} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">{fromFa ? 'No FreeAgent lines on this property. Link it to its FreeAgent property or project in Settings › FreeAgent.' : 'Nothing recorded yet.'}</p>}
           columns={[
             { key: 'date', label: 'Date', render: (l) => dayMonth(l.date) },
             { key: 'category', label: 'Category' },

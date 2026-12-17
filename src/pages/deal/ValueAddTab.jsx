@@ -106,7 +106,7 @@ export default function ValueAddTab({ deal, a, update, evidence, assumptions, bu
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {all.map((o) => {
           const res = results[o.id];
@@ -117,7 +117,7 @@ export default function ValueAddTab({ deal, a, update, evidence, assumptions, bu
               type="button"
               onClick={() => setSelected(o.id)}
               className={cx(
-                'rounded-xl border bg-white p-4 text-left transition',
+                'rounded-lg border bg-white p-4 text-left transition',
                 selected === o.id ? 'border-teal ring-2 ring-teal/20' : 'border-line hover:border-line',
               )}
             >
@@ -175,7 +175,7 @@ export default function ValueAddTab({ deal, a, update, evidence, assumptions, bu
         )}
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
         <Card title={current.label} subtitle={current.id === 'base' ? 'Edits here change the BRR tab too.' : 'Edit the figures for this option.'}>
           <div className="grid gap-3 sm:grid-cols-2">
             {current.id !== 'base' && <TextInput className="sm:col-span-2" label="Name" value={current.label} onChange={(v) => editOption({ label: v })} />}

@@ -38,12 +38,12 @@ function Rents() {
     }
   };
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <Card title="Rent estimate" subtitle="Median asking rent by sector and beds">
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs text-muted">Postcode<input className="mt-1 block h-9 w-36 rounded-lg border border-line bg-white px-2 text-sm text-ink" value={q.postcode} onChange={(e) => setQ({ ...q, postcode: e.target.value })} /></label>
           <label className="text-xs text-muted">Bedrooms<input inputMode="numeric" className="mt-1 block h-9 w-24 rounded-lg border border-line bg-white px-2 text-sm text-ink" value={q.beds} onChange={(e) => setQ({ ...q, beds: e.target.value.replace(/[^0-9]/g, '') })} /></label>
-          <button type="button" onClick={look} className="h-9 rounded-full bg-ink px-4 text-sm font-medium text-white">Estimate</button>
+          <button type="button" onClick={look} className="h-8 rounded-md bg-ink px-3 text-sm font-medium text-white">Estimate</button>
           {est && !est.error && (
             <p className="ml-2 text-sm">{est.median ? <><strong className="text-lg">{money(est.median)}</strong> a month from {est.count} rents in {est.sector} ({money(est.low)} to {money(est.high)})</> : `Only ${est.count || 0} rents on file for ${est.sector || 'that postcode'}; not enough for an estimate.`}</p>
           )}

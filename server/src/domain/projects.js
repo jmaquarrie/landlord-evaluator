@@ -38,12 +38,15 @@ export function scheduleTemplate(body, startOn) {
  * Start a project from a template: the project row (ownership checked by createRecord) and its
  * scheduled tasks. `data` adds to the project's data (e.g. the email a maintenance job came from).
  */
-export async function projectFromTemplate(db, body, { access }) {
+export async function projectFromTemplate(db, body, { access, purchase = false }) {
   const { template_id, name, start_on = today(), entity_id, property_id, deal_id, data = {} } = body;
   if (!template_id || !name) throw badRequest('template_id and name are required');
   const tpl = (await db.query('SELECT * FROM templates WHERE id = $1', [template_id])).rows[0];
   if (!tpl) throw notFound(`Template ${template_id} not found`);
+  if (tpl.kind !== 'project') throw badRequest('Choose a project template.');
+  if (!purchase && data?.baseline) throw badRequest('Use the purchase form to save an appraisal.');
   const planned = scheduleTemplate(tpl.body, start_on);
+  if (purchase && !planned.length) throw badRequest('Choose a project template with tasks.');
   const project = await createRecord(db, 'projects', {
     name,
     template_id,
@@ -52,7 +55,7 @@ export async function projectFromTemplate(db, body, { access }) {
     deal_id,
     stage: tpl.body.stages?.[0]?.name ?? null,
     data: { ...(data && typeof data === 'object' ? data : {}), ...(tpl.body.type ? { type: tpl.body.type } : {}), startOn: start_on },
-  }, { access });
+  }, { access, purchase });
   const idFor = (key) => `${project.id}:${key}`;
   for (const t of planned) {
     await db.query(

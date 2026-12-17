@@ -68,7 +68,7 @@ export default function DealPage({ id, tab = 'brr' }) {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <div>
         <a href="#/deals" className="text-sm text-muted hover:text-ink">
           ← Deals
@@ -102,24 +102,22 @@ export default function DealPage({ id, tab = 'brr' }) {
             )}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2 no-print">
-            <DealActions deal={deal} update={update} />
+            <DealActions deal={deal} />
             <Button onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
-            <Button variant="danger" onClick={remove}>
-              Delete
-            </Button>
+            {!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}
           </div>
         </div>
       </div>
 
-      <ol className="flex flex-wrap items-center gap-1 text-sm" aria-label="Deal stage">
+      <ol className="no-scrollbar flex items-center gap-1 overflow-x-auto text-sm" aria-label="Deal stage">
         {stages.filter((s) => s !== 'Dropped').map((s, i) => (
-          <li key={s} className="flex items-center gap-1">
+          <li key={s} className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               onClick={() => update({ stage: s })}
               aria-current={deal.stage === s ? 'step' : undefined}
               className={cx(
-                'rounded-full border px-3.5 py-1.5 font-medium transition',
+                'shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 font-medium transition',
                 deal.stage === s
                   ? 'border-ink bg-ink text-white'
                   : i < stageIndex && deal.stage !== 'Dropped'
@@ -132,11 +130,11 @@ export default function DealPage({ id, tab = 'brr' }) {
             {i < 5 && <span className="text-muted/50">›</span>}
           </li>
         ))}
-        <li className="ml-2">
+        <li className="ml-2 shrink-0">
           <button
             type="button"
             onClick={() => update({ stage: deal.stage === 'Dropped' ? 'Lead' : 'Dropped' })}
-            className={cx('rounded-full border px-3.5 py-1.5 text-sm font-medium', deal.stage === 'Dropped' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-transparent text-muted hover:text-rose-700')}
+            className={cx('shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-sm font-medium', deal.stage === 'Dropped' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-transparent text-muted hover:text-rose-700')}
           >
             {deal.stage === 'Dropped' ? 'Dropped · reopen' : 'Drop'}
           </button>

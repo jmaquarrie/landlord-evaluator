@@ -57,12 +57,12 @@ export function AllFieldsModal({ contact, canWrite, onClose, onSaved }) {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <input type="search" aria-label="Search fields" placeholder="Search fields" value={q} onChange={(e) => setQ(e.target.value)}
-            className="h-9 min-w-[180px] flex-1 rounded-full border border-line bg-white px-4 text-sm placeholder:text-muted/70" />
+            className="h-8 min-w-[160px] flex-1 rounded-md border border-line bg-white px-2.5 text-sm placeholder:text-muted/70" />
           {session.isOwner && <Button size="sm" onClick={() => setAdding(true)}>New field</Button>}
         </div>
         <ErrorNotice error={error || defs.error} />
         <p className="text-xs text-muted">★ = shown on every contact</p>
-        <ul className="divide-y divide-line rounded-xl border border-line">
+        <ul className="divide-y divide-line rounded-lg border border-line">
           {CORE.filter(([label]) => match(label)).map(([label, get]) => (
             <li key={label} className="flex items-center gap-3 px-3 py-2 text-sm">
               <span className="w-6 text-center text-ink" title="Always shown">★</span>

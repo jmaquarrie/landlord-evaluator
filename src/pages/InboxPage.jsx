@@ -17,12 +17,18 @@ const SORTS = [
   { value: 'new', label: 'Newest' },
 ];
 
+function useFilter(key,initial){
+  const name='nectaros:deals:'+key;
+  const [value,setValue]=useState(()=>JSON.parse(sessionStorage.getItem(name)??'null')??initial);
+  return [value,v=>{sessionStorage.setItem(name,JSON.stringify(v));setValue(v);}];
+}
+
 export default function InboxPage() {
   const { deals, assumptions, buyBox, settings } = useStore();
   const [adding, setAdding] = useState(false);
-  const [onlyPassing, setOnlyPassing] = useState(false);
-  const [stage, setStage] = useState('active');
-  const [sort, setSort] = useState('score');
+  const [onlyPassing, setOnlyPassing] = useFilter('passing',false);
+  const [stage, setStage] = useFilter('stage','active');
+  const [sort, setSort] = useFilter('sort','score');
   const [layout, setLayoutState] = useState(() => localStorage.getItem('nectaros:deals-layout') || 'board');
   const setLayout = (v) => { setLayoutState(v); localStorage.setItem('nectaros:deals-layout', v); };
   const board = layout === 'board';
@@ -52,7 +58,7 @@ export default function InboxPage() {
   const avgRecycled = candidates.length ? candidates.reduce((s, r) => s + r.a.brr.recycledPct, 0) / candidates.length : 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">
           {rows.filter((r) => !isInactiveDeal(r.deal, settings)).length} active deals · {passing} pass your buy box
@@ -83,13 +89,14 @@ export default function InboxPage() {
         </div>
       </Card>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat dark label="Cash pot available" value={gbpK(available)} hint={committed ? `${gbpK(committed)} tied up in live deals` : 'Set on the Assumptions page'} />
-        <Stat label="Deals you can start now" value={avgCashIn ? (Math.max(0, available) / avgCashIn).toFixed(1) : '—'} hint={avgCashIn ? `Avg ${gbpK(avgCashIn)} cash in per deal` : 'No deals pass yet'} />
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+        <Stat dark label="Assumed cash pot" value={gbpK(available)} hint={committed ? `${gbpK(committed)} tied up in live deals` : 'Set on the Assumptions page'} />
+        <Stat label="Estimated buying capacity" value={avgCashIn ? (Math.max(0, available) / avgCashIn).toFixed(1) : '—'} hint={avgCashIn ? `Avg ${gbpK(avgCashIn)} cash in per deal` : 'No deals pass yet'} />
         <Stat label="Avg capital recycled" value={candidates.length ? pct(avgRecycled, 0) : '—'} hint="Across deals that pass" />
         <Stat label="Live deals" value={live.length} hint="Accepted or in refurb" />
       </div>
 
+      <a className="block text-sm text-teal hover:underline" href="#/growth">Compare deals with actual balances and project commitments →</a>
       {board && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -100,7 +107,7 @@ export default function InboxPage() {
         </div>
       )}
       {!board && <Card padded={false}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-3 sm:px-4 py-3">
           <Toggle checked={onlyPassing} onChange={setOnlyPassing} label="Only deals that pass" />
           <div className="flex flex-wrap gap-2">
             <Select
@@ -113,7 +120,7 @@ export default function InboxPage() {
         </div>
 
         {visible.length === 0 ? (
-          <div className="p-5">
+          <div className="p-3 sm:p-4">
             <EmptyState
               title={deals.length ? 'No deals match these filters' : 'Add your first deal'}
               body={deals.length ? 'Turn off "Only deals that pass" or change the stage filter.' : 'Paste a listing and the app works out the BRR numbers, max offer and long-term return.'}
@@ -125,13 +132,13 @@ export default function InboxPage() {
             <table className="w-full min-w-[820px] text-sm">
               <thead>
                 <tr className="text-left text-xs font-medium text-muted">
-                  <th className="px-5 py-2.5 font-medium">Property and signals</th>
+                  <th className="px-3 sm:px-4 py-2.5 font-medium">Property and signals</th>
                   <th className="px-3 py-2.5 text-right font-medium">Asking</th>
                   <th className="px-3 py-2.5 text-right font-medium" title="Highest price that keeps money left in within your buy box">Max offer</th>
                   <th className="px-3 py-2.5 text-right font-medium">Left in</th>
                   <th className="px-3 py-2.5 text-right font-medium">Cashflow</th>
                   <th className="px-3 py-2.5 text-right font-medium" title="Wealth after 10 years compared with putting the same cash in an index fund">vs index, yr 10</th>
-                  <th className="px-5 py-2.5 text-right font-medium">Score</th>
+                  <th className="px-3 sm:px-4 py-2.5 text-right font-medium">Score</th>
                 </tr>
               </thead>
               <tbody>
@@ -141,7 +148,7 @@ export default function InboxPage() {
                     onClick={() => navigate(`/deal/${deal.id}`)}
                     className="cursor-pointer border-t border-line align-top transition hover:bg-paper"
                   >
-                    <td className="px-5 py-3">
+                    <td className="px-3 sm:px-4 py-3">
                       <a href={`#/deal/${deal.id}`} className="font-medium text-ink hover:underline" onClick={(e) => e.stopPropagation()}>
                         {deal.address}
                       </a>
@@ -168,7 +175,7 @@ export default function InboxPage() {
                       {a.vsIndex10 >= 0 ? '+' : ''}
                       {gbpK(a.vsIndex10)}
                     </td>
-                    <td className="px-5 py-3 text-right">
+                    <td className="px-3 sm:px-4 py-3 text-right">
                       <span className={cx('ml-auto flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold tabular-nums', a.score >= 70 ? 'bg-lime text-ink' : a.score >= 50 ? 'bg-teal-soft text-teal' : 'bg-paper text-muted')}>{a.score}</span>
                     </td>
                   </tr>

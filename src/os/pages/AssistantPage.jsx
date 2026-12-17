@@ -80,6 +80,7 @@ export function ApprovalsCard() {
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Button size="sm" variant="primary" disabled={busy === a.id || (needsProperty(a) && !picked[a.id])} onClick={() => act(a, 'approve')}>{a.payload?.action === 'send_email' ? 'Send' : 'Approve'}</Button>
                 <Button size="sm" disabled={busy === a.id} onClick={() => act(a, 'reject')}>Reject</Button>
+                {a.record_type === 'project' && <a className="text-xs text-teal underline" href={'#/project/'+a.record_id}>Open project</a>}
                 {a.record_type === 'email' && a.record_id && <a href={`#/email/${a.record_id}`} className="text-xs text-teal underline">{a.payload?.action === 'send_email' ? 'Edit in Email' : 'Open email'}</a>}
               </div>
             </li>
@@ -110,7 +111,7 @@ export function AssistantSettings() {
     }
   };
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <ErrorNotice error={budget.error} onRetry={budget.reload} />
       {b && (
         <Card title={`AI spend, ${new Date(`${b.month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`}
@@ -156,7 +157,7 @@ export function AssistantSettings() {
       </Card>
       <Card padded={false}>
         <TableHeader title="Approval history" subtitle="Last 50 proposals and what happened to them" />
-        <Table rows={history.data || []} empty={<p className="px-5 pb-5 text-sm text-muted">Nothing yet.</p>}
+        <Table rows={history.data || []} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">Nothing yet.</p>}
           columns={[
             { key: 'title', label: 'What', render: (a) => <div><div className="font-medium">{a.title}</div><div className="text-xs text-muted">{KIND_LABEL[a.kind] || a.kind} · from {a.requested_by} · run by {a.executor}</div></div> },
             { key: 'created_at', label: 'Asked', render: (a) => when(a.created_at) },
@@ -241,7 +242,7 @@ function Ask() {
       <PageHeader title="Ask your documents" subtitle="Searches your uploaded documents" switcher={false} />
       <Card>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(true); }}>
-          <input aria-label="Question" className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-4 text-base" placeholder="When does the gas certificate at 12 Sample Street run out?" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input aria-label="Question" className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-white px-4 text-base" placeholder="When does the gas certificate at 12 Sample Street run out?" value={q} onChange={(e) => setQ(e.target.value)} />
           <Button variant="primary" type="submit" disabled={!q.trim() || state?.loading}>{ai ? 'Ask' : 'Search'}</Button>
           {ai && <Button type="button" onClick={() => run(false)} disabled={!q.trim() || state?.loading}>Search only</Button>}
         </form>
@@ -256,7 +257,7 @@ function Ask() {
         {state?.r && (
           <>
             {state.r.answer && (
-              <div className="rounded-2xl bg-ink p-5 text-white">
+              <div className="rounded-lg bg-ink p-3 sm:p-4 text-white">
                 <div className="text-xs font-medium text-white/70">Answer</div>
                 <p className="mt-1 whitespace-pre-wrap text-lg">{state.r.answer}</p>
               </div>

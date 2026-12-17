@@ -27,9 +27,9 @@ export function Cashflow({ filter }) {
   const data = useLoad(() => api.get('/api/reports/cashflow', query), JSON.stringify(query));
   const defaults = data.data?.[0]?.stress || {};
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <Card title="Stress test" subtitle="How long each entity's cash lasts">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {KNOBS.map((k) => (
             <label key={k.key} className="text-sm">
               <span className="text-xs font-medium text-muted">{k.label}</span>
@@ -83,7 +83,7 @@ function EntityForecast({ f, onCash }) {
         <Figure label="Under stress" value={gbp(f.stressed.totals.net)} hint={`Lowest cash ${gbp(f.stressed.lowestCash)}`} danger={f.stressed.totals.net < 0} />
         <Figure label="Monthly mortgage now" value={gbp(f.base.rows[0]?.mortgage)} hint={`Stressed ${gbp(f.stressed.rows[0]?.mortgage)}`} />
       </div>
-      <div className="mt-4 h-64" role="img" aria-label={`Cash balance forecast for ${f.name}, base case and stress case`}>
+      <div className="mt-3 h-48 sm:h-64" role="img" aria-label={`Cash balance forecast for ${f.name}, base case and stress case`}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={rows} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
             <CartesianGrid stroke="#E7E5DD" vertical={false} />
@@ -121,7 +121,7 @@ function EntityForecast({ f, onCash }) {
 
 function Figure({ label, value, hint, danger }) {
   return (
-    <div className="rounded-xl bg-paper px-4 py-3">
+    <div className="rounded-lg bg-paper px-4 py-3">
       <div className="text-xs font-medium text-muted">{label}</div>
       <div className={cx('mt-0.5 text-xl font-semibold tabular-nums', danger ? 'text-rose-700' : 'text-ink')}>{value}</div>
       {hint && <div className="mt-0.5 text-xs text-muted">{hint}</div>}

@@ -9,21 +9,35 @@ const OFFER_STATUS = [
   { value: 'rejected', label: 'Rejected' },
   { value: 'countered', label: 'Countered' },
   { value: 'accepted', label: 'Accepted' },
+  { value: 'superseded', label: 'Superseded' },
 ];
 
+import { useStore } from '../../state/store.jsx';
+import { nextMilestone } from '../../lib/defaults.js';
 export default function NotesTab({ deal, a, update }) {
+  const {settings}=useStore();
   const [amount, setAmount] = useState(a.maxOffer || deal.askingPrice);
   const offers = deal.offers || [];
   const addOffer = () => {
     if (!(amount > 0)) return;
     update({ offers: [{ id: uid(), amount, date: new Date().toISOString().slice(0, 10), status: 'pending' }, ...offers], stage: deal.stage === 'Lead' || deal.stage === 'Viewed' ? 'Offered' : deal.stage });
   };
-  const setOffer = (id, patch) => update({ offers: offers.map((o) => (o.id === id ? { ...o, ...patch } : o)) });
+  const setOffer = (id, patch) => {
+    const accepted = patch.status === 'accepted';
+    const price = offers.find((o) => o.id === id)?.amount;
+    update({
+      ...(accepted && price > 0 && !deal.projectId && !deal.propertyId
+        ? { purchasePrice: price, stage: nextMilestone(deal, settings, 'accepted') }
+        : {}),
+      offers: offers.map((o) => o.id === id ? { ...o, ...patch }
+        : accepted && o.status === 'accepted' ? { ...o, status: 'superseded' } : o),
+    });
+  };
   const toggleSignal = (id) => update({ signals: (deal.signals || []).includes(id) ? deal.signals.filter((s) => s !== id) : [...(deal.signals || []), id] });
 
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
-      <div className="space-y-5">
+    <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
+      <div className="space-y-3 sm:space-y-4">
         <Card title="Offers" subtitle={`Your max offer is ${a.maxOffer ? gbp(a.maxOffer) : '—'}.`}>
           <div className="flex items-end gap-2">
             <NumberInput className="flex-1" label="Offer amount" kind="money" value={amount} onChange={setAmount} />
@@ -63,6 +77,8 @@ export default function NotesTab({ deal, a, update }) {
         </Card>
 
         <Card title="Notes">
+          <TextArea label="Decision and reasons" rows={3} value={deal.decisionReason||''} onChange={decisionReason=>update({decisionReason})}/>
+          {(deal.decisions||[]).map((d,i)=><p className="text-xs text-muted" key={i}>{d.at?.slice(0,10)} · {d.from} → {d.to} {d.reason}</p>)}
           <TextArea rows={8} value={deal.notes} onChange={(v) => update({ notes: v })} placeholder="Viewing notes, what the agent said about the seller, works spotted…" />
         </Card>
       </div>

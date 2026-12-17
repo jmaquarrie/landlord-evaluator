@@ -1,7 +1,7 @@
 // Finance > Profit and loss: per property, per entity, per person (Self Assessment share) and
 // the MTD quarterly figures. Server: server/src/domain/reports.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx, Stat } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityDot, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
@@ -33,7 +33,7 @@ export function ProfitAndLoss({ filter }) {
   const csv = () => openFile(`/api/reports/pnl.csv?${new URLSearchParams(Object.entries(query).filter(([, v]) => v))}`).catch(setError);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1" role="group" aria-label="Tax year">
           {years.map((y) => (
@@ -61,7 +61,7 @@ function Report({ r }) {
   const fin = r.financeCategories.join(', ');
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <Big dark label={`Income ${r.label}`} value={gbp(r.household.income)} />
         <Big label="Running costs" value={gbp(r.household.expenses)} hint="Revenue costs, before finance" />
         <Big label="Finance costs" value={gbp(r.household.financeCosts)} hint={fin} />
@@ -132,20 +132,15 @@ function Mtd({ m }) {
             ))}
           </tbody>
         </table>
-        {!m.qualifying.length && <p className="px-5 py-5 text-sm text-muted">No personally held property income this year.</p>}
+        {!m.qualifying.length && <p className="px-3 sm:px-4 py-5 text-sm text-muted">No personally held property income this year.</p>}
       </div>
     </Card>
   );
 }
 
-function Big({ label: l, value, hint, dark }) {
-  return (
-    <div className={cx('rounded-2xl p-5', dark ? 'bg-ink text-white' : 'border border-line bg-white')}>
-      <div className={cx('text-xs font-medium', dark ? 'text-white/70' : 'text-muted')}>{l}</div>
-      <div className={cx('mt-1 font-display text-3xl font-bold tabular-nums', dark && 'text-lime')}>{value}</div>
-      {hint && <div className={cx('mt-1 text-xs', dark ? 'text-white/60' : 'text-muted')}>{hint}</div>}
-    </div>
-  );
+/** Same look as Stat on every page. */
+function Big(props) {
+  return <Stat {...props} />;
 }
 
 /** Finance > Net worth: value, borrowing, cash and equity per entity and per person. */
@@ -158,11 +153,11 @@ export function NetWorth({ filter }) {
   const r = nw.data;
   const unvalued = r.entities.flatMap((e) => e.unvalued);
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <label className="flex items-center gap-2 text-sm text-muted">As at
         <input type="date" className="h-9 rounded-lg border border-line bg-white px-2 text-ink" value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
       </label>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <Big dark label="Equity" value={gbp(r.household.equity)} hint="Value − borrowing + cash" />
         <Big label="Property value" value={gbp(r.household.value)} />
         <Big label="Borrowing" value={gbp(r.household.debt)} hint={r.household.ltv != null ? `${r.household.ltv}% loan to value` : undefined} />
@@ -172,7 +167,7 @@ export function NetWorth({ filter }) {
       <Card padded={false}>
         <TableHeader title="By property" subtitle="Latest valuation, else price paid" />
         <Table rows={r.entities.flatMap((e) => e.properties.map((p) => ({ ...p, entity: e })))} rowKey={(p) => p.property_id}
-          empty={<p className="px-5 pb-5 text-sm text-muted">No properties.</p>}
+          empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No properties.</p>}
           columns={[
             { key: 'name', label: 'Property', render: (p) => <a className="flex items-center gap-2 hover:underline" href={`#/property/${p.property_id}/value`}><EntityDot entity={p.entity} />{p.name}</a> },
             { key: 'value', label: 'Value', align: 'right', render: (p) => gbp(p.value) },

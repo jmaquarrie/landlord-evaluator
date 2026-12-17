@@ -4,7 +4,7 @@
 // Server: /api/reports/books, /api/reports/bank-lines, /api/freeagent/* (server/src/domain/books.js).
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, cx, Stat } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityChip, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
@@ -83,10 +83,10 @@ export function useBooks(filter, year) {
   return useLoad(() => api.get('/api/reports/books', { ...filter, tax_year: year }), `books-${key}`);
 }
 
-export function MonthsChart({ months, height = 260 }) {
+export function MonthsChart({ months, height }) {
   const data = months.map((m) => ({ ...m, label: mon(m.month) }));
   return (
-    <div style={{ height }} role="img" aria-label="Money in and out by month">
+    <div style={height ? { height } : undefined} className={height ? undefined : 'h-48 sm:h-[260px]'} role="img" aria-label="Money in and out by month">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} barGap={2} barCategoryGap="18%" margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid stroke="#E7E5DD" vertical={false} />
@@ -105,7 +105,7 @@ export function MonthsChart({ months, height = 260 }) {
 export function PropertyTable({ rows }) {
   return (
     <Table rows={rows} rowKey={(r) => r.property_id || 'none'}
-      empty={<p className="px-5 pb-5 text-sm text-muted">Nothing in the books for this year yet.</p>}
+      empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">Nothing in the books for this year yet.</p>}
       columns={[
         { key: 'name', label: 'Property', render: (r) => (r.property_id ? <a className="font-medium hover:underline" href={`#/property/${r.property_id}`}>{r.name}</a> : <span className="text-muted">{r.name}</span>) },
         { key: 'income', label: 'Money in', align: 'right', render: (r) => gbp2(r.income) },
@@ -143,10 +143,10 @@ export function BooksOverview({ filter }) {
   const debt = (loans.data || []).reduce((t, l) => t + (Number(l.balance) || 0), 0);
   const cash = b.bank.reduce((t, a) => t + (a.current_balance || 0), 0);
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       <SyncBar books={b} onSynced={books.reload} />
       <div className="flex justify-end"><Select value={year} onChange={setYear} options={taxYears()} aria-label="Tax year" /></div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <KpiTile label={`Money in ${b.label}`} value={gbp(b.totals.income)} />
         <KpiTile label="Costs" value={gbp(b.totals.costs)} />
         <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint="Before tax, revenue only" />
@@ -158,7 +158,7 @@ export function BooksOverview({ filter }) {
       <Card title="Money in and out by month" subtitle={`${b.label} tax year`}>
         <MonthsChart months={b.months} />
       </Card>
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
         <Card padded={false} className="lg:col-span-2">
           <TableHeader title="Profit by property" subtitle="Link FreeAgent properties in Settings › FreeAgent" />
           <PropertyTable rows={b.properties} />
@@ -169,14 +169,9 @@ export function BooksOverview({ filter }) {
   );
 }
 
-export function KpiTile({ label, value, hint, tone = 'neutral' }) {
-  return (
-    <div className="rounded-lg border border-line bg-white px-5 py-4">
-      <div className="text-xs font-medium uppercase tracking-wide text-muted">{label}</div>
-      <div className={cx('mt-1.5 text-2xl font-semibold tabular-nums', tone === 'danger' ? 'text-rose-700' : 'text-ink')}>{value}</div>
-      {hint && <div className="mt-0.5 text-xs text-muted">{hint}</div>}
-    </div>
-  );
+/** Same look as Stat on every page. */
+export function KpiTile(props) {
+  return <Stat {...props} />;
 }
 
 /** Finance > Transactions: every bank line FreeAgent has, with its category. Read-only. */
@@ -210,7 +205,7 @@ export function Transactions({ filter }) {
             empty={<p className="p-6 text-center text-sm text-muted">{books.data?.connected?.length ? 'No bank lines in FreeAgent for this year and filter.' : 'Connect FreeAgent in Settings › FreeAgent, then Fetch now.'}</p>}
             columns={[
               { key: 'dated_on', label: 'Date', render: (t) => <span className="whitespace-nowrap">{dayMonth(t.dated_on)}</span> },
-              { key: 'description', label: 'Description', render: (t) => <div className="min-w-[180px]"><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
+              { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div className="min-w-[180px]"><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
               { key: 'category', label: 'Category', render: (t) => t.category || <span className="text-muted">—</span> },
               { key: 'entity', label: 'Entity', render: (t) => <EntityChip id={t.entity_id} /> },
               { key: 'status', label: 'In FreeAgent', render: (t) => (Number(t.unexplained_amount) ? (
@@ -248,7 +243,7 @@ export function PropertyLinks({ entityId, name }) {
       <TableHeader title={`Properties: ${name}`} subtitle={`Which FreeAgent ${kind} is which property, so costs land on the right one`}
         actions={suggested.length > 0 && <Button size="sm" disabled={busy} onClick={async () => { for (const p of suggested) await link(p.id, p.suggestion.url); }}>Use {suggested.length} suggestion{suggested.length === 1 ? '' : 's'}</Button>} />
       <ErrorNotice error={error} />
-      <Table rows={properties} empty={<p className="px-5 pb-5 text-sm text-muted">No properties in this entity.</p>}
+      <Table rows={properties} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No properties in this entity.</p>}
         columns={[
           { key: 'name', label: 'In NectarOS' },
           { key: 'fa', label: 'In FreeAgent', render: (p) => (
@@ -260,7 +255,7 @@ export function PropertyLinks({ entityId, name }) {
           ) },
           { key: 'hint', label: '', render: (p) => (p.freeagent_ref ? <Tag tone="success">Linked</Tag> : p.suggestion ? <span className="text-xs text-muted">Suggest {p.suggestion.name}</span> : null) },
         ]} />
-      {!targets.length && <p className="px-5 pb-5 text-sm text-muted">No {kind}s found in this FreeAgent account. In FreeAgent, add one per property (Projects for a company), then explain each line to it.</p>}
+      {!targets.length && <p className="px-3 sm:px-4 pb-5 text-sm text-muted">No {kind}s found in this FreeAgent account. In FreeAgent, add one per property (Projects for a company), then explain each line to it.</p>}
     </Card>
   );
 }

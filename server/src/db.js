@@ -22,6 +22,18 @@ export async function connectPostgres(connectionString) {
   const pool = new pg.Pool({ connectionString });
   return {
     kind: 'postgres',
+    async transaction(run) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const result = await run(client);
+        await client.query('COMMIT');
+        return result;
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally { client.release(); }
+    },
     query: (text, params = []) => pool.query(text, params),
     exec: (sql) => pool.query(sql),
     close: () => pool.end(),
@@ -34,6 +46,7 @@ export async function connectMemory() {
   await db.waitReady;
   return {
     kind: 'pglite',
+    transaction: (run) => db.transaction(run),
     query: (text, params = []) => db.query(text, params),
     exec: (sql) => db.exec(sql),
     close: () => db.close(),

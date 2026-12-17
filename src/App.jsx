@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { navigate } from './router.js';
-import { api } from './os/api.js';
+import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
 import { cx } from './components/ui.jsx';
@@ -13,6 +13,7 @@ const AreasPage = lazy(() => import('./pages/AreasPage.jsx'));
 const DealPage = lazy(() => import('./pages/DealPage.jsx'));
 const AssumptionsPage = lazy(() => import('./pages/AssumptionsPage.jsx'));
 const OfferPackPage = lazy(() => import('./pages/OfferPackPage.jsx'));
+const Investor = lazy(() => import('./os/pages/Investor.jsx'));
 const TodayPage = lazy(() => import('./os/pages/TodayPage.jsx'));
 const PortfolioPage = lazy(() => import('./os/pages/PortfolioPage.jsx'));
 const PropertyPage = lazy(() => import('./os/pages/PropertyPage.jsx'));
@@ -42,6 +43,7 @@ const icon = (d) => (
 );
 
 const NAV = [
+  { id: 'growth', label: 'Capital & growth', href: '#/growth', icon: icon(<path d="M2 18l7-7 4 4 9-10M14 5h8v8" />) },
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M3 12h4l3-8 4 16 3-8h4" />) },
   { id: 'dashboards', label: 'Dashboards', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
   { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
@@ -57,9 +59,12 @@ const NAV = [
 
 const GROUPS = [
   { label: null, ids: ['today', 'dashboards'] },
-  { label: 'CRM', ids: ['deals', 'contacts', 'projects', 'portfolio'] },
-  { label: 'Inbox', ids: ['email', 'chat', 'ask'] },
-  { label: 'Money', ids: ['finance'] },
+  { label: 'Acquire', ids: ['deals'] },
+  { label: 'Deliver', ids: ['projects'] },
+  { label: 'Manage', ids: ['portfolio'] },
+  { label: 'Finance', ids: ['finance','growth'] },
+  { label: 'Relationships', ids: ['contacts','email'] },
+  { label: 'Assistant', ids: ['chat','ask'] },
 ];
 
 const SECTION_NAV = {
@@ -67,11 +72,11 @@ const SECTION_NAV = {
   project: 'projects', projects: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts',
-  finance: 'finance', statement: 'finance', dashboards: 'dashboards', settings: 'settings', ask: 'ask', chat: 'chat', email: 'email',
+  growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', settings: 'settings', ask: 'ask', chat: 'chat', email: 'email',
 };
 
 function PageLoading() {
-  return <div className="h-40 animate-pulse rounded-2xl bg-white/60" aria-busy="true" aria-label="Loading" />;
+  return <div className="h-32 animate-pulse rounded-lg bg-white/60" aria-busy="true" aria-label="Loading" />;
 }
 
 function NectarMark() {
@@ -83,13 +88,13 @@ function NectarMark() {
   );
 }
 
-function Logo() {
+function Logo({ small }) {
   return (
-    <a href="#/" className="flex items-center gap-3">
-      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-lime text-ink">
+    <a href="#/" className="flex items-center gap-2">
+      <span className={cx('flex items-center justify-center bg-lime text-ink', small ? 'h-7 w-7 rounded-md' : 'h-8 w-8 rounded-lg')}>
         <NectarMark />
       </span>
-      <span className="font-display text-xl font-bold tracking-tight text-white">
+      <span className={cx('font-display font-bold tracking-tight text-white', small ? 'text-lg' : 'text-xl')}>
         Nectar<span className="text-lime">OS</span>
       </span>
     </a>
@@ -101,12 +106,12 @@ function StatusCard() {
   const { server } = useStore();
   let line;
   if (session.status === 'ready') line = <>Signed in as {session.me?.user?.name || session.me?.actor}</>;
-  else if (session.status === 'no-server') line = 'Browser only. Connect a server in Settings to unlock the portfolio, contacts and projects.';
+  else if (session.status === 'no-server') line = 'Browser only. Connect a server in Settings.';
   else if (session.status === 'signin' || session.status === 'setup') line = 'Server connected. Sign in to continue.';
   else if (session.status === 'error') line = "Can't reach the server.";
   else line = 'Connecting…';
   return (
-    <div className="rounded-md bg-ink-soft p-3 text-xs text-white/80">
+    <div className="rounded-md bg-ink-soft px-2.5 py-2 text-xs text-white/80">
       <div className="mb-1 flex items-center gap-2 font-semibold text-white">
         <span className={cx('h-2 w-2 rounded-full', session.status === 'ready' ? 'bg-lime' : 'bg-white/40')} />
         {session.status === 'ready' ? 'Connected' : 'Not connected'}
@@ -130,7 +135,7 @@ function Sidebar({ active, onNavigate }) {
       onClick={onNavigate}
       aria-current={active === n.id ? 'page' : undefined}
       className={cx(
-        'relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition',
+        'relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition',
         active === n.id ? 'bg-white/10 text-white before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-lime' : 'text-white/70 hover:bg-white/5 hover:text-white',
       )}
     >
@@ -140,9 +145,9 @@ function Sidebar({ active, onNavigate }) {
   );
   const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
   return (
-    <div className="flex h-full flex-col gap-5 bg-ink px-3 py-4">
+    <div className="flex h-full flex-col gap-4 bg-ink px-2.5 py-3">
       <div className="px-2"><Logo /></div>
-      <nav aria-label="Main" className="flex flex-col gap-4 overflow-y-auto">
+      <nav aria-label="Main" className="flex flex-col gap-3 overflow-y-auto">
         {GROUPS.map((g) => (
           <div key={g.label || 'top'} className="flex flex-col gap-0.5">
             {g.label && <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-white/40">{g.label}</div>}
@@ -158,8 +163,36 @@ function Sidebar({ active, onNavigate }) {
   );
 }
 
-/** HubSpot-style top bar: search contacts, properties and deals from anywhere. */
-function TopBar() {
+/** Search records, emails and documents from anywhere (top bar on desktop, search button on phones). */
+function QuickView({item,close,go}) {
+  const [kind,id]=item.path.slice(1).split('/');
+  const {deals}=useStore();
+  const source={property:'properties',contact:'contacts',project:'projects',email:'email'};
+  const result=useLoad(()=>kind==='deal'?Promise.resolve(deals.find(d=>d.id===id)):api.get('/api/'+source[kind]+'/'+id),item.path);
+  const r=result.data?.email&&kind==='email'?result.data.email:result.data;
+  useEffect(()=>{
+    const dismiss=e=>{if(e.key==='Escape')close();};
+    window.addEventListener('keydown',dismiss);
+    return ()=>window.removeEventListener('keydown',dismiss);
+  },[close]);
+  return <div className="fixed inset-0 z-50 bg-ink/30" onClick={close}>
+    <aside role="dialog" aria-label="Quick view" className="ml-auto h-full w-full max-w-md overflow-y-auto bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+      <button autoFocus className="float-right text-sm text-teal" onClick={close}>Close ×</button>
+      <p className="text-xs uppercase text-muted">{kind}</p><h2 className="my-4 text-xl font-bold">{item.title}</h2>
+      {result.loading?'Loading…':result.error?'Could not load this record.':r&&Object.entries(r).filter(([k,v])=>v&&typeof v!=='object'&&['address','postcode','stage','company','phone','email','status','strategy','from_address','body_text','notes','acquired_on','purchase_price','askingPrice','rent'].includes(k)).map(([k,v])=>
+        <div className="mb-3 break-words text-sm" key={k}><div className="text-xs text-muted">{k.replaceAll('_',' ')}</div>{String(v)}</div>)}
+      <button className="mt-3 rounded-md bg-ink px-4 py-2 text-sm text-white" onClick={()=>go(item.path)}>Open record →</button>
+    </aside>
+  </div>;
+}
+
+function SearchBox(props) {
+  const session = useSession();
+  return <RecordSearch key={[session.status, session.me?.user?.id, session.entityId].join('/')} {...props} />;
+}
+
+function RecordSearch({ autoFocus, onDone }) {
+  const [preview,setPreview]=useState(null);
   const session = useSession();
   const { deals } = useStore();
   const [q, setQ] = useState('');
@@ -169,14 +202,18 @@ function TopBar() {
   useEffect(() => {
     const term = q.trim();
     if (term.length < 2 || session.status !== 'ready') { setHits({ contacts: [], properties: [] }); return undefined; }
+    let live=true;
     const t = setTimeout(() => {
       Promise.all([
         api.get('/api/contacts', { q: term, limit: 5 }).catch(() => []),
-        api.get('/api/properties', { q: term, limit: 5 }).catch(() => []),
-      ]).then(([contacts, properties]) => setHits({ contacts, properties }));
+        api.get('/api/properties', { q: term, limit: 5,...(session.entity?{entity_id:session.entity.id}:{}) }).catch(() => []),
+        api.get('/api/projects',{q:term,limit:5,...(session.entity?{entity_id:session.entity.id}:{})}).catch(()=>[]),
+        api.get('/api/tasks',{q:term,limit:5}).catch(()=>[]),
+        session.isOwner ? api.get('/api/investor/search',{q:term}).catch(()=>[]) : [],
+      ]).then(([contacts,properties,projects,tasks,more])=>live&&setHits({contacts,properties,projects,tasks,more}));
     }, 200);
-    return () => clearTimeout(t);
-  }, [q, session.status]);
+    return () => {live=false;clearTimeout(t);};
+  }, [q, session.status,session.entityId,session.isOwner]);
   useEffect(() => {
     const close = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
     window.addEventListener('mousedown', close);
@@ -184,19 +221,22 @@ function TopBar() {
   }, []);
   const term = q.trim().toLowerCase();
   const dealHits = term.length >= 2 ? deals.filter((d) => [d.address, d.postcode].some((x) => x?.toLowerCase().includes(term))).slice(0, 5) : [];
-  const go = (path) => { setOpen(false); setQ(''); navigate(path); };
+  const go = (path) => { setPreview(null); setOpen(false); setQ(''); onDone?.(); if(path.startsWith('file/'))openFile('/api/attachments/'+path);else navigate(path); };
   const groups = [
+    {label:'Projects',rows:(hits.projects||[]).map(p=>({id:p.id,title:p.name,path:'/project/'+p.id}))},
+    {label:'Tasks',rows:(hits.tasks||[]).map(t=>({id:t.id,title:t.name,sub:t.due_on,path:'/project/'+t.project_id+'?task='+encodeURIComponent(t.id)}))},
+    {label:'Emails and documents',rows:(hits.more||[]).map(r=>({...r,path:r.path||'file/'+r.id}))},
     { label: 'Contacts', rows: hits.contacts.map((c) => ({ id: c.id, title: c.name, sub: [c.kind, c.company].filter(Boolean).join(' · '), path: `/contact/${c.id}` })) },
     { label: 'Properties', rows: hits.properties.map((p) => ({ id: p.id, title: p.name, sub: p.postcode, path: `/property/${p.id}` })) },
     { label: 'Deals', rows: dealHits.map((d) => ({ id: d.id, title: d.address, sub: [d.postcode, d.stage].filter(Boolean).join(' · '), path: `/deal/${d.id}` })) },
   ].filter((g) => g.rows.length);
   return (
-    <div className="sticky top-0 z-20 hidden h-14 items-center gap-4 border-b border-line bg-white px-8 lg:flex no-print">
       <div ref={box} className="relative w-full max-w-md">
-        <input type="search" value={q} placeholder="Search contacts, properties and deals" aria-label="Search everything"
+        {preview && <QuickView item={preview} close={()=>setPreview(null)} go={go}/>}
+        <input type="search" value={q} placeholder="Search records, emails and documents" aria-label="Search everything" autoFocus={autoFocus}
           onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-          onKeyDown={(e) => { if (e.key === 'Enter' && groups[0]) go(groups[0].rows[0].path); if (e.key === 'Escape') setOpen(false); }}
-          className="h-9 w-full rounded-md border border-line bg-paper/60 px-3 text-sm placeholder:text-muted focus:border-teal focus:bg-white focus:outline-none" />
+          onKeyDown={(e) => { if (e.key === 'Enter' && groups[0]) go(groups[0].rows[0].path); if (e.key === 'Escape') { setOpen(false); onDone?.(); } }}
+          className="h-8 w-full rounded-md border border-line bg-paper/60 px-3 text-sm placeholder:text-muted focus:border-teal focus:bg-white focus:outline-none" />
         {open && term.length >= 2 && (
           <div className="absolute left-0 right-0 top-full mt-1 max-h-[420px] overflow-y-auto rounded-lg border border-line bg-white py-1 shadow-lg">
             {groups.length === 0 && <p className="px-3 py-2 text-sm text-muted">No matches. <button type="button" className="text-teal underline" onClick={() => go('/ask')}>Search inside documents</button></p>}
@@ -204,20 +244,32 @@ function TopBar() {
               <div key={g.label}>
                 <div className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted">{g.label}</div>
                 {g.rows.map((r) => (
-                  <button key={r.id} type="button" onClick={() => go(r.path)} className="block w-full px-3 py-1.5 text-left hover:bg-paper">
+                  <div key={r.path+r.id} className="flex items-center">
+                  <button type="button" onClick={() => go(r.path)} className="block w-full px-3 py-1.5 text-left hover:bg-paper">
                     <div className="text-sm font-medium text-ink">{r.title}</div>
                     {r.sub && <div className="text-xs text-muted">{r.sub}</div>}
                   </button>
+                  {!r.path.startsWith('file/') && g.label!=='Tasks' && <button onClick={()=>{setOpen(false);setPreview(r);}} className="px-3 py-2 text-xs text-teal">Preview</button>}
+                  </div>
                 ))}
               </div>
             ))}
           </div>
         )}
       </div>
+  );
+}
+
+/** HubSpot-style top bar on desktop. */
+function TopBar() {
+  const session = useSession();
+  return (
+    <div className="sticky top-0 z-20 hidden h-12 items-center gap-4 border-b border-line bg-white px-6 lg:flex no-print">
+      <SearchBox />
       <div className="ml-auto flex items-center gap-3 text-sm">
         <a href="#/dashboards" className="text-muted hover:text-ink">Dashboards</a>
         <a href="#/settings" className="text-muted hover:text-ink" aria-label="Settings">Settings</a>
-        {session.me?.user?.name && <span className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-soft text-xs font-bold text-teal" title={session.me.user.name}>{session.me.user.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>}
+        {session.me?.user?.name && <span className="flex h-7 w-7 items-center justify-center rounded-full bg-teal-soft text-xs font-bold text-teal" title={session.me.user.name}>{session.me.user.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>}
       </div>
     </div>
   );
@@ -233,11 +285,11 @@ function DealsSubnav({ section }) {
   ];
   return (
     <div className="no-print">
-      <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-[28px]">Deals</h1>
-      <nav aria-label="Deals" className="mb-6 mt-5 flex gap-1 overflow-x-auto border-b border-line">
+      <h1 className="font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">Deals</h1>
+      <nav aria-label="Deals" className="no-scrollbar mb-3 mt-2 flex gap-0.5 overflow-x-auto border-b border-line sm:mb-4">
         {items.map((i) => (
           <a key={i.id} href={i.href} aria-current={section === i.id ? 'page' : undefined}
-            className={cx('-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition', section === i.id ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink')}>
+            className={cx('-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium transition', section === i.id ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink')}>
             {i.label}
           </a>
         ))}
@@ -247,9 +299,12 @@ function DealsSubnav({ section }) {
 }
 
 function Shell() {
+  const { server } = useStore();
   const route = useRoute();
   const [section, id, tab] = route;
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => { setMenuOpen(false); setSearchOpen(false); }, [section, id]);
 
   if (section === 'deal' && tab === 'pack') return <Suspense fallback={null}><OfferPackPage id={id} /></Suspense>;
   if (section === 'lender-pack') return <Suspense fallback={null}><LenderPackPage /></Suspense>;
@@ -258,7 +313,7 @@ function Shell() {
 
   let page;
   switch (section) {
-    case 'deal': page = <DealPage id={id} tab={tab} />; break;
+    case 'deal': page = <DealPage key={id} id={id} tab={tab} />; break;
     case 'deals': page = <InboxPage />; break;
     case 'areas': page = <AreasPage />; break;
     case 'rents': page = <RentsPage />; break;
@@ -268,12 +323,13 @@ function Shell() {
     case 'email': page = <EmailPage id={id} />; break;
     case 'assumptions': page = <AssumptionsPage />; break;
     case 'projects': page = <ProjectsPage />; break;
-    case 'project': page = <ProjectPage id={id} />; break;
+    case 'project': page = <ProjectPage key={id} id={id} />; break;
     case 'portfolio': page = <PortfolioPage tab={id} />; break;
-    case 'property': page = <PropertyPage id={id} tab={tab} />; break;
+    case 'property': page = <PropertyPage key={id} id={id} tab={tab} />; break;
     case 'entity': page = <EntityPage id={id} />; break;
     case 'contacts': page = <ContactsPage />; break;
     case 'contact': page = <ContactPage id={id} />; break;
+    case 'growth': page=<Investor/>; break;
     case 'finance': page = <FinancePage tab={id} />; break;
     case 'dashboards': page = <DashboardsPage />; break;
     case 'statement': page = <StatementPage id={id} />; break;
@@ -288,26 +344,33 @@ function Shell() {
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[224px] lg:block no-print">
         <Sidebar active={active} />
       </aside>
-      <header className="sticky top-0 z-30 flex items-center justify-between bg-ink px-4 py-3 lg:hidden no-print">
-        <Logo />
-        <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} className="rounded-full bg-white/10 px-4 py-2 text-sm font-medium text-white">
-          Menu
-        </button>
+      <header className="sticky top-0 z-30 bg-ink lg:hidden no-print">
+        <div className="flex h-12 items-center gap-1 px-1.5">
+          <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} aria-label="Menu" className="flex h-10 w-10 items-center justify-center rounded-md text-white hover:bg-white/10">
+            {icon(<path d="M4 7h16M4 12h16M4 17h16" />)}
+          </button>
+          <Logo small />
+          <button type="button" onClick={() => setSearchOpen((o) => !o)} aria-expanded={searchOpen} aria-label="Search" className="ml-auto flex h-10 w-10 items-center justify-center rounded-md text-white hover:bg-white/10">
+            {icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>)}
+          </button>
+        </div>
+        {searchOpen && <div className="px-3 pb-2"><SearchBox autoFocus onDone={() => setSearchOpen(false)} /></div>}
       </header>
       {menuOpen && (
-        <div className="fixed inset-0 z-40 bg-ink/40 p-3 lg:hidden" onClick={() => setMenuOpen(false)}>
-          <div className="h-full max-w-[260px] overflow-hidden rounded-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-40 bg-ink/40 lg:hidden" onClick={() => setMenuOpen(false)}>
+          <div className="h-full max-w-[260px] overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <Sidebar active={active} onNavigate={() => setMenuOpen(false)} />
           </div>
         </div>
       )}
       <div className="lg:ml-[224px]"><TopBar /></div>
-      <main className="px-4 py-6 sm:px-6 lg:ml-[224px] lg:px-8 lg:py-6">
+      <main className="px-3 py-3 sm:px-5 sm:py-4 lg:ml-[224px] lg:px-6 lg:py-5">
         <div className={cx('mx-auto', section === 'deals' || section === 'dashboards' || section === 'contacts' ? 'max-w-[1480px]' : 'max-w-[1240px]')}>
           {dealArea && section !== 'deal' && !(section === 'outreach' && id) && <DealsSubnav section={section} />}
+          {server.status === 'error' && <div role="alert" className="mb-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900">Deals could not be saved. {server.error}</div>}
           <Suspense fallback={<PageLoading />}>{page}</Suspense>
           {dealArea && (
-            <footer className="mt-10 text-xs text-muted no-print">
+            <footer className="mt-6 text-[11px] leading-snug text-muted no-print">
               Sold prices: HM Land Registry Price Paid Data, © Crown copyright, OGL v3.0. Postcodes: postcodes.io. Figures are estimates for
               screening deals, not financial or tax advice.
             </footer>

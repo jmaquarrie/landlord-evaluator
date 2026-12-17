@@ -117,6 +117,15 @@ export function Markdown({ text }) {
 
 // ---------------------------------------------------------------- the conversation itself
 
+const prompts={
+  deal:['Challenge this appraisal and cite evidence gaps.','Compare the maximum offer with a delayed refinance.','Draft a due diligence request for approval.'],
+  contact:['Summarise our recent conversations and commitments.','Draft the next follow-up for approval.'],
+  project:['Which dependencies are blocking progress?','Compare quotes and allocated costs with the original plan.','Draft a chase for the next overdue task.'],
+  property:['Explain recent costs and compare rent with plan.','Review refinance readiness and missing documents.','What should I request from the agent?'],
+  email:['Extract deadlines and propose tasks.','Check related activity and draft a reply.'],
+  growth:['Model my strongest leads by buyer.','Which commitments put reserves at risk?'],
+  finance:['Explain the largest changes and cite records.','Check liquidity by entity.']
+};
 export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
@@ -180,14 +189,17 @@ export function Conversation({ conversationId, onConversation, compact = false, 
     <div className={cx('flex min-h-0 flex-col', compact ? 'h-full' : 'h-[calc(100vh-220px)] min-h-[420px]')}>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
         {!messages.length && (
-          <div className="rounded-2xl bg-white p-4 text-sm text-muted ring-1 ring-line">
+          <div className="rounded-lg bg-white p-4 text-sm text-muted ring-1 ring-line">
             {placeholder || 'Ask about your portfolio, deals, money or documents.'}
-            {!placeholder && withContext && ' It knows which page you have open.'}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {(prompts[context?.recordType || (withContext && window.location.hash.split('/')[1])] || ['Prepare a weekly business briefing with source links.','What needs my attention today?']).map(q=>
+                <button type="button" className="rounded-lg bg-teal-soft px-3 py-2 text-left text-xs text-teal" key={q} onClick={()=>setDraft(q)}>{q}</button>)}
+            </div>
           </div>
         )}
         {messages.map((m) => (
           <div key={m.id} className={cx('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
-            <div className={cx('max-w-[85%] rounded-2xl px-4 py-2.5', m.role === 'user' ? 'bg-ink text-white' : m.ok === false ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-white text-ink ring-1 ring-line')}>
+            <div className={cx('max-w-[85%] rounded-lg px-4 py-2.5', m.role === 'user' ? 'bg-ink text-white' : m.ok === false ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-white text-ink ring-1 ring-line')}>
               {m.role === 'user' ? <p className="whitespace-pre-wrap text-sm">{m.content}</p> : m.content ? <Markdown text={m.content} /> : <p className="text-sm text-muted">Thinking…</p>}
               {m.at && !compact && <p className={cx('mt-1 text-[11px]', m.role === 'user' ? 'text-white/60' : 'text-muted')}>{new Date(m.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
             </div>
@@ -205,7 +217,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
           placeholder="Ask Hermes…"
-          className="min-w-0 flex-1 resize-none rounded-xl border border-line bg-white px-3 py-2 text-sm focus:border-teal focus:outline-none"
+          className="min-w-0 flex-1 resize-none rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-teal focus:outline-none"
         />
         {busy
           ? <Button onClick={() => abortRef.current?.abort()}>Stop</Button>
@@ -256,11 +268,11 @@ function ChatPageInner({ id }) {
       <PageHeader title="Chat" subtitle="Your Hermes agent" switcher={false}
         actions={<Button onClick={() => { setCurrent(null); window.location.hash = '#/chat'; }}>New chat</Button>} />
       {cfg.loading ? <Loading /> : cfg.error ? <ErrorNotice error={cfg.error} onRetry={cfg.reload} /> : !cfg.data?.agent ? <NotSetUp /> : (
-        <div className="grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
           <nav aria-label="Chats" className="space-y-1">
             <p className="px-2 text-xs font-medium uppercase tracking-wide text-muted">Recent</p>
             {(list.data || []).map((c) => (
-              <div key={c.id} className={cx('group flex items-center gap-1 rounded-xl pr-1', current === c.id ? 'bg-white shadow-sm ring-1 ring-line' : 'hover:bg-white/60')}>
+              <div key={c.id} className={cx('group flex items-center gap-1 rounded-lg pr-1', current === c.id ? 'bg-white shadow-sm ring-1 ring-line' : 'hover:bg-white/60')}>
                 <a href={`#/chat/${c.id}`} className="min-w-0 flex-1 truncate px-3 py-2 text-sm" aria-current={current === c.id ? 'page' : undefined}>{c.title}</a>
                 <button type="button" onClick={() => remove(c)} className="rounded px-1.5 text-xs text-muted opacity-0 hover:text-ink group-hover:opacity-100 focus:opacity-100" aria-label={`Delete ${c.title}`}>✕</button>
               </div>
@@ -301,12 +313,13 @@ export function ChatLauncher() {
   return (
     <Fragment>
       {!open && (
-        <button type="button" onClick={() => setOpen(true)} className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-ink px-4 py-3 text-sm font-semibold text-white shadow-lg hover:bg-ink-soft no-print" aria-label="Ask Hermes">
-          <span className="h-2 w-2 rounded-full bg-lime" aria-hidden="true" /> Ask Hermes
+        <button type="button" onClick={() => setOpen(true)} className="fixed bottom-3 right-3 z-40 flex h-11 w-11 items-center justify-center gap-2 rounded-full bg-ink text-sm font-semibold text-white shadow-lg hover:bg-ink-soft sm:bottom-5 sm:right-5 sm:h-auto sm:w-auto sm:px-4 sm:py-2.5 no-print" aria-label="Ask Hermes">
+          <svg viewBox="0 0 24 24" className="h-5 w-5 sm:hidden" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>
+          <span className="hidden h-2 w-2 rounded-full bg-lime sm:block" aria-hidden="true" /><span className="hidden sm:inline">Ask Hermes</span>
         </button>
       )}
       {open && (
-        <section role="dialog" aria-label="Chat with Hermes" className="fixed inset-x-3 bottom-3 z-50 flex h-[min(620px,calc(100vh-24px))] flex-col rounded-[22px] bg-paper p-4 shadow-2xl ring-1 ring-line sm:left-auto sm:w-[420px] no-print">
+        <section role="dialog" aria-label="Chat with Hermes" className="fixed inset-x-2 bottom-2 z-50 flex h-[min(620px,calc(100dvh-16px))] flex-col rounded-lg bg-paper p-3 shadow-2xl ring-1 ring-line sm:left-auto sm:w-[420px] no-print">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
               <p className="font-display text-base font-bold">Hermes</p>
@@ -394,7 +407,7 @@ export function HermesSettings() {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-4">
       {msg && <Notice tone="success">{msg}</Notice>}
       {error && <ErrorNotice error={error} />}
       <Card title="Agent" subtitle="Which agent answers">
@@ -415,13 +428,13 @@ export function HermesSettings() {
         <label className="mt-4 block text-sm font-medium" htmlFor="hermes-prompt">Instructions sent with every chat</label>
         <textarea id="hermes-prompt" defaultValue={value.systemPrompt || ''} rows={4} disabled={!owner}
           onBlur={(e) => { if (e.target.value !== (value.systemPrompt || '')) save({ systemPrompt: e.target.value }, 'Instructions saved.'); }}
-          className="mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm" />
+          className="mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm" />
       </Card>
 
       <Card title="Hermes servers" subtitle="One per Hermes profile">
         <div className="space-y-3">
           {cfg.data.connections.map((c) => (
-            <div key={c.id} className="rounded-xl border border-line p-3">
+            <div key={c.id} className="rounded-lg border border-line p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="font-medium">{c.label}</p>
@@ -441,7 +454,7 @@ export function HermesSettings() {
               )}
             </div>
           ))}
-          <div className="grid gap-2 rounded-xl bg-paper p-3 sm:grid-cols-[1fr_1.4fr_1fr_auto] sm:items-end">
+          <div className="grid gap-2 rounded-lg bg-paper p-3 sm:grid-cols-[1fr_1.4fr_1fr_auto] sm:items-end">
             <TextInput label="Name" value={form.label} onChange={(v) => setForm((f) => ({ ...f, label: v }))} placeholder="Work profile" />
             <TextInput label="Address" value={form.url} onChange={(v) => setForm((f) => ({ ...f, url: v }))} placeholder="http://hermes.lan:8642" />
             <TextInput label="API key" type="password" value={form.key} onChange={(v) => setForm((f) => ({ ...f, key: v }))} />

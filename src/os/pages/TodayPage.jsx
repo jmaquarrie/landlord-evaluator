@@ -11,6 +11,7 @@ import { ApprovalsCard } from './AssistantPage.jsx';
 import { GoalsCard } from './PlanningPage.jsx';
 import { dealStages, isInactiveDeal } from '../../lib/defaults.js';
 
+import { Business } from './Investor.jsx';
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening';
@@ -24,7 +25,7 @@ export default function TodayPage() {
     <>
       <PageHeader eyebrow={`${date}${session.entity ? ` · ${session.entity.name}` : ''}`} title={`${greeting()}${name ? `, ${name}` : ''}.`} />
       {session.status === 'ready' ? <Dashboard /> : (
-        <div className="space-y-6">
+        <div className="space-y-4">
           <DealPipeline />
           {session.status === 'loading' ? <Loading /> : <ConnectPanel />}
         </div>
@@ -64,11 +65,11 @@ function Dashboard() {
     ...compliance.filter((c) => propIds.has(c.property_id) && c.status !== 'not_needed' && (c.status === 'missing' || (c.next_due && daysUntil(c.next_due) <= 60)))
       .map((c) => ({ id: `c${c.id}`, when: c.next_due, title: `${settingsRules[c.rule_key] || c.rule_key.replace(/_/g, ' ')} · ${propName(c.property_id)}`, detail: c.status === 'missing' ? 'Not on file' : c.status === 'requested' ? 'Requested from letting agent' : 'Certificate due', href: `#/property/${c.property_id}/compliance`, tone: c.status === 'missing' ? 'danger' : dueTone(c.next_due) })),
     ...tasks.filter((t) => projIds.has(t.project_id) && !t.done_at && t.due_on && daysUntil(t.due_on) <= 14)
-      .map((t) => ({ id: `t${t.id}`, when: t.due_on, title: t.name, detail: projects.find((p) => p.id === t.project_id)?.name, href: `#/project/${t.project_id}`, tone: dueTone(t.due_on, 3) })),
+      .map((t) => ({ id: `t${t.id}`, when: t.due_on, title: t.name, detail: projects.find((p) => p.id === t.project_id)?.name, href: `#/project/${t.project_id}?task=${encodeURIComponent(t.id)}`, tone: dueTone(t.due_on, 3) })),
     ...loans.filter((l) => l.fixed_until && daysUntil(l.fixed_until) <= 183)
-      .map((l) => ({ id: `l${l.id}`, when: l.fixed_until, title: `Fixed rate ends · ${l.lender}`, detail: propName(l.property_id) || 'Review with your broker', href: '#/finance/loans', tone: dueTone(l.fixed_until, 60) })),
+      .map((l) => ({ id: `l${l.id}`, when: l.fixed_until, title: `Fixed rate ends · ${l.lender}`, detail: propName(l.property_id) || 'Review with your broker', href: l.property_id?'#/property/'+l.property_id+'/loans':'#/finance/loans', tone: dueTone(l.fixed_until, 60) })),
     ...insurance.filter((i) => i.renews_on && daysUntil(i.renews_on) <= 45)
-      .map((i) => ({ id: `i${i.id}`, when: i.renews_on, title: `Insurance renewal · ${i.insurer}`, detail: propName(i.property_id), href: '#/finance/insurance', tone: dueTone(i.renews_on, 14) })),
+      .map((i) => ({ id: `i${i.id}`, when: i.renews_on, title: `Insurance renewal · ${i.insurer}`, detail: propName(i.property_id), href: i.property_id?'#/property/'+i.property_id+'/insurance':'#/finance/insurance', tone: dueTone(i.renews_on, 14) })),
     ...tenancies.filter((t) => propIds.has(t.property_id)).flatMap((t) => tenancyFlags(t, settings.tenancy_alerts)
       .filter((f) => f.tone !== 'warning' || f.text.startsWith('Fixed term'))
       .map((f, n) => {
@@ -98,21 +99,22 @@ function Dashboard() {
   const overdue = items.filter((i) => i.when && daysUntil(i.when) < 0).length;
 
   return (
-    <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="space-y-3 sm:space-y-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <Stat dark label="Needs attention" value={String(items.length)} hint={overdue ? `${overdue} overdue` : 'Nothing overdue'} />
         <Stat label="Properties" value={String(properties.length)} hint={session.entity ? session.entity.name : `${session.entities.length} entities`} />
         <Stat label="Live projects" value={String(live.length)} hint={live.some((x) => x.prog.behind) ? 'Some behind plan' : 'On plan'} />
         <Stat label="Borrowing" value={`£${Math.round(loans.reduce((t, l) => t + (l.balance || 0), 0)).toLocaleString('en-GB')}`} hint={`${loans.length} loan${loans.length === 1 ? '' : 's'}`} />
       </div>
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="space-y-5">
+      {session.isOwner && <Business key={session.entityId} compact/>}
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="space-y-3 sm:space-y-4">
         <Card title="Coming up" subtitle="Everything due">
           {items.length === 0 ? <p className="text-sm text-muted">Nothing due. Add compliance dates, loans and policies on each property to fill this in.</p> : (
             <ul className="divide-y divide-line">
               {items.slice(0, showAll ? undefined : 12).map((i) => (
                 <li key={i.id}>
-                  <a href={i.href} className="flex items-center justify-between gap-3 py-2.5 hover:bg-paper/40">
+                  <a href={i.href} className="flex items-center justify-between gap-3 py-2 hover:bg-paper/40">
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium">{i.title}</span>
                       {i.detail && <span className="block truncate text-xs text-muted">{i.detail}</span>}
@@ -131,10 +133,10 @@ function Dashboard() {
         </Card>
         {session.isOwner && <Digest />}
         </div>
-        <div className="space-y-5">
+        <div className="space-y-3 sm:space-y-4">
           <Card title="Live projects" actions={<a href="#/projects" className="text-sm text-teal underline">Board</a>}>
             {live.length === 0 ? <p className="text-sm text-muted">No projects running.</p> : live.map(({ p, prog }) => (
-              <a key={p.id} href={`#/project/${p.id}`} className="block border-t border-line py-3 first:border-t-0 first:pt-0">
+              <a key={p.id} href={`#/project/${p.id}`} className="block border-t border-line py-2 first:border-t-0 first:pt-0">
                 <div className="flex justify-between gap-2 text-sm"><span className="font-medium">{p.name}</span><span className="text-muted">{prog.stage}</span></div>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper"><div className="h-full rounded-full bg-teal" style={{ width: `${(prog.done / prog.total) * 100}%` }} /></div>
                 <div className={`mt-1 text-xs ${prog.behind ? 'text-orange-700' : 'text-muted'}`}>{prog.behind ? `${prog.behind} days behind` : prog.next ? `Next: ${prog.next.name}, ${dayMonth(prog.next.due_on)}` : ''}</div>
@@ -158,9 +160,9 @@ function DealPipeline({ compact }) {
   const recent = [...deals].filter((d) => !isInactiveDeal(d, settings)).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, compact ? 3 : 5);
   return (
     <Card title="Deal pipeline" actions={<a href="#/deals" className="text-sm text-teal underline">All deals</a>}>
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-3">
         {stages.map((s) => (
-          <div key={s} className="rounded-xl bg-paper/70 px-3 py-2">
+          <div key={s} className="rounded-lg bg-paper/70 px-3 py-2">
             <div className="truncate text-[11px] text-muted">{s}</div>
             <div className="font-display text-xl font-bold">{count(s)}</div>
           </div>
@@ -189,7 +191,7 @@ function Digest() {
         <ul className="divide-y divide-line">
           {r.items.map((i) => (
             <li key={i.id}>
-              <a href={`#/deal/${i.id}`} className="flex items-center gap-3 py-2.5 hover:bg-paper/40">
+              <a href={`#/deal/${i.id}`} className="flex items-center gap-3 py-2 hover:bg-paper/40">
                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${i.score >= 70 ? 'bg-lime text-ink' : i.score >= 50 ? 'bg-teal-soft text-teal' : 'bg-paper text-muted'}`}>{i.score}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{i.address}</span>

@@ -64,7 +64,7 @@ function Contact({ id }) {
   // HubSpot-style record: profile and properties left, activity in the middle, associations right.
   return (
     <>
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mb-3 flex items-center justify-between gap-3">
         <a href="#/contacts" className="text-sm font-medium text-teal hover:underline">‹ Contacts</a>
         {canWrite && !c.deleted_at && (
           <ActionsMenu items={[
@@ -84,9 +84,9 @@ function Contact({ id }) {
           {canWrite && <button type="button" disabled={busy} className="ml-2 font-medium underline" onClick={() => act(async () => { await api.post(`/api/contacts/${c.id}/restore`); contact.reload(); })}>Restore</button>}
         </Notice></div>
       )}
-      <div className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_300px]">
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_300px]">
         <div className="space-y-4">
-          <section className="rounded-lg border border-line bg-white p-5 text-center">
+          <section className="rounded-lg border border-line bg-white p-3 sm:p-4 text-center">
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-teal-soft text-xl font-bold text-teal">{initials(c.name)}</span>
             <h1 className="mt-3 font-display text-xl font-bold text-ink">{c.name}{c.core_team && <span className="ml-1.5" title="Core team">★</span>}</h1>
             <p className="text-sm text-muted">{[c.kind, c.company].filter(Boolean).join(' · ')}</p>
@@ -159,6 +159,7 @@ function LinkedName({ link }) {
 }
 
 function LinkModal({ contactId, onClose, onSaved }) {
+  const { isOwner } = useSession();
   const [type, setType] = useState('property');
   const def = LINKABLE[type];
   const options = useLoad(() => api.get(`/api/${def.path}`, { limit: 1000 }), type);
@@ -177,7 +178,7 @@ function LinkModal({ contactId, onClose, onSaved }) {
     <Modal open title="Link to a record" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!recordId} onClick={save}>Link</Button></>}>
       <div className="space-y-3">
         <ErrorNotice error={error || options.error} />
-        <Select label="Type" value={type} onChange={(v) => { setType(v); setRecordId(''); }} options={Object.entries(LINKABLE).map(([k, v]) => ({ value: k, label: v.label }))} />
+        <Select label="Type" value={type} onChange={(v) => { setType(v); setRecordId(''); }} options={Object.entries(LINKABLE).filter(([key]) => key !== 'deal' || isOwner).map(([k, v]) => ({ value: k, label: v.label }))} />
         <Select label={def.label} value={recordId} onChange={setRecordId}
           options={[{ value: '', label: 'Choose…' }, ...(options.data || []).map((r) => ({ value: r.id, label: def.name ? def.name(r) : r.name }))]} />
         <Select label="Role" value={role} onChange={setRole}
@@ -215,7 +216,7 @@ function Timeline({ contactId, canWrite, kinds, onLogged }) {
   return (
     <Card title="Timeline" subtitle="Calls, emails and meetings">
       {canWrite && (
-        <div className="mb-4 space-y-2 rounded-xl bg-paper p-3">
+        <div className="mb-4 space-y-2 rounded-lg bg-paper p-3">
           <ErrorNotice error={error} />
           <div className="flex flex-wrap gap-2">
             <select aria-label="Kind" className="h-9 rounded-lg border border-line bg-white px-2 text-sm" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>

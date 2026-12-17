@@ -136,6 +136,43 @@ describe('per-entity access', () => {
     expect((await call('GET', '/api/feedback/export', null, 'spouse')).status).toBe(403);
   });
 
+  it('keeps investor records, modelling, insights and sync edits owner-only', async () => {
+    for (const path of ['', '/search?q=sample', '/history/' + ids.houseA])
+      expect((await call('GET', '/api/investor' + path, null, 'spouse')).status).toBe(403);
+    for (const path of ['scenario', 'insights', 'start', 'complete', 'allocate'])
+      expect((await call('POST', '/api/investor/' + path, {}, 'spouse')).status).toBe(403);
+    expect((await call('PATCH', '/api/state', {}, 'spouse')).status).toBe(403);
+    for (const path of ['start', 'complete', 'allocate'])
+      expect((await call('POST', '/api/investor/' + path, {}, 'automation-secret')).status).toBe(403);
+  });
+
+  it('keeps personal appraisal inputs out of shared projects and limits contact links', async () => {
+    const d = { id: 'private', address: 'Example Road', purchasePrice: 90000, rent: 950, arv: 155000,
+      overrides: { buyer: { owners: [{ name: 'Private owner', income: 43210, share: 1 }] } } };
+    await call('POST', '/api/import', { deals: [d] }, 'owner');
+    const contact = (await call('POST', '/api/contacts', { name: 'Sample solicitor' }, 'owner')).body;
+    const start = await call('POST', '/api/investor/start', {
+      entity_id: ids.joint, name: 'Purchase', deal_id: d.id, template_id: 'tpl-brr-purchase-to-let-v1',
+      team: { Solicitor: contact.id },
+    }, 'owner');
+    expect(start.status).toBe(200);
+    const p = start.body.project;
+    expect(p.data.baseline).toBeTruthy();
+    expect(JSON.stringify(p)).not.toContain('43210');
+    expect((await call('GET', '/api/deals/private', null, 'spouse')).status).toBe(403);
+    expect((await call('GET', '/api/deals', null, 'spouse')).body).toEqual([]);
+    const member = (await call('GET', '/api/projects/' + p.id, null, 'spouse')).body;
+    expect(member.data.baseline).toBeUndefined();
+    expect(member.deal_id).toBeNull();
+    const patch = await call('PATCH', '/api/projects/' + p.id, { data: { review: { lessons: 'Review' } } }, 'spouse');
+    expect(patch.body.data.baseline).toBeUndefined();
+    expect((await call('GET', '/api/projects/' + p.id, null, 'owner')).body.data.baseline).toEqual(p.data.baseline);
+    const links = '/api/record-links?contact_id=' + contact.id;
+    expect((await call('GET', links, null, 'accountant')).body).toEqual([]);
+    expect((await call('GET', links, null, 'spouse')).body.map(l => l.record_type)).toEqual(['project']);
+    expect((await call('GET', links, null, 'owner')).body).toHaveLength(2);
+  });
+
   it('shows members only their own books, bank lines and dashboards data', async () => {
     const books = (await call('GET', '/api/reports/books?from=2025-04-06&to=2026-04-05', null, 'accountant')).body;
     expect(books.totals.income).toBe(900);

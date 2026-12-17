@@ -68,6 +68,32 @@ export function createServer({ url, token, actor = 'hermes', fetchImpl } = {}) {
     return { property: p, compliance, tenancies, loans };
   });
 
+  tool('investment_brief','Current capital by buyer, goals, outstanding work, preferences and possible unanswered threads. Shared leads are not committed.',{entity_id:z.string().optional()},async args=>{
+    const {forecasts,projects,waiting,people,goals,profile,on}=await api('GET','/api/investor'+q(args));
+    return {on,profile,goals,waiting,people,projects,capital:forecasts.map(({name,entity_id,startCash,available,committed,cashSource,reserveTarget,missing,incomplete})=>({name,entity_id,startCash,available,committed,cashSource,reserveTarget,missing,incomplete}))};
+  });
+  tool('appraisal','Saved underwriting, purchase costs, rental cover, ceiling, buy box, cashflow and maximum offer. Cite the deal.',{id:z.string()},async({id})=>{
+    const {deals,profile,on}=await api('GET','/api/investor');
+    return {on,profile,source:'#/deal/'+id,deal:deals.find(d=>d.id===id)||null};
+  });
+  tool('model_purchases','Run NectarOS calculations for proposed acquisitions. Rate in points, works increase and valuation fall in percent, delay and void in months.',
+    {entity_id:z.string(),ids:z.array(z.string()),stress:z.object({delay:z.number().optional(),works:z.number().optional(),rate:z.number().optional(),value:z.number().optional(),void:z.number().optional(),portfolio:z.boolean().optional()}).optional()},
+    async args=>api('POST','/api/investor/scenario',args));
+  tool('propose_project_task','Queue a project task for owner approval. Include the source record or document in the reason.',
+    {id:z.string(),name:z.string().min(1).max(200),due_on:z.string().optional(),reason:z.string()},async({id,name,due_on,reason})=>{
+      const p=await api('GET','/api/projects/'+encodeURIComponent(id));
+      return api('POST','/api/approvals',{kind:'task',executor:'app',record_type:'project',record_id:p.id,entity_id:p.entity_id,title:name,
+        summary:[p.name,due_on,reason].filter(Boolean).join(' · '),payload:{action:'project_follow_up',name,due_on,source:reason}});
+    });
+  tool('project_review','Budget, actuals, evidence gaps and outstanding tasks.',{id:z.string()},async({id})=>{
+    const path='/api/projects/'+encodeURIComponent(id);
+    const [review,budget,tasks]=await Promise.all([api('GET',path+'/review'),api('GET',path+'/budget'),api('GET','/api/tasks'+q({project_id:id,limit:500}))]);
+    return {source:'#/project/'+id,review,totals:budget.totals,unallocated:budget.available.length,open:tasks.filter(t=>!t.done_at)};
+  });
+  tool('property_activity','Related projects, deal, next task and latest events.',{id:z.string()},async({id})=>{
+    const h=await api('GET','/api/investor/history/'+encodeURIComponent(id));
+    return {...h,events:h.events.slice(0,20),source:'#/property/'+id+'/activity'};
+  });
   tool('list_deals', 'Deals in the pipeline, optionally one stage.', { stage: z.string().optional() }, async ({ stage }) =>
     (await api('GET', `/api/deals${q({ stage, limit: 500 })}`)).map((d) => ({ id: d.id, stage: d.stage, address: d.data?.address, postcode: d.data?.postcode, askingPrice: d.data?.askingPrice, signals: d.data?.signals })));
 

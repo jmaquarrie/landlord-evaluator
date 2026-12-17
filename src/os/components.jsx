@@ -36,7 +36,7 @@ export function EntitySwitcher() {
   if (status !== 'ready' || entities.length === 0) return null;
   const options = [{ id: HOUSEHOLD, name: 'Household', color: '#9AA39E' }, ...entities];
   return (
-    <div role="radiogroup" aria-label="Show data for" className="flex flex-wrap gap-1 rounded-full border border-line bg-white p-1">
+    <div role="radiogroup" aria-label="Show data for" className="no-scrollbar flex max-w-full gap-0.5 overflow-x-auto rounded-md border border-line bg-white p-0.5">
       {options.map((e) => (
         <button
           key={e.id}
@@ -45,7 +45,7 @@ export function EntitySwitcher() {
           aria-checked={entityId === e.id}
           onClick={() => setEntityId(e.id)}
           className={cx(
-            'inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition',
+            'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 text-xs font-semibold transition',
             entityId === e.id ? 'bg-ink text-white' : 'text-ink hover:bg-paper',
           )}
         >
@@ -59,13 +59,13 @@ export function EntitySwitcher() {
 
 export function PageHeader({ eyebrow, title, subtitle, actions, switcher = true }) {
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 sm:mb-4">
       <div className="min-w-0">
-        {eyebrow && <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-teal">{eyebrow}</div>}
-        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-[28px]">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
+        {eyebrow && <div className="text-[11px] font-semibold uppercase tracking-wide text-teal">{eyebrow}</div>}
+        <h1 className="truncate font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">{title}</h1>
+        {subtitle && <p className="truncate text-sm text-muted">{subtitle}</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex max-w-full flex-wrap items-center gap-2">
         {actions}
         {switcher && <EntitySwitcher />}
       </div>
@@ -93,7 +93,7 @@ export function ErrorNotice({ error, onRetry }) {
 
 export function Loading() {
   return (
-    <div className="py-10 text-center">
+    <div className="py-6 text-center">
       <Spinner />
     </div>
   );
@@ -102,17 +102,17 @@ export function Loading() {
 /** Header row for a Card that holds a full-width table (Card padded={false}). */
 export function TableHeader({ title, subtitle, actions }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 px-5 pb-4 pt-5">
-      <div>
-        <h2 className="text-[15px] font-semibold text-ink">{title}</h2>
-        {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
+    <div className="flex flex-wrap items-start justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
+      <div className="min-w-0">
+        <h2 className="text-sm font-semibold text-ink">{title}</h2>
+        {subtitle && <p className="text-xs text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
 
-/** A plain table in the design's style. columns: [{ key, label, render?, className?, align? }] */
+/** A plain table in the design's style. Cells don't wrap (the table scrolls sideways on phones) unless the column sets wrap. columns: [{ key, label, render?, className?, align?, wrap? }] */
 export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }) {
   if (!rows?.length) return empty ?? null;
   return (
@@ -121,7 +121,7 @@ export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }
         <thead>
           <tr className="border-b border-line bg-paper/60 text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={cx('px-4 py-2.5 font-medium', c.align === 'right' && 'text-right', c.className)}>
+              <th key={c.key} scope="col" className={cx('whitespace-nowrap px-3 py-2 font-medium', c.align === 'right' && 'text-right', c.className)}>
                 {c.label}
               </th>
             ))}
@@ -135,7 +135,7 @@ export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }
               className={cx('border-b border-line last:border-b-0', onRowClick && 'cursor-pointer hover:bg-paper/50')}
             >
               {columns.map((c) => (
-                <td key={c.key} className={cx('px-4 py-3 align-middle', c.align === 'right' && 'text-right tabular-nums', c.className)}>
+                <td key={c.key} className={cx('px-3 py-2 align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}>
                   {c.render ? c.render(r) : (r[c.key] ?? '—')}
                 </td>
               ))}
@@ -265,6 +265,53 @@ async function pickFromDrive() {
   });
 }
 
+function ProposeTask({finding,attachment,projectId}) {
+  const [open,toggle]=useState(false);
+  const [name,setName]=useState(finding.next);
+  const [due,setDue]=useState('');
+  const [status,setStatus]=useState('');
+  const [error,setError]=useState(null);
+  const submit=async()=>{
+    setStatus('Preparing…');setError(null);
+    try{
+      const p=await api.get('/api/projects/'+projectId);
+      await api.post('/api/approvals',{kind:'task',executor:'app',record_type:'project',record_id:p.id,entity_id:p.entity_id,
+        title:name,summary:[p.name,due,finding.title,finding.quote].filter(Boolean).join(' · '),
+        payload:{action:'project_follow_up',name,due_on:due||null,source:attachment||finding.path}});
+      setStatus('Queued for approval on Today');
+    }catch(e){setError(e);setStatus('');}
+  };
+  if(status)return <p>{status}</p>;
+  return open?<div className="space-y-2"><TextInput label="Task" value={name} onChange={setName}/>
+    <TextInput label="Due" type="date" value={due} onChange={setDue}/><ErrorNotice error={error}/>
+    <Button disabled={!name.trim()} onClick={submit}>Queue for approval</Button>
+    <Button onClick={()=>toggle(false)}>Cancel</Button></div>:<Button size="sm" onClick={()=>toggle(true)}>Propose task</Button>;
+}
+export function Insights({attachment,entity_id,projectId}) {
+  const [items,setItems]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState(null);
+  const run=async()=>{
+    setBusy(true);setError(null);
+    try{setItems(await api.post('/api/investor/insights',{attachment,entity_id}));}
+    catch(e){setError(e);}finally{setBusy(false);}
+  };
+  return <div className="my-2 text-sm">
+    <Button size="sm" disabled={busy} onClick={items?()=>setItems(null):run}>{busy?'Reading…':items?'Close review':attachment?'Review with AI':'Generate weekly AI briefing'}</Button>
+    <ErrorNotice error={error}/>
+    {items && <div className="mt-2 rounded-lg bg-paper p-3">
+      <p className="text-xs text-muted">{attachment?'AI review of the first 18,000 indexed characters. Check each extract.':'AI summary of up to 100 current records, including tasks completed in the last seven days.'}</p>
+      {!items.length && <p>No supported findings returned.</p>}
+      {items.map((i,n)=><div className="mt-3" key={n}>
+        {i.path?<a className="font-medium text-teal underline" href={i.path}>{i.title}</a>:<strong>{i.title}</strong>}
+        <p>{i.finding}</p>{i.quote&&<blockquote className="my-1 border-l-2 border-teal pl-3">“{i.quote}”</blockquote>}
+        <p className="text-muted">{i.next}</p>
+        {(projectId||i.path?.startsWith('#/project/'))&&<ProposeTask finding={i} attachment={attachment} projectId={projectId||i.path.split('/')[2]}/>}
+      </div>)}
+    </div>}
+  </div>;
+}
+
 export function AttachmentsPanel({ recordType, recordId, canWrite = true, title = 'Documents and photos' }) {
   const files = useLoad(() => api.get(`/api/attachments/${recordType}/${recordId}`), `${recordType}/${recordId}`);
   const session = useSession();
@@ -336,7 +383,7 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
       <ErrorNotice error={error || files.error} />
       {canWrite && (
         <div
-          className="mb-4 rounded-xl border border-dashed border-line bg-paper/50 p-4 text-center"
+          className="mb-3 rounded-lg border border-dashed border-line bg-paper/50 p-3 text-center"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
@@ -347,6 +394,10 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
           <div className="mt-2 flex flex-wrap items-end justify-center gap-2">
             <TextInput label="Tags (optional)" placeholder="certificate, gas" value={tags} onChange={setTags} className="w-48 text-left" />
             <Button disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Working…' : 'Choose files'}</Button>
+            {recordType==='deal' && <>
+              <label className="cursor-pointer text-sm text-teal">Take photo<input className="hidden" type="file" accept="image/*" capture="environment" onChange={e=>upload(e.target.files)}/></label>
+              <label className="cursor-pointer text-sm text-teal">Voice note<input className="hidden" type="file" accept="audio/*" capture="user" onChange={e=>upload(e.target.files)}/></label>
+            </>}
             {canDrive && <Button disabled={busy} onClick={fromDrive}>From Google Drive</Button>}
           </div>
           {session.isOwner && drive.data && !canDrive && (
@@ -386,6 +437,7 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
               {a.text_status === 'ocr_pending' && <Tag title="Reading the text from this scan">Reading…</Tag>}
               {a.text_status === 'no_text' && <Tag title="No text found, so it won't show in searches">No text</Tag>}
               <span className="text-xs text-muted">{Math.max(1, Math.round((a.size || 0) / 1024))} KB · {a.created_at?.slice(0, 10)}</span>
+              {session.isOwner && ['ok','ocr'].includes(a.text_status) && <Insights attachment={a.id} projectId={recordType==='project'?recordId:null}/>}
               {canWrite && <Button size="sm" variant="ghost" onClick={() => remove(a)} aria-label={`Delete ${a.filename}`}>Delete</Button>}
             </li>
           ))}
