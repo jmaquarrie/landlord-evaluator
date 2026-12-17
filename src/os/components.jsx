@@ -265,6 +265,53 @@ async function pickFromDrive() {
   });
 }
 
+function ProposeTask({finding,attachment,projectId}) {
+  const [open,toggle]=useState(false);
+  const [name,setName]=useState(finding.next);
+  const [due,setDue]=useState('');
+  const [status,setStatus]=useState('');
+  const [error,setError]=useState(null);
+  const submit=async()=>{
+    setStatus('Preparing…');setError(null);
+    try{
+      const p=await api.get('/api/projects/'+projectId);
+      await api.post('/api/approvals',{kind:'task',executor:'app',record_type:'project',record_id:p.id,entity_id:p.entity_id,
+        title:name,summary:[p.name,due,finding.title,finding.quote].filter(Boolean).join(' · '),
+        payload:{action:'project_follow_up',name,due_on:due||null,source:attachment||finding.path}});
+      setStatus('Queued for approval on Today');
+    }catch(e){setError(e);setStatus('');}
+  };
+  if(status)return <p>{status}</p>;
+  return open?<div className="space-y-2"><TextInput label="Task" value={name} onChange={setName}/>
+    <TextInput label="Due" type="date" value={due} onChange={setDue}/><ErrorNotice error={error}/>
+    <Button disabled={!name.trim()} onClick={submit}>Queue for approval</Button>
+    <Button onClick={()=>toggle(false)}>Cancel</Button></div>:<Button size="sm" onClick={()=>toggle(true)}>Propose task</Button>;
+}
+export function Insights({attachment,entity_id,projectId}) {
+  const [items,setItems]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState(null);
+  const run=async()=>{
+    setBusy(true);setError(null);
+    try{setItems(await api.post('/api/investor/insights',{attachment,entity_id}));}
+    catch(e){setError(e);}finally{setBusy(false);}
+  };
+  return <div className="my-2 text-sm">
+    <Button size="sm" disabled={busy} onClick={items?()=>setItems(null):run}>{busy?'Reading…':items?'Close review':attachment?'Review with AI':'Generate weekly AI briefing'}</Button>
+    <ErrorNotice error={error}/>
+    {items && <div className="mt-2 rounded-lg bg-paper p-3">
+      <p className="text-xs text-muted">{attachment?'AI review of the first 18,000 indexed characters. Check each extract.':'AI summary of up to 100 current records, including tasks completed in the last seven days.'}</p>
+      {!items.length && <p>No supported findings returned.</p>}
+      {items.map((i,n)=><div className="mt-3" key={n}>
+        {i.path?<a className="font-medium text-teal underline" href={i.path}>{i.title}</a>:<strong>{i.title}</strong>}
+        <p>{i.finding}</p>{i.quote&&<blockquote className="my-1 border-l-2 border-teal pl-3">“{i.quote}”</blockquote>}
+        <p className="text-muted">{i.next}</p>
+        {(projectId||i.path?.startsWith('#/project/'))&&<ProposeTask finding={i} attachment={attachment} projectId={projectId||i.path.split('/')[2]}/>}
+      </div>)}
+    </div>}
+  </div>;
+}
+
 export function AttachmentsPanel({ recordType, recordId, canWrite = true, title = 'Documents and photos' }) {
   const files = useLoad(() => api.get(`/api/attachments/${recordType}/${recordId}`), `${recordType}/${recordId}`);
   const session = useSession();
@@ -347,6 +394,10 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
           <div className="mt-2 flex flex-wrap items-end justify-center gap-2">
             <TextInput label="Tags (optional)" placeholder="certificate, gas" value={tags} onChange={setTags} className="w-48 text-left" />
             <Button disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Working…' : 'Choose files'}</Button>
+            {recordType==='deal' && <>
+              <label className="cursor-pointer text-sm text-teal">Take photo<input className="hidden" type="file" accept="image/*" capture="environment" onChange={e=>upload(e.target.files)}/></label>
+              <label className="cursor-pointer text-sm text-teal">Voice note<input className="hidden" type="file" accept="audio/*" capture="user" onChange={e=>upload(e.target.files)}/></label>
+            </>}
             {canDrive && <Button disabled={busy} onClick={fromDrive}>From Google Drive</Button>}
           </div>
           {session.isOwner && drive.data && !canDrive && (
@@ -386,6 +437,7 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
               {a.text_status === 'ocr_pending' && <Tag title="Reading the text from this scan">Reading…</Tag>}
               {a.text_status === 'no_text' && <Tag title="No text found, so it won't show in searches">No text</Tag>}
               <span className="text-xs text-muted">{Math.max(1, Math.round((a.size || 0) / 1024))} KB · {a.created_at?.slice(0, 10)}</span>
+              {session.isOwner && ['ok','ocr'].includes(a.text_status) && <Insights attachment={a.id} projectId={recordType==='project'?recordId:null}/>}
               {canWrite && <Button size="sm" variant="ghost" onClick={() => remove(a)} aria-label={`Delete ${a.filename}`}>Delete</Button>}
             </li>
           ))}

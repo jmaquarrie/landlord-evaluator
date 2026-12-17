@@ -58,17 +58,24 @@ function pick(r, body) {
   return out;
 }
 
-export async function getRecord(db, path, id, { access = FULL_ACCESS } = {}) {
+export async function getRecord(db, path, id, { access = FULL_ACCESS, internal = false } = {}) {
   const r = resource(path);
   const { rows } = await db.query(`SELECT * FROM ${r.table} WHERE id = $1`, [id]);
   if (!rows[0]) throw notFound(`${path} ${id} not found`);
   await assertCan(db, r, access, rows[0], 'read');
-  return hidePrivate(r, access, rows[0]);
+  return internal ? rows[0] : hidePrivate(r, access, rows[0]);
 }
 
 // Columns only owners may see (e.g. a person's income), blanked for members.
 function hidePrivate(r, access, row) {
-  if (access.isOwner || !r.ownerOnlyColumns) return row;
+  if (access.isOwner) return row;
+  if (r.table === 'projects') {
+    const data = { ...row.data };
+    delete data.baseline;
+    delete data.emailId;
+    return { ...row, deal_id: null, data };
+  }
+  if (!r.ownerOnlyColumns) return row;
   const out = { ...row };
   for (const c of r.ownerOnlyColumns) delete out[c];
   return out;
@@ -124,10 +131,22 @@ export async function listRecords(db, path, query = {}, { access = FULL_ACCESS }
   return (await db.query(sql, params)).rows.map((row) => hidePrivate(r, access, row));
 }
 
-export async function createRecord(db, path, body, { access = FULL_ACCESS } = {}) {
+async function checkProjectLine(db, row, access) {
+  if (!row.project_id) return;
+  const project = await getRecord(db, 'projects', row.project_id, { access });
+  if (project.entity_id !== row.entity_id || (project.property_id && project.property_id !== row.property_id))
+    throw badRequest('The project and transaction must belong to the same buyer and property.');
+}
+
+export async function createRecord(db, path, body, { access = FULL_ACCESS, purchase = false } = {}) {
   const { actor } = access;
   const r = resource(path);
   let row = pick(r, body);
+  if (path === 'projects') {
+    if (row.deal_id) requireOwner(access);
+    if (row.data?.baseline && !purchase) throw badRequest('Use the purchase form to save an appraisal.');
+  }
+  if (path === 'ledger' && row.source === 'freeagent') throw badRequest('Sync this transaction from FreeAgent.');
   for (const col of r.required || []) {
     if (row[col] === undefined || row[col] === null || row[col] === '') throw badRequest(`${col} is required`);
   }
@@ -136,6 +155,7 @@ export async function createRecord(db, path, body, { access = FULL_ACCESS } = {}
   if (r.custom) row.custom = validateCustom(row.custom || {}, await fieldDefs(db, r.custom), { creating: true });
   if (r.beforeWrite) row = await r.beforeWrite(db, row);
   row = await checkOwnership(db, r, row);
+  if (path === 'ledger') await checkProjectLine(db, row, access);
   const id = body.id || newId();
   await assertCan(db, r, access, { ...row, id }, 'write');
   const cols = ['id', ...Object.keys(row)];
@@ -153,15 +173,31 @@ export async function createRecord(db, path, body, { access = FULL_ACCESS } = {}
     );
   }
   await audit(db, { actor, action: 'create', recordType: path, recordId: created.id, after: created });
-  return created;
+  return hidePrivate(r, access, created);
 }
 
-export async function updateRecord(db, path, id, body, { access = FULL_ACCESS } = {}) {
+export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, allocation = false, purchase = false } = {}) {
   const { actor } = access;
   const r = resource(path);
-  const before = await getRecord(db, path, id, { access });
+  const before = await getRecord(db, path, id, { access, internal: true });
   await assertCan(db, r, access, before, 'write');
   let patch = pick(r, body);
+  if (path === 'projects') {
+    if (patch.deal_id !== undefined || (before.deal_id && (patch.entity_id !== undefined || patch.property_id !== undefined)))
+      requireOwner(access);
+    if (before.data?.baseline && ['deal_id','entity_id','property_id'].some((k) =>
+        patch[k] !== undefined && before[k] !== patch[k] && (k !== 'property_id' || before.property_id || !purchase)))
+      throw badRequest('The project belongs to the buyer and deal in its original appraisal.');
+    if (patch.data !== undefined) {
+      if (patch.data?.baseline && !before.data?.baseline) throw badRequest('Use the purchase form to save an appraisal.');
+      patch.data = { ...patch.data };
+      if (before.data?.baseline) patch.data.baseline = before.data.baseline;
+      if (!access.isOwner && before.data?.emailId) patch.data.emailId = before.data.emailId;
+    }
+  }
+  if (path === 'ledger' && (before.source === 'freeagent' || patch.source === 'freeagent')
+      && !(allocation && access.isOwner && Object.keys(patch).every((k) => k === 'project_id')))
+    throw badRequest('Only project allocation can change here. Edit the source in FreeAgent.');
   if (path === 'properties' && patch.entity_id && patch.entity_id !== before.entity_id) {
     throw badRequest('Move a property between entities with POST /api/properties/:id/transfer, so history is kept');
   }
@@ -175,10 +211,11 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS } 
     const merged = await checkOwnership(db, r, { ...before, ...patch });
     patch.entity_id = merged.entity_id;
   }
+  if (path === 'ledger') await checkProjectLine(db, { ...before, ...patch }, access);
   if (r.beforeWrite) patch = await r.beforeWrite(db, patch, before);
   await assertCan(db, r, access, { ...before, ...patch }, 'write');
   const cols = Object.keys(patch);
-  if (!cols.length) return before;
+  if (!cols.length) return hidePrivate(r, access, before);
   const sets = cols.map((c, i) => `${c} = $${i + 2}`);
   if (!r.noUpdatedAt) sets.push('updated_at = now()');
   const { rows } = await db.query(
@@ -186,7 +223,7 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS } 
     [id, ...cols.map((c) => toParam(r, c, patch[c]))],
   );
   await audit(db, { actor, action: 'update', recordType: path, recordId: id, before, after: rows[0] });
-  return rows[0];
+  return hidePrivate(r, access, rows[0]);
 }
 
 export async function deleteRecord(db, path, id, { access = FULL_ACCESS, permanent = false } = {}) {
@@ -194,6 +231,11 @@ export async function deleteRecord(db, path, id, { access = FULL_ACCESS, permane
   const r = resource(path);
   const before = await getRecord(db, path, id, { access });
   await assertCan(db, r, access, before, 'write');
+  if (path === 'ledger' && before.source === 'freeagent') throw badRequest('Edit the source in FreeAgent.');
+  if (path === 'projects' && !access.isOwner) {
+    const linked = (await db.query('SELECT deal_id FROM projects WHERE id=$1', [id])).rows[0];
+    if (linked?.deal_id) requireOwner(access);
+  }
   // Soft-delete types (contacts) go to the archive first; only an archived row can be deleted for good.
   if (r.softDelete && !permanent) {
     if (before.deleted_at) return before;

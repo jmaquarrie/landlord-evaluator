@@ -96,7 +96,7 @@ export async function mirrorExplanations(db, client, entityId, { accounts, from,
 /** Point mirrored lines at the property linked to their FreeAgent property or project. */
 export async function retagProperties(db, entityId) {
   const r = await db.query(
-    `UPDATE ledger_lines l SET property_id = p.id, updated_at = now()
+    `UPDATE ledger_lines l SET property_id = p.id, project_id = NULL, updated_at = now()
        FROM properties p
       WHERE l.source = 'freeagent' AND l.entity_id = $1 AND l.external_target IS NOT NULL
         AND p.freeagent_ref = l.external_target AND p.entity_id = l.entity_id
@@ -104,7 +104,7 @@ export async function retagProperties(db, entityId) {
     [entityId],
   );
   await db.query(
-    `UPDATE ledger_lines l SET property_id = NULL, updated_at = now()
+    `UPDATE ledger_lines l SET property_id = NULL, project_id = NULL, updated_at = now()
       WHERE l.source = 'freeagent' AND l.entity_id = $1 AND l.property_id IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM properties p WHERE p.id = l.property_id AND p.freeagent_ref = l.external_target)`,
     [entityId],

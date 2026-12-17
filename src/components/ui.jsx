@@ -136,11 +136,11 @@ export function TextInput({ label, hint, value, onChange, className, ...props })
   );
 }
 
-export function Select({ label, hint, value, onChange, options, className, 'aria-label': ariaLabel }) {
+export function Select({ label, hint, value, onChange, options, className, disabled, 'aria-label': ariaLabel }) {
   return (
     <Field label={label} hint={hint} className={className}>
       {(id) => (
-        <select id={id} aria-label={ariaLabel} className={inputClass} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+        <select id={id} aria-label={ariaLabel} disabled={disabled} className={inputClass} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
           {options.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}

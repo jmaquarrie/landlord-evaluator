@@ -8,12 +8,30 @@ function parse() {
 export function useRoute() {
   const [parts, setParts] = useState(parse);
   useEffect(() => {
+    const positions=new Map();
+    let page=window.location.hash;
+    let observer,timeout;
+    const stop=()=>{observer?.disconnect();clearTimeout(timeout);};
     const onChange = () => {
+      stop();
+      positions.set(page,window.scrollY);
+      page=window.location.hash;
       setParts(parse());
-      window.scrollTo(0, 0);
+      const y=positions.get(page)||0;
+      window.scrollTo(0,0);
+      if(y&&!hashQuery().task){
+        observer=new ResizeObserver(()=>{
+          if(document.documentElement.scrollHeight>=y+window.innerHeight){
+            window.scrollTo(0,y);
+            stop();
+          }
+        });
+        observer.observe(document.body);
+        timeout=setTimeout(stop,3000);
+      }
     };
     window.addEventListener('hashchange', onChange);
-    return () => window.removeEventListener('hashchange', onChange);
+    return () => {stop();window.removeEventListener('hashchange', onChange);};
   }, []);
   return parts;
 }

@@ -159,6 +159,7 @@ function LinkedName({ link }) {
 }
 
 function LinkModal({ contactId, onClose, onSaved }) {
+  const { isOwner } = useSession();
   const [type, setType] = useState('property');
   const def = LINKABLE[type];
   const options = useLoad(() => api.get(`/api/${def.path}`, { limit: 1000 }), type);
@@ -177,7 +178,7 @@ function LinkModal({ contactId, onClose, onSaved }) {
     <Modal open title="Link to a record" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!recordId} onClick={save}>Link</Button></>}>
       <div className="space-y-3">
         <ErrorNotice error={error || options.error} />
-        <Select label="Type" value={type} onChange={(v) => { setType(v); setRecordId(''); }} options={Object.entries(LINKABLE).map(([k, v]) => ({ value: k, label: v.label }))} />
+        <Select label="Type" value={type} onChange={(v) => { setType(v); setRecordId(''); }} options={Object.entries(LINKABLE).filter(([key]) => key !== 'deal' || isOwner).map(([k, v]) => ({ value: k, label: v.label }))} />
         <Select label={def.label} value={recordId} onChange={setRecordId}
           options={[{ value: '', label: 'Choose…' }, ...(options.data || []).map((r) => ({ value: r.id, label: def.name ? def.name(r) : r.name }))]} />
         <Select label="Role" value={role} onChange={setRole}

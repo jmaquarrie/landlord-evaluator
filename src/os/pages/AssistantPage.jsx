@@ -80,6 +80,7 @@ export function ApprovalsCard() {
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Button size="sm" variant="primary" disabled={busy === a.id || (needsProperty(a) && !picked[a.id])} onClick={() => act(a, 'approve')}>{a.payload?.action === 'send_email' ? 'Send' : 'Approve'}</Button>
                 <Button size="sm" disabled={busy === a.id} onClick={() => act(a, 'reject')}>Reject</Button>
+                {a.record_type === 'project' && <a className="text-xs text-teal underline" href={'#/project/'+a.record_id}>Open project</a>}
                 {a.record_type === 'email' && a.record_id && <a href={`#/email/${a.record_id}`} className="text-xs text-teal underline">{a.payload?.action === 'send_email' ? 'Edit in Email' : 'Open email'}</a>}
               </div>
             </li>

@@ -213,3 +213,15 @@ interface and n8n runs workflows; Home Assistant is not used.
 - Which automations may send without approval, and the monthly token cap
 - Whether a Form 17 is filed for the jointly held property (the app assumes 50/50 for income tax
   until a signed date is recorded on the shares)
+
+## Connected investment workspace
+
+- [x] Start a purchase from a deal with an appraisal snapshot, task assignments and a works budget.
+- [x] Keep purchase links across syncs, reject conflicting edits and test ownership and rollback at completion.
+- [x] Carry the team and project into the portfolio and show dated property activity.
+- [x] Allocate mirrored payments to projects and separate project commitments from available cash.
+- [x] Show follow-ups, rent shortfalls, project progress and possible releases. Model multiple purchases per buyer.
+- [x] Give Hermes appraisal, scenario, project, property and approval tools. Offer cited document findings and a weekly review.
+- [ ] Operational rollout and verification with the owner's FreeAgent mapping, mail intake and installed Hermes connector.
+
+See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.

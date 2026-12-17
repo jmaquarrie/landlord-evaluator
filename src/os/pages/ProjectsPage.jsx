@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useStore } from '../../state/store.jsx';
+import { money } from '../fields.js';
 import { Button, Modal, Select, TextInput } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
@@ -20,7 +22,7 @@ export function projectProgress(tasks) {
   const total = tasks.length;
   const done = tasks.filter((t) => t.done_at).length;
   const open = tasks.filter((t) => !t.done_at).sort((a, b) => (a.due_on || '9').localeCompare(b.due_on || '9'));
-  const next = open[0] || null;
+  const next = open.find(t=>!(t.depends_on||[]).some(id=>open.some(d=>d.id===id))) || open[0] || null;
   const late = open.filter((t) => t.due_on && daysUntil(t.due_on) < 0);
   const behind = late.length ? Math.max(...late.map((t) => -daysUntil(t.due_on))) : 0;
   return { total, done, next, late: late.length, behind, stage: next?.stage ?? (total ? 'Complete' : '—') };
@@ -91,29 +93,51 @@ function Projects() {
 }
 
 export function NewProjectModal({ entities, defaultEntity, onClose, onSaved, defaults = {} }) {
+  const { syncNow } = useStore();
+  const [busy, setBusy] = useState(false);
   const templates = useLoad(() => api.get('/api/config/templates', { kind: 'project' }), 'tpl');
   const [form, setForm] = useState({ template_id: '', name: '', start_on: todayIso(), entity_id: defaultEntity || entities[0]?.id || '', property_id: '', ...defaults });
   const props = useLoad(() => (form.entity_id ? api.get('/api/properties', { entity_id: form.entity_id, sort: 'name' }) : Promise.resolve([])), form.entity_id);
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
-  const tplId = form.template_id || templates.data?.[0]?.id || '';
+  const team=useLoad(()=>defaults.investment?api.get('/api/contacts',{limit:5000,sort:'name'}):Promise.resolve([]),'team');
+  const deal = defaults.investment?.deal;
+  const preferred = deal && templates.data?.find(t => t.name === (deal.strategy === 'hmo' ? 'HMO conversion' : 'BRR purchase to let'));
+  const linked = props.data?.find(p => p.id === form.property_id);
+  const tplId = form.template_id || preferred?.id || (defaults.investment ? '' : templates.data?.[0]?.id) || '';
+  const roles=[...new Set(templates.data?.find(t=>t.id===tplId)?.body?.stages?.flatMap(s=>s.tasks?.map(t=>t.owner)||[]).filter(r=>r&&r!=='You')||[])];
   const save = async () => {
+    setBusy(true);
+    setError(null);
     try {
-      const res = await api.post('/api/projects/from-template', { ...form, template_id: tplId, property_id: form.property_id || undefined });
+      if (deal) await syncNow(false);
+      const res = await api.post(form.investment ? '/api/investor/start' : '/api/projects/from-template', { ...form, template_id: tplId, property_id: form.property_id || undefined });
       onSaved(res.project);
     } catch (e) {
+      setBusy(false);
       setError(e);
     }
   };
   return (
-    <Modal open title="New project" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name || !tplId}>Create project</Button></>}>
+    <Modal open title={deal ? 'Start purchase' : 'New project'} onClose={busy ? () => {} : onClose} footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={save} disabled={busy || !form.name.trim() || !tplId || !form.start_on || !form.entity_id || (!!form.property_id && !linked)}>{busy ? 'Creating…' : 'Create project'}</Button></>}>
       <div className="space-y-3">
-        <ErrorNotice error={error || templates.error} />
-        <Select label="Template" value={tplId} onChange={(v) => set({ template_id: v })} options={(templates.data || []).map((t) => ({ value: t.id, label: `${t.name} (v${t.version})` }))} />
+        <ErrorNotice error={error || templates.error || props.error} />
+        {deal && <div className="rounded-md bg-paper p-3 text-sm">
+          <div className="font-semibold">{deal.address}</div>
+          <div>{money(deal.purchasePrice || deal.askingPrice)} purchase · {money(deal.refurbCost)} works</div>
+          <p className="mt-1 text-xs text-muted">This saves the appraisal for the buyer below, schedules tasks and adds the works estimate to the budget.</p>
+        </div>}
+        <Select label="Owning entity" disabled={!!(deal?.buyerId || defaults.property_id)} value={form.entity_id} onChange={(v) => set({ entity_id: v, property_id: '' })} options={entities.map((e) => ({ value: e.id, label: e.name }))} />
+        <Select label="Template" value={tplId} onChange={(v) => set({ template_id: v, team:{} })} options={[{value:'',label:'Select template'},...(templates.data||[]).map(t=>({value:t.id,label:t.name+' (v'+t.version+')'}))]} />
         <TextInput label="Name" placeholder="12 Sample Street refurb" value={form.name} onChange={(v) => set({ name: v })} />
+        {defaults.investment && <details><summary className="cursor-pointer text-sm font-medium">Assign the purchase team</summary>
+          <ErrorNotice error={team.error}/>
+          {roles.map(role=><Select key={role} label={role} value={form.team?.[role]||''} onChange={v=>set({team:{...form.team,[role]:v}})}
+            options={[{value:'',label:'Choose later'},...(team.data||[]).map(c=>({value:c.id,label:c.name}))]}/>)}
+        </details>}
         <TextInput label="Start date" type="date" hint="Usually the day the offer was accepted" value={form.start_on} onChange={(v) => set({ start_on: v })} />
-        <Select label="Owning entity" value={form.entity_id} onChange={(v) => set({ entity_id: v, property_id: '' })} options={entities.map((e) => ({ value: e.id, label: e.name }))} />
-        <Select label="Property (optional)" value={form.property_id} onChange={(v) => set({ property_id: v })} options={[{ value: '', label: 'Not added yet' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))]} />
+        <Select label={deal ? 'Already completed on a property?' : 'Property (optional)'} disabled={!!defaults.property_id} value={form.property_id} onChange={(v) => set({ property_id: v })} options={[{ value: '', label: 'Not added yet' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))]} />
+        {deal && linked && <div className="text-sm text-muted">Link to {linked.name} · {linked.acquired_on || 'Check completion date'} · {money(linked.purchase_price)}. This will also mark completion on the project.</div>}
       </div>
     </Modal>
   );

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button, Card, Notice, Select, Tag, cx } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { AREA_RULE_KINDS } from '../../lib/areaRules.js';
-import { dealStages, inactiveFrom } from '../../lib/defaults.js';
+import { dealStages, inactiveFrom, milestoneStage } from '../../lib/defaults.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -231,6 +231,8 @@ export function DealStagesEditor() {
       </ol>
       <button type="button" className="mt-2 text-sm font-medium text-teal underline" onClick={() => setRows((r) => [...r, ''])}>Add a stage</button>
       <div className="mt-4 max-w-xs">
+        {[['accepted', 'offer acceptance'], ['completion', 'completion'], ['refinance', 'refinance']].map(([event, label]) =>
+          <Select key={event} label={'Deal stage after ' + label} value={milestoneStage(settings,event)} onChange={v=>setSettings({[event+'Stage']:v})} options={[{value:'',label:'Keep current stage'},...dealStages(settings).slice(1,-1).map(s=>({value:s,label:s}))]}/>)}
         <Select label="Inactive from" hint="This stage and later are hidden from Deals by default"
           value={inactiveFrom(settings)} onChange={(v) => setSettings({ inactiveFrom: v })}
           options={dealStages(settings).slice(1).map((s) => ({ value: s, label: s }))} />

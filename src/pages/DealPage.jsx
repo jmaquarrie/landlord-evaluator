@@ -102,11 +102,9 @@ export default function DealPage({ id, tab = 'brr' }) {
             )}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2 no-print">
-            <DealActions deal={deal} update={update} />
+            <DealActions deal={deal} />
             <Button onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
-            <Button variant="danger" onClick={remove}>
-              Delete
-            </Button>
+            {!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}
           </div>
         </div>
       </div>

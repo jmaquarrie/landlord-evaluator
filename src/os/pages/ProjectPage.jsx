@@ -1,10 +1,12 @@
+import { useStore } from '../../state/store.jsx';
+import { hashQuery } from '../../router.js';
 import { useState } from 'react';
 import { Button, Card, Notice, Row, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { AttachmentsPanel, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
-import { ledgerFields, money } from '../fields.js';
+import { money } from '../fields.js';
 import { dayMonth, daysUntil } from '../format.js';
 import { projectProgress } from './ProjectsPage.jsx';
 import { ProjectReview } from './ReviewPage.jsx';
@@ -19,10 +21,12 @@ export default function ProjectPage({ id }) {
 
 function Project({ id }) {
   const session = useSession();
+  const { syncNow } = useStore();
   const project = useLoad(() => api.get(`/api/projects/${id}`), id);
   const tasks = useLoad(() => api.get('/api/tasks', { project_id: id, sort: 'due_on' }), id);
   const template = useLoad(() => (project.data?.template_id ? api.get(`/api/config/templates/${project.data.template_id}`) : Promise.resolve(null)), project.data?.template_id);
   const contacts = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 2000 }), 'contacts');
+  const [revision,refresh]=useState(0);
   const [editingTask, setEditingTask] = useState(null);
   const [error, setError] = useState(null);
 
@@ -32,7 +36,9 @@ function Project({ id }) {
   const canWrite = session.canWrite(p.entity_id);
   const list = tasks.data || [];
   const prog = projectProgress(list);
-  const stageNames = template.data?.body?.stages?.map((s) => s.name) || [...new Set(list.map((t) => t.stage))];
+  const original=p.data?.baseline?.brr;
+  const monthlyCarry=original?.months?(original.bridgeInterest+original.holding)/original.months:null;
+  const stageNames = [...new Set([...(template.data?.body?.stages?.map(s=>s.name)||[]),...list.map(t=>t.stage)])];
   const stageState = (name) => {
     const ts = list.filter((t) => t.stage === name);
     if (ts.length && ts.every((t) => t.done_at)) return 'Done';
@@ -45,6 +51,8 @@ function Project({ id }) {
     setError(null);
     try {
       const upd = await api.patch(`/api/tasks/${t.id}`, { done_at: t.done_at ? null : new Date().toISOString() });
+      if (session.isOwner && p.deal_id && upd.done_at && ['completion','refi-complete','refi'].includes(t.data?.key))
+        syncNow().catch(() => {});
       tasks.setData((l) => l.map((x) => (x.id === t.id ? upd : x)));
     } catch (e) {
       setError(e);
@@ -60,8 +68,23 @@ function Project({ id }) {
         switcher={false}
         actions={p.entity_id && <EntityChip id={p.entity_id} />}
       />
+      <div className="mb-4 flex flex-wrap gap-4 text-sm text-teal">
+        {p.deal_id && <a href={'#/deal/'+p.deal_id}>Original deal ↗</a>}
+        {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion →</a>}
+        {p.property_id && <a href={'#/property/'+p.property_id}>Property ↗</a>}
+        {p.data?.emailId && <a href={'#/email/'+p.data.emailId}>Source email ↗</a>}
+        {p.data?.baseline && <span className="text-muted">Appraisal saved {p.data.baseline.on} · {money(p.data.baseline.brr.cashIn)} required · {p.data.baseline.monthly == null ? 'Rent or valuation missing' : money(p.data.baseline.monthly)+'/mo estimated'}</span>}
+      </div>
+      {prog.next && <Card className="mb-4" title={'Next · '+prog.next.name} subtitle={[prog.next.stage,prog.next.due_on,contactName(prog.next.owner_contact_id)||prog.next.data?.owner].filter(Boolean).join(' · ')}>
+        {p.property_id && <div className="flex flex-wrap gap-4 text-sm text-teal">
+          <a href={'#/property/'+p.property_id+'/compliance'}>Check certificates</a>
+          <a href={'#/property/'+p.property_id+'/tenancy'}>Record tenancy</a>
+          <a href={'#/lender-pack?entity='+p.entity_id}>Lender pack</a>
+          <a href={'#/property/'+p.property_id+'/loans'}>Record refinance</a>
+        </div>}
+      </Card>}
       {stageNames.length > 0 && <Card className="mb-5">
-        <ol className="grid gap-3" style={{ gridTemplateColumns: `repeat(${Math.max(stageNames.length, 1)}, minmax(0, 1fr))` }}>
+        <ol className="grid gap-3 overflow-x-auto" style={{ gridTemplateColumns: `repeat(${Math.max(stageNames.length, 1)}, minmax(96px, 1fr))` }}>
           {stageNames.map((s, i) => {
             const st = stageState(s);
             return (
@@ -75,7 +98,7 @@ function Project({ id }) {
         </ol>
       </Card>}
       {prog.behind > 0 && (
-        <div className="mb-5"><Notice tone="warning"><strong>{prog.behind} days behind plan.</strong> {prog.late} task{prog.late > 1 ? 's are' : ' is'} past due.</Notice></div>
+        <div className="mb-5"><Notice tone="warning"><strong>{prog.behind} days behind plan.</strong> {prog.late} task{prog.late > 1 ? 's are' : ' is'} past due. {monthlyCarry>0&&!p.data?.review?.refinancedOn&&<>If this extends the bridge by the same period, the original finance and holding assumptions imply {money(monthlyCarry*prog.behind/30.44)} extra.</>}</Notice></div>
       )}
       <ErrorNotice error={error || tasks.error} />
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -89,13 +112,13 @@ function Project({ id }) {
                   {ts.map((t) => {
                     const late = !t.done_at && t.due_on && daysUntil(t.due_on) < 0;
                     return (
-                      <li key={t.id} className="flex items-center gap-3 py-2.5">
+                      <li key={t.id} ref={el=>{if(el && hashQuery().task===t.id)el.scrollIntoView({block:'center'});}} className={cx("flex items-center gap-3 py-2.5",hashQuery().task===t.id && "bg-teal-soft")}>
                         <input type="checkbox" checked={!!t.done_at} disabled={!canWrite} onChange={() => toggle(t)} aria-label={`Done: ${t.name}`} className="h-5 w-5 accent-teal" />
                         <button type="button" disabled={!canWrite} onClick={() => setEditingTask(t)} className="min-w-0 flex-1 text-left">
                           <div className={cx('text-sm font-medium', t.done_at && 'text-muted line-through')}>{t.name}</div>
                           {t.data?.evidence?.length > 0 && <div className="text-xs text-muted">Needs: {t.data.evidence.join(', ')}</div>}
                         </button>
-                        <span className="hidden text-xs text-muted sm:block">{contactName(t.owner_contact_id) || t.data?.owner || ''}</span>
+                        <span className="hidden text-xs text-muted sm:block">{t.owner_contact_id ? <a className="text-teal" href={"#/contact/"+t.owner_contact_id}>{contactName(t.owner_contact_id)}</a> : t.data?.owner}</span>
                         <span className={cx('w-16 text-right text-xs tabular-nums', late ? 'font-semibold text-rose-700' : 'text-ink')}>{dayMonth(t.due_on)}</span>
                       </li>
                     );
@@ -107,8 +130,8 @@ function Project({ id }) {
           {canWrite && (
             <Button onClick={() => setEditingTask({ stage: prog.next?.stage || stageNames[0] })}>+ Add task</Button>
           )}
-          <Budget p={p} canWrite={canWrite} />
-          <ProjectReview p={p} canWrite={canWrite} onSaved={project.reload} />
+          <Budget changed={()=>refresh(v=>v+1)} p={p} canWrite={canWrite} />
+          <ProjectReview key={revision} p={p} canWrite={canWrite} onSaved={project.reload} />
         </div>
         <div className="space-y-3 sm:space-y-4">
           <Card title="Key dates">
@@ -141,25 +164,38 @@ function Project({ id }) {
   );
 }
 
-// Budget vs actual. Spend is any ledger line tagged with this project: added here, on the
-// Finance page, or from an agent statement line.
-function Budget({ p, canWrite }) {
+// Allocation changes the local project reference only.
+function Budget({ p, canWrite, changed }) {
   const budget = useLoad(() => api.get(`/api/projects/${p.id}/budget`), `budget-${p.id}`);
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
   const [adding, setAdding] = useState(false);
+  const {isOwner} = useSession();
+  const [problem,setProblem] = useState(null);
+  const [busy,setBusy] = useState(false);
+  async function allocate(line) {
+    const refund = !line.project_id && line.amount > 0;
+    if (refund && !window.confirm('Confirm ' + money(line.amount) + ' is a refund for this project. It will reduce the recorded spend.')) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await api.post('/api/investor/allocate',{project:p.id,line:line.id,remove:!!line.project_id,refund});
+      await budget.reload();changed();
+    } catch(e) { setProblem(e); } finally { setBusy(false); }
+  }
   const categories = lists.data?.cost_categories || [];
   const catOptions = [{ value: '', label: 'Choose…' }, ...categories.map((c) => ({ value: c, label: c }))];
   if (budget.loading && !budget.data) return <Loading />;
   if (budget.error) return <ErrorNotice error={budget.error} onRetry={budget.reload} />;
   const { rows, totals, ledger } = budget.data;
-  const pct = (r) => Math.min(100, r.budget ? (r.actual / r.budget) * 100 : r.actual > 0 ? 100 : 0);
+  const payments = [...(budget.data.available || []), ...ledger.filter(l=>l.source==="freeagent")];
+  const pct = (r) => Math.max(0, Math.min(100, r.budget ? (r.actual / r.budget) * 100 : r.actual > 0 ? 100 : 0));
   return (
     <>
       <Card title="Budget vs actual" subtitle={`Spent ${money(totals.actual)} of ${money(totals.budget)}${totals.contingency ? `, plus ${money(totals.contingency)} contingency` : ''}`}
-        actions={canWrite && <Button size="sm" variant="primary" onClick={() => setAdding(true)}>Add spend</Button>}>
+        actions={isOwner && <Button size="sm" variant="primary" onClick={() => setAdding(!adding)}>{adding ? "Close payments" : "Allocate payments"}</Button>}>
         {totals.overWithContingency && <div className="mb-3"><Notice tone="danger">Over budget, even after contingency, by {money(totals.actual - totals.budget - totals.contingency)}.</Notice></div>}
         {!totals.overWithContingency && totals.overBudget && <div className="mb-3"><Notice tone="warning">Over the budget by {money(totals.actual - totals.budget)}, inside the contingency.</Notice></div>}
-        {rows.length === 0 ? <p className="text-sm text-muted">Set a budget below, then add spend as invoices come in.</p> : (
+        {rows.length === 0 ? <p className="text-sm text-muted">Set a budget below, then allocate payments from FreeAgent.</p> : (
           <ul className="space-y-3">
             {rows.map((r) => (
               <li key={r.category}>
@@ -202,12 +238,15 @@ function Budget({ p, canWrite }) {
           { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'What for', render: (b) => b.description || '—' },
           { key: 'amount', label: 'Budget', align: 'right', render: (b) => money(b.amount) },
         ]} />
-      {adding && (
-        <RecordModal title="Add spend" path="ledger" record={null}
-          defaults={{ project_id: p.id, ...(p.property_id ? { property_id: p.property_id } : { entity_id: p.entity_id }), capital_or_revenue: 'capital', date: new Date().toISOString().slice(0, 10) }}
-          fields={ledgerFields(categories).map((f) => (f.key === 'amount' ? { ...f, hint: 'Money paid out is negative, e.g. -2500' } : f))}
-          onClose={() => setAdding(false)} onSaved={() => { setAdding(false); budget.reload(); }} />
-      )}
+      {adding && <Card title="Allocate FreeAgent payments" subtitle="Select only costs and refunds for this project. Amounts stay in FreeAgent.">
+        <ErrorNotice error={problem} />
+        {!p.property_id && <p>Link a property before allocating payments.</p>}
+        {p.property_id && !payments.length && <p>No payments found. Check your property mapping and sync in <a href="#/settings/freeagent" className="text-teal underline">FreeAgent settings</a>.</p>}
+        {payments.map(l=><div key={l.id} className="flex items-center gap-3 border-b border-line py-2 text-sm">
+          <span className="flex-1">{l.date} · {l.description || l.category}</span>{money(l.amount)}
+          <Button disabled={busy} onClick={()=>allocate(l)}>{l.project_id ? 'Unlink' : l.amount > 0 ? 'Apply refund' : 'Allocate'}</Button>
+        </div>)}
+      </Card>}
     </>
   );
 }
