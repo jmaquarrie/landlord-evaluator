@@ -11,8 +11,11 @@ Two links, set up once on the machine that runs Hermes:
 
 ## Step 1. Install the NectarOS tools in Hermes
 
-You need Node 20+ and a copy of this repository on the Hermes machine (or the app's Docker image,
-which has it at `/app/connectors/hermes-mcp`).
+Use a supported Node.js release (tested with Node 22) and a checkout of the app on the Hermes
+machine. If Hermes runs alongside the API on Debian, use the existing release and dependencies.
+On a separate host, use the same revision as the API and install the connector dependencies there.
+Restart the connector after updates. Keep the privileged MCP tools out of the dedicated
+[website research profile](../../docs/RESEARCH.md).
 
 ```bash
 git clone https://github.com/jmaquarrie/landlord-evaluator.git   # or pull if you have it

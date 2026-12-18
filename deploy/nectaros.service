@@ -1,0 +1,25 @@
+[Unit]
+Description=NectarOS property workspace
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=nectaros
+Group=nectaros
+WorkingDirectory=/opt/nectaros
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/nectaros/nectaros.env
+ExecStartPre=/usr/bin/test -r /opt/nectaros/dist/index.html
+ExecStart=/usr/bin/node server/src/index.js
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=45s
+UMask=0077
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
