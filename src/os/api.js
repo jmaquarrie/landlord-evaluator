@@ -44,6 +44,9 @@ export async function request(method, path, body, { query, cfg = getServerConfig
     data = text;
   }
   if (!res.ok) throw new ApiError(res.status, data?.error || `Server replied ${res.status}`, data?.details);
+  if (method !== 'GET' && /^\/api\/(?:properties|property-ownership|investor\/complete|import)(?:\/|$)/.test(path)) {
+    window.dispatchEvent(new Event('nectar:properties'));
+  }
   return data;
 }
 

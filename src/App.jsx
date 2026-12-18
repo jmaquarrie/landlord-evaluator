@@ -5,10 +5,13 @@ import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
 import { cx } from './components/ui.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
+import { AccountMenu, WorkspaceSwitcher } from './os/Account.jsx';
 import { SignInLink } from './os/components.jsx';
 
 // Each page loads when first opened, so the first screen starts fast.
 import { useResearchSummary } from './os/research.js';
+const BuyBoxPage = lazy(() => import('./pages/AssumptionsPage.jsx').then((m) => ({ default: m.BuyBoxPage })));
+const WorkflowsPage = lazy(() => import('./os/pages/WorkflowsPage.jsx'));
 const DealInbox = lazy(() => import('./pages/DealInbox.jsx'));
 const InboxPage = lazy(() => import('./pages/InboxPage.jsx'));
 const AreasPage = lazy(() => import('./pages/AreasPage.jsx'));
@@ -56,6 +59,7 @@ const NAV = [
   { id: 'chat', label: 'Chat', href: '#/chat', icon: icon(<><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9.5h8M8 12.5h5" /></>) },
   { id: 'ask', label: 'Ask', href: '#/ask', icon: icon(<><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.2M12 16.5h0" /></>) },
   { id: 'finance', label: 'Finance', href: '#/finance', icon: icon(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />) },
+  { id: 'workflows', label: 'Workflows', href: '#/workflows', icon: icon(<><rect x="3" y="3" width="6" height="6" rx="1"/><path d="M6 9v9h9m-3-3 3 3-3 3"/><rect x="15" y="15" width="6" height="6" rx="1"/></>) },
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
@@ -66,11 +70,11 @@ const GROUPS = [
   { label: 'Manage', ids: ['portfolio'] },
   { label: 'Finance', ids: ['finance','growth'] },
   { label: 'Relationships', ids: ['contacts','email'] },
-  { label: 'Assistant', ids: ['chat','ask'] },
+  { label: 'Assistant', ids: ['chat','ask','workflows'] },
 ];
 
 const SECTION_NAV = {
-  deal: 'deals', deals: 'deals', 'deal-inbox': 'deals', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
+  'buy-box': 'deals', workflows: 'workflows', deal: 'deals', deals: 'deals', 'deal-inbox': 'deals', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts',
@@ -106,30 +110,28 @@ function Logo({ small }) {
 function StatusCard() {
   const session = useSession();
   const { server } = useStore();
-  let line;
-  if (session.status === 'ready') line = <>Signed in as {session.me?.user?.name || session.me?.actor}</>;
-  else if (session.status === 'no-server') line = 'Browser only. Connect a server in Settings.';
-  else if (session.status === 'signin' || session.status === 'setup') line = 'Server connected. Sign in to continue.';
-  else if (session.status === 'error') line = "Can't reach the server.";
-  else line = 'Connecting…';
   return (
     <div className="rounded-md bg-ink-soft px-2.5 py-2 text-xs text-white/80">
-      <div className="mb-1 flex items-center gap-2 font-semibold text-white">
+      <div className="flex items-center gap-2 font-semibold text-white">
         <span className={cx('h-2 w-2 rounded-full', session.status === 'ready' ? 'bg-lime' : 'bg-white/40')} />
         {session.status === 'ready' ? 'Connected' : 'Not connected'}
       </div>
-      <p>{line}</p>
-      {session.status === 'ready' && session.me?.user && (
-        <button type="button" onClick={session.signOut} className="mt-2 text-white underline">
-          Sign out
-        </button>
-      )}
       {server.status === 'error' && session.status === 'ready' && <p className="mt-1 text-amber-200">Deals not synced: {server.error}</p>}
     </div>
   );
 }
 
 function Sidebar({ active, onNavigate }) {
+  const session = useSession();
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('nectaros:sidebar') || '{}') || {}; }
+    catch { return {}; }
+  });
+  const toggle = (label) => {
+    const next = { ...collapsed, [label]: !collapsed[label] };
+    setCollapsed(next);
+    try { localStorage.setItem('nectaros:sidebar', JSON.stringify(next)); } catch { /* session only */ }
+  };
   const item = (n) => (
     <a
       key={n.id}
@@ -152,8 +154,12 @@ function Sidebar({ active, onNavigate }) {
       <nav aria-label="Main" className="flex flex-col gap-3 overflow-y-auto">
         {GROUPS.map((g) => (
           <div key={g.label || 'top'} className="flex flex-col gap-0.5">
-            {g.label && <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-white/40">{g.label}</div>}
-            {g.ids.map((id) => item(byId[id]))}
+            {g.label && <button type="button" onClick={() => toggle(g.label)} aria-expanded={!collapsed[g.label]}
+              className="flex items-center justify-between rounded px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/60 hover:bg-white/5 hover:text-white">
+              {g.label}
+              <svg aria-hidden="true" viewBox="0 0 16 16" className={cx('h-3 w-3',collapsed[g.label] && '-rotate-90')}><path d="m3 6 5 5 5-5" stroke="currentColor" fill="none" strokeWidth="1.6"/></svg>
+            </button>}
+            {!collapsed[g.label] && g.ids.filter((id) => id !== 'workflows' || session.isOwner).map((id) => item(byId[id]))}
           </div>
         ))}
       </nav>
@@ -267,14 +273,13 @@ function RecordSearch({ autoFocus, onDone }) {
 
 /** HubSpot-style top bar on desktop. */
 function TopBar() {
-  const session = useSession();
   return (
     <div className="sticky top-0 z-20 hidden h-12 items-center gap-4 border-b border-line bg-white px-6 lg:flex no-print">
       <SearchBox />
       <div className="ml-auto flex items-center gap-3 text-sm">
-        <a href="#/dashboards" className="text-muted hover:text-ink">Dashboards</a>
+        <WorkspaceSwitcher />
         <a href="#/settings" className="text-muted hover:text-ink" aria-label="Settings">Settings</a>
-        {session.me?.user?.name && <span className="flex h-7 w-7 items-center justify-center rounded-full bg-teal-soft text-xs font-bold text-teal" title={session.me.user.name}>{session.me.user.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>}
+        <AccountMenu />
       </div>
     </div>
   );
@@ -286,6 +291,7 @@ function DealsSubnav({ section }) {
   const items = [
     { id: 'deals', label: 'Pipeline', href: '#/deals' },
     ...(session.isOwner || section === 'deal-inbox' ? [{ id: 'deal-inbox', label: 'Deal inbox', href: '#/deal-inbox' }] : []),
+    { id: 'buy-box', label: 'Buy box', href: '#/buy-box' },
     { id: 'areas', label: 'Area finder', href: '#/areas' },
     { id: 'rents', label: 'Rents', href: '#/rents' },
     { id: 'outreach', label: 'Outreach', href: '#/outreach' },
@@ -323,6 +329,8 @@ function Shell() {
   let page;
   switch (section) {
     case 'deal': page = <DealPage key={id} id={id} tab={tab} />; break;
+    case 'workflows': page = <WorkflowsPage />; break;
+    case 'buy-box': page = <BuyBoxPage />; break;
     case 'deals': page = <InboxPage />; break;
     case 'deal-inbox': page = <DealInbox item={id} />; break;
     case 'areas': page = <AreasPage />; break;
@@ -347,7 +355,7 @@ function Shell() {
     default: page = <TodayPage />;
   }
   const active = SECTION_NAV[section] ?? 'today';
-  const dealArea = ['deal', 'deals', 'deal-inbox', 'areas', 'rents', 'outreach', 'assumptions'].includes(section);
+  const dealArea = ['deal', 'deals', 'buy-box', 'deal-inbox', 'areas', 'rents', 'outreach', 'assumptions'].includes(section);
 
   return (
     <div className="min-h-screen bg-paper">
@@ -363,7 +371,9 @@ function Shell() {
           <button type="button" onClick={() => setSearchOpen((o) => !o)} aria-expanded={searchOpen} aria-label="Search" className="ml-auto flex h-10 w-10 items-center justify-center rounded-md text-white hover:bg-white/10">
             {icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>)}
           </button>
+          <AccountMenu />
         </div>
+        <div className="px-3 pb-2 empty:hidden"><WorkspaceSwitcher mobile /></div>
         {searchOpen && <div className="px-3 pb-2"><SearchBox autoFocus onDone={() => setSearchOpen(false)} /></div>}
       </header>
       {menuOpen && (

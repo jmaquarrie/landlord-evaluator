@@ -136,6 +136,7 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/feedback', { page: '#/', body: 'x' }, 'spouse')).status).toBe(403);
     expect((await call('GET', '/api/feedback', null, 'spouse')).body).toEqual([]);
     expect((await call('GET', '/api/feedback/export', null, 'spouse')).status).toBe(403);
+    expect((await call('POST', '/api/feedback/complete', { ids: ['a'] }, 'spouse')).status).toBe(403);
   });
 
   it('limits deal searches and inbox actions to the owner, including direct requests', async () => {

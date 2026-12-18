@@ -4,7 +4,7 @@ import { Button, Card, cx, EmptyState, Notice, Select, Spinner, Tag, TextInput, 
 import { useStore } from '../state/store.jsx';
 import { apiBase, getServerConfig } from '../state/sync.js';
 import { api, openAttachment, useLoad } from './api.js';
-import { HOUSEHOLD, useSession } from './session.jsx';
+import { useSession } from './session.jsx';
 
 export const FALLBACK_COLOR = '#5B6660';
 
@@ -30,34 +30,7 @@ export function EntityChip({ id }) {
   );
 }
 
-/** Household / each entity, as in the design's top-right switcher. */
-export function EntitySwitcher() {
-  const { entities, entityId, setEntityId, status } = useSession();
-  if (status !== 'ready' || entities.length === 0) return null;
-  const options = [{ id: HOUSEHOLD, name: 'Household', color: '#9AA39E' }, ...entities];
-  return (
-    <div role="radiogroup" aria-label="Show data for" className="no-scrollbar flex max-w-full gap-0.5 overflow-x-auto rounded-md border border-line bg-white p-0.5">
-      {options.map((e) => (
-        <button
-          key={e.id}
-          type="button"
-          role="radio"
-          aria-checked={entityId === e.id}
-          onClick={() => setEntityId(e.id)}
-          className={cx(
-            'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 text-xs font-semibold transition',
-            entityId === e.id ? 'bg-ink text-white' : 'text-ink hover:bg-paper',
-          )}
-        >
-          <EntityDot entity={e} />
-          {e.name}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function PageHeader({ eyebrow, title, subtitle, actions, switcher = true }) {
+export function PageHeader({ eyebrow, title, subtitle, actions }) {
   return (
     <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 sm:mb-4">
       <div className="min-w-0">
@@ -67,7 +40,6 @@ export function PageHeader({ eyebrow, title, subtitle, actions, switcher = true 
       </div>
       <div className="flex max-w-full flex-wrap items-center gap-2">
         {actions}
-        {switcher && <EntitySwitcher />}
       </div>
     </div>
   );

@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { apiBase } from '../state/sync.js';
-import { api, request } from './api.js';
+import { api, request, useLoad } from './api.js';
 
 const SessionContext = createContext(null);
 const ENTITY_KEY = 'property-os:entity';
@@ -14,6 +14,14 @@ export function SessionProvider({ children }) {
   const [state, setState] = useState({ status: 'loading', me: null, entities: [], error: null });
   const [entityId, setEntityIdState] = useState(() => localStorage.getItem(ENTITY_KEY) || HOUSEHOLD);
 
+  const [propertyId, selectProperty] = useState(null);
+  const portfolio = useLoad(() => state.status === 'ready'
+    ? api.get('/api/properties', { sort: 'name', limit: 5000 })
+    : Promise.resolve([]), JSON.stringify([state.status, state.me?.user?.id, server.url]));
+  useEffect(() => {
+    window.addEventListener('nectar:properties', portfolio.reload);
+    return () => window.removeEventListener('nectar:properties', portfolio.reload);
+  }, [portfolio.reload]);
   const load = useCallback(async () => {
     if (apiBase(server.url) === null) {
       setState({ status: 'no-server', me: null, entities: [], error: null });
@@ -45,6 +53,7 @@ export function SessionProvider({ children }) {
   }, [load]);
 
   const setEntityId = useCallback((id) => {
+    selectProperty(null);
     setEntityIdState(id);
     localStorage.setItem(ENTITY_KEY, id);
   }, []);
@@ -85,17 +94,22 @@ export function SessionProvider({ children }) {
     } catch {
       // Signing out locally is enough.
     }
+    selectProperty(null);
     setServerSettings({ url: server.url, token: '' });
   }, [server.url, setServerSettings]);
 
   const value = useMemo(() => {
     const visible = state.entities.filter((e) => !e.archived_at);
-    const selected = visible.find((e) => e.id === entityId) || null;
+    const properties = (portfolio.data || []).filter((p) => visible.some((e) => e.id === p.entity_id));
+    const property = properties.find((p) => p.id === propertyId) || null;
+    const selected = visible.find((e) => e.id === (property?.entity_id || entityId)) || null;
     return {
       ...state,
       reload: load,
       entityId: selected ? selected.id : HOUSEHOLD,
       entity: selected,
+      property, properties,
+      setPropertyId: selectProperty,
       setEntityId,
       entities: visible,
       allEntities: state.entities,
@@ -108,7 +122,7 @@ export function SessionProvider({ children }) {
       requestLink,
       redeemLink,
     };
-  }, [state, load, entityId, setEntityId, signIn, signOut, setup, requestLink, redeemLink]);
+  }, [state, load, portfolio.data, propertyId, entityId, setEntityId, signIn, signOut, setup, requestLink, redeemLink]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

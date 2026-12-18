@@ -38,10 +38,10 @@ export default function TodayPage() {
 function Dashboard() {
   const session = useSession();
   const [showAll, setShowAll] = useState(false);
-  const filter = entityFilter(session);
+  const filter = { ...entityFilter(session), property_id: session.property?.id };
   const data = useLoad(async () => {
     const [properties, compliance, loans, insurance, projects, tasks, settings, tenancies] = await Promise.all([
-      api.get('/api/properties', filter),
+      api.get('/api/properties', { ...entityFilter(session), limit: 5000 }).then((rows) => session.property ? rows.filter((p) => p.id === session.property.id) : rows),
       api.get('/api/compliance', { limit: 5000 }),
       api.get('/api/loans', filter),
       api.get('/api/insurance', filter),
