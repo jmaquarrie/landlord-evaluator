@@ -1,3 +1,4 @@
+import { runCompletion } from './hermesRun.js';
 // AI calls (any OpenAI-compatible endpoint: Hermes, OpenAI, OpenRouter, a local model), with a
 // token log and a monthly spending cap (setting `ai_budget`). Free models cost 0 and always run.
 import { newId } from './ids.js';
@@ -72,18 +73,18 @@ export async function checkBudget(db, model) {
  * One chat call that must answer in JSON. With `db`, refuses when the month's cap is spent and the
  * model is not free, and logs the tokens used.
  */
-export async function chatJson({ ai, system, user, fetchImpl = fetch, db = null, job = 'other', actor = 'app', maxTokens = null, signal, idempotencyKey }) {
+export async function chatJson({ runSupport, ai, system, user, fetchImpl = fetch, db = null, job = 'other', actor = 'app', maxTokens = null, signal, idempotencyKey }) {
   if (!ai?.url || !ai?.model) throw new Error('No AI model set up');
   await checkBudget(db, ai.model);
   let res;
   try {
-    res = await fetchImpl(`${ai.url.replace(/\/$/, '')}/chat/completions`, {
+    res = runSupport ? await runCompletion({ai,system,user,fetchImpl,signal,idempotencyKey,support:runSupport}) : await fetchImpl(`${ai.url.replace(/\/$/, '')}/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(ai.key ? { authorization: `Bearer ${ai.key}` } : {}),
         ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
       ...(signal ? { signal } : {}),
       body: JSON.stringify({
-        model: ai.model, temperature: 0, ...(idempotencyKey ? { stream: false } : {}), response_format: { type: 'json_object' },
+        model: ai.model, ...(ai.provider ? { provider:ai.provider } : {}), temperature: 0, ...(idempotencyKey ? { stream: false } : {}), response_format: { type: 'json_object' },
         ...(maxTokens ? { max_tokens: maxTokens } : {}),
         messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
       }),
@@ -101,12 +102,12 @@ export async function chatJson({ ai, system, user, fetchImpl = fetch, db = null,
       const content = choice?.message?.content;
       result = JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/g, ''));
     } catch {
-      error = new HttpError(502, 'The AI returned an unreadable answer. Check the source or try again.');
+      error = signal?.aborted ? signal.reason : new HttpError(502, 'The AI returned an unreadable answer. Check the source or try again.');
     }
   } else error = new HttpError(502, 'The AI provider returned HTTP ' + res.status + '. Check the model settings.');
   if (db) {
     await logUsage(db, {
-      job, provider: hostOf(ai.url), model: ai.model, actor, ok: !error,
+      job, provider: hostOf(ai.url), model: data?.runtime?.model || ai.model, actor, ok: !error,
       promptTokens: data?.usage?.prompt_tokens, completionTokens: data?.usage?.completion_tokens,
       note: error?.message || null,
     });

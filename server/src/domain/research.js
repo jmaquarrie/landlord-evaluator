@@ -79,7 +79,7 @@ export function followingRun(start, minutes, now) {
   return new Date(anchor + Math.max(0, Math.floor((now - anchor) / interval) + 1) * interval).toISOString();
 }
 
-async function claim(db, id, actor) {
+async function claim(db, id, actor, retryRun) {
   return db.transaction(async (tx) => {
     const job = (
       await tx.query(
@@ -95,6 +95,21 @@ async function claim(db, id, actor) {
       return null;
     }
     if (job.running_id) throw conflict('This search is already running.');
+    let retrySites;
+    if (retryRun) {
+      const previous = (
+        await tx.query('SELECT * FROM deal_search_runs WHERE search_id=$1 ORDER BY started_at DESC LIMIT 1', [job.id])
+      ).rows[0];
+      if (
+        !previous ||
+        previous.id !== retryRun ||
+        previous.version !== job.version ||
+        !['partial', 'failed'].includes(previous.status)
+      )
+        throw conflict('The search has changed. Reload to see its latest results.');
+      retrySites = job.config.websites.filter((url) => previous.report.sites?.some((s) => s.site === url && s.error));
+      if (!retrySites.length) throw badRequest('There are no failed websites to retry.');
+    }
     const run = newId();
     const next = job.enabled
       ? followingRun(new Date(job.next_run_at).toISOString(), job.config.intervalMinutes, Date.now())
@@ -114,6 +129,7 @@ async function claim(db, id, actor) {
       )
     ).rows[0];
     await audit(tx, { actor, action: 'start', recordType: 'deal_search_runs', recordId: run, after: row });
+    if (retrySites) after.config = { ...after.config, websites: retrySites };
     return after;
   });
 }
@@ -146,7 +162,15 @@ async function finish(db, job, actor, { report, matches }) {
       status,
       JSON.stringify({ ...report, added: summary.added }),
     ]);
-    await tx.query('UPDATE deal_searches SET running_id=null,lease_until=null WHERE id=$1', [job.id]);
+    // If a run lasted longer than its repeat interval, skip missed starts.
+    const next =
+      job.enabled && job.next_run_at
+        ? followingRun(new Date(job.next_run_at).toISOString(), job.config.intervalMinutes, Date.now())
+        : job.next_run_at;
+    await tx.query('UPDATE deal_searches SET running_id=null,lease_until=null,next_run_at=$2 WHERE id=$1', [
+      job.id,
+      next,
+    ]);
     await audit(tx, {
       actor,
       action: status,
@@ -164,20 +188,48 @@ export function researchWorker(db, { fetchImpl = fetch, env = process.env, logge
   let polling = null,
     closed = false;
   async function execute(job, actor, controller) {
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10 * 60000)]);
+    // Each site gets its own time. Keep the short recovery window even when a
+    // healthy multi-site run lasts longer than 15 minutes.
+    const signal = controller.signal;
+    const refresh = async () => {
+      const lease = await db.query(
+        "UPDATE deal_searches SET lease_until=now()+interval '15 minutes' WHERE id=$1 AND running_id=$2 RETURNING id",
+        [job.id, job.running_id],
+      );
+      if (!lease.rows.length) controller.abort();
+    };
+    const heartbeat = setInterval(
+      () =>
+        refresh().catch((e) => {
+          logger.error(e);
+          controller.abort();
+        }),
+      30000,
+    );
+    heartbeat.unref();
+    const progress = async (report) => {
+      const state = await db.query(
+        "UPDATE deal_search_runs SET report=$2 WHERE id=$1 AND status='running' RETURNING id",
+        [job.running_id, JSON.stringify(report)],
+      );
+      if (!state.rows.length) controller.abort();
+    };
     try {
-      const result = await discover(db, job, { fetchImpl, env, actor, signal });
+      const result = await discover(db, job, { fetchImpl, env, actor, signal, progress });
+      signal.throwIfAborted();
       await finish(db, job, actor, result);
     } catch (e) {
       const error =
         e instanceof HttpError ? e.message : 'This search could not be completed. Check the connection and try again.';
-      if (!(e instanceof HttpError)) logger.error(e);
+      if (!(e instanceof HttpError) && !signal.aborted) logger.error(e);
       await finish(db, job, actor, { report: { error }, matches: [] });
+    } finally {
+      clearInterval(heartbeat);
     }
   }
-  async function start(id = null, actor = 'research') {
+  async function start(id = null, actor = 'research', retryRun = null) {
     if (closed) return null;
-    const job = await claim(db, id, actor);
+    const job = await claim(db, id, actor, retryRun);
     if (!job) return null;
     const controller = new AbortController();
     const result = execute(job, actor, controller)
