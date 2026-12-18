@@ -158,6 +158,10 @@ describe('purchase hand-off', () => {
     expect(activity.team).toContainEqual(expect.objectContaining({ role: 'Solicitor', id: 'solicitor' }));
     expect(activity.projects[0].id).toBe(project.id);
     expect(activity.deals[0].id).toBe('one');
+    expect(activity.next.id).toBe(project.id + ':scope');
+    expect(activity.next.path).toBe('/project/' + project.id + '?task=' + encodeURIComponent(project.id + ':scope'));
+    expect(activity.priorChecks.some((t) => t.id === project.id + ':mos')).toBe(true);
+    expect(activity.events.some((e) => e.path?.endsWith('?task=' + project.id + ':completion'))).toBe(true);
     const done = await call('GET', '/api/tasks/' + project.id + ':completion');
     expect(done.done_at.slice(0, 10)).toBe(bought.acquired_on);
     await edit('tasks/' + project.id + ':refi-complete', { done_at: today() });

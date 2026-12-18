@@ -123,3 +123,73 @@ describe('Email intake', () => {
     expect((await call('GET', '/api/email/senders')).body.map((s) => s.from_address)).toContain('sam@gas.example');
   });
 });
+
+describe('Waiting on others', () => {
+  const from='me@example.test', to='team@agent.example', alias='alias@example.test';
+  const daysAgo=(days)=>new Date(Date.now()-days*86400000).toISOString();
+  const sent=(message_id,params={})=>call('POST','/api/email/intake',{
+    message_id,from,to,mailbox:from,sent_copy:true,thread_ref:message_id,date:daysAgo(5),
+    text:'Please confirm the installation date.',subject:'Date request',property_id:property.id,...params
+  });
+  const configure=async patch=>{
+    const s=(await call('GET','/api/config/settings')).body.email;
+    await call('PUT','/api/config/settings/email',{value:{...s,ownAddresses:[from,alias],autoDraft:false,...patch}});
+  };
+  const waiting=async(entity)=> (await call('GET','/api/investor'+(entity?'?entity_id='+entity:''))).body.waiting;
+  it('requires opt-in, a followed recipient, the sending mailbox and a thread for sent-folder copies',async()=>{
+    await configure({followUpDays:3});
+    const timelineOnly = 'other@example.test';
+    await call('PUT','/api/config/settings/email_logging',{value:{ownAddresses:[timelineOnly]}});
+    expect((await call('GET','/api/email/settings')).body).toMatchObject({includeSent:false,ownAddresses:[]});
+    expect((await sent('off')).body.ignored).toBe(true);
+    await configure({includeSent:true});
+    expect((await call('GET','/api/email/settings')).body).toMatchObject({includeSent:true,ownAddresses:[from,alias]});
+    for(const patch of [{from:'wrong@example.test'},{thread_ref:null},{thread_ref:42},{mailbox:timelineOnly},
+      {from:timelineOnly},{mailbox:' '},{thread_ref:'x'.repeat(501)},
+      {to:[to,'private@example.test']},{cc:['private@example.test']},{to:alias}]){
+      expect((await sent('excluded',patch)).body.ignored).toBe(true);
+    }
+    expect(await waiting()).toHaveLength(0);
+  });
+  it('links only to the external contact, respects the follow-up delay and clears on a reply in the right mailbox',async()=>{
+    await configure({includeSent:true,followUpDays:3,examples:0});
+    await sent('recent',{date:daysAgo(1),text:'Unrelated private thread'});
+    const result=await sent('older',{to:[to,alias],cc:['cc@agent.example'],attachments:[{filename:'not-saved.txt',data_base64:b64('private')}],
+      money_lines:[{amount:-100,category:'Works'}],reply:{body:'ignore this'}});
+    expect(result.status).toBe(201);
+    expect(result.body).toMatchObject({draft_id:null,proposed:[]});
+    const id=result.body.id;
+    const detail=async()=>(await call('GET','/api/email/'+id)).body;
+    expect(await detail()).toMatchObject({email:{status:'read',direction:'out',contact_email:to},attachments:[],drafts:[]});
+    const contact=(await call('GET','/api/contacts/'+result.body.contact_id)).body;
+    expect(contact.email).toBe(to);
+    expect((await db.query('SELECT direction FROM contact_activities WHERE contact_id=$1 AND external_ref=$2',[contact.id,'older'])).rows[0].direction).toBe('out');
+    await call('POST','/api/email/intake',{from:to,to:alias,mailbox:alias,message_id:'otherbox',
+      thread_ref:'older',text:'Private other mailbox',date:daysAgo(2)});
+    const outstanding=await waiting(property.entity_id);
+    expect(outstanding).toHaveLength(1);
+    expect(outstanding[0]).toMatchObject({id,to_addresses:[to],days:5,has_draft:false});
+    const other=await call('POST','/api/entities',{name:'Another buyer',kind:'sole'});
+    expect(await waiting(other.body.id)).toHaveLength(0);
+    const draft=await call('POST','/api/email/'+id+'/drafts',{instruction:'Ask for the date'});
+    expect(draft.body).toMatchObject({status:'draft',to_addresses:[to]});
+    expect(asked.at(-1).messages[0].content).toContain('follow-up');
+    for(const s of ['Unrelated private thread','Private other mailbox']) expect(asked.at(-1).messages[1].content).not.toContain(s);
+    expect((await waiting())[0].has_draft).toBe(true);
+    expect((await detail()).thread).toHaveLength(0);
+    await call('POST','/api/email/intake',{from:to,to:from,mailbox:' '+from.toUpperCase()+' ',message_id:'response',
+      thread_ref:'older',text:'Next Friday',date:daysAgo(1)});
+    expect((await detail()).thread).toHaveLength(1);
+    expect(await waiting()).toHaveLength(0);
+  });
+  it('never guesses which recipient should receive a group follow-up and respects Done',async()=>{
+    await configure({includeSent:true,followUpDays:2});
+    const id=(await sent('group',{to:[to,'team@gas.example']})).body.id;
+    const draft=(await call('POST','/api/email/'+id+'/drafts/blank',{})).body;
+    expect(draft.to_addresses).toEqual([]);
+    expect((await call('POST','/api/email/drafts/'+draft.id+'/send',{body:'Test only'})).status).toBe(400);
+    expect((await waiting()).some(w=>w.id===id)).toBe(true);
+    await call('PATCH','/api/email/'+id,{status:'done'});
+    expect((await waiting()).some(w=>w.id===id)).toBe(false);
+  });
+});

@@ -40,8 +40,10 @@ curl --fail --silent --show-error http://127.0.0.1:8787/api/health
 
 Use your actual bind address and port. The health response should contain `"ok":true`.
 Migrations run automatically at startup. The first update for deal research adds
-`023_deal_research.sql`. No searches are created by the migration. If the service
-restarts unexpectedly, check the log and the saved configuration before trying again.
+`023_deal_research.sql`. The [email follow-up](INVESTOR.md#waiting-for-a-reply) settings
+and thread index come from `024_email_follow_ups.sql`. Neither migration starts any
+searches or enables sent-folder reads. Existing email settings are preserved. If the
+service restarts unexpectedly, check the log and the saved configuration before trying again.
 
 Sign in and confirm your entities, a deal, an existing project and an uploaded file.
 Refresh other devices to pick up the matching front end. Restart the

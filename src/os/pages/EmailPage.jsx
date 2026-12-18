@@ -57,11 +57,11 @@ function Email({ id }) {
                   <button type="button" onClick={() => navigate(`/email/${e.id}`)}
                     className={cx('block w-full px-4 py-3 text-left transition hover:bg-paper', selected === e.id && 'bg-paper')}>
                     <div className="flex items-center justify-between gap-2">
-                      <span className={cx('truncate text-sm', e.status === 'new' ? 'font-semibold' : 'font-medium')}>{e.from_name || e.from_address}</span>
+                      <span className={cx('truncate text-sm', e.status === 'new' ? 'font-semibold' : 'font-medium')}>{e.direction === 'out' ? 'To ' + e.to_addresses.join(', ') : e.from_name || e.from_address}</span>
                       <span className="shrink-0 text-xs text-muted">{when(e.received_at)}</span>
                     </div>
                     <div className="truncate text-sm">{e.subject || '(no subject)'}</div>
-                    {e.received_by && <div className="truncate text-xs text-muted">To {e.received_by}</div>}
+                    {e.received_by && <div className="truncate text-xs text-muted">{e.direction === 'out' ? 'From' : 'To'} {e.received_by}</div>}
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       {e.domain_type && <Tag>{e.domain_type}</Tag>}
                       {e.draft_status && DRAFT_TAG[e.draft_status] && <Tag tone={DRAFT_TAG[e.draft_status][0]}>{DRAFT_TAG[e.draft_status][1]}</Tag>}
@@ -116,7 +116,10 @@ function EmailDetail({ id, onChanged }) {
           <div className="min-w-0">
             <h2 className="font-display text-2xl font-bold tracking-tight">{e.subject || '(no subject)'}</h2>
             <p className="mt-1 text-sm text-muted">
-              {e.contact_id ? <a className="text-teal underline" href={`#/contact/${e.contact_id}`}>{e.from_name || e.from_address}</a> : (e.from_name || e.from_address)}
+              {e.direction === 'out' && 'To '}
+              {e.contact_id && (e.direction !== 'out' || e.to_addresses.includes(e.contact_email)) ?
+                <a className="text-teal underline" href={`#/contact/${e.contact_id}`}>{e.contact_name || e.from_name || e.from_address}</a>
+                : (e.direction === 'out' ? e.to_addresses.join(', ') : e.from_name || e.from_address)}
               {' · '}{new Date(e.received_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
               {e.domain_type && <> · {e.domain_type}</>}
             </p>
@@ -132,6 +135,7 @@ function EmailDetail({ id, onChanged }) {
           <Select label="Property" value={e.property_id || ''} onChange={(v) => patch({ property_id: v || null })}
             options={[{ value: '', label: 'Not linked' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))]} />
         </div>
+        {e.property_id && <a className="mt-2 inline-block text-sm font-medium text-teal underline" href={'#/property/' + e.property_id + '/activity'}>Open property activity →</a>}
         <ErrorNotice error={error} />
         <MaintenanceBar email={e} maintenance={d.maintenance} onCreated={() => { detail.reload(); onChanged(); }} />
         <div className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-paper p-4 text-sm leading-relaxed">{e.body_text || '(no text)'}</div>
@@ -168,7 +172,7 @@ function EmailDetail({ id, onChanged }) {
         </Card>
       )}
       {d.thread.length > 0 && (
-        <Card title="Earlier with this sender">
+        <Card title="Same conversation">
           <ul className="divide-y divide-line">
             {d.thread.map((t) => (
               <li key={t.id}><a href={`#/email/${t.id}`} className="flex justify-between gap-3 py-2 text-sm hover:underline"><span className="truncate">{t.subject || '(no subject)'}</span><span className="shrink-0 text-xs text-muted">{when(t.received_at)}</span></a></li>
@@ -237,18 +241,18 @@ function DraftCard({ email, draft, onChanged }) {
 
   if (!draft) {
     return (
-      <Card title="Reply">
+      <Card title={email.direction === 'out' ? 'Follow up' : 'Reply'}>
         <ErrorNotice error={error} />
         <div className="flex flex-wrap items-end gap-2">
-          <TextInput className="min-w-[220px] flex-1" label="Tell the AI what to say (optional)" placeholder="e.g. Agree, and ask for the invoice" value={instruction} onChange={setInstruction} />
-          <Button variant="primary" disabled={!!busy} onClick={ask}>{busy === 'ai' ? 'Drafting…' : 'Draft a reply'}</Button>
+          <TextInput className="min-w-[220px] flex-1" label="Tell the AI what to say (optional)" placeholder={email.direction === 'out' ? 'Ask when the quote will be ready' : 'Ask for the invoice'} value={instruction} onChange={setInstruction} />
+          <Button variant="primary" disabled={!!busy} onClick={ask}>{busy === 'ai' ? 'Drafting…' : email.direction === 'out' ? 'Draft a follow-up' : 'Draft a reply'}</Button>
           <Button disabled={!!busy} onClick={() => run('blank', () => api.post(`/api/email/${email.id}/drafts/blank`, {}))}>Write my own</Button>
         </div>
       </Card>
     );
   }
   return (
-    <Card title={draft.status === 'proposed' ? 'Suggested reply' : draft.status === 'failed' ? 'Not sent' : 'Draft reply'}
+    <Card title={draft.status === 'proposed' ? 'Suggested reply' : draft.status === 'failed' ? 'Not sent' : email.direction === 'out' ? 'Draft follow-up' : 'Draft reply'}
       subtitle={draft.status === 'proposed' ? 'Edit it, send it, or reject it so the next one is better' : null}>
       <ErrorNotice error={error} />
       <div className="space-y-3">
@@ -258,7 +262,7 @@ function DraftCard({ email, draft, onChanged }) {
         </div>
         <TextArea label="Message" rows={10} value={form.body} onChange={(v) => { setForm({ ...form, body: v }); setSaved(false); }} />
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" disabled={!!busy || !form.body.trim()} onClick={() => run('send', () => api.post(`/api/email/drafts/${draft.id}/send`, body))}>{busy === 'send' ? 'Sending…' : 'Send'}</Button>
+          <Button variant="primary" disabled={!!busy || !form.body.trim() || !form.to.trim()} onClick={() => run('send', () => api.post(`/api/email/drafts/${draft.id}/send`, body))}>{busy === 'send' ? 'Sending…' : 'Send'}</Button>
           <Button disabled={!!busy} onClick={() => run('save', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); setSaved(true); })}>{saved ? 'Saved' : 'Save draft'}</Button>
           <Button variant="ghost" disabled={!!busy} onClick={() => setRejecting((r) => !r)}>Reject</Button>
         </div>
@@ -288,6 +292,7 @@ export function EmailSettings() {
   const [msg, setMsg] = useState(null);
   const [copied, setCopied] = useState(false);
   const [schedule, setSchedule] = useState('daily at 7am');
+  const [addressText, setAddressText] = useState(null);
   useEffect(() => { if (settings.data && !form) setForm({ domains: [], ...(settings.data.email || {}) }); }, [settings.data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (settings.loading || !form) return <Loading />;
   const types = lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other'];
@@ -296,16 +301,24 @@ export function EmailSettings() {
   const save = async () => {
     setError(null);
     try {
+      if (!Number.isSafeInteger(form.followUpDays ?? 0) || form.followUpDays < 0)
+        throw new Error('Use a whole number of days from zero upwards.');
+      const addresses = addressText ?? (form.ownAddresses || []).join(', ');
+      const ownAddresses = [...new Set(addresses.split(/[,;\s]+/).filter(Boolean).map((a) => a.toLowerCase()))];
+      if (form.includeSent && !ownAddresses.length) throw new Error('Add your sending addresses first.');
+      if (form.includeSent && ownAddresses.some((a) => !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(a)))
+        throw new Error('Enter each sending address in full, separated by a comma.');
       const domains = form.domains.map((r) => ({ ...r, domain: String(r.domain || '').trim().toLowerCase().replace(/^.*@/, '') })).filter((r) => r.domain);
-      await api.put('/api/config/settings/email', { value: { ...form, domains } });
-      setForm({ ...form, domains });
+      await api.put('/api/config/settings/email', { value: { ...form, domains, ownAddresses } });
+      setForm({ ...form, domains, ownAddresses });
+      setAddressText(null);
       setMsg('Saved');
       settings.reload();
     } catch (e) {
       setError(e);
     }
   };
-  const prompt = `Every run: first call nectaros email_settings and use the domains (with their types) and lookbackDays it returns. Never use a fixed list, it changes. In each of my mailboxes, find emails from the last lookbackDays days sent from any of those domains or their subdomains. For each one, call nectaros submit_email once with the message id, sender, recipients, mailbox (the address of the mailbox it is in), subject, date, plain text and any attachments (base64). If an attachment is an invoice, bill or statement, read it and add money_lines (money out negative). If you are sure which property it is about, add property_id from list_properties. Then call emails_to_send and send each approved reply from the right mailbox exactly as written, as a reply to inReplyTo, and call report_sent. Never send anything that is not in emails_to_send.`;
+  const prompt = `Every run: first call nectaros email_settings and use the domains (with their types) and lookbackDays it returns. Never use a fixed list, it changes. In each of my mailboxes, find emails from the last lookbackDays days sent from any of those domains or their subdomains. For each one, call nectaros submit_email once with the message id, sender, recipients, mailbox (the address of the mailbox it is in), stable thread_ref, subject, date, plain text and any attachments (base64). Only if includeSent is true, check the sent folder of each address in ownAddresses for that date range. Skip a sent message unless the sender is listed in ownAddresses, at least one To address is on a followed domain and every To and Cc address is on a followed domain or in ownAddresses. Set sent_copy to true, include mailbox and thread_ref and omit attachments, money_lines and drafts for sent messages. For incoming messages only, if an attachment is an invoice, bill or statement, read it and add money_lines (money out negative). If you are sure which property it is about, add property_id from list_properties. Then call emails_to_send and send each approved reply from the right mailbox exactly as written, as a reply to inReplyTo, and call report_sent. Never send anything that is not in emails_to_send.`;
   const command = `hermes cron create "${schedule}" "${prompt.replace(/"/g, '\\"')}" --name "NectarOS email"`;
   const byDomain = (d) => (senders.data || []).filter((s) => s.domain === d || s.domain?.endsWith(`.${d}`));
   return (
@@ -343,8 +356,16 @@ export function EmailSettings() {
           <Toggle label="Draft a reply to each new email" checked={form.autoDraft !== false} onChange={(v) => set({ autoDraft: v })} />
           <TextArea label="How replies should sound" rows={3} value={form.replyInstructions || ''} onChange={(v) => set({ replyInstructions: v })} />
           <TextArea label="Signature" rows={2} value={form.signature || ''} onChange={(v) => set({ signature: v })} />
-          <TextInput label="My addresses" hint="Comma separated. Shows which one each email came to" value={(form.ownAddresses || []).join(', ')}
-            onChange={(v) => set({ ownAddresses: v.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean) })} />
+          <TextInput label="My addresses" hint="Comma separated. Shows which one each email came to" value={addressText ?? (form.ownAddresses || []).join(', ')}
+            onChange={(v) => { setAddressText(v); setMsg(null); }} />
+          <div className="space-y-3 rounded-lg border border-line p-3">
+            <h3 className="text-sm font-semibold">Waiting on others</h3>
+            <TextInput label="Follow up after (days)" type="number" min={0} step={1}
+              value={String(form.followUpDays ?? 0)} onChange={(v) => set({ followUpDays: Number(v) })}
+              hint="Today shows outgoing conversations after this delay. Zero shows them immediately." />
+            <Toggle label="Include sent messages to followed domains in the Hermes job" checked={form.includeSent === true} onChange={(includeSent) => set({includeSent})} />
+            <p className="text-xs text-muted">Optional. The updated Hermes job shares sent message text and recipients with NectarOS. It needs your sending addresses, a mailbox and a stable thread ID. No follow-up is sent automatically.</p>
+          </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <Select label="Sent by" value={form.sendVia || 'hermes'} onChange={(v) => set({ sendVia: v })} options={[{ value: 'hermes', label: 'Hermes' }, { value: 'n8n', label: 'n8n' }]} />
             <TextInput label="Learn from last" type="number" value={String(form.examples ?? 6)} onChange={(v) => set({ examples: Number(v) || 0 })} hint="replies you sent" />

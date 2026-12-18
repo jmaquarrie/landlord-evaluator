@@ -22,7 +22,7 @@ export function Journey({ p, activity }) {
   const history = useLoad(() => api.get('/api/investor/history/' + p.id), p.id);
   if (history.loading) return <Loading />;
   if (history.error) return <ErrorNotice error={history.error} />;
-  const { deals, projects, next, events } = history.data;
+  const { deals, projects, next, events, priorChecks = [] } = history.data;
   return (
     <Card
       className="mb-4"
@@ -57,10 +57,24 @@ export function Journey({ p, activity }) {
         </a>
       ))}
       {next && (
-        <a className={line} href={'#/project/' + next.project_id}>
-          <strong>Next · {next.name}</strong>
-          {next.due_on}
+        <a className={line} href={'#' + next.path}>
+          <strong className={link}>Next · {next.name} →</strong>
+          <span>{[next.assignee, next.due_on && date(next.due_on)].filter(Boolean).join(' · ')}</span>
         </a>
+      )}
+      {priorChecks.length > 0 && (
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer font-medium text-amber-800">
+            Earlier purchase checks still open · {priorChecks.length}
+          </summary>
+          <p className="my-2 text-xs text-muted">Review these tasks before marking them complete.</p>
+          {priorChecks.map((task) => (
+            <a key={task.id} className={line} href={'#' + task.path}>
+              <span className={link}>{task.name} →</span>
+              <span>{[task.assignee, task.due_on && date(task.due_on)].filter(Boolean).join(' · ')}</span>
+            </a>
+          ))}
+        </details>
       )}
       {adding && (
         <NewProjectModal
@@ -111,12 +125,20 @@ export default function Investor() {
   );
 }
 
+// Reports read saved data. Leaving a deal immediately after an edit can beat
+// its debounced autosave. Reuse the store's queue before requesting a report.
+export function useDealReport(path, query = {}) {
+  const { server, syncNow } = useStore();
+  const connected = Boolean(server.lastSync);
+  return useLoad(async () => {
+    if (connected) await syncNow(false);
+    return api.get(path, query);
+  }, JSON.stringify([path, query, connected]));
+}
+
 export function Business({ compact = false }) {
   const session = useSession();
-  const result = useLoad(
-    () => api.get('/api/investor', compact ? entityFilter(session) : {}),
-    compact ? session.entityId : 'all',
-  );
+  const result = useDealReport('/api/investor', compact ? entityFilter(session) : {});
   const { deals, settings, setSettings } = useStore();
   const [draft, setProfile] = useState(null);
   const profile = draft ?? settings.investorProfile ?? '';
@@ -187,11 +209,11 @@ export function Business({ compact = false }) {
                 href={
                   '#/deal/' +
                   d.id +
-                  '?purchase=1' +
-                  (session.entity ? '&buyer=' + encodeURIComponent(session.entity.id) : '')
+                  (d.needsAppraisal ? '/brr' : '?purchase=1' +
+                    (session.entity ? '&buyer=' + encodeURIComponent(session.entity.id) : ''))
                 }
               >
-                {d.address} · Start purchase <span>Not yet reserved</span>
+                {d.address} · {d.needsAppraisal ? 'Finish appraisal' : 'Start purchase'} <span>Not yet reserved</span>
               </a>
             ))}
           {opportunities.slice(0, 3).map((d) => (
@@ -227,13 +249,19 @@ export function Business({ compact = false }) {
             <summary className="cursor-pointer font-semibold">
               Waiting on others · {waiting.length} possible follow-ups
             </summary>
-            <p className="text-muted">
-              Recorded threads whose last message was outgoing. A reply outside the thread may be missing.
+            <p className="mt-2 text-xs text-muted">
+              No later message recorded in the same mailbox and thread. Check for replies elsewhere.
+              {' '}<a className={link} href="#/settings/email">Follow-up delay · {result.data.followUpDays || 0} days</a>
             </p>
             {waiting.map((e) => (
               <a className={line} key={e.id} href={'#/email/' + e.id}>
-                {e.subject || 'Open email'}
-                <span>{date(e.received_at)}</span>
+                <span className="min-w-0 break-words">
+                  <strong>{e.subject || 'Open email'}</strong>
+                  <span className="block text-xs text-muted">
+                    {[e.property_name, e.to_addresses.join(', '), e.days === 0 ? 'Sent today' : e.days + (e.days === 1 ? ' day ago' : ' days ago')].filter(Boolean).join(' · ')}
+                  </span>
+                </span>
+                <span className={link}>{e.has_draft ? 'Review draft' : 'Review thread'} →</span>
               </a>
             ))}
           </details>

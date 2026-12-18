@@ -12,7 +12,7 @@ import { GoalsCard } from './PlanningPage.jsx';
 import { dealStages, isInactiveDeal } from '../../lib/defaults.js';
 
 import { useResearchSummary } from '../research.js';
-import { Business } from './Investor.jsx';
+import { Business, useDealReport } from './Investor.jsx';
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening';
@@ -199,7 +199,7 @@ function ResearchBrief() {
 }
 
 function Digest() {
-  const d = useLoad(() => api.get('/api/digest'), 'digest');
+  const d = useDealReport('/api/digest');
   if (d.loading || d.error) return null;
   const r = d.data;
   return (

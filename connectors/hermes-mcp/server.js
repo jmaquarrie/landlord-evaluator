@@ -83,7 +83,7 @@ export function createServer({ url, token, actor = 'hermes', fetchImpl } = {}) {
     const {forecasts,projects,waiting,people,goals,profile,on}=await api('GET','/api/investor'+q(args));
     return {on,profile,goals,waiting,people,projects,capital:forecasts.map(({name,entity_id,startCash,cashKnown,available,committed,cashSource,reserveTarget,missing,incomplete})=>({name,entity_id,startCash:cashKnown?startCash:null,available,committed,cashSource,reserveTarget,missing,incomplete}))};
   });
-  tool('appraisal','Saved underwriting, purchase costs, rental cover, ceiling, buy box, cashflow and maximum offer. Cite the deal.',{id:z.string()},async({id})=>{
+  tool('appraisal','Saved underwriting, purchase costs, rental cover, ceiling, buy box, cashflow and maximum offer. When needsAppraisal is true, explain missing inputs before discussing returns. Cite the deal.',{id:z.string()},async({id})=>{
     const {deals,profile,on}=await api('GET','/api/investor');
     return {on,profile,source:'#/deal/'+id,deal:deals.find(d=>d.id===id)||null};
   });
@@ -101,7 +101,7 @@ export function createServer({ url, token, actor = 'hermes', fetchImpl } = {}) {
     const [review,budget,tasks]=await Promise.all([api('GET',path+'/review'),api('GET',path+'/budget'),api('GET','/api/tasks'+q({project_id:id,limit:500}))]);
     return {source:'#/project/'+id,review,totals:budget.totals,unallocated:budget.available.length,open:tasks.filter(t=>!t.done_at)};
   });
-  tool('property_activity','Related projects, deal, next task and latest events.',{id:z.string()},async({id})=>{
+  tool('property_activity','Related projects, deal, next ready task, unfinished earlier purchase checks and latest events.',{id:z.string()},async({id})=>{
     const h=await api('GET','/api/investor/history/'+encodeURIComponent(id));
     return {...h,events:h.events.slice(0,20),source:'#/property/'+id+'/activity'};
   });
@@ -145,11 +145,11 @@ export function createServer({ url, token, actor = 'hermes', fetchImpl } = {}) {
   tool('cashflow', 'Twelve-month cashflow forecast per entity.', {}, async () => api('GET', '/api/reports/cashflow'));
 
   // ----- Email: Hermes reads the owner's mailboxes and hands matching mail to the app -----
-  tool('email_settings', 'Call this first on every email run: the current sender domains to read (with their type, e.g. Letting agent; subdomains count), how many days back to look, and whether you send approved replies. The list changes in Settings, so never keep your own copy.', {}, async () =>
+  tool('email_settings', 'Call this first on every email run: the current sender domains to read (with their type, e.g. Letting agent; subdomains count), how many days back to look, and whether you send approved replies. Only check sent copies when includeSent is true, from ownAddresses to followed domains. The list changes in Settings, so never keep your own copy.', {}, async () =>
     api('GET', '/api/email/settings'));
 
-  tool('submit_email', 'Give the app one email from a domain in email_settings. It is filed in the Email section, the sender added to Contacts, attachments kept and proposed for filing, agent statements read, and a reply drafted for approval. Send each message once (message_id is the key). Attachments as base64. Optionally add money_lines you read from an invoice or statement (amount: + money in, - money out) and property_id when you are sure which property it is about.', {
-    message_id: z.string(), from: z.string(), to: z.array(z.string()).optional(), cc: z.array(z.string()).optional(),
+  tool('submit_email', 'Give the app one email from a domain in email_settings. For a permitted outgoing copy include sent_copy, mailbox and thread_ref and omit attachments, drafts and money lines. It is filed in the Email section, the sender added to Contacts, attachments kept and proposed for filing, agent statements read, and a reply drafted for approval. Send each message once (message_id is the key). Attachments as base64. Optionally add money_lines you read from an invoice or statement (amount: + money in, - money out) and property_id when you are sure which property it is about.', {
+    message_id: z.string(), sent_copy:z.boolean().optional(), from: z.string(), to: z.array(z.string()).optional(), cc: z.array(z.string()).optional(),
     subject: z.string().optional(), date: z.string().optional(), text: z.string().optional(), mailbox: z.string().optional(), thread_ref: z.string().optional(),
     attachments: z.array(z.object({ filename: z.string(), content_type: z.string().optional(), data_base64: z.string() })).optional(),
     property_id: z.string().optional(), summary: z.string().max(2000).optional(),

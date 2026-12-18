@@ -97,9 +97,12 @@ async function weeklyEvidence(db, entityId) {
       .filter((d) => d.awaitingPurchase && (!entityId || d.buyerId === entityId))
       .map((d) => ({
         title: clean(d.address) || 'Accepted offer',
-        path: '#/deal/' + d.id,
+        path: '#/deal/' + d.id + (d.needsAppraisal ? '/brr' : ''),
         stage: d.stage,
-        facts: 'Offer accepted · Purchase not yet started or reserved',
+        missing: d.missing,
+        facts: d.needsAppraisal
+          ? 'Offer accepted · Complete appraisal before planning the purchase'
+          : 'Offer accepted · Purchase not yet started or reserved',
       })),
     ...b.goals.map((g) => ({
       title: clean(g.label),
