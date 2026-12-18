@@ -2,6 +2,7 @@
 // Money in: rent from tenancies. Money out: agent fee, maintenance allowance, compliance allowance,
 // mortgage payments (rate moves to the revert rate after a fix ends), insurance on renewal.
 // Tax is not included. Pure maths in `forecast`; `forecastFor` loads the data.
+import { cashPositions } from './capital.js';
 import { monthlyRent } from './tenancies.js';
 import { latestSettings } from './settings.js';
 
@@ -83,26 +84,26 @@ export function forecast({ from, months = 12, startCash = 0, reserveTarget = 0, 
 }
 
 /** Load an entity's data and run the base case and the stress case. */
-export async function forecastFor(db, entityId, { from, months = 12, stress: overrides = {} } = {}) {
+export async function forecastFor(db, entityId, { from, months = 12, stress: overrides = {}, position } = {}) {
   const settings = await latestSettings(db, from);
   const cfg = settings.cashflow || {};
   const entity = (await db.query('SELECT * FROM entities WHERE id = $1', [entityId])).rows[0];
-  const properties = (await db.query('SELECT id, name FROM properties WHERE entity_id = $1', [entityId])).rows;
+  const properties = (await db.query("SELECT id, name FROM properties WHERE entity_id = $1 AND status <> 'sold'", [entityId])).rows;
   const ids = properties.map((p) => p.id);
   const tenancies = ids.length ? (await db.query("SELECT * FROM tenancies WHERE property_id = ANY($1) AND status <> 'ended'", [ids])).rows : [];
-  const loans = (await db.query('SELECT * FROM loans WHERE entity_id = $1', [entityId])).rows;
-  const insurance = (await db.query('SELECT * FROM insurance_policies WHERE entity_id = $1', [entityId])).rows;
-  const bank = (await db.query('SELECT sum(current_balance) AS total, count(*)::int AS n FROM bank_accounts WHERE entity_id = $1', [entityId])).rows[0];
-  const startCash = bank?.n ? Number(bank.total) || 0 : Number(entity.cash_balance) || 0;
+  const loans = (await db.query('SELECT * FROM loans WHERE entity_id = $1 AND (property_id IS NULL OR property_id=ANY($2))', [entityId,ids])).rows;
+  const insurance = (await db.query('SELECT * FROM insurance_policies WHERE entity_id = $1 AND (property_id IS NULL OR property_id=ANY($2))', [entityId,ids])).rows;
+  const funds = position || (await cashPositions(db, [entity])).get(entityId);
+  const startCash = funds.cash ?? 0;
   const reserveTarget = Number(settings.reserves?.perEntityGbp) || 0;
   const stress = { ...(cfg.stress || {}), ...overrides };
   const input = { from, months, startCash, reserveTarget, properties, tenancies, loans, insurance, cfg, agentFeePercent: Number(settings.letting_agent_fee?.percentOfRent) || 0 };
-  const missing = [];
+  const missing = [...funds.cashMissing];
   for (const p of properties) if (!tenancies.some((t) => t.property_id === p.id)) missing.push(`${p.name}: no tenancy recorded, so no rent is counted`);
   for (const l of loans) if (!l.balance || l.rate == null) missing.push(`${l.lender}: balance or rate missing`);
   return {
     entity_id: entityId, name: entity.name, kind: entity.kind,
-    startCash, cashSource: bank?.n ? 'FreeAgent bank balances' : entity.cash_balance != null ? `typed in${entity.cash_balance_on ? ` on ${entity.cash_balance_on}` : ''}` : 'not set',
+    startCash, cashKnown: funds.cash != null, cashSource: funds.cashSource, cashOn: funds.cashOn,
     reserveTarget, stress,
     base: forecast(input),
     stressed: forecast({ ...input, stress }),

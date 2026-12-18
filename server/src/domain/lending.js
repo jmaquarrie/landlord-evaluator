@@ -3,6 +3,7 @@
 import { netWorth } from './networth.js';
 import { latestSettings } from './settings.js';
 import { liveOn, monthlyRent } from './tenancies.js';
+import { headroom, projectFunding } from './capital.js';
 import { loanPayment } from './cashflow.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -60,12 +61,13 @@ export async function lenderPack(db, { at, entityIds = null }) {
  * How much could be put to work: cash above the reserve, plus equity each property could release
  * by refinancing to the target LTV, capped by the lender's rental cover test.
  */
-export async function capitalPlan(db, { at, entityIds = null, overrides = {} }) {
+export async function capitalPlan(db, { at, entityIds = null, overrides = {}, projects = null }) {
   const settings = await latestSettings(db, at);
   const cfg = { ...(settings.capital_planner || {}), ...overrides };
   const reserve = Number(settings.reserves?.perEntityGbp) || 0;
   const nw = await netWorth(db, { at, entityIds });
   const { loans, rentOf } = await loadDetail(db, nw, at);
+  const funding = projects || await projectFunding(db, nw.entities.map(e => e.entity_id), at);
   const ltv = (Number(cfg.targetLtvPercent) || 0) / 100;
   const stress = (Number(cfg.stressRatePercent) || 0) / 100;
   const cost = Number(cfg.refinanceCostGbp) || 0;
@@ -92,23 +94,28 @@ export async function capitalPlan(db, { at, entityIds = null, overrides = {} }) 
         worthIt: release >= minRelease && release > 0, fixedUntil: fixed.map((l) => l.fixed_until).sort().at(-1) || null, notes,
       };
     });
-    const cashAboveReserve = Math.max(0, round2(e.cash - reserve));
+    const cash = e.cashKnown ? e.cash : null;
+    const cashAboveReserve = cash == null ? null : Math.max(0, round2(cash - reserve));
+    const room = headroom({ cash }, reserve, funding.filter(p => p.entity_id === e.entity_id));
     const release = properties.filter((p) => p.worthIt).reduce((s, p) => s + p.release, 0);
     return {
       entity_id: e.entity_id, name: e.name, kind: e.kind, icrPercent: icrPct,
-      cash: e.cash, reserve, cashAboveReserve, release, available: round2(cashAboveReserve + release), properties,
+      cash, cashSource:e.cashSource, cashOn:e.cashOn, cashMissing:e.cashMissing, reserve, cashAboveReserve, ...room,
+      release, available: room.availableToday == null ? null : round2(room.availableToday + release), properties,
     };
   });
-  const available = round2(entities.reduce((s, e) => s + e.available, 0));
+  const total = key => entities.some(e => e[key] == null) ? null : round2(entities.reduce((s,e) => s+e[key],0));
+  const available = total('available');
   const dealCash = Number(cfg.dealCashNeededGbp) || 0;
   return {
     at, cfg, entities,
     totals: {
-      cashAboveReserve: round2(entities.reduce((s, e) => s + e.cashAboveReserve, 0)),
+      cashAboveReserve: total('cashAboveReserve'), committed: total('committed'), availableToday:total('availableToday'),
       release: entities.reduce((s, e) => s + e.release, 0),
       available,
       dealCashNeeded: dealCash,
-      deals: dealCash ? Math.floor(available / dealCash) : null,
+      // A deal must fit one buyer. Do not pool spare cash across entities.
+      deals: dealCash > 0 && available != null ? entities.reduce((n,e) => n + Math.max(0,Math.floor(e.available/dealCash)),0) : null,
     },
   };
 }

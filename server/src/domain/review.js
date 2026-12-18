@@ -51,8 +51,8 @@ async function projectRows(db, { projectId = null } = {}) {
 }
 
 /** Your own refurb prices: £/m², overrun against plan, and per line item. */
-export async function refurbHistory(db) {
-  const rows = (await projectRows(db)).filter((r) => r.spend > 0 && r.project.data?.type!=='maintenance');
+export async function refurbHistory(db, entityId = null) {
+  const rows = (await projectRows(db)).filter((r) => (!entityId || r.entity_id === entityId) && r.spend > 0 && r.project.data?.type!=='maintenance');
   const completed = summariseRefurbHistory(rows.filter(r=>r.project.finished&&r.project.data?.baseline));
   return {
     ...summariseRefurbHistory(rows),completed,

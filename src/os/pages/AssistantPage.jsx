@@ -1,8 +1,9 @@
 // Phase 4 screens: approvals (Today card and history), Settings > Assistant (AI spend and cap,
 // n8n webhook or Home Assistant), and Ask (search and questions over your documents).
 // Server: server/src/routes/agent.js.
-import { useState } from 'react';
-import { Button, Card, Notice, Tag, cx } from '../../components/ui.jsx';
+import { useEffect, useRef, useState } from 'react';
+import { hashQuery } from '../../router.js';
+import { Button, Card, Notice, Tag, TextInput, cx } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
@@ -27,9 +28,27 @@ function PayloadView({ payload }) {
 }
 
 /** Today: what the assistant wants to do, with approve and reject. */
-export function ApprovalsCard() {
-  const list = useLoad(() => api.get('/api/approvals', { status: 'pending', limit: 20 }), 'approvals');
-  const [open, setOpen] = useState(null);
+export function ApprovalsCard({ onTaskCreated }) {
+  const session = useSession();
+  const selected = hashQuery().approval;
+  const list = useLoad(() => api.get('/api/approvals', { status: 'pending', limit: 100 }), 'approvals');
+  const [open, setOpen] = useState(selected);
+  const [edits, setEdits] = useState({});
+  const [created, setCreated] = useState(null);
+  const target = useRef(null);
+  const followUp = a => a.payload?.action === 'project_follow_up';
+  const patch = (a, change) => setEdits(prev => ({...prev,[a.id]:{...(prev[a.id]||a.payload),...change}}));
+  useEffect(() => {
+    window.addEventListener('nectar:approvals', list.reload);
+    return () => window.removeEventListener('nectar:approvals', list.reload);
+  }, [list.reload]);
+  useEffect(() => {
+    if (selected && target.current) {
+      setOpen(selected);
+      const frame = requestAnimationFrame(() => target.current?.scrollIntoView({block:'center'}));
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [selected, list.data]);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [picked, setPicked] = useState({});
@@ -39,9 +58,14 @@ export function ApprovalsCard() {
     setBusy(a.id);
     setError(null);
     try {
-      const payload = needsProperty(a) && picked[a.id] ? { ...a.payload, property_id: picked[a.id] } : undefined;
-      await api.post(`/api/approvals/${a.id}/decide`, { decision, ...(payload ? { payload } : {}) });
+      const payload = followUp(a) ? edits[a.id] : needsProperty(a) && picked[a.id] ? { ...a.payload, property_id: picked[a.id] } : undefined;
+      const result = await api.post(`/api/approvals/${a.id}/decide`, { decision, ...(decision === 'approve' && payload ? { payload } : {}) });
       list.reload();
+      if (result.status === 'failed') setError(new Error(result.result?.error || 'The approved action failed. Check approval history.'));
+      if (result.status === 'done' && followUp(a) && result.result?.task_id) {
+        setCreated(result);
+        onTaskCreated?.();
+      }
     } catch (e) {
       setError(e);
     } finally {
@@ -53,18 +77,37 @@ export function ApprovalsCard() {
     <Card title="Waiting for your approval" subtitle="Nothing happens until you approve"
       actions={<a href="#/settings/assistant" className="text-sm text-teal underline">History</a>}>
       <ErrorNotice error={error || list.error} onRetry={list.reload} />
+      {created && <p role="status" className="mb-3 rounded-lg bg-teal-soft p-3 text-sm">
+        Task added. <a href={'#/project/'+created.record_id+'?task='+encodeURIComponent(created.result.task_id)} className="font-semibold text-teal underline">
+          Open {created.payload.name} →
+        </a>
+      </p>}
       {list.loading ? <Loading /> : items.length === 0 ? <p className="text-sm text-muted">Nothing waiting.</p> : (
         <ul className="divide-y divide-line">
           {items.map((a) => (
-            <li key={a.id} className="py-3 first:pt-0">
+            <li key={a.id} ref={a.id===selected?target:null} className="break-words py-3 first:pt-0">
               <button type="button" className="block w-full text-left" onClick={() => setOpen(open === a.id ? null : a.id)} aria-expanded={open === a.id}>
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-sm font-medium">{a.title}</span>
+                  <span className="min-w-0 text-sm font-medium">{edits[a.id]?.name ?? a.title}</span>
                   <Tag>{KIND_LABEL[a.kind] || a.kind}</Tag>
                 </div>
                 <div className="text-xs text-muted">From {a.requested_by} · {when(a.created_at)}</div>
+                {followUp(a) && <div className="mt-1 text-xs text-muted">
+                  {[session.entityById[a.entity_id]?.name,a.summary?.split(' · ')[0],(edits[a.id]||a.payload).due_on || 'No due date'].filter(Boolean).join(' · ')}
+                  <span className="ml-1 text-teal underline">{open===a.id?'Hide details':'Review and edit'}</span>
+                </div>}
               </button>
-              {open === a.id && (
+              {open === a.id && followUp(a) && (
+                <div className="mt-2 space-y-2 rounded-lg bg-paper p-3 text-sm">
+                  {a.payload.attachment_id ? <button className="text-left text-teal underline" type="button" onClick={()=>openFile('/api/attachments/file/'+encodeURIComponent(a.payload.attachment_id)).catch(setError)}>{a.payload.source}</button>
+                    : a.payload.source && <p className="text-xs text-muted">{a.payload.source}</p>}
+                  {a.payload.quote && <blockquote className="border-l-2 border-teal pl-2">“{a.payload.quote}”</blockquote>}
+                  <TextInput label="Task name" maxLength={200} value={(edits[a.id]||a.payload).name} onChange={name=>patch(a,{name})}/>
+                  <TextInput label="Due date (optional)" type="date" value={(edits[a.id]||a.payload).due_on||''} onChange={date=>patch(a,{due_on:date||null})}/>
+                  <p className="text-xs text-muted">Anyone with access to the project can see the task and due date.</p>
+                </div>
+              )}
+              {open === a.id && !followUp(a) && (
                 <>
                   {a.summary && <p className="mt-2 whitespace-pre-wrap text-sm">{a.summary}</p>}
                   <PayloadView payload={a.payload} />
@@ -78,8 +121,8 @@ export function ApprovalsCard() {
                 </select>
               )}
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="primary" disabled={busy === a.id || (needsProperty(a) && !picked[a.id])} onClick={() => act(a, 'approve')}>{a.payload?.action === 'send_email' ? 'Send' : 'Approve'}</Button>
-                <Button size="sm" disabled={busy === a.id} onClick={() => act(a, 'reject')}>Reject</Button>
+                <Button size="sm" variant="primary" disabled={!!busy || (followUp(a) && !(edits[a.id]||a.payload).name?.trim()) || (needsProperty(a) && !picked[a.id])} onClick={() => act(a, 'approve')}>{a.payload?.action === 'send_email' ? 'Send' : 'Approve'}</Button>
+                <Button size="sm" disabled={!!busy} onClick={() => act(a, 'reject')}>Reject</Button>
                 {a.record_type === 'project' && <a className="text-xs text-teal underline" href={'#/project/'+a.record_id}>Open project</a>}
                 {a.record_type === 'email' && a.record_id && <a href={`#/email/${a.record_id}`} className="text-xs text-teal underline">{a.payload?.action === 'send_email' ? 'Edit in Email' : 'Open email'}</a>}
               </div>

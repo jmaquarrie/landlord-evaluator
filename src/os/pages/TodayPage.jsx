@@ -53,7 +53,7 @@ function Dashboard() {
     const followUps = await api.get('/api/follow-ups', { within: 3 }).catch(() => []);
     return { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps };
   }, JSON.stringify(filter));
-  if (data.loading) return <Loading />;
+  if (data.loading && !data.data) return <Loading />;
   if (data.error) return <ErrorNotice error={data.error} onRetry={data.reload} />;
   const { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps } = data.data;
   const propIds = new Set(properties.map((p) => p.id));
@@ -144,7 +144,7 @@ function Dashboard() {
             ))}
           </Card>
           <DealPipeline compact />
-          {session.isOwner && <ApprovalsCard />}
+          {session.isOwner && <ApprovalsCard onTaskCreated={data.reload} />}
           {session.isOwner && <GoalsCard />}
         </div>
       </div>

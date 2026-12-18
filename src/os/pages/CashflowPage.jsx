@@ -68,8 +68,9 @@ function EntityForecast({ f, onCash }) {
   const tone = runOut ? 'danger' : f.stressed.firstBelowReserve ? 'warning' : 'success';
   return (
     <Card title={<span className="flex items-center gap-2"><EntityDot entity={entity} />{f.name}</span>}
-      subtitle={`Starting cash ${gbp(f.startCash)} (${f.cashSource}) · reserve target ${gbp(f.reserveTarget)}`}
-      actions={<Tag tone={tone}>{runOut ? `Stress case runs out ${mon(runOut)}` : f.stressed.firstBelowReserve ? `Stress case under reserve from ${mon(f.stressed.firstBelowReserve)}` : 'Holds up under stress'}</Tag>}>
+      subtitle={`Starting cash ${f.cashKnown ? gbp(f.startCash) : 'unknown'} (${f.cashSource}) · reserve target ${gbp(f.reserveTarget)}`}
+      actions={!f.cashKnown ? <Tag tone="warning">Cash movements only</Tag> : <Tag tone={tone}>{runOut ? `Stress case runs out ${mon(runOut)}` : f.stressed.firstBelowReserve ? `Stress case under reserve from ${mon(f.stressed.firstBelowReserve)}` : 'Holds up under stress'}</Tag>}>
+      {!f.cashKnown && <Notice>The chart shows changes from zero. Confirm opening cash before comparing balances with the reserve.</Notice>}
       {canEdit && (
         <label className="mb-3 flex items-center gap-2 text-sm">
           <span className="text-muted">Cash in this entity's bank today</span>

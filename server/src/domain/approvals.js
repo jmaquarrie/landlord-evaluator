@@ -4,6 +4,7 @@
 import { audit } from './audit.js';
 import { badRequest, conflict, notFound } from './errors.js';
 import { newId } from './ids.js';
+import { createFollowUp, isFollowUp, prepareFollowUp } from './followUps.js';
 import { setting } from './settings.js';
 
 const KINDS = ['email', 'message', 'ledger', 'freeagent', 'task', 'payment', 'other'];
@@ -13,10 +14,24 @@ export async function expireOld(db) {
 }
 
 export async function createApproval(db, body, { actor = 'automation', notify = null } = {}) {
+  const cfg = (await setting(db, 'approvals')) || {};
+  const a = isFollowUp(body)
+    ? await db.transaction(async tx => insertApproval(tx, await prepareFollowUp(tx,body), actor,cfg))
+    : await insertApproval(db,body,actor,cfg);
+  if (notify && cfg.notify !== false) {
+    try {
+      if (await notify(a)) await db.query('UPDATE approvals SET notified_at = now() WHERE id = $1', [a.id]);
+    } catch {
+      // A failed notification must not lose the proposal. It is still on Today.
+    }
+  }
+  return a;
+}
+
+async function insertApproval(db, body, actor, cfg) {
   const title = String(body?.title || '').trim();
   if (!title) throw badRequest('title is required');
   const kind = KINDS.includes(body.kind) ? body.kind : 'other';
-  const cfg = (await setting(db, 'approvals')) || {};
   const days = Number(body.expiresInDays ?? cfg.expireAfterDays) || 0;
   const payload = body.payload && typeof body.payload === 'object' ? body.payload : {};
   if (JSON.stringify(payload).length > 200000) throw badRequest('payload is too big');
@@ -29,13 +44,6 @@ export async function createApproval(db, body, { actor = 'automation', notify = 
   );
   const a = rows[0];
   await audit(db, { actor, action: 'propose', recordType: 'approvals', recordId: a.id, after: a });
-  if (notify && cfg.notify !== false) {
-    try {
-      if (await notify(a)) await db.query('UPDATE approvals SET notified_at = now() WHERE id = $1', [a.id]);
-    } catch {
-      // A failed notification must not lose the proposal; it is still on the Today page.
-    }
-  }
   return a;
 }
 
@@ -65,10 +73,27 @@ export async function decide(db, id, { decision, note = null, payload = undefine
   if (!['approve', 'reject'].includes(decision)) throw badRequest('decision is approve or reject');
   const status = decision === 'approve' ? 'approved' : 'rejected';
   const nextPayload = payload && typeof payload === 'object' && decision === 'approve' ? payload : before.payload;
+  if (status === 'approved' && isFollowUp(before)) {
+    if (nextPayload.action && nextPayload.action !== before.payload.action) throw badRequest('The task action cannot change.');
+    return db.transaction(async tx => {
+      const edited = { ...before.payload, name: nextPayload.name ?? before.payload.name,
+        due_on: nextPayload.due_on === undefined ? before.payload.due_on : nextPayload.due_on };
+      const proposal = await prepareFollowUp(tx,{...before,payload:edited},{editing:id});
+      const approved = await saveDecision(tx,before,status,actor,note,proposal,decision);
+      const result = await createFollowUp(tx,approved,actor);
+      return complete(tx,id,{result},{actor:'app'});
+    });
+  }
+  if (status === 'approved' && isFollowUp({payload:nextPayload})) throw badRequest('Queue a new project task.');
+  return saveDecision(db,before,status,actor,note,{...before,payload:nextPayload},decision);
+}
+
+async function saveDecision(db,before,status,actor,note,proposal,decision) {
+  const { id } = before;
   const { rows } = await db.query(
-    `UPDATE approvals SET status = $2, decided_by = $3, decided_at = now(), decision_note = $4, payload = $5, updated_at = now()
+    `UPDATE approvals SET status = $2, decided_by = $3, decided_at = now(), decision_note = $4, payload = $5, title = $6, summary = $7, updated_at = now()
      WHERE id = $1 AND status = 'pending' RETURNING *`,
-    [id, status, actor, note ? String(note).slice(0, 1000) : null, JSON.stringify(nextPayload)],
+    [id, status, actor, note ? String(note).slice(0, 1000) : null, JSON.stringify(proposal.payload), proposal.title, proposal.summary],
   );
   if (!rows[0]) throw conflict('Decided by someone else just now');
   await audit(db, { actor, action: decision, recordType: 'approvals', recordId: id, before, after: rows[0] });

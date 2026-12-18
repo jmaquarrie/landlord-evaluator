@@ -56,20 +56,25 @@ export async function logUsage(db, { job, provider = null, model = null, promptT
   return { ...rows[0], cost_gbp: Number(rows[0].cost_gbp) };
 }
 
+// Apply the same cap to JSON calls and the existing streaming Hermes client.
+export async function checkBudget(db, model) {
+  if (db) {
+    const cfg = (await setting(db, 'ai_budget')) || {};
+    const paid = costOf(cfg, model, 1e6, 1e6) > 0;
+    if (paid) {
+      const b = await budgetStatus(db);
+      if (b.over) throw new HttpError(429, `Monthly AI cap of £${b.cap} reached (spent £${b.spent}). Raise it in Settings > Assistant or use a free model.`);
+    }
+  }
+}
+
 /**
  * One chat call that must answer in JSON. With `db`, refuses when the month's cap is spent and the
  * model is not free, and logs the tokens used.
  */
 export async function chatJson({ ai, system, user, fetchImpl = fetch, db = null, job = 'other', actor = 'app', maxTokens = null }) {
   if (!ai?.url || !ai?.model) throw new Error('No AI model set up');
-  if (db) {
-    const cfg = (await setting(db, 'ai_budget')) || {};
-    const paid = costOf(cfg, ai.model, 1e6, 1e6) > 0;
-    if (paid) {
-      const b = await budgetStatus(db);
-      if (b.over) throw new HttpError(429, `Monthly AI cap of £${b.cap} reached (spent £${b.spent}). Raise it in Settings > Assistant or use a free model.`);
-    }
-  }
+  await checkBudget(db, ai.model);
   let res;
   try {
     res = await fetchImpl(`${ai.url.replace(/\/$/, '')}/chat/completions`, {
@@ -85,15 +90,23 @@ export async function chatJson({ ai, system, user, fetchImpl = fetch, db = null,
     if (db) await logUsage(db, { job, provider: hostOf(ai.url), model: ai.model, actor, ok: false, note: err.message });
     throw err;
   }
-  const data = res.ok ? await res.json() : null;
+  let result, data, error;
+  if (res.ok) {
+    try {
+      data = await res.json();
+      const content = data?.choices?.[0]?.message?.content;
+      result = JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+    } catch {
+      error = new HttpError(502, 'The AI returned an unreadable answer. Check the source or try again.');
+    }
+  } else error = new HttpError(502, 'The AI provider returned HTTP ' + res.status + '. Check the model settings.');
   if (db) {
     await logUsage(db, {
-      job, provider: hostOf(ai.url), model: ai.model, actor, ok: res.ok,
+      job, provider: hostOf(ai.url), model: ai.model, actor, ok: !error,
       promptTokens: data?.usage?.prompt_tokens, completionTokens: data?.usage?.completion_tokens,
-      note: res.ok ? null : `HTTP ${res.status}`,
+      note: error?.message || null,
     });
   }
-  if (!res.ok) throw new Error(`AI model returned ${res.status}`);
-  const content = data?.choices?.[0]?.message?.content || '';
-  return JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+  if (error) throw error;
+  return result;
 }

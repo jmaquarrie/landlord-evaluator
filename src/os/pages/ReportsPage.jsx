@@ -152,6 +152,7 @@ export function NetWorth({ filter }) {
   if (nw.error) return <ErrorNotice error={nw.error} onRetry={nw.reload} />;
   const r = nw.data;
   const unvalued = r.entities.flatMap((e) => e.unvalued);
+  const missingCash = r.entities.filter(e => !e.cashKnown).map(e => e.name);
   return (
     <div className="space-y-3 sm:space-y-4">
       <label className="flex items-center gap-2 text-sm text-muted">As at
@@ -161,8 +162,9 @@ export function NetWorth({ filter }) {
         <Big dark label="Equity" value={gbp(r.household.equity)} hint="Value − borrowing + cash" />
         <Big label="Property value" value={gbp(r.household.value)} />
         <Big label="Borrowing" value={gbp(r.household.debt)} hint={r.household.ltv != null ? `${r.household.ltv}% loan to value` : undefined} />
-        <Big label="Cash" value={gbp(r.household.cash)} />
+        <Big label={missingCash.length ? "Known cash" : "Cash"} value={gbp(r.household.cash)} />
       </div>
+      {missingCash.length>0 && <Notice tone="warning">Equity and cash totals exclude unknown balances for {missingCash.join(', ')}.</Notice>}
       {unvalued.length > 0 && <Notice tone="warning">No value for {unvalued.join(', ')}. Add a valuation or the purchase price on the property's Value tab.</Notice>}
       <Card padded={false}>
         <TableHeader title="By property" subtitle="Latest valuation, else price paid" />
@@ -184,7 +186,7 @@ export function NetWorth({ filter }) {
             { key: 'name', label: 'Entity', render: (e) => <span className="flex items-center gap-2"><EntityDot entity={e} />{e.name}</span> },
             { key: 'value', label: 'Value', align: 'right', render: (e) => gbp(e.value) },
             { key: 'debt', label: 'Borrowing', align: 'right', render: (e) => gbp(e.debt) },
-            { key: 'cash', label: 'Cash', align: 'right', render: (e) => gbp(e.cash) },
+            { key: 'cash', label: 'Cash', align: 'right', render: (e) => e.cashKnown ? gbp(e.cash) : 'Unknown' },
             { key: 'equity', label: 'Equity', align: 'right', render: (e) => <strong>{gbp(e.equity)}</strong> },
           ]} />
       </Card>

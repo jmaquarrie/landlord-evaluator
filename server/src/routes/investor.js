@@ -1,10 +1,8 @@
+import { modelPurchases } from '../domain/purchaseModel.js';
 import { forbidden, requireOwner } from '../domain/access.js';
 import { getRecord, updateRecord } from '../domain/records.js';
 import { purchase } from '../domain/purchases.js';
 import { badRequest } from '../domain/errors.js';
-import { simulate, scenario } from '../../../src/lib/investor.js';
-import { readState } from '../domain/state.js';
-import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions } from '../../../src/lib/defaults.js';
 import { business, investorSearch, propertyHistory } from '../domain/investor.js';
 
 export function investorRoutes(app, db) {
@@ -24,48 +22,7 @@ export function investorRoutes(app, db) {
   });
   app.post('/api/investor/scenario', async (req) => {
     owner(req);
-    const { entity_id, ids, stress = {} } = req.body;
-    if (!entity_id || !Array.isArray(ids) || new Set(ids).size !== ids.length)
-      throw badRequest('Choose one buyer and distinct deals.');
-    for (const [k, v] of Object.entries(stress)) {
-      if (k === 'portfolio' && typeof v === 'boolean') continue;
-      if (
-        !['delay', 'void', 'rate', 'works', 'value'].includes(k) ||
-        !Number.isFinite(v) ||
-        v < 0 ||
-        (k === 'value' && v > 100)
-      )
-        throw badRequest('Invalid scenario assumption.');
-    }
-    const state = await readState(db);
-    const overview = await business(db, entity_id);
-    const f = overview.forecasts[0];
-    const selected = ids.map((id) => {
-      const d = state.deals.find((x) => x.id === id);
-      if (!d || d.sample || d.projectId || d.propertyId || overview.projects.some((p) => p.deal_id === id))
-        throw badRequest('Choose uncommitted deals.');
-      const s = scenario(
-        d,
-        mergeAssumptions(DEFAULT_ASSUMPTIONS, state.assumptions || {}),
-        { ...DEFAULT_BUY_BOX, ...state.buyBox },
-        stress,
-        f.buyer,
-      );
-      if (s.missing.length) throw badRequest('Complete price, valuation and rent first.');
-      return s;
-    });
-    return {
-      entity_id,
-      ids,
-      stress,
-      source: f.cashSource,
-      reserve: f.reserveTarget,
-      committed: f.committed,
-      missing: [...f.missing, ...f.incomplete.map((name) => 'Check costs for ' + name)],
-      basis:
-        'Selected entity and saved financing per deal. All purchases now. Costs reserved upfront. Estimated proceeds at refinance.',
-      ...simulate(f, selected, stress),
-    };
+    return modelPurchases(db,req.body);
   });
   app.get('/api/investor/search', (req) => {
     owner(req);
