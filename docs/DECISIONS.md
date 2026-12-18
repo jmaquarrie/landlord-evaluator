@@ -7,7 +7,7 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 1 | Extend this repo (BRR Deal Finder) into the system of record rather than buy a property platform | The deal engine already exists and is tested; off-the-shelf tools don't handle mixed ownership or BRR well |
 | 2 | Bookkeeping stays in **FreeAgent**; integrate with its free OAuth API | Already in use; bank feeds and MTD submission stay there |
 | 3 | **No new service over £5 a month** for now; prefer free, self-hosted or pay-per-token | Owner's budget |
-| 4 | Self-host Postgres, the API, n8n and DocuSeal on the owner's LXC (Docker) | Free; data stays with the owner |
+| 4 | Run NectarOS and PostgreSQL directly on Debian on Proxmox. Keep self-hosted integrations separate | The owner runs a native Debian installation and keeps data locally |
 | 5 | AI via **Hermes** (owner's agent) with free models for routine work, Claude or OpenAI for judgement work; approval queue before anything is sent | Cost control and safety |
 | 6 | All properties are **managed by a letting agent**, who emails monthly **PDF statements**. The system oversees the agent (statement parsing, reconciliation, compliance chasing, scorecard). Tenant-facing tools are out of scope for now | Matches how the portfolio is run |
 | 7 | **Ownership model:** people hold dated shares in owning entities; each property, loan, policy and ledger line belongs to exactly one entity; views by entity, by person (look-through) and household | Properties are held in different structures (e.g. a joint holding with unequal shares, a Ltd company owned 50/50) and must never be mixed |

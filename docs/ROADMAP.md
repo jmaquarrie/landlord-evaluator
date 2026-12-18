@@ -29,7 +29,9 @@ change is in the audit log; a nightly backup is restored successfully once.
 - [x] Projects from a template version with dated, dependent tasks
 - [x] Browser app sync: `GET/PUT /api/state`, backup import `POST /api/import`,
       Assumptions > Server sync (browser-only mode unchanged)
-- [x] Docker Compose (Postgres + server serving the built app), `.env.example`
+- [x] Direct installation on Debian on Proxmox, example systemd unit and production database check.
+      Native backup and restore preserve explicit destinations and refuse non-empty targets.
+- [x] Optional Docker Compose (Postgres + server serving the built app), `.env.example`
 - [x] Handoff docs and UI design in the repo
 - [x] Money in and out entered by hand per property, profit by property per tax year (Finance)
 - [x] Sign-in for several people (owner, spouse, accountant, broker) with per-entity view or
@@ -213,7 +215,6 @@ Decided: FreeAgent is one account per entity (each company has its own). Hermes 
 interface and n8n runs workflows; Home Assistant is not used.
 
 
-- Self-host on the LXC (recommended) or a small cloud VM
 - MTD start date for each person
 - Which automations may send without approval, and the monthly token cap
 - Whether a Form 17 is filed for the jointly held property (the app assumes 50/50 for income tax

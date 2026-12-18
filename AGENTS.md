@@ -15,7 +15,9 @@ roughly 90% of routine work automated and approved with one tap.
 - Decisions already made (don't relitigate them): `docs/DECISIONS.md`
 - Code layout, schema and API: `docs/ARCHITECTURE.md`
 - Phases, checklists and done-when gates: `docs/ROADMAP.md`
-- Installing, backups, restore and updates: `docs/OPERATIONS.md`
+- The owner runs NectarOS directly on Debian on Proxmox. Use native Node.js, PostgreSQL and
+  the existing service manager for releases. Keep the database, uploads and secrets in place.
+  Use `docs/OPERATIONS.md` and `deploy/nectaros.service` for setup, updates, backup and restore.
 - n8n recipes, automation token, AI readers, approval queue, phone approvals (n8n webhook; Home Assistant optional), Hermes chat and token cap: `docs/AUTOMATIONS.md`
 - Hermes: the MCP tools and the in-app chat are set up as in `connectors/hermes-mcp/README.md`
 - FreeAgent is the source of truth for money: never add manual money entry; read the books via `/api/reports/books` (DECISIONS #61)
@@ -82,7 +84,7 @@ npm run test:server      # server tests only
 npm run dev              # front end on :5173 (proxies /api to :8787)
 npm run server           # API on :8787 (in-memory DB unless DATABASE_URL is set)
 npm run build            # production build into dist/ (the server serves it)
-docker compose up -d --build   # Postgres + server, see .env.example
+VITE_API_URL=same-origin npm run build   # Debian build for the API serving the UI
 ```
 
 To use the server from the dev front end: run both, open Settings > Server and data, enter

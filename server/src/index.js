@@ -8,6 +8,10 @@ import { purgeArchived } from './domain/records.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const env = process.env;
 
+if (env.NODE_ENV === 'production' && (!env.DATABASE_URL?.trim() || env.DATABASE_URL.trim() === 'memory')) {
+  throw new Error('Set DATABASE_URL to a persistent PostgreSQL database before starting NectarOS in production.');
+}
+
 const db = await connect(env.DATABASE_URL);
 const applied = await migrate(db);
 if (applied.length) console.log(`Applied migrations: ${applied.join(', ')}`);

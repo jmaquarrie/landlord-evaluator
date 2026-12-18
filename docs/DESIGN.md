@@ -305,7 +305,7 @@ New running costs land at £0 to £5 a month. FreeAgent is already paid for (or 
 
 ### Decisions for you
 
-- [ ] Hosting: self-host Postgres and the API on your LXC. I recommend this, since it is free and you already run LXC and Home Assistant.
+- [x] Hosting is on Proxmox with PostgreSQL and NectarOS running directly on Debian.
 - [ ] FreeAgent setup: which entities are separate FreeAgent accounts today, and whether your companies use projects to separate properties.
 - [ ] MTD date: your personal gross property income for 2024/25 decides whether you were in from 6 April 2026 (over £50,000) or join in [2027 or 2028](https://www.gov.uk/guidance/get-ready-for-mtd-an-agent-toolkit/understanding-making-tax-digital-for-income-tax). Company-held income is outside MTD for Income Tax, and for jointly owned property only [your share counts](https://www.nrla.org.uk/news/making-tax-digital-joint-ownership).
 - [ ] Scope of the agent: which messages it may send without approval (for example, booking a gas engineer you always use).
