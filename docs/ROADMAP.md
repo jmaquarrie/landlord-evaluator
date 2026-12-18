@@ -29,6 +29,7 @@ change is in the audit log; a nightly backup is restored successfully once.
 - [x] Projects from a template version with dated, dependent tasks
 - [x] Browser app sync: `GET/PUT /api/state`, backup import `POST /api/import`,
       Assumptions > Server sync (browser-only mode unchanged)
+- [x] Include the shared sync module in the Docker runtime and verify server imports during the image build.
 - [x] Docker Compose (Postgres + server serving the built app), `.env.example`
 - [x] Handoff docs and UI design in the repo
 - [x] Money in and out entered by hand per property, profit by property per tax year (Finance)

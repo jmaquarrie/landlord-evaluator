@@ -18,7 +18,10 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server ./server
 COPY --from=build /app/src/lib ./src/lib
+COPY --from=build /app/src/state/changes.js ./src/state/changes.js
 COPY --from=build /app/connectors ./connectors
+# Catch missing runtime imports during the image build, without starting a server.
+RUN node --input-type=module -e "await import('./server/src/app.js'); await import('./connectors/hermes-mcp/server.js')"
 EXPOSE 8787
 VOLUME /data
 CMD ["node", "server/src/index.js"]
