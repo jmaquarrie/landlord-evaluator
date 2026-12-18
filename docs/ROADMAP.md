@@ -247,3 +247,5 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] F-3 · Give Buy box its own Deals tab and move the pipeline up.
 - [x] F-9, F-10, F-17 · Put the household, entity and property selector and the account menu in the top bar. Remember collapsed navigation groups in this browser.
 - [x] F-11 · Open the existing n8n editor in Workflows and set its address in Settings.
+- [x] F-1 · Repair Google Picker settings in the app and attach existing shared files through Drive when the Picker is unavailable.
+- [x] F-14, F-15 · Browse recent files by record type in Ask Docs, expand a group and filter by name, record or tag.

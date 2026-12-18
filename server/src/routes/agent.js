@@ -26,6 +26,7 @@ import { getRecord } from '../domain/records.js';
 import { RECORD_TYPE_PATHS } from '../domain/resources.js';
 import { accessOf, actorOf } from './records.js';
 import { syncDraftWithApproval } from '../domain/email.js';
+import { documentLibrary } from '../domain/documentLibrary.js';
 import emailRoutes from './email.js';
 
 const sameSecret = (a, b) => {
@@ -116,6 +117,8 @@ export default async function agentRoutes(app, { db, attachmentsDir, storage = n
     if (!p) return false;
     try { await getRecord(db, p, row.record_id, { access }); return true; } catch { return false; }
   });
+
+  app.get('/api/documents/library', async (req) => documentLibrary(db, accessOf(req), req.query));
 
   app.get('/api/documents/search', async (req) => {
     const access = accessOf(req);
