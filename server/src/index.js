@@ -24,6 +24,7 @@ const app = await buildApp({
   staticDir: env.STATIC_DIR || path.join(root, 'dist'),
   maxUploadMb: Number(env.MAX_UPLOAD_MB) || 50,
   logger: true,
+  runEngagement: env.ENGAGEMENT_WORKER !== 'off',
   runScheduled: env.DEAL_RESEARCH_WORKER !== 'off',
 });
 

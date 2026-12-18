@@ -27,6 +27,7 @@ import { RECORD_TYPE_PATHS } from '../domain/resources.js';
 import { accessOf, actorOf } from './records.js';
 import { syncDraftWithApproval } from '../domain/email.js';
 import { documentLibrary } from '../domain/documentLibrary.js';
+import engagementRoutes from './engagement.js';
 import emailRoutes from './email.js';
 
 const sameSecret = (a, b) => {
@@ -42,16 +43,18 @@ export function askAiConfig(env = process.env) {
   return { url, model, key: env.ASK_AI_KEY || (env.ASK_AI_URL ? '' : env.STATEMENT_AI_KEY) || '' };
 }
 
-export default async function agentRoutes(app, { db, attachmentsDir, storage = null, fetchImpl, notify, askAi = askAiConfig(), approvalToken = process.env.APPROVAL_TOKEN, freeagent = freeagentConfig(), env = null, statementAi }) {
+export default async function agentRoutes(app, { db, runEngagement=false, attachmentsDir, storage = null, fetchImpl, notify, askAi = askAiConfig(), approvalToken = process.env.APPROVAL_TOKEN, freeagent = freeagentConfig(), env = null, statementAi }) {
   // New approvals are announced by webhook (n8n → Telegram, email, Hermes...) and/or Home Assistant.
   const notifier = notify !== undefined ? notify : combineNotifiers(
     webhookNotifier({ url: process.env.APPROVAL_WEBHOOK_URL, secret: process.env.APPROVAL_WEBHOOK_SECRET, appUrl: process.env.PUBLIC_URL, fetchImpl }),
     homeAssistantNotifier({ url: process.env.HA_URL, token: process.env.HA_TOKEN, service: process.env.HA_NOTIFY_SERVICE, fetchImpl }),
   );
+  await app.register(engagementRoutes,{db,runEngagement,notify:notifier,fetchImpl,env:env||process.env});
   await app.register(emailRoutes, { db, storage, notify: notifier, fetchImpl, ...(env ? { env } : {}), ...(statementAi !== undefined ? { statementAi } : {}) });
 
   app.post('/api/approvals', async (req, reply) => {
     requireOwner(accessOf(req));
+    if (['engagement','workshop_agent'].includes(req.body?.record_type)) throw forbidden('Use the relevant owner workflow to request this approval.');
     const a = await createApproval(db, req.body || {}, { actor: actorOf(req), notify: notifier });
     reply.code(201);
     return a;

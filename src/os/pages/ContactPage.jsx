@@ -56,6 +56,7 @@ function Contact({ id }) {
     act(async () => { await api.del(`/api/contacts/${c.id}`); navigate('/contacts'); });
   };
   const quick = [
+    { label: 'Engage', icon:'↗', href:'#/engagement?contact='+encodeURIComponent(c.id), hide:!session.isOwner||!c.email||c.deleted_at },
     { label: 'Email', icon: '✉', href: c.email ? `mailto:${c.email}` : null },
     { label: 'Call', icon: '☎', href: c.phone ? `tel:${c.phone}` : null },
     { label: 'Log', icon: '✎', onClick: () => document.getElementById('contact-timeline')?.scrollIntoView({ behavior: 'smooth' }) },

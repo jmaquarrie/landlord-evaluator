@@ -31,6 +31,12 @@ export const FEEDBACK_STATUSES = ['open', 'done', 'dropped'];
 
 // These state transitions are handled by dedicated routes. Generic record
 // edits must not bypass job leases or owner review.
+export const ENGAGEMENT_RESOURCES = {
+ plans:{table:'engagement_plans',scope:'owner'},
+ templates:{table:'engagement_templates',scope:'owner'},
+};
+
+export const MAIL_SYNC_RESOURCE = { table:'mail_sync_runs', scope:'owner' };
 export const WORKSHOP_RESOURCE = { table: 'workshop_agents', scope: 'owner' };
 
 export const RESEARCH_RESOURCES = {

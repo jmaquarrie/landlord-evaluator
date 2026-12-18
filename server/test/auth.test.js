@@ -129,6 +129,8 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/freeagent/invoices', { property_id: ids.houseA, items: [] }, 'spouse')).status).toBe(403);
     expect((await call('GET', `/api/freeagent/pnl?entity_id=${ids.company}`, null, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/email/x/maintenance', {}, 'spouse')).status).toBe(403);
+    for (const who of ['spouse','automation-secret'])for(const method of ['GET','POST'])
+      expect((await call(method,'/api/email/sync',undefined,who)).status).toBe(403);
     expect((await call('GET', '/api/email/settings', undefined, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/email/x/drafts/blank', {}, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/field-definitions', { record_type: 'contact', key: 'x', label: 'X', type: 'text', starred: true }, 'spouse')).status).toBe(403);
@@ -137,6 +139,11 @@ describe('per-entity access', () => {
     expect((await call('GET', '/api/feedback', null, 'spouse')).body).toEqual([]);
     expect((await call('GET', '/api/feedback/export', null, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/feedback/complete', { ids: ['a'] }, 'spouse')).status).toBe(403);
+  });
+
+  it('limits engagement schedules and drafts to the signed-in owner',async()=>{
+    for(const who of ['spouse','automation-secret'])for(const [method,path] of [['GET',''],['POST','/generate'],['POST','/templates'],['DELETE','/templates/x'],['POST','/plans'],['PATCH','/plans/x'],['POST','/plans/x/prepare']])
+      expect((await call(method,'/api/engagement'+path,method==='GET'?undefined:{},who)).status).toBe(403);
   });
 
   it('keeps agent definitions and publishing for the signed-in owner',async()=>{

@@ -29,13 +29,38 @@ function Email({ id }) {
   const [term, setTerm] = useState('');
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t); }, [q]);
   const list = useLoad(() => api.get('/api/email', { status: status === 'all' ? undefined : status, type: type || undefined, q: term || undefined }), `email:${status}:${type}:${term}`);
+  const sync=useLoad(()=>api.get('/api/email/sync'),'mail-sync');
+  const [starting,setStarting]=useState(false);
+  const [problem,setProblem]=useState(null);
+  const run=sync.data?.run;
+  const running=run?.status==='running';
+  useEffect(()=>{
+    if(!running)return;
+    const timer=setInterval(sync.reload,2500);
+    return ()=>clearInterval(timer);
+  },[sync.reload,running]);
+  useEffect(()=>{
+    if(run?.finished_at) list.reload();
+  },[run?.finished_at,list.reload]);
+  const start=async()=>{
+    setStarting(true);setProblem(null);
+    try{sync.setData(await api.post('/api/email/sync',{}))}
+    catch(e){setProblem(e);sync.reload()}
+    finally{setStarting(false)}
+  };
   const types = useLoad(() => api.get('/api/config/lists'), 'lists');
   const rows = list.data || [];
   const selected = id || null;
   return (
     <>
       <PageHeader title="Email" subtitle="From the domains you follow" switcher={false}
-        actions={<a href="#/settings/email" className="text-sm text-teal underline">Domains</a>} />
+        actions={<div className="flex items-center gap-3"><a href="#/settings/email" className="text-sm text-teal underline">Domains</a>
+          <Button disabled={starting||running} variant="primary" onClick={start}>{starting||running?'Syncing…':'Sync now'}</Button></div>} />
+      <ErrorNotice error={problem||sync.error} onRetry={sync.reload}/>
+      {run && <div className="mb-3 text-sm" role="status">
+        {running ? <p className="text-muted">{run.agent} is checking followed domains. You can leave this page.</p> :
+        <span className={run.error?'text-rose-700':'text-muted'}>{run.error||'Last sync'} · {when(run.finished_at)} · {run.added} new during sync</span>}
+      </div>}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Segmented value={status} onChange={setStatus} options={[{ value: 'open', label: 'To do' }, { value: 'done', label: 'Done' }, { value: 'all', label: 'All' }]} />
         <select aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} className="h-8 rounded-md border border-line bg-white px-3 text-sm">

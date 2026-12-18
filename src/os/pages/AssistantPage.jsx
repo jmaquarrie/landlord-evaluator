@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Library } from './DocumentLibrary.jsx';
 import { hashQuery } from '../../router.js';
-import { Button, Card, Notice, Tag, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextInput, TextArea, cx } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
@@ -59,7 +59,7 @@ export function ApprovalsCard({ onTaskCreated }) {
     setBusy(a.id);
     setError(null);
     try {
-      const payload = followUp(a) ? edits[a.id] : needsProperty(a) && picked[a.id] ? { ...a.payload, property_id: picked[a.id] } : undefined;
+      const payload = followUp(a)||a.record_type==='engagement' ? edits[a.id] : needsProperty(a) && picked[a.id] ? { ...a.payload, property_id: picked[a.id] } : undefined;
       const result = await api.post(`/api/approvals/${a.id}/decide`, { decision, ...(decision === 'approve' && payload ? { payload } : {}) });
       list.reload();
       if (result.status === 'failed') setError(new Error(result.result?.error || 'The approved action failed. Check approval history.'));
@@ -93,6 +93,7 @@ export function ApprovalsCard({ onTaskCreated }) {
                   <Tag>{KIND_LABEL[a.kind] || a.kind}</Tag>
                 </div>
                 <div className="text-xs text-muted">From {a.requested_by} · {when(a.created_at)}</div>
+                {a.record_type==='engagement' && <div className="text-xs text-teal underline">{open===a.id?'Hide draft':'Review and edit email'}</div>}
                 {followUp(a) && <div className="mt-1 text-xs text-muted">
                   {[session.entityById[a.entity_id]?.name,a.summary?.split(' · ')[0],(edits[a.id]||a.payload).due_on || 'No due date'].filter(Boolean).join(' · ')}
                   <span className="ml-1 text-teal underline">{open===a.id?'Hide details':'Review and edit'}</span>
@@ -108,7 +109,13 @@ export function ApprovalsCard({ onTaskCreated }) {
                   <p className="text-xs text-muted">Anyone with access to the project can see the task and due date.</p>
                 </div>
               )}
-              {open === a.id && !followUp(a) && (
+              {open===a.id && a.record_type==='engagement' && <div className="mt-2 space-y-2 rounded-lg bg-paper p-3 text-sm">
+                <p className="break-words">To {a.payload.to.join(', ')} via {a.executor}</p>
+                <TextInput label="Subject" maxLength={200} value={(edits[a.id]||a.payload).subject} onChange={subject=>patch(a,{subject})}/>
+                <TextArea label="Message" rows={6} value={(edits[a.id]||a.payload).body} onChange={body=>patch(a,{body})}/>
+                <a className="text-xs text-teal underline" href="#/engagement">Manage workflow</a>
+              </div>}
+              {open === a.id && a.record_type!=='engagement' && !followUp(a) && (
                 <>
                   {a.summary && <p className="mt-2 whitespace-pre-wrap text-sm">{a.summary}</p>}
                   <PayloadView payload={a.payload} />
@@ -122,7 +129,7 @@ export function ApprovalsCard({ onTaskCreated }) {
                 </select>
               )}
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="primary" disabled={!!busy || (followUp(a) && !(edits[a.id]||a.payload).name?.trim()) || (needsProperty(a) && !picked[a.id])} onClick={() => act(a, 'approve')}>{a.payload?.action === 'send_email' ? 'Send' : 'Approve'}</Button>
+                <Button size="sm" variant="primary" disabled={!!busy || (a.record_type==='engagement'&&open!==a.id) || (followUp(a) && !(edits[a.id]||a.payload).name?.trim()) || (needsProperty(a) && !picked[a.id])} onClick={() => act(a, 'approve')}>{a.payload?.action === 'send_email' ? 'Send' : 'Approve'}</Button>
                 <Button size="sm" disabled={!!busy} onClick={() => act(a, 'reject')}>Reject</Button>
                 {a.record_type === 'project' && <a className="text-xs text-teal underline" href={'#/project/'+a.record_id}>Open project</a>}
                 {a.record_type === 'email' && a.record_id && <a href={`#/email/${a.record_id}`} className="text-xs text-teal underline">{a.payload?.action === 'send_email' ? 'Edit in Email' : 'Open email'}</a>}
