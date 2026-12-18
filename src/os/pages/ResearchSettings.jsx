@@ -346,6 +346,17 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
               onChange={(resultsPerSite) => update({ resultsPerSite })}
             />
           </div>
+          <TextInput
+            type="number"
+            required
+            min={1}
+            max={30}
+            step={1}
+            label="Minutes per website"
+            value={config.timeoutMinutes ?? 8}
+            hint="Each site gets its own limit of 1 to 30 minutes. For a slow portal, try 3–5 results and paste the public search results URL."
+            onChange={(timeoutMinutes) => update({ timeoutMinutes })}
+          />
           <Toggle
             label="Run automatically"
             checked={enabled}
@@ -404,11 +415,19 @@ function RunReport({ run }) {
           {whenResearch(run.started_at)} · {run.trigger_type} · v{run.version}
         </span>
       </div>
+      {r.transport && (
+        <p className="text-muted">
+          {r.transport} · {r.timeoutMinutes} min limit per site
+        </p>
+      )}
       {r.error && <p>{r.error}</p>}
       {r.sites?.map((site) => (
         <div key={site.site} className="rounded-md bg-paper p-2">
           <span className="font-semibold">{siteName(site.site)}</span>
-          {site.error ? (
+          {site.seconds != null && <span className="ml-2 text-muted">{site.seconds}s</span>}
+          {site.startedAt && site.seconds == null && run.status === 'running' ? (
+            <p>Checking listings…</p>
+          ) : site.error ? (
             <p className="text-rose-700">{site.error}</p>
           ) : (
             <p>
@@ -444,7 +463,8 @@ function SearchCard({ job, edit, reload }) {
     setBusy(true);
     const url = '/api/research/searches/' + job.id;
     try {
-      if (change === 'run') await api.post(url + '/run', {});
+      if (change === 'run' || change === 'retry')
+        await api.post(url + '/run', change === 'retry' ? { retryRun: last.id } : {});
       else await api.patch(url, { version: job.version, ...change });
       await reload();
     } catch (e) {
@@ -475,6 +495,17 @@ function SearchCard({ job, edit, reload }) {
         {c.agent.split('::').slice(1).join('::')} · {intervalText(c.intervalMinutes)}
         {enabled && ' · Next ' + whenResearch(job.next_run_at)}
       </p>
+      {job.running_id && last?.report.sites?.length > 0 && (
+        <div role="status" className="mt-3 text-sm">
+          <progress
+            className="mr-2 accent-teal"
+            value={last.report.sites.filter((s) => s.seconds != null).length}
+            max={last.report.total}
+          />
+          Site {last.report.sites.length} of {last.report.total} · {siteName(last.report.sites.at(-1).site)} ·{' '}
+          {last.report.transport}
+        </div>
+      )}
       {last && (
         <details className="my-2 text-sm">
           <summary className="cursor-pointer text-teal">
@@ -502,6 +533,14 @@ function SearchCard({ job, edit, reload }) {
             <Button variant="primary" disabled={busy || !!job.running_id} onClick={() => act('run')}>
               {job.running_id ? 'Running…' : 'Run now'}
             </Button>
+            {!job.running_id &&
+              last?.version === job.version &&
+              ['failed', 'partial'].includes(last.status) &&
+              last.report.sites?.some((s) => s.error) && (
+                <Button disabled={busy} onClick={() => act('retry')}>
+                  Retry failed sites
+                </Button>
+              )}
             <Button disabled={busy} onClick={() => edit(job)}>
               Edit
             </Button>

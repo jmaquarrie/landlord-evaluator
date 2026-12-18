@@ -106,7 +106,9 @@ export function searchConfig(input) {
       rules[key] = { min, max, allowMissing };
     }
   }
-  return { name, postcode, agent, websites, intervalMinutes, resultsPerSite, rules };
+  const timeoutMinutes = number(input.timeoutMinutes ?? 8, 'time per website in minutes', { min: 1, max: 30 });
+  if (!timeoutMinutes) throw badRequest('Enter a time limit for each website.');
+  return { name, postcode, agent, websites, intervalMinutes, resultsPerSite, timeoutMinutes, rules };
 }
 
 function listingURL(value, site) {

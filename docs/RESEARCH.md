@@ -41,8 +41,15 @@ choose to create from the inbox.
 - Saving, pausing or archiving a running search invalidates its results. Work already
   started on the provider may still be billed. A database claim prevents two copies
   of the same search from running concurrently. A hard stop can leave a claim for up
-  to 15 minutes. A site has up to three minutes and one run has up to ten minutes.
-  For slow portals split the sites across searches.
+  to 15 minutes. Each site gets its own eight minutes by default. Edit **Minutes per website**
+  to choose 1–30 minutes. Progress appears while each site runs.
+- When the gateway advertises [Hermes runs](https://hermesagent.com/docs/user-guide/features/api-server),
+  the server submits once per site and polls its status, retrying temporary read failures.
+  Older gateways use chat completions, which may hit shorter proxy timeouts. If a site
+  times out, try a public search results URL, reduce the result limit to 3–5 and check
+  that the agent can browse that page. If the site blocks access, use another permitted
+  source. **Retry failed sites** makes new calls only for errors in the latest run of the
+  current search version. It leaves all saved websites and the next scheduled run in place.
 - Run reports separate sites reporting no matches from blocked sites, failures, invalid
   records, duplicates and filter rejections. Each result needs a public listing URL on
   the chosen host, an address and a short reported excerpt. NectarOS applies the rules

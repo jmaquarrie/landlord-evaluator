@@ -57,6 +57,7 @@ const model = async (url, options) => {
       ? Response.json({ result: { longitude: -2, latitude: lat, country: 'England' } })
       : new Response(null, { status: 404 });
   }
+  if (u.pathname === '/v1/capabilities') return new Response(null, { status: 404 });
   expect(url).toBe(env.HERMES_URL + '/chat/completions');
   expect(options.headers.authorization).toBe('Bearer test-key');
   const body = JSON.parse(options.body);
@@ -283,9 +284,13 @@ describe('Hermes research and review', () => {
       listingUrl: item.listing.url,
     });
     const brief = await request('GET', '/api/investor');
-    expect(brief.deals.find(d=>d.id===a.deal_id)).toMatchObject({
-      needsAppraisal:true, score:null, monthly:null, maxOffer:null, brr:null,
-      inputs:{purchasePrice:101000, rent:null,arv:null,refurbCost:null,monthsToRefi:null},
+    expect(brief.deals.find((d) => d.id === a.deal_id)).toMatchObject({
+      needsAppraisal: true,
+      score: null,
+      monthly: null,
+      maxOffer: null,
+      brr: null,
+      inputs: { purchasePrice: 101000, rent: null, arv: null, refurbCost: null, monthsToRefi: null },
     });
     const digest = await request('GET', '/api/digest?all=true');
     expect(digest.items.find((i) => i.id === a.deal_id)).toMatchObject({
@@ -392,6 +397,101 @@ describe('regular searches and recoverable failures', () => {
     expect(res.alreadyExists).toBe(true);
     expect(res.deal_id).toBe(imported.deals[0].id);
     expect(await deals()).toEqual(before);
+  });
+  it('checks all three portals independently and retries only failed sites for the current version', async () => {
+    for (const timeoutMinutes of [0, 31, 1.5, '']) await save({ timeoutMinutes }, {}, 400);
+    const job = await save({ websites: ['rightmove.co.uk', 'onthemarket.com', 'zoopla.co.uk'], timeoutMinutes: 12 });
+    const checked = [];
+    answer = ({ website, timeLimitSeconds }) => {
+      checked.push(website);
+      expect(timeLimitSeconds).toBe(720);
+      if (website.includes('onthemarket')) throw new DOMException('Timeout', 'TimeoutError');
+      return results([]);
+    };
+    const first = await run(job);
+    expect(first.status).toBe('partial');
+    expect(first.report.sites[1].error).toContain('12 min per site');
+    expect(checked).toHaveLength(3);
+    const retry = () => request('POST', '/api/research/searches/' + job.id + '/run', { retryRun: first.id }, 202);
+    answer = ({ website }) => {
+      checked.push(website);
+      return results([]);
+    };
+    await retry();
+    await vi.waitFor(async () => expect((await current(job)).runs[0].status).toBe('complete'));
+    expect(checked.slice(3)).toEqual(['https://onthemarket.com/']);
+    expect((await current(job)).config.websites).toHaveLength(3);
+    await request('POST', '/api/research/searches/' + job.id + '/run', { retryRun: first.id }, 409);
+  });
+
+  it('keeps and polls the same Hermes run across a dropped connection and meters the answer', async () => {
+    const job = await save({ name: 'Background run' });
+    let polls = 0,
+      posts = 0;
+    const remote = researchWorker(db, {
+      env,
+      fetchImpl: async (url, opts) => {
+        if (url.includes('postcodes.io')) return model(url, opts);
+        expect(opts.headers.authorization).toBe('Bearer test-key');
+        if (url.endsWith('/capabilities'))
+          return Response.json({ features: { run_submission: true, run_status: true, run_stop: true } });
+        if (url.endsWith('/runs')) {
+          posts++;
+          const data = JSON.parse(opts.body);
+          expect(JSON.parse(data.input).postcode).toBe(config.postcode);
+          expect(data.instructions).toContain('read-only');
+          expect(opts.headers['Idempotency-Key']).toBeTruthy();
+          return Response.json({ run_id: 'run_demo' });
+        }
+        expect(url).toBe(env.HERMES_URL + '/runs/run_demo');
+        if (!polls++) throw new Error('temporary network problem');
+        return Response.json({
+          status: 'completed',
+          output: JSON.stringify(results([])),
+          usage: { input_tokens: 432, output_tokens: 187 },
+          runtime: { model: 'scout-runtime' },
+        });
+      },
+    });
+    await remote.start(job.id);
+    await vi.waitFor(async () =>
+      expect((await current(job)).runs[0].report).toMatchObject({
+        transport: 'Hermes runs',
+        total: 1,
+        sites: [{ site: 'https://homes.test/' }],
+      }),
+    );
+    await remote.drain();
+    expect((await current(job)).runs[0].status).toBe('complete');
+    expect(posts).toBe(1);
+    expect(polls).toBe(2);
+    expect((await db.query("SELECT * FROM ai_usage WHERE model='scout-runtime'")).rows[0]).toMatchObject({
+      prompt_tokens: 432,
+      completion_tokens: 187,
+      ok: true,
+    });
+    await remote.close();
+  });
+
+  it('stops a run that asks for approval without granting it or resubmitting', async () => {
+    const job = await save({ name: 'Read-only' });
+    const endpoints = [];
+    const remote = researchWorker(db, {
+      env,
+      fetchImpl: async (url, opts) => {
+        if (url.includes('postcodes.io')) return model(url, opts);
+        endpoints.push(url.split('/v1/')[1]);
+        if (url.endsWith('/capabilities'))
+          return Response.json({ features: { run_submission: true, run_status: true, run_stop: true } });
+        if (url.endsWith('/runs')) return Response.json({ run_id: 'run_control' });
+        return Response.json({ status: 'running', pending_controls: [{ id: 'secret' }] });
+      },
+    });
+    await remote.start(job.id);
+    await remote.drain();
+    await remote.close();
+    expect(endpoints).toEqual(['capabilities', 'runs', 'runs/run_control', 'runs/run_control/stop']);
+    expect((await current(job)).runs[0].report.sites[0].error).toContain('Nothing was approved');
   });
   it('recovers interrupted work after a restart and applies the model budget to research', async () => {
     const j = await save({ name: 'Recovery' });

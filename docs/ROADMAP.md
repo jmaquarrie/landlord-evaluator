@@ -249,3 +249,4 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] F-11 · Open the existing n8n editor in Workflows and set its address in Settings.
 - [x] F-1 · Repair Google Picker settings in the app and attach existing shared files through Drive when the Picker is unavailable.
 - [x] F-14, F-15 · Browse recent files by record type in Ask Docs, expand a group and filter by name, record or tag.
+- [x] F-22 · Track each site independently, use Hermes background runs when available, configure time limits and retry failed sites.

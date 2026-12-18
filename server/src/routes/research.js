@@ -44,7 +44,7 @@ export default async function researchRoutes(app, { db, fetchImpl = fetch, env =
   app.patch('/api/research/searches/:id', save);
   app.post('/api/research/searches/:id/run', async (req, reply) => {
     const access = owner(req, 'runs', true);
-    const run = await worker.start(req.params.id, access.actor);
+    const run = await worker.start(req.params.id, access.actor, req.body?.retryRun);
     reply.code(202);
     return run;
   });
