@@ -36,6 +36,7 @@ const LenderPackPage = lazy(() => import('./os/pages/LendingPage.jsx'));
 const RentsPage = lazy(() => import('./os/pages/RentsPage.jsx'));
 const AskPage = lazy(() => import('./os/pages/AssistantPage.jsx'));
 const ChatPage = lazy(() => import('./os/pages/ChatPage.jsx'));
+const EngagementPage = lazy(() => import('./os/pages/EngagementPage.jsx'));
 const EmailPage = lazy(() => import('./os/pages/EmailPage.jsx'));
 const ChatLauncher = lazy(() => import('./os/pages/ChatPage.jsx').then((m) => ({ default: m.ChatLauncher })));
 const FeedbackTab = lazy(() => import('./os/Feedback.jsx'));
@@ -56,6 +57,7 @@ const NAV = [
   { id: 'projects', label: 'Projects', href: '#/projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'portfolio', label: 'Portfolio', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
   { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>) },
+  { id: 'engagement', label: 'Engagement', href: '#/engagement', icon: icon(<><path d="M6 5v14M6 12h6m-6 6h8M9 4h11v7h-8l-3 2z"/><circle cx="17" cy="18" r="3"/></>) },
   { id: 'email', label: 'Email', href: '#/email', icon: icon(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>) },
   { id: 'chat', label: 'Chat', href: '#/chat', icon: icon(<><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9.5h8M8 12.5h5" /></>) },
   { id: 'ask', label: 'Ask Docs', href: '#/ask', icon: icon(<><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.2M12 16.5h0" /></>) },
@@ -71,7 +73,7 @@ const GROUPS = [
   { label: 'Deliver', ids: ['projects'] },
   { label: 'Manage', ids: ['portfolio'] },
   { label: 'Finance', ids: ['finance','growth'] },
-  { label: 'Relationships', ids: ['contacts','email'] },
+  { label: 'Relationships', ids: ['contacts','email','engagement'] },
   { label: 'Assistant', ids: ['chat','ask','workshop','workflows'] },
 ];
 
@@ -79,7 +81,7 @@ const SECTION_NAV = {
   'buy-box': 'deals', workflows: 'workflows', deal: 'deals', deals: 'deals', 'deal-inbox': 'deals', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
-  contacts: 'contacts', contact: 'contacts',
+  contacts: 'contacts', contact: 'contacts', engagement:'engagement',
   growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email',
 };
 
@@ -161,7 +163,7 @@ function Sidebar({ active, onNavigate }) {
               {g.label}
               <svg aria-hidden="true" viewBox="0 0 16 16" className={cx('h-3 w-3',collapsed[g.label] && '-rotate-90')}><path d="m3 6 5 5 5-5" stroke="currentColor" fill="none" strokeWidth="1.6"/></svg>
             </button>}
-            {!collapsed[g.label] && g.ids.filter((id) => !['workflows','workshop'].includes(id) || session.isOwner).map((id) => item(byId[id]))}
+            {!collapsed[g.label] && g.ids.filter((id) => !['workflows','workshop','engagement'].includes(id) || session.isOwner).map((id) => item(byId[id]))}
           </div>
         ))}
       </nav>
@@ -341,6 +343,7 @@ function Shell() {
     case 'outreach': page = <OutreachPage id={id} />; break;
     case 'ask': page = <AskPage />; break;
     case 'chat': page = <ChatPage id={id} />; break;
+    case 'engagement': page=<EngagementPage/>; break;
     case 'email': page = <EmailPage id={id} />; break;
     case 'assumptions': page = <AssumptionsPage />; break;
     case 'projects': page = <ProjectsPage />; break;

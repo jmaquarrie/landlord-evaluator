@@ -1,6 +1,6 @@
 // Email section: intake from listed domains, contacts, filing documents, money lines, AI drafts
 // that learn, sending through the approval queue; scoped document search.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it,vi } from 'vitest';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -12,10 +12,12 @@ const ENV = { HERMES_URL: 'http://hermes.test:8642', HERMES_KEY: 'hk' };
 let db;
 let app;
 const asked = [];
+let manualRun;
 const fakeFetch = async (url, init = {}) => {
   if (String(url) === 'http://hermes.test:8642/v1/chat/completions') {
     const body = JSON.parse(init.body);
     asked.push(body);
+    if(body.messages[0].content.includes('manual read-only mailbox check'))return manualRun(body);
     return new Response(JSON.stringify({ choices: [{ message: { content: 'Thanks, please send the gas certificate.' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }), { headers: { 'content-type': 'application/json' } });
   }
   return new Response('not found', { status: 404 });
@@ -192,4 +194,36 @@ describe('Waiting on others', () => {
     await call('PATCH','/api/email/'+id,{status:'done'});
     expect((await waiting()).some(w=>w.id===id)).toBe(false);
   });
+});
+
+describe('manual email sync',()=>{
+ it('reads the configured domains, deduplicates overlaps and counts actual arrivals',async()=>{
+  await call('PUT','/api/config/settings/email',{value:{domains:[{domain:'agent.example'}],autoDraft:false}});
+  await call('PUT','/api/config/settings/hermes_chat',{value:{agent:'env::mail'}});
+  let resume;
+  manualRun=async body=>{
+    await new Promise(resolve=>{resume=resolve});
+    return Response.json({choices:[{message:{content:'{"status":"checked","added":900}'}}]});
+  };
+  expect((await call('POST','/api/email/sync',{})).status).toBe(202);
+  await vi.waitFor(()=>expect(resume).toBeTypeOf('function'));
+  expect((await call('POST','/api/email/sync',{})).status).toBe(409);
+  const req=asked.at(-1);
+  expect(req.model).toBe('mail');
+  expect(req.messages[0].content).toContain('email_settings');
+  expect(req.messages[0].content).toContain('submit_email');
+  expect(req.messages[0].content).toContain('Do not send');
+  const item={message_id:'manual-test',from:'test@agent.example',subject:'Example'};
+  await call('POST','/api/email/intake',item);
+  await call('POST','/api/email/intake',item);
+  resume();
+  await vi.waitFor(async()=>expect((await call('GET','/api/email/sync')).body.run).toMatchObject({added:1,status:'complete',agent:'mail'}));
+ });
+ it('reports missing mailbox access and refuses an empty domain list',async()=>{
+  manualRun=async()=>Response.json({choices:[{message:{content:'{"status":"unavailable"}'}}]});
+  expect((await call('POST','/api/email/sync',{})).status).toBe(202);
+  await vi.waitFor(async()=>expect((await call('GET','/api/email/sync')).body.run).toMatchObject({status:'failed',added:0}));
+  await call('PUT','/api/config/settings/email',{value:{domains:[]}});
+  expect((await call('POST','/api/email/sync',{})).status).toBe(400);
+ });
 });

@@ -1,6 +1,7 @@
 // Approval queue. An assistant (Hermes, n8n) proposes; a person approves or rejects (Today page or
 // a Home Assistant phone notification); the executor polls for approved items, carries them out
 // and reports back. The app itself never sends anything.
+import {reviewEngagement} from './engagementReview.js';
 import {pageChange,prepareChange,applyChange} from './pageChanges.js';
 import { audit } from './audit.js';
 import { badRequest, conflict, notFound } from './errors.js';
@@ -19,7 +20,11 @@ export async function createApproval(db, body, { actor = 'automation', notify = 
   const a = pageChange(body) ? await db.transaction(async tx=>insertApproval(tx,await prepareChange(tx,body),actor,cfg)) : isFollowUp(body)
     ? await db.transaction(async tx => insertApproval(tx, await prepareFollowUp(tx,body), actor,cfg))
     : await insertApproval(db,body,actor,cfg);
-  if (notify && cfg.notify !== false) {
+  return notifyApproval(db,a,notify,cfg);
+}
+
+export async function notifyApproval(db,a,notify,cfg) {
+  if (notify && (cfg||await setting(db,'approvals'))?.notify !== false) {
     try {
       if (await notify(a)) await db.query('UPDATE approvals SET notified_at = now() WHERE id = $1', [a.id]);
     } catch {
@@ -74,6 +79,9 @@ export async function decide(db, id, { decision, note = null, payload = undefine
   if (!['approve', 'reject'].includes(decision)) throw badRequest('decision is approve or reject');
   const status = decision === 'approve' ? 'approved' : 'rejected';
   const nextPayload = payload && typeof payload === 'object' && decision === 'approve' ? payload : before.payload;
+  if (status==='approved' && before.record_type==='engagement') {
+    return db.transaction(async tx=>saveDecision(tx,before,status,actor,note,await reviewEngagement(tx,before,nextPayload),decision));
+  }
   if (status==='approved' && pageChange(before)) {
     return db.transaction(async tx=>{
       await saveDecision(tx,before,status,actor,note,before,decision);

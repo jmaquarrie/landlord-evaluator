@@ -12,6 +12,8 @@
 //   POST  /api/email/drafts/:id/send {to?, subject?, body?}   = approve; Hermes/n8n sends it
 //   POST  /api/email/drafts/:id/reject {feedback?}            taught to later drafts
 //   POST  /api/email/:id/maintenance {property_id?, name?}    start a Maintenance project from it
+import {mailSync,latestSync} from '../domain/mailSync.js';
+import {MAIL_SYNC_RESOURCE} from '../domain/resources.js';
 import { requireOwner } from '../domain/access.js';
 import { forbidden } from '../domain/access.js';
 import { aiConfig } from '../domain/statements.js';
@@ -27,6 +29,19 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
   });
   const ask = ({ system, user, job }) => askAgent(db, { system, user, job }, { fetchImpl, env });
 
+  const manual=mailSync(db,{env,fetchImpl,logger:app.log});
+  app.addHook('onClose',()=>manual.close());
+  function human(req){
+    const access=accessOf(req);
+    if (MAIL_SYNC_RESOURCE.scope!=='owner' || !access.isOwner || access.automation) throw forbidden('Sign in as the owner to run email sync.');
+  }
+  app.get('/api/email/sync',async req=>{human(req);return latestSync(db)});
+  app.post('/api/email/sync',async (req,reply)=>{
+    human(req);
+    const result=await manual.start(actorOf(req));
+    reply.code(202);
+    return result;
+  });
   app.post('/api/email/intake', { bodyLimit: 60 * 1024 * 1024 }, async (req, reply) => {
     const out = await ingestEmail(db, req.body || {}, { storage, actor: actorOf(req), notify, ask, ai: statementAi, fetchImpl });
     if (out.id && !out.duplicate) reply.code(201);

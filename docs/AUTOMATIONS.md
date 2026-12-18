@@ -298,3 +298,13 @@ this server" is off, removes local copies that are safely in Drive.
 
 - Weekly: Hermes reads `today`, drafts a summary email to you into the approval queue
 - Monthly: export FreeAgent bank CSV and import it (Settings > Import) until the live link is set up
+
+## Manual email and Engagement
+
+**Email › Sync now** asks the default Hermes agent to call `email_settings`, read the permitted mailbox window and submit matching messages with `submit_email`. It needs the existing mail reader and the NectarOS MCP tools. It honours the sent-folder option and the current domain list. The request runs on the server even if you leave the page. The count measures emails received by NectarOS during the check, including any concurrent scheduled intake. Message IDs keep repeats out. An incomplete response is reported separately from a confirmed empty check. The manual prompt never asks to send, approve, delete or mark messages read. Limit the reader's permissions in Hermes.
+
+In **Relationships › Engagement**, choose a starter, compose a message or ask the default Hermes agent to write a template. AI generation sends the brief and a description of the search areas and price ceiling. Keep private details out of the brief. Preview the contact, address, subject, message and dates. Use `{{first_name}}`, `{{buy_box}}` and `{{signature}}` for the latest contact, public search criteria and Email signature. Removing a template leaves workflow copies intact. Start with the **Engage** link on a contact to fill in the recipient.
+
+The native Debian Node service checks once a minute. UK calendar dates include the end date. Set `ENGAGEMENT_WORKER=off` to disable automatic preparation. You can still prepare due drafts manually. The scheduler skips missed dates and waits for a decision and delivery result before preparing another email. Pausing or removing a workflow withdraws pending drafts. Previously approved sends can still be delivered. Check each message on Today. Recipient changes require a new check.
+
+Use your existing approvals executor from Settings › Email. After approval, handle `kind=email` and `payload.action=send_email`. Engagement is a new message, without a reply thread or draft ID. Read `payload.to`, `subject` and `body`. Use the approval ID to prevent repeat sends. Report completion or failure on `POST /api/approvals/:id/complete`. The app does not deliver email itself.
