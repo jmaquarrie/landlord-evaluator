@@ -129,11 +129,23 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/freeagent/invoices', { property_id: ids.houseA, items: [] }, 'spouse')).status).toBe(403);
     expect((await call('GET', `/api/freeagent/pnl?entity_id=${ids.company}`, null, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/email/x/maintenance', {}, 'spouse')).status).toBe(403);
+    expect((await call('GET', '/api/email/settings', undefined, 'spouse')).status).toBe(403);
+    expect((await call('POST', '/api/email/x/drafts/blank', {}, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/field-definitions', { record_type: 'contact', key: 'x', label: 'X', type: 'text', starred: true }, 'spouse')).status).toBe(403);
     // Feedback is the owner's own list.
     expect((await call('POST', '/api/feedback', { page: '#/', body: 'x' }, 'spouse')).status).toBe(403);
     expect((await call('GET', '/api/feedback', null, 'spouse')).body).toEqual([]);
     expect((await call('GET', '/api/feedback/export', null, 'spouse')).status).toBe(403);
+  });
+
+  it('limits deal searches and inbox actions to the owner, including direct requests', async () => {
+    for (const path of ['', '/inbox'])
+      expect((await call('GET', '/api/research' + path, null, 'spouse')).status).toBe(403);
+    for (const who of ['spouse','automation-secret']) {
+      for (const [method, path] of [['POST','searches'],['PATCH','searches/x'],['POST','searches/x/run'],['PATCH','inbox/x']])
+        expect((await call(method, '/api/research/' + path, {}, who)).status).toBe(403);
+    }
+    expect((await call('GET', '/api/research', null, 'owner')).status).toBe(200);
   });
 
   it('keeps investor records, modelling, insights and sync edits owner-only', async () => {

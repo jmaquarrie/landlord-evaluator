@@ -17,6 +17,7 @@ import agentRoutes, { askAiConfig } from './routes/agent.js';
 import planningRoutes from './routes/planning.js';
 import feedbackRoutes from './routes/feedback.js';
 import reviewRoutes from './routes/review.js';
+import researchRoutes from './routes/research.js';
 import hermesRoutes from './routes/hermes.js';
 import areaRoutes from './routes/area.js';
 import storageRoutes from './routes/storage.js';
@@ -37,7 +38,7 @@ import { accessFor, userFromToken, usersExist } from './domain/auth.js';
  * @param {string} [opts.companiesHouseKey]  defaults to COMPANIES_HOUSE_API_KEY env
  * @param {object} [opts.agent]              { notify, askAi, approvalToken } overrides for tests
  */
-export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey, freeagent, agent = {} }) {
+export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey, freeagent, agent = {}, runScheduled = false }) {
   const app = Fastify({ logger, bodyLimit: 20 * 1024 * 1024 });
 
   await app.register(multipart, { limits: { fileSize: maxUploadMb * 1024 * 1024, files: 20 } });
@@ -102,6 +103,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(reviewRoutes, { db });
   await app.register(importRoutes, { db });
   await app.register(areaRoutes, { db, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
+  await app.register(researchRoutes, { db, fetchImpl, runScheduled, env: agent.env || process.env });
   await app.register(hermesRoutes, { db, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
   await app.register(agentRoutes, { db, attachmentsDir, storage, fetchImpl, ...(freeagent !== undefined ? { freeagent } : {}), ...(statementAi !== undefined ? { statementAi } : {}), ...agent });
   await app.register(freeagentRoutes, { db, fetchImpl, ...(freeagent !== undefined ? { cfg: freeagent } : {}) });

@@ -1,3 +1,4 @@
+import { waitingForReply } from './email.js';
 import { incomeTaxSplit } from './ownership.js';
 import { readState } from './state.js';
 import { liveOn, monthlyRent } from './tenancies.js';
@@ -5,9 +6,9 @@ import { today } from './ids.js';
 import { capitalPlan } from './lending.js';
 import { forecastFor } from './cashflow.js';
 import { goalProgress } from './planning.js';
-import { booksEntities, booksLines } from './freeagentMirror.js';
+import { projectFunding } from './capital.js';
 import { analyseDeal } from '../../../src/lib/analyse.js';
-import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions } from '../../../src/lib/defaults.js';
+import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions, milestoneStage } from '../../../src/lib/defaults.js';
 import { badRequest } from './errors.js';
 
 export async function investorSearch(db, q) {
@@ -18,10 +19,37 @@ export async function investorSearch(db, q) {
     term,
   );
   const docs = await db.query(
-    "SELECT id,filename AS title FROM attachments WHERE filename ILIKE $1 OR search @@ websearch_to_tsquery('english',$1::text) ORDER BY created_at DESC LIMIT 5",
+    "SELECT id,filename AS title FROM attachments WHERE filename ILIKE $1 OR search @@ websearch_to_tsquery('english',$2::text) ORDER BY created_at DESC LIMIT 5",
+    [...term, q.trim()],
+  );
+  const candidates = await db.query(
+    `SELECT id,listing->>'address' AS title,concat_ws(' · ',listing->>'postcode',status) AS sub,
+      'inbox' AS kind,'/deal-inbox/' || id AS path FROM deal_candidates
+      WHERE status IN ('new','shortlisted') AND (listing->>'address' ILIKE $1 OR
+      replace(listing->>'postcode',' ','') ILIKE replace($1,' ',''))
+      ORDER BY first_seen_at DESC LIMIT 5`,
     term,
   );
-  return [...mail.rows, ...docs.rows];
+  return [...candidates.rows, ...mail.rows, ...docs.rows];
+}
+
+// A recorded purchase does not prove that the owner ticked off every prior
+// check. Keep these visible separately from work now ready to start. Compare
+// keys in the project's saved template version so renamed stages still work.
+function propertySteps(templates, tasks) {
+  const earlier = new Set();
+  for (const project of templates) {
+    const keys = (project.stages || []).flatMap((s) => (s.tasks || []).map((t) => t.key));
+    for (const key of keys.slice(0, Math.max(0, keys.indexOf('completion')))) earlier.add(project.id + ':' + key);
+  }
+  const priorChecks = [];
+  let next = null;
+  for (const { ready, key, ...task } of tasks) {
+    task.path = '/project/' + task.project_id + '?task=' + encodeURIComponent(task.id);
+    if (key && earlier.has(task.project_id + ':' + key)) priorChecks.push(task);
+    else if (ready && !next) next = task;
+  }
+  return { next, priorChecks };
 }
 
 export async function propertyHistory(db, id) {
@@ -39,15 +67,20 @@ export async function propertyHistory(db, id) {
     UNION ALL SELECT created_at,filename,'file/'||id FROM attachments WHERE (record_type='property' AND record_id=$1)
         OR (record_type='project' AND record_id IN (SELECT id FROM linked))
     UNION ALL SELECT date::timestamptz,category || ' · £' || amount,'/property/'||$1||'/money' FROM ledger_lines WHERE property_id=$1 AND source='freeagent'
-    UNION ALL SELECT done_at,name,'/project/'||project_id FROM tasks WHERE project_id IN (SELECT id FROM linked) AND done_at IS NOT NULL
+    UNION ALL SELECT done_at,name,'/project/'||project_id||'?task='||id FROM tasks WHERE project_id IN (SELECT id FROM linked) AND done_at IS NOT NULL
     ORDER BY 1 DESC LIMIT 150`);
-  const next = await rows(`SELECT t.name,t.due_on,t.project_id FROM tasks t JOIN projects p ON p.id=t.project_id
-    WHERE p.property_id=$1 AND t.done_at IS NULL AND NOT EXISTS (SELECT 1 FROM tasks dep WHERE dep.id=ANY(t.depends_on) AND dep.done_at IS NULL)
-    ORDER BY t.due_on LIMIT 1`);
+  const templates = await rows(`SELECT p.id, tpl.body->'stages' AS stages FROM projects p
+    JOIN templates tpl ON p.template_id = tpl.id WHERE p.property_id=$1 AND p.deal_id IS NOT NULL AND EXISTS
+    (SELECT 1 FROM tasks c WHERE c.project_id=p.id AND c.data->>'key'='completion' AND c.done_at IS NOT NULL)`);
+  const tasks = await rows(`SELECT t.id,t.name,t.due_on,t.project_id,t.stage,t.data->>'key' AS key,c.name AS assignee,
+    NOT EXISTS (SELECT 1 FROM tasks dep WHERE dep.id=ANY(t.depends_on) AND dep.done_at IS NULL) AS ready
+    FROM tasks t JOIN projects p ON p.id=t.project_id
+    LEFT JOIN contacts c ON c.id=t.owner_contact_id AND c.deleted_at IS NULL
+    WHERE p.property_id=$1 AND t.done_at IS NULL ORDER BY t.due_on NULLS LAST,t.created_at,t.id`);
   const team = await rows(
     "SELECT DISTINCT c.id,c.name,r.role FROM contacts c JOIN record_links r ON c.id=r.contact_id WHERE c.deleted_at IS NULL AND ((r.record_type='property' AND r.record_id=$1) OR (r.record_type='project' AND r.record_id IN (SELECT id FROM projects WHERE property_id=$1)))",
   );
-  return { projects, deals, events, team, next: next[0] };
+  return { projects, deals, events, team, ...propertySteps(templates, tasks) };
 }
 
 export async function buyerFor(db, id) {
@@ -76,55 +109,24 @@ export async function business(db, entityId) {
   );
   if (entityId && !entities.length) throw badRequest('Choose an active entity');
   const ids = [entities.map((e) => e.id)];
-  const projects = await rows(
-    `SELECT p.id,p.name,p.entity_id,p.property_id,p.deal_id,p.data->'baseline'->'brr' AS plan,p.data->'review'->>'lessons' AS lessons,
-      (SELECT sum(amount) FROM project_budget_lines WHERE project_id=p.id) AS budget,
-      (SELECT count(*)::int FROM tasks WHERE project_id=p.id AND done_at IS NULL) AS open,
-      (SELECT count(*)::int FROM tasks WHERE project_id=p.id) AS total
-      FROM projects p WHERE p.entity_id=ANY($1)`,
-    ids,
-  );
-  const spend = booksLines(
-    await rows(
-      'SELECT entity_id,project_id,amount,source FROM ledger_lines WHERE entity_id=ANY($1) AND project_id IS NOT NULL',
-      ids,
-    ),
-    await booksEntities(db),
-  );
-  for (const p of projects) {
-    p.spent = spend
-      .filter((l) => l.project_id === p.id && l.entity_id === p.entity_id)
-      .reduce((n, l) => n - Number(l.amount), 0);
-    p.unpriced = Boolean(
-      (p.open || !p.total) && ((!p.property_id && p.deal_id && !p.plan) || (!p.plan && p.budget == null)),
-    );
-    const purchase = !p.property_id && p.plan ? p.plan.cashIn - p.plan.works : 0;
-    p.commitment =
-      p.open || !p.total || !p.property_id
-        ? purchase + Math.max(0, Math.max(p.budget || 0, p.plan?.works || 0) - p.spent)
-        : 0;
-  }
-  const capital = await capitalPlan(db, { at: today(), entityIds: ids[0] });
+  const on = today();
+  const projects = await projectFunding(db, ids[0], on);
+  const capital = await capitalPlan(db, { at: on, entityIds: ids[0], projects });
   const forecasts = [];
   for (const e of entities) {
-    const f = await forecastFor(db, e.id, { from: today() });
-    const committed = projects.filter((p) => p.entity_id === e.id).reduce((x, p) => x + p.commitment, 0);
+    const c = capital.entities.find((row) => row.entity_id === e.id);
+    const f = await forecastFor(db, e.id, { from: on, position: c });
     forecasts.push({
       ...f,
       buyer: await buyerFor(db, e.id),
-      opportunities: capital.entities.find((c) => c.entity_id === e.id)?.properties.filter((p) => p.worthIt) || [],
-      committed,
-      incomplete: projects.filter((p) => p.entity_id === e.id && p.unpriced).map((p) => p.name),
-      available: f.cashSource === 'not set' ? null : f.startCash - f.reserveTarget - committed,
+      opportunities: c.properties.filter((p) => p.worthIt),
+      committed: c.committed,
+      incomplete: c.incomplete,
+      knownHeadroom: c.knownHeadroom,
+      available: c.availableToday,
     });
   }
-  const waiting = await rows(
-    `SELECT e.id,e.subject,e.received_at,e.to_addresses FROM emails e LEFT JOIN properties p ON p.id=e.property_id
-    WHERE e.direction='out' AND e.status NOT IN ('ignored','done') AND NULLIF(e.thread_ref,'') IS NOT NULL AND ($1::text IS NULL OR p.entity_id=$1)
-    AND NOT EXISTS (SELECT 1 FROM emails r WHERE r.thread_ref=e.thread_ref AND r.mailbox IS NOT DISTINCT FROM e.mailbox AND r.received_at>e.received_at)
-    ORDER BY e.received_at DESC LIMIT 40`,
-    [entityId],
-  );
+  const { waiting, followUpDays } = await waitingForReply(db, entityId);
   const people = await rows(
     `SELECT c.id,c.name,count(*)::int AS assigned,count(t.done_at)::int AS finished,
     count(*) FILTER (WHERE t.due_on<COALESCE(t.done_at::date,current_date))::int AS late
@@ -133,7 +135,7 @@ export async function business(db, entityId) {
     ids,
   );
   const deals = state.deals
-    .filter((d) => !d.sample)
+    .filter((d) => !d.sample && (!d.buyerId || ids[0].includes(d.buyerId)))
     .map((d) => {
       const a = analyseDeal(d, mergeAssumptions(DEFAULT_ASSUMPTIONS, state.assumptions || {}), {
         ...DEFAULT_BUY_BOX,
@@ -144,16 +146,19 @@ export async function business(db, entityId) {
         address: d.address,
         stage: d.stage,
         agent: d.agent,
+        buyerId: d.buyerId,
+        awaitingPurchase: !d.propertyId && !d.projectId && d.stage === milestoneStage(state.settings, 'accepted'),
         projectId: d.projectId,
         propertyId: d.propertyId,
-        inputs: a.inputs,
-        score: a.score,
-        checks: a.checks,
-        maxOffer: a.maxOffer,
-        monthly: a.monthly,
-        brr: a.brr,
-        ceiling: a.ceiling,
-        missing: ['purchasePrice', 'arv', 'rent'].filter((k) => !a.inputs[k]),
+        needsAppraisal: a.needsAppraisal,
+        inputs: a.needsAppraisal ? { ...a.inputs, ...Object.fromEntries(a.missing.map((k) => [k, null])) } : a.inputs,
+        score: a.needsAppraisal ? null : a.score,
+        checks: a.needsAppraisal ? [] : a.checks,
+        maxOffer: a.needsAppraisal ? null : a.maxOffer,
+        monthly: a.needsAppraisal ? null : a.monthly,
+        brr: a.needsAppraisal ? null : a.brr,
+        ceiling: a.needsAppraisal ? null : a.ceiling,
+        missing: a.missing,
       };
     });
   const week = await rows(
@@ -189,6 +194,7 @@ export async function business(db, entityId) {
     projects,
     people,
     waiting,
+    followUpDays,
     deals,
     profile: state.settings?.investorProfile,
     goals: (await goalProgress(db)).filter((g) => !entityId || g.entity_id === entityId),

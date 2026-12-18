@@ -19,20 +19,20 @@ This app is growing into a full property operating system: owning entities and s
 portfolio and compliance, CRM, purchase-to-let projects, FreeAgent finance and an approval-based
 AI assistant. Phase 0 (database, API, sync and configuration) is in `server/`.
 
+- Deal sourcing and map: [set up postcode searches with Hermes](docs/RESEARCH.md)
 - Plan and status: [docs/ROADMAP.md](docs/ROADMAP.md)
 - Design: [docs/DESIGN.md](docs/DESIGN.md) · UI: [docs/ui/](docs/ui/README.md) · API and schema: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - For AI coding agents: [AGENTS.md](AGENTS.md)
 
-Run the server with Docker (Postgres included):
+## Running NectarOS on Debian
 
-```bash
-cp .env.example .env    # set POSTGRES_PASSWORD and API_TOKEN
-docker compose up -d --build
-```
+The primary deployment runs Node.js and PostgreSQL directly on Debian on Proxmox. The Node
+service serves the built web app and API and checks for due postcode searches. A fresh
+installation starts with no scheduled searches.
 
-Then open `http://<host>:8787`, go to Settings, enter `same-origin` and create the owner account.
-Your browser's deals are uploaded the first time. Full guide, including backups:
-[docs/OPERATIONS.md](docs/OPERATIONS.md).
+See the [Debian setup, update and recovery guide](docs/OPERATIONS.md) and the
+[example systemd service](deploy/nectaros.service). For an existing server, preserve
+the database, uploads, secrets and service settings.
 
 ## Getting started
 

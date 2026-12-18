@@ -22,13 +22,6 @@ async function addLines(db, a, { actor }) {
 }
 
 const HANDLERS = {
-  'task:project_follow_up':async(db,a,{actor})=>{
-    const p=(await db.query('SELECT * FROM projects WHERE id=$1 AND entity_id=$2',[a.record_id,a.entity_id])).rows[0];
-    if(!p||a.record_type!=='project')throw new Error('Check the project and owner');
-    const stage=(await db.query('SELECT stage FROM tasks WHERE project_id=$1 AND done_at IS NULL ORDER BY due_on LIMIT 1',[p.id])).rows[0]?.stage||p.stage;
-    const task=await createRecord(db,'tasks',{id:'approved-'+a.id,project_id:p.id,stage,name:a.payload.name,due_on:a.payload.due_on||null,data:{approval:a.id,source:a.payload.source}}, {access:ownerAs(actor)});
-    return {ok:true,result:{task_id:task.id}};
-  },
   'freeagent:explain': (db, a, ctx) => explainApproved(db, ctx.freeagent, a, { fetchImpl: ctx.fetchImpl }),
   'other:file_document': (db, a) => fileDocument(db, a),
   'ledger:add_lines': (db, a, ctx) => addLines(db, a, ctx),

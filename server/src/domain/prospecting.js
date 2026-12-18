@@ -5,9 +5,11 @@ import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions } from '../../..
 import { postcodeSector } from '../../../src/lib/evidence.js';
 import { SIGNAL_MAP } from '../../../src/lib/signals.js';
 import { latestSettings } from './settings.js';
-import { lookThrough } from './ownership.js';
+import { incomeTaxSplit, lookThrough } from './ownership.js';
+import { forBuyer } from '../../../src/lib/investor.js';
 import { rentEstimate } from './listings.js';
 import { capitalPlan } from './lending.js';
+import { badRequest } from './errors.js';
 import { today } from './ids.js';
 
 const round = (n) => Math.round(n);
@@ -24,6 +26,10 @@ async function dealWorkspace(db) {
 export function screenDeal(deal, { A, buyBox, rentEst = null, longListedDays = 90, on = today() }) {
   const price = Number(deal.askingPrice) || Number(deal.purchasePrice) || 0;
   const reasons = [];
+  if (deal.research && analyseDeal(deal, A, buyBox).needsAppraisal) {
+    return { score: null, mode: 'incomplete', price: price || null, rent: Number(deal.rent) || null,
+      grossYield: null, reasons: [{ ok: null, text: 'Needs appraisal' }], passes: false };
+  }
   if (Number(deal.arv) > 0 && Number(deal.rent) > 0) {
     const a = analyseDeal(deal, A, buyBox);
     for (const c of a.checks) reasons.push({ ok: c.pass, text: c.label });
@@ -95,7 +101,7 @@ export async function digest(db, { since = null, all = false } = {}) {
 /** Plain-text digest for an email or a phone notification (n8n sends it). */
 export function digestText(d, baseUrl = '') {
   if (!d.items.length) return `No new listings over a score of ${d.minScore} since ${d.since.slice(0, 16).replace('T', ' ')}.`;
-  const lines = d.items.map((i) => `${i.score}  ${i.why === 'reduced' ? `REDUCED from £${i.was?.toLocaleString('en-GB')} ` : ''}£${(i.price || 0).toLocaleString('en-GB')}  ${i.address}${i.postcode && !String(i.address).includes(i.postcode) ? `, ${i.postcode}` : ''}${i.grossYield ? `  ${i.grossYield}%` : ''}\n    ${baseUrl}#/deal/${i.id}${i.url ? `  ${i.url}` : ''}`);
+  const lines = d.items.map((i) => `${i.score ?? 'Needs appraisal'}  ${i.why === 'reduced' ? `REDUCED from £${i.was?.toLocaleString('en-GB')} ` : ''}${i.price ? '£' + i.price.toLocaleString('en-GB') : 'Price unknown'}  ${i.address}${i.postcode && !String(i.address).includes(i.postcode) ? `, ${i.postcode}` : ''}${i.grossYield ? `  ${i.grossYield}%` : ''}\n    ${baseUrl}#/deal/${i.id}${i.url ? `  ${i.url}` : ''}`);
   return `${d.items.length} listing${d.items.length === 1 ? '' : 's'} worth a look${d.hidden ? ` (${d.hidden} below ${d.minScore} hidden)` : ''}:\n\n${lines.join('\n')}`;
 }
 
@@ -120,7 +126,7 @@ export async function followUps(db, { on = today(), withinDays = 7 } = {}) {
   return out.sort((a, b) => a.due.localeCompare(b.due));
 }
 
-const COMPANY_KINDS = ['ltd_company', 'llp'];
+const COMPANY_KINDS = ['ltd_company'];
 
 /**
  * Runs the deal for each owning entity: company or personal tax, each owner's other income and
@@ -128,6 +134,7 @@ const COMPANY_KINDS = ['ltd_company', 'llp'];
  */
 export async function whichEntity(db, deal, { on = today() } = {}) {
   const { A, buyBox } = await dealWorkspace(db);
+  if (deal.research && analyseDeal(deal, A, buyBox).needsAppraisal) throw badRequest('Complete the deal appraisal before comparing buyers.');
   const entities = (await db.query("SELECT * FROM entities WHERE archived_at IS NULL AND kind IN ('sole', 'joint', 'ltd_company', 'llp', 'partnership') ORDER BY name")).rows;
   const shares = (await db.query('SELECT * FROM entity_shares')).rows;
   const people = new Map((await db.query('SELECT id, name, other_income FROM people')).rows.map((p) => [p.id, p]));
@@ -135,22 +142,25 @@ export async function whichEntity(db, deal, { on = today() } = {}) {
   try { plan = await capitalPlan(db, { at: on }); } catch { plan = null; }
   const rows = entities.map((e) => {
     const company = COMPANY_KINDS.includes(e.kind);
-    const owners = lookThrough(shares.filter((s) => s.entity_id === e.id), on);
+    const holding = shares.filter((s) => s.entity_id === e.id);
+    const owners = company ? lookThrough(holding, on) : incomeTaxSplit(e, holding, on);
     const income = owners.map((o) => ({ name: people.get(o.person_id)?.name || 'Owner', income: Number(people.get(o.person_id)?.other_income) || 0, share: o.share }));
     const missingIncome = !company && owners.some((o) => people.get(o.person_id)?.other_income == null);
-    const EA = mergeAssumptions(A, { buyer: { type: company ? 'company' : 'individual', owners: income.length ? income : A.buyer.owners } });
-    const a = analyseDeal(deal, EA, buyBox);
+    const a = analyseDeal(forBuyer(deal, { type: company ? 'company' : 'individual', owners: company ? [] : income }), A, buyBox);
     const free = plan?.entities.find((x) => x.entity_id === e.id);
     return {
       entity_id: e.id, name: e.name, kind: e.kind, color: e.color, company,
       owners: income.map((o) => ({ name: o.name, share: o.share })),
       stampDuty: round(a.brr.stampDuty), cashIn: round(a.brr.cashIn), moneyLeftIn: round(a.brr.moneyLeftIn),
       yearOneTax: round(a.y1.tax), yearOneNet: round(a.y1.net), monthlyNet: round(a.monthly), score: a.score,
-      tenYearWealth: round(a.vsIndex10), cashAvailable: free ? free.available : null,
+      tenYearWealth: round(a.vsIndex10), cashAvailable: free?.availableToday ?? null,
+      committed: free?.committed ?? null, possibleRelease: free?.release ?? null,
       notes: [
         ...(missingIncome ? ['Other income not recorded for an owner: taxed as if none (add it on the person)'] : []),
         ...(company ? ['Profit stays in the company; tax on taking it out (dividends) is not included'] : []),
-        ...(free && free.available < a.brr.cashIn ? [`Has about £${round(free.available).toLocaleString('en-GB')} free, deal needs £${round(a.brr.cashIn).toLocaleString('en-GB')}`] : []),
+        ...(!company && !income.length ? ['No active shares. The estimate uses the deal’s owner assumptions.'] : []),
+        ...(free?.cashMissing || []), ...(free?.incomplete || []).map(name => 'Check costs for ' + name),
+        ...(free?.availableToday != null && free.availableToday < a.brr.cashIn ? [`About £${round(a.brr.cashIn-free.availableToday).toLocaleString('en-GB')} short after reserves and commitments.`] : []),
       ],
     };
   });

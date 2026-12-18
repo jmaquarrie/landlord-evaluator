@@ -2,6 +2,7 @@
 // Value = latest valuation on or before the date, else the purchase price.
 // Base cost = purchase price + purchase costs + capital spend in the ledger (not tax advice:
 // reliefs, part disposals and transfers between entities need an accountant).
+import { cashPositions } from './capital.js';
 import { lookThrough } from './ownership.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -23,7 +24,7 @@ export async function netWorth(db, { at, entityIds = null }) {
     "AND (source = 'freeagent' OR entity_id NOT IN (SELECT entity_id FROM freeagent_connections)) GROUP BY property_id",
     [pids, at],
   )).rows : [];
-  const bank = (await db.query('SELECT entity_id, sum(current_balance) AS total FROM bank_accounts WHERE entity_id = ANY($1) GROUP BY entity_id', [ids])).rows;
+  const positions = await cashPositions(db, entities);
   const shares = (await db.query('SELECT * FROM entity_shares WHERE entity_id = ANY($1)', [ids])).rows;
   const people = new Map((await db.query('SELECT id, name FROM people')).rows.map((p) => [p.id, p.name]));
 
@@ -48,11 +49,12 @@ export async function netWorth(db, { at, entityIds = null }) {
     const value = mine.reduce((t, p) => t + (p.value || 0), 0);
     const propertyDebt = mine.reduce((t, p) => t + p.debt, 0);
     const otherDebt = loans.filter((l) => l.entity_id === e.id && !l.property_id).reduce((t, l) => t + (Number(l.balance) || 0), 0);
-    const b = bank.find((x) => x.entity_id === e.id);
-    const cash = b ? Number(b.total) || 0 : Number(e.cash_balance) || 0;
+    const position = positions.get(e.id);
+    const cash = position.cash ?? 0;
     const debt = propertyDebt + otherDebt;
     return {
       entity_id: e.id, name: e.name, kind: e.kind, color: e.color,
+      cashKnown: position.cash != null, cashSource: position.cashSource, cashOn: position.cashOn, cashMissing: position.cashMissing,
       properties: mine, value: round2(value), debt: round2(debt), cash: round2(cash), equity: round2(value - debt + cash),
       ltv: value ? Math.round((propertyDebt / value) * 1000) / 10 : null,
       unvalued: mine.filter((p) => p.value == null).map((p) => p.name),

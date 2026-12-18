@@ -19,7 +19,7 @@ export function useRoute() {
       setParts(parse());
       const y=positions.get(page)||0;
       window.scrollTo(0,0);
-      if(y&&!hashQuery().task){
+      if(y&&!hashQuery().task&&!hashQuery().approval){
         observer=new ResizeObserver(()=>{
           if(document.documentElement.scrollHeight>=y+window.innerHeight){
             window.scrollTo(0,y);

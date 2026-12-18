@@ -14,21 +14,21 @@ const NewProjectModal = lazy(() =>
 );
 const STATUSES = ['owned', 'refurb', 'let', 'void', 'for_sale'];
 
-export default function DealActions({ deal }) {
+export default function DealActions({ deal, needsAppraisal = false }) {
   const session = useSession();
   const { assumptions, buyBox, settings, syncNow } = useStore();
   const accepted = milestoneStage(settings, 'accepted');
   const [open, setOpen] = useState(() => {
     const q = hashQuery();
     if (q.complete && (!deal.propertyId || deal.needsPropertyLink)) return 'property';
-    return q.purchase && !deal.projectId ? 'project' : null;
+    return q.purchase && !deal.projectId && !needsAppraisal ? 'project' : null;
   });
   const previous = useRef(deal.stage);
   useEffect(() => {
-    if (previous.current !== deal.stage && deal.stage === accepted && !deal.projectId && !deal.propertyId)
+    if (!needsAppraisal && previous.current !== deal.stage && deal.stage === accepted && !deal.projectId && !deal.propertyId)
       setOpen('project');
     previous.current = deal.stage;
-  }, [accepted, deal.stage, deal.projectId, deal.propertyId]);
+  }, [accepted, deal.stage, deal.projectId, deal.propertyId, needsAppraisal]);
   if (!serverConfigured() || session.status !== 'ready' || !session.isOwner || deal.sample) return null;
   const writable = session.entities.filter((e) => session.canWrite(e.id) && (!deal.buyerId || e.id === deal.buyerId));
   const owner = writable.find((e) => e.id === hashQuery().buyer)?.id || deal.buyerId || session.entity?.id;
@@ -50,7 +50,7 @@ export default function DealActions({ deal }) {
         <Button onClick={() => navigate('/project/' + deal.projectId)}>Project</Button>
       ) : (
         active && (
-          <Button variant={deal.stage === accepted ? 'primary' : 'secondary'} onClick={() => setOpen('project')}>
+          <Button disabled={needsAppraisal} variant={deal.stage === accepted ? 'primary' : 'secondary'} onClick={() => setOpen('project')}>
             {deal.stage === accepted ? 'Start purchase' : 'Create project'}
           </Button>
         )
@@ -64,7 +64,7 @@ export default function DealActions({ deal }) {
           onSaved={(p) => saved('/property/' + p.id)}
         />
       )}
-      {active && open === 'project' && !deal.projectId && (
+      {active && !needsAppraisal && open === 'project' && !deal.projectId && (
         <Suspense fallback={null}>
           <NewProjectModal
             entities={writable}

@@ -1,32 +1,136 @@
-# Running the server
+# Running NectarOS directly on Debian
 
-How to install, update, back up and restore NectarOS on your own machine (for example a
-Proxmox LXC with Docker). Everything here costs nothing beyond the machine.
+The primary deployment is a Debian guest on Proxmox. Run the API and built React app
+in one Node.js service with persistent PostgreSQL and a local uploads directory.
+Run these commands in the Debian guest. Keep the Proxmox host separate.
 
-## Install
+If the app is already installed, use [Updating an existing installation](#updating-an-existing-installation).
+The unit name, paths and account below are examples. Keep the working ones on your server.
+
+## Updating an existing installation
+
+1. Check the current service manager, service account, checkout, revision, database,
+   attachment location and environment file. For an existing systemd service, inspect
+   `systemctl show nectaros -p WorkingDirectory -p User -p FragmentPath`. Keep its
+   settings and secret keys. Do not copy a fresh example over them. Review local changes
+   before switching revisions.
+2. Prepare and test a separate checkout of the reviewed version. As the build user, run
+   `npm ci --include=dev`, `env -u TEST_DATABASE_URL npm test` and
+   `VITE_API_URL=same-origin npm run build`. Keep live settings out of test processes.
+   A test database, if explicitly set, must be disposable. Supply any custom Vite tile
+   URL at build time too. Keep the full checkout for runtime since the API imports
+   shared calculations and sync code from `src/`.
+3. Schedule a quiet period. Stop writes from integrations. Pause searches or temporarily
+   set `DEAL_RESEARCH_WORKER=off` in the service environment. Stop the app before the
+   final backup so its files and database agree. Leave PostgreSQL running. Run the
+   [backup](#backups) and verify it before proceeding. Keep the previous release available.
+4. Switch to the tested checkout using your normal release method, or update the existing
+   clean checkout to that reviewed revision while stopped and repeat the install and
+   build there. Use the original service environment and persistent storage. Start the
+   app. A normal restart after changing only environment values also reloads the file.
+
+For a service named `nectaros` the checks after the update are
 
 ```bash
-git clone https://github.com/jmaquarrie/landlord-evaluator.git /opt/nectaros
-cd /opt/nectaros
-cp .env.example .env
-#   set POSTGRES_PASSWORD to a long random string
-#   set API_TOKEN to another long random string (for n8n / Hermes; keep it secret)
-docker compose up -d --build
+sudo systemctl start nectaros
+sudo systemctl is-active nectaros
+sudo journalctl -u nectaros -n 60 --no-pager
+curl --fail --silent --show-error http://127.0.0.1:8787/api/health
 ```
 
-Open `http://<machine>:8787`, go to **Settings > Server and data**, and create the owner account.
-Until an owner account exists, anyone who can reach the server has full access, so do this
-straight away. After that, every person signs in.
+Use your actual bind address and port. The health response should contain `"ok":true`.
+Migrations run automatically at startup. The first update for deal research adds
+`023_deal_research.sql`. The [email follow-up](INVESTOR.md#waiting-for-a-reply) settings
+and thread index come from `024_email_follow_ups.sql`. Neither migration starts any
+searches or enables sent-folder reads. Existing email settings are preserved. If the
+service restarts unexpectedly, check the log and the saved configuration before trying again.
 
-Your existing deals: open the app in the browser you've been using. Under **Settings > Server**
-enter `same-origin` (when the server serves the app) and sign in. The first connection uploads
-the deals and assumptions from that browser. Other devices then sign in and get the same data.
+Sign in and confirm your entities, a deal, an existing project and an uploaded file.
+Refresh other devices to pick up the matching front end. Restart the
+[Hermes MCP connector](../connectors/hermes-mcp/README.md) on its own host if used.
+Try [Deal research](RESEARCH.md) manually with a read-only profile before enabling
+recurring checks. They run inside the API while the browser is closed. Changing the
+worker flag requires a service restart. A due search can run as soon as it is enabled.
 
-### Reaching it from outside your home
+If a release fails, keep integrations paused. Use the previous build with a compatible
+schema, or [restore](#restore-and-rehearsal) to fresh destinations, test the restored
+data and point the previous release there. Preserve the failed installation for diagnosis.
+A code rollback alone does not undo migrations or recover later changes.
 
-Don't expose port 8787 to the internet directly. Use one of:
-- Tailscale (free for personal use) on the LXC and your phone, or
-- Cloudflare Tunnel (free) with Cloudflare Access in front.
+## Fresh install
+
+Use a supported Node.js release with npm (tested on Node 22) and PostgreSQL (tested
+on version 16). Use matching PostgreSQL client tools for backups. Install Git, curl and
+the distribution's PostgreSQL packages if needed. For OCR of photos and scanned PDFs
+install `tesseract-ocr` and `poppler-utils`. **Settings › Assistant and AI** shows
+availability. `OCR_COMMAND` and `PDFTOPPM_COMMAND` override executable paths.
+
+Use a dedicated unprivileged service account and a separate account to build releases.
+On a fresh machine, if these accounts, database and paths do not already exist, one
+example is
+
+```bash
+sudo adduser --system --group --home /var/lib/nectaros nectaros
+sudo install -d -m 0750 -o nectaros -g nectaros /var/lib/nectaros/files /var/backups/nectaros
+sudo install -d -m 0750 -o root -g nectaros /etc/nectaros
+sudo -u postgres createuser --pwprompt nectaros
+sudo -u postgres createdb --owner=nectaros nectaros
+sudo install -d -m 0755 -o "$(id -un)" /opt/nectaros
+git clone https://github.com/jmaquarrie/landlord-evaluator.git /opt/nectaros
+cd /opt/nectaros
+node --version
+command -v node
+npm ci --include=dev
+VITE_API_URL=same-origin npm run build
+```
+
+Use the reviewed revision containing the features you intend to run. The service user
+needs read access to the checkout. Create `/etc/nectaros/nectaros.env` once, owned by
+root with group `nectaros` and mode `0640`. Start with [the example](../.env.example).
+Keep a separate secure copy of the actual settings, particularly `APP_SECRET`, the
+database login, connector keys and encryption keys. The backup archive excludes them.
+
+| Setting | Direct Debian example or action |
+| --- | --- |
+| `DATABASE_URL` | `postgresql://nectaros:REPLACE_ME@127.0.0.1:5432/nectaros`. Use a URL-encoded password. |
+| `APP_SECRET` | Generate a long random value once and keep it stable for encrypted tokens. |
+| `API_TOKEN` | Use a separate random value for the MCP connector or n8n. It grants broad access. |
+| `HOST`, `PORT` | `127.0.0.1`, `8787` behind a local proxy or SSH tunnel. |
+| `ATTACHMENTS_DIR` | `/var/lib/nectaros/files` |
+| `BACKUP_DIR` | `/var/backups/nectaros` |
+| `DEAL_RESEARCH_WORKER` | `off` to suspend automatic searches during a restore, otherwise `on`. |
+| `HERMES_URL`, `HERMES_KEY` | Optional server connection. Additional profiles can be configured under Settings › Hermes chat. |
+
+The service loads the file with [systemd EnvironmentFile](https://manpages.debian.org/trixie/systemd/systemd.exec.5.en.html).
+Use one literal `KEY=value` per line, without shell commands, interpolation or trailing
+comments. Keep the Vite build separate. Only public configuration belongs in `VITE_*`.
+The sample [systemd unit](../deploy/nectaros.service) expects `/usr/bin/node` and
+`/opt/nectaros`. Adjust both paths if necessary. Check systemd support inside the
+guest before installing the unit. Follow the [Debian service reference](https://manpages.debian.org/trixie/systemd/systemd.service.5.en.html)
+if you use a different service layout.
+
+```bash
+sudo install -m 0644 deploy/nectaros.service /etc/systemd/system/nectaros.service
+sudo systemd-analyze verify /etc/systemd/system/nectaros.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now nectaros
+curl --fail --silent --show-error http://127.0.0.1:8787/api/health
+```
+
+For a foreground test with a separate, disposable database and settings file, run
+`NODE_ENV=production node --env-file=/path/to/test.env server/src/index.js` on
+[Node 22](https://nodejs.org/api/cli.html#--env-filefile). Plain `node server/src/index.js`
+uses its process environment. Outside production, no database URL or `memory` starts
+a throwaway development database with the dev dependencies installed.
+
+Keep access private during setup. Open the app through your local proxy or tunnel.
+Create the owner under **Settings › Server and data** immediately. Before setup a
+reachable server may be claimed by another visitor. On an empty installation, first
+connect from the browser that holds the deals you want to import. The server address
+is `same-origin` when the API serves the app. Sign in on other devices afterwards.
+
+Use a private network or authenticated tunnel for access away from home. Keep
+PostgreSQL and the app port off the public internet.
 
 ## Chrome extension: save listings as deals
 
@@ -48,72 +152,71 @@ Disabling a person or resetting their password signs them out everywhere.
 ## Automation token
 
 `API_TOKEN` in `.env` is for machines (n8n, Hermes), not people. Calls with
-`Authorization: Bearer <API_TOKEN>` act as an owner. Always send `X-Actor: n8n` (or `hermes`) so
+`Authorization: Bearer <API_TOKEN>` have broad owner permissions. Research changes and approvals require separate authorisation. Send `X-Actor: n8n` (or `hermes`) so
 the audit log shows who made each change.
 
 ## Backups
 
-`scripts/backup.sh` dumps the database and all documents into one dated archive in `./backups`,
-optionally encrypts it with [age](https://github.com/FiloSottile/age) and copies it off-site
-with [rclone](https://rclone.org) (both free; Google Drive or Backblaze B2's free tier work).
-
-One-off setup on the server:
-
-```bash
-apt install age rclone            # or your distro's equivalent
-age-keygen -o ~/nectaros-backup.key
-#   copy the "public key: age1..." line into .env as AGE_RECIPIENT
-#   store ~/nectaros-backup.key somewhere safe OFF this machine (password manager)
-rclone config                     # create a remote, e.g. "gdrive"
-#   set RCLONE_REMOTE=gdrive:nectaros-backups in .env
-crontab -e
-#   15 2 * * * cd /opt/nectaros && ./scripts/backup.sh >> backups/backup.log 2>&1
-```
-
-Local archives older than `KEEP_DAYS` (default 30) are deleted. Off-site copies are kept until
-you delete them (set a lifecycle rule on the bucket if you want).
-
-## Restore (test this every few months)
-
-Restore into an empty database. To test without touching the live system, start a throwaway
-Postgres and point `DATABASE_URL` at it:
-
-```bash
-docker run -d --name restore-test -e POSTGRES_PASSWORD=test -p 5433:5432 postgres:16-alpine
-sleep 5
-AGE_IDENTITY=~/nectaros-backup.key \
-DATABASE_URL=postgres://postgres:test@localhost:5433/postgres \
-ATTACHMENTS_DIR=/tmp/restore-test-files \
-  ./scripts/restore.sh backups/nectaros-<date>.tar.gz.age
-docker exec restore-test psql -U postgres -c "select count(*) from properties"
-docker rm -f restore-test
-```
-
-For a real restore after losing the server: install as above, `docker compose up -d`, stop the
-app container (`docker compose stop app`), drop and recreate the empty database, run
-`USE_COMPOSE=1 ./scripts/restore.sh <archive>`, then `docker compose start app`.
-
-## Updating
+Run the script as a user who can read the database settings and uploaded files and
+write to a separate, private backup directory. The example uses the new service paths.
 
 ```bash
 cd /opt/nectaros
-./scripts/backup.sh               # always back up first
-git pull
-docker compose up -d --build      # database migrations run automatically on start
+sudo -u nectaros env NECTAROS_ENV_FILE=/etc/nectaros/nectaros.env ./scripts/backup.sh
 ```
 
-## Without Docker
+[pg_dump](https://www.postgresql.org/docs/16/app-pgdump.html) creates a custom-format
+database dump. The dated archive contains `db.dump` and `attachments.tar`. This covers
+local attachments. Check any external-only storage and backups separately. The scripts
+load backup settings from `NECTAROS_ENV_FILE` or the checkout's `.env`. Explicit process
+values take precedence. Keep authentication details private. A dedicated PostgreSQL
+[password file](https://www.postgresql.org/docs/16/libpq-pgpass.html) with mode `0600`
+lets you omit the password from the database URL for command-line backups.
 
-Node 20+ and Postgres 16:
+Configure `AGE_RECIPIENT` with an [age](https://github.com/FiloSottile/age) public key
+to encrypt archives, especially before storing them off-site. Keep its private key
+separately. If configured, `RCLONE_REMOTE` copies the final archive using
+[rclone](https://rclone.org) and the backup user's remote configuration. Local retention
+is `KEEP_DAYS`, default 30. Off-site retention is separate. An existing timer or cron
+entry can run this same command. Verify its last successful run. No timer is installed
+by the app.
+
+## Restore and rehearsal
+
+Use only a trusted archive. Supply a **new empty database and a separate empty uploads
+path together**. Use a unique name for each rehearsal. This example uses a temporary
+database owned by the service role and a fresh directory. The example URL relies on
+local PostgreSQL peer authentication for the matching Linux account. Adjust it for
+the authentication your server uses.
 
 ```bash
-npm ci && npm run build
-DATABASE_URL=postgres://... API_TOKEN=... ATTACHMENTS_DIR=/var/lib/nectaros/files node server/src/index.js
+cd /opt/nectaros
+sudo -u postgres createdb --owner=nectaros nectaros_restore_test
+sudo -u nectaros env NECTAROS_ENV_FILE=/etc/nectaros/nectaros.env \
+  DATABASE_URL=postgresql:///nectaros_restore_test \
+  ATTACHMENTS_DIR=/var/lib/nectaros/restore-test-files \
+  ./scripts/restore.sh /var/backups/nectaros/nectaros-REPLACE_WITH_TIMESTAMP.tar.gz
+sudo -u nectaros psql -X -d nectaros_restore_test -c 'SELECT count(*) FROM properties'
+sudo -u nectaros psql -X -d nectaros_restore_test -c 'SELECT name FROM schema_migrations ORDER BY name DESC LIMIT 1'
 ```
 
-Leaving `DATABASE_URL` unset runs an in-memory database: fine for trying it out, but everything
-is lost when it stops.
+For `.age` files include `AGE_IDENTITY=/secure/path/to/key` in the command. Compare
+counts and open a restored document before relying on the archive. The direct path
+refuses a database with existing user relations or a non-empty uploads directory.
+[pg_restore](https://www.postgresql.org/docs/16/app-pgrestore.html) runs in one
+transaction. Files are unpacked separately afterwards. If either step fails, keep the
+originals intact and retry with fresh empty targets.
 
-For text from photos and scanned PDFs (Ask, search), install the free OCR tools:
-`apt install tesseract-ocr poppler-utils` (the Docker image already has them). Settings >
-Assistant shows whether they were found; `OCR_COMMAND` and `PDFTOPPM_COMMAND` override the paths.
+Isolate any test server from live integrations and set `DEAL_RESEARCH_WORKER=off`.
+Restored data may include live API credentials, pending approvals, signed-in sessions
+and enabled searches. For real recovery, stop the live service and writers, verify the
+restored database and files, restore the matching secrets and update both settings
+before startup. Check the log, health endpoint and owner sign-in before restarting
+integrations.
+
+## Other installations
+
+The legacy Compose files remain available for separate deployments. Only those
+deployments should set `USE_COMPOSE=1` when using the backup or restore scripts.
+Direct Debian deployments use PostgreSQL client tools and the configured local
+directory throughout.

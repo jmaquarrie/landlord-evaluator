@@ -88,15 +88,18 @@ export default function NotesTab({ deal, a, update }) {
           <TextInput className="sm:col-span-2" label="Address" value={deal.address} onChange={(v) => update({ address: v })} />
           <TextInput label="Postcode" value={deal.postcode} onChange={(v) => update({ postcode: v.toUpperCase() })} />
           <NumberInput label="Asking price" kind="money" value={deal.askingPrice} onChange={(v) => update({ askingPrice: v })} />
-          <Select label="Property type" value={deal.propertyType} onChange={(v) => update({ propertyType: v })} options={PROPERTY_TYPES} />
+          <Select label="Property type" value={deal.propertyType} onChange={(v) => update({ propertyType: v })} options={[{value:'',label:'Unknown'},...PROPERTY_TYPES,
+            ...(deal.propertyType && !PROPERTY_TYPES.some(t=>t.value===deal.propertyType)?[{value:deal.propertyType,label:deal.propertyType}]:[])]} />
           <NumberInput label="Bedrooms" value={deal.beds} onChange={(v) => update({ beds: v })} />
+          <NumberInput label="Bathrooms" min={0} value={deal.baths} onChange={(baths)=>update({baths})}/>
           <NumberInput label="Floor area" suffix="m²" value={deal.floorArea} onChange={(v) => update({ floorArea: v })} />
-          <Select label="EPC rating" value={deal.epc} onChange={(v) => update({ epc: v })} options={EPC_BANDS.map((b) => ({ value: b, label: b }))} />
+          <Select label="EPC rating" value={deal.epc} onChange={(v) => update({ epc: v })} options={[{value:'',label:'Unknown'},...EPC_BANDS.map((b) => ({ value: b, label: b }))]} />
           <Select
             label="Tenure"
             value={deal.tenure}
             onChange={(v) => update({ tenure: v })}
             options={[
+              { value: '', label: 'Unknown' },
               { value: 'freehold', label: 'Freehold' },
               { value: 'leasehold', label: 'Leasehold' },
             ]}

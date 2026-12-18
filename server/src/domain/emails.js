@@ -25,9 +25,9 @@ export function summaryOf(subject, text, chars = 400) {
  * @param {{messageId?, from, to?, cc?, subject?, text?, date?}} email
  * @returns {{logged: {contact_id, name, direction}[], skipped?: string}}
  */
-export async function logEmail(db, email, { actor = 'intake' } = {}) {
+export async function logEmail(db, email, { actor = 'intake', ownAddresses = [] } = {}) {
   const cfg = (await setting(db, 'email_logging')) || {};
-  const own = new Set((cfg.ownAddresses || []).map((a) => String(a).toLowerCase()));
+  const own = new Set([...ownAddresses, ...(cfg.ownAddresses || [])].map((a) => String(a).toLowerCase()));
   const ignore = (cfg.ignoreDomains || []).map((d) => String(d).toLowerCase());
   const from = addressesIn(email.from)[0];
   if (!from) return { logged: [], skipped: 'No sender address' };

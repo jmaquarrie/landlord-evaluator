@@ -191,15 +191,21 @@ export function CapitalPlanner({ filter }) {
         <p className="mt-3 text-xs text-muted">Rental cover needed: {plan.cfg.icrCompanyPercent}% for companies, {plan.cfg.icrPersonalPercent}% for personal names. Releases under {gbp(plan.cfg.minReleaseGbp)} are not counted.</p>
       </Card>
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <BigStat dark label="Could put to work" value={gbp(t.available)} hint={t.deals != null ? `About ${t.deals} deal${t.deals === 1 ? '' : 's'} at ${gbp(t.dealCashNeeded)} each` : undefined} />
-        <BigStat label="Cash above reserves" value={gbp(t.cashAboveReserve)} />
-        <BigStat label="Equity release" value={gbp(t.release)} hint="Refinancing the properties marked worth it" />
-        <BigStat label="Entities" value={plan.entities.length} />
+        <BigStat dark label="Available today" value={gbp(t.availableToday)} hint="After reserves and project costs" />
+        <BigStat label="Project commitments" value={gbp(t.committed)} />
+        <BigStat label="Potential release" value={gbp(t.release)} hint="After estimated refinancing costs" />
+        <BigStat label="After refinancing" value={gbp(t.available)} hint={t.deals != null ? `About ${t.deals} deal${t.deals === 1 ? '' : 's'} at ${gbp(t.dealCashNeeded)} each` : undefined} />
+
       </div>
       {plan.entities.map((e) => (
         <Card key={e.entity_id} padded={false}>
           <TableHeader title={<span className="flex items-center gap-2"><EntityDot entity={e} />{e.name}</span>}
-            subtitle={`Cash ${gbp(e.cash)}, reserve ${gbp(e.reserve)}, above reserve ${gbp(e.cashAboveReserve)} · release ${gbp(e.release)} · total ${gbp(e.available)}`} />
+            subtitle={`Cash ${gbp(e.cash)} · reserve ${gbp(e.reserve)} · committed ${gbp(e.committed)} · available today ${gbp(e.availableToday)} · after refinancing ${gbp(e.available)}`} />
+          <div className="px-4 pb-3 text-xs text-muted">{e.cashSource}
+            {e.cashMissing.map(m => <p className="text-amber-800" key={m}>{m}</p>)}
+            {e.incomplete.map(name => <p className="text-amber-800" key={name}>Check costs for {name}</p>)}
+            <a className="ml-2 text-teal underline" href={'#/growth?buyer=' + encodeURIComponent(e.entity_id)}>Model purchases →</a>
+          </div>
           <Table rows={e.properties} rowKey={(p) => p.property_id}
             empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No properties.</p>}
             columns={[

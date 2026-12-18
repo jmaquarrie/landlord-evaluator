@@ -29,7 +29,9 @@ change is in the audit log; a nightly backup is restored successfully once.
 - [x] Projects from a template version with dated, dependent tasks
 - [x] Browser app sync: `GET/PUT /api/state`, backup import `POST /api/import`,
       Assumptions > Server sync (browser-only mode unchanged)
-- [x] Docker Compose (Postgres + server serving the built app), `.env.example`
+- [x] Direct installation on Debian on Proxmox, example systemd unit and production database check.
+      Native backup and restore preserve explicit destinations and refuse non-empty targets.
+- [x] Optional Docker Compose (Postgres + server serving the built app), `.env.example`
 - [x] Handoff docs and UI design in the repo
 - [x] Money in and out entered by hand per property, profit by property per tax year (Finance)
 - [x] Sign-in for several people (owner, spouse, accountant, broker) with per-entity view or
@@ -128,6 +130,11 @@ shows each person's share for Self Assessment, and the MTD quarterly figures are
 **Done when:** listings arrive in a morning digest scored against the buy box, the owner can
 move a lead to an offer in two taps, and every agent conversation is on the contact.
 
+- [x] [Hermes postcode searches](RESEARCH.md) with per-site reports, independent agents,
+      schedules and missing-data choices. Review matches in Deals › Deal inbox, shortlist
+      or dismiss them and convert to a Lead on an owner click.
+- [x] Deals map with stage icons, hover and keyboard previews, shared postcode groups,
+      stage filters and a list of deals still missing a location
 - [x] Listing intake from portal alert emails (Rightmove/Zoopla/OnTheMarket alerts) via n8n:
       built-in reader, new Lead deals, duplicates matched, price drops recorded; browser sync no
       longer deletes deals the server made after the browser's last read
@@ -187,13 +194,13 @@ page or Home Assistant, with token spend under the monthly cap.
       go to an archive (Contacts › Archive), restore or delete for good; purged after 90 days (`archive.contactDays`)
 - [x] HubSpot-style UI: grouped left rail, top search bar (contacts, properties, deals), flatter cards,
       three-column contact record with quick actions
-- [x] Deals as a Kanban board (Board/Table toggle), drag between stages, add/rename/reorder/remove stages on the board
+- [x] Deals as a Kanban board (Board/Map/Table toggle), drag between stages, add/rename/reorder/remove stages on the board
 - [x] Dashboards in the left menu: books KPIs, money in/out by month, FreeAgent P&L per account, rental cashflow
       forecast, profit by property, biggest costs; tiles chosen with Customise (`dashboards.widgets`)
 - [x] Google Drive: own Settings page; attach files already in Drive with Google's picker (`GDRIVE_API_KEY`, `GDRIVE_APP_ID`)
 - [ ] Next: open the exact FreeAgent bank line from Transactions (needs FreeAgent's web URL pattern); saved
       dashboard layouts per user; drag to reorder dashboard tiles
-- [x] Feedback tab on the right edge of every page: notes saved per page on the server (migration 023), edited or
+- [x] Feedback tab on the right edge of every page: notes saved per page on the server (migration 025), edited or
       deleted from a one-line list; Settings > Enhancements downloads them all (Markdown grouped by page, or JSON)
       to paste to an AI agent as the next to-do list
 
@@ -211,7 +218,6 @@ Decided: FreeAgent is one account per entity (each company has its own). Hermes 
 interface and n8n runs workflows; Home Assistant is not used.
 
 
-- Self-host on the LXC (recommended) or a small cloud VM
 - MTD start date for each person
 - Which automations may send without approval, and the monthly token cap
 - Whether a Form 17 is filed for the jointly held property (the app assumes 50/50 for income tax
@@ -224,7 +230,12 @@ interface and n8n runs workflows; Home Assistant is not used.
 - [x] Carry the team and project into the portfolio and show dated property activity.
 - [x] Allocate mirrored payments to projects and separate project commitments from available cash.
 - [x] Show follow-ups, rent shortfalls, project progress and possible releases. Model multiple purchases per buyer.
+- [x] Stage purchases, save scenarios and compare cash above reserve across Deals, Finance and Capital & growth.
 - [x] Give Hermes appraisal, scenario, project, property and approval tools. Offer cited document findings and a weekly review.
+- [x] Review the selected purchase scenario in Hermes with sharing controls, check document sources and edit proposed tasks on Today. Verify the journey with a simulated provider.
+- [x] Show an incomplete research lead as a missing appraisal in Today, the briefing and Hermes. Flush pending deal edits before loading reports.
+- [x] Open the next ready project task from property activity. Keep outstanding pre-completion checks visible.
+- [x] Link email follow-ups to the conversation and property. Add an optional sent-folder instruction, a delay and owner-reviewed drafts.
 - [ ] Operational rollout and verification with the owner's FreeAgent mapping, mail intake and installed Hermes connector.
 
 See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.

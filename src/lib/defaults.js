@@ -77,6 +77,7 @@ export const PROPERTY_TYPES = [
   { value: 'detached', label: 'Detached' },
   { value: 'flat', label: 'Flat' },
   { value: 'bungalow', label: 'Bungalow' },
+  { value: 'caravan', label: 'Caravan' },
 ];
 
 export const STAGES = ['Lead', 'Viewed', 'Offered', 'Accepted', 'Refurb', 'Refinanced', 'Dropped'];

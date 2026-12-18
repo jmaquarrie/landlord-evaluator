@@ -94,15 +94,15 @@ export default function DealBoard({ rows }) {
                     className="cursor-grab rounded-md border border-line bg-white p-3 shadow-sm transition hover:border-teal/50 hover:shadow active:cursor-grabbing">
                     <div className="flex items-start justify-between gap-2">
                       <a href={`#/deal/${deal.id}`} onClick={(e) => e.stopPropagation()} className="text-sm font-semibold leading-snug text-ink hover:underline">{deal.address}</a>
-                      <span className={cx('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums', a.score >= 70 ? 'bg-lime text-ink' : a.score >= 50 ? 'bg-teal-soft text-teal' : 'bg-paper text-muted')}>{a.score}</span>
+                      <span className={cx('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums', a.needsAppraisal ? 'bg-paper text-muted' : a.score >= 70 ? 'bg-lime text-ink' : a.score >= 50 ? 'bg-teal-soft text-teal' : 'bg-paper text-muted')}>{a.needsAppraisal?'—':a.score}</span>
                     </div>
-                    <div className="mt-0.5 text-xs text-muted">{[deal.postcode, deal.beds && `${deal.beds} bed`, deal.propertyType].filter(Boolean).join(' · ')}</div>
+                    <div className="mt-0.5 text-xs text-muted">{[deal.postcode, deal.beds!=null && `${deal.beds} bed`, deal.baths!=null && `${deal.baths} bath`, deal.propertyType].filter(Boolean).join(' · ')}</div>
                     <dl className="mt-2 grid grid-cols-3 gap-1 text-[11px]">
                       <div><dt className="text-muted">Asking</dt><dd className="font-medium tabular-nums">{gbpK(deal.askingPrice)}</dd></div>
-                      <div><dt className="text-muted">Left in</dt><dd className="font-medium tabular-nums">{gbpK(a.brr.moneyLeftIn)}</dd></div>
-                      <div><dt className="text-muted">Cashflow</dt><dd className={cx('font-medium tabular-nums', a.monthly < 0 && 'text-rose-700')}>{gbpK(a.monthly)}</dd></div>
+                      <div><dt className="text-muted">Left in</dt><dd className="font-medium tabular-nums">{a.needsAppraisal?'—':gbpK(a.brr.moneyLeftIn)}</dd></div>
+                      <div><dt className="text-muted">Cashflow</dt><dd className={cx('font-medium tabular-nums', !a.needsAppraisal && a.monthly < 0 && 'text-rose-700')}>{a.needsAppraisal?'—':gbpK(a.monthly)}</dd></div>
                     </dl>
-                    {!a.passes && <div className="mt-2"><Tag tone="warning">Misses buy box</Tag></div>}
+                    {!a.passes && <div className="mt-2"><Tag tone="warning">{a.needsAppraisal?'Needs appraisal':'Misses buy box'}</Tag></div>}
                   </article>
                 ))}
                 {!cards.length && <p className="px-1 py-4 text-center text-xs text-muted">Drag deals here</p>}

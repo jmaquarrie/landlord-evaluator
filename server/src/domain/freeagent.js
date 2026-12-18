@@ -166,7 +166,7 @@ export async function syncEntity(db, cfg, entityId, { fetchImpl = fetch, fromDat
          ON CONFLICT (external_url) DO UPDATE SET name = $4, account_type = $5, currency = $6, current_balance = $7, updated_at = now()
          RETURNING id`,
         [newId(), entityId, a.url, a.name || a.bank_name || 'Bank account', a.type || null, a.currency || null,
-          a.current_balance !== undefined ? Number(a.current_balance) : null],
+          a.current_balance != null && String(a.current_balance).trim() && Number.isFinite(Number(a.current_balance)) ? Number(a.current_balance) : null],
       )).rows[0];
       const txs = await client.all('/v2/bank_transactions', 'bank_transactions', { bank_account: a.url, from_date: from, to_date: today() });
       for (const t of txs) {

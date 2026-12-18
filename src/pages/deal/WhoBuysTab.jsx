@@ -5,14 +5,14 @@ import { Card, Notice, Tag, cx } from '../../components/ui.jsx';
 import { api, serverConfigured } from '../../os/api.js';
 import { gbp } from '../../lib/format.js';
 
-export default function WhoBuysTab({ deal }) {
+export default function WhoBuysTab({ deal, a }) {
   const [state, setState] = useState({ loading: true });
-  const key = JSON.stringify([deal.purchasePrice, deal.askingPrice, deal.refurbCost, deal.arv, deal.rent, deal.monthsToRefi, deal.nation, deal.overrides]);
+  const key = JSON.stringify([deal.purchasePrice, deal.askingPrice, deal.refurbCost, deal.arv, deal.rent, deal.monthsToRefi, deal.nation, deal.overrides, deal.hmo, deal.sa, deal.strategy, deal.serviceCharge, deal.id]);
   useEffect(() => {
-    if (!serverConfigured()) return setState({ error: 'Connect the server (Assumptions > Server sync) and add your entities in Portfolio to compare them.' });
-    if (!(Number(deal.arv) > 0) || !(Number(deal.rent) > 0)) return setState({ error: 'Add the end value (ARV) and the rent on the BRR tab first.' });
+    if (!serverConfigured()) { setState({ error: 'Connect a server in Settings and add buyers in Portfolio to compare them.' }); return; }
+    if (!(a?.inputs.arv > 0) || !(a?.inputs.rent > 0)) { setState({ error: 'Add an end value and rent or strategy income to this deal first.' }); return; }
     let live = true;
-    setState((s) => ({ ...s, loading: true }));
+    setState({ loading: true });
     api.post('/api/which-entity', { deal }).then((data) => live && setState({ data }), (e) => live && setState({ error: e.message }));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -39,8 +39,12 @@ export default function WhoBuysTab({ deal }) {
               <dt className="text-muted">Money left in</dt><dd className="text-right tabular-nums">{gbp(r.moneyLeftIn)}</dd>
               <dt className="text-muted">Tax, year one</dt><dd className="text-right tabular-nums">{gbp(r.yearOneTax)}</dd>
               <dt className="text-muted">Cash after tax, a month</dt><dd className="text-right font-semibold tabular-nums">{gbp(r.monthlyNet)}</dd>
-              <dt className="text-muted">Free cash in entity</dt><dd className="text-right tabular-nums">{r.cashAvailable == null ? '—' : gbp(r.cashAvailable)}</dd>
+              <dt className="text-muted">After reserves and projects</dt><dd className="text-right tabular-nums">{r.cashAvailable == null ? '—' : gbp(r.cashAvailable)}</dd>
+              <dt className="text-muted">Potential refinance</dt><dd className="text-right tabular-nums">{r.possibleRelease == null ? '—' : gbp(r.possibleRelease)}</dd>
             </dl>
+            {!deal.sample && !deal.projectId && !deal.propertyId && deal.stage !== 'Dropped' &&
+              <a href={'#/growth?buyer=' + encodeURIComponent(r.entity_id) + '&deal=' + encodeURIComponent(deal.id)}
+                className="mt-3 inline-block text-sm font-medium text-teal underline">Model this purchase →</a>}
             {r.notes.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-4 text-xs text-muted">{r.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
           </Card>
         ))}

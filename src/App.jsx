@@ -8,6 +8,8 @@ import { SessionProvider, useSession } from './os/session.jsx';
 import { SignInLink } from './os/components.jsx';
 
 // Each page loads when first opened, so the first screen starts fast.
+import { useResearchSummary } from './os/research.js';
+const DealInbox = lazy(() => import('./pages/DealInbox.jsx'));
 const InboxPage = lazy(() => import('./pages/InboxPage.jsx'));
 const AreasPage = lazy(() => import('./pages/AreasPage.jsx'));
 const DealPage = lazy(() => import('./pages/DealPage.jsx'));
@@ -68,7 +70,7 @@ const GROUPS = [
 ];
 
 const SECTION_NAV = {
-  deal: 'deals', deals: 'deals', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
+  deal: 'deals', deals: 'deals', 'deal-inbox': 'deals', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts',
@@ -203,6 +205,7 @@ function RecordSearch({ autoFocus, onDone }) {
     const term = q.trim();
     if (term.length < 2 || session.status !== 'ready') { setHits({ contacts: [], properties: [] }); return undefined; }
     let live=true;
+    setHits({ contacts: [], properties: [], loading: true });
     const t = setTimeout(() => {
       Promise.all([
         api.get('/api/contacts', { q: term, limit: 5 }).catch(() => []),
@@ -225,7 +228,8 @@ function RecordSearch({ autoFocus, onDone }) {
   const groups = [
     {label:'Projects',rows:(hits.projects||[]).map(p=>({id:p.id,title:p.name,path:'/project/'+p.id}))},
     {label:'Tasks',rows:(hits.tasks||[]).map(t=>({id:t.id,title:t.name,sub:t.due_on,path:'/project/'+t.project_id+'?task='+encodeURIComponent(t.id)}))},
-    {label:'Emails and documents',rows:(hits.more||[]).map(r=>({...r,path:r.path||'file/'+r.id}))},
+    {label:'Deal inbox',rows:(hits.more||[]).filter(r=>r.kind==='inbox')},
+    {label:'Emails and documents',rows:(hits.more||[]).filter(r=>r.kind!=='inbox').map(r=>({...r,path:r.path||'file/'+r.id}))},
     { label: 'Contacts', rows: hits.contacts.map((c) => ({ id: c.id, title: c.name, sub: [c.kind, c.company].filter(Boolean).join(' · '), path: `/contact/${c.id}` })) },
     { label: 'Properties', rows: hits.properties.map((p) => ({ id: p.id, title: p.name, sub: p.postcode, path: `/property/${p.id}` })) },
     { label: 'Deals', rows: dealHits.map((d) => ({ id: d.id, title: d.address, sub: [d.postcode, d.stage].filter(Boolean).join(' · '), path: `/deal/${d.id}` })) },
@@ -239,7 +243,8 @@ function RecordSearch({ autoFocus, onDone }) {
           className="h-8 w-full rounded-md border border-line bg-paper/60 px-3 text-sm placeholder:text-muted focus:border-teal focus:bg-white focus:outline-none" />
         {open && term.length >= 2 && (
           <div className="absolute left-0 right-0 top-full mt-1 max-h-[420px] overflow-y-auto rounded-lg border border-line bg-white py-1 shadow-lg">
-            {groups.length === 0 && <p className="px-3 py-2 text-sm text-muted">No matches. <button type="button" className="text-teal underline" onClick={() => go('/ask')}>Search inside documents</button></p>}
+            {hits.loading && <p className="px-3 py-2 text-sm text-muted">Searching…</p>}
+            {!hits.loading && groups.length === 0 && <p className="px-3 py-2 text-sm text-muted">No matches. <button type="button" className="text-teal underline" onClick={() => go('/ask')}>Search inside documents</button></p>}
             {groups.map((g) => (
               <div key={g.label}>
                 <div className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted">{g.label}</div>
@@ -249,7 +254,7 @@ function RecordSearch({ autoFocus, onDone }) {
                     <div className="text-sm font-medium text-ink">{r.title}</div>
                     {r.sub && <div className="text-xs text-muted">{r.sub}</div>}
                   </button>
-                  {!r.path.startsWith('file/') && g.label!=='Tasks' && <button onClick={()=>{setOpen(false);setPreview(r);}} className="px-3 py-2 text-xs text-teal">Preview</button>}
+                  {!r.path.startsWith('file/') && g.label!=='Tasks' && r.kind!=='inbox' && <button onClick={()=>{setOpen(false);setPreview(r);}} className="px-3 py-2 text-xs text-teal">Preview</button>}
                   </div>
                 ))}
               </div>
@@ -276,8 +281,11 @@ function TopBar() {
 }
 
 function DealsSubnav({ section }) {
+  const session = useSession();
+  const summary = useResearchSummary(session.isOwner && section !== 'deal-inbox');
   const items = [
     { id: 'deals', label: 'Pipeline', href: '#/deals' },
+    ...(session.isOwner || section === 'deal-inbox' ? [{ id: 'deal-inbox', label: 'Deal inbox', href: '#/deal-inbox' }] : []),
     { id: 'areas', label: 'Area finder', href: '#/areas' },
     { id: 'rents', label: 'Rents', href: '#/rents' },
     { id: 'outreach', label: 'Outreach', href: '#/outreach' },
@@ -291,6 +299,7 @@ function DealsSubnav({ section }) {
           <a key={i.id} href={i.href} aria-current={section === i.id ? 'page' : undefined}
             className={cx('-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium transition', section === i.id ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink')}>
             {i.label}
+            {i.id==='deal-inbox'&&summary.data?.newCount>0&&<span className="ml-1 rounded-full bg-lime px-1.5 py-0.5 text-xs font-semibold text-ink">{summary.data.newCount}</span>}
           </a>
         ))}
       </nav>
@@ -315,6 +324,7 @@ function Shell() {
   switch (section) {
     case 'deal': page = <DealPage key={id} id={id} tab={tab} />; break;
     case 'deals': page = <InboxPage />; break;
+    case 'deal-inbox': page = <DealInbox item={id} />; break;
     case 'areas': page = <AreasPage />; break;
     case 'rents': page = <RentsPage />; break;
     case 'outreach': page = <OutreachPage id={id} />; break;
@@ -337,7 +347,7 @@ function Shell() {
     default: page = <TodayPage />;
   }
   const active = SECTION_NAV[section] ?? 'today';
-  const dealArea = ['deal', 'deals', 'areas', 'rents', 'outreach', 'assumptions'].includes(section);
+  const dealArea = ['deal', 'deals', 'deal-inbox', 'areas', 'rents', 'outreach', 'assumptions'].includes(section);
 
   return (
     <div className="min-h-screen bg-paper">

@@ -11,6 +11,7 @@ import { FreeAgentSettings } from './FreeAgentPage.jsx';
 import { AssistantSettings } from './AssistantPage.jsx';
 import { AreaRulesEditor, CalendarSettings, DealStagesEditor } from './PlanningPage.jsx';
 import { ViewingChecklistEditor } from './ReviewPage.jsx';
+import ResearchSettings from './ResearchSettings.jsx';
 import { HermesSettings } from './ChatPage.jsx';
 import { EmailSettings } from './EmailPage.jsx';
 import { OnsRentsImport } from './AreaPage.jsx';
@@ -29,6 +30,7 @@ const SECTIONS = [
   { id: 'freeagent', label: 'FreeAgent' },
   { id: 'drive', label: 'Google Drive' },
   { id: 'email', label: 'Email' },
+  { id: 'research', label: 'Deal research' },
   { id: 'hermes', label: 'Hermes chat' },
   { id: 'assistant', label: 'Assistant and AI' },
   { id: 'calendar', label: 'Calendar' },
@@ -66,6 +68,7 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'users' && <UsersSection />}
               {active === 'freeagent' && <FreeAgentSettings />}
               {active === 'email' && <EmailSettings />}
+              {active === 'research' && <ResearchSettings />}
               {active === 'hermes' && <HermesSettings />}
               {active === 'assistant' && <AssistantSettings />}
               {active === 'calendar' && <CalendarSettings />}

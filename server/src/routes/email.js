@@ -17,7 +17,7 @@ import { forbidden } from '../domain/access.js';
 import { aiConfig } from '../domain/statements.js';
 import { askAgent } from '../domain/hermes.js';
 import {
-  createDraft, emailSettings, getEmail, ingestEmail, listEmails, maintenanceFromEmail, rejectDraft, saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
+  createDraft, emailSettings, getEmail, ingestEmail, listEmails, maintenanceFromEmail, sendingAddresses, rejectDraft, saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
 } from '../domain/email.js';
 import { accessOf, actorOf } from './records.js';
 
@@ -38,7 +38,9 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
   }));
   app.get('/api/email/settings', async () => {
     const s = await emailSettings(db);
-    return { domains: s.domains, lookbackDays: s.lookbackDays, sendVia: s.sendVia, autoDraft: s.autoDraft };
+    const own = s.includeSent === true ? sendingAddresses(s) : [];
+    return { domains: s.domains, lookbackDays: s.lookbackDays, sendVia: s.sendVia, autoDraft: s.autoDraft,
+      includeSent: own.length > 0, ownAddresses: own };
   });
   app.get('/api/email/senders', async () => sendersByDomain(db));
   app.get('/api/email/:id', async (req) => getEmail(db, req.params.id));

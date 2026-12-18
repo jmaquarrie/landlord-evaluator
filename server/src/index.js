@@ -8,6 +8,10 @@ import { purgeArchived } from './domain/records.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const env = process.env;
 
+if (env.NODE_ENV === 'production' && (!env.DATABASE_URL?.trim() || env.DATABASE_URL.trim() === 'memory')) {
+  throw new Error('Set DATABASE_URL to a persistent PostgreSQL database before starting NectarOS in production.');
+}
+
 const db = await connect(env.DATABASE_URL);
 const applied = await migrate(db);
 if (applied.length) console.log(`Applied migrations: ${applied.join(', ')}`);
@@ -20,6 +24,7 @@ const app = await buildApp({
   staticDir: env.STATIC_DIR || path.join(root, 'dist'),
   maxUploadMb: Number(env.MAX_UPLOAD_MB) || 50,
   logger: true,
+  runScheduled: env.DEAL_RESEARCH_WORKER !== 'off',
 });
 
 // Contacts archived longer than Settings > archive.contactDays are deleted for good, twice a day.
@@ -28,3 +33,20 @@ purge();
 setInterval(purge, 12 * 3600 * 1000).unref();
 
 await app.listen({ host: env.HOST || '0.0.0.0', port: Number(env.PORT) || 8787 });
+
+// A normal service restart should cancel in-flight web requests and release
+// research claims before the next process starts.
+let shuttingDown = false;
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  try {
+    await app.close();
+    await db.close();
+  } catch (err) {
+    app.log.error(err);
+    process.exitCode = 1;
+  }
+}
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);

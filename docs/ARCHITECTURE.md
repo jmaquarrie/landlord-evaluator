@@ -67,7 +67,7 @@ All ids are text (UUIDs, or ids carried over from the browser). Most tables have
 | `freeagent_categories` | Each entity's FreeAgent chart of accounts | entity_id, url, nominal_code, description, kind |
 | `area_lookups`, `area_rents` | Cached EPC/planning/postcode lookups; ONS rents | key, source, data; area, month, bedrooms, rent |
 | `sign_in_links` | One-time sign-in links (hash only) | token_hash, user_id, expires_at, used_at |
-| `feedback` | Owner's notes per screen (owner only, migration 023): `F-<number>`, page (route with `:id`), page_title, route, context, body, status open/done/dropped | page, body, status |
+| `feedback` | Owner's notes per screen (owner only, migration 025): `F-<number>`, page (route with `:id`), page_title, route, context, body, status open/done/dropped | page, body, status |
 | `goals` | Goals and pace (owner only) | label, metric, target, start_value, start_on, target_on, entity_id |
 | `automation_rules` | Automations | trigger, conditions, action, needs_approval, enabled |
 | `app_state` | Browser app non-deal state | key (`assumptions`, `buyBox`, `settings`, `areaRents`) |

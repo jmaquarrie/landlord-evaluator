@@ -94,7 +94,8 @@ async function snapshot(tx, d, entityId, expected) {
   const buyer = await buyerFor(tx, entityId);
   const assumptions = mergeAssumptions(DEFAULT_ASSUMPTIONS, state.assumptions);
   const buyBox = { ...DEFAULT_BUY_BOX, ...state.buyBox };
-  const { inputs, brr, monthly, maxOffer, score, A } = analyseDeal(forBuyer(deal, buyer), assumptions, buyBox);
+  const { inputs, brr, monthly, maxOffer, score, A, needsAppraisal } = analyseDeal(forBuyer(deal, buyer), assumptions, buyBox);
+  if (needsAppraisal) throw badRequest('Complete the deal appraisal before starting the purchase.');
   // The caller can check a preview, but cannot supply a different appraisal.
   if (expected?.deal) {
     const preview = analyseDeal(

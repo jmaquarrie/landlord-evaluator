@@ -29,6 +29,14 @@ async function complianceDue(db, row, before = {}) {
 
 export const FEEDBACK_STATUSES = ['open', 'done', 'dropped'];
 
+// These state transitions are handled by dedicated routes. Generic record
+// edits must not bypass job leases or owner review.
+export const RESEARCH_RESOURCES = {
+  searches: { table: 'deal_searches', scope: 'owner' },
+  runs: { table: 'deal_search_runs', scope: 'owner' },
+  inbox: { table: 'deal_candidates', scope: 'owner' },
+};
+
 export const RESOURCES = {
   people: {
     scope: 'shared-read',

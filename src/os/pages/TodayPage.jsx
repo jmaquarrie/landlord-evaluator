@@ -11,7 +11,8 @@ import { ApprovalsCard } from './AssistantPage.jsx';
 import { GoalsCard } from './PlanningPage.jsx';
 import { dealStages, isInactiveDeal } from '../../lib/defaults.js';
 
-import { Business } from './Investor.jsx';
+import { useResearchSummary } from '../research.js';
+import { Business, useDealReport } from './Investor.jsx';
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening';
@@ -53,7 +54,7 @@ function Dashboard() {
     const followUps = await api.get('/api/follow-ups', { within: 3 }).catch(() => []);
     return { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps };
   }, JSON.stringify(filter));
-  if (data.loading) return <Loading />;
+  if (data.loading && !data.data) return <Loading />;
   if (data.error) return <ErrorNotice error={data.error} onRetry={data.reload} />;
   const { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps } = data.data;
   const propIds = new Set(properties.map((p) => p.id));
@@ -131,6 +132,7 @@ function Dashboard() {
             </button>
           )}
         </Card>
+        {session.isOwner && <ResearchBrief />}
         {session.isOwner && <Digest />}
         </div>
         <div className="space-y-3 sm:space-y-4">
@@ -144,7 +146,7 @@ function Dashboard() {
             ))}
           </Card>
           <DealPipeline compact />
-          {session.isOwner && <ApprovalsCard />}
+          {session.isOwner && <ApprovalsCard onTaskCreated={data.reload} />}
           {session.isOwner && <GoalsCard />}
         </div>
       </div>
@@ -180,25 +182,41 @@ function DealPipeline({ compact }) {
 }
 
 /** New and reduced listings from portal alerts, scored against the buy box. */
+function ResearchBrief() {
+  const summary = useResearchSummary(true);
+  const s = summary.data;
+  if (summary.error) return <ErrorNotice error={summary.error} onRetry={summary.reload}/>;
+  if (!s) return null;
+  if (!s.total && !s.newCount && !s.shortlisted) return <a className="block text-sm font-medium text-teal underline" href="#/settings/research">Set up postcode searches with Hermes →</a>;
+  return <Card title="Deal inbox" subtitle={(s.schedulerEnabled === false ? 'Automatic searches are off' : s.scheduled+' scheduled searches')+(s.running?' · '+s.running+' running':'')}
+    actions={<a href="#/settings/research" className="text-sm text-teal underline">Manage searches</a>}>
+    <div className="flex flex-wrap gap-4 text-sm font-medium text-teal underline">
+      <a href="#/deal-inbox">{s.newCount} new listings →</a>
+      <a href="#/deal-inbox?status=shortlisted">{s.shortlisted} shortlisted →</a>
+    </div>
+    {s.attention>0&&<a className="mt-2 block text-sm text-amber-800" href="#/settings/research">{s.attention} searches had failed or incomplete checks. Open run reports →</a>}
+  </Card>;
+}
+
 function Digest() {
-  const d = useLoad(() => api.get('/api/digest'), 'digest');
+  const d = useDealReport('/api/digest');
   if (d.loading || d.error) return null;
   const r = d.data;
   return (
     <Card title="New listings" subtitle={`Since ${new Date(r.since).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}, scored against your buy box${r.hidden ? ` · ${r.hidden} under ${r.minScore} hidden` : ''}`}
       actions={<a href="#/deals" className="text-sm text-teal underline">All deals</a>}>
-      {r.items.length === 0 ? <p className="text-sm text-muted">Nothing new. Listings arrive from your portal alert emails (see docs/AUTOMATIONS.md).</p> : (
+      {r.items.length === 0 ? <p className="text-sm text-muted">No new or reduced deals. Check the <a className="text-teal underline" href="#/deal-inbox">Deal inbox</a> for research matches.</p> : (
         <ul className="divide-y divide-line">
           {r.items.map((i) => (
             <li key={i.id}>
               <a href={`#/deal/${i.id}`} className="flex items-center gap-3 py-2 hover:bg-paper/40">
-                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${i.score >= 70 ? 'bg-lime text-ink' : i.score >= 50 ? 'bg-teal-soft text-teal' : 'bg-paper text-muted'}`}>{i.score}</span>
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${i.score >= 70 ? 'bg-lime text-ink' : i.score >= 50 ? 'bg-teal-soft text-teal' : 'bg-paper text-muted'}`}>{i.score ?? '—'}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{i.address}</span>
-                  <span className="block truncate text-xs text-muted">{i.reasons.filter((x) => x.ok !== null).slice(0, 3).map((x) => x.text).join(' · ')}</span>
+                  <span className="block truncate text-xs text-muted">{i.mode === 'incomplete' ? 'Needs appraisal' : i.reasons.filter((x) => x.ok !== null).slice(0, 3).map((x) => x.text).join(' · ')}</span>
                 </span>
                 <span className="text-right text-sm tabular-nums">
-                  £{(i.price || 0).toLocaleString('en-GB')}
+                  {i.price ? '£' + i.price.toLocaleString('en-GB') : 'Price unknown'}
                   {i.why === 'reduced' && <span className="block text-xs text-orange-700">was £{Number(i.was).toLocaleString('en-GB')}</span>}
                   {i.why === 'new' && <span className="block text-xs text-muted">new</span>}
                 </span>
