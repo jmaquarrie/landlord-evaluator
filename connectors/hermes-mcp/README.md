@@ -107,3 +107,5 @@ APP_URL=http://nectaros.lan:8787 APP_TOKEN=<API_TOKEN> node connectors/hermes-mc
 ```
 
 It talks over stdio, so it waits silently for an MCP client.
+
+The [Agent Workshop](../../docs/WORKSHOP.md) uses the same connections. After updating the connector, restart the Hermes process that loaded it to discover `propose_page_change`. It proposes contact follow-up dates and property letting-agent assignments. Review on Today. `propose_project_task` remains available on projects.

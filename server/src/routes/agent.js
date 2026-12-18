@@ -72,7 +72,7 @@ export default async function agentRoutes(app, { db, attachmentsDir, storage = n
     const actor = viaHa && access.automation ? `${access.actor} (phone)` : actorOf(req);
     const a = await decide(db, req.params.id, req.body || {}, { actor });
     // Items the app carries out itself (e.g. explaining a bank line in FreeAgent) run straight away.
-    if (a.status === 'approved' && a.executor === 'app') return runAppExecutor(db, a, { freeagent, fetchImpl, actor });
+    if (a.status === 'approved' && a.executor === 'app') return runAppExecutor(db, a, { freeagent, fetchImpl, env:env||process.env, actor });
     if (a.status === 'rejected') await afterRejected(db, a);
     await syncDraftWithApproval(db, a);
     return a;

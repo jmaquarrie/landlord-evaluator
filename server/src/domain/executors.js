@@ -1,4 +1,5 @@
 // Approved items the app carries out itself (executor 'app'), rather than n8n or Hermes.
+import { publishAgent } from './workshop.js';
 import { complete } from './approvals.js';
 import { explainApproved } from './freeagentBooks.js';
 import { fileDocument } from './email.js';
@@ -22,18 +23,19 @@ async function addLines(db, a, { actor }) {
 }
 
 const HANDLERS = {
+  'other:publish_agent': publishAgent,
   'freeagent:explain': (db, a, ctx) => explainApproved(db, ctx.freeagent, a, { fetchImpl: ctx.fetchImpl }),
   'other:file_document': (db, a) => fileDocument(db, a),
   'ledger:add_lines': (db, a, ctx) => addLines(db, a, ctx),
   'ledger:post_statement': async (db, a, ctx) => ({ ok: true, result: await postStatement(db, a.payload.statementId, { actor: ctx.actor }).then((r) => ({ posted: r?.posted ?? true })) }),
 };
 
-export async function runAppExecutor(db, approval, { freeagent = null, fetchImpl = fetch, actor = 'app' } = {}) {
+export async function runAppExecutor(db, approval, { freeagent = null, fetchImpl = fetch, env=process.env, actor = 'app' } = {}) {
   const handler = HANDLERS[`${approval.kind}:${approval.payload?.action}`];
   if (!handler) return complete(db, approval.id, { ok: false, result: { error: 'The app has no way to carry out this kind of item' } }, { actor: 'app' });
   let out;
   try {
-    out = await handler(db, approval, { freeagent, fetchImpl, actor });
+    out = await handler(db, approval, { freeagent, fetchImpl, env, actor });
   } catch (err) {
     out = { ok: false, result: { error: err.message } };
   }

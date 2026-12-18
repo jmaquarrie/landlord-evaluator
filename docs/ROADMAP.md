@@ -250,3 +250,4 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] F-1 · Repair Google Picker settings in the app and attach existing shared files through Drive when the Picker is unavailable.
 - [x] F-14, F-15 · Browse recent files by record type in Ask Docs, expand a group and filter by name, record or tag.
 - [x] F-22 · Track each site independently, use Hermes background runs when available, configure time limits and retry failed sites.
+- [x] F-12, F-23 · Create named agents from connected profiles and provider models, switch them in chat and research, approve page changes and publish to Hermes or n8n. See [Agent Workshop](WORKSHOP.md).

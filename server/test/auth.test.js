@@ -139,6 +139,13 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/feedback/complete', { ids: ['a'] }, 'spouse')).status).toBe(403);
   });
 
+  it('keeps agent definitions and publishing for the signed-in owner',async()=>{
+    for(const who of ['spouse','automation-secret']) for(const [method,path] of [['GET',''],['POST',''],['PATCH','/x'],['POST','/x/sync']]){
+      expect((await call(method,'/api/hermes/workshop'+path,method==='GET'?undefined:{},who)).status).toBe(403);
+    }
+    expect((await call('GET','/api/hermes/workshop',undefined,'owner')).status).toBe(200);
+  });
+
   it('limits deal searches and inbox actions to the owner, including direct requests', async () => {
     for (const path of ['', '/inbox'])
       expect((await call('GET', '/api/research' + path, null, 'spouse')).status).toBe(403);

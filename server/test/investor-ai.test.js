@@ -374,3 +374,21 @@ describe('evidence and budget for investor reviews', () => {
     expect(calls.length).toBe(before);
   });
 });
+
+it('proposes changes from the current contact and property and rechecks the values at approval',async()=>{
+ const c=await add('contacts',{name:'Sample agent',kind:'Letting agent'});
+ const proposal=await tool('propose_page_change',{id:c.id,change:'next_follow_up',value:'2027-02-14'});
+ const id=proposal.review.split('=').at(-1);
+ expect(proposal.title).toContain('Sample agent');
+ expect((await request('GET','/api/contacts/'+c.id)).next_follow_up_on).toBeNull();
+ await decide(id,'approve',{},403,automation);
+ await request('PATCH','/api/contacts/'+c.id,{next_follow_up_on:'2027-02-05'});
+ await decide(id,'approve',{},409);
+ await decide(id,'reject');
+ const second=await tool('propose_page_change',{id:c.id,change:'next_follow_up',value:'2027-02-14'});
+ await decide(second.review.split('=').at(-1),'approve');
+ expect((await request('GET','/api/contacts/'+c.id)).next_follow_up_on).toBe('2027-02-14');
+ const change=await tool('propose_page_change',{id:'home',change:'letting_agent',value:c.id});
+ expect((await decide(change.review.split('=').at(-1),'approve')).result.path).toBe('#/property/home');
+ expect((await request('GET','/api/properties/home')).letting_agent_id).toBe(c.id);
+});

@@ -1,6 +1,7 @@
 // Approval queue. An assistant (Hermes, n8n) proposes; a person approves or rejects (Today page or
 // a Home Assistant phone notification); the executor polls for approved items, carries them out
 // and reports back. The app itself never sends anything.
+import {pageChange,prepareChange,applyChange} from './pageChanges.js';
 import { audit } from './audit.js';
 import { badRequest, conflict, notFound } from './errors.js';
 import { newId } from './ids.js';
@@ -15,7 +16,7 @@ export async function expireOld(db) {
 
 export async function createApproval(db, body, { actor = 'automation', notify = null } = {}) {
   const cfg = (await setting(db, 'approvals')) || {};
-  const a = isFollowUp(body)
+  const a = pageChange(body) ? await db.transaction(async tx=>insertApproval(tx,await prepareChange(tx,body),actor,cfg)) : isFollowUp(body)
     ? await db.transaction(async tx => insertApproval(tx, await prepareFollowUp(tx,body), actor,cfg))
     : await insertApproval(db,body,actor,cfg);
   if (notify && cfg.notify !== false) {
@@ -73,6 +74,16 @@ export async function decide(db, id, { decision, note = null, payload = undefine
   if (!['approve', 'reject'].includes(decision)) throw badRequest('decision is approve or reject');
   const status = decision === 'approve' ? 'approved' : 'rejected';
   const nextPayload = payload && typeof payload === 'object' && decision === 'approve' ? payload : before.payload;
+  if (status==='approved' && pageChange(before)) {
+    return db.transaction(async tx=>{
+      await saveDecision(tx,before,status,actor,note,before,decision);
+      const result=await applyChange(tx,before,actor);
+      return complete(tx,id,{result},{actor:'app'});
+    });
+  }
+  if(status==='approved' && pageChange({payload:nextPayload})) throw badRequest('Queue a new page change.');
+  if(status==='approved' && [before.payload.action,nextPayload.action].includes('publish_agent') && payload!==undefined)
+    throw badRequest('Queue the current agent revision from Agent Workshop.');
   if (status === 'approved' && isFollowUp(before)) {
     if (nextPayload.action && nextPayload.action !== before.payload.action) throw badRequest('The task action cannot change.');
     return db.transaction(async tx => {
