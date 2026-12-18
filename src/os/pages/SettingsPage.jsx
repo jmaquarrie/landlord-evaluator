@@ -17,6 +17,7 @@ import { EmailSettings } from './EmailPage.jsx';
 import { OnsRentsImport } from './AreaPage.jsx';
 import { StorageSettings } from './StorageSettings.jsx';
 import { ImportSection, LearnedWording, ListSettingCard } from './ImportPage.jsx';
+import { EnhancementsSettings } from '../Feedback.jsx';
 import { FieldModal, RECORD_TYPE_LABELS, slugKey } from '../fieldDefs.jsx';
 
 const SECTIONS = [
@@ -35,6 +36,7 @@ const SECTIONS = [
   { id: 'calendar', label: 'Calendar' },
   { id: 'import', label: 'Import' },
   { id: 'users', label: 'People and access' },
+  { id: 'enhancements', label: 'Enhancements' },
 ];
 
 export default function SettingsPage({ section = 'server' }) {
@@ -70,6 +72,7 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'hermes' && <HermesSettings />}
               {active === 'assistant' && <AssistantSettings />}
               {active === 'calendar' && <CalendarSettings />}
+              {active === 'enhancements' && session.isOwner && <EnhancementsSettings />}
               {active === 'import' && <><ImportSection /><OnsRentsImport /></>}
             </>
           )}

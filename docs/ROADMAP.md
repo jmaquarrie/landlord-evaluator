@@ -201,6 +201,9 @@ page or Home Assistant, with token spend under the monthly cap.
 - [x] Google Drive: own Settings page; attach files already in Drive with Google's picker (`GDRIVE_API_KEY`, `GDRIVE_APP_ID`)
 - [ ] Next: open the exact FreeAgent bank line from Transactions (needs FreeAgent's web URL pattern); saved
       dashboard layouts per user; drag to reorder dashboard tiles
+- [x] Feedback tab on the right edge of every page: notes saved per page on the server (migration 025), edited or
+      deleted from a one-line list; Settings > Enhancements downloads them all (Markdown grouped by page, or JSON)
+      to paste to an AI agent as the next to-do list
 
 ## Later
 

@@ -27,6 +27,8 @@ async function complianceDue(db, row, before = {}) {
   return { ...row, next_due: addMonths(row.last_done, rule.intervalMonths) };
 }
 
+export const FEEDBACK_STATUSES = ['open', 'done', 'dropped'];
+
 // These state transitions are handled by dedicated routes. Generic record
 // edits must not bypass job leases or owner review.
 export const RESEARCH_RESOURCES = {
@@ -174,6 +176,14 @@ export const RESOURCES = {
     custom: 'tenancy',
     required: ['property_id'],
     search: ['deposit_ref', 'notes'],
+  },
+  feedback: {
+    scope: 'owner',
+    table: 'feedback',
+    columns: ['page', 'page_title', 'route', 'context', 'body', 'status'],
+    validate: (row) => (row.status !== undefined && !FEEDBACK_STATUSES.includes(row.status) ? `status must be one of ${FEEDBACK_STATUSES.join(', ')}` : null),
+    required: ['page', 'body'],
+    search: ['body', 'page_title', 'context'],
   },
   goals: {
     scope: 'owner',

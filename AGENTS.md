@@ -26,6 +26,10 @@ roughly 90% of routine work automated and approved with one tap.
 - UI design (8 screens, with PNG screenshots): `docs/ui/README.md`
 - Chrome extension that saves listings as deals: `extension/README.md` (scraper notes for each portal are there)
 
+- Owner feedback: the owner leaves notes on screens with the Feedback tab and may paste the
+  Settings > Enhancements export (`/api/feedback/export`) as your task list. Each item has an id
+  (`F-12`) and a page route; say which ids a PR covers so the owner can mark them done
+
 ## Hard rules
 
 1. **Ownership is never mixed up.** Every property, deal, loan, policy and ledger line belongs to

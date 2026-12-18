@@ -34,6 +34,7 @@ const AskPage = lazy(() => import('./os/pages/AssistantPage.jsx'));
 const ChatPage = lazy(() => import('./os/pages/ChatPage.jsx'));
 const EmailPage = lazy(() => import('./os/pages/EmailPage.jsx'));
 const ChatLauncher = lazy(() => import('./os/pages/ChatPage.jsx').then((m) => ({ default: m.ChatLauncher })));
+const FeedbackTab = lazy(() => import('./os/Feedback.jsx'));
 const OutreachPage = lazy(() => import('./os/pages/OutreachPage.jsx'));
 const OutreachLetters = lazy(() => import('./os/pages/OutreachPage.jsx').then((m) => ({ default: m.OutreachLetters })));
 
@@ -308,7 +309,8 @@ function DealsSubnav({ section }) {
 
 function Shell() {
   const { server } = useStore();
-  const [section, id, tab] = useRoute();
+  const route = useRoute();
+  const [section, id, tab] = route;
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => { setMenuOpen(false); setSearchOpen(false); }, [section, id]);
@@ -386,6 +388,7 @@ function Shell() {
         </div>
       </main>
       {section !== 'chat' && section !== 'email' && <Suspense fallback={null}><ChatLauncher /></Suspense>}
+      <Suspense fallback={null}><FeedbackTab route={route} /></Suspense>
     </div>
   );
 }
