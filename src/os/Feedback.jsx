@@ -10,7 +10,7 @@ const RECORD_SECTIONS = new Set(['deal', 'property', 'entity', 'contact', 'proje
 
 const SECTION_LABELS = {
   '': 'Today', today: 'Today', dashboards: 'Dashboards',
-  deals: 'Deals › Pipeline', deal: 'Deal', areas: 'Deals › Area finder', rents: 'Deals › Rents', outreach: 'Deals › Outreach', assumptions: 'Deals › Assumptions',
+  deals: 'Deals › Pipeline', 'buy-box': 'Deals › Buy box', 'deal-inbox': 'Deals › Deal inbox', workflows: 'Workflows', deal: 'Deal', areas: 'Deals › Area finder', rents: 'Deals › Rents', outreach: 'Deals › Outreach', assumptions: 'Deals › Assumptions',
   projects: 'Projects', project: 'Project', portfolio: 'Portfolio', property: 'Property', entity: 'Entity',
   contacts: 'Contacts', contact: 'Contact', email: 'Email', chat: 'Chat', ask: 'Ask',
   finance: 'Finance', growth: 'Growth', statement: 'Statement', settings: 'Settings',
@@ -202,7 +202,24 @@ export function EnhancementsSettings() {
   const [items, setItems] = useState(null);
   const [filter, setFilter] = useState('open');
   const [error, setError] = useState(null);
-  useEffect(() => { api.get('/api/feedback', { sort: 'created_at', dir: 'asc', limit: 5000 }).then(setItems).catch(setError); }, []);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const load = useCallback(async () => {
+    setItems(await api.get('/api/feedback', { sort: 'created_at', dir: 'asc', limit: 5000 }));
+  }, []);
+  useEffect(() => { load().catch(setError); }, [load]);
+  const complete = async () => {
+    const ids = items.filter((i) => i.status === 'open').map((i) => i.id);
+    if (!ids.length || !window.confirm('Mark all ' + ids.length + ' open enhancements as done? Dropped items will stay dropped.')) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { completed } = await api.post('/api/feedback/complete', { ids });
+      setMessage(completed + ' marked as done. Reopen an item from the Done tab.');
+      await load();
+    } catch (e) { setError(e); }
+    finally { setBusy(false); }
+  };
 
   const download = async (format) => {
     setError(null);
@@ -234,9 +251,10 @@ export function EnhancementsSettings() {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
         <div>
           <h2 className="text-[15px] font-semibold text-ink">Enhancements</h2>
-          <p className="text-sm text-muted">Feedback from every page. Download and paste to Claude.</p>
+          <p className="text-sm text-muted">Feedback from every page. Export the selected status for review.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={complete} disabled={busy || !count('open')}>Mark all as done</Button>
           <Button size="sm" variant="primary" onClick={() => download('md')}>Download .md</Button>
           <Button size="sm" onClick={() => download('json')}>.json</Button>
         </div>
@@ -245,6 +263,7 @@ export function EnhancementsSettings() {
         <Segmented size="sm" label="Show" value={filter} onChange={setFilter}
           options={[...STATUS_OPTIONS.map((o) => ({ ...o, label: `${o.label} ${count(o.value)}` })), { value: 'all', label: `All ${(items || []).length}` }]} />
         {error && <p className="mt-2 text-sm text-rose-700">{error.message}</p>}
+        {message && <p role="status" className="mt-2 text-sm text-teal">{message}</p>}
         {!items && !error && <p className="mt-4 text-sm text-muted">Loading…</p>}
         {items && shown.length === 0 && <p className="mt-4 text-sm text-muted">Nothing here. Use the Feedback tab on the right of any page.</p>}
         {pages.map((p) => (

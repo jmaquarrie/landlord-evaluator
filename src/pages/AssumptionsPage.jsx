@@ -13,9 +13,42 @@ function Section({ title, subtitle, children }) {
   );
 }
 
+export function BuyBoxPage() {
+  const { buyBox, setBuyBox } = useStore();
+  return (
+    <div className="space-y-4">
+      <Section title="Buy box" subtitle="Deals that meet all of these are marked as passing.">
+        <NumberInput label="Max asking price" kind="money" value={buyBox.maxPrice} onChange={(v) => setBuyBox({ maxPrice: v })} />
+        <NumberInput label="Max money left in" kind="money" value={buyBox.maxLeftIn} onChange={(v) => setBuyBox({ maxLeftIn: v })} hint="Also the target for max offer" />
+        <NumberInput label="Min gross yield" kind="percent" value={buyBox.minYield} onChange={(v) => setBuyBox({ minYield: v })} hint="Rent ÷ purchase price" />
+        <NumberInput label="Min cashflow after tax" kind="money" suffix="/mo" value={buyBox.minCashflow} onChange={(v) => setBuyBox({ minCashflow: v })} />
+        <div className="sm:col-span-2">
+          <div className="mb-1 text-xs font-medium text-muted">Areas</div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {buyBox.areas.length ? (
+              buyBox.areas.map((s) => (
+                <button key={s} type="button" onClick={() => setBuyBox({ areas: buyBox.areas.filter((x) => x !== s) })} className="rounded-md bg-teal-soft px-2 py-1 text-xs font-medium text-teal hover:bg-teal-soft">
+                  {s} ✕
+                </button>
+              ))
+            ) : (
+              <span className="text-sm text-muted">Any area.</span>
+            )}
+            <a href="#/areas" className="ml-1 text-xs font-medium text-teal hover:underline">
+              Add from Area finder
+            </a>
+          </div>
+        </div>
+      </Section>
+
+      <a className="inline-block text-sm text-teal underline" href="#/deals">Review the pipeline →</a>
+    </div>
+  );
+}
+
 export default function AssumptionsPage() {
   const store = useStore();
-  const { assumptions: A, setAssumptions, buyBox, setBuyBox, settings, setSettings, resetAssumptions } = store;
+  const { assumptions: A, setAssumptions, buyBox, settings, setSettings, resetAssumptions } = store;
   const fileRef = useRef(null);
   const set = (section, patch) => setAssumptions({ [section]: patch });
   const owners = A.buyer.owners;
@@ -105,30 +138,6 @@ export default function AssumptionsPage() {
           )}
         </div>
       </Card>
-
-      <Section title="Buy box" subtitle="Deals that meet all of these are marked as passing.">
-        <NumberInput label="Max asking price" kind="money" value={buyBox.maxPrice} onChange={(v) => setBuyBox({ maxPrice: v })} />
-        <NumberInput label="Max money left in" kind="money" value={buyBox.maxLeftIn} onChange={(v) => setBuyBox({ maxLeftIn: v })} hint="Also the target for max offer" />
-        <NumberInput label="Min gross yield" kind="percent" value={buyBox.minYield} onChange={(v) => setBuyBox({ minYield: v })} hint="Rent ÷ purchase price" />
-        <NumberInput label="Min cashflow after tax" kind="money" suffix="/mo" value={buyBox.minCashflow} onChange={(v) => setBuyBox({ minCashflow: v })} />
-        <div className="sm:col-span-2">
-          <div className="mb-1 text-xs font-medium text-muted">Areas</div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {buyBox.areas.length ? (
-              buyBox.areas.map((s) => (
-                <button key={s} type="button" onClick={() => setBuyBox({ areas: buyBox.areas.filter((x) => x !== s) })} className="rounded-md bg-teal-soft px-2 py-1 text-xs font-medium text-teal hover:bg-teal-soft">
-                  {s} ✕
-                </button>
-              ))
-            ) : (
-              <span className="text-sm text-muted">Any area.</span>
-            )}
-            <a href="#/areas" className="ml-1 text-xs font-medium text-teal hover:underline">
-              Add from Area finder
-            </a>
-          </div>
-        </div>
-      </Section>
 
       <Section title="Cash">
         <NumberInput label="Cash pot available" kind="money" value={settings.cashPot} onChange={(v) => setSettings({ cashPot: v })} hint="Used to show how many deals you can fund" />

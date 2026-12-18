@@ -63,3 +63,26 @@ describe('feedback', () => {
     expect((await call('GET', '/api/feedback/export?format=pdf')).status).toBe(400);
   });
 });
+it('completes only open items in the confirmed batch and records the change once', async () => {
+  const add = async (body) => (await call('POST', '/api/feedback', { page: '#/projects', body })).body;
+  const a = await add('Task dates');
+  const b = await add('Close project');
+  const c = await add('New request');
+  await call('PATCH', '/api/feedback/' + b.id, { status: 'dropped' });
+  const mark = () => call('POST', '/api/feedback/complete', { ids: [a.id, b.id, a.id] });
+  expect((await call('POST', '/api/feedback/complete', {})).status).toBe(400);
+  expect((await mark()).body.completed).toBe(1);
+  expect((await mark()).body.completed).toBe(0);
+  for (const [row, expected] of [[a, 'done'], [b, 'dropped'], [c, 'open']]) {
+    expect((await call('GET', '/api/feedback/' + row.id)).body.status).toBe(expected);
+  }
+  expect((await db.query("SELECT * FROM audit_log WHERE record_type='feedback' AND record_id='bulk'")).rows).toHaveLength(1);
+});
+it('keeps workflow credentials and executable URLs out of editor settings', async () => {
+  const save = url => call('PUT', '/api/config/settings/workflows', { value: { url } });
+  expect((await call('GET','/api/config/settings')).body.workflows.url).toBe('http://localhost:5678');
+  for (const url of ['https://name:password@invalid.example','javascript:alert(1)','https://example.test/?token=key','file:///tmp/private']) {
+    expect((await save(url)).status).toBe(400);
+  }
+  expect((await save('https://example.test/n8n/')).status).toBe(200);
+});

@@ -95,24 +95,6 @@ export default function InboxPage() {
       {map ? <Suspense fallback={<p className="text-sm">Loading map…</p>}>
         <DealMap stage={mapStage} setStage={setMapStage} rows={visible} settings={settings} onlyPassing={onlyPassing} setOnlyPassing={setOnlyPassing} />
       </Suspense> : <>
-      <Card
-        title="Your buy box"
-        subtitle="Deals are checked against these rules."
-        actions={
-          <Button size="sm" onClick={() => navigate('/assumptions')}>
-            Edit rules
-          </Button>
-        }
-      >
-        <div className="flex flex-wrap gap-1.5">
-          <Tag>Asking ≤ {gbpK(buyBox.maxPrice)}</Tag>
-          <Tag>Money left in ≤ {gbpK(buyBox.maxLeftIn)}</Tag>
-          <Tag>Gross yield ≥ {pct(buyBox.minYield, 0)}</Tag>
-          <Tag>Cashflow ≥ {gbpK(buyBox.minCashflow)}/mo</Tag>
-          {buyBox.areas.length ? <Tag tone="accent">Areas: {buyBox.areas.join(', ')}</Tag> : <Tag tone="neutral">Any area</Tag>}
-        </div>
-      </Card>
-
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         {connected ? <>
           <Stat dark label="Available today"

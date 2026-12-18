@@ -220,3 +220,14 @@ The legacy Compose files remain available for separate deployments. Only those
 deployments should set `USE_COMPOSE=1` when using the backup or restore scripts.
 Direct Debian deployments use PostgreSQL client tools and the configured local
 directory throughout.
+
+## Opening the n8n editor
+
+In **Settings › Workflows**, enter a trusted editor URL without credentials. The default
+is `http://localhost:5678`. The browser opens this address, so use the reachable server
+hostname when browsing from a different computer or a phone. Opening **Workflows** does
+not install n8n or start a job. It displays your existing editor for an owner. Sign in
+to n8n separately. Changes made inside the editor go straight to that instance.
+
+If the editor cannot be embedded, use **Open n8n in a new tab**. Keep n8n's own access
+controls enabled. Use HTTPS for a remote editor with a secure NectarOS installation.

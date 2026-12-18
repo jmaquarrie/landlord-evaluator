@@ -240,3 +240,10 @@ interface and n8n runs workflows; Home Assistant is not used.
 - [ ] Operational rollout and verification with the owner's FreeAgent mapping, mail intake and installed Hermes connector.
 
 See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
+
+## Owner requests from 18 December 2026
+
+- [x] F-2 · Confirm completion of all open enhancements. Keep dropped and newly added notes unchanged.
+- [x] F-3 · Give Buy box its own Deals tab and move the pipeline up.
+- [x] F-9, F-10, F-17 · Put the household, entity and property selector and the account menu in the top bar. Remember collapsed navigation groups in this browser.
+- [x] F-11 · Open the existing n8n editor in Workflows and set its address in Settings.

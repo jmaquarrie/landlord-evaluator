@@ -30,7 +30,7 @@ export function projectProgress(tasks) {
 
 function Projects() {
   const session = useSession();
-  const filter = entityFilter(session);
+  const filter = { ...entityFilter(session), property_id: session.property?.id };
   const data = useLoad(async () => {
     const [projects, tasks] = await Promise.all([api.get('/api/projects', filter), api.get('/api/tasks', { limit: 5000 })]);
     return { projects, tasks };

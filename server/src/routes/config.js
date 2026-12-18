@@ -2,6 +2,7 @@
 // effective-dated settings, and whole-configuration export/import.
 // Field definitions, pipelines and automation rules use the generic record routes
 // (/api/field-definitions, /api/pipelines, /api/automation-rules).
+import { workflowUrl } from '../../../src/lib/workflowUrl.js';
 import { audit } from '../domain/audit.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { today } from '../domain/ids.js';
@@ -107,6 +108,7 @@ export default async function configRoutes(app, { db }) {
     requireOwner(accessOf(req));
     const { value, effective_from = '1900-01-01' } = req.body || {};
     if (value === undefined) throw badRequest('value is required');
+    if (req.params.key === 'workflows' && !workflowUrl(value?.url)) throw badRequest('Enter a valid n8n editor address without credentials.');
     const { rows } = await db.query(
       `INSERT INTO settings (key, effective_from, value) VALUES ($1, $2, $3)
        ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value, updated_at = now() RETURNING *`,

@@ -17,6 +17,8 @@ import { EmailSettings } from './EmailPage.jsx';
 import { OnsRentsImport } from './AreaPage.jsx';
 import { StorageSettings } from './StorageSettings.jsx';
 import { ImportSection, LearnedWording, ListSettingCard } from './ImportPage.jsx';
+import { PasswordButton } from '../Account.jsx';
+import { WorkflowSettings } from './WorkflowsPage.jsx';
 import { EnhancementsSettings } from '../Feedback.jsx';
 import { FieldModal, RECORD_TYPE_LABELS, slugKey } from '../fieldDefs.jsx';
 
@@ -26,6 +28,7 @@ const SECTIONS = [
   { id: 'lists', label: 'Lists' },
   { id: 'templates', label: 'Project templates' },
   { id: 'rules', label: 'Rules and thresholds' },
+  { id: 'workflows', label: 'Workflows' },
   { id: 'automations', label: 'Automations' },
   { id: 'freeagent', label: 'FreeAgent' },
   { id: 'drive', label: 'Google Drive' },
@@ -64,6 +67,7 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'lists' && <ListsSection />}
               {active === 'templates' && <TemplatesSection />}
               {active === 'rules' && <RulesSection />}
+              {active === 'workflows' && session.isOwner && <WorkflowSettings />}
               {active === 'automations' && <AutomationsSection />}
               {active === 'users' && <UsersSection />}
               {active === 'freeagent' && <FreeAgentSettings />}
@@ -166,39 +170,6 @@ function OwnerSetup() {
       </div>
       <Button variant="primary" onClick={save} disabled={!form.name || !form.email || !form.password}>Create owner account</Button>
     </div>
-  );
-}
-
-function PasswordButton() {
-  const session = useSession();
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ current: '', next: '' });
-  const [error, setError] = useState(null);
-  const [done, setDone] = useState(false);
-  if (!session.me?.user) return null;
-  const save = async () => {
-    try {
-      await api.post('/api/auth/password', form);
-      setDone(true);
-    } catch (e) {
-      setError(e);
-    }
-  };
-  return (
-    <>
-      <Button onClick={() => { setOpen(true); setDone(false); setError(null); }}>Change password</Button>
-      {open && (
-        <Modal open title="Change password" onClose={() => setOpen(false)} footer={done ? <Button onClick={() => setOpen(false)}>Close</Button> : <><Button onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" onClick={save}>Save</Button></>}>
-          {done ? <Notice tone="success">Password changed.</Notice> : (
-            <div className="space-y-3">
-              <ErrorNotice error={error} />
-              <TextInput label="Current password" type="password" value={form.current} onChange={(v) => setForm({ ...form, current: v })} autoComplete="current-password" />
-              <TextInput label="New password" type="password" hint="At least 10 characters" value={form.next} onChange={(v) => setForm({ ...form, next: v })} autoComplete="new-password" />
-            </div>
-          )}
-        </Modal>
-      )}
-    </>
   );
 }
 

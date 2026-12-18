@@ -37,7 +37,10 @@ function Portfolio({ tab }) {
 function PropertiesTab() {
   const session = useSession();
   const filter = entityFilter(session);
-  const list = useLoad(() => api.get('/api/properties', { ...filter, sort: 'name' }), JSON.stringify(filter));
+  const list = useLoad(async () => {
+    const rows = await api.get('/api/properties', { ...filter, sort: 'name', limit: 5000 });
+    return session.property ? rows.filter((p) => p.id === session.property.id) : rows;
+  }, JSON.stringify([filter, session.property?.id]));
   const [adding, setAdding] = useState(false);
   const writable = session.entities.filter((e) => session.canWrite(e.id));
   return (
