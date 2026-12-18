@@ -11,6 +11,7 @@ import { SignInLink } from './os/components.jsx';
 // Each page loads when first opened, so the first screen starts fast.
 import { useResearchSummary } from './os/research.js';
 const BuyBoxPage = lazy(() => import('./pages/AssumptionsPage.jsx').then((m) => ({ default: m.BuyBoxPage })));
+const AgentWorkshop = lazy(() => import('./os/pages/AgentWorkshop.jsx'));
 const WorkflowsPage = lazy(() => import('./os/pages/WorkflowsPage.jsx'));
 const DealInbox = lazy(() => import('./pages/DealInbox.jsx'));
 const InboxPage = lazy(() => import('./pages/InboxPage.jsx'));
@@ -59,6 +60,7 @@ const NAV = [
   { id: 'chat', label: 'Chat', href: '#/chat', icon: icon(<><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9.5h8M8 12.5h5" /></>) },
   { id: 'ask', label: 'Ask Docs', href: '#/ask', icon: icon(<><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.2M12 16.5h0" /></>) },
   { id: 'finance', label: 'Finance', href: '#/finance', icon: icon(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />) },
+  { id: 'workshop', label: 'Agent Workshop', href: '#/workshop', icon: icon(<><path d="M12 2v4m-7 4H2m20 0h-3M9 12h.1m5.9 0h.1M9 16h6"/><rect x="5" y="6" width="14" height="14" rx="4"/></>) },
   { id: 'workflows', label: 'Workflows', href: '#/workflows', icon: icon(<><rect x="3" y="3" width="6" height="6" rx="1"/><path d="M6 9v9h9m-3-3 3 3-3 3"/><rect x="15" y="15" width="6" height="6" rx="1"/></>) },
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
@@ -70,7 +72,7 @@ const GROUPS = [
   { label: 'Manage', ids: ['portfolio'] },
   { label: 'Finance', ids: ['finance','growth'] },
   { label: 'Relationships', ids: ['contacts','email'] },
-  { label: 'Assistant', ids: ['chat','ask','workflows'] },
+  { label: 'Assistant', ids: ['chat','ask','workshop','workflows'] },
 ];
 
 const SECTION_NAV = {
@@ -78,7 +80,7 @@ const SECTION_NAV = {
   project: 'projects', projects: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts',
-  growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', settings: 'settings', ask: 'ask', chat: 'chat', email: 'email',
+  growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email',
 };
 
 function PageLoading() {
@@ -159,7 +161,7 @@ function Sidebar({ active, onNavigate }) {
               {g.label}
               <svg aria-hidden="true" viewBox="0 0 16 16" className={cx('h-3 w-3',collapsed[g.label] && '-rotate-90')}><path d="m3 6 5 5 5-5" stroke="currentColor" fill="none" strokeWidth="1.6"/></svg>
             </button>}
-            {!collapsed[g.label] && g.ids.filter((id) => id !== 'workflows' || session.isOwner).map((id) => item(byId[id]))}
+            {!collapsed[g.label] && g.ids.filter((id) => !['workflows','workshop'].includes(id) || session.isOwner).map((id) => item(byId[id]))}
           </div>
         ))}
       </nav>
@@ -329,6 +331,7 @@ function Shell() {
   let page;
   switch (section) {
     case 'deal': page = <DealPage key={id} id={id} tab={tab} />; break;
+    case 'workshop': page=<AgentWorkshop/>; break;
     case 'workflows': page = <WorkflowsPage />; break;
     case 'buy-box': page = <BuyBoxPage />; break;
     case 'deals': page = <InboxPage />; break;

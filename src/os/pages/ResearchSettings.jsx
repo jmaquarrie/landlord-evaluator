@@ -162,7 +162,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const agents = useLoad(() => api.get('/api/hermes/agents'), 'research-agents');
   const list = agents.data?.agents || [];
-  const options = list.map((a) => ({ value: a.id, label: a.connectionLabel + ' · ' + a.model }));
+  const options = list.map((a) => ({ value: a.id, label: a.name ? a.icon+' '+a.name+' · '+a.model : a.connectionLabel + ' · ' + a.model }));
   if (config.agent && !list.some((a) => a.id === config.agent))
     options.unshift({ value: config.agent, label: config.agent + ' (saved)' });
   const update = (diff) => setConfig((c) => ({ ...c, ...diff }));
@@ -298,6 +298,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
               Refresh agents
             </Button>
           </div>
+          <a className={link+' text-sm'} href="#/workshop" target="_blank" rel="noreferrer">Create an agent in Agent Workshop ↗</a>
           <ErrorNotice error={agents.error} />
           {agents.data?.errors?.map((e) => (
             <Notice key={e.connection} tone="warning">
@@ -492,7 +493,7 @@ function SearchCard({ job, edit, reload }) {
           ))}
       </div>
       <p className="mt-3 text-sm">
-        {c.agent.split('::').slice(1).join('::')} · {intervalText(c.intervalMinutes)}
+        {job.agent_name || c.agent.split('::').slice(1).join('::')} · {intervalText(c.intervalMinutes)}
         {enabled && ' · Next ' + whenResearch(job.next_run_at)}
       </p>
       {job.running_id && last?.report.sites?.length > 0 && (

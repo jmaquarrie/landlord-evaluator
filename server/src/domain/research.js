@@ -5,11 +5,13 @@ import { newId } from './ids.js';
 import { setting } from './settings.js';
 import { discover } from './researchAgent.js';
 import { storeMatches } from './researchInbox.js';
+import { selectedAgent } from './workshop.js';
 import { searchConfig } from './researchRules.js';
 
 export async function searchOverview(db) {
   const jobs = (
-    await db.query(`SELECT j.*, COALESCE(history.runs,'[]') AS runs FROM deal_searches j
+    await db.query(`SELECT j.*, w.name AS agent_name, COALESCE(history.runs,'[]') AS runs FROM deal_searches j
+    LEFT JOIN workshop_agents w ON 'workshop::'||w.id=j.config->>'agent'
     CROSS JOIN LATERAL (SELECT json_agg(r) AS runs FROM
       (SELECT * FROM deal_search_runs WHERE search_id=j.id ORDER BY started_at DESC LIMIT 5) r) history
     ORDER BY j.archived ASC,j.created_at DESC`)
@@ -39,7 +41,8 @@ export async function saveSearch(db, id, body, actor, env) {
   if (!id && !config) throw badRequest('Configure a search first.');
   if (['enabled', 'archived'].some((k) => body[k] !== undefined && typeof body[k] !== 'boolean'))
     throw badRequest('Check the search status.');
-  if (config && !(await connections(db, env)).some((conn) => conn.id === parseAgent(config.agent).connection))
+  const selection = config && await selectedAgent(db,parseAgent(config.agent));
+  if (config && !(await connections(db, env)).some((conn) => conn.id === selection.connection))
     throw badRequest('Choose an agent from a configured Hermes connection.');
   if (body.nextRunAt != null && (typeof body.nextRunAt !== 'string' || !Number.isFinite(Date.parse(body.nextRunAt))))
     throw badRequest('Check the first run date.');

@@ -135,6 +135,14 @@ const prompts={
 export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null, reviewPlan = false }) {
   const session = useSession();
   const {syncNow} = useStore();
+  const directory=useLoad(async()=>{
+    const [cfg,list]=await Promise.all([api.get('/api/hermes/config'),api.get('/api/hermes/agents')]);
+    return {...list,defaultId:cfg.agent};
+  },'chat-directory');
+  const [choice,choose]=useState('');
+  const chosen=choice||directory.data?.defaultId||'';
+  const agents=directory.data?.agents||[];
+  const currentAgent=agents.find(a=>a.id===chosen);
   const [includePage,setIncludePage] = useState(true);
   const [includePlan,setIncludePlan] = useState(reviewPlan);
   const section = window.location.hash.split('?')[0].split('/')[1];
@@ -156,9 +164,10 @@ export function Conversation({ conversationId, onConversation, compact = false, 
     abortRef.current?.abort();
     idRef.current = conversationId;
     setError(null);
+    choose('');
     if (!conversationId) { setMessages([]); return undefined; }
     let live = true;
-    api.get(`/api/hermes/conversations/${conversationId}`).then((c) => { if (live) setMessages(c.messages); }).catch((e) => live && setError(e));
+    api.get(`/api/hermes/conversations/${conversationId}`).then((c) => { if (live) { setMessages(c.messages);choose(c.agent||''); } }).catch((e) => live && setError(e));
     return () => { live = false; };
   }, [conversationId]);
 
@@ -166,6 +175,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   useEffect(() => () => abortRef.current?.abort(), []);
 
   const send = async () => {
+    if (!chosen&&!directory.loading&&!directory.error) { setError(new Error('Choose the agent to answer.'));return; }
     const text = draft.trim();
     if (!text || busy) return;
     setDraft('');
@@ -180,7 +190,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
       }) : null);
       if (evidence?.sharePlan || evidence?.recordType==='deal') await syncNow(false);
       if (ctrl.signal.aborted) return;
-      await streamChat({ conversationId: idRef.current, message: text, ...(evidence ? {context:evidence} : {}) }, {
+      await streamChat({ conversationId: idRef.current, message: text, ...(chosen?{agent:chosen}:{}), ...(evidence ? {context:evidence} : {}) }, {
         signal: ctrl.signal,
         onEvent: (event, data) => {
           if (event === 'start') {
@@ -221,6 +231,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
         {messages.map((m) => (
           <div key={m.id} className={cx('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
             <div className={cx('max-w-[85%] rounded-lg px-4 py-2.5', m.role === 'user' ? 'bg-ink text-white' : m.ok === false ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-white text-ink ring-1 ring-line')}>
+              {m.agent_name && <div className="mb-1 text-xs font-semibold text-teal">{m.agent_name}</div>}
               {m.role === 'user' ? <p className="whitespace-pre-wrap text-sm">{m.content}</p> : m.content ? <Markdown text={m.content} /> : <p className="text-sm text-muted">Thinking…</p>}
               {m.at && !compact && <p className={cx('mt-1 text-[11px]', m.role === 'user' ? 'text-white/60' : 'text-muted')}>{new Date(m.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
             </div>
@@ -242,7 +253,19 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           {questions.map(q=><button type="button" key={q} onClick={()=>setDraft(q)} className="block py-1 text-left text-teal">{q}</button>)}
         </details>}
       </div>}
-      <form className="mt-3 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
+      <div className="mt-3 flex items-center gap-2">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-white" aria-hidden="true" style={{backgroundColor:currentAgent?.colour||'#11665e'}}>{currentAgent?.icon||'✦'}</span>
+        <select aria-label="Replying agent" disabled={busy} value={chosen} onChange={e=>choose(e.target.value)} className="h-8 min-w-0 flex-1 rounded-md border border-line bg-white px-2 text-xs">
+          {!chosen&&<option value="">{directory.loading?'Looking up agents…':'Choose an agent'}</option>}
+          {chosen&&!currentAgent&&<option value={chosen}>{chosen.startsWith('workshop::')?'Saved agent':chosen.split('::').slice(1).join('::')}</option>}
+          {agents.map(a=><option key={a.id} value={a.id}>{a.name||a.model} · {a.connectionLabel}</option>)}
+        </select>
+        <a className="text-xs text-teal underline" href="#/workshop" target="_blank" rel="noreferrer">Workshop ↗</a>
+        <button type="button" aria-label="Refresh chat agents" className="px-1 text-teal" disabled={directory.loading} onClick={directory.reload}>↻</button>
+      </div>
+      {directory.error && <ErrorNotice error={directory.error} onRetry={directory.reload}/>}
+      {chosen&&choice&&choice!==directory.data?.defaultId&&!!messages.length&&<p className="mt-1 text-xs text-muted">This agent receives recent messages in this thread.</p>}
+      <form className="mt-2 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <label className="sr-only" htmlFor={compact ? 'chat-input-panel' : 'chat-input'}>Message</label>
         <textarea
           id={compact ? 'chat-input-panel' : 'chat-input'}
@@ -255,7 +278,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
         />
         {busy
           ? <Button onClick={() => abortRef.current?.abort()}>Stop</Button>
-          : <Button variant="primary" type="submit" disabled={!draft.trim()}>Send</Button>}
+          : <Button variant="primary" type="submit" disabled={!draft.trim()||(!chosen&&!directory.loading&&!directory.error)}>Send</Button>}
       </form>
     </div>
   );
@@ -301,7 +324,7 @@ function ChatPageInner({ id }) {
     <>
       <PageHeader title="Chat" subtitle="Your Hermes agent" switcher={false}
         actions={<Button onClick={() => { setCurrent(null); window.location.hash = '#/chat'; }}>New chat</Button>} />
-      {cfg.loading ? <Loading /> : cfg.error ? <ErrorNotice error={cfg.error} onRetry={cfg.reload} /> : !cfg.data?.agent ? <NotSetUp /> : (
+      {cfg.loading ? <Loading /> : cfg.error ? <ErrorNotice error={cfg.error} onRetry={cfg.reload} /> : !cfg.data?.agent && !cfg.data?.connections?.length ? <NotSetUp /> : (
         <div className="grid gap-3 sm:gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
           <nav aria-label="Chats" className="space-y-1">
             <p className="px-2 text-xs font-medium uppercase tracking-wide text-muted">Recent</p>
@@ -314,7 +337,6 @@ function ChatPageInner({ id }) {
             {list.data && !list.data.length && <p className="px-3 text-sm text-muted">No chats yet.</p>}
           </nav>
           <Card padded>
-            <p className="mb-3 text-xs text-muted">Agent: {agentLabel(cfg.data.agent, cfg.data.connections)}</p>
             <Conversation conversationId={current} onConversation={(cid) => { setCurrent(cid); list.reload(); }} />
           </Card>
         </div>
@@ -325,6 +347,7 @@ function ChatPageInner({ id }) {
 
 function agentLabel(agent, connections = []) {
   const [conn, model] = String(agent || '').split('::');
+  if (conn==='workshop') return 'Saved workshop agent';
   const c = connections.find((x) => x.id === conn);
   return model ? `${model}${c ? ` on ${c.label}` : ''}` : 'none';
 }
@@ -369,7 +392,7 @@ function ContextChat() {
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
               <p className="font-display text-base font-bold">Hermes</p>
-              {cfg?.agent && <p className="text-xs text-muted">{agentLabel(cfg.agent, cfg.connections)} · {cfg.sendPageContext === false ? 'page sharing off' : 'page sharing available'}</p>}
+              {cfg?.agent && <p className="text-xs text-muted">{cfg.sendPageContext === false ? 'page sharing off' : 'page sharing available'}</p>}
             </div>
             <div className="flex items-center gap-1">
               {convo && <Button size="sm" onClick={() => setConvo(null)}>New</Button>}
@@ -377,7 +400,7 @@ function ContextChat() {
               <button type="button" onClick={() => setOpen(false)} className="rounded-full px-2.5 py-1 text-sm text-muted hover:bg-white" aria-label="Close chat">✕</button>
             </div>
           </div>
-          {problem ? <ErrorNotice error={problem} onRetry={load}/> : !cfg ? <Loading /> : !cfg.agent ? <NotSetUp /> : (
+          {problem ? <ErrorNotice error={problem} onRetry={load}/> : !cfg ? <Loading /> : !cfg.agent && !cfg.connections?.length ? <NotSetUp /> : (
             <div className="min-h-0 flex-1">
               <Conversation conversationId={convo} onConversation={setConvo} compact withContext={cfg.sendPageContext !== false} reviewPlan={reviewPlan} />
             </div>
@@ -448,7 +471,7 @@ export function HermesSettings() {
 
   const agentOptions = [
     { value: '', label: 'Pick an agent' },
-    ...(agents?.agents || []).map((a) => ({ value: a.id, label: `${a.model} (${a.connectionLabel})` })),
+    ...(agents?.agents || []).map((a) => ({ value: a.id, label: (a.name || a.model)+' ('+a.connectionLabel+')' })),
     ...(value.agent && !(agents?.agents || []).some((a) => a.id === value.agent) ? [{ value: value.agent, label: agentLabel(value.agent, cfg.data.connections) }] : []),
   ];
 

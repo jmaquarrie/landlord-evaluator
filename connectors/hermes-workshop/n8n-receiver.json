@@ -1,0 +1,136 @@
+{
+  "name": "NectarOS · Receive approved agent profiles",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  },
+  "nodes": [
+    {
+      "name": "Receive approved profile",
+      "id": "315a2a71-db7f-4ad4-9cc1-a2a0d9463cc2",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nectaros/agent",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "name": "Store profile",
+      "id": "1d39d45d-b0c5-4762-984c-02a099c9ee96",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "NectarAgents"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "agentKey",
+              "condition": "eq",
+              "keyValue": "={{ $json.body.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "agentKey": "={{ $json.body.id }}",
+            "revision": "={{ $json.body.revision }}",
+            "definition": "={{ JSON.stringify($json.body) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "agentKey",
+              "displayName": "agentKey",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revision",
+              "displayName": "revision",
+              "type": "number",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "definition",
+              "displayName": "definition",
+              "type": "string",
+              "display": true,
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Confirm saved revision",
+      "id": "88dd27b6-357d-4120-8553-7587f8ea5e84",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { id: $json.agentKey, revision: $json.revision } }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Receive approved profile": {
+      "main": [
+        [
+          {
+            "node": "Store profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store profile": {
+      "main": [
+        [
+          {
+            "node": "Confirm saved revision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -101,7 +101,7 @@ export async function discover(
         maxTokens: Math.min(16000, 500 + resultsPerSite * 350),
         signal: siteSignal,
         idempotencyKey: runId + '-' + index,
-        system: instructions,
+        system: [ai.context, instructions].filter(Boolean).join('\n\n'),
         user: JSON.stringify({
           on,
           website: site,
