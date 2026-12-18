@@ -21,14 +21,14 @@ export default function DealActions({ deal, needsAppraisal = false }) {
   const [open, setOpen] = useState(() => {
     const q = hashQuery();
     if (q.complete && (!deal.propertyId || deal.needsPropertyLink)) return 'property';
-    return q.purchase && !deal.projectId ? 'project' : null;
+    return q.purchase && !deal.projectId && !needsAppraisal ? 'project' : null;
   });
   const previous = useRef(deal.stage);
   useEffect(() => {
-    if (previous.current !== deal.stage && deal.stage === accepted && !deal.projectId && !deal.propertyId)
+    if (!needsAppraisal && previous.current !== deal.stage && deal.stage === accepted && !deal.projectId && !deal.propertyId)
       setOpen('project');
     previous.current = deal.stage;
-  }, [accepted, deal.stage, deal.projectId, deal.propertyId]);
+  }, [accepted, deal.stage, deal.projectId, deal.propertyId, needsAppraisal]);
   if (!serverConfigured() || session.status !== 'ready' || !session.isOwner || deal.sample) return null;
   const writable = session.entities.filter((e) => session.canWrite(e.id) && (!deal.buyerId || e.id === deal.buyerId));
   const owner = writable.find((e) => e.id === hashQuery().buyer)?.id || deal.buyerId || session.entity?.id;
@@ -64,7 +64,7 @@ export default function DealActions({ deal, needsAppraisal = false }) {
           onSaved={(p) => saved('/property/' + p.id)}
         />
       )}
-      {active && open === 'project' && !deal.projectId && (
+      {active && !needsAppraisal && open === 'project' && !deal.projectId && (
         <Suspense fallback={null}>
           <NewProjectModal
             entities={writable}

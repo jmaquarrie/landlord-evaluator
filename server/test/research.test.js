@@ -282,6 +282,11 @@ describe('Hermes research and review', () => {
       research: { id: item.id },
       listingUrl: item.listing.url,
     });
+    const brief = await request('GET', '/api/investor');
+    expect(brief.deals.find(d=>d.id===a.deal_id)).toMatchObject({
+      needsAppraisal:true, score:null, monthly:null, maxOffer:null, brr:null,
+      inputs:{purchasePrice:101000, rent:null,arv:null,refurbCost:null,monthsToRefi:null},
+    });
     const digest = await request('GET', '/api/digest?all=true');
     expect(digest.items.find((i) => i.id === a.deal_id)).toMatchObject({
       mode: 'incomplete',

@@ -1,3 +1,4 @@
+import { waitingForReply } from './email.js';
 import { incomeTaxSplit } from './ownership.js';
 import { readState } from './state.js';
 import { liveOn, monthlyRent } from './tenancies.js';
@@ -32,6 +33,25 @@ export async function investorSearch(db, q) {
   return [...candidates.rows, ...mail.rows, ...docs.rows];
 }
 
+// A recorded purchase does not prove that the owner ticked off every prior
+// check. Keep these visible separately from work now ready to start. Compare
+// keys in the project's saved template version so renamed stages still work.
+function propertySteps(templates, tasks) {
+  const earlier = new Set();
+  for (const project of templates) {
+    const keys = (project.stages || []).flatMap((s) => (s.tasks || []).map((t) => t.key));
+    for (const key of keys.slice(0, Math.max(0, keys.indexOf('completion')))) earlier.add(project.id + ':' + key);
+  }
+  const priorChecks = [];
+  let next = null;
+  for (const { ready, key, ...task } of tasks) {
+    task.path = '/project/' + task.project_id + '?task=' + encodeURIComponent(task.id);
+    if (key && earlier.has(task.project_id + ':' + key)) priorChecks.push(task);
+    else if (ready && !next) next = task;
+  }
+  return { next, priorChecks };
+}
+
 export async function propertyHistory(db, id) {
   const rows = async (sql) => (await db.query(sql, [id])).rows;
   const projects = await rows('SELECT id,name,deal_id,stage FROM projects WHERE property_id=$1');
@@ -47,15 +67,20 @@ export async function propertyHistory(db, id) {
     UNION ALL SELECT created_at,filename,'file/'||id FROM attachments WHERE (record_type='property' AND record_id=$1)
         OR (record_type='project' AND record_id IN (SELECT id FROM linked))
     UNION ALL SELECT date::timestamptz,category || ' · £' || amount,'/property/'||$1||'/money' FROM ledger_lines WHERE property_id=$1 AND source='freeagent'
-    UNION ALL SELECT done_at,name,'/project/'||project_id FROM tasks WHERE project_id IN (SELECT id FROM linked) AND done_at IS NOT NULL
+    UNION ALL SELECT done_at,name,'/project/'||project_id||'?task='||id FROM tasks WHERE project_id IN (SELECT id FROM linked) AND done_at IS NOT NULL
     ORDER BY 1 DESC LIMIT 150`);
-  const next = await rows(`SELECT t.name,t.due_on,t.project_id FROM tasks t JOIN projects p ON p.id=t.project_id
-    WHERE p.property_id=$1 AND t.done_at IS NULL AND NOT EXISTS (SELECT 1 FROM tasks dep WHERE dep.id=ANY(t.depends_on) AND dep.done_at IS NULL)
-    ORDER BY t.due_on LIMIT 1`);
+  const templates = await rows(`SELECT p.id, tpl.body->'stages' AS stages FROM projects p
+    JOIN templates tpl ON p.template_id = tpl.id WHERE p.property_id=$1 AND p.deal_id IS NOT NULL AND EXISTS
+    (SELECT 1 FROM tasks c WHERE c.project_id=p.id AND c.data->>'key'='completion' AND c.done_at IS NOT NULL)`);
+  const tasks = await rows(`SELECT t.id,t.name,t.due_on,t.project_id,t.stage,t.data->>'key' AS key,c.name AS assignee,
+    NOT EXISTS (SELECT 1 FROM tasks dep WHERE dep.id=ANY(t.depends_on) AND dep.done_at IS NULL) AS ready
+    FROM tasks t JOIN projects p ON p.id=t.project_id
+    LEFT JOIN contacts c ON c.id=t.owner_contact_id AND c.deleted_at IS NULL
+    WHERE p.property_id=$1 AND t.done_at IS NULL ORDER BY t.due_on NULLS LAST,t.created_at,t.id`);
   const team = await rows(
     "SELECT DISTINCT c.id,c.name,r.role FROM contacts c JOIN record_links r ON c.id=r.contact_id WHERE c.deleted_at IS NULL AND ((r.record_type='property' AND r.record_id=$1) OR (r.record_type='project' AND r.record_id IN (SELECT id FROM projects WHERE property_id=$1)))",
   );
-  return { projects, deals, events, team, next: next[0] };
+  return { projects, deals, events, team, ...propertySteps(templates, tasks) };
 }
 
 export async function buyerFor(db, id) {
@@ -101,13 +126,7 @@ export async function business(db, entityId) {
       available: c.availableToday,
     });
   }
-  const waiting = await rows(
-    `SELECT e.id,e.subject,e.received_at,e.to_addresses FROM emails e LEFT JOIN properties p ON p.id=e.property_id
-    WHERE e.direction='out' AND e.status NOT IN ('ignored','done') AND NULLIF(e.thread_ref,'') IS NOT NULL AND ($1::text IS NULL OR p.entity_id=$1)
-    AND NOT EXISTS (SELECT 1 FROM emails r WHERE r.thread_ref=e.thread_ref AND r.mailbox IS NOT DISTINCT FROM e.mailbox AND r.received_at>e.received_at)
-    ORDER BY e.received_at DESC LIMIT 40`,
-    [entityId],
-  );
+  const { waiting, followUpDays } = await waitingForReply(db, entityId);
   const people = await rows(
     `SELECT c.id,c.name,count(*)::int AS assigned,count(t.done_at)::int AS finished,
     count(*) FILTER (WHERE t.due_on<COALESCE(t.done_at::date,current_date))::int AS late
@@ -131,13 +150,14 @@ export async function business(db, entityId) {
         awaitingPurchase: !d.propertyId && !d.projectId && d.stage === milestoneStage(state.settings, 'accepted'),
         projectId: d.projectId,
         propertyId: d.propertyId,
-        inputs: a.inputs,
-        score: a.score,
-        checks: a.checks,
-        maxOffer: a.maxOffer,
-        monthly: a.monthly,
-        brr: a.brr,
-        ceiling: a.ceiling,
+        needsAppraisal: a.needsAppraisal,
+        inputs: a.needsAppraisal ? { ...a.inputs, ...Object.fromEntries(a.missing.map((k) => [k, null])) } : a.inputs,
+        score: a.needsAppraisal ? null : a.score,
+        checks: a.needsAppraisal ? [] : a.checks,
+        maxOffer: a.needsAppraisal ? null : a.maxOffer,
+        monthly: a.needsAppraisal ? null : a.monthly,
+        brr: a.needsAppraisal ? null : a.brr,
+        ceiling: a.needsAppraisal ? null : a.ceiling,
         missing: a.missing,
       };
     });
@@ -174,6 +194,7 @@ export async function business(db, entityId) {
     projects,
     people,
     waiting,
+    followUpDays,
     deals,
     profile: state.settings?.investorProfile,
     goals: (await goalProgress(db)).filter((g) => !entityId || g.entity_id === entityId),

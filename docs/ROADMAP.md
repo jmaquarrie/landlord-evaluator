@@ -230,6 +230,9 @@ interface and n8n runs workflows; Home Assistant is not used.
 - [x] Stage purchases, save scenarios and compare cash above reserve across Deals, Finance and Capital & growth.
 - [x] Give Hermes appraisal, scenario, project, property and approval tools. Offer cited document findings and a weekly review.
 - [x] Review the selected purchase scenario in Hermes with sharing controls, check document sources and edit proposed tasks on Today. Verify the journey with a simulated provider.
+- [x] Show an incomplete research lead as a missing appraisal in Today, the briefing and Hermes. Flush pending deal edits before loading reports.
+- [x] Open the next ready project task from property activity. Keep outstanding pre-completion checks visible.
+- [x] Link email follow-ups to the conversation and property. Add an optional sent-folder instruction, a delay and owner-reviewed drafts.
 - [ ] Operational rollout and verification with the owner's FreeAgent mapping, mail intake and installed Hermes connector.
 
 See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
