@@ -1,0 +1,212 @@
+import { audit } from './audit.js';
+import { badRequest, conflict, HttpError, notFound } from './errors.js';
+import { connections, parseAgent } from './hermes.js';
+import { newId } from './ids.js';
+import { setting } from './settings.js';
+import { discover } from './researchAgent.js';
+import { storeMatches } from './researchInbox.js';
+import { searchConfig } from './researchRules.js';
+
+export async function searchOverview(db) {
+  const jobs = (
+    await db.query(`SELECT j.*, COALESCE(history.runs,'[]') AS runs FROM deal_searches j
+    CROSS JOIN LATERAL (SELECT json_agg(r) AS runs FROM
+      (SELECT * FROM deal_search_runs WHERE search_id=j.id ORDER BY started_at DESC LIMIT 5) r) history
+    ORDER BY j.archived ASC,j.created_at DESC`)
+  ).rows;
+  const { n } = (await db.query("SELECT count(*)::int AS n FROM deal_candidates WHERE status='new'")).rows[0];
+  return { jobs, newCount: n, defaults: await setting(db, 'deal_research') };
+}
+
+async function stopRun(tx, job, actor, status, error) {
+  await tx.query(
+    `UPDATE deal_search_runs SET status=$2,report=$3,finished_at=now()
+    WHERE id=$1 AND status='running'`,
+    [job.running_id, status, JSON.stringify({ error })],
+  );
+  await tx.query('UPDATE deal_searches SET running_id=null,lease_until=null WHERE id=$1', [job.id]);
+  await audit(tx, {
+    actor,
+    action: status,
+    recordType: 'deal_search_runs',
+    recordId: job.running_id,
+    after: { error },
+  });
+}
+
+export async function saveSearch(db, id, body, actor, env) {
+  const config = body.config ? searchConfig(body.config) : null;
+  if (!id && !config) throw badRequest('Configure a search first.');
+  if (['enabled', 'archived'].some((k) => body[k] !== undefined && typeof body[k] !== 'boolean'))
+    throw badRequest('Check the search status.');
+  if (config && !(await connections(db, env)).some((conn) => conn.id === parseAgent(config.agent).connection))
+    throw badRequest('Choose an agent from a configured Hermes connection.');
+  if (body.nextRunAt != null && (typeof body.nextRunAt !== 'string' || !Number.isFinite(Date.parse(body.nextRunAt))))
+    throw badRequest('Check the first run date.');
+  return db.transaction(async (tx) => {
+    const before = id ? (await tx.query('SELECT * FROM deal_searches WHERE id=$1 FOR UPDATE', [id])).rows[0] : null;
+    if (id && !before) throw notFound('Search not found.');
+    if (before && body.version !== before.version) throw conflict('This search has changed. Reload before saving.');
+    const archived = body.archived ?? before?.archived ?? false;
+    const enabled = !archived && (body.enabled ?? before?.enabled ?? false);
+    const next = enabled
+      ? body.nextRunAt || (before?.enabled ? before.next_run_at : null) || new Date().toISOString()
+      : null;
+    if (before?.running_id) await stopRun(tx, before, actor, 'cancelled', 'The search was changed or paused.');
+    const args = [id || newId(), JSON.stringify(config || before.config), enabled, archived, next];
+    const sql = id
+      ? `UPDATE deal_searches SET config=$2,enabled=$3,archived=$4,next_run_at=$5,
+      version=version+1,updated_at=now() WHERE id=$1 RETURNING *`
+      : 'INSERT INTO deal_searches (id,config,enabled,archived,next_run_at) VALUES ($1,$2,$3,$4,$5) RETURNING *';
+    const job = (await tx.query(sql, args)).rows[0];
+    await audit(tx, {
+      actor,
+      action: id ? 'update' : 'create',
+      recordType: 'deal_searches',
+      recordId: job.id,
+      before,
+      after: job,
+    });
+    return { job, stopped: before?.running_id };
+  });
+}
+
+// Advance from the saved start rather than the end of a slow site visit.
+// After downtime check once and skip older intervals instead of replaying a backlog.
+export function followingRun(start, minutes, now) {
+  const anchor = Date.parse(start);
+  const interval = minutes * 60000;
+  return new Date(anchor + Math.max(0, Math.floor((now - anchor) / interval) + 1) * interval).toISOString();
+}
+
+async function claim(db, id, actor) {
+  return db.transaction(async (tx) => {
+    const job = (
+      await tx.query(
+        id
+          ? 'SELECT * FROM deal_searches WHERE id=$1 FOR UPDATE'
+          : `SELECT * FROM deal_searches WHERE enabled AND NOT archived AND next_run_at<=now()
+        AND running_id IS NULL ORDER BY next_run_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`,
+        id ? [id] : [],
+      )
+    ).rows[0];
+    if (!job || job.archived) {
+      if (id) throw notFound('Select a current search.');
+      return null;
+    }
+    if (job.running_id) throw conflict('This search is already running.');
+    const run = newId();
+    const next = job.enabled
+      ? followingRun(new Date(job.next_run_at).toISOString(), job.config.intervalMinutes, Date.now())
+      : null;
+    const after = (
+      await tx.query(
+        `UPDATE deal_searches SET running_id=$2,lease_until=now()+interval '15 minutes',
+      next_run_at=$3 WHERE id=$1 RETURNING *`,
+        [job.id, run, next],
+      )
+    ).rows[0];
+    const row = (
+      await tx.query(
+        `INSERT INTO deal_search_runs (id,search_id,version,trigger_type,actor,status)
+      VALUES ($1,$2,$3,$4,$5,'running') RETURNING *`,
+        [run, job.id, job.version, id ? 'manual' : 'scheduled', actor],
+      )
+    ).rows[0];
+    await audit(tx, { actor, action: 'start', recordType: 'deal_search_runs', recordId: run, after: row });
+    return after;
+  });
+}
+
+async function recover(db) {
+  return db.transaction(async (tx) => {
+    const { rows } = await tx.query(
+      'SELECT id,running_id FROM deal_searches WHERE lease_until<now() AND running_id IS NOT NULL FOR UPDATE SKIP LOCKED',
+    );
+    for (const j of rows)
+      await stopRun(tx, j, 'research', 'failed', 'The server stopped before this run completed. Run the search again.');
+  });
+}
+
+async function finish(db, job, actor, { report, matches }) {
+  await db.transaction(async (tx) => {
+    const live = (await tx.query('SELECT running_id FROM deal_searches WHERE id=$1 FOR UPDATE', [job.id])).rows[0];
+    if (live?.running_id !== job.running_id) return; // edited, paused or recovered
+    await storeMatches(tx, job, matches, actor, new Date().toISOString());
+    const sites = report.sites || [];
+    const status =
+      report.error || sites.every((r) => r.error)
+        ? 'failed'
+        : sites.some((r) => r.error || r.invalid || r.unlocated)
+          ? 'partial'
+          : 'complete';
+    const summary = { status, added: sites.reduce((n, s) => n + s.added, 0), sites: sites.length };
+    await tx.query('UPDATE deal_search_runs SET status=$2,report=$3,finished_at=now() WHERE id=$1', [
+      job.running_id,
+      status,
+      JSON.stringify({ ...report, added: summary.added }),
+    ]);
+    await tx.query('UPDATE deal_searches SET running_id=null,lease_until=null WHERE id=$1', [job.id]);
+    await audit(tx, {
+      actor,
+      action: status,
+      recordType: 'deal_search_runs',
+      recordId: job.running_id,
+      after: summary,
+    });
+  });
+}
+
+// The production API polls for due searches. The web app can close after Run now.
+// Database claims also protect deployments with multiple API processes.
+export function researchWorker(db, { fetchImpl = fetch, env = process.env, logger = console } = {}) {
+  const active = new Map();
+  let polling = null,
+    closed = false;
+  async function execute(job, actor, controller) {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10 * 60000)]);
+    try {
+      const result = await discover(db, job, { fetchImpl, env, actor, signal });
+      await finish(db, job, actor, result);
+    } catch (e) {
+      const error =
+        e instanceof HttpError ? e.message : 'This search could not be completed. Check the connection and try again.';
+      if (!(e instanceof HttpError)) logger.error(e);
+      await finish(db, job, actor, { report: { error }, matches: [] });
+    }
+  }
+  async function start(id = null, actor = 'research') {
+    if (closed) return null;
+    const job = await claim(db, id, actor);
+    if (!job) return null;
+    const controller = new AbortController();
+    const result = execute(job, actor, controller)
+      .catch((e) => logger.error(e))
+      .finally(() => active.delete(job.running_id));
+    active.set(job.running_id, { controller, result });
+    return { id: job.running_id, status: 'running' };
+  }
+  async function tick() {
+    if (polling || closed) return polling;
+    polling = (async () => {
+      await recover(db);
+      if (!active.size && !closed) await start();
+    })().finally(() => {
+      polling = null;
+    });
+    return polling;
+  }
+  const drain = () => Promise.all([...active.values()].map((r) => r.result));
+  return {
+    start,
+    tick,
+    drain,
+    cancel: (run) => active.get(run)?.controller.abort(),
+    async close() {
+      closed = true;
+      await polling;
+      for (const r of active.values()) r.controller.abort();
+      await drain();
+    },
+  };
+}

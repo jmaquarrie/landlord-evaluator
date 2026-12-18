@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { api, useLoad } from '../os/api.js';
 import { useSession, entityFilter } from '../os/session.jsx';
 import { useStore } from '../state/store.jsx';
@@ -11,6 +11,8 @@ import SignalTags from '../components/SignalTags.jsx';
 import AddDealModal from '../components/AddDealModal.jsx';
 import { navigate } from '../router.js';
 
+const DealMap = lazy(() => import('../components/DealMap.jsx'));
+
 const SORTS = [
   { value: 'score', label: 'Best score' },
   { value: 'left', label: 'Least money left in' },
@@ -19,10 +21,21 @@ const SORTS = [
   { value: 'new', label: 'Newest' },
 ];
 
-function useFilter(key,initial){
-  const name='nectaros:deals:'+key;
-  const [value,setValue]=useState(()=>JSON.parse(sessionStorage.getItem(name)??'null')??initial);
-  return [value,v=>{sessionStorage.setItem(name,JSON.stringify(v));setValue(v);}];
+function useFilter(key, initial, persist = false) {
+  const name = persist ? 'nectaros:deals-layout' : 'nectaros:deals:' + key;
+  const [value, setValue] = useState(() => {
+    try {
+      const saved = persist ? localStorage.getItem(name) : JSON.parse(sessionStorage.getItem(name));
+      return typeof saved === typeof initial ? saved : initial;
+    } catch { return initial; }
+  });
+  return [value, (next) => {
+    setValue(next);
+    try {
+      if (persist) localStorage.setItem(name, next);
+      else sessionStorage.setItem(name, JSON.stringify(next));
+    } catch { /* Private browsing may limit storage. Keep the current view usable. */ }
+  }];
 }
 
 export default function InboxPage() {
@@ -35,9 +48,10 @@ export default function InboxPage() {
   const [onlyPassing, setOnlyPassing] = useFilter('passing',false);
   const [stage, setStage] = useFilter('stage','active');
   const [sort, setSort] = useFilter('sort','score');
-  const [layout, setLayoutState] = useState(() => localStorage.getItem('nectaros:deals-layout') || 'board');
-  const setLayout = (v) => { setLayoutState(v); localStorage.setItem('nectaros:deals-layout', v); };
+  const [layout, setLayout] = useFilter('layout', 'board', true);
+  const [mapStage, setMapStage] = useFilter('map-stage', '');
   const board = layout === 'board';
+  const map = layout === 'map';
 
   const rows = useMemo(
     () => deals.map((d) => ({ deal: d, a: analyseDeal(d, assumptions, buyBox) })),
@@ -45,9 +59,10 @@ export default function InboxPage() {
   );
 
   const visible = rows
-    .filter((r) => board || (stage === 'active' ? !isInactiveDeal(r.deal, settings) : stage === 'inactive' ? isInactiveDeal(r.deal, settings) : stage === 'all' ? true : r.deal.stage === stage))
+    .filter((r) => board || map || (stage === 'active' ? !isInactiveDeal(r.deal, settings) : stage === 'inactive' ? isInactiveDeal(r.deal, settings) : stage === 'all' ? true : r.deal.stage === stage))
     .filter((r) => !onlyPassing || r.a.passes)
     .sort((x, y) => {
+      if (sort !== 'new' && x.a.needsAppraisal !== y.a.needsAppraisal) return x.a.needsAppraisal ? 1 : -1;
       if (sort === 'left') return x.a.brr.moneyLeftIn - y.a.brr.moneyLeftIn;
       if (sort === 'cash') return y.a.monthly - x.a.monthly;
       if (sort === 'index') return y.a.vsIndex10 - x.a.vsIndex10;
@@ -69,14 +84,17 @@ export default function InboxPage() {
         <p className="text-sm text-muted">
           {rows.filter((r) => !isInactiveDeal(r.deal, settings)).length} active deals · {passing} pass your buy box
         </p>
-        <div className="flex items-center gap-2">
-          <Segmented size="sm" label="Layout" value={layout} onChange={setLayout} options={[{ value: 'board', label: 'Board' }, { value: 'table', label: 'Table' }]} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented size="sm" label="Layout" value={layout} onChange={setLayout} options={[{ value: 'board', label: 'Board' }, { value: 'map', label: 'Map' }, { value: 'table', label: 'Table' }]} />
           <Button variant="primary" onClick={() => setAdding(true)}>
             + Add deal
           </Button>
         </div>
       </div>
 
+      {map ? <Suspense fallback={<p className="text-sm">Loading map…</p>}>
+        <DealMap stage={mapStage} setStage={setMapStage} rows={visible} settings={settings} onlyPassing={onlyPassing} setOnlyPassing={setOnlyPassing} />
+      </Suspense> : <>
       <Card
         title="Your buy box"
         subtitle="Deals are checked against these rules."
@@ -110,6 +128,7 @@ export default function InboxPage() {
       </div>
 
       {connected && <a className="block text-sm text-teal hover:underline" href="#/growth">Compare purchases and check cash by buyer →</a>}
+      </>}
       {board && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -119,7 +138,7 @@ export default function InboxPage() {
           <DealBoard rows={visible} />
         </div>
       )}
-      {!board && <Card padded={false}>
+      {!board && !map && <Card padded={false}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-3 sm:px-4 py-3">
           <Toggle checked={onlyPassing} onChange={setOnlyPassing} label="Only deals that pass" />
           <div className="flex flex-wrap gap-2">
@@ -167,16 +186,23 @@ export default function InboxPage() {
                       </a>
                       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
                         <span>
-                          {deal.postcode} · {deal.beds} bed {deal.propertyType} · {deal.stage}
+                          {[deal.postcode, deal.beds != null && deal.beds + ' bed', deal.baths != null && deal.baths + ' bath', deal.propertyType, deal.stage].filter(Boolean).join(' · ')}
                         </span>
                         {deal.sample && <Tag>Sample</Tag>}
-                        {!a.passes && <span className="text-rose-600">Misses: {a.checks.filter((c) => !c.pass).map((c) => c.label.toLowerCase()).join(', ')}</span>}
+                        {!a.needsAppraisal && !a.passes && <span className="text-rose-600">Misses: {a.checks.filter((c) => !c.pass).map((c) => c.label.toLowerCase()).join(', ')}</span>}
                       </div>
                       <div className="mt-1.5">
                         <SignalTags deal={deal} limit={4} />
                       </div>
                     </td>
                     <td className="px-3 py-3 text-right tabular-nums text-muted">{gbpK(deal.askingPrice)}</td>
+                    {a.needsAppraisal ? (
+                      <td colSpan={5} className="px-3 py-3 text-right">
+                        <a href={'#/deal/' + deal.id + '/brr'} className="font-medium text-teal underline" onClick={(e) => e.stopPropagation()}>
+                          Needs appraisal · Add figures →
+                        </a>
+                      </td>
+                    ) : <>
                     <td className={cx('px-3 py-3 text-right font-semibold tabular-nums', a.maxOffer < (deal.askingPrice || 0) * 0.85 ? 'text-rose-700' : 'text-ink')}>
                       {a.maxOffer ? gbpK(a.maxOffer) : '—'}
                     </td>
@@ -191,6 +217,7 @@ export default function InboxPage() {
                     <td className="px-3 sm:px-4 py-3 text-right">
                       <span className={cx('ml-auto flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold tabular-nums', a.score >= 70 ? 'bg-lime text-ink' : a.score >= 50 ? 'bg-teal-soft text-teal' : 'bg-paper text-muted')}>{a.score}</span>
                     </td>
+                    </>}
                   </tr>
                 ))}
               </tbody>

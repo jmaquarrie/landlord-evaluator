@@ -6,7 +6,7 @@ import { dealStages } from '../lib/defaults.js';
 import { serverConfigured } from '../os/api.js';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
-import { Button, EmptyState, Stat, Tabs, Tag, cx, scoreTone } from '../components/ui.jsx';
+import { Button, EmptyState, Notice, Stat, Tabs, Tag, cx, scoreTone } from '../components/ui.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import { navigate } from '../router.js';
 import { useDealEvidence } from '../lib/data/useDealEvidence.js';
@@ -78,10 +78,10 @@ export default function DealPage({ id, tab = 'brr' }) {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">{deal.address}</h1>
               {deal.sample && <Tag title="Example deal with made-up figures. Delete it whenever you like.">Sample</Tag>}
-              {a.passes ? <Tag tone="success">Passes buy box</Tag> : <Tag tone="danger">Misses buy box</Tag>}
+              {a.needsAppraisal ? <Tag tone="warning">Needs appraisal</Tag> : a.passes ? <Tag tone="success">Passes buy box</Tag> : <Tag tone="danger">Misses buy box</Tag>}
             </div>
             <p className="mt-1 text-sm text-muted">
-              {deal.postcode} · {deal.beds} bed {deal.propertyType} · {deal.floorArea ? `${deal.floorArea}m² · ` : ''}EPC {deal.epc || '—'} · {deal.tenure}
+              {[deal.postcode, deal.beds != null && deal.beds+' bed', deal.baths != null && deal.baths+' bath',deal.propertyType,deal.floorArea && deal.floorArea+'m²','EPC '+(deal.epc||'—'),deal.tenure].filter(Boolean).join(' · ')}
               {deal.tenure === 'leasehold' && deal.leaseYears ? ` (${deal.leaseYears} yrs)` : ''} · asking {gbpK(deal.askingPrice)}
               {deal.listingUrl && (
                 <>
@@ -95,6 +95,14 @@ export default function DealPage({ id, tab = 'brr' }) {
             <div className="mt-2">
               <SignalTags deal={deal} />
             </div>
+            {deal.research && <details className="mt-2 text-sm">
+              <summary className="cursor-pointer text-teal">From Deal inbox · {deal.research.searches?.join(', ')}</summary>
+              <blockquote className="my-2 border-l-2 border-teal pl-3 text-muted">“{deal.research.quote}”</blockquote>
+              <div className="flex flex-wrap gap-4 text-teal underline">
+                <a href={'#/deal-inbox/'+deal.research.id}>Original inbox listing</a>
+                <a href={'#/deal/'+deal.id+'/notes'}>Check property details</a>
+              </div>
+            </details>}
             {serverConfigured() && deal.postcode && (
               <div className="mt-2">
                 <AreaFlags postcode={deal.postcode} />
@@ -102,8 +110,8 @@ export default function DealPage({ id, tab = 'brr' }) {
             )}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2 no-print">
-            <DealActions deal={deal} />
-            <Button onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
+            <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
+            <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
             {!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}
           </div>
         </div>
@@ -141,7 +149,10 @@ export default function DealPage({ id, tab = 'brr' }) {
         </li>
       </ol>
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
+      {a.needsAppraisal?<Notice tone="warning">
+        <a href={'#/deal/'+deal.id+'/brr'} className="font-semibold underline">Finish the appraisal</a> · Enter {a.missing.map(k=>({purchasePrice:'purchase price',rent:'monthly rent',arv:'value after works',refurbCost:'refurb cost',monthsToRefi:'months to refinance'})[k]).join(', ')}.
+        {' '}Check any missing listing details before making an offer.
+      </Notice>:<div className="grid grid-cols-2 gap-4 md:grid-cols-5">
         <Stat
           dark
           label="Money left in"
@@ -158,11 +169,14 @@ export default function DealPage({ id, tab = 'brr' }) {
           hint={deal.askingPrice ? `${a.maxOffer >= deal.askingPrice ? 'At or above' : pct(1 - a.maxOffer / deal.askingPrice, 0) + ' below'} asking` : ''}
         />
         <Stat label="Deal score" value={a.score} tone={scoreTone(a.score)} hint={a.ceiling.status === 'unknown' ? 'ARV not checked yet' : `ARV ${a.ceiling.status === 'over' ? 'over' : a.ceiling.status === 'near' ? 'near' : 'within'} street ceiling`} />
-      </div>
+      </div>}
 
       <Tabs tabs={TABS} active={activeTab} onChange={(t) => navigate(`/deal/${deal.id}/${t}`)} />
 
       <div>
+        {a.needsAppraisal && ['cashflow','long-term','value-add','who-buys'].includes(activeTab)
+          ? <p className="text-sm text-muted">Complete the deal inputs to compare returns and buyers. <a className="text-teal underline" href={'#/deal/'+deal.id+'/brr'}>Add figures →</a></p>
+          : <>
         {activeTab === 'brr' && <BrrTab {...props} />}
         {activeTab === 'value-add' && <ValueAddTab {...props} />}
         {activeTab === 'cashflow' && <CashflowTab {...props} />}
@@ -172,6 +186,7 @@ export default function DealPage({ id, tab = 'brr' }) {
         {activeTab === 'who-buys' && <WhoBuysTab {...props} />}
         {activeTab === 'viewing' && <ViewingTab {...props} />}
         {activeTab === 'strategy' && <StrategyTab {...props} />}
+        </>}
       </div>
     </div>
   );

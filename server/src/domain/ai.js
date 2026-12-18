@@ -72,16 +72,18 @@ export async function checkBudget(db, model) {
  * One chat call that must answer in JSON. With `db`, refuses when the month's cap is spent and the
  * model is not free, and logs the tokens used.
  */
-export async function chatJson({ ai, system, user, fetchImpl = fetch, db = null, job = 'other', actor = 'app', maxTokens = null }) {
+export async function chatJson({ ai, system, user, fetchImpl = fetch, db = null, job = 'other', actor = 'app', maxTokens = null, signal, idempotencyKey }) {
   if (!ai?.url || !ai?.model) throw new Error('No AI model set up');
   await checkBudget(db, ai.model);
   let res;
   try {
     res = await fetchImpl(`${ai.url.replace(/\/$/, '')}/chat/completions`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...(ai.key ? { authorization: `Bearer ${ai.key}` } : {}) },
+      headers: { 'content-type': 'application/json', ...(ai.key ? { authorization: `Bearer ${ai.key}` } : {}),
+        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
+      ...(signal ? { signal } : {}),
       body: JSON.stringify({
-        model: ai.model, temperature: 0, response_format: { type: 'json_object' },
+        model: ai.model, temperature: 0, ...(idempotencyKey ? { stream: false } : {}), response_format: { type: 'json_object' },
         ...(maxTokens ? { max_tokens: maxTokens } : {}),
         messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
       }),
@@ -94,7 +96,9 @@ export async function chatJson({ ai, system, user, fetchImpl = fetch, db = null,
   if (res.ok) {
     try {
       data = await res.json();
-      const content = data?.choices?.[0]?.message?.content;
+      const choice = data?.choices?.[0];
+      if (['cancelled','error','length'].includes(choice?.finish_reason)) throw new Error('Incomplete answer');
+      const content = choice?.message?.content;
       result = JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/g, ''));
     } catch {
       error = new HttpError(502, 'The AI returned an unreadable answer. Check the source or try again.');

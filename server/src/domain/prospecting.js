@@ -9,6 +9,7 @@ import { incomeTaxSplit, lookThrough } from './ownership.js';
 import { forBuyer } from '../../../src/lib/investor.js';
 import { rentEstimate } from './listings.js';
 import { capitalPlan } from './lending.js';
+import { badRequest } from './errors.js';
 import { today } from './ids.js';
 
 const round = (n) => Math.round(n);
@@ -25,6 +26,10 @@ async function dealWorkspace(db) {
 export function screenDeal(deal, { A, buyBox, rentEst = null, longListedDays = 90, on = today() }) {
   const price = Number(deal.askingPrice) || Number(deal.purchasePrice) || 0;
   const reasons = [];
+  if (deal.research && analyseDeal(deal, A, buyBox).needsAppraisal) {
+    return { score: null, mode: 'incomplete', price: price || null, rent: Number(deal.rent) || null,
+      grossYield: null, reasons: [{ ok: null, text: 'Needs appraisal' }], passes: false };
+  }
   if (Number(deal.arv) > 0 && Number(deal.rent) > 0) {
     const a = analyseDeal(deal, A, buyBox);
     for (const c of a.checks) reasons.push({ ok: c.pass, text: c.label });
@@ -96,7 +101,7 @@ export async function digest(db, { since = null, all = false } = {}) {
 /** Plain-text digest for an email or a phone notification (n8n sends it). */
 export function digestText(d, baseUrl = '') {
   if (!d.items.length) return `No new listings over a score of ${d.minScore} since ${d.since.slice(0, 16).replace('T', ' ')}.`;
-  const lines = d.items.map((i) => `${i.score}  ${i.why === 'reduced' ? `REDUCED from £${i.was?.toLocaleString('en-GB')} ` : ''}£${(i.price || 0).toLocaleString('en-GB')}  ${i.address}${i.postcode && !String(i.address).includes(i.postcode) ? `, ${i.postcode}` : ''}${i.grossYield ? `  ${i.grossYield}%` : ''}\n    ${baseUrl}#/deal/${i.id}${i.url ? `  ${i.url}` : ''}`);
+  const lines = d.items.map((i) => `${i.score ?? 'Needs appraisal'}  ${i.why === 'reduced' ? `REDUCED from £${i.was?.toLocaleString('en-GB')} ` : ''}${i.price ? '£' + i.price.toLocaleString('en-GB') : 'Price unknown'}  ${i.address}${i.postcode && !String(i.address).includes(i.postcode) ? `, ${i.postcode}` : ''}${i.grossYield ? `  ${i.grossYield}%` : ''}\n    ${baseUrl}#/deal/${i.id}${i.url ? `  ${i.url}` : ''}`);
   return `${d.items.length} listing${d.items.length === 1 ? '' : 's'} worth a look${d.hidden ? ` (${d.hidden} below ${d.minScore} hidden)` : ''}:\n\n${lines.join('\n')}`;
 }
 
@@ -129,6 +134,7 @@ const COMPANY_KINDS = ['ltd_company'];
  */
 export async function whichEntity(db, deal, { on = today() } = {}) {
   const { A, buyBox } = await dealWorkspace(db);
+  if (deal.research && analyseDeal(deal, A, buyBox).needsAppraisal) throw badRequest('Complete the deal appraisal before comparing buyers.');
   const entities = (await db.query("SELECT * FROM entities WHERE archived_at IS NULL AND kind IN ('sole', 'joint', 'ltd_company', 'llp', 'partnership') ORDER BY name")).rows;
   const shares = (await db.query('SELECT * FROM entity_shares')).rows;
   const people = new Map((await db.query('SELECT id, name, other_income FROM people')).rows.map((p) => [p.id, p]));

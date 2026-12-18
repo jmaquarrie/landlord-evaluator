@@ -19,6 +19,7 @@ This app is growing into a full property operating system: owning entities and s
 portfolio and compliance, CRM, purchase-to-let projects, FreeAgent finance and an approval-based
 AI assistant. Phase 0 (database, API, sync and configuration) is in `server/`.
 
+- Deal sourcing and map: [set up postcode searches with Hermes](docs/RESEARCH.md)
 - Plan and status: [docs/ROADMAP.md](docs/ROADMAP.md)
 - Design: [docs/DESIGN.md](docs/DESIGN.md) · UI: [docs/ui/](docs/ui/README.md) · API and schema: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - For AI coding agents: [AGENTS.md](AGENTS.md)

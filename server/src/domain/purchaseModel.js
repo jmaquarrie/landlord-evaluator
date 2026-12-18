@@ -51,7 +51,7 @@ const proposals = (changes) =>
       changes,
       f.buyer,
     );
-    if (s.missing.length) throw badRequest('Complete price, valuation and rent first.');
+    if (s.missing.length) throw badRequest('Complete the deal appraisal first.');
     return s;
   });
 const selected = proposals(stress);

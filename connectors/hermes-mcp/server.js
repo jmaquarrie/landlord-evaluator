@@ -68,6 +68,17 @@ export function createServer({ url, token, actor = 'hermes', fetchImpl } = {}) {
     return { property: p, compliance, tenancies, loans };
   });
 
+  tool('research_inbox','Read new or shortlisted listings, or one candidate by ID. These are unverified leads. Check missing details and sources. Only the owner can convert them.',
+    {status:z.enum(['new','shortlisted']).optional(),item:z.string().optional(),offset:z.number().int().min(0).optional()},async args=>{
+      const {items,counts}=await api('GET','/api/research/inbox'+q(args));
+      return {counts,items:items.map(c=>({
+        source:'#/deal-inbox/'+c.id,id:c.id,status:c.status,at:c.last_seen_at,
+        deal:c.deal_id?'#/deal/'+c.deal_id:null,
+        ...Object.fromEntries(['address','postcode','beds','baths','epc','propertyType','askingPrice','listedOn','daysOnMarket','url'].map(k=>[k,c.listing[k]])),
+        searches:Object.values(c.matches).map(m=>({name:m.name,postcode:m.postcode,radiusMiles:m.radius,
+          distanceMiles:m.distance,source:m.distanceSource,allowedMissing:m.ignored})),
+      }))};
+    });
   tool('investment_brief','Current capital by buyer, goals, outstanding work, preferences and possible unanswered threads. Shared leads are not committed.',{entity_id:z.string().optional()},async args=>{
     const {forecasts,projects,waiting,people,goals,profile,on}=await api('GET','/api/investor'+q(args));
     return {on,profile,goals,waiting,people,projects,capital:forecasts.map(({name,entity_id,startCash,cashKnown,available,committed,cashSource,reserveTarget,missing,incomplete})=>({name,entity_id,startCash:cashKnown?startCash:null,available,committed,cashSource,reserveTarget,missing,incomplete}))};

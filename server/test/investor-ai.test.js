@@ -179,6 +179,8 @@ describe('Hermes and the actual workspace', () => {
   });
 
   it('provides a scoped brief and links back to deal, property and project', async () => {
+    const inbox = await tool('research_inbox', {status:'shortlisted'});
+    expect(inbox.items).toEqual([]);
     const brief = await tool('investment_brief', { entity_id: 'buyer' });
     expect(brief.capital).toHaveLength(1);
     expect(brief.capital[0].available).toBe(86250);

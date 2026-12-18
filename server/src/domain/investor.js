@@ -18,10 +18,18 @@ export async function investorSearch(db, q) {
     term,
   );
   const docs = await db.query(
-    "SELECT id,filename AS title FROM attachments WHERE filename ILIKE $1 OR search @@ websearch_to_tsquery('english',$1::text) ORDER BY created_at DESC LIMIT 5",
+    "SELECT id,filename AS title FROM attachments WHERE filename ILIKE $1 OR search @@ websearch_to_tsquery('english',$2::text) ORDER BY created_at DESC LIMIT 5",
+    [...term, q.trim()],
+  );
+  const candidates = await db.query(
+    `SELECT id,listing->>'address' AS title,concat_ws(' · ',listing->>'postcode',status) AS sub,
+      'inbox' AS kind,'/deal-inbox/' || id AS path FROM deal_candidates
+      WHERE status IN ('new','shortlisted') AND (listing->>'address' ILIKE $1 OR
+      replace(listing->>'postcode',' ','') ILIKE replace($1,' ',''))
+      ORDER BY first_seen_at DESC LIMIT 5`,
     term,
   );
-  return [...mail.rows, ...docs.rows];
+  return [...candidates.rows, ...mail.rows, ...docs.rows];
 }
 
 export async function propertyHistory(db, id) {
@@ -130,7 +138,7 @@ export async function business(db, entityId) {
         monthly: a.monthly,
         brr: a.brr,
         ceiling: a.ceiling,
-        missing: ['purchasePrice', 'arv', 'rent'].filter((k) => !a.inputs[k]),
+        missing: a.missing,
       };
     });
   const week = await rows(

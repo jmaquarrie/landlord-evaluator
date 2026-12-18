@@ -25,7 +25,7 @@ const period = (iso) =>
     ? 'Now'
     : new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
 const heading = 'text-xs font-semibold uppercase tracking-wider text-muted';
-const labelFor = { rent: 'rent', arv: 'end value', purchasePrice: 'price' };
+const labelFor = { rent: 'rent', arv: 'end value', purchasePrice: 'price', refurbCost: 'works', monthsToRefi: 'refinance timing' };
 const toggle = (ids, id) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
 
 function BalanceChart({ plan, baseline, changed }) {
