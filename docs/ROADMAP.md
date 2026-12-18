@@ -29,9 +29,9 @@ change is in the audit log; a nightly backup is restored successfully once.
 - [x] Projects from a template version with dated, dependent tasks
 - [x] Browser app sync: `GET/PUT /api/state`, backup import `POST /api/import`,
       Assumptions > Server sync (browser-only mode unchanged)
-- [x] Include the shared sync module in the Docker runtime and verify server imports during the image build.
 - [x] Docker Compose (Postgres + server serving the built app), `.env.example`
 - [x] Handoff docs and UI design in the repo
+- [x] Include the shared sync module in the Docker runtime and verify server imports during the image build.
 - [x] Money in and out entered by hand per property, profit by property per tax year (Finance)
 - [x] Sign-in for several people (owner, spouse, accountant, broker) with per-entity view or
       edit access; automation token for n8n/Hermes (`003_auth.sql`, `domain/access.js`)
