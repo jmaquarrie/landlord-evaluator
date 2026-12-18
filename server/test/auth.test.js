@@ -205,6 +205,8 @@ describe('per-entity access', () => {
     expect((await call('POST', `/api/contacts/${c.id}/restore`, null, 'spouse')).status).toBe(200);
     expect((await call('POST', '/api/contacts/purge-archived', null, 'spouse')).status).toBe(403);
     expect((await call('GET', '/api/storage/gdrive/picker', null, 'spouse')).status).toBe(403);
+    expect((await call('PUT', '/api/storage/gdrive/picker', {}, 'spouse')).status).toBe(403);
+    expect((await call('GET', '/api/storage/gdrive/files', null, 'spouse')).status).toBe(403);
     expect((await call('POST', `/api/attachments/property/${ids.houseA}/drive`, { files: [{ id: 'abcdefghijkl' }] }, 'spouse')).status).toBe(403);
   });
 
@@ -217,6 +219,9 @@ describe('per-entity access', () => {
     });
     expect((await up('spouse', ids.houseA)).statusCode).toBe(201);
     expect((await up('spouse', ids.houseB)).statusCode).toBe(403);
+    const library = async (as) => (await call('GET', '/api/documents/library?type=property', null, as)).body;
+    expect((await library('spouse')).some((x) => x.record_id === ids.houseA)).toBe(true);
+    expect((await library('accountant')).some((x) => x.record_id === ids.houseA)).toBe(false);
     expect((await call('GET', `/api/attachments/property/${ids.houseA}`, null, 'accountant')).status).toBe(403);
   });
 

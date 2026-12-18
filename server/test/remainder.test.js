@@ -257,6 +257,26 @@ describe('Google Drive storage', () => {
     expect(Array.isArray(found) ? found.length : found.results?.length ?? 0).toBe(0);
   });
 
+  it('lets an owner change or reset a Picker key and browse granted files through OAuth alone', async () => {
+    const url='/api/storage/gdrive/picker';
+    const apiKey='example-key-for-browser-only';
+    expect((await call('PUT',url,{apiKey,appId:'abc'})).status).toBe(400);
+    expect((await call('PUT',url,{apiKey:'  "'+apiKey+'"  ',appId:'1234'})).status).toBe(200);
+    expect((await call('GET',url)).body.apiKey).toBe(apiKey);
+    expect(JSON.stringify((await call('GET','/api/storage/status')).body)).not.toContain(apiKey);
+    expect(JSON.stringify((await db.query("select * from audit_log where record_id='gdrive:picker'")).rows)).not.toContain(apiKey);
+    on((u)=>u.startsWith('https://www.googleapis.com/drive/v3/files?') && u.includes('orderBy='), (u,init)=>{
+      expect(init.headers.authorization).toMatch(/^Bearer ga/);
+      expect(u).not.toContain(apiKey);
+      expect(new URL(u).searchParams.get('q')).toContain('name contains');
+      return json({ files:[{id:'pickedfile123',name:'Gas cert',private:'omit'}],nextPageToken:'example' });
+    });
+    const files=await call('GET','/api/storage/gdrive/files?q=Gas');
+    expect(files.body).toEqual({files:[{id:'pickedfile123',name:'Gas cert'}],nextPageToken:'example'});
+    await call('PUT',url,{useServer:true});
+    expect((await call('GET',url)).body.apiKey).toBe('pk');
+  });
+
   it('attaches a file picked in Drive, reads its text, and never deletes it from Drive', async () => {
     let deleted = 0;
     on((u) => u.startsWith('https://www.googleapis.com/drive/v3/files/pickedfile123?fields='), () => json({ id: 'pickedfile123', name: 'Gas cert 2026.txt', mimeType: 'text/plain', size: '22' }));

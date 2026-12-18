@@ -1,7 +1,7 @@
 // Settings > Google Drive: connect Drive to attach files from it (Google's picker) and,
 // optionally, to keep a copy of every uploaded file there.
 import { useState } from 'react';
-import { Button, Card, Notice, Toggle } from '../../components/ui.jsx';
+import { Button, Card, Notice, Toggle, TextInput } from '../../components/ui.jsx';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
@@ -13,6 +13,8 @@ export function StorageSettings() {
   const [busy, setBusy] = useState(null);
   const [msg, setMsg] = useState(null);
   const [error, setError] = useState(null);
+  const [appId, setAppId] = useState('');
+  const [apiKey, setApiKey] = useState('');
   const q = hashQuery();
   if (!session.isOwner) return null;
   if (status.loading) return <Loading />;
@@ -43,9 +45,25 @@ export function StorageSettings() {
         <Button className="mt-3" variant="primary" disabled={!!busy} onClick={() => run('c', async () => { window.location.href = (await api.post('/api/storage/gdrive/connect')).url; })}>Connect Google Drive</Button>
       ) : (
         <div className="mt-3 space-y-3">
-          {s.picker
-            ? <Notice tone="success">Connected. Use “From Google Drive” on any record's documents to attach a file.</Notice>
-            : <Notice>Connected. To attach files already in Drive, set <code>GDRIVE_API_KEY</code> and <code>GDRIVE_APP_ID</code> on the server (Google Picker API, free) and restart.</Notice>}
+          <Notice tone="success">Drive is signed in. Use “Files shared with NectarOS” for files already available to this app.</Notice>
+          {s.pickerIssue && <Notice>{s.pickerIssue}</Notice>}
+          <details className="rounded-md border border-line p-3 text-sm">
+            <summary className="cursor-pointer font-medium">Google Picker · {s.pickerOverride ? 'Saved key' : 'Server settings'}</summary>
+            <div className="mt-3 space-y-3">
+              <p>If Google says the developer key is invalid, check the Picker API is enabled in the same Google Cloud project as the Drive sign-in. Use its numeric project number and restrict the browser key to Google Picker and this website.</p>
+              <p className="break-all font-mono text-xs">{window.location.origin}/*</p>
+              <TextInput label="Google Cloud project number" inputMode="numeric" value={appId} onChange={setAppId}/>
+              <TextInput type="password" autoComplete="off" label="New Picker browser API key" value={apiKey} onChange={setApiKey}
+                hint="Use a browser key, never the OAuth client secret." />
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={!!busy || !apiKey || !appId} onClick={() => run('key',async () => {
+                  await api.put('/api/storage/gdrive/picker',{apiKey,appId});
+                  setApiKey(''); setAppId(''); setMsg('Picker settings saved. Try choosing a file on a record.');
+                })}>Save Picker settings</Button>
+                {s.pickerOverride && <Button disabled={!!busy} onClick={() => run('reset',()=>api.put('/api/storage/gdrive/picker',{useServer:true}))}>Use server settings</Button>}
+              </div>
+            </div>
+          </details>
           <Toggle checked={s.mode === 'gdrive'} onChange={(v) => save({ mode: v ? 'gdrive' : 'local' })} label="Copy new files to Google Drive" />
           <Toggle checked={s.keepLocalCopy} onChange={(v) => save({ keepLocalCopy: v })} label="Keep a copy on this server too"
             hint="Off saves disk; files come back from Drive" />

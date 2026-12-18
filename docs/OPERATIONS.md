@@ -231,3 +231,20 @@ to n8n separately. Changes made inside the editor go straight to that instance.
 
 If the editor cannot be embedded, use **Open n8n in a new tab**. Keep n8n's own access
 controls enabled. Use HTTPS for a remote editor with a secure NectarOS installation.
+
+## Google Drive and the document library
+
+A successful Drive sign-in can coexist with a rejected Google Picker key. Under Settings › Google Drive,
+expand **Google Picker**. Check that the Picker API is enabled in the OAuth project's Google Cloud
+console. Enter the numeric project number and a browser API key restricted to Picker and your actual site
+(the screen shows the site's origin). Save and open the contact again. Follow
+[Google’s Picker setup](https://developers.google.com/workspace/drive/picker/guides/web-picker).
+The owner can restore the server defaults `GDRIVE_APP_ID` and `GDRIVE_API_KEY` here. Keep the OAuth
+client secret on Debian. Never paste it into the browser key field. Protect the database, backup and
+encryption key as with Drive credentials.
+
+**Files shared with NectarOS** uses [Drive file listing](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/list)
+with the existing [per-file grant](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
+It works without the Picker key. To grant access to a new file, repair the key and use the Picker or upload
+a copy. Ask Docs lists linked documents even when they have no searchable text. Google-native files open
+in Drive, where the signed-in user also needs permission.

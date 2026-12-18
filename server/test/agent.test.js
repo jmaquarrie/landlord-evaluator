@@ -137,3 +137,18 @@ describe('ask your documents', () => {
     expect(plain.body.sources.length).toBeGreaterThan(0);
   });
 });
+it('groups five recent attachments per section before filtering by name or record', async () => {
+  const p = (await call('GET','/api/properties')).body[0];
+  for (let i=1; i<=7; i++) await upload('property',p.id,'example-'+i+'.txt',Buffer.from('Example'), 'text/plain');
+  const c=(await call('POST','/api/contacts',{name:'Example Fitter',kind:'Other'})).body;
+  await upload('contact', c.id, 'fitting.txt', Buffer.from('Quote'), 'text/plain');
+  const latest = (await call('GET','/api/documents/library')).body;
+  expect(latest.filter((x)=>x.record_type==='property')).toHaveLength(5);
+  expect(latest.find((x)=>x.record_type==='contact')).toMatchObject({label:c.name});
+  expect(latest[0].text_content).toBeUndefined();
+  const results=(await call('GET','/api/documents/library?type=property&q=example-')).body;
+  expect(results).toHaveLength(7);
+  expect(results[0].total).toBe(7);
+  expect((await call('GET','/api/documents/library?type=contact&q=Fitter')).body).toHaveLength(1);
+  expect((await call('GET','/api/documents/library?type=all')).status).toBe(400);
+});

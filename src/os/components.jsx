@@ -1,6 +1,7 @@
 // Building blocks shared by the NectarOS screens.
 import { useEffect, useRef, useState } from 'react';
 import { Button, Card, cx, EmptyState, Notice, Select, Spinner, Tag, TextInput, Toggle } from '../components/ui.jsx';
+import DriveFiles from './DriveFiles.jsx';
 import { useStore } from '../state/store.jsx';
 import { apiBase, getServerConfig } from '../state/sync.js';
 import { api, openAttachment, useLoad } from './api.js';
@@ -210,7 +211,11 @@ function loadPicker() {
   pickerReady ||= new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = 'https://apis.google.com/js/api.js';
-    s.onload = () => window.gapi.load('picker', { callback: resolve, onerror: reject });
+    s.onload = () => {
+      const fail = () => { pickerReady = null; reject(new Error('Google Picker failed to load. Try Files shared with NectarOS.')); };
+      if (!window.gapi?.load) return fail();
+      window.gapi.load('picker', { callback: resolve, onerror: fail, timeout: 12000, ontimeout: fail });
+    };
     s.onerror = () => { pickerReady = null; reject(new Error("Couldn't load Google's file picker")); };
     document.head.appendChild(s);
   });
@@ -221,17 +226,18 @@ async function pickFromDrive() {
   const cfg = await api.get('/api/storage/gdrive/picker');
   await loadPicker();
   const g = window.google.picker;
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const view = new g.DocsView(g.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(false);
     new g.PickerBuilder()
       .addView(view)
       .addView(new g.DocsUploadView())
       .enableFeature(g.Feature.MULTISELECT_ENABLED)
-      .setOAuthToken(cfg.token).setDeveloperKey(cfg.apiKey).setAppId(cfg.appId)
+      .setOAuthToken(cfg.token).setDeveloperKey(cfg.apiKey.trim()).setAppId(cfg.appId.trim()).setOrigin(window.location.origin)
       .setTitle('Attach from Google Drive')
       .setCallback((data) => {
         if (data.action === g.Action.PICKED) resolve(data.docs.map((d) => ({ id: d.id })));
         else if (data.action === g.Action.CANCEL) resolve([]);
+        else if (data.action === 'error' || data.error) reject(new Error('Google Picker could not open. Check the key and project number under Settings › Google Drive, or use Files shared with NectarOS.'));
       })
       .build().setVisible(true);
   });
@@ -422,16 +428,18 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
       if (input.current) input.current.value = '';
     }
   };
+  const [shared, showShared] = useState(false);
+  const attachPicked = async (picked) => {
+    const t = tags.split(',').map((x) => x.trim()).filter(Boolean);
+    await api.post(`/api/attachments/${recordType}/${recordId}/drive`, { files: picked, tags: t });
+    files.reload();
+  };
   const fromDrive = async () => {
     setBusy(true);
     setError(null);
     try {
       const picked = await pickFromDrive();
-      if (picked.length) {
-        const t = tags.split(',').map((x) => x.trim()).filter(Boolean);
-        await api.post(`/api/attachments/${recordType}/${recordId}/drive`, { files: picked, tags: t });
-        files.reload();
-      }
+      if (picked.length) await attachPicked(picked);
     } catch (e) {
       setError(e);
     } finally {
@@ -472,9 +480,11 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
               <label className="cursor-pointer text-sm text-teal">Voice note<input className="hidden" type="file" accept="audio/*" capture="user" onChange={e=>upload(e.target.files)}/></label>
             </>}
             {canDrive && <Button disabled={busy} onClick={fromDrive}>From Google Drive</Button>}
+            {drive.data?.connected && <Button disabled={busy} onClick={() => showShared(true)}>Files shared with NectarOS</Button>}
+            {shared && <DriveFiles onClose={() => showShared(false)} onPick={attachPicked} />}
           </div>
           {session.isOwner && drive.data && !canDrive && (
-            <p className="mt-2 text-xs text-muted">Attach from Google Drive: <a className="text-teal underline" href="#/settings/drive">connect Drive in Settings</a></p>
+            <p className="mt-2 text-xs text-muted">Attach from Google Drive: <a className="text-teal underline" href="#/settings/drive">check Drive settings</a></p>
           )}
           <input ref={input} type="file" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
         </div>

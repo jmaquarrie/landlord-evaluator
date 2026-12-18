@@ -12,7 +12,7 @@ const SECTION_LABELS = {
   '': 'Today', today: 'Today', dashboards: 'Dashboards',
   deals: 'Deals › Pipeline', 'buy-box': 'Deals › Buy box', 'deal-inbox': 'Deals › Deal inbox', workflows: 'Workflows', deal: 'Deal', areas: 'Deals › Area finder', rents: 'Deals › Rents', outreach: 'Deals › Outreach', assumptions: 'Deals › Assumptions',
   projects: 'Projects', project: 'Project', portfolio: 'Portfolio', property: 'Property', entity: 'Entity',
-  contacts: 'Contacts', contact: 'Contact', email: 'Email', chat: 'Chat', ask: 'Ask',
+  contacts: 'Contacts', contact: 'Contact', email: 'Email', chat: 'Chat', ask: 'Ask Docs',
   finance: 'Finance', growth: 'Growth', statement: 'Statement', settings: 'Settings',
 };
 

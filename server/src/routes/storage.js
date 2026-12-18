@@ -7,7 +7,7 @@
 //   GET    /api/storage/gdrive/picker             { token, apiKey, appId } for Google's file picker
 import { requireOwner } from '../domain/access.js';
 import { HttpError } from '../domain/errors.js';
-import { accessOf } from './records.js';
+import { accessOf, actorOf } from './records.js';
 
 export default async function storageRoutes(app, { storage }) {
   const owner = (req) => requireOwner(accessOf(req));
@@ -24,5 +24,11 @@ export default async function storageRoutes(app, { storage }) {
   });
   app.post('/api/storage/gdrive/push', async (req) => { owner(req); return storage.push(); });
   app.delete('/api/storage/gdrive', async (req) => { owner(req); return storage.disconnect(); });
-  app.get('/api/storage/gdrive/picker', async (req) => { owner(req); return storage.pickerConfig(); });
+  app.get('/api/storage/gdrive/picker', async (req, reply) => {
+    owner(req);
+    reply.header('cache-control', 'no-store');
+    return storage.pickerConfig();
+  });
+  app.put('/api/storage/gdrive/picker', async (req) => { owner(req); return storage.savePicker(req.body || {}, actorOf(req)); });
+  app.get('/api/storage/gdrive/files', async (req) => { owner(req); return storage.sharedFiles(req.query); });
 }

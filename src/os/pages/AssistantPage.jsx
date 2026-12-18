@@ -2,6 +2,7 @@
 // n8n webhook or Home Assistant), and Ask (search and questions over your documents).
 // Server: server/src/routes/agent.js.
 import { useEffect, useRef, useState } from 'react';
+import { Library } from './DocumentLibrary.jsx';
 import { hashQuery } from '../../router.js';
 import { Button, Card, Notice, Tag, TextInput, cx } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
@@ -190,7 +191,7 @@ export function AssistantSettings() {
           <li className="flex justify-between gap-3"><span>Home Assistant notifications, if you use it (HA_URL, HA_TOKEN, HA_NOTIFY_SERVICE)</span><Tag tone={cfg.data?.homeAssistant ? 'success' : 'neutral'}>{cfg.data?.homeAssistant ? 'On' : 'Off'}</Tag></li>
           <li className="flex justify-between gap-3"><span>Approve from the phone (APPROVAL_TOKEN)</span><Tag tone={cfg.data?.approvalToken ? 'success' : 'neutral'}>{cfg.data?.approvalToken ? 'On' : 'Off'}</Tag></li>
           <li className="flex justify-between gap-3"><span>Reading photos and scanned PDFs (Tesseract OCR on the server)</span><Tag tone={cfg.data?.ocr ? 'success' : 'neutral'}>{cfg.data?.ocr ? 'On' : 'Not installed'}</Tag></li>
-          <li className="flex justify-between gap-3"><span>AI answers for Ask (ASK_AI_* or STATEMENT_AI_*)</span><Tag tone={cfg.data?.askAiModel ? 'success' : 'neutral'}>{cfg.data?.askAiModel || 'Off: search only'}</Tag></li>
+          <li className="flex justify-between gap-3"><span>AI answers for Ask Docs (ASK_AI_* or STATEMENT_AI_*)</span><Tag tone={cfg.data?.askAiModel ? 'success' : 'neutral'}>{cfg.data?.askAiModel || 'Off: search only'}</Tag></li>
         </ul>
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm">
           <span>Documents read for search: {Object.entries(cfg.data?.documents || {}).map(([k, n]) => `${n} ${k.replace('_', ' ')}`).join(', ') || 'none yet'}</span>
@@ -253,7 +254,7 @@ function Prices({ value, onSaved }) {
 /** Ask: search your documents, or ask a question and get an answer with its sources. */
 export default function AskPage() {
   return (
-    <RequireServer title="Ask your documents">
+    <RequireServer title="Ask Docs">
       <Ask />
     </RequireServer>
   );
@@ -282,7 +283,7 @@ function Ask() {
   const ai = cfg.data?.aiAvailable;
   return (
     <>
-      <PageHeader title="Ask your documents" subtitle="Searches your uploaded documents" switcher={false} />
+      <PageHeader title="Ask Docs" subtitle="Searches your uploaded documents" switcher={false} />
       <Card>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(true); }}>
           <input aria-label="Question" className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-white px-4 text-base" placeholder="When does the gas certificate at 12 Sample Street run out?" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -321,6 +322,7 @@ function Ask() {
           </>
         )}
       </div>
+      <Library />
     </>
   );
 }
