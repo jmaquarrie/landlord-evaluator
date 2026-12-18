@@ -128,6 +128,11 @@ shows each person's share for Self Assessment, and the MTD quarterly figures are
 **Done when:** listings arrive in a morning digest scored against the buy box, the owner can
 move a lead to an offer in two taps, and every agent conversation is on the contact.
 
+- [x] [Hermes postcode searches](RESEARCH.md) with per-site reports, independent agents,
+      schedules and missing-data choices. Review matches in Deals › Deal inbox, shortlist
+      or dismiss them and convert to a Lead on an owner click.
+- [x] Deals map with stage icons, hover and keyboard previews, shared postcode groups,
+      stage filters and a list of deals still missing a location
 - [x] Listing intake from portal alert emails (Rightmove/Zoopla/OnTheMarket alerts) via n8n:
       built-in reader, new Lead deals, duplicates matched, price drops recorded; browser sync no
       longer deletes deals the server made after the browser's last read
@@ -187,7 +192,7 @@ page or Home Assistant, with token spend under the monthly cap.
       go to an archive (Contacts › Archive), restore or delete for good; purged after 90 days (`archive.contactDays`)
 - [x] HubSpot-style UI: grouped left rail, top search bar (contacts, properties, deals), flatter cards,
       three-column contact record with quick actions
-- [x] Deals as a Kanban board (Board/Table toggle), drag between stages, add/rename/reorder/remove stages on the board
+- [x] Deals as a Kanban board (Board/Map/Table toggle), drag between stages, add/rename/reorder/remove stages on the board
 - [x] Dashboards in the left menu: books KPIs, money in/out by month, FreeAgent P&L per account, rental cashflow
       forecast, profit by property, biggest costs; tiles chosen with Customise (`dashboards.widgets`)
 - [x] Google Drive: own Settings page; attach files already in Drive with Google's picker (`GDRIVE_API_KEY`, `GDRIVE_APP_ID`)

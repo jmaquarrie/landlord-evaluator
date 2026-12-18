@@ -51,6 +51,12 @@ export function analyseDeal(deal, A, buyBox, { option } = {}) {
   const grossYield = inputs.purchasePrice > 0 ? (inputs.rent * 12) / inputs.purchasePrice : 0;
   const score = dealScore({ brr, monthly, target, ceilingStatus: ceiling.status });
 
+  const missing = ['purchasePrice','rent','arv'].filter(k=>!(inputs[k]>0));
+  if (deal.research && !option) {
+    if (deal.refurbCost == null) missing.push('refurbCost');
+    if (!(deal.monthsToRefi > 0)) missing.push('monthsToRefi');
+  }
+  const needsAppraisal = Boolean(deal.research && missing.length);
   const checks = [
     { id: 'price', label: `Price ≤ ${buyBox.maxPrice.toLocaleString('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 })}`, pass: (Number(deal.askingPrice) || inputs.purchasePrice) <= buyBox.maxPrice },
     { id: 'left', label: 'Money left in', pass: brr.moneyLeftIn <= target },
@@ -74,7 +80,8 @@ export function analyseDeal(deal, A, buyBox, { option } = {}) {
     ceiling,
     score,
     checks,
-    passes: checks.every((c) => c.pass),
+    missing, needsAppraisal,
+    passes: !needsAppraisal && checks.every((c) => c.pass),
     vsIndex10: y10.propertyWealth - y10.indexFund,
   };
 }

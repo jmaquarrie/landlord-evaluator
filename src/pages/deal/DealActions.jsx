@@ -14,7 +14,7 @@ const NewProjectModal = lazy(() =>
 );
 const STATUSES = ['owned', 'refurb', 'let', 'void', 'for_sale'];
 
-export default function DealActions({ deal }) {
+export default function DealActions({ deal, needsAppraisal = false }) {
   const session = useSession();
   const { assumptions, buyBox, settings, syncNow } = useStore();
   const accepted = milestoneStage(settings, 'accepted');
@@ -50,7 +50,7 @@ export default function DealActions({ deal }) {
         <Button onClick={() => navigate('/project/' + deal.projectId)}>Project</Button>
       ) : (
         active && (
-          <Button variant={deal.stage === accepted ? 'primary' : 'secondary'} onClick={() => setOpen('project')}>
+          <Button disabled={needsAppraisal} variant={deal.stage === accepted ? 'primary' : 'secondary'} onClick={() => setOpen('project')}>
             {deal.stage === accepted ? 'Start purchase' : 'Create project'}
           </Button>
         )

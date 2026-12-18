@@ -65,7 +65,7 @@ export function scenario(deal, assumptions, buyBox, stress = {}, buyer) {
     stage: deal.stage,
     // A stress test can reduce the valuation to zero. Keep the purchase
     // and show the bridge repayment shortfall instead of dropping the deal.
-    missing: ['purchasePrice', 'rent', 'arv'].filter((k) => !(base.inputs[k] > 0)),
+    missing: base.missing,
   };
 }
 

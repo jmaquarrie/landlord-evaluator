@@ -8,7 +8,7 @@ import { useStore } from '../../state/store.jsx';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 
-const RECORD_ROUTES = { property: 'property', deal: 'deal', contact: 'contact', project: 'project', entity: 'entity', statement: 'statement' };
+const RECORD_ROUTES = { 'deal-inbox':'candidate', property: 'property', deal: 'deal', contact: 'contact', project: 'project', entity: 'entity', statement: 'statement' };
 
 /** What the owner is looking at, from the address bar. */
 export function pageContext({ entityId, sharePlan } = {}) {
@@ -125,6 +125,7 @@ export function Markdown({ text }) {
 const prompts={
   deal:['Challenge this appraisal and cite evidence gaps.','Compare the maximum offer with a delayed refinance.','Draft a due diligence request for approval.'],
   contact:['Summarise our recent conversations and commitments.','Draft the next follow-up for approval.'],
+  'deal-inbox':['Compare the shortlisted properties with my buying criteria.','Check the source and missing details for this listing.','Which of the new listings should I review first, and why?'],
   project:['Which dependencies are blocking progress?','Compare quotes and allocated costs with the original plan.','Draft a chase for the next overdue task.'],
   property:['Explain recent costs and compare rent with plan.','Review refinance readiness and missing documents.','What should I request from the agent?'],
   email:['Extract deadlines and propose tasks.','Check related activity and draft a reply.'],

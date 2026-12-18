@@ -17,6 +17,8 @@ export default function OfferPackPage({ id }) {
   const a = useMemo(() => (deal ? analyseDeal(deal, assumptions, buyBox) : null), [deal, assumptions, buyBox]);
   if (!deal) return <p className="p-8">Deal not found.</p>;
 
+  if (a.needsAppraisal) return <p className="p-8">Complete the appraisal before preparing an offer pack. <a className="text-teal underline" href={'#/deal/' + deal.id + '/brr'}>Add figures →</a></p>;
+
   const offer = deal.offers?.[0]?.amount ?? a.maxOffer;
   const pitch =
     deal.packPitch ??

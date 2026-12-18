@@ -132,6 +132,16 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/field-definitions', { record_type: 'contact', key: 'x', label: 'X', type: 'text', starred: true }, 'spouse')).status).toBe(403);
   });
 
+  it('limits deal searches and inbox actions to the owner, including direct requests', async () => {
+    for (const path of ['', '/inbox'])
+      expect((await call('GET', '/api/research' + path, null, 'spouse')).status).toBe(403);
+    for (const who of ['spouse','automation-secret']) {
+      for (const [method, path] of [['POST','searches'],['PATCH','searches/x'],['POST','searches/x/run'],['PATCH','inbox/x']])
+        expect((await call(method, '/api/research/' + path, {}, who)).status).toBe(403);
+    }
+    expect((await call('GET', '/api/research', null, 'owner')).status).toBe(200);
+  });
+
   it('keeps investor records, modelling, insights and sync edits owner-only', async () => {
     for (const path of ['', '/search?q=sample', '/history/' + ids.houseA])
       expect((await call('GET', '/api/investor' + path, null, 'spouse')).status).toBe(403);

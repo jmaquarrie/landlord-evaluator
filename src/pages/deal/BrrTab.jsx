@@ -83,7 +83,13 @@ export default function BrrTab({ deal, a, update, buyBox }) {
           )}
         </Card>
 
-        <Card title="Cash waterfall" subtitle={`${A.buyer.type === 'company' ? 'Limited company' : 'Personal'} purchase · ${b.months}-month refurb`}>
+        {a.needsAppraisal?<Card title="Before modelling returns" subtitle="Complete the deal inputs to see your cashflow, maximum offer and stress test.">
+          <ul className="space-y-2 text-sm text-teal">
+            <li><a href={'#/deal/'+deal.id+'/evidence'}>Check local sold prices and the EPC →</a></li>
+            <li><a href="#/rents">Compare asking rents →</a></li>
+            <li><a href={'#/deal/'+deal.id+'/viewing'}>Plan a viewing →</a></li>
+          </ul>
+        </Card>:<Card title="Cash waterfall"  subtitle={`${A.buyer.type === 'company' ? 'Limited company' : 'Personal'} purchase · ${b.months}-month refurb`}>
           <Row label={A.bridging.use ? `Deposit (${pct(1 - A.bridging.ltv, 0)})` : 'Purchase (cash)'} value={gbp(b.deposit)} />
           <Row label={purchaseTaxName(A.buyer.nation)} value={gbp(b.stampDuty)} hint={A.buyer.type === 'company' || A.buyer.ownsOtherHome ? 'incl. surcharge' : undefined} />
           <Row label="Legals, survey and fees" value={gbp(b.purchaseFees)} />
@@ -104,10 +110,10 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               </Button>
             )}
           </div>
-        </Card>
+        </Card>}
       </div>
 
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
+      {!a.needsAppraisal && <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
         <Card title="Stress test" subtitle="Does the deal survive when things go wrong?">
           <table className="w-full text-sm">
             <thead>
@@ -158,7 +164,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
             )}
           </div>
         </Card>
-      </div>
+      </div>}
     </div>
   );
 }
