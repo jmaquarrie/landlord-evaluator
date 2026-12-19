@@ -1,0 +1,1019 @@
+// Recipes, runs, calls & transcription inbox, settings, signed approvals, and public webhooks.
+import { timingSafeEqual } from 'node:crypto';
+import { forbidden, requireOwner } from '../domain/access.js';
+import { accessFor, userFromToken, usersExist } from '../domain/auth.js';
+import { audit } from '../domain/audit.js';
+import { HttpError, badRequest } from '../domain/errors.js';
+import { newId } from '../domain/ids.js';
+import { getRecord } from '../domain/records.js';
+import { setting } from '../domain/settings.js';
+import {
+  archiveCall,
+  callbackFromCall,
+  createTaskFromCall,
+  forwardCall,
+  getCall,
+  listCalls,
+  markCallRead,
+  normalizePhone,
+  processCallEvent,
+  purgeExpiredRecordings,
+} from '../domain/recipes/calls.js';
+import {
+  cancelRun,
+  createRecipe,
+  deleteRecipe,
+  draftRecipeFromPrompt,
+  getRecipe,
+  getRun,
+  handleCallStepWake,
+  handleInboundEvent,
+  listRecipes,
+  listRuns,
+  pauseRun,
+  redeemSignedApprovalToken,
+  resumeRun,
+  runDryRun,
+  skipStep,
+  startRun,
+  tickScheduler,
+  updateRecipe,
+} from '../domain/recipes/engine.js';
+import {
+  VapiCallProvider,
+  TwilioSmsProvider,
+  createProviders,
+  fetchVapiResources,
+  generateMockInboundPayload,
+  getProviderSecrets,
+  saveProviderSecrets,
+  verifyTwilioSignature,
+  verifyVapiSignature,
+} from '../domain/recipes/providers.js';
+import { ensureExampleRecipes } from '../domain/recipes/seeds.js';
+import { autoFixRecipeApprovals, validateRecipe } from '../domain/recipes/validation.js';
+import { accessOf, actorOf } from './records.js';
+
+const WEBHOOK_PATHS = {
+  callsVapi: '/webhooks/calls/vapi',
+  callsMock: '/webhooks/calls/mock',
+  smsTwilio: '/webhooks/sms/twilio',
+  smsMock: '/webhooks/sms/mock',
+  email: '/webhooks/email',
+};
+
+const DEFAULT_PROVIDERS_CFG = {
+  calls: 'mock',
+  sms: 'mock',
+  email: 'mock',
+  notify: 'mock',
+  vapiPhoneNumberId: '',
+  vapiAssistantId: '',
+  vapiInboundAssistantId: '',
+  twilioFromNumber: '',
+  ntfyUrl: '',
+  ntfyTopic: '',
+};
+
+const DEFAULT_KILL_SWITCH = {
+  enabled: false,
+  reason: '',
+  updatedAt: null,
+  updatedBy: null,
+};
+
+function safeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (!bufA.length || bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renderApprovalHtml({ title, heading, body, ok }) {
+  const accent = ok ? '#0f766e' : '#b91c1c';
+  const bg = ok ? '#f0fdfa' : '#fef2f2';
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 2rem 1rem; }
+    .card { max-width: 32rem; margin: 2rem auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.5rem; box-shadow: 0 4px 16px rgba(15,23,42,0.06); }
+    .badge { display: inline-block; padding: 0.25rem 0.625rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; background: ${bg}; color: ${accent}; margin-bottom: 0.75rem; }
+    h1 { font-size: 1.25rem; margin: 0 0 0.75rem; }
+    p { line-height: 1.5; color: #334155; margin: 0.5rem 0; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="badge">${ok ? 'Recorded' : 'Unavailable'}</div>
+    <h1>${escapeHtml(heading)}</h1>
+    ${body}
+  </main>
+</body>
+</html>`;
+}
+
+function formatRunResponse(full) {
+  if (!full || full.run) return full;
+  const {
+    recipe,
+    stepRuns,
+    calls,
+    mockEmails,
+    approvals,
+    calendarEvents,
+    auditEvents,
+    propertyLog,
+    ...runFields
+  } = full;
+  return {
+    ...full,
+    run: runFields,
+  };
+}
+
+function formatCallRow(c) {
+  if (!c) return c;
+  return {
+    ...c,
+    run_recipe_name: c.run_recipe_name || c.recipe_name || null,
+  };
+}
+
+async function saveSetting(db, key, value, actor) {
+  await db.query(
+    `INSERT INTO settings (key, effective_from, value) VALUES ($1, '1900-01-01', $2)
+     ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+    [key, JSON.stringify(value)],
+  );
+  await audit(db, {
+    actor,
+    action: 'update',
+    recordType: 'settings',
+    recordId: key,
+    after: value,
+  });
+  return value;
+}
+
+export default async function recipeRoutes(
+  app,
+  { db, env = process.env, fetchImpl = fetch, askAi = null, notify = null, runRecipes = false } = {},
+) {
+  if (!app.hasContentTypeParser('application/x-www-form-urlencoded')) {
+    app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (req, body, done) => {
+      req.rawBody = body;
+      done(null, Object.fromEntries(new URLSearchParams(body)));
+    });
+  }
+
+  const baseUrlOf = (req) => {
+    const raw = env?.PUBLIC_URL || (req?.headers?.host ? `${req.protocol || 'http'}://${req.headers.host}` : '');
+    return String(raw || '').replace(/\/$/, '');
+  };
+
+  const providersFor = (dryRun = false, req = null) => createProviders({
+    db,
+    env,
+    fetchImpl,
+    askAi,
+    dryRun: Boolean(dryRun),
+    webhookBaseUrl: baseUrlOf(req),
+  });
+
+  // Resolve session/automation auth on non-/api/* routes (e.g. /dev/mock/*, /webhooks/email)
+  async function resolveNonApiAccess(req) {
+    if (req.access) return req.access;
+    const token = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null;
+    const xActor = String(req.headers['x-actor'] || '').slice(0, 60);
+    const apiToken = env?.API_TOKEN || null;
+    if (apiToken && token && safeEqual(token, apiToken)) {
+      return { actor: xActor || 'automation', isOwner: true, automation: true, read: new Set(), write: new Set() };
+    }
+    if (token) {
+      const user = await userFromToken(db, token);
+      if (user) return accessFor(db, user);
+    }
+    if (!apiToken && !(await usersExist(db))) {
+      return { actor: xActor || 'owner', isOwner: true, read: new Set(), write: new Set() };
+    }
+    throw new HttpError(401, token ? 'Session expired: sign in again' : 'Sign in first');
+  }
+
+  async function triggerInboundCallRecipes(savedCall, { providers, req = null } = {}) {
+    if (!savedCall || savedCall.direction !== 'inbound') return [];
+    const { rows: recipes } = await db.query(
+      `SELECT * FROM recipes WHERE enabled = true AND trigger->>'kind' = 'inboundCall'`,
+    );
+    if (!recipes.length) return [];
+
+    const limitsCfg = (await setting(db, 'recipe_limits')) || {};
+    const triggeredRunIds = [];
+    const callToNorm = normalizePhone(savedCall.to_number);
+    const callCategory = savedCall.triage?.category || null;
+    const callIntent = savedCall.extracted?.intent || null;
+
+    for (const recipe of recipes) {
+      const match = recipe.trigger?.match || {};
+      let matches = false;
+      if (match.toSetting) {
+        const expected = limitsCfg[match.toSetting];
+        matches = Boolean(expected && callToNorm && normalizePhone(expected) === callToNorm);
+      } else if (match.toNumber) {
+        matches = Boolean(callToNorm && normalizePhone(match.toNumber) === callToNorm);
+      } else if (match.category) {
+        matches = callCategory === match.category;
+      } else if (match.intent) {
+        matches = callIntent === match.intent || callCategory === match.intent;
+      } else {
+        matches = true;
+      }
+      if (!matches) continue;
+
+      const isMock = savedCall.provider === 'mock';
+      const run = await startRun(db, recipe.id, {
+        dryRun: isMock,
+        propertyId: savedCall.property_id || null,
+        inputs: {
+          callerNumber: savedCall.from_number || '',
+          toNumber: savedCall.to_number || '',
+          callId: savedCall.id,
+          summary: savedCall.summary || '',
+          transcript: savedCall.transcript || [],
+        },
+        actor: 'inbound-call',
+      });
+      triggeredRunIds.push(run.id);
+      const runProviders = isMock ? await providersFor(true, req) : providers;
+      await tickScheduler(db, {
+        providers: runProviders,
+        notify,
+        baseUrl: baseUrlOf(req),
+        checkCronTriggers: false,
+      }).catch(() => {});
+    }
+    return triggeredRunIds;
+  }
+
+  // ================================================================= Owner-only Recipes CRUD & Validation
+
+  app.get('/api/recipes', async (req) => {
+    requireOwner(accessOf(req));
+    return listRecipes(db, {
+      enabled: req.query.enabled !== undefined ? req.query.enabled === 'true' : null,
+      isExample: req.query.isExample !== undefined ? req.query.isExample === 'true' : null,
+    });
+  });
+
+  app.post('/api/recipes', async (req, reply) => {
+    requireOwner(accessOf(req));
+    const created = await createRecipe(db, req.body || {}, { actor: actorOf(req) });
+    reply.code(201);
+    return created;
+  });
+
+  app.post('/api/recipes/seed-examples', async (req) => {
+    requireOwner(accessOf(req));
+    return ensureExampleRecipes(db);
+  });
+
+  app.post('/api/recipes/draft-from-prompt', async (req) => {
+    requireOwner(accessOf(req));
+    const res = await draftRecipeFromPrompt(db, req.body?.prompt, {
+      providers: await providersFor(true, req),
+      askAi,
+    });
+    return { ...res, recipe: res.draft };
+  });
+
+  app.get('/api/recipes/vapi/status', async (req) => {
+    requireOwner(accessOf(req));
+    const secrets = await getProviderSecrets(db, env);
+    if (!secrets.vapiApiKey) {
+      return { configured: false, assistants: [], phoneNumbers: [] };
+    }
+    try {
+      const res = await fetchVapiResources({ apiKey: secrets.vapiApiKey, fetchImpl });
+      return { configured: true, ...res };
+    } catch (err) {
+      return { configured: true, assistants: [], phoneNumbers: [], error: err.message };
+    }
+  });
+
+  app.get('/api/recipes/:id', async (req) => {
+    requireOwner(accessOf(req));
+    return getRecipe(db, req.params.id);
+  });
+
+  app.put('/api/recipes/:id', async (req) => {
+    requireOwner(accessOf(req));
+    return updateRecipe(db, req.params.id, req.body || {}, { actor: actorOf(req) });
+  });
+
+  app.delete('/api/recipes/:id', async (req) => {
+    requireOwner(accessOf(req));
+    return deleteRecipe(db, req.params.id, { actor: actorOf(req) });
+  });
+
+  app.post('/api/recipes/:id/validate', async (req) => {
+    requireOwner(accessOf(req));
+    const target = req.body?.recipe || (await getRecipe(db, req.params.id));
+    const result = validateRecipe(target);
+    const payload = {
+      ...result,
+      unguardedCommitStepId: result.unguardedCommitStepIds?.[0] || null,
+    };
+    if (req.body?.autoFix) {
+      return { ...payload, fixedRecipe: autoFixRecipeApprovals(target) };
+    }
+    return payload;
+  });
+
+  app.post('/api/recipes/:id/runs', async (req, reply) => {
+    requireOwner(accessOf(req));
+    const body = req.body || {};
+    const run = await startRun(db, req.params.id, {
+      ...body,
+      actor: actorOf(req),
+    });
+    if (body.tick !== false) {
+      await tickScheduler(db, {
+        providers: await providersFor(Boolean(run.dry_run), req),
+        notify,
+        baseUrl: baseUrlOf(req),
+        checkCronTriggers: false,
+      });
+    }
+    reply.code(201);
+    return formatRunResponse(await getRun(db, run.id));
+  });
+
+  app.post('/api/recipes/:id/dry-run', async (req, reply) => {
+    requireOwner(accessOf(req));
+    const res = await runDryRun(db, req.params.id, {
+      ...(req.body || {}),
+      providers: await providersFor(true, req),
+      actor: actorOf(req),
+      baseUrl: baseUrlOf(req),
+    });
+    reply.code(201);
+    return formatRunResponse(res);
+  });
+
+  // ================================================================= Owner-only Runs
+
+  app.get('/api/runs', async (req) => {
+    requireOwner(accessOf(req));
+    return listRuns(db, {
+      status: req.query.status,
+      recipeId: req.query.recipeId,
+      limit: req.query.limit,
+    });
+  });
+
+  app.get('/api/runs/:id', async (req) => {
+    requireOwner(accessOf(req));
+    return formatRunResponse(await getRun(db, req.params.id));
+  });
+
+  app.post('/api/runs/:id/pause', async (req) => {
+    requireOwner(accessOf(req));
+    return pauseRun(db, req.params.id, { actor: actorOf(req) });
+  });
+
+  app.post('/api/runs/:id/resume', async (req) => {
+    requireOwner(accessOf(req));
+    return resumeRun(db, req.params.id, { actor: actorOf(req) });
+  });
+
+  app.post('/api/runs/:id/cancel', async (req) => {
+    requireOwner(accessOf(req));
+    return cancelRun(db, req.params.id, { actor: actorOf(req) });
+  });
+
+  app.post('/api/runs/:id/skip-step', async (req) => {
+    requireOwner(accessOf(req));
+    let stepRunId = req.body?.stepRunId;
+    if (!stepRunId) {
+      const active = (await db.query(
+        "SELECT id FROM recipe_step_runs WHERE run_id = $1 AND status IN ('pending', 'waiting', 'running') ORDER BY created_at ASC LIMIT 1",
+        [req.params.id],
+      )).rows[0];
+      if (!active) throw badRequest('stepRunId is required');
+      stepRunId = active.id;
+    }
+    return formatRunResponse(await skipStep(db, req.params.id, stepRunId, { actor: actorOf(req) }));
+  });
+
+  app.post('/api/runs/:id/tick', async (req) => {
+    requireOwner(accessOf(req));
+    const run = await getRun(db, req.params.id);
+    const now = req.body?.advanceMinutes
+      ? new Date(Date.now() + Number(req.body.advanceMinutes) * 60000)
+      : req.body?.now
+        ? new Date(req.body.now)
+        : new Date();
+    await tickScheduler(db, {
+      providers: await providersFor(Boolean(run.dry_run), req),
+      notify,
+      now,
+      baseUrl: baseUrlOf(req),
+      checkCronTriggers: false,
+    });
+    return formatRunResponse(await getRun(db, req.params.id));
+  });
+
+  // ================================================================= Owner-only Calls & Property Log
+
+  app.get('/api/calls', async (req) => {
+    requireOwner(accessOf(req));
+    const rows = await listCalls(db, {
+      inbox: req.query.inbox,
+      urgency: req.query.urgency,
+      category: req.query.category,
+      direction: req.query.direction,
+      runId: req.query.runId,
+      limit: req.query.limit,
+    });
+    return rows.map(formatCallRow);
+  });
+
+  app.get('/api/calls/:id', async (req) => {
+    requireOwner(accessOf(req));
+    return formatCallRow(await getCall(db, req.params.id));
+  });
+
+  app.post('/api/calls/:id/read', async (req) => {
+    requireOwner(accessOf(req));
+    return markCallRead(db, req.params.id, actorOf(req));
+  });
+
+  app.post('/api/calls/:id/forward', async (req) => {
+    requireOwner(accessOf(req));
+    return forwardCall(db, req.params.id, {
+      to: req.body?.to,
+      providers: await providersFor(false, req),
+      actor: actorOf(req),
+    });
+  });
+
+  app.post('/api/calls/:id/archive', async (req) => {
+    requireOwner(accessOf(req));
+    return archiveCall(db, req.params.id, actorOf(req));
+  });
+
+  app.post('/api/calls/:id/callback', async (req) => {
+    requireOwner(accessOf(req));
+    const res = await callbackFromCall(db, req.params.id, {
+      providers: await providersFor(false, req),
+      actor: actorOf(req),
+      brief: req.body?.brief || null,
+    });
+    return {
+      ...res,
+      message: res?.provider === 'mock' ? 'Simulated callback completed.' : 'Callback initiated.',
+    };
+  });
+
+  app.post('/api/calls/:id/task', async (req) => {
+    requireOwner(accessOf(req));
+    return createTaskFromCall(db, req.params.id, {
+      ...(req.body || {}),
+      access: accessOf(req),
+    });
+  });
+
+  app.get('/api/properties/:id/log', async (req) => {
+    const access = accessOf(req);
+    requireOwner(access);
+    await getRecord(db, 'properties', req.params.id, { access });
+    return (await db.query(
+      'SELECT * FROM property_log_entries WHERE property_id = $1 ORDER BY created_at DESC',
+      [req.params.id],
+    )).rows;
+  });
+
+  // ================================================================= Owner-only Settings
+
+  app.get('/api/settings/triage', async (req) => {
+    requireOwner(accessOf(req));
+    return (await setting(db, 'recipe_triage')) || { rules: [] };
+  });
+
+  app.put('/api/settings/triage', async (req) => {
+    requireOwner(accessOf(req));
+    const body = req.body || {};
+    const rules = Array.isArray(body) ? body : (Array.isArray(body.rules) ? body.rules : null);
+    if (!rules) throw badRequest('rules array is required');
+    return saveSetting(db, 'recipe_triage', { rules }, actorOf(req));
+  });
+
+  app.get('/api/settings/limits', async (req) => {
+    requireOwner(accessOf(req));
+    return (await setting(db, 'recipe_limits')) || {};
+  });
+
+  app.put('/api/settings/limits', async (req) => {
+    requireOwner(accessOf(req));
+    const current = (await setting(db, 'recipe_limits')) || {};
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const next = {
+      ...current,
+      ...body,
+      ...(body.callHours ? { callHours: { ...(current.callHours || {}), ...body.callHours } } : {}),
+    };
+    return saveSetting(db, 'recipe_limits', next, actorOf(req));
+  });
+
+  app.get('/api/settings/kill-switch', async (req) => {
+    requireOwner(accessOf(req));
+    return (await setting(db, 'recipe_kill_switch')) || { ...DEFAULT_KILL_SWITCH };
+  });
+
+  app.put('/api/settings/kill-switch', async (req) => {
+    requireOwner(accessOf(req));
+    const prev = (await setting(db, 'recipe_kill_switch')) || {};
+    const enabled = Boolean(req.body?.enabled);
+    const next = {
+      enabled,
+      reason: String(req.body?.reason ?? (enabled ? prev.reason || '' : '')),
+      updatedAt: new Date().toISOString(),
+      updatedBy: actorOf(req),
+    };
+    return saveSetting(db, 'recipe_kill_switch', next, actorOf(req));
+  });
+
+  app.get('/api/settings/providers', async (req) => {
+    requireOwner(accessOf(req));
+    const cfg = { ...DEFAULT_PROVIDERS_CFG, ...((await setting(db, 'recipe_providers')) || {}) };
+    const secrets = await getProviderSecrets(db, env);
+    return {
+      ...cfg,
+      ...secrets.status,
+      webhookPaths: WEBHOOK_PATHS,
+    };
+  });
+
+  app.put('/api/settings/providers', async (req) => {
+    requireOwner(accessOf(req));
+    const body = req.body || {};
+    const current = { ...DEFAULT_PROVIDERS_CFG, ...((await setting(db, 'recipe_providers')) || {}) };
+
+    if (body.calls !== undefined && !['mock', 'vapi'].includes(body.calls)) {
+      throw badRequest('calls provider must be mock or vapi');
+    }
+    if (body.sms !== undefined && !['mock', 'twilio'].includes(body.sms)) {
+      throw badRequest('sms provider must be mock or twilio');
+    }
+    if (body.email !== undefined && !['mock', 'hermes'].includes(body.email)) {
+      throw badRequest('email provider must be mock or hermes');
+    }
+    if (body.notify !== undefined && !['mock', 'ntfy', 'real'].includes(body.notify)) {
+      throw badRequest('notify provider must be mock or ntfy');
+    }
+
+    const nextCfg = {
+      calls: body.calls ?? current.calls,
+      sms: body.sms ?? current.sms,
+      email: body.email ?? current.email,
+      notify: body.notify ?? current.notify,
+      vapiPhoneNumberId: body.vapiPhoneNumberId ?? current.vapiPhoneNumberId ?? '',
+      vapiAssistantId: body.vapiAssistantId ?? current.vapiAssistantId ?? '',
+      vapiInboundAssistantId: body.vapiInboundAssistantId ?? current.vapiInboundAssistantId ?? '',
+      twilioFromNumber: body.twilioFromNumber ?? current.twilioFromNumber ?? '',
+      ntfyUrl: body.ntfyUrl ?? current.ntfyUrl ?? '',
+      ntfyTopic: body.ntfyTopic ?? current.ntfyTopic ?? '',
+    };
+
+    const secretMap = {
+      vapiApiKey: body.vapiApiKey ?? body.VAPI_API_KEY,
+      vapiWebhookSecret: body.vapiWebhookSecret ?? body.VAPI_WEBHOOK_SECRET,
+      twilioAccountSid: body.twilioAccountSid ?? body.TWILIO_ACCOUNT_SID,
+      twilioAuthToken: body.twilioAuthToken ?? body.TWILIO_AUTH_TOKEN,
+      ntfyToken: body.ntfyToken ?? body.NTFY_TOKEN,
+    };
+
+    const secretUpdates = {};
+    const updatedSecretKeys = [];
+    for (const [k, val] of Object.entries(secretMap)) {
+      if (typeof val === 'string' && val.trim() !== '') {
+        secretUpdates[k] = val.trim();
+        updatedSecretKeys.push(k);
+      }
+    }
+    if (updatedSecretKeys.length) {
+      await saveProviderSecrets(db, secretUpdates);
+    }
+
+    await db.query(
+      `INSERT INTO settings (key, effective_from, value) VALUES ('recipe_providers', '1900-01-01', $1)
+       ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      [JSON.stringify(nextCfg)],
+    );
+    await audit(db, {
+      actor: actorOf(req),
+      action: 'update',
+      recordType: 'settings',
+      recordId: 'recipe_providers',
+      after: { ...nextCfg, updatedSecrets: updatedSecretKeys },
+    });
+
+    const secrets = await getProviderSecrets(db, env);
+    return {
+      ...nextCfg,
+      ...secrets.status,
+      webhookPaths: WEBHOOK_PATHS,
+    };
+  });
+
+  // ================================================================= Signed Approval Links (Public)
+
+  async function handleSignedApproval(req, reply) {
+    const wantsJson = req.method === 'POST' || String(req.headers.accept || '').includes('application/json');
+    try {
+      const prov = await providersFor(false, req);
+      const { approval, token } = await redeemSignedApprovalToken(db, req.params.token, {
+        actor: 'signed-link',
+        note: req.body?.note || null,
+        providers: prov,
+      });
+
+      const runId = approval?.record_type === 'recipe_run' ? approval.record_id : null;
+      let runDry = false;
+      if (runId) {
+        const r = (await db.query('SELECT dry_run FROM recipe_runs WHERE id = $1', [runId])).rows[0];
+        runDry = Boolean(r?.dry_run);
+      }
+      await tickScheduler(db, {
+        providers: runDry ? await providersFor(true, req) : prov,
+        notify,
+        baseUrl: baseUrlOf(req),
+        checkCronTriggers: false,
+      }).catch(() => {});
+
+      if (wantsJson) {
+        return { ok: true, approval, decision: token.decision, choice: token.choice_key };
+      }
+      const verb = token.decision === 'reject' ? 'Rejected' : 'Approved';
+      const choiceHtml = token.choice_key
+        ? `<p>Selected option: <strong>${escapeHtml(token.choice_key)}</strong></p>`
+        : '';
+      reply.type('text/html; charset=utf-8');
+      return renderApprovalHtml({
+        title: `${verb} — NectarOS`,
+        heading: `${verb}: ${approval.title || 'Recipe approval'}`,
+        body: `${choiceHtml}<p>Your decision has been recorded and the workflow is continuing.</p>`,
+        ok: true,
+      });
+    } catch (err) {
+      const status = err.status || 400;
+      if (wantsJson) {
+        reply.code(status);
+        return { ok: false, error: err.message };
+      }
+      reply.code(status).type('text/html; charset=utf-8');
+      return renderApprovalHtml({
+        title: 'Approval link unavailable — NectarOS',
+        heading: 'Approval link could not be used',
+        body: `<p>${escapeHtml(err.message)}</p>`,
+        ok: false,
+      });
+    }
+  }
+
+  app.get('/api/approvals/signed/:token', handleSignedApproval);
+  app.post('/api/approvals/signed/:token', handleSignedApproval);
+
+  // ================================================================= Public Signature-Verified Webhooks
+
+  app.post('/webhooks/calls/:provider', async (req, reply) => {
+    const providerName = req.params.provider;
+    if (!['vapi', 'mock'].includes(providerName)) {
+      throw badRequest(`Unsupported calls webhook provider: ${providerName}`);
+    }
+
+    const secrets = await getProviderSecrets(db, env);
+    const providers = await providersFor(false, req);
+
+    if (providerName === 'vapi') {
+      const allowUnsigned = env?.ALLOW_UNSIGNED_WEBHOOKS === 'true';
+      if (!secrets.vapiWebhookSecret && !allowUnsigned) {
+        return reply.code(401).send({ error: 'Vapi webhook secret is not configured' });
+      }
+      if (secrets.vapiWebhookSecret && !verifyVapiSignature(req.rawBody, req.headers, secrets.vapiWebhookSecret)) {
+        return reply.code(401).send({ error: 'Invalid Vapi webhook signature' });
+      }
+
+      const vapi = providers.calls?.name === 'vapi'
+        ? providers.calls
+        : new VapiCallProvider({
+            db,
+            apiKey: secrets.vapiApiKey,
+            webhookSecret: secrets.vapiWebhookSecret,
+            ownerName: providers.ownerName,
+            fetchImpl,
+          });
+      const parsed = vapi.parseWebhook(req.body || {});
+      if (parsed.type === 'assistant-request') {
+        return parsed.assistantResponse;
+      }
+      if (parsed.type === 'status-update') {
+        return { ok: true, type: 'status-update', providerCallId: parsed.providerCallId, status: parsed.status };
+      }
+      if (parsed.type === 'end-of-call-report' || parsed.providerCallId) {
+        const saved = await processCallEvent(db, parsed, {
+          providers,
+          notify,
+          onStepWake: (c) => handleCallStepWake(db, c, { providers, baseUrl: baseUrlOf(req) }),
+          onInboundTrigger: (c) => triggerInboundCallRecipes(c, { providers, req }),
+        });
+        await handleInboundEvent(db, 'call.completed', {
+          callId: saved.id,
+          providerCallId: saved.provider_call_id,
+          runId: saved.run_id,
+          stepRunId: saved.step_run_id,
+          summary: saved.summary,
+          ...(saved.extracted || {}),
+        }).catch(() => {});
+        await tickScheduler(db, {
+          providers,
+          notify,
+          baseUrl: baseUrlOf(req),
+          checkCronTriggers: false,
+        }).catch(() => {});
+        return { ok: true, callId: saved.id };
+      }
+      return { ok: true, type: parsed.type || 'ignored' };
+    }
+
+    // mock provider webhook
+    const cfg = (await setting(db, 'recipe_providers')) || {};
+    if (env?.NODE_ENV === 'production' && cfg.calls !== 'mock') {
+      throw forbidden('Mock call webhook is disabled in production');
+    }
+    const payload = providers.calls.parseWebhook(req.body || {});
+    const saved = await processCallEvent(db, { ...payload, provider: 'mock' }, {
+      providers,
+      notify,
+      onStepWake: (c) => handleCallStepWake(db, c, { providers, baseUrl: baseUrlOf(req) }),
+      onInboundTrigger: (c) => triggerInboundCallRecipes(c, { providers, req }),
+    });
+    await handleInboundEvent(db, 'call.completed', {
+      callId: saved.id,
+      providerCallId: saved.provider_call_id,
+      runId: saved.run_id,
+      stepRunId: saved.step_run_id,
+      summary: saved.summary,
+      ...(saved.extracted || {}),
+    }).catch(() => {});
+    await tickScheduler(db, {
+      providers,
+      notify,
+      baseUrl: baseUrlOf(req),
+      checkCronTriggers: false,
+    }).catch(() => {});
+    return { ok: true, callId: saved.id };
+  });
+
+  app.post('/webhooks/sms/:provider', async (req, reply) => {
+    const providerName = req.params.provider;
+    if (!['twilio', 'mock'].includes(providerName)) {
+      throw badRequest(`Unsupported SMS webhook provider: ${providerName}`);
+    }
+
+    const secrets = await getProviderSecrets(db, env);
+    const providers = await providersFor(false, req);
+    let event = null;
+
+    if (providerName === 'twilio') {
+      const allowUnsigned = env?.ALLOW_UNSIGNED_WEBHOOKS === 'true';
+      if (!secrets.twilioAuthToken) {
+        if (!allowUnsigned) return reply.code(401).send({ error: 'Twilio auth token is not configured' });
+      } else {
+        const sig = req.headers['x-twilio-signature'];
+        const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+        const host = req.headers['x-forwarded-host'] || req.headers.host || 'localhost';
+        const candidateUrls = [
+          env?.PUBLIC_URL ? `${String(env.PUBLIC_URL).replace(/\/$/, '')}${req.url}` : null,
+          `${proto}://${host}${req.url}`,
+          `${req.protocol || 'http'}://${req.headers.host || 'localhost'}${req.url}`,
+        ].filter(Boolean);
+        const valid = candidateUrls.some((u) => verifyTwilioSignature(u, req.body || {}, sig, secrets.twilioAuthToken));
+        if (!valid) {
+          return reply.code(401).send({ error: 'Invalid Twilio webhook signature' });
+        }
+      }
+      const twilio = providers.sms?.name === 'twilio'
+        ? providers.sms
+        : new TwilioSmsProvider({ db, authToken: secrets.twilioAuthToken, fetchImpl });
+      event = twilio.parseWebhook(req.body || {});
+    } else {
+      const cfg = (await setting(db, 'recipe_providers')) || {};
+      if (env?.NODE_ENV === 'production' && cfg.sms !== 'mock') {
+        throw forbidden('Mock SMS webhook is disabled in production');
+      }
+      event = req.body || {};
+    }
+
+    await handleInboundEvent(db, 'sms.inbound', event);
+    await tickScheduler(db, {
+      providers,
+      notify,
+      baseUrl: baseUrlOf(req),
+      checkCronTriggers: false,
+    }).catch(() => {});
+
+    if (providerName === 'twilio') {
+      return reply.code(200).type('text/xml; charset=utf-8').send('<Response></Response>');
+    }
+    return { ok: true };
+  });
+
+  app.post('/webhooks/email', async (req, reply) => {
+    const webhookSecret = env?.EMAIL_WEBHOOK_SECRET || env?.APPROVAL_WEBHOOK_SECRET || null;
+    const providedSecret = req.headers['x-webhook-secret'];
+    let authorized = false;
+
+    if (webhookSecret && providedSecret && safeEqual(String(providedSecret), String(webhookSecret))) {
+      authorized = true;
+    } else {
+      try {
+        const access = await resolveNonApiAccess(req);
+        if (access?.automation || access?.isOwner) authorized = true;
+      } catch {
+        authorized = false;
+      }
+    }
+
+    if (!authorized) {
+      return reply.code(401).send({ error: 'Unauthorized email webhook' });
+    }
+
+    const payload = req.body || {};
+    const providers = await providersFor(false, req);
+    const ev = await handleInboundEvent(db, 'email.reply', payload);
+    await tickScheduler(db, {
+      providers,
+      notify,
+      baseUrl: baseUrlOf(req),
+      checkCronTriggers: false,
+    }).catch(() => {});
+
+    return { ok: true, ...ev };
+  });
+
+  // ================================================================= Dev / Mock Simulation Endpoints
+
+  async function handleMockInboundCall(req, reply) {
+    const access = req.access || (await resolveNonApiAccess(req));
+    requireOwner(access);
+    const cfg = (await setting(db, 'recipe_providers')) || {};
+    if (env?.NODE_ENV === 'production' && cfg.calls !== 'mock') {
+      throw forbidden('Mock endpoints are disabled in production');
+    }
+    const scenario = req.body?.scenario || 'urgent';
+    const payload = generateMockInboundPayload(scenario, req.body || {});
+    const providers = await providersFor(false, req);
+    const saved = await processCallEvent(db, payload, {
+      providers,
+      notify,
+      onInboundTrigger: (c) => triggerInboundCallRecipes(c, { providers, req }),
+    });
+    reply.code(201);
+    return formatCallRow(saved);
+  }
+
+  async function handleMockEmailReply(req) {
+    const access = req.access || (await resolveNonApiAccess(req));
+    requireOwner(access);
+    const cfg = (await setting(db, 'recipe_providers')) || {};
+    if (env?.NODE_ENV === 'production' && cfg.email !== 'mock') {
+      throw forbidden('Mock endpoints are disabled in production');
+    }
+    const body = req.body || {};
+    const threadId = body.threadId || `thread-mock-${newId().slice(0, 8)}`;
+    const existingOut = body.threadId
+      ? (await db.query(
+          `SELECT run_id, step_run_id, account, to_addresses, subject FROM recipe_mock_emails WHERE thread_id = $1 ORDER BY created_at ASC LIMIT 1`,
+          [threadId],
+        )).rows[0]
+      : null;
+
+    const runId = body.runId || existingOut?.run_id || null;
+    const stepRunId = existingOut?.step_run_id || null;
+    const fromAddr = body.from || existingOut?.to_addresses?.[0] || 'reply@sample.local';
+    const toAddr = body.to || 'owner@sample.local';
+    const subject = body.subject || (existingOut?.subject ? `Re: ${existingOut.subject}` : 'Re: Enquiry');
+    const textBody = body.body || 'Thanks, happy to proceed with a quote.';
+    const emailId = newId();
+    const messageId = `<mock-in-${emailId}@nectaros.local>`;
+
+    await db.query(
+      `INSERT INTO recipe_mock_emails
+         (id, run_id, step_run_id, account, direction, from_address, to_addresses, subject, body, message_id, thread_id)
+       VALUES ($1, $2, $3, $4, 'in', $5, $6, $7, $8, $9, $10)`,
+      [
+        emailId,
+        runId,
+        stepRunId,
+        existingOut?.account || 'personal',
+        fromAddr,
+        [toAddr],
+        subject,
+        textBody,
+        messageId,
+        threadId,
+      ],
+    );
+
+    const eventRes = await handleInboundEvent(db, 'email.reply', {
+      emailId,
+      messageId,
+      threadId,
+      from: fromAddr,
+      to: toAddr,
+      subject,
+      body: textBody,
+      runId,
+      ...(body.extracted && typeof body.extracted === 'object' ? body.extracted : {}),
+    });
+
+    let dryRun = true;
+    if (runId) {
+      const r = (await db.query('SELECT dry_run FROM recipe_runs WHERE id = $1', [runId])).rows[0];
+      if (r) dryRun = Boolean(r.dry_run);
+    }
+    await tickScheduler(db, {
+      providers: await providersFor(dryRun, req),
+      notify,
+      baseUrl: baseUrlOf(req),
+      checkCronTriggers: false,
+    }).catch(() => {});
+
+    return { ok: true, id: emailId, threadId, ...eventRes };
+  }
+
+  app.post('/api/dev/mock/inbound-call', handleMockInboundCall);
+  app.post('/dev/mock/inbound-call', handleMockInboundCall);
+  app.post('/api/dev/mock/email-reply', handleMockEmailReply);
+  app.post('/dev/mock/email-reply', handleMockEmailReply);
+
+  // ================================================================= Scheduler Worker Lifecycle
+
+  if (runRecipes) {
+    let tickTimer = null;
+    let purgeTimer = null;
+    let tickInFlight = false;
+
+    const runTick = async () => {
+      if (tickInFlight) return;
+      tickInFlight = true;
+      try {
+        const providers = await providersFor(false, null);
+        await tickScheduler(db, {
+          providers,
+          notify,
+          baseUrl: env?.PUBLIC_URL || '',
+          logger: app.log,
+        });
+      } catch (err) {
+        app.log?.error?.(err, 'Recipe scheduler tick failed');
+      } finally {
+        tickInFlight = false;
+      }
+    };
+
+    const runPurge = async () => {
+      try {
+        await purgeExpiredRecordings(db);
+      } catch (err) {
+        app.log?.error?.(err, 'Expired recording purge failed');
+      }
+    };
+
+    app.addHook('onReady', async () => {
+      tickTimer = setInterval(runTick, 60_000);
+      tickTimer.unref?.();
+      purgeTimer = setInterval(runPurge, 24 * 3600 * 1000);
+      purgeTimer.unref?.();
+    });
+
+    app.addHook('onClose', async () => {
+      if (tickTimer) clearInterval(tickTimer);
+      if (purgeTimer) clearInterval(purgeTimer);
+    });
+  }
+}

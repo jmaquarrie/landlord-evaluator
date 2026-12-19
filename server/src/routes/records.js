@@ -80,11 +80,17 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
 
   app.get('/api/audit', async (req) => {
     requireOwner(accessOf(req));
+    const limit = Math.min(Number(req.query.limit) || 200, 2000);
+    if (req.query.runId) {
+      return (await db.query(
+        `SELECT * FROM recipe_audit_events WHERE run_id = $1 ORDER BY at DESC LIMIT ${limit}`,
+        [req.query.runId],
+      )).rows;
+    }
     const params = [];
     const where = [];
     if (req.query.record_type) where.push(`record_type = $${params.push(req.query.record_type)}`);
     if (req.query.record_id) where.push(`record_id = $${params.push(req.query.record_id)}`);
-    const limit = Math.min(Number(req.query.limit) || 200, 2000);
     return (await db.query(
       `SELECT * FROM audit_log ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ${limit}`,
       params,

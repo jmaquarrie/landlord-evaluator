@@ -26,6 +26,7 @@ const app = await buildApp({
   logger: true,
   runEngagement: env.ENGAGEMENT_WORKER !== 'off',
   runScheduled: env.DEAL_RESEARCH_WORKER !== 'off',
+  runRecipes: env.RECIPE_WORKER !== 'off',
 });
 
 // Contacts archived longer than Settings > archive.contactDays are deleted for good, twice a day.

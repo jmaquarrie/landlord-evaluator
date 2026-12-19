@@ -45,6 +45,7 @@ const ChatLauncher = lazy(() => import('./os/pages/ChatPage.jsx').then((m) => ({
 const FeedbackTab = lazy(() => import('./os/Feedback.jsx'));
 const OutreachPage = lazy(() => import('./os/pages/OutreachPage.jsx'));
 const OutreachLetters = lazy(() => import('./os/pages/OutreachPage.jsx').then((m) => ({ default: m.OutreachLetters })));
+const RecipesPage = lazy(() => import('./os/pages/RecipesPage.jsx'));
 
 const icon = (d) => (
   <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -67,6 +68,7 @@ const NAV = [
   { id: 'finance', label: 'Finance', href: '#/finance', icon: icon(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />) },
   { id: 'workshop', label: 'Agent Workshop', href: '#/workshop', icon: icon(<><path d="M12 2v4m-7 4H2m20 0h-3M9 12h.1m5.9 0h.1M9 16h6"/><rect x="5" y="6" width="14" height="14" rx="4"/></>) },
   { id: 'workflows', label: 'Workflows', href: '#/workflows', icon: icon(<><rect x="3" y="3" width="6" height="6" rx="1"/><path d="M6 9v9h9m-3-3 3 3-3 3"/><rect x="15" y="15" width="6" height="6" rx="1"/></>) },
+  { id: 'recipes', label: 'Recipes', href: '#/recipes', icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
@@ -77,11 +79,11 @@ const GROUPS = [
   { label: 'Manage', ids: ['portfolio'] },
   { label: 'Finance', ids: ['finance','growth'] },
   { label: 'Relationships', ids: ['contacts','email','engagement'] },
-  { label: 'Assistant', ids: ['chat','ask','workshop','workflows'] },
+  { label: 'Assistant', ids: ['chat','ask','workshop','workflows','recipes'] },
 ];
 
 const SECTION_NAV = {
-  'buy-box': 'deals', workflows: 'workflows', deal: 'deals', deals: 'deals', 'deal-inbox': 'deals', viewings: 'deals', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
+  'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', deal: 'deals', deals: 'deals', 'deal-inbox': 'deals', viewings: 'deals', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts', company: 'contacts', engagement:'engagement',
@@ -196,7 +198,7 @@ function Sidebar({ active, onNavigate }) {
               {g.label}
               <svg aria-hidden="true" viewBox="0 0 16 16" className={cx('h-3 w-3',collapsed[g.label] && '-rotate-90')}><path d="m3 6 5 5 5-5" stroke="currentColor" fill="none" strokeWidth="1.6"/></svg>
             </button>}
-            {!collapsed[g.label] && g.ids.filter((id) => !['workflows','workshop','engagement'].includes(id) || session.isOwner).map((id) => item(byId[id]))}
+            {!collapsed[g.label] && g.ids.filter((id) => !['workflows','workshop','engagement','recipes'].includes(id) || session.isOwner).map((id) => item(byId[id]))}
           </div>
         ))}
       </nav>
@@ -758,6 +760,7 @@ function Shell() {
     case 'deal': page = <DealPage key={id} id={id} tab={tab} />; break;
     case 'workshop': page=<AgentWorkshop/>; break;
     case 'workflows': page = <WorkflowsPage />; break;
+    case 'recipes': page = <RecipesPage id={id === 'runs' ? undefined : id} runId={id === 'runs' ? tab : undefined} />; break;
     case 'buy-box': page = <BuyBoxPage />; break;
     case 'deals': page = <InboxPage />; break;
     case 'deal-inbox': page = <DealInbox item={id} />; break;

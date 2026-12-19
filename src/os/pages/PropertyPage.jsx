@@ -18,6 +18,7 @@ import { InvoicesPanel } from './Invoices.jsx';
 import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
 
 import { Journey } from './Investor.jsx';
+import { TranscriptModal, formatLondonDateTime } from '../components/CallsInbox.jsx';
 const TABS = [
   { id:'activity', label:'Activity' },
   { id: 'overview', label: 'Overview' },
@@ -62,6 +63,7 @@ function Property({ id, tab }) {
         <Tabs tabs={session.isOwner?TABS:TABS.filter(t=>t.id!=='activity')} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
       </div>
       {session.isOwner && tab !== 'money' && <Journey p={p} activity={tab==='activity'}/>}
+      {tab === 'activity' && <PropertyLogCard propertyId={p.id} />}
       {tab === 'overview' && <Overview p={p} canWrite={canWrite} reload={prop.reload} />}
       {tab === 'tenancy' && <Tenancy p={p} canWrite={canWrite} />}
       {tab === 'value' && <Value p={p} canWrite={canWrite} />}
@@ -209,6 +211,7 @@ function Overview({ p, canWrite, reload }) {
           {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
         </Card>
         <PropertyPhotos p={p} canWrite={canWrite} />
+        <PropertyLogCard propertyId={p.id} />
       </div>
       <div className="space-y-3 sm:space-y-4">
         <PropertyMapCard p={p} />
@@ -226,6 +229,94 @@ function Overview({ p, canWrite, reload }) {
       {editing && <EditPropertyModal p={p} defs={defs.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />}
       {transferring && <TransferModal p={p} onClose={() => setTransferring(false)} onSaved={() => { setTransferring(false); reload(); history.reload(); }} />}
     </div>
+  );
+}
+
+const LOG_ENTRY_TONE = {
+  urgent: 'danger',
+  alert: 'danger',
+  warning: 'warning',
+  call: 'accent',
+  recipe: 'accent',
+  sms: 'neutral',
+  email: 'neutral',
+  note: 'neutral',
+};
+
+function PropertyLogCard({ propertyId }) {
+  const log = useLoad(
+    () =>
+      api.get(`/api/properties/${propertyId}/log`).catch((e) => {
+        if (e?.status === 404 || e?.status === 403) return [];
+        throw e;
+      }),
+    `property-log-${propertyId}`,
+  );
+  const [openCallId, setOpenCallId] = useState(null);
+  const entries = Array.isArray(log.data) ? log.data : [];
+
+  return (
+    <>
+      <Card title="Property log" subtitle="Automated recipe and call entries">
+        <ErrorNotice error={log.error} onRetry={log.reload} />
+        {log.loading ? (
+          <Loading />
+        ) : entries.length === 0 ? (
+          <p className="text-sm text-muted">No automated recipe or call log entries yet.</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {entries.map((entry) => (
+              <li key={entry.id} className="space-y-1.5 py-2.5 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Tag tone={LOG_ENTRY_TONE[entry.entry_type] || 'neutral'}>
+                      {String(entry.entry_type || 'note').replace(/_/g, ' ')}
+                    </Tag>
+                    {entry.created_by && (
+                      <span className="text-xs text-muted">by {entry.created_by}</span>
+                    )}
+                  </div>
+                  <span className="text-xs tabular-nums text-muted">
+                    {formatLondonDateTime(entry.created_at)}
+                  </span>
+                </div>
+                {entry.text && (
+                  <p className="whitespace-pre-wrap text-sm text-ink">{entry.text}</p>
+                )}
+                {(entry.run_id || entry.call_id) && (
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    {entry.run_id && (
+                      <a
+                        href={`#/recipes/runs/${encodeURIComponent(entry.run_id)}`}
+                        className="font-medium text-teal hover:underline"
+                      >
+                        View recipe run →
+                      </a>
+                    )}
+                    {entry.call_id && (
+                      <button
+                        type="button"
+                        onClick={() => setOpenCallId(entry.call_id)}
+                        className="font-medium text-teal hover:underline"
+                      >
+                        Open call transcript →
+                      </button>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      {openCallId && (
+        <TranscriptModal
+          callId={openCallId}
+          onClose={() => setOpenCallId(null)}
+          onChanged={log.reload}
+        />
+      )}
+    </>
   );
 }
 

@@ -1,7 +1,7 @@
 // CRM table, HubSpot style: choose columns (custom fields included), sort, filter by trade,
 // star the core team, save views, act on many rows at once.
 import { useMemo, useState } from 'react';
-import { Button, Card, Modal, Select, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -445,10 +445,13 @@ function Contacts() {
                       </button>
                     </td>
                     <td className="whitespace-nowrap px-3 py-2">
-                      <button type="button" onClick={() => navigate(`/contact/${c.id}`)} className="flex items-center gap-2.5 text-left font-medium text-ink hover:underline">
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[11px] font-bold text-teal">{initials(c.name)}</span>
-                        {c.name}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button type="button" onClick={() => navigate(`/contact/${c.id}`)} className="flex items-center gap-2.5 text-left font-medium text-ink hover:underline">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[11px] font-bold text-teal">{initials(c.name)}</span>
+                          {c.name}
+                        </button>
+                        {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}
+                      </div>
                     </td>
                     {visibleCols.map((k) => <td key={k} className="whitespace-nowrap px-3 py-2">{renderCell(c, k)}</td>)}
                   </tr>
@@ -658,6 +661,7 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
     name: contact?.name || '', kind: contact?.kind || 'Other',
     company_id: contact?.company_id || '', company: contact?.company || '',
     email: contact?.email || '', phone: contact?.phone || '',
+    preferred_channel: contact?.preferred_channel || '', do_not_call: !!contact?.do_not_call,
     trades: contact?.trades || [], tags: (contact?.tags || []).join(', '), core_team: !!contact?.core_team, custom: contact?.custom || {},
     follow_up_days: contact?.follow_up_days ?? '', next_follow_up_on: contact?.next_follow_up_on || '',
   }));
@@ -678,6 +682,8 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
         ...form,
         company_id: form.company_id || null,
         company: form.company.trim() || picked?.name || '',
+        preferred_channel: form.preferred_channel || null,
+        do_not_call: !!form.do_not_call,
         tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean),
         follow_up_days: form.follow_up_days === '' || form.follow_up_days === null ? null : Math.max(0, Math.round(Number(form.follow_up_days)) || 0),
         next_follow_up_on: form.next_follow_up_on || null,
@@ -704,6 +710,17 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
           <TextInput label="Company name" hint="Synced when choosing a company, or enter text" value={form.company} onChange={(v) => set({ company: v })} />
           <TextInput label="Email" type="email" value={form.email} onChange={(v) => set({ email: v })} />
           <TextInput label="Phone" value={form.phone} onChange={(v) => set({ phone: v })} />
+          <Select
+            label="Preferred channel"
+            value={form.preferred_channel}
+            onChange={(v) => set({ preferred_channel: v })}
+            options={[
+              { value: '', label: 'No preference' },
+              { value: 'email', label: 'Email' },
+              { value: 'sms', label: 'SMS' },
+              { value: 'call', label: 'Phone call' },
+            ]}
+          />
           <TextInput label="Tags" hint="Separate with commas" value={form.tags} onChange={(v) => set({ tags: v })} />
           <TextInput label="Follow up every (days)" hint="Blank uses the cadence for this type (Settings > Rules)" inputMode="numeric" value={String(form.follow_up_days ?? '')} onChange={(v) => set({ follow_up_days: v.replace(/[^0-9]/g, '') })} />
           <TextInput label="Next follow-up on" type="date" hint="Overrides the cadence once" value={form.next_follow_up_on} onChange={(v) => set({ next_follow_up_on: v })} />
@@ -723,6 +740,7 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
           </div>
         </fieldset>
         <Toggle label="Core team" hint="People you use again and again. Starred in the table." checked={form.core_team} onChange={(v) => set({ core_team: v })} />
+        <Toggle label="Do not call (hard block)" hint="Blocks automated outbound calls to this contact." checked={form.do_not_call} onChange={(v) => set({ do_not_call: v })} />
         <CustomFieldInputs defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
       </div>
     </Modal>

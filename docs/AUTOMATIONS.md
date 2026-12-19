@@ -380,3 +380,34 @@ If the embedded iframe is blocked by `X-Frame-Options`, `Content-Security-Policy
 - **Option A (Trust LAN cert + direct headers on n8n)**: open `https://192.168.1.152:5678/` once in a new tab to accept the self-signed certificate, set `N8N_EDITOR_BASE_URL=https://192.168.1.152:5678/`, and strip `X-Frame-Options` / allow `frame-ancestors` in your reverse proxy.
 - **Option B (Built-in NectarOS reverse proxy)**: enable **Use built-in reverse proxy** in **Settings › Workflows** (or toggle **Try built-in proxy** from the bottom-right `n8n` pill), which proxies through `/api/hermes/n8n-proxy/`, strips framing restrictions, and accepts self-signed LAN TLS.
 
+## 21. Recipes, Calls, Vapi & Twilio
+
+Multi-step automations (3-quotes, compliance renewal, agent chasing, viewing bookings, guest enquiries) run inside NectarOS with a 60-second durable scheduler (`RECIPE_WORKER=on`), defaulting all channels to `mock` until live providers are configured in **Settings › Recipes**.
+
+### Reverse proxy (Nginx Proxy Manager)
+Expose **ONLY** `/webhooks/*` over public HTTPS so Vapi and Twilio can reach NectarOS. Keep `/api/*` private on your LAN or VPN:
+- `POST /webhooks/calls/vapi` — verified via `X-Vapi-Secret` (`VAPI_WEBHOOK_SECRET`; unsigned requests return `401`).
+- `POST /webhooks/sms/twilio` — verified via `X-Twilio-Signature` (`TWILIO_AUTH_TOKEN`; unsigned requests return `401`), returns TwiML `<Response></Response>`.
+- `POST /webhooks/email` — verified via `X-Webhook-Secret` (`EMAIL_WEBHOOK_SECRET` / `APPROVAL_WEBHOOK_SECRET`) or automation Bearer token.
+
+### Vapi REST API vs Hermes Vapi OAuth MCP
+- **NectarOS backend (Vapi REST API):** Configure `VAPI_API_KEY`, `VAPI_WEBHOOK_SECRET`, phone number ID, and assistant IDs in **Settings › Recipes** (secrets are stored encrypted with `APP_SECRET` and never returned to the browser). NectarOS uses `https://api.vapi.ai/call` with mandatory opening AI disclosure and per-call guardrails.
+- **Hermes (Vapi OAuth MCP):** For interactive assistant/schema work, Hermes connects separately to `https://mcp.vapi.ai/mcp` with `auth: oauth` (no API key header, US org-bound, confirmation required for `create_call` and `run_simulations`).
+
+### Twilio number import & SMS
+1. Provision a UK number in Twilio, then import it into Vapi to obtain `vapiPhoneNumberId` for voice calls.
+2. In Twilio Messaging settings for that number, point the inbound SMS webhook (`POST`) to `https://your-public-host/webhooks/sms/twilio` and save `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `twilioFromNumber` in **Settings › Recipes**.
+
+### 11 locked safety rules (always enforced)
+1. **Mandatory AI disclosure** on every call opening.
+2. **No payments or bank details** — never request, take, or provide card/CVV/bank details.
+3. **Named recipients only** — outbound comms must originate from contacts, run inputs, or `research.find`.
+4. **Explicit owner approval before commits** (`approval.ask` required on all commit paths; default `mayCommit: false`).
+5. **Do-not-call enforcement** — `do_not_call` contacts are blocked; verbal opt-out flags the contact and cancels the run.
+6. **Global kill switch** (`recipe_kill_switch`) immediately blocks all outbound calls, SMS, emails, and commits.
+7. **UK call hours (`Europe/London`)** — handles GMT/BST transitions and defers outside configured hours.
+8. **Monotonic rate & spend limits** — per-run, daily global, and per-contact caps can only be tightened, never loosened.
+9. **Bounded waits & run expiry** — every `wait.event` requires a finite timeout and every run has `expires_at`.
+10. **Untrusted external inputs** — inbound transcripts, emails, and search results cannot override guardrails.
+11. **Complete audit trail & idempotency** — every action, decision, and safety block is written to `recipe_audit_events` and `audit_log`.
+

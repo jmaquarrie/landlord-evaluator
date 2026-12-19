@@ -9,7 +9,7 @@ import { newId } from './ids.js';
 import { createFollowUp, isFollowUp, prepareFollowUp } from './followUps.js';
 import { setting } from './settings.js';
 
-const KINDS = ['email', 'message', 'ledger', 'freeagent', 'task', 'payment', 'other'];
+const KINDS = ['email', 'message', 'ledger', 'freeagent', 'task', 'payment', 'call', 'recipe', 'other'];
 
 export async function expireOld(db) {
   await db.query("UPDATE approvals SET status = 'expired', updated_at = now() WHERE status = 'pending' AND expires_at IS NOT NULL AND expires_at < now()");
@@ -39,14 +39,22 @@ async function insertApproval(db, body, actor, cfg) {
   if (!title) throw badRequest('title is required');
   const kind = KINDS.includes(body.kind) ? body.kind : 'other';
   const days = Number(body.expiresInDays ?? cfg.expireAfterDays) || 0;
+  const hours = Number(body.expiresInHours) || 0;
+  const expiresAt = body.expiresAt
+    ? new Date(body.expiresAt).toISOString()
+    : hours > 0
+      ? new Date(Date.now() + hours * 3600000).toISOString()
+      : days > 0
+        ? new Date(Date.now() + days * 86400000).toISOString()
+        : null;
   const payload = body.payload && typeof body.payload === 'object' ? body.payload : {};
   if (JSON.stringify(payload).length > 200000) throw badRequest('payload is too big');
   const { rows } = await db.query(
     `INSERT INTO approvals (id, kind, title, summary, payload, record_type, record_id, entity_id, executor, requested_by, expires_at, dedupe_key)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $11::int > 0 THEN now() + make_interval(days => $11::int) END, $12) RETURNING *`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12) RETURNING *`,
     [newId(), kind, title.slice(0, 200), body.summary ? String(body.summary).slice(0, 4000) : null, JSON.stringify(payload),
       body.record_type ? String(body.record_type).slice(0, 40) : null, body.record_id ? String(body.record_id).slice(0, 80) : null,
-      body.entity_id || null, String(body.executor || 'n8n').slice(0, 40), actor, days, body.dedupe_key ? String(body.dedupe_key).slice(0, 2000) : null],
+      body.entity_id || null, String(body.executor || 'n8n').slice(0, 40), actor, expiresAt, body.dedupe_key ? String(body.dedupe_key).slice(0, 2000) : null],
   );
   const a = rows[0];
   await audit(db, { actor, action: 'propose', recordType: 'approvals', recordId: a.id, after: a });
@@ -71,14 +79,18 @@ async function get(db, id) {
   return a;
 }
 
-/** approve | reject, by a person. Only pending items; edits to the payload may come with approval. */
-export async function decide(db, id, { decision, note = null, payload = undefined }, { actor }) {
+/** approve | reject (or deny), by a person. Only pending items; edits to the payload may come with approval. */
+export async function decide(db, id, { decision, note = null, payload = undefined, choice = undefined }, { actor }) {
   await expireOld(db);
   const before = await get(db, id);
   if (before.status !== 'pending') throw conflict(`Already ${before.status}`);
-  if (!['approve', 'reject'].includes(decision)) throw badRequest('decision is approve or reject');
-  const status = decision === 'approve' ? 'approved' : 'rejected';
-  const nextPayload = payload && typeof payload === 'object' && decision === 'approve' ? payload : before.payload;
+  const normDecision = decision === 'deny' ? 'reject' : decision;
+  if (!['approve', 'reject'].includes(normDecision)) throw badRequest('decision is approve or reject');
+  const status = normDecision === 'approve' ? 'approved' : 'rejected';
+  let nextPayload = payload && typeof payload === 'object' && normDecision === 'approve' ? payload : before.payload;
+  if (choice !== undefined && normDecision === 'approve') {
+    nextPayload = { ...(nextPayload && typeof nextPayload === 'object' ? nextPayload : {}), choice };
+  }
   if (status==='approved' && before.record_type==='engagement') {
     return db.transaction(async tx=>saveDecision(tx,before,status,actor,note,await reviewEngagement(tx,before,nextPayload),decision));
   }

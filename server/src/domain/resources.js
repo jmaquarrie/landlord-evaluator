@@ -39,6 +39,13 @@ export const ENGAGEMENT_RESOURCES = {
 export const MAIL_SYNC_RESOURCE = { table:'mail_sync_runs', scope:'owner' };
 export const WORKSHOP_RESOURCE = { table: 'workshop_agents', scope: 'owner' };
 
+export const RECIPE_RESOURCES = {
+  recipes: { table: 'recipes', scope: 'owner' },
+  runs: { table: 'recipe_runs', scope: 'owner' },
+  stepRuns: { table: 'recipe_step_runs', scope: 'owner' },
+  calls: { table: 'call_records', scope: 'owner' },
+};
+
 export const RESEARCH_RESOURCES = {
   searches: { table: 'deal_searches', scope: 'owner' },
   runs: { table: 'deal_search_runs', scope: 'owner' },
@@ -111,7 +118,7 @@ export const RESOURCES = {
   contacts: {
     scope: 'shared',
     table: 'contacts',
-    columns: ['kind', 'name', 'company', 'company_id', 'email', 'phone', 'trades', 'tags', 'core_team', 'custom', 'follow_up_days', 'next_follow_up_on'],
+    columns: ['kind', 'name', 'company', 'company_id', 'email', 'phone', 'trades', 'tags', 'core_team', 'custom', 'follow_up_days', 'next_follow_up_on', 'do_not_call', 'preferred_channel', 'notes'],
     softDelete: true, // DELETE archives (deleted_at); purged after settings.archive.contactDays
     json: ['custom'],
     arrays: ['trades', 'tags'],

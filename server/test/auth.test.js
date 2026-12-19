@@ -163,6 +163,16 @@ describe('per-entity access', () => {
     expect((await call('GET', '/api/research', null, 'owner')).status).toBe(200);
   });
 
+  it('keeps recipes, runs, calls, settings and mock routes owner-only', async () => {
+    for (const path of ['/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/limits', '/api/settings/providers']) {
+      expect((await call('GET', path, null, 'spouse')).status).toBe(403);
+    }
+    expect((await call('POST', '/api/recipes', { name: 'Test', steps: [{ id: 'a', type: 'notify', config: {} }] }, 'spouse')).status).toBe(403);
+    expect((await call('POST', '/api/dev/mock/inbound-call', { scenario: 'urgent' }, 'spouse')).status).toBe(403);
+    expect((await call('PUT', '/api/settings/kill-switch', { enabled: true }, 'spouse')).status).toBe(403);
+    expect((await call('GET', '/api/recipes', null, 'owner')).status).toBe(200);
+  });
+
   it('keeps investor records, modelling, insights and sync edits owner-only', async () => {
     for (const path of ['', '/search?q=sample', '/history/' + ids.houseA])
       expect((await call('GET', '/api/investor' + path, null, 'spouse')).status).toBe(403);

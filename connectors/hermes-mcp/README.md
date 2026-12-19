@@ -88,6 +88,10 @@ persona file (`SOUL.md`) or skills, add the same rule there so scheduled Hermes 
 | `email_settings` | Domains to pass to the app (with their type), how far back to look, who sends |
 | `submit_email` | Hand one email (and attachments, money lines you read, property) to the Email section |
 | `emails_to_send`, `report_sent` | Replies the owner approved; send them, then report back |
+| `list_recipes` | List automation recipes with triggers, inputs, limits, and enabled state |
+| `start_recipe` | Start a recipe run or dry run (NectarOS always enforces safety gates, limits, and approvals) |
+| `list_runs` | List recipe runs with optional status or recipe filters |
+| `get_call`, `list_inbox` | Read a call record (summary, extracted fields, transcript) or list Calls & Transcription Inbox items |
 
 **Email job.** Settings › Email shows a ready-made `hermes cron create ...` command. It holds no
 domain list: each run calls `email_settings` first, so domains added in Settings › Email are picked
@@ -98,7 +102,25 @@ Suggested routine for Hermes (a free model is enough): each morning call `today`
 `draft_chasers` with `dryRun: false`, and `propose` a short summary email to yourself. Before any
 paid model call, `ai_allowance`; after it, `log_ai_usage`.
 
-Claude Desktop and other MCP clients use the same command and env (under `mcpServers` for Claude).
+## Vapi OAuth MCP (for Hermes interactive management)
+
+NectarOS places and transcribes automated recipe calls through the **Vapi REST API** on the backend,
+whereas Hermes can separately connect to Vapi's own **OAuth MCP** server for interactive assistant,
+tool, and simulation management:
+
+```yaml
+mcp_servers:
+  vapi:
+    url: https://mcp.vapi.ai/mcp
+    auth: oauth
+```
+
+Notes for Vapi MCP:
+- Do **not** pass an `Authorization` or `VAPI_API_KEY` header in `config.yaml` — Vapi's MCP uses OAuth login.
+- Vapi MCP is **US org-bound** (`api.vapi.ai` organization).
+- Always require explicit human confirmation before calling mutating or call-placing MCP tools such as `create_call` or `run_simulations`.
+
+Claude Desktop and other MCP clients use the same `nectaros` command and env (under `mcpServers` for Claude).
 
 ## Run it by hand (testing)
 
@@ -109,3 +131,4 @@ APP_URL=http://nectaros.lan:8787 APP_TOKEN=<API_TOKEN> node connectors/hermes-mc
 It talks over stdio, so it waits silently for an MCP client.
 
 The [Agent Workshop](../../docs/WORKSHOP.md) uses the same connections. After updating the connector, restart the Hermes process that loaded it to discover `propose_page_change`. It proposes contact follow-up dates and property letting-agent assignments. Review on Today. `propose_project_task` remains available on projects.
+

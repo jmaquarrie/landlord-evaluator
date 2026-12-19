@@ -1,0 +1,578 @@
+// Comprehensive tests for NectarOS Recipes, Calls & Transcription Inbox (Phases 1–4).
+import { createHmac } from 'node:crypto';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { connectMemory, migrate } from '../src/db.js';
+import { buildApp } from '../src/app.js';
+import { ensureExampleRecipes, EXAMPLE_RECIPES } from '../src/domain/recipes/seeds.js';
+import { autoFixRecipeApprovals, tightenLimits, validateRecipe } from '../src/domain/recipes/validation.js';
+import { buildDisclosure, checkSafetyGate, isWithinCallHours, nextAllowedCallTime } from '../src/domain/recipes/safety.js';
+import { createProviders, saveProviderSecrets, TwilioSmsProvider, VapiCallProvider, verifyTwilioSignature } from '../src/domain/recipes/providers.js';
+import { createSignedApprovalLinks, runDryRun, startRun, tickScheduler } from '../src/domain/recipes/engine.js';
+import { createServer as createMcpServer } from '../../connectors/hermes-mcp/server.js';
+
+let db;
+let app;
+let attachmentsDir;
+let ownerToken;
+const ids = {};
+const API_TOKEN = 'test-recipes-automation-token';
+
+const req = async (method, url, payload, headers = {}) => {
+  const token = headers.authorization ? undefined : `Bearer ${ownerToken || API_TOKEN}`;
+  const res = await app.inject({
+    method,
+    url,
+    payload,
+    headers: {
+      ...(token ? { authorization: token } : {}),
+      'x-actor': 'owner-test',
+      ...headers,
+    },
+  });
+  let body = null;
+  if (res.body) {
+    try {
+      body = JSON.parse(res.body);
+    } catch {
+      body = res.body;
+    }
+  }
+  return { status: res.statusCode, headers: res.headers, body };
+};
+
+beforeAll(async () => {
+  db = await connectMemory();
+  await migrate(db);
+  attachmentsDir = await mkdtemp(path.join(tmpdir(), 'recipes-att-'));
+  app = await buildApp({ db, attachmentsDir, apiToken: API_TOKEN, runRecipes: false });
+
+  const setup = await app.inject({
+    method: 'POST',
+    url: '/api/auth/setup',
+    payload: { email: 'owner@sample.example', name: 'Sample Owner', password: 'correct horse battery staple' },
+  });
+  ownerToken = JSON.parse(setup.body).token;
+  await req('PUT', '/api/settings/limits', { forwardEmail: 'owner@sample.example', ownerName: 'Sample Owner' });
+
+  // Seed entity, property, project, and sample contact (Ofcom test numbers only).
+  ids.entity = (await req('POST', '/api/entities', { name: 'Sample Holdings Ltd', kind: 'ltd_company' })).body.id;
+  ids.property = (await req('POST', '/api/properties', {
+    entity_id: ids.entity,
+    name: '12 Sample Street',
+    address: '12 Sample Street, Sample Town',
+    postcode: 'AA1 1AA',
+  })).body.id;
+  ids.project = (await req('POST', '/api/projects', {
+    entity_id: ids.entity,
+    property_id: ids.property,
+    name: 'Sample Roof Works',
+  })).body.id;
+  ids.contact = (await req('POST', '/api/contacts', {
+    name: 'Sample Roofer',
+    company: 'Sample Roofing Ltd',
+    email: 'quotes@sample-roofing.example',
+    phone: '+447700900123',
+    trades: ['Roofing'],
+  })).body.id;
+  ids.agent = (await req('POST', '/api/contacts', {
+    name: 'Sample Lettings Agent',
+    company: 'Sample Lettings',
+    email: 'desk@sample-lettings.example',
+    phone: '+447700900110',
+    kind: 'letting_agent',
+  })).body.id;
+  await req('POST', '/api/record-links', {
+    contact_id: ids.agent,
+    record_type: 'property',
+    record_id: ids.property,
+    role: 'letting_agent',
+  });
+});
+
+afterAll(async () => {
+  await app.close();
+  await db.close();
+});
+
+describe('recipe seeds, validation, auto-fix & limit tightening', () => {
+  it('seeds all 10 example recipes idempotently and all pass validation', async () => {
+    const first = await req('POST', '/api/recipes/seed-examples', {});
+    expect(first.status).toBe(200);
+    expect(first.body.seeded).toBe(10);
+
+    const second = await ensureExampleRecipes(db);
+    expect(second.seeded).toBe(0);
+    expect(second.total).toBe(10);
+
+    const list = (await req('GET', '/api/recipes')).body;
+    expect(list.length).toBeGreaterThanOrEqual(10);
+    for (const r of EXAMPLE_RECIPES) {
+      const check = validateRecipe(r);
+      expect(check.valid, `${r.slug}: ${check.errors.map((e) => e.message).join('; ')}`).toBe(true);
+    }
+  });
+
+  it('flags unreachable steps, missing routes, waits without timeout, safety bypasses and unguarded commits', () => {
+    const bad = {
+      name: 'Unsafe test recipe',
+      limits: { mayCommit: true, skipDisclosure: true, allowPayments: true },
+      steps: [
+        { id: 'book', type: 'call.place', config: { to: '+447700900101', goal: 'Book and confirm Tuesday' }, next: 'missing_step' },
+        { id: 'wait_forever', type: 'wait.event', config: { event: 'email.reply' } },
+      ],
+    };
+    const res = validateRecipe(bad);
+    expect(res.valid).toBe(false);
+    const codes = res.issues.map((i) => i.code);
+    expect(codes).toContain('missing_route');
+    expect(codes).toContain('wait_without_timeout');
+    expect(codes).toContain('unreachable_step');
+    expect(codes).toContain('unguarded_commit');
+    expect(res.errors.some((e) => /disclosure|payment/i.test(e.message))).toBe(true);
+
+    const fixed = autoFixRecipeApprovals({
+      name: 'Needs approval',
+      limits: { mayCommit: true },
+      steps: [
+        { id: 'book', type: 'call.place', config: { to: '+447700900101', goal: 'Book and confirm slot' } },
+      ],
+    });
+    expect(fixed.steps.some((s) => s.type === 'approval.ask')).toBe(true);
+    expect(validateRecipe(fixed).unguardedCommitStepIds).toEqual([]);
+  });
+
+  it('only allows run overrides to tighten limits, never loosen them', () => {
+    const merged = tightenLimits(
+      { mayCommit: false, maxCallsPerRun: 4, maxCallMinutes: 6, maxSpendGBP: 500, expiresAfterDays: 10 },
+      { mayCommit: true, maxCallsPerRun: 99, maxCallMinutes: 2, maxSpendGBP: 250, expiresAfterDays: 30 },
+      { maxCallsPerDay: 10, defaultMaxCallsPerRun: 5, defaultMaxCallMinutes: 8, defaultExpiresAfterDays: 14 },
+    );
+    expect(merged.mayCommit).toBe(false);
+    expect(merged.maxCallsPerRun).toBe(4);
+    expect(merged.maxCallMinutes).toBe(2);
+    expect(merged.maxSpendGBP).toBe(250);
+    expect(merged.expiresAfterDays).toBe(10);
+  });
+
+  it('bumping version on recipe edit keeps live runs pinned to their start version', async () => {
+    const created = (await req('POST', '/api/recipes', {
+      name: 'Version pin recipe',
+      steps: [{ id: 's1', type: 'wait.duration', config: { days: 2 }, next: 's2' }, { id: 's2', type: 'notify', config: { title: 'v1', body: 'Done' } }],
+    })).body;
+    expect(created.version).toBe(1);
+
+    const run = await startRun(db, created.id, { dryRun: true, actor: 'owner' });
+    expect(run.recipe_version).toBe(1);
+
+    const updated = (await req('PUT', `/api/recipes/${created.id}`, {
+      ...created,
+      name: 'Version pin recipe v2',
+      steps: [{ id: 's1', type: 'notify', config: { title: 'v2', body: 'Changed' } }],
+    })).body;
+    expect(updated.version).toBe(2);
+
+    const fullRun = (await req('GET', `/api/runs/${run.id}`)).body;
+    expect(fullRun.recipe_version).toBe(1);
+    expect(fullRun.recipe.steps[0].type).toBe('wait.duration');
+  });
+});
+
+describe('Phase 1 acceptance: dry-run flows, persistence across restart, over-budget approval, kill switch', () => {
+  it('runs Three quotes end-to-end in dry-run mode through approval and logs to property file', async () => {
+    const res = await req('POST', '/api/recipes/three-quotes/dry-run', {
+      inputs: {
+        job: 'Fix slipped ridge tiles',
+        propertyId: ids.property,
+        trade: 'Roofing',
+        budget: 450,
+      },
+      mockScenario: 'quote_given',
+      propertyId: ids.property,
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.status).toBe('awaiting_approval');
+    expect(res.body.mockEmails.length).toBeGreaterThanOrEqual(3);
+    expect(res.body.calls.length).toBeGreaterThanOrEqual(1);
+    expect(res.body.approvals.length).toBe(1);
+
+    const approval = res.body.approvals[0];
+    // Automation token alone cannot approve itself.
+    const autoAttempt = await req(
+      'POST',
+      `/api/approvals/${approval.id}/decide`,
+      { decision: 'approve' },
+      { authorization: `Bearer ${API_TOKEN}` },
+    );
+    expect(autoAttempt.status).toBe(403);
+
+    const decided = await req('POST', `/api/approvals/${approval.id}/decide`, {
+      decision: 'approve',
+      choice: approval.payload?.options?.[0]?.key || 'approve',
+    });
+    expect(decided.status).toBe(200);
+
+    const after = (await req('GET', `/api/runs/${res.body.id}`)).body;
+    expect(after.status).toBe('completed');
+    expect(after.mockEmails.length).toBeGreaterThanOrEqual(4);
+
+    const propLog = (await req('GET', `/api/properties/${ids.property}/log`)).body;
+    expect(propLog.length).toBeGreaterThanOrEqual(1);
+
+    const auditRows = (await req('GET', `/api/audit?runId=${res.body.id}`)).body;
+    expect(auditRows.length).toBeGreaterThan(0);
+  });
+
+  it('runs Generic booking end-to-end in dry-run mode with tentative calendar event', async () => {
+    const res = await req('POST', '/api/recipes/generic-booking/dry-run', {
+      inputs: {
+        business: { name: 'Sample Gas Co', email: '', phone: '+447700900155' },
+        purpose: 'Annual boiler check',
+        preferredWindow: 'Next Thursday 14:00',
+        maxSpendGBP: 200,
+      },
+      mockScenario: 'booked',
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.status).toBe('awaiting_approval');
+    let after = res.body;
+    for (let i = 0; i < 3 && after.status === 'awaiting_approval'; i++) {
+      const pending = after.approvals.find((a) => a.status === 'pending');
+      if (!pending) break;
+      const decided = await req('POST', `/api/approvals/${pending.id}/decide`, { decision: 'approve' });
+      expect(decided.status).toBe(200);
+      after = (await req('GET', `/api/runs/${res.body.id}`)).body;
+    }
+    expect(after.status).toBe('completed');
+    expect(after.calendarEvents.length).toBe(1);
+    expect(after.calendarEvents[0].tentative).toBe(true);
+  });
+
+  it('persists a 2-day wait across a server restart and resumes when clock advances', async () => {
+    const recipe = (await req('POST', '/api/recipes', {
+      name: 'Two day wait test',
+      steps: [
+        { id: 'pause', type: 'wait.duration', config: { days: 2 }, next: 'done' },
+        { id: 'done', type: 'notify', config: { title: 'Resumed', body: 'After 2 days' } },
+      ],
+    })).body;
+
+    const startTime = new Date('2026-12-21T10:00:00Z');
+    const run = await startRun(db, recipe.id, { dryRun: true, now: startTime });
+    const providers = await createProviders({ db, dryRun: true });
+    await tickScheduler(db, { providers, now: startTime });
+
+    // Rebuild Fastify app against the same DB to simulate server restart.
+    await app.close();
+    app = await buildApp({ db, attachmentsDir, apiToken: API_TOKEN, runRecipes: false });
+
+    const mid = (await req('GET', `/api/runs/${run.id}`)).body;
+    expect(mid.status).toBe('waiting');
+
+    // Too early (+1 day): still waiting.
+    await tickScheduler(db, { providers, now: new Date(startTime.getTime() + 86400000) });
+    expect((await req('GET', `/api/runs/${run.id}`)).body.status).toBe('waiting');
+
+    // After 2 days (+49h): resumes and completes.
+    await tickScheduler(db, { providers, now: new Date(startTime.getTime() + 49 * 3600000) });
+    expect((await req('GET', `/api/runs/${run.id}`)).body.status).toBe('completed');
+  });
+
+  it('forces an approval when a mock call returns an over-budget offer', async () => {
+    const recipe = (await req('POST', '/api/recipes', {
+      name: 'Budget escalation test',
+      limits: { mayCommit: true, maxSpendGBP: 250, maxCallsPerRun: 2 },
+      steps: [
+        { id: 'call', type: 'call.place', config: { to: '{{inputs.phone}}', goal: 'Get roof quote' }, next: 'after' },
+        { id: 'after', type: 'notify', config: { title: 'After approval', body: 'Done' } },
+      ],
+    })).body;
+
+    const dry = await runDryRun(db, recipe.id, {
+      inputs: { phone: '+447700900160' },
+      mockScenario: 'over_budget',
+      providers: await createProviders({ db, dryRun: true }),
+      now: new Date('2026-12-21T11:00:00Z'),
+    });
+    expect(dry.status).toBe('awaiting_approval');
+    expect(dry.approvals.length).toBeGreaterThanOrEqual(1);
+    expect(dry.stepRuns.find((s) => s.step_id === 'after')).toBeUndefined();
+  });
+
+  it('stops an in-flight run before its next send when the kill switch is enabled', async () => {
+    const recipe = (await req('POST', '/api/recipes', {
+      name: 'Kill switch test',
+      steps: [
+        { id: 'send1', type: 'email.send', config: { to: '{{inputs.email}}', subject: 'First', body: 'Hi' }, next: 'wait' },
+        { id: 'wait', type: 'wait.duration', config: { hours: 1 }, next: 'send2' },
+        { id: 'send2', type: 'email.send', config: { to: '{{inputs.email}}', subject: 'Second', body: 'Follow up' } },
+      ],
+    })).body;
+
+    const t0 = new Date('2026-12-21T10:00:00Z');
+    const run = await startRun(db, recipe.id, { inputs: { email: 'test@sample.example' }, dryRun: true, now: t0 });
+    const providers = await createProviders({ db, dryRun: true });
+    await tickScheduler(db, { providers, now: t0 });
+    expect((await req('GET', `/api/runs/${run.id}`)).body.mockEmails).toHaveLength(1);
+
+    await req('PUT', '/api/settings/kill-switch', { enabled: true, reason: 'Safety pause' });
+    await tickScheduler(db, { providers, now: new Date(t0.getTime() + 2 * 3600000) });
+    expect((await req('GET', `/api/runs/${run.id}`)).body.mockEmails).toHaveLength(1);
+
+    await req('PUT', '/api/settings/kill-switch', { enabled: false, reason: '' });
+    await tickScheduler(db, { providers, now: new Date(t0.getTime() + 3 * 3600000) });
+    expect((await req('GET', `/api/runs/${run.id}`)).body.mockEmails).toHaveLength(2);
+    expect((await req('GET', `/api/runs/${run.id}`)).body.status).toBe('completed');
+  });
+
+  it('blocks outbound calls to do_not_call contacts and auto-sets DNC when requested on a call', async () => {
+    const dncContact = (await req('POST', '/api/contacts', {
+      name: 'No Call Sample',
+      phone: '+447700900180',
+      do_not_call: true,
+    })).body;
+    const gate = await checkSafetyGate(db, {
+      run: { id: 'r-dnc', dry_run: false, limits: { maxCallsPerRun: 5 } },
+      step: { id: 'c1', type: 'call.place' },
+      action: 'call.place',
+      recipient: dncContact.phone,
+      contact: dncContact,
+      now: new Date('2026-12-21T11:00:00Z'),
+    });
+    expect(gate.allowed).toBe(false);
+    expect(gate.code).toBe('do_not_call');
+
+    const callee = (await req('POST', '/api/contacts', {
+      name: 'Opt Out Sample',
+      phone: '+447700900181',
+    })).body;
+    const recipe = (await req('POST', '/api/recipes', {
+      name: 'DNC opt out test',
+      steps: [{ id: 'c1', type: 'call.place', config: { to: callee.phone, goal: 'Check availability' } }],
+    })).body;
+    const dry = await runDryRun(db, recipe.id, {
+      mockScenario: 'do_not_call',
+      providers: await createProviders({ db, dryRun: true }),
+      now: new Date('2026-12-21T11:00:00Z'),
+    });
+    expect(dry.status).toBe('cancelled');
+    const updatedContact = (await req('GET', `/api/contacts/${callee.id}`)).body;
+    expect(updatedContact.do_not_call).toBe(true);
+  });
+
+  it('respects Europe/London call hours and defers outside hours', () => {
+    const sunday = new Date('2026-12-20T12:00:00Z');
+    expect(isWithinCallHours(sunday, { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] })).toBe(false);
+    const next = nextAllowedCallTime(sunday, { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] });
+    expect(isWithinCallHours(next, { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] })).toBe(true);
+  });
+});
+
+describe('Phase 2 acceptance: Today transcription inbox, triage rules, signed single-use approvals', () => {
+  it('pins urgent calls to top with forward & push, and silently archives spam', async () => {
+    const urgent = await req('POST', '/api/dev/mock/inbound-call', { scenario: 'urgent' });
+    expect(urgent.status).toBe(201);
+    expect(urgent.body.inbox_state).toBe('new');
+    expect(urgent.body.forwarded_to).toBeTruthy();
+
+    const spam = await req('POST', '/api/dev/mock/inbound-call', { scenario: 'spam' });
+    expect(spam.status).toBe(201);
+    expect(spam.body.inbox_state).toBe('archived');
+
+    await req('POST', '/api/dev/mock/inbound-call', { scenario: 'dentist' });
+
+    const inbox = (await req('GET', '/api/calls?inbox=new,read')).body;
+    expect(inbox.length).toBeGreaterThanOrEqual(2);
+    expect(inbox[0].triage.urgency).toBe('urgent');
+    expect(inbox.some((c) => c.triage.category === 'spam')).toBe(false);
+
+    const archived = (await req('GET', '/api/calls?inbox=archived')).body;
+    expect(archived.some((c) => c.triage.category === 'spam')).toBe(true);
+
+    // Create task from urgent call.
+    const taskRes = await req('POST', `/api/calls/${urgent.body.id}/task`, {
+      project_id: ids.project,
+      name: 'Call letting agent about leak',
+    });
+    expect([200, 201]).toContain(taskRes.status);
+  });
+
+  it('redeems a single-use signed approval link once, rejects replay, and resumes the run', async () => {
+    const recipe = (await req('POST', '/api/recipes', {
+      name: 'Signed approval test',
+      steps: [
+        { id: 'ask', type: 'approval.ask', config: { question: 'Proceed with quote?' }, next: { onSuccess: 'done' } },
+        { id: 'done', type: 'notify', config: { title: 'Approved!', body: 'Proceeded' } },
+      ],
+    })).body;
+
+    const dry = await runDryRun(db, recipe.id, {
+      providers: await createProviders({ db, dryRun: true }),
+      now: new Date('2026-12-21T11:00:00Z'),
+    });
+    expect(dry.status).toBe('awaiting_approval');
+    const approval = dry.approvals[0];
+    const links = await createSignedApprovalLinks(db, approval.id, { baseUrl: 'https://nectaros.example' });
+    const approveLink = links.links.find((l) => l.decision === 'approve');
+    expect(approveLink.url).toContain('/api/approvals/signed/');
+    const approveToken = approveLink.token;
+
+    // Public (no Authorization header!) signed approval link.
+    const first = await app.inject({
+      method: 'POST',
+      url: `/api/approvals/signed/${approveToken}`,
+      headers: { accept: 'application/json' },
+    });
+    expect(first.statusCode).toBe(200);
+    expect((await req('GET', `/api/runs/${dry.id}`)).body.status).toBe('completed');
+
+    // Replay MUST fail.
+    const replay = await app.inject({
+      method: 'POST',
+      url: `/api/approvals/signed/${approveToken}`,
+      headers: { accept: 'application/json' },
+    });
+    expect([409, 410]).toContain(replay.statusCode);
+  });
+});
+
+describe('Phase 4 providers (Vapi REST, Twilio SMS, webhook signatures) & Hermes MCP', () => {
+  it('builds Vapi REST payload with mandatory disclosure and guardrails, and enforces idempotency', async () => {
+    const calls = [];
+    const fakeFetch = async (url, init) => {
+      calls.push({ url, init, body: JSON.parse(init.body) });
+      return {
+        ok: true,
+        status: 201,
+        json: async () => ({ id: 'vapi-call-123', status: 'queued' }),
+      };
+    };
+    const vapi = new VapiCallProvider({
+      db,
+      apiKey: 'vapi-test-key',
+      webhookSecret: 'vapi-hook-secret',
+      phoneNumberId: 'pn-twilio-001',
+      ownerName: 'Sample Owner',
+      fetchImpl: fakeFetch,
+    });
+
+    const disclosure = buildDisclosure('Sample Owner');
+    const r1 = await vapi.placeCall({
+      to: '+447700900190',
+      disclosure,
+      limits: { mayCommit: false, maxCallMinutes: 5, maxSpendGBP: 400 },
+      brief: 'Ask for roof quote',
+      idempotencyKey: 'idem-vapi-1',
+      webhookUrl: 'https://hooks.example/webhooks/calls/vapi',
+    });
+    const r2 = await vapi.placeCall({
+      to: '+447700900190',
+      disclosure,
+      limits: { mayCommit: false, maxCallMinutes: 5, maxSpendGBP: 400 },
+      idempotencyKey: 'idem-vapi-1',
+    });
+    expect(r1.providerCallId).toBe('vapi-call-123');
+    expect(r2.providerCallId).toBe('vapi-call-123');
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe('https://api.vapi.ai/call');
+    expect(calls[0].body.phoneNumberId).toBe('pn-twilio-001');
+    expect(calls[0].body.assistant.firstMessage).toBe(disclosure);
+    expect(calls[0].body.assistant.model.messages[0].content).toMatch(/card numbers.*bank account details/i);
+  });
+
+  it('rejects unsigned Vapi webhooks with 401 and handles assistant-request and end-of-call-report', async () => {
+    await saveProviderSecrets(db, { vapiWebhookSecret: 'super-secret-vapi' });
+
+    const unsigned = await app.inject({
+      method: 'POST',
+      url: '/webhooks/calls/vapi',
+      payload: { message: { type: 'end-of-call-report' } },
+    });
+    expect(unsigned.statusCode).toBe(401);
+
+    const inboundReq = await app.inject({
+      method: 'POST',
+      url: '/webhooks/calls/vapi',
+      headers: { 'x-vapi-secret': 'super-secret-vapi' },
+      payload: { message: { type: 'assistant-request' } },
+    });
+    expect(inboundReq.statusCode).toBe(200);
+    const inboundBody = JSON.parse(inboundReq.body);
+    expect(inboundBody.assistant.firstMessage).toMatch(/AI assistant/i);
+
+    const report = await app.inject({
+      method: 'POST',
+      url: '/webhooks/calls/vapi',
+      headers: { 'x-vapi-secret': 'super-secret-vapi' },
+      payload: {
+        message: {
+          type: 'end-of-call-report',
+          call: {
+            id: 'vapi-report-1',
+            type: 'inboundPhoneCall',
+            customer: { number: '+447700900110' },
+          },
+          durationSeconds: 42,
+          summary: 'Sample agent called about boiler check.',
+          transcript: 'AI: Hello\nUser: Boiler check next Tuesday.',
+        },
+      },
+    });
+    expect(report.statusCode).toBe(200);
+    const calls = (await req('GET', '/api/calls?inbox=new,read')).body;
+    expect(calls.some((c) => c.provider === 'vapi' && c.provider_call_id === 'vapi-report-1')).toBe(true);
+  });
+
+  it('sends Twilio SMS via REST and verifies X-Twilio-Signature HMAC-SHA1', async () => {
+    const authToken = 'twilio-test-auth';
+    await saveProviderSecrets(db, { twilioAuthToken: authToken });
+    const sent = [];
+    const twilio = new TwilioSmsProvider({
+      db,
+      accountSid: 'AC123456',
+      authToken,
+      fromNumber: '+447700900100',
+      fetchImpl: async (url, init) => {
+        sent.push({ url, init });
+        return { ok: true, status: 201, json: async () => ({ sid: 'SM123', status: 'queued', to: '+447700900123' }) };
+      },
+    });
+    const sms = await twilio.sendSms({ to: '+447700900123', body: 'Sample SMS', idempotencyKey: 'idem-sms-1' });
+    expect(sms.messageId).toBe('SM123');
+    expect(sent[0].url).toContain('AC123456/Messages.json');
+
+    const params = { MessageSid: 'SM999', From: '+447700900123', To: '+447700900100', Body: 'Yes Tuesday works' };
+    const webhookUrl = 'http://localhost/webhooks/sms/twilio';
+    const data = webhookUrl + Object.keys(params).sort().map((k) => `${k}${params[k]}`).join('');
+    const sig = createHmac('sha1', authToken).update(data, 'utf8').digest('base64');
+    expect(verifyTwilioSignature(webhookUrl, params, sig, authToken)).toBe(true);
+
+    const badSig = await app.inject({
+      method: 'POST',
+      url: '/webhooks/sms/twilio',
+      headers: { host: 'localhost', 'content-type': 'application/x-www-form-urlencoded', 'x-twilio-signature': 'bad' },
+      payload: new URLSearchParams(params).toString(),
+    });
+    expect(badSig.statusCode).toBe(401);
+
+    const goodSig = await app.inject({
+      method: 'POST',
+      url: '/webhooks/sms/twilio',
+      headers: { host: 'localhost', 'content-type': 'application/x-www-form-urlencoded', 'x-twilio-signature': sig },
+      payload: new URLSearchParams(params).toString(),
+    });
+    expect(goodSig.statusCode).toBe(200);
+    expect(goodSig.body).toContain('<Response></Response>');
+  });
+
+  it('registers recipes and call inbox tools on the Hermes MCP server', () => {
+    const mcp = createMcpServer({ url: 'http://localhost:8787', token: API_TOKEN });
+    expect(mcp).toBeTruthy();
+    const toolNames = Object.keys(mcp._registeredTools || {});
+    for (const name of ['list_recipes', 'start_recipe', 'list_runs', 'get_call', 'list_inbox']) {
+      expect(toolNames).toContain(name);
+    }
+  });
+});

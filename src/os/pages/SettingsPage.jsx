@@ -19,6 +19,7 @@ import { StorageSettings } from './StorageSettings.jsx';
 import { ImportSection, LearnedWording, ListSettingCard } from './ImportPage.jsx';
 import { PasswordButton } from '../Account.jsx';
 import { WorkflowSettings } from './WorkflowsPage.jsx';
+import RecipesSettings from './RecipesSettings.jsx';
 import { EnhancementsSettings } from '../Feedback.jsx';
 import { FieldModal, RECORD_TYPE_LABELS, slugKey } from '../fieldDefs.jsx';
 
@@ -29,6 +30,7 @@ const SECTIONS = [
   { id: 'templates', label: 'Project templates' },
   { id: 'rules', label: 'Rules and thresholds' },
   { id: 'workflows', label: 'Workflows' },
+  { id: 'recipes', label: 'Recipes & calls' },
   { id: 'automations', label: 'Automations' },
   { id: 'freeagent', label: 'FreeAgent' },
   { id: 'drive', label: 'Google Drive' },
@@ -68,6 +70,7 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'templates' && <TemplatesSection />}
               {active === 'rules' && <RulesSection />}
               {active === 'workflows' && session.isOwner && <><WorkflowSettings /><N8nHermesFrameworkCard /></>}
+              {active === 'recipes' && <RecipesSettings />}
               {active === 'automations' && <AutomationsSection />}
               {active === 'users' && <UsersSection />}
               {active === 'freeagent' && <FreeAgentSettings />}

@@ -25,6 +25,7 @@ import areaRoutes from './routes/area.js';
 import storageRoutes from './routes/storage.js';
 import { createStorage } from './domain/storage.js';
 import importRoutes from './routes/imports.js';
+import recipeRoutes from './routes/recipes.js';
 import { accessFor, userFromToken, usersExist } from './domain/auth.js';
 
 /**
@@ -39,9 +40,30 @@ import { accessFor, userFromToken, usersExist } from './domain/auth.js';
  * @param {object|null} [opts.freeagent]     FreeAgent OAuth app {clientId, clientSecret, redirectUri, environment}; defaults to FREEAGENT_* env
  * @param {string} [opts.companiesHouseKey]  defaults to COMPANIES_HOUSE_API_KEY env
  * @param {object} [opts.agent]              { notify, askAi, approvalToken } overrides for tests
+ * @param {boolean} [opts.runRecipes]        run the 60s recipe scheduler worker
  */
-export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey, freeagent, agent = {}, runScheduled = false, runEngagement = false }) {
+export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey, freeagent, agent = {}, runScheduled = false, runEngagement = false, runRecipes = false }) {
   const app = Fastify({ logger, bodyLimit: 20 * 1024 * 1024 });
+
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
+    req.rawBody = body;
+    if (!body || !body.trim()) {
+      const err = new Error("Body cannot be empty when content-type is set to 'application/json'");
+      err.statusCode = 400;
+      return done(err);
+    }
+    try {
+      done(null, JSON.parse(body));
+    } catch (err) {
+      err.statusCode = 400;
+      done(err);
+    }
+  });
+
+  app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (req, body, done) => {
+    req.rawBody = body;
+    done(null, Object.fromEntries(new URLSearchParams(body)));
+  });
 
   await app.register(multipart, { limits: { fileSize: maxUploadMb * 1024 * 1024, files: 20 } });
 
@@ -65,7 +87,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
         return;
       }
     }
-    if (PUBLIC.has(url) || url.startsWith('/api/calendar/feed/')) return;
+    if (PUBLIC.has(url) || url.startsWith('/api/calendar/feed/') || url.startsWith('/api/approvals/signed/')) return;
     if (!apiToken && !(await usersExist(db))) {
       req.access = { actor: xActor || 'owner', isOwner: true, read: new Set(), write: new Set() };
       return;
@@ -109,6 +131,14 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(hermesRoutes, { db, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
   await app.register(agentRoutes, { db, runEngagement, attachmentsDir, storage, fetchImpl, ...(freeagent !== undefined ? { freeagent } : {}), ...(statementAi !== undefined ? { statementAi } : {}), ...agent });
   await app.register(freeagentRoutes, { db, fetchImpl, ...(freeagent !== undefined ? { cfg: freeagent } : {}) });
+  await app.register(recipeRoutes, {
+    db,
+    env: agent.env || process.env,
+    fetchImpl,
+    askAi: agent.askAi !== undefined ? agent.askAi : askAiConfig(),
+    notify: agent.notify,
+    runRecipes,
+  });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
 
   if (staticDir && existsSync(staticDir)) {

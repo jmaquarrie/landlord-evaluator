@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { Button, Card, Modal, Row, Select, Tag } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Tag, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { ActionsMenu, AttachmentsPanel, ErrorNotice, Loading, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
 import { navigate } from '../../router.js';
-import { Notice } from '../../components/ui.jsx';
 import { dayMonth, initials } from '../format.js';
 import { ContactModal, companyHref, resolveCompany } from './ContactsPage.jsx';
 import { AllFieldsModal } from './ContactFields.jsx';
+
+const PREFERRED_CHANNEL_LABELS = { email: 'Email', sms: 'SMS', call: 'Phone call' };
 
 // Records a contact can be linked to, and how to list them.
 const LINKABLE = {
@@ -72,6 +73,13 @@ function Contact({ id }) {
     { label: 'Log', icon: '✎', onClick: () => document.getElementById('contact-timeline')?.scrollIntoView({ behavior: 'smooth' }) },
     { label: 'Link', icon: '⧉', onClick: () => setLinking(true), hide: !canWrite },
   ].filter((q) => !q.hide);
+  const toggleDnc = () => {
+    if (busy || !canWrite || c.deleted_at) return;
+    act(async () => {
+      await api.patch(`/api/contacts/${c.id}`, { do_not_call: !c.do_not_call });
+      contact.reload();
+    });
+  };
   // HubSpot-style record: profile and properties left, activity in the middle, associations right.
   return (
     <>
@@ -82,6 +90,7 @@ function Contact({ id }) {
             { label: 'Edit details', onClick: () => setEditing(true) },
             { label: 'Edit custom fields', onClick: () => setAllFields(true) },
             { label: c.core_team ? 'Remove from core team' : 'Add to core team', onClick: () => act(async () => { await api.patch(`/api/contacts/${c.id}`, { core_team: !c.core_team }); contact.reload(); }) },
+            { label: c.do_not_call ? 'Allow calls (remove DNC)' : 'Mark Do not call', onClick: toggleDnc },
             { label: 'Link to a record', onClick: () => setLinking(true) },
             'divider',
             { label: 'Delete', danger: true, onClick: remove },
@@ -99,7 +108,11 @@ function Contact({ id }) {
         <div className="space-y-4">
           <section className="rounded-lg border border-line bg-white p-3 sm:p-4 text-center">
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-teal-soft text-xl font-bold text-teal">{initials(c.name)}</span>
-            <h1 className="mt-3 font-display text-xl font-bold text-ink">{c.name}{c.core_team && <span className="ml-1.5" title="Core team">★</span>}</h1>
+            <h1 className="mt-3 flex flex-wrap items-center justify-center gap-1.5 font-display text-xl font-bold text-ink">
+              <span>{c.name}</span>
+              {c.core_team && <span title="Core team">★</span>}
+              {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}
+            </h1>
             <p className="text-sm text-muted">
               {c.kind}
               {c.kind && companyLabel ? ' · ' : ''}
@@ -122,6 +135,21 @@ function Contact({ id }) {
             <Row label="Company" value={companyLabel ? (linkedCompany?.id ? <a className="text-teal underline" href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />
             <Row label="Email" value={c.email ? <a className="text-teal underline" href={`mailto:${c.email}`}>{c.email}</a> : '—'} />
             <Row label="Phone" value={c.phone ? <a className="text-teal underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
+            <Row label="Preferred channel" value={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} />
+            <Row
+              label="Do not call"
+              value={c.do_not_call ? <Tag tone="danger" title="Do not call (hard block)">DNC</Tag> : 'Allowed'}
+            />
+            {canWrite && !c.deleted_at && (
+              <div className="border-t border-line py-2">
+                <Toggle
+                  label="Do not call (hard block)"
+                  hint="Blocks automated outbound calls"
+                  checked={!!c.do_not_call}
+                  onChange={toggleDnc}
+                />
+              </div>
+            )}
             <Row label="Trades" value={c.trades?.length ? <span className="flex flex-wrap justify-end gap-1">{c.trades.map((t) => <Tag key={t} tone="warning">{t}</Tag>)}</span> : '—'} />
             <Row label="Tags" value={c.tags?.length ? <span className="flex flex-wrap justify-end gap-1">{c.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span> : '—'} />
             {(defs.data || []).filter((d) => !d.archived && d.starred).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />)}

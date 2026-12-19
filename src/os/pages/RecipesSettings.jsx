@@ -1,0 +1,901 @@
+import { useEffect, useState } from 'react';
+import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { api, useLoad } from '../api.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
+import { ErrorNotice, Loading } from '../components.jsx';
+import { useSession } from '../session.jsx';
+import { LOCKED_SAFETY_RULES, formatLondonTime } from './RecipesPage.jsx';
+
+const WEEKDAYS = [
+  { value: 1, label: 'Mon' },
+  { value: 2, label: 'Tue' },
+  { value: 3, label: 'Wed' },
+  { value: 4, label: 'Thu' },
+  { value: 5, label: 'Fri' },
+  { value: 6, label: 'Sat' },
+  { value: 0, label: 'Sun' },
+];
+
+const TRIAGE_ACTIONS = [
+  { id: 'push', label: 'Push alert' },
+  { id: 'forward', label: 'Forward' },
+  { id: 'logProperty', label: 'Log to property' },
+  { id: 'archiveSilent', label: 'Archive silently' },
+  { id: 'inbox', label: 'Calls inbox' },
+  { id: 'digest', label: 'Digest' },
+];
+
+const HERMES_VAPI_MCP_YAML = `mcp_servers:
+  vapi:
+    url: https://mcp.vapi.ai/mcp
+    auth: oauth`;
+
+function isSecretConfigured(data, envKey, camelKey) {
+  if (!data) return false;
+  const upper = camelKey.charAt(0).toUpperCase() + camelKey.slice(1);
+  return Boolean(
+    data.secrets?.[envKey] ||
+    data.configured?.[envKey] ||
+    data[`${envKey}_CONFIGURED`] ||
+    data[`${camelKey}Configured`] ||
+    data[`${camelKey}Set`] ||
+    data[`has${upper}`],
+  );
+}
+
+function SecretInput({ label, hint, configured, value, onChange, disabled }) {
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-muted">{label}</span>
+        <Tag tone={configured ? 'success' : 'neutral'}>{configured ? 'Configured' : 'Not set'}</Tag>
+      </div>
+      <input
+        type="password"
+        autoComplete="new-password"
+        disabled={disabled}
+        placeholder={configured ? 'Enter new value to replace (write-only)' : 'Enter value (write-only)'}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-9 w-full rounded-md border border-line bg-white px-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft disabled:bg-paper"
+      />
+      {hint && <p className="text-xs text-muted">{hint}</p>}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Card 1: Global Kill Switch
+
+function KillSwitchCard({ canEdit }) {
+  const load = useLoad(() => api.get('/api/settings/kill-switch'), 'recipes-kill-switch');
+  const [form, setForm] = useState({ enabled: false, reason: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [savedMsg, setSavedMsg] = useState('');
+
+  useEffect(() => {
+    if (load.data) {
+      setForm({
+        enabled: Boolean(load.data.enabled),
+        reason: load.data.reason || '',
+      });
+    }
+  }, [load.data]);
+
+  const save = async (nextState) => {
+    setBusy(true);
+    setError(null);
+    setSavedMsg('');
+    try {
+      const payload = nextState || form;
+      const saved = await api.put('/api/settings/kill-switch', payload);
+      load.setData(saved);
+      setForm({ enabled: Boolean(saved.enabled), reason: saved.reason || '' });
+      setSavedMsg(saved.enabled ? 'Kill switch enabled — all outbound steps paused.' : 'Kill switch turned off.');
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (load.loading && !load.data) return <Card title="Global kill switch"><Loading /></Card>;
+
+  const enabled = Boolean(form.enabled);
+
+  return (
+    <Card
+      title="Global kill switch"
+      subtitle="Immediately pauses all outbound calls, SMS, emails, and commits across every recipe"
+      actions={<Tag tone={enabled ? 'danger' : 'success'}>{enabled ? 'PAUSED' : 'Active'}</Tag>}
+    >
+      <div className="space-y-3">
+        <ErrorNotice error={error || load.error} onRetry={load.reload} />
+        {savedMsg && <Notice tone={enabled ? 'warning' : 'success'}>{savedMsg}</Notice>}
+
+        <div className={cx('rounded-lg border p-3', enabled ? 'border-rose-200 bg-rose-50/70' : 'border-line bg-paper/40')}>
+          <Toggle
+            label="Pause all outbound recipe steps immediately"
+            hint="Active waiting runs stay paused safely until you switch this back off."
+            checked={enabled}
+            onChange={(v) => {
+              if (!canEdit) return;
+              const next = { ...form, enabled: v };
+              setForm(next);
+              save(next);
+            }}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-end gap-2">
+          <TextInput
+            className="min-w-[240px] flex-1"
+            label="Reason note (optional)"
+            placeholder="e.g. Pausing outbound calls while updating assistant prompt"
+            disabled={!canEdit}
+            value={form.reason}
+            onChange={(reason) => { setForm({ ...form, reason }); setSavedMsg(''); }}
+          />
+          {canEdit && (
+            <Button variant="primary" disabled={busy} onClick={() => save()}>
+              {busy ? 'Saving…' : 'Save note'}
+            </Button>
+          )}
+        </div>
+
+        {(load.data?.updatedAt || load.data?.updatedBy) && (
+          <p className="text-xs text-muted">
+            Last updated {load.data.updatedAt ? formatLondonTime(load.data.updatedAt, { year: true }) : ''}
+            {load.data.updatedBy ? ` by ${load.data.updatedBy}` : ''}
+          </p>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Card 2: Global Safety Limits
+
+function SafetyLimitsCard({ canEdit }) {
+  const load = useLoad(() => api.get('/api/settings/limits'), 'recipes-limits');
+  const [form, setForm] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [savedMsg, setSavedMsg] = useState('');
+
+  useEffect(() => {
+    if (load.data) {
+      setForm({
+        ownerName: '',
+        forwardEmail: '',
+        maxCallsPerDay: 10,
+        maxAttemptsPerContactPerDay: 2,
+        defaultMaxCallsPerRun: 5,
+        defaultMaxCallMinutes: 8,
+        defaultExpiresAfterDays: 14,
+        recordingRetentionDays: 90,
+        cottageNumber: '',
+        ...load.data,
+        callHours: {
+          start: '09:00',
+          end: '18:00',
+          days: [1, 2, 3, 4, 5, 6],
+          ...(load.data.callHours || {}),
+        },
+      });
+    }
+  }, [load.data]);
+
+  const save = async (e) => {
+    e.preventDefault();
+    if (!form) return;
+    setBusy(true);
+    setError(null);
+    setSavedMsg('');
+    try {
+      const saved = await api.put('/api/settings/limits', form);
+      load.setData(saved);
+      setSavedMsg('Safety limits saved.');
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (load.loading && !form) return <Card title="Global safety limits"><Loading /></Card>;
+  if (!form) return <Card title="Global safety limits"><ErrorNotice error={load.error} onRetry={load.reload} /></Card>;
+
+  const setNum = (key, v) => {
+    setForm((f) => ({ ...f, [key]: v === '' ? '' : Number(v) }));
+    setSavedMsg('');
+  };
+
+  return (
+    <Card title="Global safety limits" subtitle="Hard ceilings that apply to every recipe and run">
+      <form onSubmit={save} className="space-y-4">
+        <ErrorNotice error={error || load.error} />
+        {savedMsg && <Notice tone="success">{savedMsg}</Notice>}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextInput
+            label="Owner name (used in mandatory AI call disclosure)"
+            placeholder="the property owner"
+            hint={`Opening line: "Hi, I'm an AI assistant calling on behalf of ${form.ownerName || 'the property owner'}."`}
+            disabled={!canEdit}
+            value={form.ownerName}
+            onChange={(ownerName) => { setForm({ ...form, ownerName }); setSavedMsg(''); }}
+          />
+          <TextInput
+            label="Forwarding email"
+            type="email"
+            placeholder="owner@example.com"
+            hint="Personal email used when call triage rules forward calls or summaries."
+            disabled={!canEdit}
+            value={form.forwardEmail}
+            onChange={(forwardEmail) => { setForm({ ...form, forwardEmail }); setSavedMsg(''); }}
+          />
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <TextInput label="Max calls per day" type="number" min="0" disabled={!canEdit} value={form.maxCallsPerDay} onChange={(v) => setNum('maxCallsPerDay', v)} />
+          <TextInput label="Max attempts / contact / day" type="number" min="1" disabled={!canEdit} value={form.maxAttemptsPerContactPerDay} onChange={(v) => setNum('maxAttemptsPerContactPerDay', v)} />
+          <TextInput label="Default max calls / run" type="number" min="0" disabled={!canEdit} value={form.defaultMaxCallsPerRun} onChange={(v) => setNum('defaultMaxCallsPerRun', v)} />
+          <TextInput label="Default max call minutes" type="number" min="1" disabled={!canEdit} value={form.defaultMaxCallMinutes} onChange={(v) => setNum('defaultMaxCallMinutes', v)} />
+          <TextInput label="Default run expiry (days)" type="number" min="1" disabled={!canEdit} value={form.defaultExpiresAfterDays} onChange={(v) => setNum('defaultExpiresAfterDays', v)} />
+          <TextInput label="Recording retention (days)" type="number" min="1" disabled={!canEdit} value={form.recordingRetentionDays} onChange={(v) => setNum('recordingRetentionDays', v)} />
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-lg border border-line bg-paper/40 p-3 space-y-2">
+            <div className="text-xs font-semibold text-ink">Permitted calling hours (Europe/London)</div>
+            <div className="grid grid-cols-2 gap-2">
+              <TextInput
+                label="Start"
+                type="time"
+                disabled={!canEdit}
+                value={form.callHours.start}
+                onChange={(start) => { setForm({ ...form, callHours: { ...form.callHours, start } }); setSavedMsg(''); }}
+              />
+              <TextInput
+                label="End"
+                type="time"
+                disabled={!canEdit}
+                value={form.callHours.end}
+                onChange={(end) => { setForm({ ...form, callHours: { ...form.callHours, end } }); setSavedMsg(''); }}
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {WEEKDAYS.map((d) => {
+                const days = form.callHours.days || [];
+                const on = days.includes(d.value);
+                return (
+                  <button
+                    key={d.value}
+                    type="button"
+                    disabled={!canEdit}
+                    aria-pressed={on}
+                    onClick={() => {
+                      const nextDays = on ? days.filter((x) => x !== d.value) : [...days, d.value];
+                      setForm({ ...form, callHours: { ...form.callHours, days: nextDays } });
+                      setSavedMsg('');
+                    }}
+                    className={cx('rounded-md border px-2.5 py-1 text-xs font-medium', on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted')}
+                  >
+                    {d.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-line bg-paper/40 p-3">
+            <TextInput
+              label="Cottage / holiday let phone number"
+              placeholder="+447..."
+              hint="Used to match inbound guest enquiry calls to the cottage recipe trigger."
+              disabled={!canEdit}
+              value={form.cottageNumber}
+              onChange={(cottageNumber) => { setForm({ ...form, cottageNumber }); setSavedMsg(''); }}
+            />
+          </div>
+        </div>
+
+        {canEdit && (
+          <div>
+            <Button type="submit" variant="primary" disabled={busy}>
+              {busy ? 'Saving…' : 'Save safety limits'}
+            </Button>
+          </div>
+        )}
+
+        <details className="rounded-lg border border-line bg-paper/40 p-3 text-xs">
+          <summary className="cursor-pointer font-semibold text-ink">
+            11 locked safety rules (read-only platform guarantees)
+          </summary>
+          <ol className="mt-2 space-y-1.5 pl-4 list-decimal text-muted">
+            {LOCKED_SAFETY_RULES.map((r) => (
+              <li key={r.id}>
+                <strong className="text-ink">{r.title}:</strong> {r.detail}
+              </li>
+            ))}
+          </ol>
+        </details>
+      </form>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Card 3: Call Triage Rules
+
+function describeMatch(match) {
+  if (!match || match.always) return 'Always matches (fallback)';
+  const parts = [];
+  if (match.urgency) parts.push(`urgency = ${match.urgency}`);
+  if (match.inPropertyFile) parts.push('caller in property file');
+  if (Array.isArray(match.categories) && match.categories.length) parts.push(`category in [${match.categories.join(', ')}]`);
+  if (match.number) parts.push(`number = ${match.number}`);
+  return parts.join(' · ') || JSON.stringify(match);
+}
+
+function TriageRulesCard({ canEdit }) {
+  const load = useLoad(() => api.get('/api/settings/triage'), 'recipes-triage');
+  const [rules, setRules] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [savedMsg, setSavedMsg] = useState('');
+
+  useEffect(() => {
+    if (load.data) {
+      setRules(JSON.parse(JSON.stringify(load.data.rules || [])));
+    }
+  }, [load.data]);
+
+  const move = (idx, dir) => {
+    const j = idx + dir;
+    if (j < 0 || j >= rules.length) return;
+    const next = [...rules];
+    [next[idx], next[j]] = [next[j], next[idx]];
+    setRules(next);
+    setSavedMsg('');
+  };
+
+  const updateRule = (idx, patch) => {
+    setRules((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+    setSavedMsg('');
+  };
+
+  const toggleAction = (idx, actionId) => {
+    const cur = rules[idx]?.actions || [];
+    const next = cur.includes(actionId) ? cur.filter((a) => a !== actionId) : [...cur, actionId];
+    updateRule(idx, { actions: next });
+  };
+
+  const addRule = () => {
+    const id = `rule_${Date.now().toString(36)}`;
+    const insertIdx = Math.max(0, rules.length - 1);
+    const next = [...rules];
+    next.splice(insertIdx, 0, {
+      id,
+      label: 'New triage rule',
+      enabled: true,
+      match: { categories: ['maintenance'] },
+      actions: ['inbox', 'push'],
+    });
+    setRules(next);
+    setSavedMsg('');
+  };
+
+  const removeRule = async (idx) => {
+    const r = rules[idx];
+    if (!(await confirmDialog({
+      title: 'Delete triage rule',
+      message: `Remove triage rule "${r.label}"?`,
+      confirmLabel: 'Remove',
+      cancelLabel: 'Cancel',
+      danger: true,
+    }))) return;
+    setRules((prev) => prev.filter((_, i) => i !== idx));
+    setSavedMsg('');
+  };
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    setSavedMsg('');
+    try {
+      const saved = await api.put('/api/settings/triage', { rules });
+      load.setData(saved);
+      setRules(JSON.parse(JSON.stringify(saved.rules || rules)));
+      setSavedMsg('Call triage rules saved.');
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (load.loading && !load.data) return <Card title="Call triage rules"><Loading /></Card>;
+
+  return (
+    <Card
+      title="Call triage rules"
+      subtitle="Ordered list evaluated top-to-bottom — first match wins"
+      actions={
+        canEdit && (
+          <div className="flex gap-2">
+            <Button size="sm" onClick={addRule}>+ Add rule</Button>
+            <Button size="sm" variant="primary" disabled={busy} onClick={save}>
+              {busy ? 'Saving…' : 'Save triage rules'}
+            </Button>
+          </div>
+        )
+      }
+    >
+      <div className="space-y-3">
+        <ErrorNotice error={error || load.error} onRetry={load.reload} />
+        {savedMsg && <Notice tone="success">{savedMsg}</Notice>}
+
+        {rules.length === 0 ? (
+          <p className="text-sm text-muted">No triage rules configured.</p>
+        ) : (
+          <div className="space-y-2.5">
+            {rules.map((r, idx) => (
+              <div key={r.id || idx} className="rounded-lg border border-line bg-paper/30 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
+                    <span className="text-xs font-semibold text-muted">{idx + 1}.</span>
+                    <input
+                      aria-label="Rule label"
+                      disabled={!canEdit}
+                      value={r.label || ''}
+                      onChange={(e) => updateRule(idx, { label: e.target.value })}
+                      className="h-8 flex-1 min-w-[160px] rounded-md border border-line bg-white px-2.5 text-sm font-medium text-ink focus:border-teal focus:outline-none"
+                    />
+                    <Tag>{describeMatch(r.match)}</Tag>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <Toggle
+                      label="On"
+                      checked={r.enabled !== false}
+                      onChange={(v) => canEdit && updateRule(idx, { enabled: v })}
+                    />
+                    {canEdit && (
+                      <>
+                        <Button size="sm" variant="ghost" aria-label="Move up" disabled={idx === 0} onClick={() => move(idx, -1)}>↑</Button>
+                        <Button size="sm" variant="ghost" aria-label="Move down" disabled={idx === rules.length - 1} onClick={() => move(idx, 1)}>↓</Button>
+                        {!r.match?.always && (
+                          <Button size="sm" variant="ghost" aria-label={`Remove ${r.label}`} onClick={() => removeRule(idx)}>×</Button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <span className="text-xs font-medium text-muted">Actions:</span>
+                  {TRIAGE_ACTIONS.map((a) => {
+                    const checked = (r.actions || []).includes(a.id);
+                    return (
+                      <label key={a.id} className="flex cursor-pointer items-center gap-1.5 text-xs text-ink">
+                        <input
+                          type="checkbox"
+                          disabled={!canEdit}
+                          checked={checked}
+                          onChange={() => toggleAction(idx, a.id)}
+                          className="accent-teal"
+                        />
+                        {a.label}
+                      </label>
+                    );
+                  })}
+                  <label className="ml-auto flex items-center gap-1.5 text-xs text-muted">
+                    Retain (days):
+                    <input
+                      type="number"
+                      min="1"
+                      placeholder="Default"
+                      disabled={!canEdit}
+                      value={r.retainDays ?? ''}
+                      onChange={(e) => updateRule(idx, { retainDays: e.target.value === '' ? undefined : Number(e.target.value) })}
+                      className="h-7 w-20 rounded border border-line bg-white px-2 text-xs text-ink"
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Card 4: Providers & Vapi + Twilio Setup
+
+function ProvidersCard({ canEdit }) {
+  const load = useLoad(() => api.get('/api/settings/providers'), 'recipes-providers');
+  const [form, setForm] = useState(null);
+  const [secrets, setSecrets] = useState({
+    VAPI_API_KEY: '',
+    VAPI_WEBHOOK_SECRET: '',
+    TWILIO_ACCOUNT_SID: '',
+    TWILIO_AUTH_TOKEN: '',
+    NTFY_TOKEN: '',
+  });
+  const [vapiStatus, setVapiStatus] = useState(null);
+  const [fetchingVapi, setFetchingVapi] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [savedMsg, setSavedMsg] = useState('');
+  const [copiedKey, setCopiedKey] = useState('');
+
+  useEffect(() => {
+    if (load.data) {
+      setForm({
+        calls: 'mock',
+        sms: 'mock',
+        email: 'mock',
+        notify: 'mock',
+        vapiPhoneNumberId: '',
+        vapiAssistantId: '',
+        vapiInboundAssistantId: '',
+        twilioFromNumber: '',
+        ntfyUrl: '',
+        ntfyTopic: '',
+        ...load.data,
+      });
+    }
+  }, [load.data]);
+
+  const fetchVapi = async () => {
+    setFetchingVapi(true);
+    setError(null);
+    try {
+      const res = await api.get('/api/recipes/vapi/status');
+      setVapiStatus(res);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setFetchingVapi(false);
+    }
+  };
+
+  const save = async (e) => {
+    e.preventDefault();
+    if (!form) return;
+    setBusy(true);
+    setError(null);
+    setSavedMsg('');
+    try {
+      const payload = {
+        calls: form.calls,
+        sms: form.sms,
+        email: form.email,
+        notify: form.notify,
+        vapiPhoneNumberId: form.vapiPhoneNumberId || '',
+        vapiAssistantId: form.vapiAssistantId || '',
+        vapiInboundAssistantId: form.vapiInboundAssistantId || '',
+        twilioFromNumber: form.twilioFromNumber || '',
+        ntfyUrl: form.ntfyUrl || '',
+        ntfyTopic: form.ntfyTopic || '',
+      };
+      for (const [k, v] of Object.entries(secrets)) {
+        if (v && v.trim()) payload[k] = v.trim();
+      }
+      const saved = await api.put('/api/settings/providers', payload);
+      load.setData(saved);
+      setSecrets({
+        VAPI_API_KEY: '',
+        VAPI_WEBHOOK_SECRET: '',
+        TWILIO_ACCOUNT_SID: '',
+        TWILIO_AUTH_TOKEN: '',
+        NTFY_TOKEN: '',
+      });
+      setSavedMsg('Provider configuration saved.');
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyText = async (key, text) => {
+    await navigator.clipboard?.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey((k) => (k === key ? '' : k)), 1800);
+  };
+
+  if (load.loading && !form) return <Card title="Providers & Vapi + Twilio setup"><Loading /></Card>;
+  if (!form) return <Card title="Providers & Vapi + Twilio setup"><ErrorNotice error={load.error} onRetry={load.reload} /></Card>;
+
+  const allMock = form.calls === 'mock' && form.sms === 'mock' && form.email === 'mock' && form.notify === 'mock';
+  const assistants = vapiStatus?.assistants || [];
+  const phoneNumbers = vapiStatus?.phoneNumbers || [];
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+
+  const webhooks = [
+    { id: 'vapi', label: 'Vapi calls webhook', path: '/webhooks/calls/vapi' },
+    { id: 'twilio', label: 'Twilio SMS webhook', path: '/webhooks/sms/twilio' },
+    { id: 'email', label: 'Inbound email webhook', path: '/webhooks/email' },
+  ];
+
+  return (
+    <Card
+      title="Providers & Vapi + Twilio setup"
+      subtitle="Choose mock (safe testing) or live outbound providers"
+    >
+      <form onSubmit={save} className="space-y-5">
+        <ErrorNotice error={error || load.error} />
+        {savedMsg && <Notice tone="success">{savedMsg}</Notice>}
+        {allMock && (
+          <Notice tone="neutral">
+            Safe mode active: all channels are set to <strong>mock</strong>. No real phone calls, SMS, or emails will be sent.
+          </Notice>
+        )}
+
+        {/* Channel Selectors */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Select
+            label="Calls provider"
+            disabled={!canEdit}
+            value={form.calls}
+            onChange={(calls) => { setForm({ ...form, calls }); setSavedMsg(''); }}
+            options={[{ value: 'mock', label: 'Mock (simulated)' }, { value: 'vapi', label: 'Vapi (live voice)' }]}
+          />
+          <Select
+            label="SMS provider"
+            disabled={!canEdit}
+            value={form.sms}
+            onChange={(sms) => { setForm({ ...form, sms }); setSavedMsg(''); }}
+            options={[{ value: 'mock', label: 'Mock (simulated)' }, { value: 'twilio', label: 'Twilio (live SMS)' }]}
+          />
+          <Select
+            label="Email provider"
+            disabled={!canEdit}
+            value={form.email}
+            onChange={(email) => { setForm({ ...form, email }); setSavedMsg(''); }}
+            options={[{ value: 'mock', label: 'Mock (simulated)' }, { value: 'hermes', label: 'Hermes mail' }]}
+          />
+          <Select
+            label="Notifications provider"
+            disabled={!canEdit}
+            value={form.notify}
+            onChange={(notify) => { setForm({ ...form, notify }); setSavedMsg(''); }}
+            options={[{ value: 'mock', label: 'Mock (simulated)' }, { value: 'ntfy', label: 'ntfy push' }]}
+          />
+        </div>
+
+        {/* Vapi Voice (REST API) */}
+        <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-ink">Vapi voice (REST API)</h3>
+              <p className="text-xs text-muted">Used by NectarOS backend to place and transcribe calls.</p>
+            </div>
+            <Button size="sm" onClick={fetchVapi} disabled={fetchingVapi}>
+              {fetchingVapi ? 'Fetching…' : 'Fetch assistants & numbers from Vapi'}
+            </Button>
+          </div>
+
+          {vapiStatus?.error && <Notice tone="warning">{vapiStatus.error}</Notice>}
+          {vapiStatus && !vapiStatus.error && (
+            <Notice tone={vapiStatus.configured ? 'success' : 'warning'}>
+              {vapiStatus.configured
+                ? `Connected to Vapi — found ${assistants.length} assistant(s) and ${phoneNumbers.length} phone number(s).`
+                : 'Vapi API key is not configured on the server yet.'}
+            </Notice>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SecretInput
+              label="VAPI_API_KEY"
+              disabled={!canEdit}
+              configured={isSecretConfigured(load.data, 'VAPI_API_KEY', 'vapiApiKey') || Boolean(vapiStatus?.configured)}
+              value={secrets.VAPI_API_KEY}
+              onChange={(v) => setSecrets({ ...secrets, VAPI_API_KEY: v })}
+            />
+            <SecretInput
+              label="VAPI_WEBHOOK_SECRET"
+              disabled={!canEdit}
+              configured={isSecretConfigured(load.data, 'VAPI_WEBHOOK_SECRET', 'vapiWebhookSecret')}
+              value={secrets.VAPI_WEBHOOK_SECRET}
+              onChange={(v) => setSecrets({ ...secrets, VAPI_WEBHOOK_SECRET: v })}
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            {phoneNumbers.length > 0 ? (
+              <Select
+                label="Vapi Phone Number ID (Twilio import)"
+                disabled={!canEdit}
+                value={form.vapiPhoneNumberId}
+                onChange={(vapiPhoneNumberId) => setForm({ ...form, vapiPhoneNumberId })}
+                options={[
+                  { value: '', label: 'Select phone number…' },
+                  ...phoneNumbers.map((n) => ({ value: n.id, label: `${n.number || n.name || n.id} (${n.id})` })),
+                ]}
+              />
+            ) : (
+              <TextInput
+                label="Vapi Phone Number ID"
+                placeholder="Twilio number imported into Vapi"
+                disabled={!canEdit}
+                value={form.vapiPhoneNumberId}
+                onChange={(vapiPhoneNumberId) => setForm({ ...form, vapiPhoneNumberId })}
+              />
+            )}
+
+            {assistants.length > 0 ? (
+              <Select
+                label="Outbound Assistant ID"
+                disabled={!canEdit}
+                value={form.vapiAssistantId}
+                onChange={(vapiAssistantId) => setForm({ ...form, vapiAssistantId })}
+                options={[
+                  { value: '', label: 'Select assistant…' },
+                  ...assistants.map((a) => ({ value: a.id, label: `${a.name || a.id}` })),
+                ]}
+              />
+            ) : (
+              <TextInput
+                label="Outbound Assistant ID"
+                placeholder="asst_..."
+                disabled={!canEdit}
+                value={form.vapiAssistantId}
+                onChange={(vapiAssistantId) => setForm({ ...form, vapiAssistantId })}
+              />
+            )}
+
+            {assistants.length > 0 ? (
+              <Select
+                label="Inbound Assistant ID"
+                disabled={!canEdit}
+                value={form.vapiInboundAssistantId}
+                onChange={(vapiInboundAssistantId) => setForm({ ...form, vapiInboundAssistantId })}
+                options={[
+                  { value: '', label: 'Select inbound assistant…' },
+                  ...assistants.map((a) => ({ value: a.id, label: `${a.name || a.id}` })),
+                ]}
+              />
+            ) : (
+              <TextInput
+                label="Inbound Assistant ID"
+                placeholder="asst_..."
+                disabled={!canEdit}
+                value={form.vapiInboundAssistantId}
+                onChange={(vapiInboundAssistantId) => setForm({ ...form, vapiInboundAssistantId })}
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Twilio SMS */}
+        <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
+          <div>
+            <h3 className="text-sm font-semibold text-ink">Twilio SMS</h3>
+            <p className="text-xs text-muted">Used for outbound SMS steps and inbound reply matching.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <SecretInput
+              label="TWILIO_ACCOUNT_SID"
+              disabled={!canEdit}
+              configured={isSecretConfigured(load.data, 'TWILIO_ACCOUNT_SID', 'twilioAccountSid')}
+              value={secrets.TWILIO_ACCOUNT_SID}
+              onChange={(v) => setSecrets({ ...secrets, TWILIO_ACCOUNT_SID: v })}
+            />
+            <SecretInput
+              label="TWILIO_AUTH_TOKEN"
+              disabled={!canEdit}
+              configured={isSecretConfigured(load.data, 'TWILIO_AUTH_TOKEN', 'twilioAuthToken')}
+              value={secrets.TWILIO_AUTH_TOKEN}
+              onChange={(v) => setSecrets({ ...secrets, TWILIO_AUTH_TOKEN: v })}
+            />
+            <TextInput
+              label="Twilio From number"
+              placeholder="+447..."
+              disabled={!canEdit}
+              value={form.twilioFromNumber}
+              onChange={(twilioFromNumber) => setForm({ ...form, twilioFromNumber })}
+            />
+          </div>
+        </div>
+
+        {/* ntfy notifications */}
+        <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
+          <div>
+            <h3 className="text-sm font-semibold text-ink">ntfy notifications</h3>
+            <p className="text-xs text-muted">Instant push alerts for urgent calls, failures, and pending approvals.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <TextInput
+              label="ntfy URL"
+              placeholder="https://ntfy.sh"
+              disabled={!canEdit}
+              value={form.ntfyUrl}
+              onChange={(ntfyUrl) => setForm({ ...form, ntfyUrl })}
+            />
+            <TextInput
+              label="ntfy topic"
+              placeholder="nectaros-alerts"
+              disabled={!canEdit}
+              value={form.ntfyTopic}
+              onChange={(ntfyTopic) => setForm({ ...form, ntfyTopic })}
+            />
+            <SecretInput
+              label="ntfy token (optional)"
+              disabled={!canEdit}
+              configured={isSecretConfigured(load.data, 'NTFY_TOKEN', 'ntfyToken')}
+              value={secrets.NTFY_TOKEN}
+              onChange={(v) => setSecrets({ ...secrets, NTFY_TOKEN: v })}
+            />
+          </div>
+        </div>
+
+        {canEdit && (
+          <div>
+            <Button type="submit" variant="primary" disabled={busy}>
+              {busy ? 'Saving…' : 'Save provider settings'}
+            </Button>
+          </div>
+        )}
+
+        {/* Public Webhook URLs reference */}
+        <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-3.5 text-xs">
+          <div className="font-semibold text-ink">Public Webhook URLs</div>
+          <p className="text-muted">
+            Configure Nginx Proxy Manager to expose <strong>ONLY</strong> <code className="rounded bg-white px-1 py-0.5 text-ink">/webhooks/*</code> over HTTPS to the public internet. Keep <code className="rounded bg-white px-1 py-0.5 text-ink">/api/*</code> private on your LAN or VPN.
+          </p>
+          <ul className="space-y-1.5 pt-1">
+            {webhooks.map((w) => {
+              const full = origin ? `${origin}${w.path}` : w.path;
+              return (
+                <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-white px-2.5 py-1.5">
+                  <div className="min-w-0">
+                    <span className="font-medium text-ink">{w.label}: </span>
+                    <code className="break-all font-mono text-teal">{w.path}</code>
+                  </div>
+                  <Button size="sm" onClick={() => copyText(w.id, full)}>
+                    {copiedKey === w.id ? 'Copied' : 'Copy URL'}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        {/* Hermes Vapi MCP snippet */}
+        <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-3.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-ink">Hermes Vapi MCP snippet</span>
+            <Button size="sm" onClick={() => copyText('hermes-vapi-mcp', HERMES_VAPI_MCP_YAML)}>
+              {copiedKey === 'hermes-vapi-mcp' ? 'Copied' : 'Copy YAML'}
+            </Button>
+          </div>
+          <p className="text-muted">
+            The NectarOS backend uses the Vapi REST API above, while Hermes uses Vapi&apos;s OAuth MCP endpoint for interactive assistant and schema management (no API key header needed).
+          </p>
+          <pre className="overflow-x-auto rounded border border-line bg-white p-2.5 font-mono text-xs text-ink">
+            {HERMES_VAPI_MCP_YAML}
+          </pre>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Page Wrapper
+
+export default function RecipesSettings() {
+  const session = useSession();
+  const canEdit = session.isOwner;
+  return (
+    <div className="space-y-4">
+      <KillSwitchCard canEdit={canEdit} />
+      <SafetyLimitsCard canEdit={canEdit} />
+      <TriageRulesCard canEdit={canEdit} />
+      <ProvidersCard canEdit={canEdit} />
+    </div>
+  );
+}

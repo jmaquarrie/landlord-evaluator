@@ -14,6 +14,7 @@ import { dealStages, isInactiveDeal, milestoneStage } from '../../lib/defaults.j
 
 import { useResearchSummary } from '../research.js';
 import { useDealReport } from './Investor.jsx';
+import { CallsInboxPanel, PendingApprovalsStrip } from '../components/CallsInbox.jsx';
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening';
@@ -365,6 +366,7 @@ function Dashboard() {
 
   return (
     <div className="space-y-3 sm:space-y-4">
+      {session.isOwner && <PendingApprovalsStrip onChanged={data.reload} />}
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <Stat dark label="Needs attention" value={String(items.length)} hint={overdue ? `${overdue} overdue` : 'Nothing overdue'} />
         <Stat label="Properties" value={String(properties.length)} hint={session.entity ? session.entity.name : `${session.entities.length} entities`} />
@@ -380,6 +382,7 @@ function Dashboard() {
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-3 sm:space-y-4">
           {session.isOwner && <ResearchBrief />}
+          {session.isOwner && <CallsInboxPanel />}
           <Card title="Coming up" subtitle="Everything due">
             {items.length === 0 ? <p className="text-sm text-muted">Nothing due. Add compliance dates, loans and policies on each property to fill this in.</p> : (
               <ul className="divide-y divide-line">

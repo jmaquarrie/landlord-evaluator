@@ -27,6 +27,8 @@ import { RECORD_TYPE_PATHS } from '../domain/resources.js';
 import { accessOf, actorOf } from './records.js';
 import { syncDraftWithApproval } from '../domain/email.js';
 import { documentLibrary } from '../domain/documentLibrary.js';
+import { onRecipeApprovalDecided, tickScheduler } from '../domain/recipes/engine.js';
+import { createProviders } from '../domain/recipes/providers.js';
 import engagementRoutes from './engagement.js';
 import emailRoutes from './email.js';
 
@@ -78,6 +80,23 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     if (a.status === 'approved' && a.executor === 'app') return runAppExecutor(db, a, { freeagent, fetchImpl, env:env||process.env, actor });
     if (a.status === 'rejected') await afterRejected(db, a);
     await syncDraftWithApproval(db, a);
+    if (a.record_type === 'recipe_run') {
+      const wokenRun = await onRecipeApprovalDecided(db, a, { actor });
+      if (wokenRun && ['running', 'waiting'].includes(wokenRun.status)) {
+        const prov = await createProviders({
+          db,
+          env: env || process.env,
+          fetchImpl,
+          askAi,
+          dryRun: Boolean(wokenRun.dry_run),
+        });
+        await tickScheduler(db, {
+          providers: prov,
+          notify: notifier,
+          checkCronTriggers: false,
+        }).catch(() => {});
+      }
+    }
     return a;
   });
 

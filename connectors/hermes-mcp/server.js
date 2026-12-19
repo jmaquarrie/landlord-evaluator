@@ -170,5 +170,48 @@ export function createServer({ url, token, actor = 'hermes', fetchImpl } = {}) {
     approval_id: z.string(), ok: z.boolean(), error: z.string().optional(),
   }, async ({ approval_id: id, ok, error }) => api('POST', `/api/approvals/${id}/complete`, { ok, result: ok ? { sent: true } : { error } }));
 
+  // ----- Recipes, runs, and calls & transcription inbox -----
+  tool('list_recipes', 'List automation recipes with their triggers, inputs, limits, and enabled status.', {
+    enabled: z.boolean().optional(),
+  }, async ({ enabled }) => api('GET', `/api/recipes${q({ enabled })}`));
+
+  tool('start_recipe', 'Start a recipe run (or dry run). Safety gates, call hours, rate caps, and approval steps are always enforced by NectarOS.', {
+    recipe_id: z.string(),
+    inputs: z.record(z.string(), z.any()).optional(),
+    limits: z.record(z.string(), z.any()).optional(),
+    dry_run: z.boolean().default(false),
+    mock_scenario: z.string().optional(),
+    property_id: z.string().optional(),
+  }, async ({ recipe_id, inputs, limits, dry_run, mock_scenario, property_id }) => {
+    const path = dry_run
+      ? `/api/recipes/${encodeURIComponent(recipe_id)}/dry-run`
+      : `/api/recipes/${encodeURIComponent(recipe_id)}/runs`;
+    return api('POST', path, {
+      ...(inputs ? { inputs } : {}),
+      ...(limits ? { limits } : {}),
+      dryRun: dry_run,
+      ...(mock_scenario ? { mockScenario: mock_scenario } : {}),
+      ...(property_id ? { propertyId: property_id } : {}),
+    });
+  });
+
+  tool('list_runs', 'List recipe runs, optionally filtered by status or recipe_id.', {
+    status: z.string().optional(),
+    recipe_id: z.string().optional(),
+    limit: z.number().int().min(1).max(200).optional(),
+  }, async ({ status, recipe_id, limit }) =>
+    api('GET', `/api/runs${q({ status, recipeId: recipe_id, limit })}`));
+
+  tool('get_call', 'Get full details, AI summary, extracted fields, and transcript for a single call record.', {
+    id: z.string(),
+  }, async ({ id }) => api('GET', `/api/calls/${encodeURIComponent(id)}`));
+
+  tool('list_inbox', 'List calls in the Calls & Transcription Inbox (inbox=new,read by default).', {
+    urgency: z.enum(['urgent', 'normal', 'low']).optional(),
+    category: z.string().optional(),
+    limit: z.number().int().min(1).max(500).optional(),
+  }, async ({ urgency, category, limit }) =>
+    api('GET', `/api/calls${q({ inbox: 'new,read', urgency, category, limit })}`));
+
   return server;
 }
