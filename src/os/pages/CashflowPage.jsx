@@ -2,7 +2,7 @@
 // Server: server/src/domain/cashflow.js. Defaults for the stress test: Settings > Rules > cashflow.
 import { useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Card, Notice, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
@@ -23,28 +23,54 @@ const KNOBS = [
 export function Cashflow({ filter }) {
   const [stress, setStress] = useState({});
   const [stressFixed, setStressFixed] = useState(false);
+  const [stressOpen, setStressOpen] = useState(false);
   const query = { ...filter, ...stress, stressFixed: String(stressFixed) };
   const data = useLoad(() => api.get('/api/reports/cashflow', query), JSON.stringify(query));
   const defaults = data.data?.[0]?.stress || {};
+  const val = (k) => (stress[k] !== undefined && stress[k] !== '' ? Number(stress[k]) : Number(defaults[k] ?? 0));
+  const hasOverrides = Object.values(stress).some((v) => v !== '' && v !== undefined) || stressFixed;
+  const summary = data.data?.[0]
+    ? `+${val('rateRisePoints')} pts rates · ${val('voidMonthsPerProperty')} void mo · ${val('rentDropPercent')}% rent drop · ${gbp(val('bigRepairGbp'))} repair${stressFixed ? ' · incl. fixed' : ''}`
+    : "How long each entity's cash lasts";
   return (
     <div className="space-y-3 sm:space-y-4">
-      <Card title="Stress test" subtitle="How long each entity's cash lasts">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {KNOBS.map((k) => (
-            <label key={k.key} className="text-sm">
-              <span className="text-xs font-medium text-muted">{k.label}</span>
-              <span className="mt-1 flex items-center gap-2">
-                <input type="number" min="0" step={k.step} className="h-9 w-28 rounded-lg border border-line px-2 tabular-nums focus:border-teal focus:outline-none"
-                  value={stress[k.key] ?? defaults[k.key] ?? ''} onChange={(e) => setStress({ ...stress, [k.key]: e.target.value })} />
-                <span className="text-xs text-muted">{k.suffix}</span>
-              </span>
+      <Card
+        title="Stress test"
+        subtitle={stressOpen ? "How long each entity's cash lasts" : summary}
+        className={!stressOpen ? '[&>header]:mb-0' : ''}
+        actions={(
+          <>
+            {hasOverrides && (
+              <Button size="sm" variant="ghost" onClick={() => { setStress({}); setStressFixed(false); }}>
+                Reset
+              </Button>
+            )}
+            <Button size="sm" aria-expanded={stressOpen} onClick={() => setStressOpen((o) => !o)}>
+              {stressOpen ? 'Hide stress test ▴' : 'Adjust stress test ▾'}
+            </Button>
+          </>
+        )}
+      >
+        {stressOpen && (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {KNOBS.map((k) => (
+                <label key={k.key} className="text-sm">
+                  <span className="text-xs font-medium text-muted">{k.label}</span>
+                  <span className="mt-1 flex items-center gap-2">
+                    <input type="number" min="0" step={k.step} className="h-9 w-28 rounded-lg border border-line px-2 tabular-nums focus:border-teal focus:outline-none"
+                      value={stress[k.key] ?? defaults[k.key] ?? ''} onChange={(e) => setStress({ ...stress, [k.key]: e.target.value })} />
+                    <span className="text-xs text-muted">{k.suffix}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <label className="mt-3 flex items-center gap-2 text-sm">
+              <input type="checkbox" className="h-4 w-4 accent-teal" checked={stressFixed} onChange={(e) => setStressFixed(e.target.checked)} />
+              Apply the rate rise to fixed-rate loans too (normally they only move when the fix ends)
             </label>
-          ))}
-        </div>
-        <label className="mt-3 flex items-center gap-2 text-sm">
-          <input type="checkbox" className="h-4 w-4 accent-teal" checked={stressFixed} onChange={(e) => setStressFixed(e.target.checked)} />
-          Apply the rate rise to fixed-rate loans too (normally they only move when the fix ends)
-        </label>
+          </>
+        )}
       </Card>
       {data.loading && !data.data ? <Loading /> : data.error ? <ErrorNotice error={data.error} onRetry={data.reload} /> : (
         data.data.map((f) => <EntityForecast key={f.entity_id} f={f} onCash={data.reload} />)

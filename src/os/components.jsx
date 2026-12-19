@@ -5,6 +5,7 @@ import DriveFiles from './DriveFiles.jsx';
 import { useStore } from '../state/store.jsx';
 import { apiBase, getServerConfig } from '../state/sync.js';
 import { api, openAttachment, useLoad } from './api.js';
+import { confirmDialog } from './ConfirmDialog.jsx';
 import { useSession } from './session.jsx';
 
 export const FALLBACK_COLOR = '#5B6660';
@@ -451,7 +452,16 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
     ? Promise.resolve(window.open(`https://drive.google.com/file/d/${a.drive_file_id}/view`, '_blank', 'noopener'))
     : openAttachment(a));
   const remove = async (att) => {
-    if (!window.confirm(att.storage === 'gdrive-link' ? `Remove ${att.filename} from this record? It stays in your Google Drive.` : `Delete ${att.filename}?`)) return;
+    const isDrive = att.storage === 'gdrive-link';
+    if (!(await confirmDialog({
+      title: isDrive ? 'Remove file from record' : 'Delete file',
+      message: isDrive
+        ? `Remove ${att.filename} from this record? It stays in your Google Drive.`
+        : `Delete ${att.filename}?`,
+      confirmLabel: isDrive ? 'Remove' : 'Delete',
+      cancelLabel: 'Cancel',
+      danger: true,
+    }))) return;
     try {
       await api.del(`/api/attachments/file/${att.id}`);
       files.reload();

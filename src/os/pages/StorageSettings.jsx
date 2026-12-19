@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button, Card, Notice, Toggle, TextInput } from '../../components/ui.jsx';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
 
@@ -73,7 +74,16 @@ export function StorageSettings() {
                 {busy === 'p' ? 'Copying…' : `Copy ${s.files - s.in_drive} older file${s.files - s.in_drive === 1 ? '' : 's'} to Drive`}
               </Button>
             )}
-            <Button variant="ghost" disabled={!!busy} onClick={() => { if (window.confirm('Disconnect Google Drive? Files already there stay there.')) run('d', () => api.del('/api/storage/gdrive')); }}>Disconnect</Button>
+            <Button variant="ghost" disabled={!!busy} onClick={async () => {
+              if (!(await confirmDialog({
+                title: 'Disconnect Google Drive',
+                message: 'Disconnect Google Drive? Files already there stay there.',
+                confirmLabel: 'Disconnect',
+                cancelLabel: 'Cancel',
+                danger: true,
+              }))) return;
+              run('d', () => api.del('/api/storage/gdrive'));
+            }}>Disconnect</Button>
           </div>
         </div>
       )}

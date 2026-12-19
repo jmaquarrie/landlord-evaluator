@@ -1,11 +1,17 @@
+import { chatJson } from './ai.js';
+import { booksReport } from './books.js';
+import { badRequest } from './errors.js';
 import { booksEntities, booksLines } from './freeagentMirror.js';
+import { researchAgent } from './hermes.js';
 // Learning from finished work: refurb costs from past projects, and a review of each project
 // against the deal that was planned.
 import { LINE_ITEMS, jobOf, summariseRefurbHistory } from '../../../src/lib/refurb.js';
 import { budgetVsActual } from './budgets.js';
+import { netWorth } from './networth.js';
 import { setting } from './settings.js';
 import { liveOn, monthlyRent } from './tenancies.js';
-import { today } from './ids.js';
+import { newId, today } from './ids.js';
+import { defaultAgentFor } from './workshop.js';
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 const months = (a, b) => (a && b ? Math.round(((Date.parse(b) - Date.parse(a)) / 86400000 / 30.44) * 10) / 10 : null);
@@ -146,3 +152,195 @@ export async function projectReview(db, projectId, { on = today() } = {}) {
     rows, leftIn, debt, budget: budget.rows, points, missing, review,
   };
 }
+
+function addDaysIso(iso, days) {
+  return new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+}
+
+/** Loan renewals (fixed_until or term_end) occurring within the next `days` (default 180 / 6 months). */
+export async function upcomingLoanRenewals(db, { entityIds = null, entityId = null, propertyId = null, days = 180, on = today() } = {}) {
+  const cutoff = addDaysIso(on, days);
+  const params = [cutoff];
+  const where = [
+    '(p.id IS NULL OR p.status <> \'sold\')',
+    '((l.fixed_until IS NOT NULL AND l.fixed_until <= $1) OR (l.term_end IS NOT NULL AND l.term_end <= $1))',
+  ];
+  if (entityIds) where.push(`l.entity_id = ANY($${params.push(entityIds)})`);
+  if (entityId) where.push(`l.entity_id = $${params.push(entityId)}`);
+  if (propertyId) where.push(`l.property_id = $${params.push(propertyId)}`);
+  const { rows } = await db.query(
+    `SELECT l.id, l.entity_id, l.property_id, l.lender, l.product, l.balance, l.rate, l.fixed_until, l.term_end,
+            p.name AS property_name
+       FROM loans l
+       LEFT JOIN properties p ON p.id = l.property_id
+      WHERE ${where.join(' AND ')}
+      ORDER BY COALESCE(l.fixed_until, l.term_end) ASC`,
+    params,
+  );
+  const out = [];
+  for (const l of rows) {
+    if (l.fixed_until && l.fixed_until <= cutoff) {
+      out.push({
+        id: l.id, kind: 'fixed_until', date: l.fixed_until, lender: l.lender, product: l.product,
+        balance: Number(l.balance) || 0, rate: l.rate != null ? Number(l.rate) : null,
+        property_id: l.property_id, property_name: l.property_name || null, entity_id: l.entity_id,
+      });
+    }
+    if (l.term_end && l.term_end <= cutoff) {
+      out.push({
+        id: l.id, kind: 'term_end', date: l.term_end, lender: l.lender, product: l.product,
+        balance: Number(l.balance) || 0, rate: l.rate != null ? Number(l.rate) : null,
+        property_id: l.property_id, property_name: l.property_name || null, entity_id: l.entity_id,
+      });
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function londonParts(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false,
+  }).formatToParts(now);
+  const get = (type) => parts.find((p) => p.type === type)?.value;
+  return {
+    year: Number(get('year')),
+    month: Number(get('month')),
+    day: Number(get('day')),
+    weekday: get('weekday'),
+    hour: Number(get('hour')) % 24,
+  };
+}
+
+export function weekKeyOf(now = new Date()) {
+  const { year, month, day } = londonParts(now);
+  const d = new Date(Date.UTC(year, month - 1, day));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+export function isFriday6pmOrLater(now = new Date()) {
+  const { weekday, hour } = londonParts(now);
+  return weekday === 'Fri' ? hour >= 18 : weekday === 'Sat' || weekday === 'Sun';
+}
+
+async function resolveSummaryAi(db, env = process.env) {
+  for (const fn of ['finance', 'chat']) {
+    const agentId = await defaultAgentFor(db, fn).catch(() => null);
+    if (agentId) {
+      try {
+        return await researchAgent(db, agentId, env);
+      } catch { /* fall through to next option */ }
+    }
+  }
+  const url = env.ASK_AI_URL || env.STATEMENT_AI_URL;
+  const model = env.ASK_AI_MODEL || env.STATEMENT_AI_MODEL;
+  if (url && model) {
+    return { url, model, key: env.ASK_AI_KEY || (env.ASK_AI_URL ? '' : env.STATEMENT_AI_KEY) || '' };
+  }
+  return null;
+}
+
+async function monthlyPerformanceMetrics(db, { on = today() } = {}) {
+  const month = on.slice(0, 7);
+  const monthStart = `${month}-01`;
+  const d = new Date(`${monthStart}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() - 1);
+  const prevStart = d.toISOString().slice(0, 10);
+  const prevEndDate = new Date(`${monthStart}T00:00:00Z`);
+  prevEndDate.setUTCDate(0);
+  const prevEnd = prevEndDate.toISOString().slice(0, 10);
+
+  const entityIds = (await db.query('SELECT id FROM entities WHERE archived_at IS NULL ORDER BY name')).rows.map((r) => r.id);
+  const [curBooks, prevBooks, nw, renewals, overdueRow, complianceRow] = await Promise.all([
+    booksReport(db, { from: monthStart, to: on, entityIds }),
+    booksReport(db, { from: prevStart, to: prevEnd, entityIds }),
+    netWorth(db, { at: on, entityIds }),
+    upcomingLoanRenewals(db, { entityIds, days: 180, on }),
+    db.query('SELECT count(*)::int AS n FROM tasks WHERE done_at IS NULL AND due_on < $1', [on]),
+    db.query("SELECT count(*)::int AS n FROM compliance_items WHERE status <> 'not_needed' AND (status = 'missing' OR next_due < $1)", [on]),
+  ]);
+
+  return {
+    asOf: on,
+    month,
+    income: curBooks.totals.income,
+    costs: curBooks.totals.costs,
+    net: curBooks.totals.net,
+    capital: curBooks.totals.capital,
+    prevMonth: prevStart.slice(0, 7),
+    prevIncome: prevBooks.totals.income,
+    prevCosts: prevBooks.totals.costs,
+    prevNet: prevBooks.totals.net,
+    properties: nw.entities.reduce((n, e) => n + e.properties.length, 0),
+    portfolioValue: nw.household.value,
+    debt: nw.household.debt,
+    cash: nw.household.cash,
+    equity: nw.household.equity,
+    ltv: nw.household.ltv,
+    loanRenewalsNext180Days: renewals.length,
+    overdueTasks: overdueRow.rows[0]?.n || 0,
+    complianceIssues: complianceRow.rows[0]?.n || 0,
+    unexplainedBankLines: curBooks.unexplained.count,
+  };
+}
+
+export async function latestWeeklySummary(db, { now = new Date() } = {}) {
+  const currentWeekKey = weekKeyOf(now);
+  const current = (await db.query('SELECT * FROM weekly_summaries WHERE week_key = $1', [currentWeekKey])).rows[0] || null;
+  const latest = current || (await db.query('SELECT * FROM weekly_summaries ORDER BY generated_at DESC LIMIT 1')).rows[0] || null;
+  return {
+    summary: latest,
+    currentWeekKey,
+    hasCurrentWeek: Boolean(current),
+    due: isFriday6pmOrLater(now),
+  };
+}
+
+export async function generateWeeklySummary(db, { now = new Date(), force = false, env = process.env, fetchImpl = fetch, actor = 'owner' } = {}) {
+  const weekKey = weekKeyOf(now);
+  const existing = (await db.query('SELECT * FROM weekly_summaries WHERE week_key = $1', [weekKey])).rows[0] || null;
+  if (existing && !force) {
+    return { summary: existing, currentWeekKey: weekKey, hasCurrentWeek: true, generated: false };
+  }
+  const ai = await resolveSummaryAi(db, env);
+  if (!ai) {
+    throw badRequest('No AI model configured. Choose a Finance or Chat agent in Settings › Hermes chat, or set ASK_AI_URL.');
+  }
+  const londonDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(now);
+  const metrics = await monthlyPerformanceMetrics(db, { on: londonDay });
+  const result = await chatJson({
+    db,
+    ai,
+    fetchImpl,
+    actor,
+    job: 'weekly-summary',
+    maxTokens: 450,
+    system:
+      'You are a concise UK property portfolio analyst. Summarise the current monthly performance in 2 to 4 plain-English sentences using UK English and £ figures. Mention income, costs, net cashflow, cash available/equity, and any notable upcoming loan renewals or compliance/task issues if relevant. Use ONLY the supplied metrics; never invent numbers. Return JSON {"summary":"..."}.',
+    user: JSON.stringify(metrics),
+  });
+  const text = typeof result?.summary === 'string' ? result.summary.trim() : '';
+  if (!text) throw badRequest('The AI did not return a summary.');
+  const row = (await db.query(
+    `INSERT INTO weekly_summaries (id, week_key, generated_at, summary, metrics)
+     VALUES ($1, $2, now(), $3, $4)
+     ON CONFLICT (week_key) DO UPDATE SET generated_at = now(), summary = EXCLUDED.summary, metrics = EXCLUDED.metrics
+     RETURNING *`,
+    [newId(), weekKey, text, JSON.stringify(metrics)],
+  )).rows[0];
+  return { summary: row, currentWeekKey: weekKey, hasCurrentWeek: true, generated: true };
+}
+
+export async function maybeGenerateWeeklySummary(db, { now = new Date(), env = process.env, fetchImpl = fetch } = {}) {
+  if (!isFriday6pmOrLater(now)) return { skipped: 'not_due' };
+  const weekKey = weekKeyOf(now);
+  const existing = (await db.query('SELECT id FROM weekly_summaries WHERE week_key = $1', [weekKey])).rows[0];
+  if (existing) return { skipped: 'already_generated', weekKey };
+  const ai = await resolveSummaryAi(db, env);
+  if (!ai) return { skipped: 'no_ai', weekKey };
+  return generateWeeklySummary(db, { now, force: false, env, fetchImpl, actor: 'scheduler' });
+}
+

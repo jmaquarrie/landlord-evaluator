@@ -3,6 +3,7 @@ import { useStore } from '../state/store.jsx';
 import { requiredIcr } from '../lib/finance/deal.js';
 import { marginalRate } from '../lib/finance/tax.js';
 import { pct } from '../lib/format.js';
+import { confirmDialog } from '../os/ConfirmDialog.jsx';
 import { Button, Card, NumberInput, Segmented, Select, Tag, TextInput, Toggle } from '../components/ui.jsx';
 
 function Section({ title, subtitle, children }) {
@@ -68,7 +69,13 @@ export default function AssumptionsPage() {
     try {
       const data = JSON.parse(await file.text());
       if (!Array.isArray(data.deals)) throw new Error('No deals in file');
-      if (window.confirm(`Replace your current data with ${data.deals.length} deals from this file?`)) store.replaceAll(data);
+      if (await confirmDialog({
+        title: 'Replace current data',
+        message: `Replace your current data with ${data.deals.length} deals from this file?`,
+        confirmLabel: 'Replace',
+        cancelLabel: 'Cancel',
+        danger: true,
+      })) store.replaceAll(data);
     } catch (e) {
       window.alert(`That file couldn't be read: ${e.message}`);
     }
@@ -78,7 +85,16 @@ export default function AssumptionsPage() {
     <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted">Defaults for every deal. Changes apply straight away.</p>
-        <Button variant="ghost" onClick={() => window.confirm('Reset all assumptions to the defaults? Your deals and buy box are kept.') && resetAssumptions()}>
+        <Button variant="ghost" onClick={async () => {
+          if (!(await confirmDialog({
+            title: 'Reset assumptions',
+            message: 'Reset all assumptions to the defaults? Your deals and buy box are kept.',
+            confirmLabel: 'Reset',
+            cancelLabel: 'Cancel',
+            danger: true,
+          }))) return;
+          resetAssumptions();
+        }}>
           Reset to defaults
         </Button>
       </div>

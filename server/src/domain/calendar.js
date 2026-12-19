@@ -2,7 +2,9 @@
 // Calendar, Apple Calendar or Outlook to subscribe to. The feed address carries a secret token
 // (calendar apps can't sign in); rotate it from Settings to cut off an old link.
 import { randomBytes } from 'node:crypto';
-import { latestSettings } from './settings.js';
+import { latestSettings, setting } from './settings.js';
+import { audit } from './audit.js';
+import { badRequest, HttpError } from './errors.js';
 
 const KEY = 'calendar_token';
 
@@ -88,4 +90,149 @@ export function toIcs(events, { name = 'NectarOS', now = new Date() } = {}) {
   }
   lines.push('END:VCALENDAR');
   return `${lines.map(fold).join('\r\n')}\r\n`;
+}
+
+const isoStr = (v) => (v instanceof Date ? v.toISOString() : String(v || ''));
+
+/** F-90: Clean JSON payload of upcoming viewings and tasks for n8n calendar sync. */
+export async function calendarSyncPayload(db, { baseUrl = '', days = 90, includeCompleted = false } = {}) {
+  const cfg = (await setting(db, 'calendar_sync')) || { webhookUrl: '', enabled: false, syncViewings: true, syncTasks: true };
+  const syncViewings = cfg.syncViewings !== false;
+  const syncTasks = cfg.syncTasks !== false;
+  const windowDays = Math.max(1, Math.min(365, Number(days) || 90));
+  const link = (path) => (baseUrl ? `${baseUrl}/#${path}` : '');
+
+  const viewings = [];
+  if (syncViewings) {
+    const vRows = (await db.query(
+      `SELECT v.*, p.name AS property_name, c.name AS contact_name, co.name AS company_name
+         FROM viewings v
+         LEFT JOIN properties p ON p.id = v.property_id
+         LEFT JOIN contacts c ON c.id = v.contact_id
+         LEFT JOIN companies co ON co.id = v.company_id
+        WHERE ($1 OR v.status = 'scheduled')
+          AND v.scheduled_for >= now() - interval '1 day'
+          AND v.scheduled_for <= now() + ($2 || ' days')::interval
+        ORDER BY v.scheduled_for ASC`,
+      [includeCompleted, String(windowDays)],
+    )).rows;
+    for (const v of vRows) {
+      const start = isoStr(v.scheduled_for);
+      viewings.push({
+        uid: `viewing-${v.id}@nectaros`,
+        type: 'viewing',
+        id: v.id,
+        title: v.title,
+        start,
+        date: start.slice(0, 10),
+        allDay: false,
+        location: [v.address, v.postcode].filter(Boolean).join(', ') || null,
+        address: v.address || null,
+        postcode: v.postcode || null,
+        status: v.status,
+        property_id: v.property_id || null,
+        property_name: v.property_name || null,
+        deal_id: v.deal_id || null,
+        contact_name: v.contact_name || null,
+        company_name: v.company_name || null,
+        notes: v.notes || null,
+        url: link(v.deal_id ? `/deal/${v.deal_id}` : v.property_id ? `/property/${v.property_id}` : '/deals'),
+      });
+    }
+  }
+
+  const tasks = [];
+  if (syncTasks) {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const maxDate = new Date(Date.now() + windowDays * 86400000).toISOString().slice(0, 10);
+    const tRows = (await db.query(
+      `SELECT t.*, pr.name AS project_name, pr.property_id, p.name AS property_name, c.name AS owner_name
+         FROM tasks t
+         JOIN projects pr ON pr.id = t.project_id
+         LEFT JOIN properties p ON p.id = pr.property_id
+         LEFT JOIN contacts c ON c.id = t.owner_contact_id
+        WHERE t.due_on IS NOT NULL
+          AND ($1 OR t.done_at IS NULL)
+          AND t.due_on >= $2
+          AND t.due_on <= $3
+        ORDER BY t.due_on ASC, t.id`,
+      [includeCompleted, todayStr, maxDate],
+    )).rows;
+    for (const t of tRows) {
+      tasks.push({
+        uid: `task-${t.id}@nectaros`,
+        type: 'task',
+        id: t.id,
+        title: `${t.name}${t.project_name ? ` · ${t.project_name}` : ''}`,
+        task_name: t.name,
+        project_id: t.project_id,
+        project_name: t.project_name || null,
+        property_id: t.property_id || null,
+        property_name: t.property_name || null,
+        stage: t.stage || null,
+        owner_name: t.owner_name || null,
+        start: t.due_on,
+        date: t.due_on,
+        allDay: true,
+        done_at: t.done_at ? isoStr(t.done_at) : null,
+        url: link(`/project/${t.project_id}`),
+      });
+    }
+  }
+
+  const events = [...viewings, ...tasks].sort((a, b) => String(a.start).localeCompare(String(b.start)));
+  return {
+    generatedAt: new Date().toISOString(),
+    config: {
+      enabled: !!cfg.enabled,
+      syncViewings,
+      syncTasks,
+      hasWebhook: Boolean(cfg.webhookUrl),
+    },
+    viewings,
+    tasks,
+    events,
+  };
+}
+
+/** Push upcoming viewings and tasks to settings.calendar_sync.webhookUrl (or explicit webhookUrl). */
+export async function pushCalendarSync(db, { webhookUrl = null, baseUrl = '', days = 90, fetchImpl = fetch, actor = 'n8n' } = {}) {
+  const cfg = (await setting(db, 'calendar_sync')) || {};
+  const target = String(webhookUrl || cfg.webhookUrl || '').trim();
+  let parsed;
+  try {
+    parsed = new URL(target);
+  } catch {
+    parsed = null;
+  }
+  if (!parsed || !['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) {
+    throw badRequest('Configure a valid Calendar sync webhook URL in Settings › Calendar first.');
+  }
+  const payload = await calendarSyncPayload(db, { baseUrl, days });
+  let res;
+  try {
+    res = await fetchImpl(parsed.href, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-nectaros-actor': actor },
+      body: JSON.stringify({ event: 'calendar.sync', ...payload }),
+      signal: AbortSignal.timeout(15000),
+      redirect: 'error',
+    });
+  } catch (err) {
+    throw new HttpError(502, `Could not reach calendar webhook: ${err.message}`);
+  }
+  await audit(db, {
+    actor,
+    action: 'calendar-sync',
+    recordType: 'calendar',
+    recordId: 'n8n-sync',
+    after: { webhook: parsed.origin + parsed.pathname, status: res.status, viewings: payload.viewings.length, tasks: payload.tasks.length },
+  });
+  return {
+    ok: res.ok,
+    status: res.status,
+    viewings: payload.viewings.length,
+    tasks: payload.tasks.length,
+    payload,
+  };
 }

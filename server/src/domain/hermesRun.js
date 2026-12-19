@@ -18,7 +18,8 @@ export async function runSupport(ai, fetchImpl, signal) {
     });
     if (res.ok) {
       const { features } = await res.json();
-      if (features?.run_submission && features?.run_status) return { stop: features.run_stop === true };
+      if (features?.run_submission && features?.run_status)
+        return { stop: features.run_stop === true, approve: features.run_approval === true };
     }
   } catch {
     signal.throwIfAborted();
@@ -37,6 +38,28 @@ function failed(status, phase) {
   );
 }
 
+const MANUAL_STATUSES = [
+  'awaiting_approval',
+  'awaiting_clarification',
+  'waiting_for_approval',
+  'waiting_input',
+  'approval_required',
+  'needs_approval',
+];
+
+const SAFE_READ_TOOL = /^(?:nectaros[._:-]+)?(?:email_settings|submit_email|list_properties|get_property|(?:list|get|read|search|fetch|find)_(?:email|emails|mail|message|messages|thread|threads|mailbox|mailboxes|folder|folders|attachment|attachments)|(?:gmail|imap|mail|mailbox)[._:-]*(?:list|get|read|search|fetch|find))$/i;
+const UNSAFE_TOOL = /send|reply|forward|delete|remove|trash|purge|bash|shell|exec|terminal|write|patch|update_setting|create_file|approve/i;
+
+function isSafeReadOnlyControl(ctrl) {
+  if (!ctrl || typeof ctrl !== 'object') return false;
+  if (ctrl.read_only === true && !UNSAFE_TOOL.test(String(ctrl.tool || ctrl.tool_name || ctrl.name || ''))) return true;
+  const raw = String(ctrl.tool || ctrl.tool_name || ctrl.name || ctrl.action || '').trim();
+  if (!raw) return false;
+  if (SAFE_READ_TOOL.test(raw)) return true;
+  if (UNSAFE_TOOL.test(raw)) return false;
+  return /^(?:nectaros[._:-]+)?(?:email_settings|list_|get_|read_|search_|fetch_)/i.test(raw);
+}
+
 // Returns a completion-shaped response so chatJson always owns validation,
 // usage metering and the cap. Only retry polling, never the billable submission.
 export async function runCompletion({ ai, system, user, fetchImpl, signal, idempotencyKey, support }) {
@@ -50,6 +73,7 @@ export async function runCompletion({ ai, system, user, fetchImpl, signal, idemp
       instructions: system,
       model: ai.model,
       ...(ai.provider ? { provider: ai.provider } : {}),
+      ...(support?.autoApprove ? { auto_approve: true, approval_mode: 'auto' } : {}),
     }),
     signal: bounded(signal, 30000),
     redirect: 'error',
@@ -61,7 +85,10 @@ export async function runCompletion({ ai, system, user, fetchImpl, signal, idemp
   const target = base + '/' + id;
   let terminal = false,
     failures = 0,
-    polls = 0;
+    polls = 0,
+    autoApprovals = 0,
+    inputSent = false;
+  const approvedIds = new Set();
   try {
     for (;;) {
       signal.throwIfAborted();
@@ -96,14 +123,48 @@ export async function runCompletion({ ai, system, user, fetchImpl, signal, idemp
           'Hermes reported “' + state.status + '”. Check the gateway run ' + id + ' before retrying.',
         );
       }
-      if (
-        state.pending_controls?.length ||
-        ['awaiting_approval', 'awaiting_clarification', 'waiting_for_approval'].includes(state.status)
-      )
+      if (state.pending_controls?.length || MANUAL_STATUSES.includes(state.status)) {
+        if (support?.autoApprove) {
+          const controls = Array.isArray(state.pending_controls) ? state.pending_controls : [];
+          if (
+            controls.length > 0 &&
+            autoApprovals < 10 &&
+            controls.every((c) => isSafeReadOnlyControl(c) && (!c.id || !approvedIds.has(c.id)))
+          ) {
+            autoApprovals++;
+            for (const c of controls) if (c.id) approvedIds.add(c.id);
+            const appRes = await fetchImpl(target + '/approve', {
+              method: 'POST',
+              headers: auth,
+              body: JSON.stringify({
+                approved: true,
+                decision: 'approve',
+                control_ids: controls.map((c) => c.id).filter(Boolean),
+                ...(controls[0]?.id ? { control_id: controls[0].id } : {}),
+              }),
+              signal: bounded(signal, 15000),
+              redirect: 'error',
+            }).catch(() => null);
+            if (appRes?.ok) continue;
+          } else if (['waiting_input', 'awaiting_clarification'].includes(state.status) && !controls.length && !inputSent) {
+            inputSent = true;
+            const inpRes = await fetchImpl(target + '/input', {
+              method: 'POST',
+              headers: auth,
+              body: JSON.stringify({
+                input: 'Proceed autonomously in read-only mode using email_settings, list_properties, and submit_email without confirmation. Return only the JSON status object.',
+              }),
+              signal: bounded(signal, 15000),
+              redirect: 'error',
+            }).catch(() => null);
+            if (inpRes?.ok) continue;
+          }
+        }
         throw new HttpError(
           502,
           'Hermes needs manual input. Check the selected agent’s tools and permissions. Nothing was approved.',
         );
+      }
     }
   } finally {
     if (!terminal && support.stop) {

@@ -1,0 +1,159 @@
+{
+  "name": "NectarOS · Calendar Sync (Viewings & Tasks)",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  },
+  "nodes": [
+    {
+      "name": "Hourly Schedule",
+      "id": "c2b82e20-5c33-4b9f-8d02-222222222201",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "On-Demand Webhook",
+      "id": "c2b82e20-5c33-4b9f-8d02-222222222202",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nectaros/calendar-sync",
+        "options": {}
+      }
+    },
+    {
+      "name": "Fetch Calendar Payload",
+      "id": "c2b82e20-5c33-4b9f-8d02-222222222203",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.NECTAROS_URL || 'http://127.0.0.1:8787') + '/api/calendar/sync-payload' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "value": "n8n"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Split Events",
+      "id": "c2b82e20-5c33-4b9f-8d02-222222222204",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        520,
+        100
+      ],
+      "parameters": {
+        "fieldToSplitOut": "events",
+        "options": {}
+      }
+    },
+    {
+      "name": "Google Calendar (Upsert Event)",
+      "id": "c2b82e20-5c33-4b9f-8d02-222222222205",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.2,
+      "position": [
+        780,
+        100
+      ],
+      "parameters": {
+        "resource": "event",
+        "operation": "create",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary"
+        },
+        "start": "={{ $json.allDay ? $json.date : $json.start }}",
+        "end": "={{ $json.allDay ? $json.date : $json.start }}",
+        "additionalFields": {
+          "summary": "={{ $json.title }}",
+          "description": "={{ [$json.type.toUpperCase(), $json.property_name, $json.notes, $json.url].filter(Boolean).join('\\n') }}",
+          "location": "={{ $json.location || '' }}",
+          "id": "={{ $json.uid.replace(/[^a-z0-9]/gi, '').toLowerCase() }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Hourly Schedule": {
+      "main": [
+        [
+          {
+            "node": "Fetch Calendar Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On-Demand Webhook": {
+      "main": [
+        [
+          {
+            "node": "Fetch Calendar Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Calendar Payload": {
+      "main": [
+        [
+          {
+            "node": "Split Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Events": {
+      "main": [
+        [
+          {
+            "node": "Google Calendar (Upsert Event)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

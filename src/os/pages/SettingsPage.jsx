@@ -1,19 +1,19 @@
 // Everything configurable lives here: custom fields, lists, templates (versioned), rules and
 // thresholds (effective-dated), automations, users and access, and the server connection.
-import { useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Card, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
+import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
 import { NATIONS, STRATEGIES, todayIso } from '../format.js';
 import { FreeAgentSettings } from './FreeAgentPage.jsx';
-import { AssistantSettings } from './AssistantPage.jsx';
 import { AreaRulesEditor, CalendarSettings, DealStagesEditor } from './PlanningPage.jsx';
 import { ViewingChecklistEditor } from './ReviewPage.jsx';
 import ResearchSettings from './ResearchSettings.jsx';
 import { HermesSettings } from './ChatPage.jsx';
-import { EmailSettings } from './EmailPage.jsx';
 import { OnsRentsImport } from './AreaPage.jsx';
 import { StorageSettings } from './StorageSettings.jsx';
 import { ImportSection, LearnedWording, ListSettingCard } from './ImportPage.jsx';
@@ -67,15 +67,15 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'lists' && <ListsSection />}
               {active === 'templates' && <TemplatesSection />}
               {active === 'rules' && <RulesSection />}
-              {active === 'workflows' && session.isOwner && <WorkflowSettings />}
+              {active === 'workflows' && session.isOwner && <><WorkflowSettings /><N8nHermesFrameworkCard /></>}
               {active === 'automations' && <AutomationsSection />}
               {active === 'users' && <UsersSection />}
               {active === 'freeagent' && <FreeAgentSettings />}
-              {active === 'email' && <EmailSettings />}
+              {active === 'email' && <EmailSettingsSection />}
               {active === 'research' && <ResearchSettings />}
-              {active === 'hermes' && <HermesSettings />}
-              {active === 'assistant' && <AssistantSettings />}
-              {active === 'calendar' && <CalendarSettings />}
+              {active === 'hermes' && <><AgentDefaultsCard /><HermesSettings /></>}
+              {active === 'assistant' && <AssistantSettingsSection />}
+              {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
               {active === 'enhancements' && session.isOwner && <EnhancementsSettings />}
               {active === 'import' && <><ImportSection /><OnsRentsImport /></>}
             </>
@@ -296,7 +296,16 @@ function ListEditor({ name, items, canEdit, onSave }) {
                 <button type="button" aria-label={`Move ${it} left`} disabled={i === 0} className="px-1 text-muted disabled:opacity-30"
                   onClick={() => { const n = [...items]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; onSave(n); }}>‹</button>
                 <button type="button" aria-label={`Remove ${it}`} className="rounded-full px-1.5 text-muted hover:bg-white hover:text-rose-700"
-                  onClick={() => window.confirm(`Remove "${it}"? Records that use it keep their value.`) && onSave(items.filter((x) => x !== it))}>×</button>
+                  onClick={async () => {
+                    if (!(await confirmDialog({
+                      title: 'Remove item',
+                      message: `Remove "${it}"? Records that use it keep their value.`,
+                      confirmLabel: 'Remove',
+                      cancelLabel: 'Cancel',
+                      danger: true,
+                    }))) return;
+                    onSave(items.filter((x) => x !== it));
+                  }}>×</button>
               </>
             )}
           </span>
@@ -398,7 +407,16 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
               <label className="flex items-center gap-1 text-xs text-muted">Expected days
                 <input aria-label="Expected days" disabled={!editable} type="number" className="h-8 w-16 rounded-md border border-line px-2 text-sm" value={s.expectedDays ?? ''} onChange={(e) => update((n) => { n[si].expectedDays = Number(e.target.value) || 0; })} />
               </label>
-              {editable && <Button size="sm" variant="ghost" className="ml-auto" onClick={() => window.confirm(`Remove stage "${s.name}" and its tasks?`) && update((n) => { n.splice(si, 1); })}>Remove stage</Button>}
+              {editable && <Button size="sm" variant="ghost" className="ml-auto" onClick={async () => {
+                if (!(await confirmDialog({
+                  title: 'Remove stage',
+                  message: `Remove stage "${s.name}" and its tasks?`,
+                  confirmLabel: 'Remove',
+                  cancelLabel: 'Cancel',
+                  danger: true,
+                }))) return;
+                update((n) => { n.splice(si, 1); });
+              }}>Remove stage</Button>}
             </div>
             <table className="w-full text-sm">
               <thead><tr className="text-left text-xs text-muted"><th className="px-3 py-1.5 font-medium">Task</th><th className="px-1 font-medium">Who</th><th className="w-20 px-1 font-medium">Days after</th><th className="px-1 font-medium">After tasks</th><th className="px-1 font-medium">Evidence</th><th /></tr></thead>
@@ -759,7 +777,13 @@ function UserModal({ user, onClose, onSaved }) {
     }
   };
   const remove = async () => {
-    if (!window.confirm(`Delete ${user.name}'s account? Their changes stay in the audit log.`)) return;
+    if (!(await confirmDialog({
+      title: 'Delete account',
+      message: `Delete ${user.name}'s account? Their changes stay in the audit log.`,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      danger: true,
+    }))) return;
     try {
       await api.del(`/api/users/${user.id}`);
       onSaved();
@@ -799,6 +823,1273 @@ function UserModal({ user, onClose, onSaved }) {
         {user && <Toggle label="Disabled" hint="Signs them out and blocks sign-in" checked={form.disabled} onChange={(v) => set({ disabled: v })} />}
       </div>
     </Modal>
+  );
+}
+
+// ---------------------------------------------------------------- Default agent by function (F-37 & F-41)
+
+const AGENT_FUNCTIONS = [
+  { key: 'chat', label: 'Chat', hint: 'Default agent for new conversations' },
+  { key: 'research', label: 'Deals & Research', hint: 'Listing discovery and buy-box checks' },
+  { key: 'email_sync', label: 'Email scraping', hint: 'Reading incoming mailbox updates' },
+  { key: 'engagement', label: 'Engagement', hint: 'Agent outreach and template drafting' },
+  { key: 'finance', label: 'Finance', hint: 'Weekly performance summary and financial reviews' },
+];
+
+function AgentDefaultsCard() {
+  const session = useSession();
+  const settings = useLoad(() => api.get('/api/config/settings'), 'agent-defaults-settings');
+  const agentsLoad = useLoad(() => api.get('/api/hermes/agents').catch(() => ({ agents: [], errors: [] })), 'agent-defaults-list');
+  const [msg, setMsg] = useState(null);
+  const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  if (settings.loading) return <Loading />;
+  const defaults = settings.data?.agent_defaults || {};
+  const hermesAgent = settings.data?.hermes_chat?.agent || '';
+  const agents = agentsLoad.data?.agents || [];
+
+  const saveDefault = async (fn, value) => {
+    if (!session.isOwner) return;
+    setError(null);
+    setMsg(null);
+    setSaving(true);
+    try {
+      const next = {
+        ...defaults,
+        [fn]: value,
+        ...(fn === 'research' ? { deals: value } : {}),
+      };
+      await api.put('/api/config/settings/agent_defaults', { value: next });
+      settings.setData((prev) => ({ ...(prev || {}), agent_defaults: next }));
+      setMsg('Default agent saved.');
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const optionsFor = (currentValue) => {
+    const base = [
+      { value: '', label: hermesAgent ? 'Use global default agent' : 'Use global default (none set)' },
+      ...agents.map((a) => ({ value: a.id, label: `${a.name || a.model} (${a.connectionLabel})` })),
+    ];
+    if (currentValue && !base.some((o) => o.value === currentValue)) {
+      const fallbackLabel = currentValue.startsWith('workshop::')
+        ? 'Saved workshop agent'
+        : currentValue.split('::').slice(1).join('::') || currentValue;
+      base.push({ value: currentValue, label: fallbackLabel });
+    }
+    return base;
+  };
+
+  return (
+    <Card
+      title="Default agent by function"
+      subtitle="Pick which agent handles each job. Leave blank to use the global default."
+      actions={
+        <Button size="sm" onClick={agentsLoad.reload} disabled={agentsLoad.loading}>
+          {agentsLoad.loading ? 'Refreshing…' : 'Refresh agents'}
+        </Button>
+      }
+    >
+      <ErrorNotice error={error || settings.error} />
+      {msg && <div className="mb-3"><Notice tone="success">{msg}</Notice></div>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {AGENT_FUNCTIONS.map((fn) => {
+          const val = defaults[fn.key] || (fn.key === 'research' ? defaults.deals || '' : '');
+          return (
+            <div key={fn.key} className="min-w-0">
+              <Select
+                label={fn.label}
+                hint={fn.hint}
+                disabled={!session.isOwner || saving}
+                value={val}
+                onChange={(v) => saveDefault(fn.key, v)}
+                options={optionsFor(val)}
+              />
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Assistant & AI (F-86, F-87, F-88)
+
+const CLIENT_DEFAULT_MODEL_COSTS = {
+  'gpt-4o': { in: 2.5, out: 10, currency: 'USD' },
+  'gpt-4o-mini': { in: 0.15, out: 0.6, currency: 'USD' },
+  'gpt-4.1': { in: 2, out: 8, currency: 'USD' },
+  'gpt-4.1-mini': { in: 0.4, out: 1.6, currency: 'USD' },
+  'o1': { in: 15, out: 60, currency: 'USD' },
+  'o3-mini': { in: 1.1, out: 4.4, currency: 'USD' },
+  'o4-mini': { in: 1.1, out: 4.4, currency: 'USD' },
+  'claude-3.5-sonnet': { in: 3, out: 15, currency: 'USD' },
+  'claude-3-5-sonnet': { in: 3, out: 15, currency: 'USD' },
+  'claude-3.7-sonnet': { in: 3, out: 15, currency: 'USD' },
+  'claude-sonnet-4': { in: 3, out: 15, currency: 'USD' },
+  'claude-3.5-haiku': { in: 0.8, out: 4, currency: 'USD' },
+  'gemini-2.5-flash': { in: 0.15, out: 0.6, currency: 'USD' },
+  'gemini-2.5-pro': { in: 1.25, out: 10, currency: 'USD' },
+  'gemini-2.0-flash': { in: 0.1, out: 0.4, currency: 'USD' },
+  'deepseek-chat': { in: 0.27, out: 1.1, currency: 'USD' },
+  'deepseek-reasoner': { in: 0.55, out: 2.19, currency: 'USD' },
+};
+
+const KIND_LABEL = { email: 'Email', message: 'Message', ledger: 'Books', freeagent: 'FreeAgent', task: 'Task', payment: 'Payment', other: 'Other' };
+const whenIso = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+const gbp2 = (n) => `£${Number(n || 0).toFixed(2)}`;
+
+function AssistantSettingsSection() {
+  const session = useSession();
+  const budget = useLoad(() => api.get('/api/ai/budget'), 'assistant-budget');
+  const cfg = useLoad(() => api.get('/api/agent/config'), 'assistant-agentcfg');
+  const settings = useLoad(() => api.get('/api/config/settings'), 'assistant-settings');
+  const history = useLoad(() => api.get('/api/approvals', { limit: 50 }), 'assistant-approval-history');
+  const [reindex, setReindex] = useState(null);
+  const [capInput, setCapInput] = useState('');
+  const [warnInput, setWarnInput] = useState('');
+  const [capSaving, setCapSaving] = useState(false);
+  const [capMsg, setCapMsg] = useState(null);
+  const [capError, setCapError] = useState(null);
+
+  const aiBudget = settings.data?.ai_budget || {};
+  useEffect(() => {
+    if (settings.data) {
+      setCapInput(aiBudget.monthlyCapGbp != null ? String(aiBudget.monthlyCapGbp) : '');
+      setWarnInput(aiBudget.warnAtPercent != null ? String(aiBudget.warnAtPercent) : '80');
+    }
+  }, [settings.data, aiBudget.monthlyCapGbp, aiBudget.warnAtPercent]);
+
+  if (budget.loading || settings.loading) return <Loading />;
+  const b = budget.data;
+
+  const saveCap = async (e) => {
+    e.preventDefault();
+    if (!session.isOwner) return;
+    setCapError(null);
+    setCapMsg(null);
+    setCapSaving(true);
+    try {
+      const monthlyCapGbp = capInput.trim() === '' ? 0 : Math.max(0, Number(capInput) || 0);
+      const warnAtPercent = warnInput.trim() === '' ? 80 : Math.min(100, Math.max(1, Number(warnInput) || 80));
+      await api.put('/api/config/settings/ai_budget', {
+        value: { ...aiBudget, monthlyCapGbp, warnAtPercent },
+      });
+      setCapMsg('Monthly cap saved.');
+      settings.reload();
+      budget.reload();
+    } catch (err) {
+      setCapError(err);
+    } finally {
+      setCapSaving(false);
+    }
+  };
+
+  const doReindex = async () => {
+    setReindex('Reading…');
+    try {
+      const r = await api.post('/api/documents/reindex', {});
+      setReindex(`Checked ${r.checked}: ${r.ok} with text, ${r.ocr || 0} read by OCR, ${r.ocr_pending || 0} being read, ${r.no_text} without text, ${r.failed} failed.`);
+      cfg.reload();
+    } catch (e) {
+      setReindex(e.message);
+    }
+  };
+
+  return (
+    <div className="space-y-3 sm:space-y-4">
+      <ErrorNotice error={budget.error || settings.error} onRetry={budget.reload} />
+      {b && (
+        <Card
+          title={`AI spend, ${new Date(`${b.month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`}
+          subtitle="Every AI call, from the app, Hermes and n8n"
+        >
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="min-w-0 rounded-lg bg-paper/70 px-3 py-2">
+              <div className="text-xs text-muted">Spent</div>
+              <div className="font-display text-2xl font-bold tabular-nums sm:text-3xl">{gbp2(b.spent)}</div>
+            </div>
+            <div className="min-w-0 rounded-lg bg-paper/70 px-3 py-2">
+              <div className="text-xs text-muted">Monthly cap</div>
+              <div className="font-display text-2xl font-bold tabular-nums sm:text-3xl">{b.cap ? gbp2(b.cap) : 'None'}</div>
+            </div>
+            <div className="min-w-0 rounded-lg bg-paper/70 px-3 py-2">
+              <div className="text-xs text-muted">Tokens</div>
+              <div className="font-display text-2xl font-bold tabular-nums sm:text-3xl">{b.tokens.toLocaleString('en-GB')}</div>
+            </div>
+          </div>
+
+          {b.cap > 0 && (
+            <div className="mt-4">
+              <div className="h-2 overflow-hidden rounded-full bg-paper" role="progressbar" aria-valuenow={b.usedPercent} aria-valuemin={0} aria-valuemax={100} aria-label="Share of the monthly cap used">
+                <div className={cx('h-full rounded-full', b.over ? 'bg-rose-600' : b.warn ? 'bg-amber-500' : 'bg-teal')} style={{ width: `${Math.min(100, b.usedPercent)}%` }} />
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                {b.usedPercent}% used{b.over ? ': paid models are paused until next month or a higher cap' : b.warn ? ': nearly at the cap' : ''}.
+              </p>
+            </div>
+          )}
+
+          <form onSubmit={saveCap} className="mt-4 grid grid-cols-1 gap-3 border-t border-line pt-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+            <TextInput
+              className="min-w-0"
+              label="Monthly cap (£)"
+              hint="0 for no cap"
+              inputMode="decimal"
+              disabled={!session.isOwner || capSaving}
+              value={capInput}
+              onChange={setCapInput}
+            />
+            <TextInput
+              className="min-w-0"
+              label="Warn at (% of cap)"
+              inputMode="decimal"
+              disabled={!session.isOwner || capSaving}
+              value={warnInput}
+              onChange={setWarnInput}
+            />
+            <Button type="submit" variant="primary" className="w-full sm:w-auto" disabled={!session.isOwner || capSaving}>
+              {capSaving ? 'Saving…' : 'Save cap'}
+            </Button>
+          </form>
+          {capError && <div className="mt-2"><ErrorNotice error={capError} /></div>}
+          {capMsg && <div className="mt-2"><Notice tone="success">{capMsg}</Notice></div>}
+
+          {b.byJob.length > 0 && (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[420px] text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-muted">
+                    <th className="py-1 pr-2 font-medium">Job</th>
+                    <th className="pr-2 font-medium">Model</th>
+                    <th className="pr-2 text-right font-medium">Calls</th>
+                    <th className="pr-2 text-right font-medium">Tokens</th>
+                    <th className="text-right font-medium">Cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {b.byJob.map((r) => (
+                    <tr key={`${r.job}${r.model}`} className="border-t border-line">
+                      <td className="py-1.5 pr-2">{r.job}</td>
+                      <td className="pr-2">{r.model || '—'}</td>
+                      <td className="pr-2 text-right tabular-nums">{r.calls}</td>
+                      <td className="pr-2 text-right tabular-nums">{(r.prompt_tokens + r.completion_tokens).toLocaleString('en-GB')}</td>
+                      <td className="text-right tabular-nums">{gbp2(r.cost)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
+      <ModelCostsCard
+        savedCosts={settings.data?.model_costs || {}}
+        budgetData={b}
+        canEdit={session.isOwner}
+        onSaved={() => { settings.reload(); budget.reload(); }}
+      />
+
+      <Card title="Connections" subtitle="Set on the server in .env; see docs/AUTOMATIONS.md">
+        <ul className="space-y-2 text-sm">
+          <li className="flex flex-wrap items-center justify-between gap-2"><span>Approvals sent to n8n for phone buttons (APPROVAL_WEBHOOK_URL)</span><Tag tone={cfg.data?.approvalWebhook ? 'success' : 'neutral'}>{cfg.data?.approvalWebhook ? 'On' : 'Off'}</Tag></li>
+          <li className="flex flex-wrap items-center justify-between gap-2"><span>Home Assistant notifications, if you use it (HA_URL, HA_TOKEN, HA_NOTIFY_SERVICE)</span><Tag tone={cfg.data?.homeAssistant ? 'success' : 'neutral'}>{cfg.data?.homeAssistant ? 'On' : 'Off'}</Tag></li>
+          <li className="flex flex-wrap items-center justify-between gap-2"><span>Approve from the phone (APPROVAL_TOKEN)</span><Tag tone={cfg.data?.approvalToken ? 'success' : 'neutral'}>{cfg.data?.approvalToken ? 'On' : 'Off'}</Tag></li>
+          <li className="flex flex-wrap items-center justify-between gap-2"><span>Reading photos and scanned PDFs (Tesseract OCR on the server)</span><Tag tone={cfg.data?.ocr ? 'success' : 'neutral'}>{cfg.data?.ocr ? 'On' : 'Not installed'}</Tag></li>
+          <li className="flex flex-wrap items-center justify-between gap-2"><span>AI answers for Ask Docs (ASK_AI_* or STATEMENT_AI_*)</span><Tag tone={cfg.data?.askAiModel ? 'success' : 'neutral'}>{cfg.data?.askAiModel || 'Off: search only'}</Tag></li>
+        </ul>
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm">
+          <span>Documents read for search: {Object.entries(cfg.data?.documents || {}).map(([k, n]) => `${n} ${k.replace('_', ' ')}`).join(', ') || 'none yet'}</span>
+          <Button size="sm" onClick={doReindex}>Read new documents</Button>
+          {reindex && <span className="text-muted">{reindex}</span>}
+        </div>
+      </Card>
+
+      <Card padded={false}>
+        <TableHeader title="Approval history" subtitle="Last 50 proposals and what happened to them" />
+        <Table rows={history.data || []} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">Nothing yet.</p>}
+          columns={[
+            { key: 'title', label: 'What', render: (a) => <div><div className="font-medium">{a.title}</div><div className="text-xs text-muted">{KIND_LABEL[a.kind] || a.kind} · from {a.requested_by} · run by {a.executor}</div></div> },
+            { key: 'created_at', label: 'Asked', render: (a) => whenIso(a.created_at) },
+            { key: 'status', label: 'Status', render: (a) => <Tag tone={{ pending: 'warning', approved: 'accent', done: 'success', rejected: 'neutral', failed: 'danger', expired: 'neutral', withdrawn: 'neutral' }[a.status]}>{a.status}</Tag> },
+            { key: 'decided_by', label: 'Decided', render: (a) => (a.decided_by ? `${a.decided_by}, ${whenIso(a.decided_at)}` : '—') },
+          ]} />
+      </Card>
+    </div>
+  );
+}
+
+function defaultForModel(model, defaultsMap) {
+  if (!model) return null;
+  if (defaultsMap[model]) return defaultsMap[model];
+  const short = model.includes('/') ? model.slice(model.indexOf('/') + 1) : model;
+  if (defaultsMap[short]) return defaultsMap[short];
+  return null;
+}
+
+function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
+  const hermesModels = useLoad(async () => {
+    const [agentsRes, workshopRes] = await Promise.all([
+      api.get('/api/hermes/agents').catch(() => ({ agents: [] })),
+      api.get('/api/hermes/workshop').catch(() => ({ options: [], rows: [] })),
+    ]);
+    return {
+      agents: agentsRes?.agents || [],
+      options: workshopRes?.options || [],
+      rows: workshopRes?.rows || [],
+    };
+  }, 'model-costs-hermes');
+
+  const defaultsMap = budgetData?.defaultModelCosts || CLIENT_DEFAULT_MODEL_COSTS;
+  const [rows, setRows] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    const discovered = new Map();
+    const addModel = (name, source) => {
+      const m = String(name || '').trim();
+      if (!m) return;
+      if (!discovered.has(m)) discovered.set(m, { sources: new Set() });
+      if (source) discovered.get(m).sources.add(source);
+    };
+
+    for (const m of Object.keys(savedCosts || {})) addModel(m, 'Saved');
+    for (const m of budgetData?.models || []) addModel(m, 'AI logs');
+    for (const j of budgetData?.byJob || []) addModel(j.model, 'AI logs');
+    for (const a of hermesModels.data?.agents || []) addModel(a.model, 'Hermes');
+    for (const o of hermesModels.data?.options || []) addModel(o.model, 'Hermes');
+    for (const r of hermesModels.data?.rows || []) addModel(r.model, 'Workshop');
+    for (const m of Object.keys(defaultsMap)) addModel(m, 'Common');
+
+    const built = [...discovered.entries()].map(([model, meta]) => {
+      const saved = savedCosts?.[model];
+      const def = defaultForModel(model, defaultsMap);
+      const entry = saved || def || { in: 0, out: 0, currency: 'GBP' };
+      return {
+        model,
+        in: String(entry.in ?? entry.input ?? 0),
+        out: String(entry.out ?? entry.output ?? 0),
+        currency: entry.currency === 'USD' ? 'USD' : 'GBP',
+        source: saved ? 'Saved' : [...meta.sources].join(', '),
+      };
+    });
+    setRows(built);
+  }, [savedCosts, budgetData, hermesModels.data, defaultsMap]);
+
+  const setRow = (i, patch) => setRows((prev) => prev.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
+  const save = async () => {
+    if (!canEdit) return;
+    setError(null);
+    setMsg(null);
+    setSaving(true);
+    try {
+      const next = {};
+      for (const r of rows) {
+        const m = r.model.trim();
+        if (!m) continue;
+        next[m] = {
+          in: Math.max(0, Number(r.in) || 0),
+          out: Math.max(0, Number(r.out) || 0),
+          currency: r.currency === 'USD' ? 'USD' : 'GBP',
+        };
+      }
+      await api.put('/api/config/settings/model_costs', { value: next });
+      setMsg('Model token costs saved.');
+      onSaved();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inputCls = 'h-8 w-full min-w-0 rounded-md border border-line bg-white px-2 text-sm';
+
+  return (
+    <Card
+      title="Model token costs"
+      subtitle="Cost per 1M input and output tokens (£ or $), synced from Hermes and AI logs"
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={hermesModels.reload} disabled={hermesModels.loading}>
+            {hermesModels.loading ? 'Syncing…' : 'Sync Hermes models'}
+          </Button>
+          <Button size="sm" variant="primary" onClick={save} disabled={!canEdit || saving}>
+            {saving ? 'Saving…' : 'Save costs'}
+          </Button>
+        </div>
+      }
+    >
+      <ErrorNotice error={error} />
+      {msg && <div className="mb-3"><Notice tone="success">{msg}</Notice></div>}
+
+      <div className="space-y-3 md:hidden">
+        {rows.map((r, i) => (
+          <div key={i} className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <input
+                aria-label="Model"
+                className={cx(inputCls, 'font-medium')}
+                disabled={!canEdit}
+                value={r.model}
+                placeholder="Model name"
+                onChange={(e) => setRow(i, { model: e.target.value })}
+              />
+              {canEdit && (
+                <button type="button" className="shrink-0 text-xs text-muted underline" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>
+                  Remove
+                </button>
+              )}
+            </div>
+            {r.source && <div className="text-[11px] text-muted">Source: {r.source}</div>}
+            <div className="grid grid-cols-3 gap-2">
+              <label className="text-xs text-muted">
+                Currency
+                <select
+                  aria-label="Currency"
+                  disabled={!canEdit}
+                  className={cx(inputCls, 'mt-1')}
+                  value={r.currency}
+                  onChange={(e) => setRow(i, { currency: e.target.value })}
+                >
+                  <option value="GBP">£ GBP</option>
+                  <option value="USD">$ USD</option>
+                </select>
+              </label>
+              <label className="text-xs text-muted">
+                In (/1M)
+                <input
+                  aria-label="Input cost per 1M tokens"
+                  inputMode="decimal"
+                  disabled={!canEdit}
+                  className={cx(inputCls, 'mt-1 tabular-nums')}
+                  value={r.in}
+                  onChange={(e) => setRow(i, { in: e.target.value })}
+                />
+              </label>
+              <label className="text-xs text-muted">
+                Out (/1M)
+                <input
+                  aria-label="Output cost per 1M tokens"
+                  inputMode="decimal"
+                  disabled={!canEdit}
+                  className={cx(inputCls, 'mt-1 tabular-nums')}
+                  value={r.out}
+                  onChange={(e) => setRow(i, { out: e.target.value })}
+                />
+              </label>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-muted">
+              <th className="py-1.5 pr-2 font-medium">Model</th>
+              <th className="pr-2 font-medium">Source</th>
+              <th className="w-24 pr-2 font-medium">Currency</th>
+              <th className="w-28 pr-2 font-medium">Input (/1M)</th>
+              <th className="w-28 pr-2 font-medium">Output (/1M)</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i} className="border-t border-line">
+                <td className="py-1.5 pr-2">
+                  <input aria-label="Model" disabled={!canEdit} className={inputCls} value={r.model} onChange={(e) => setRow(i, { model: e.target.value })} />
+                </td>
+                <td className="pr-2 text-xs text-muted whitespace-nowrap">{r.source || 'Custom'}</td>
+                <td className="pr-2">
+                  <select aria-label="Currency" disabled={!canEdit} className={inputCls} value={r.currency} onChange={(e) => setRow(i, { currency: e.target.value })}>
+                    <option value="GBP">£ GBP</option>
+                    <option value="USD">$ USD</option>
+                  </select>
+                </td>
+                <td className="pr-2">
+                  <input aria-label="Input cost per 1M tokens" inputMode="decimal" disabled={!canEdit} className={cx(inputCls, 'tabular-nums')} value={r.in} onChange={(e) => setRow(i, { in: e.target.value })} />
+                </td>
+                <td className="pr-2">
+                  <input aria-label="Output cost per 1M tokens" inputMode="decimal" disabled={!canEdit} className={cx(inputCls, 'tabular-nums')} value={r.out} onChange={(e) => setRow(i, { out: e.target.value })} />
+                </td>
+                <td className="text-right">
+                  {canEdit && (
+                    <button type="button" className="text-xs text-muted underline" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>
+                      Remove
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {canEdit && (
+        <button
+          type="button"
+          className="mt-3 text-sm font-medium text-teal underline"
+          onClick={() => setRows((r) => [...r, { model: '', in: '0', out: '0', currency: 'GBP', source: 'Custom' }])}
+        >
+          + Add model
+        </button>
+      )}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Email (F-72 & F-91)
+
+const normalizeEmailList = (list) =>
+  [...new Set(
+    (Array.isArray(list) ? list : [])
+      .map((c) => String(typeof c === 'string' ? c : c?.email || '').trim().toLowerCase())
+      .filter(Boolean),
+  )];
+
+function EmailSettingsSection() {
+  const session = useSession();
+  const settings = useLoad(() => api.get('/api/config/settings'), 'email-settings');
+  const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
+  const senders = useLoad(() => api.get('/api/email/senders'), 'senders');
+  const contactsLoad = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 5000 }).catch(() => []), 'email-contacts-list');
+  const agentsLoad = useLoad(() => api.get('/api/hermes/agents').catch(() => ({ agents: [] })), 'email-hermes-agents');
+
+  const [form, setForm] = useState(null);
+  const [error, setError] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [schedule, setSchedule] = useState('daily at 7am');
+  const [addressText, setAddressText] = useState(null);
+  const [newContactEmail, setNewContactEmail] = useState('');
+  const [pickContactId, setPickContactId] = useState('');
+  const [agentSaving, setAgentSaving] = useState(false);
+  const [agentMsg, setAgentMsg] = useState(null);
+
+  useEffect(() => {
+    if (settings.data && !form) {
+      const em = settings.data.email || {};
+      const defaultAgent = em.agent || settings.data.agent_defaults?.email_sync || '';
+      setForm({
+        domains: [],
+        ...em,
+        contacts: normalizeEmailList(em.contacts),
+        agent: defaultAgent,
+      });
+    }
+  }, [settings.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const allContacts = useMemo(() => contactsLoad.data || [], [contactsLoad.data]);
+  const contactByEmail = useMemo(() => {
+    const map = new Map();
+    for (const c of allContacts) {
+      const em = String(c.email || '').trim().toLowerCase();
+      if (em && !map.has(em)) map.set(em, c);
+    }
+    return map;
+  }, [allContacts]);
+
+  if (settings.loading || !form) return <Loading />;
+
+  const types = lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other'];
+  const agents = agentsLoad.data?.agents || [];
+  const globalAgent = settings.data?.hermes_chat?.agent || '';
+  const canEdit = session.isOwner;
+  const set = (patch) => {
+    setForm((f) => ({ ...f, ...patch }));
+    setMsg(null);
+  };
+  const setRow = (i, patch) => set({ domains: form.domains.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+
+  const followedContacts = normalizeEmailList(form.contacts);
+  const pickableContacts = allContacts.filter((c) => {
+    const em = String(c.email || '').trim().toLowerCase();
+    return em && !followedContacts.includes(em);
+  });
+
+  const addContactEmail = (raw) => {
+    setError(null);
+    const items = String(raw || '')
+      .split(/[,;\s]+/)
+      .map((x) => x.trim().toLowerCase())
+      .filter(Boolean);
+    if (!items.length) return;
+    const invalid = items.find((a) => !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(a));
+    if (invalid) {
+      setError(new Error(`"${invalid}" does not look like a full email address.`));
+      return;
+    }
+    set({ contacts: [...new Set([...followedContacts, ...items])] });
+    setNewContactEmail('');
+  };
+
+  const removeContactEmail = (email) => {
+    set({ contacts: followedContacts.filter((c) => c !== email) });
+  };
+
+  const buildEmailPayload = (overrides = {}) => {
+    const merged = { ...form, ...overrides };
+    if (!Number.isSafeInteger(merged.followUpDays ?? 0) || merged.followUpDays < 0) {
+      throw new Error('Use a whole number of days from zero upwards.');
+    }
+    const addresses = addressText ?? (merged.ownAddresses || []).join(', ');
+    const ownAddresses = [...new Set(addresses.split(/[,;\s]+/).filter(Boolean).map((a) => a.toLowerCase()))];
+    if (merged.includeSent && !ownAddresses.length) throw new Error('Add your sending addresses first.');
+    if (merged.includeSent && ownAddresses.some((a) => !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(a))) {
+      throw new Error('Enter each sending address in full, separated by a comma.');
+    }
+    const domains = (merged.domains || [])
+      .map((r) => ({ ...r, domain: String(r.domain || '').trim().toLowerCase().replace(/^.*@/, '') }))
+      .filter((r) => r.domain);
+    const contacts = normalizeEmailList(merged.contacts);
+    return {
+      ...merged,
+      domains,
+      contacts,
+      ownAddresses,
+      agent: merged.agent || '',
+    };
+  };
+
+  const save = async () => {
+    if (!canEdit) return;
+    setError(null);
+    setMsg(null);
+    setSaving(true);
+    try {
+      const value = buildEmailPayload();
+      await api.put('/api/config/settings/email', { value });
+      const prevDefaults = settings.data?.agent_defaults || {};
+      if ((prevDefaults.email_sync || '') !== (value.agent || '')) {
+        await api.put('/api/config/settings/agent_defaults', {
+          value: { ...prevDefaults, email_sync: value.agent || '' },
+        });
+      }
+      setForm(value);
+      setAddressText(null);
+      setMsg('Saved');
+      settings.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const onAgentChange = async (nextAgent) => {
+    set({ agent: nextAgent });
+    setAgentMsg(null);
+    if (!canEdit) return;
+    setAgentSaving(true);
+    setError(null);
+    try {
+      const value = buildEmailPayload({ agent: nextAgent });
+      await api.put('/api/config/settings/email', { value });
+      const prevDefaults = settings.data?.agent_defaults || {};
+      await api.put('/api/config/settings/agent_defaults', {
+        value: { ...prevDefaults, email_sync: nextAgent },
+      });
+      setForm(value);
+      setAgentMsg('Email sync agent updated.');
+      settings.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setAgentSaving(false);
+    }
+  };
+
+  const agentOptions = [
+    { value: '', label: globalAgent ? 'Use global default agent' : 'Use global default (none set)' },
+    ...agents.map((a) => ({ value: a.id, label: `${a.name || a.model} (${a.connectionLabel})` })),
+  ];
+  if (form.agent && !agentOptions.some((o) => o.value === form.agent)) {
+    const fallbackLabel = form.agent.startsWith('workshop::')
+      ? 'Saved workshop agent'
+      : form.agent.split('::').slice(1).join('::') || form.agent;
+    agentOptions.push({ value: form.agent, label: fallbackLabel });
+  }
+
+  const prompt = `Every run: first call nectaros email_settings and use the domains (with their types), contacts and lookbackDays it returns. Never use a fixed list, it changes. In each of my mailboxes, find emails from the last lookbackDays days sent from any of those domains, their subdomains, or listed contact addresses. For each one, call nectaros submit_email once with the message id, sender, recipients, mailbox (the address of the mailbox it is in), stable thread_ref, subject, date, plain text and any attachments (base64). Only if includeSent is true, check the sent folder of each address in ownAddresses for that date range. Skip a sent message unless the sender is listed in ownAddresses, at least one To address is on a followed domain/contact and every To and Cc address is on a followed domain/contact or in ownAddresses. Set sent_copy to true, include mailbox and thread_ref and omit attachments, money_lines and drafts for sent messages. For incoming messages only, if an attachment is an invoice, bill or statement, read it and add money_lines (money out negative). If you are sure which property it is about, add property_id from list_properties. Then call emails_to_send and send each approved reply from the right mailbox exactly as written, as a reply to inReplyTo, and call report_sent. Never send anything that is not in emails_to_send.`;
+  const command = `hermes cron create "${schedule}" "${prompt.replace(/"/g, '\\"')}" --name "NectarOS email"`;
+  const byDomain = (d) => (senders.data || []).filter((s) => s.domain === d || s.domain?.endsWith(`.${d}`));
+
+  return (
+    <div className="space-y-3 sm:space-y-4">
+      <Card
+        title="Domains and Contacts"
+        subtitle="Mail from these domains (including wildcards like *.example.co.uk) or individual contact addresses is pulled in and its senders added to Contacts"
+        actions={canEdit && <Button variant="primary" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>}
+      >
+        <ErrorNotice error={error || settings.error} />
+        {msg && <div className="mb-3"><Notice tone="success">{msg}</Notice></div>}
+        <div className="space-y-3">
+          {form.domains.map((r, i) => (
+            <div key={i} className="rounded-lg border border-line p-3">
+              <div className="flex flex-wrap items-end gap-2">
+                <TextInput
+                  className="min-w-[200px] flex-1"
+                  label="Domain"
+                  placeholder="lettingagent.co.uk or *.example.co.uk"
+                  disabled={!canEdit}
+                  value={r.domain || ''}
+                  onChange={(v) => setRow(i, { domain: v })}
+                />
+                <Select
+                  label="Type"
+                  disabled={!canEdit}
+                  value={r.type || types[0]}
+                  onChange={(v) => setRow(i, { type: v })}
+                  options={types.map((t) => ({ value: t, label: t }))}
+                />
+                {canEdit && (
+                  <Button size="sm" variant="ghost" onClick={() => set({ domains: form.domains.filter((_, j) => j !== i) })}>
+                    Remove
+                  </Button>
+                )}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+                <Toggle label="Draft replies" checked={r.autoDraft !== false} onChange={(v) => canEdit && setRow(i, { autoDraft: v })} />
+                <Toggle label="Add senders to Contacts" checked={r.addContacts !== false} onChange={(v) => canEdit && setRow(i, { addContacts: v })} />
+                <Toggle label="Offer to file attachments" checked={r.attachPdfs !== false} onChange={(v) => canEdit && setRow(i, { attachPdfs: v })} />
+                {/letting/i.test(r.type || '') && (
+                  <Toggle label="Read statements" checked={r.readStatements !== false} onChange={(v) => canEdit && setRow(i, { readStatements: v })} />
+                )}
+              </div>
+              {byDomain(r.domain).length > 0 && (
+                <p className="mt-2 text-xs text-muted">
+                  People:{' '}
+                  {byDomain(r.domain).map((s) =>
+                    s.contact_id ? (
+                      <a key={s.from_address} href={`#/contact/${s.contact_id}`} className="mr-2 text-teal underline">
+                        {s.name || s.from_address}
+                      </a>
+                    ) : (
+                      <span key={s.from_address} className="mr-2">{s.from_address}</span>
+                    ),
+                  )}
+                </p>
+              )}
+            </div>
+          ))}
+          {canEdit && (
+            <Button onClick={() => set({ domains: [...form.domains, { domain: '', type: types[0] }] })}>Add domain</Button>
+          )}
+
+          <div className="space-y-3 border-t border-line pt-4">
+            <div>
+              <h3 className="text-sm font-semibold text-ink">Individual contact addresses</h3>
+              <p className="text-xs text-muted">
+                Follow specific senders (e.g. <code>alice@example.com</code>) without following their whole domain.
+              </p>
+            </div>
+            {followedContacts.length === 0 ? (
+              <p className="text-xs text-muted">No individual contact addresses added yet.</p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {followedContacts.map((email) => {
+                  const matched = contactByEmail.get(email);
+                  return (
+                    <span key={email} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper/60 py-1 pl-3 pr-1.5 text-xs">
+                      {matched ? (
+                        <a href={`#/contact/${matched.id}`} className="font-medium text-teal hover:underline">
+                          {matched.name} ({email})
+                        </a>
+                      ) : (
+                        <span className="font-medium text-ink">{email}</span>
+                      )}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          aria-label={`Remove ${email}`}
+                          onClick={() => removeContactEmail(email)}
+                          className="rounded-full px-1.5 text-muted hover:bg-white hover:text-rose-700"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+            {canEdit && (
+              <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
+                <form
+                  className="flex items-end gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    addContactEmail(newContactEmail);
+                  }}
+                >
+                  <TextInput
+                    className="min-w-0 flex-1"
+                    label="Add contact email"
+                    placeholder="alice@example.com"
+                    value={newContactEmail}
+                    onChange={setNewContactEmail}
+                  />
+                  <Button type="submit" disabled={!newContactEmail.trim()}>Add email</Button>
+                </form>
+                <Select
+                  label="Or pick from Contacts"
+                  value={pickContactId}
+                  disabled={pickableContacts.length === 0}
+                  onChange={(cid) => {
+                    const picked = pickableContacts.find((c) => c.id === cid);
+                    if (picked?.email) addContactEmail(picked.email);
+                    setPickContactId('');
+                  }}
+                  options={[
+                    { value: '', label: pickableContacts.length ? 'Choose a contact…' : 'All contacts with email already added' },
+                    ...pickableContacts.map((c) => ({ value: c.id, label: `${c.name} · ${c.email}` })),
+                  ]}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      </Card>
+
+      <Card title="Replies" actions={canEdit && <Button variant="primary" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>}>
+        <div className="space-y-3">
+          <Toggle label="Draft a reply to each new email" checked={form.autoDraft !== false} onChange={(v) => canEdit && set({ autoDraft: v })} />
+          <TextArea label="How replies should sound" rows={3} disabled={!canEdit} value={form.replyInstructions || ''} onChange={(v) => set({ replyInstructions: v })} />
+          <TextArea label="Signature" rows={2} disabled={!canEdit} value={form.signature || ''} onChange={(v) => set({ signature: v })} />
+          <TextInput
+            label="My addresses"
+            hint="Comma separated. Shows which one each email came to"
+            disabled={!canEdit}
+            value={addressText ?? (form.ownAddresses || []).join(', ')}
+            onChange={(v) => { setAddressText(v); setMsg(null); }}
+          />
+          <div className="space-y-3 rounded-lg border border-line p-3">
+            <h3 className="text-sm font-semibold">Waiting on others</h3>
+            <TextInput
+              label="Follow up after (days)"
+              type="number"
+              min={0}
+              step={1}
+              disabled={!canEdit}
+              value={String(form.followUpDays ?? 0)}
+              onChange={(v) => set({ followUpDays: Number(v) })}
+              hint="Today shows outgoing conversations after this delay. Zero shows them immediately."
+            />
+            <Toggle
+              label="Include sent messages to followed domains in the Hermes job"
+              checked={form.includeSent === true}
+              onChange={(includeSent) => canEdit && set({ includeSent })}
+            />
+            <p className="text-xs text-muted">
+              Optional. The updated Hermes job shares sent message text and recipients with NectarOS. It needs your sending addresses, a mailbox and a stable thread ID. No follow-up is sent automatically.
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Select
+              label="Sent by"
+              disabled={!canEdit}
+              value={form.sendVia || 'hermes'}
+              onChange={(v) => set({ sendVia: v })}
+              options={[{ value: 'hermes', label: 'Hermes' }, { value: 'n8n', label: 'n8n' }]}
+            />
+            <TextInput
+              label="Learn from last"
+              type="number"
+              disabled={!canEdit}
+              value={String(form.examples ?? 6)}
+              onChange={(v) => set({ examples: Number(v) || 0 })}
+              hint="replies you sent"
+            />
+            <TextInput
+              label="Look back (days)"
+              type="number"
+              disabled={!canEdit}
+              value={String(form.lookbackDays ?? 2)}
+              onChange={(v) => set({ lookbackDays: Number(v) || 1 })}
+            />
+          </div>
+        </div>
+      </Card>
+
+      <Card
+        title="Hermes job"
+        subtitle="Run on the Hermes machine and pick which agent handles email sync"
+        actions={
+          <Button size="sm" onClick={agentsLoad.reload} disabled={agentsLoad.loading}>
+            {agentsLoad.loading ? 'Refreshing…' : 'Refresh agents'}
+          </Button>
+        }
+      >
+        {agentMsg && <div className="mb-3"><Notice tone="success">{agentMsg}</Notice></div>}
+        <div className="mb-3 grid gap-3 sm:grid-cols-2">
+          <Select
+            label="Agent"
+            hint="Synced with Default agent for Email scraping"
+            disabled={!canEdit || agentSaving}
+            value={form.agent || ''}
+            onChange={onAgentChange}
+            options={agentOptions}
+          />
+          <Select
+            label="How often"
+            value={schedule}
+            onChange={(v) => { setSchedule(v); setCopied(false); }}
+            options={[
+              { value: 'daily at 7am', label: 'Daily at 7am' },
+              { value: 'every 2h', label: 'Every 2 hours' },
+              { value: 'weekdays at 8am', label: 'Weekdays at 8am' },
+            ]}
+          />
+        </div>
+        <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-paper p-3 text-xs">{command}</pre>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={async () => { await navigator.clipboard?.writeText(command); setCopied(true); }}>
+            {copied ? 'Copied' : 'Copy'}
+          </Button>
+          <span className="text-xs text-muted">Needs the NectarOS tools in Hermes and its gateway running.</span>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Calendar n8n sync (F-90)
+
+function CalendarN8nSyncCard() {
+  const session = useSession();
+  const settings = useLoad(() => api.get('/api/config/settings'), 'calendar-sync-settings');
+  const [form, setForm] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [error, setError] = useState(null);
+  const [copiedPayload, setCopiedPayload] = useState(false);
+
+  useEffect(() => {
+    if (settings.data && !form) {
+      const cfg = settings.data.calendar_sync || {};
+      setForm({
+        enabled: !!cfg.enabled,
+        webhookUrl: cfg.webhookUrl || '',
+        syncViewings: cfg.syncViewings !== false,
+        syncTasks: cfg.syncTasks !== false,
+      });
+    }
+  }, [settings.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (settings.loading || !form) return null;
+
+  const canEdit = session.isOwner;
+  const base = apiBase(getServerConfig().url);
+  const originBase = base && base !== '' ? base : window.location.origin;
+  const syncPayloadUrl = `${originBase.replace(/\/$/, '')}/api/calendar/sync-payload`;
+
+  const save = async () => {
+    if (!canEdit) return;
+    setError(null);
+    setMsg(null);
+    setSaving(true);
+    try {
+      const value = {
+        enabled: !!form.enabled,
+        webhookUrl: String(form.webhookUrl || '').trim(),
+        syncViewings: form.syncViewings !== false,
+        syncTasks: form.syncTasks !== false,
+      };
+      await api.put('/api/config/settings/calendar_sync', { value });
+      setForm(value);
+      setMsg('Calendar sync settings saved.');
+      settings.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const syncNow = async () => {
+    if (!canEdit) return;
+    setError(null);
+    setMsg(null);
+    setSyncing(true);
+    try {
+      const webhookUrl = String(form.webhookUrl || '').trim();
+      const value = {
+        enabled: !!form.enabled,
+        webhookUrl,
+        syncViewings: form.syncViewings !== false,
+        syncTasks: form.syncTasks !== false,
+      };
+      await api.put('/api/config/settings/calendar_sync', { value });
+      const res = await api.post('/api/calendar/n8n-sync', { webhookUrl });
+      setMsg(
+        res.ok
+          ? `Synced ${res.viewings} viewing${res.viewings === 1 ? '' : 's'} and ${res.tasks} task${res.tasks === 1 ? '' : 's'} to n8n (HTTP ${res.status}).`
+          : `n8n webhook replied HTTP ${res.status}.`,
+      );
+      settings.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  return (
+    <Card
+      title="n8n work calendar sync"
+      subtitle="Push scheduled viewings and open project tasks to your work calendar via n8n"
+      actions={
+        canEdit && (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={saving || syncing} onClick={syncNow}>
+              {syncing ? 'Syncing…' : 'Sync now'}
+            </Button>
+            <Button size="sm" variant="primary" disabled={saving || syncing} onClick={save}>
+              {saving ? 'Saving…' : 'Save'}
+            </Button>
+          </div>
+        )
+      }
+    >
+      <ErrorNotice error={error || settings.error} />
+      {msg && <div className="mb-3"><Notice tone="success">{msg}</Notice></div>}
+      <div className="space-y-3">
+        <Toggle
+          label="Enable n8n sync"
+          checked={form.enabled}
+          onChange={(enabled) => { if (canEdit) { setForm({ ...form, enabled }); setMsg(null); } }}
+        />
+        <TextInput
+          label="n8n webhook URL"
+          placeholder="https://n8n.local/webhook/nectaros/calendar-sync"
+          disabled={!canEdit}
+          value={form.webhookUrl}
+          onChange={(webhookUrl) => { setForm({ ...form, webhookUrl }); setMsg(null); }}
+          hint="Triggered when you click Sync now (POST /api/calendar/n8n-sync)."
+        />
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          <Toggle
+            label="Sync Viewings"
+            checked={form.syncViewings}
+            onChange={(syncViewings) => { if (canEdit) { setForm({ ...form, syncViewings }); setMsg(null); } }}
+          />
+          <Toggle
+            label="Sync Tasks"
+            checked={form.syncTasks}
+            onChange={(syncTasks) => { if (canEdit) { setForm({ ...form, syncTasks }); setMsg(null); } }}
+          />
+        </div>
+        <div className="space-y-2 rounded-lg border border-line bg-paper/60 p-3 text-xs">
+          <div className="font-semibold text-ink">n8n pull endpoint &amp; recipe</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="min-w-0 flex-1 break-all rounded border border-line bg-white px-2.5 py-1.5 font-mono text-xs">
+              GET {syncPayloadUrl}
+            </code>
+            <Button
+              size="sm"
+              onClick={async () => {
+                await navigator.clipboard?.writeText(syncPayloadUrl);
+                setCopiedPayload(true);
+              }}
+            >
+              {copiedPayload ? 'Copied' : 'Copy URL'}
+            </Button>
+          </div>
+          <p className="text-muted">
+            Import <code className="rounded bg-white px-1 py-0.5 text-ink">connectors/hermes-workshop/n8n-calendar-sync.json</code> into n8n to pull from{' '}
+            <code className="rounded bg-white px-1 py-0.5 text-ink">GET /api/calendar/sync-payload</code> on a schedule or receive pushes from{' '}
+            <code className="rounded bg-white px-1 py-0.5 text-ink">POST /api/calendar/n8n-sync</code>.
+          </p>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Common n8n <-> Hermes framework (F-69)
+
+const WEBHOOK_EXAMPLES = [
+  {
+    id: 'run',
+    method: 'POST',
+    path: '/api/hermes/webhook/run',
+    summary: 'Invoke any Hermes agent with optional context and callbackUrl',
+    payload: {
+      agent: 'env::landlord',
+      prompt: 'Summarise open maintenance tasks for 12 Sample Street',
+      context: { property_id: 'prop_123' },
+      callbackUrl: 'https://n8n.local/webhook/hermes-result',
+    },
+  },
+  {
+    id: 'store',
+    method: 'POST',
+    path: '/api/hermes/webhook/store',
+    summary: 'Create or upsert any NectarOS record',
+    payload: {
+      resource: 'contacts',
+      id: 'optional-existing-id',
+      data: { name: 'Alex Builder', kind: 'Builder', email: 'alex@build.example' },
+    },
+  },
+  {
+    id: 'query',
+    method: 'GET',
+    path: '/api/hermes/webhook/query',
+    summary: 'Query any NectarOS resource (e.g. ?resource=properties&q=Sample)',
+    payload: null,
+  },
+  {
+    id: 'email',
+    method: 'POST',
+    path: '/api/email/n8n-ingest',
+    summary: 'Ingest matching emails directly from n8n without calling Hermes',
+    payload: {
+      from: 'jane@agent.example',
+      fromName: 'Jane Lettings',
+      to: 'you@example.com',
+      subject: 'Boiler service at 12 Sample Street AB1 2CD',
+      bodyText: 'Hi, please find the invoice attached.',
+      messageId: '<unique-message-id>',
+      receivedAt: '2026-12-19T09:00:00Z',
+    },
+  },
+  {
+    id: 'calendar',
+    method: 'POST',
+    path: '/api/calendar/n8n-sync',
+    summary: 'Push upcoming viewings and tasks to the configured n8n webhook URL',
+    payload: {
+      days: 90,
+      dryRun: true,
+    },
+  },
+];
+
+function N8nHermesFrameworkCard() {
+  const [selectedId, setSelectedId] = useState('run');
+  const [copiedKey, setCopiedKey] = useState('');
+  const [testResource, setTestResource] = useState('properties');
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState(null);
+  const [testError, setTestError] = useState(null);
+
+  const selected = WEBHOOK_EXAMPLES.find((x) => x.id === selectedId) || WEBHOOK_EXAMPLES[0];
+  const headersSnippet = 'Authorization: Bearer <API_TOKEN>\nX-Actor: n8n';
+  const payloadText = selected.payload ? JSON.stringify(selected.payload, null, 2) : '';
+
+  const copyText = async (key, text) => {
+    await navigator.clipboard?.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey((k) => (k === key ? '' : k)), 1800);
+  };
+
+  const runTest = async () => {
+    setTesting(true);
+    setTestError(null);
+    setTestResult(null);
+    try {
+      const res = await api.get('/api/hermes/webhook/query', { resource: testResource, limit: 2 });
+      setTestResult(res);
+    } catch (e) {
+      setTestError(e);
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <Card
+      title="Common n8n ↔ Hermes API & Webhook framework"
+      subtitle="Connect n8n workflows directly to Hermes agents and NectarOS records"
+    >
+      <div className="space-y-4 text-sm">
+        <div className="rounded-lg border border-line bg-paper/60 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-ink">Required headers</span>
+            <Button size="sm" onClick={() => copyText('headers', headersSnippet)}>
+              {copiedKey === 'headers' ? 'Copied' : 'Copy headers'}
+            </Button>
+          </div>
+          <pre className="mt-2 overflow-x-auto rounded border border-line bg-white px-2.5 py-2 font-mono text-xs">{headersSnippet}</pre>
+        </div>
+
+        <div>
+          <div className="mb-2 text-xs font-semibold text-ink">Endpoints</div>
+          <ul className="divide-y divide-line rounded-lg border border-line">
+            {WEBHOOK_EXAMPLES.map((ep) => (
+              <li key={ep.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                <div className="min-w-0">
+                  <code className="font-mono font-semibold text-ink">{ep.method} {ep.path}</code>
+                  <p className="text-muted">{ep.summary}</p>
+                </div>
+                <Button size="sm" variant={selectedId === ep.id ? 'primary' : 'secondary'} onClick={() => setSelectedId(ep.id)}>
+                  {ep.payload ? 'Payload' : 'Inspect'}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <code className="font-mono text-xs font-semibold text-ink">{selected.method} {selected.path}</code>
+            {selected.payload && (
+              <Button size="sm" onClick={() => copyText('payload', payloadText)}>
+                {copiedKey === 'payload' ? 'Copied' : 'Copy JSON payload'}
+              </Button>
+            )}
+          </div>
+          {selected.payload ? (
+            <pre className="max-h-56 overflow-auto rounded border border-line bg-white p-2.5 font-mono text-xs">{payloadText}</pre>
+          ) : (
+            <pre className="overflow-auto rounded border border-line bg-white p-2.5 font-mono text-xs">GET /api/hermes/webhook/query?resource=properties&amp;q=Sample</pre>
+          )}
+        </div>
+
+        <div className="space-y-2 border-t border-line pt-3">
+          <div className="flex flex-wrap items-end gap-2">
+            <Select
+              label="Test webhook endpoint (GET /api/hermes/webhook/query)"
+              value={testResource}
+              onChange={setTestResource}
+              options={[
+                { value: 'properties', label: 'properties' },
+                { value: 'contacts', label: 'contacts' },
+                { value: 'projects', label: 'projects' },
+                { value: 'deals', label: 'deals' },
+              ]}
+            />
+            <Button disabled={testing} onClick={runTest}>
+              {testing ? 'Testing…' : 'Test webhook endpoint'}
+            </Button>
+          </div>
+          <ErrorNotice error={testError} />
+          {testResult && (
+            <div className="rounded-lg border border-line bg-paper p-2.5">
+              <div className="mb-1 text-xs font-medium text-teal">
+                200 OK · resource={testResult.resource} · count={testResult.count}
+              </div>
+              <pre className="max-h-40 overflow-auto font-mono text-xs">
+                {JSON.stringify({ resource: testResult.resource, count: testResult.count, records: (testResult.records || []).slice(0, 2) }, null, 2)}
+              </pre>
+            </div>
+          )}
+        </div>
+      </div>
+    </Card>
   );
 }
 

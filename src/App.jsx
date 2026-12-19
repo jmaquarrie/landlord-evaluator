@@ -3,7 +3,8 @@ import { navigate } from './router.js';
 import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
-import { cx } from './components/ui.jsx';
+import { Button, Modal, Tag, TextInput, cx } from './components/ui.jsx';
+import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
 import { AccountMenu, WorkspaceSwitcher } from './os/Account.jsx';
 import { SignInLink } from './os/components.jsx';
@@ -26,6 +27,8 @@ const PropertyPage = lazy(() => import('./os/pages/PropertyPage.jsx'));
 const EntityPage = lazy(() => import('./os/pages/EntityPage.jsx'));
 const ContactsPage = lazy(() => import('./os/pages/ContactsPage.jsx'));
 const ContactPage = lazy(() => import('./os/pages/ContactPage.jsx'));
+const CompanyPage = lazy(() => import('./os/pages/CompanyPage.jsx'));
+const ViewingsPage = lazy(() => import('./os/pages/ViewingsPage.jsx'));
 const ProjectsPage = lazy(() => import('./os/pages/ProjectsPage.jsx'));
 const ProjectPage = lazy(() => import('./os/pages/ProjectPage.jsx'));
 const FinancePage = lazy(() => import('./os/pages/FinancePage.jsx'));
@@ -78,10 +81,10 @@ const GROUPS = [
 ];
 
 const SECTION_NAV = {
-  'buy-box': 'deals', workflows: 'workflows', deal: 'deals', deals: 'deals', 'deal-inbox': 'deals', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
+  'buy-box': 'deals', workflows: 'workflows', deal: 'deals', deals: 'deals', 'deal-inbox': 'deals', viewings: 'deals', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
-  contacts: 'contacts', contact: 'contacts', engagement:'engagement',
+  contacts: 'contacts', contact: 'contacts', company: 'contacts', engagement:'engagement',
   growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email',
 };
 
@@ -114,11 +117,41 @@ function Logo({ small }) {
 function StatusCard() {
   const session = useSession();
   const { server } = useStore();
+  const [version, setVersion] = useState(null);
+  useEffect(() => {
+    if (!server.url) {
+      setVersion(null);
+      return undefined;
+    }
+    let live = true;
+    api.get('/api/health')
+      .then((res) => {
+        if (live) setVersion(res?.version || null);
+      })
+      .catch(() => {
+        if (live) setVersion(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [server.url, session.status]);
   return (
     <div className="rounded-md bg-ink-soft px-2.5 py-2 text-xs text-white/80">
-      <div className="flex items-center gap-2 font-semibold text-white">
-        <span className={cx('h-2 w-2 rounded-full', session.status === 'ready' ? 'bg-lime' : 'bg-white/40')} />
-        {session.status === 'ready' ? 'Connected' : 'Not connected'}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 font-semibold text-white">
+          <span className={cx('h-2 w-2 rounded-full', session.status === 'ready' ? 'bg-lime' : 'bg-white/40')} />
+          {session.status === 'ready' ? 'Connected' : 'Not connected'}
+        </div>
+        {version && (
+          <a
+            href="https://github.com/jmaquarrie/landlord-evaluator"
+            target="_blank"
+            rel="noreferrer"
+            className="text-[11px] font-normal tabular-nums text-white/60 hover:text-lime hover:underline"
+          >
+            v{String(version).replace(/^v/, '')}
+          </a>
+        )}
       </div>
       {server.status === 'error' && session.status === 'ready' && <p className="mt-1 text-amber-200">Deals not synced: {server.error}</p>}
     </div>
@@ -179,7 +212,7 @@ function Sidebar({ active, onNavigate }) {
 function QuickView({item,close,go}) {
   const [kind,id]=item.path.slice(1).split('/');
   const {deals}=useStore();
-  const source={property:'properties',contact:'contacts',project:'projects',email:'email'};
+  const source={property:'properties',contact:'contacts',company:'companies',project:'projects',email:'email'};
   const result=useLoad(()=>kind==='deal'?Promise.resolve(deals.find(d=>d.id===id)):api.get('/api/'+source[kind]+'/'+id),item.path);
   const r=result.data?.email&&kind==='email'?result.data.email:result.data;
   useEffect(()=>{
@@ -198,6 +231,344 @@ function QuickView({item,close,go}) {
   </div>;
 }
 
+const SEARCH_TYPES = [
+  { id: 'properties', label: 'Properties', singular: 'Property' },
+  { id: 'deals', label: 'Deals', singular: 'Deal' },
+  { id: 'projects', label: 'Projects', singular: 'Project' },
+  { id: 'tasks', label: 'Tasks', singular: 'Task' },
+  { id: 'contacts', label: 'Contacts', singular: 'Contact' },
+  { id: 'companies', label: 'Companies', singular: 'Company' },
+  { id: 'emails', label: 'Emails', singular: 'Email' },
+  { id: 'documents', label: 'Documents', singular: 'Document' },
+];
+
+const ALL_SEARCH_TYPES = SEARCH_TYPES.map((t) => t.id);
+
+function AdvancedSearchModal({ initialQuery = '', onClose, onSelect }) {
+  const session = useSession();
+  const { deals } = useStore();
+  const [query, setQuery] = useState(initialQuery);
+  const [types, setTypes] = useState(ALL_SEARCH_TYPES);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [results, setResults] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [nonce, setNonce] = useState(0);
+
+  const toggleType = (id) => {
+    setTypes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  useEffect(() => {
+    const selected = new Set(types);
+    if (!selected.size) {
+      setResults([]);
+      setLoading(false);
+      return undefined;
+    }
+    let live = true;
+    setLoading(true);
+    const timer = setTimeout(async () => {
+      const term = query.trim();
+      const lowerTerm = term.toLowerCase();
+      const statusTerm = statusFilter.trim().toLowerCase();
+      const ready = session.status === 'ready';
+      const entityQuery = session.entity ? { entity_id: session.entity.id } : {};
+
+      const matchesDate = (dateVal) => {
+        const d = String(dateVal || '').slice(0, 10);
+        if (dateFrom && (!d || d < dateFrom)) return false;
+        if (dateTo && (!d || d > dateTo)) return false;
+        return true;
+      };
+      const matchesStatus = (...vals) => {
+        if (!statusTerm) return true;
+        return vals.some((v) => String(v || '').toLowerCase().includes(statusTerm));
+      };
+
+      const tasks = [];
+      if (ready && selected.has('properties')) {
+        tasks.push(
+          api.get('/api/properties', { ...(term ? { q: term } : {}), ...entityQuery, limit: 100 })
+            .then((rows) => (rows || []).map((p) => ({
+              id: `property:${p.id}`,
+              type: 'Property',
+              title: p.name,
+              sub: [p.address, p.postcode].filter(Boolean).join(' · '),
+              status: p.status,
+              date: (p.acquired_on || p.created_at || '').slice(0, 10),
+              path: `/property/${p.id}`,
+            })))
+            .catch(() => []),
+        );
+      }
+      if (selected.has('deals')) {
+        const matchedDeals = (deals || [])
+          .filter((d) => !lowerTerm || [d.address, d.postcode, d.notes, d.agent, d.stage].some((x) => String(x || '').toLowerCase().includes(lowerTerm)))
+          .map((d) => ({
+            id: `deal:${d.id}`,
+            type: 'Deal',
+            title: d.address || 'Untitled deal',
+            sub: [d.postcode, d.agent].filter(Boolean).join(' · '),
+            status: d.stage,
+            date: (d.createdAt || '').slice(0, 10),
+            path: `/deal/${d.id}`,
+          }));
+        tasks.push(Promise.resolve(matchedDeals));
+      }
+      if (ready && selected.has('projects')) {
+        tasks.push(
+          api.get('/api/projects', { ...(term ? { q: term } : {}), ...entityQuery, limit: 100 })
+            .then((rows) => (rows || []).map((p) => ({
+              id: `project:${p.id}`,
+              type: 'Project',
+              title: p.name,
+              sub: p.stage ? `Stage: ${p.stage}` : '',
+              status: p.stage,
+              date: (p.created_at || '').slice(0, 10),
+              path: `/project/${p.id}`,
+            })))
+            .catch(() => []),
+        );
+      }
+      if (ready && selected.has('tasks')) {
+        tasks.push(
+          api.get('/api/tasks', { ...(term ? { q: term } : {}), limit: 100 })
+            .then((rows) => (rows || []).map((t) => ({
+              id: `task:${t.id}`,
+              type: 'Task',
+              title: t.name,
+              sub: t.due_on ? `Due ${t.due_on}` : '',
+              status: t.done_at ? 'done' : (t.stage || 'open'),
+              date: (t.due_on || t.created_at || '').slice(0, 10),
+              path: `/project/${t.project_id}?task=${encodeURIComponent(t.id)}`,
+            })))
+            .catch(() => []),
+        );
+      }
+      if (ready && selected.has('contacts')) {
+        tasks.push(
+          api.get('/api/contacts', { ...(term ? { q: term } : {}), limit: 100 })
+            .then((rows) => (rows || []).map((c) => ({
+              id: `contact:${c.id}`,
+              type: 'Contact',
+              title: c.name,
+              sub: [c.kind, c.company, c.email].filter(Boolean).join(' · '),
+              status: c.kind,
+              date: (c.created_at || '').slice(0, 10),
+              path: `/contact/${c.id}`,
+            })))
+            .catch(() => []),
+        );
+      }
+      if (ready && selected.has('companies')) {
+        tasks.push(
+          api.get('/api/companies', { ...(term ? { q: term } : {}), limit: 100 })
+            .then((rows) => (rows || []).map((c) => ({
+              id: `company:${c.id}`,
+              type: 'Company',
+              title: c.name,
+              sub: [c.kind, c.email, c.phone].filter(Boolean).join(' · '),
+              status: c.kind,
+              date: (c.created_at || '').slice(0, 10),
+              path: `/company/${c.id}`,
+            })))
+            .catch(() => []),
+        );
+      }
+      if (ready && session.isOwner && selected.has('emails')) {
+        tasks.push(
+          api.get('/api/email', { ...(term ? { q: term } : {}), limit: 100 })
+            .then((rows) => (rows || []).map((e) => ({
+              id: `email:${e.id}`,
+              type: 'Email',
+              title: e.subject || '(no subject)',
+              sub: [e.from_address, e.type].filter(Boolean).join(' · '),
+              status: e.status,
+              date: (e.received_at || '').slice(0, 10),
+              path: `/email/${e.id}`,
+            })))
+            .catch(() => []),
+        );
+      }
+      if (ready && selected.has('documents')) {
+        tasks.push(
+          Promise.all([
+            api.get('/api/documents/library', { ...(term ? { q: term } : {}) }).catch(() => []),
+            term.length >= 2 ? api.get('/api/documents/search', { q: term, limit: 30 }).catch(() => []) : Promise.resolve([]),
+          ]).then(([libRows, textRows]) => {
+            const seen = new Map();
+            for (const d of [...(libRows || []), ...(textRows || [])]) {
+              if (!d?.id || seen.has(d.id)) continue;
+              seen.set(d.id, {
+                id: `document:${d.id}`,
+                type: 'Document',
+                title: d.filename,
+                sub: [d.label || d.record_type, ...(d.tags || [])].filter(Boolean).join(' · '),
+                status: d.text_status,
+                date: (d.created_at || '').slice(0, 10),
+                path: `file/${d.id}`,
+                googleId: d.google_id || null,
+              });
+            }
+            return [...seen.values()];
+          }),
+        );
+      }
+
+      const batches = await Promise.all(tasks);
+      if (!live) return;
+      const merged = batches
+        .flat()
+        .filter((r) => matchesDate(r.date) && matchesStatus(r.status, r.type))
+        .slice(0, 150);
+      setResults(merged);
+      setLoading(false);
+    }, 200);
+
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [query, types, dateFrom, dateTo, statusFilter, session.status, session.entity, session.isOwner, deals, nonce]);
+
+  const reset = () => {
+    setQuery('');
+    setTypes(ALL_SEARCH_TYPES);
+    setDateFrom('');
+    setDateTo('');
+    setStatusFilter('');
+  };
+
+  return (
+    <Modal
+      open
+      wide
+      title="Advanced search"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={reset}>Reset filters</Button>
+          <Button onClick={onClose}>Close</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setNonce((n) => n + 1);
+          }}
+          className="flex flex-col gap-3"
+        >
+          <div className="flex flex-wrap items-end gap-2">
+            <TextInput
+              label="Search text"
+              placeholder="Address, name, postcode, subject, keyword…"
+              value={query}
+              onChange={setQuery}
+              className="min-w-[200px] flex-1"
+              autoFocus
+            />
+            <Button type="submit" variant="primary" className="h-9">
+              Search
+            </Button>
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="text-xs font-medium text-muted">Record types</span>
+              <div className="flex gap-2 text-xs">
+                <button type="button" className="text-teal hover:underline" onClick={() => setTypes(ALL_SEARCH_TYPES)}>
+                  Select all
+                </button>
+                <button type="button" className="text-muted hover:text-ink hover:underline" onClick={() => setTypes([])}>
+                  Clear
+                </button>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              {SEARCH_TYPES.map((t) => {
+                const disabled = t.id === 'emails' && session.status === 'ready' && !session.isOwner;
+                return (
+                  <label
+                    key={t.id}
+                    className={cx(
+                      'flex cursor-pointer items-center gap-2 rounded-md border border-line px-2.5 py-1.5 text-sm',
+                      types.includes(t.id) ? 'border-teal/40 bg-teal-soft/30 text-ink' : 'bg-white text-muted',
+                      disabled && 'cursor-not-allowed opacity-50',
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={types.includes(t.id)}
+                      disabled={disabled}
+                      onChange={() => toggleType(t.id)}
+                      className="accent-teal"
+                    />
+                    <span>{t.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <TextInput label="From date" type="date" value={dateFrom} onChange={setDateFrom} />
+            <TextInput label="To date" type="date" value={dateTo} onChange={setDateTo} />
+            <TextInput
+              label="Status or stage"
+              placeholder="e.g. Lead, Offered, let, open…"
+              value={statusFilter}
+              onChange={setStatusFilter}
+            />
+          </div>
+        </form>
+
+        <div className="border-t border-line pt-3">
+          <div className="mb-2 flex items-center justify-between text-xs text-muted">
+            <span>
+              {loading
+                ? 'Searching…'
+                : `${results.length}${results.length === 150 ? '+' : ''} ${results.length === 1 ? 'result' : 'results'}`}
+            </span>
+            {session.status !== 'ready' && <span>Browser-only mode: searching saved deals.</span>}
+          </div>
+          {!types.length ? (
+            <p className="py-4 text-center text-sm text-muted">Select at least one record type.</p>
+          ) : !loading && !results.length ? (
+            <p className="py-4 text-center text-sm text-muted">No matching records found.</p>
+          ) : (
+            <div className="max-h-80 divide-y divide-line overflow-y-auto rounded-md border border-line">
+              {results.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => onSelect(r)}
+                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-paper"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Tag>{r.type}</Tag>
+                      <span className="truncate text-sm font-medium text-ink">{r.title}</span>
+                    </div>
+                    {r.sub && <div className="mt-0.5 truncate text-xs text-muted">{r.sub}</div>}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {r.status && <Tag tone="accent">{r.status}</Tag>}
+                    {r.date && <span className="text-xs tabular-nums text-muted">{r.date}</span>}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function SearchBox(props) {
   const session = useSession();
   return <RecordSearch key={[session.status, session.me?.user?.id, session.entityId].join('/')} {...props} />;
@@ -205,6 +576,7 @@ function SearchBox(props) {
 
 function RecordSearch({ autoFocus, onDone }) {
   const [preview,setPreview]=useState(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const session = useSession();
   const { deals } = useStore();
   const [q, setQ] = useState('');
@@ -234,7 +606,16 @@ function RecordSearch({ autoFocus, onDone }) {
   }, []);
   const term = q.trim().toLowerCase();
   const dealHits = term.length >= 2 ? deals.filter((d) => [d.address, d.postcode].some((x) => x?.toLowerCase().includes(term))).slice(0, 5) : [];
-  const go = (path) => { setPreview(null); setOpen(false); setQ(''); onDone?.(); if(path.startsWith('file/'))openFile('/api/attachments/'+path);else navigate(path); };
+  const go = (path, item) => {
+    setPreview(null);
+    setOpen(false);
+    setAdvancedOpen(false);
+    setQ('');
+    onDone?.();
+    if (item?.googleId) window.open(`https://drive.google.com/file/d/${item.googleId}/view`, '_blank', 'noopener');
+    else if (path.startsWith('file/')) openFile('/api/attachments/' + path);
+    else navigate(path);
+  };
   const groups = [
     {label:'Projects',rows:(hits.projects||[]).map(p=>({id:p.id,title:p.name,path:'/project/'+p.id}))},
     {label:'Tasks',rows:(hits.tasks||[]).map(t=>({id:t.id,title:t.name,sub:t.due_on,path:'/project/'+t.project_id+'?task='+encodeURIComponent(t.id)}))},
@@ -247,10 +628,30 @@ function RecordSearch({ autoFocus, onDone }) {
   return (
       <div ref={box} className="relative w-full max-w-md">
         {preview && <QuickView item={preview} close={()=>setPreview(null)} go={go}/>}
-        <input type="search" value={q} placeholder="Search records, emails and documents" aria-label="Search everything" autoFocus={autoFocus}
-          onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-          onKeyDown={(e) => { if (e.key === 'Enter' && groups[0]) go(groups[0].rows[0].path); if (e.key === 'Escape') { setOpen(false); onDone?.(); } }}
-          className="h-8 w-full rounded-md border border-line bg-paper/60 px-3 text-sm placeholder:text-muted focus:border-teal focus:bg-white focus:outline-none" />
+        {advancedOpen && (
+          <AdvancedSearchModal
+            initialQuery={q}
+            onClose={() => setAdvancedOpen(false)}
+            onSelect={(r) => go(r.path, r)}
+          />
+        )}
+        <div className="relative">
+          <input type="search" value={q} placeholder="Search records, emails and documents" aria-label="Search everything" autoFocus={autoFocus}
+            onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && groups[0]) go(groups[0].rows[0].path); if (e.key === 'Escape') { setOpen(false); onDone?.(); } }}
+            className="h-8 w-full rounded-md border border-line bg-paper/60 pl-3 pr-9 text-sm placeholder:text-muted focus:border-teal focus:bg-white focus:outline-none [&::-webkit-search-cancel-button]:appearance-none" />
+          <button
+            type="button"
+            aria-label="Advanced search"
+            title="Advanced search"
+            onClick={() => { setOpen(false); setAdvancedOpen(true); }}
+            className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-muted hover:bg-paper hover:text-ink"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 6h16M7 12h10M10 18h4" />
+            </svg>
+          </button>
+        </div>
         {open && term.length >= 2 && (
           <div className="absolute left-0 right-0 top-full mt-1 max-h-[420px] overflow-y-auto rounded-lg border border-line bg-white py-1 shadow-lg">
             {hits.loading && <p className="px-3 py-2 text-sm text-muted">Searching…</p>}
@@ -282,7 +683,6 @@ function TopBar() {
       <SearchBox />
       <div className="ml-auto flex items-center gap-3 text-sm">
         <WorkspaceSwitcher />
-        <a href="#/settings" className="text-muted hover:text-ink" aria-label="Settings">Settings</a>
         <AccountMenu />
       </div>
     </div>
@@ -295,6 +695,7 @@ function DealsSubnav({ section }) {
   const items = [
     { id: 'deals', label: 'Pipeline', href: '#/deals' },
     ...(session.isOwner || section === 'deal-inbox' ? [{ id: 'deal-inbox', label: 'Deal inbox', href: '#/deal-inbox' }] : []),
+    { id: 'viewings', label: 'Viewings', href: '#/viewings' },
     { id: 'buy-box', label: 'Buy box', href: '#/buy-box' },
     { id: 'areas', label: 'Area finder', href: '#/areas' },
     { id: 'rents', label: 'Rents', href: '#/rents' },
@@ -319,11 +720,33 @@ function DealsSubnav({ section }) {
 
 function Shell() {
   const { server } = useStore();
+  const session = useSession();
   const route = useRoute();
   const [section, id, tab] = route;
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  useEffect(() => { setMenuOpen(false); setSearchOpen(false); }, [section, id]);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const mobileHeaderRef = useRef(null);
+  useEffect(() => {
+    setMenuOpen(false);
+    setSearchOpen(false);
+    setWorkspaceOpen(false);
+  }, [section, id]);
+  useEffect(() => {
+    if (!workspaceOpen) return undefined;
+    const onPointer = (e) => {
+      if (!mobileHeaderRef.current?.contains(e.target)) setWorkspaceOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setWorkspaceOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [workspaceOpen]);
 
   if (section === 'deal' && tab === 'pack') return <Suspense fallback={null}><OfferPackPage id={id} /></Suspense>;
   if (section === 'lender-pack') return <Suspense fallback={null}><LenderPackPage /></Suspense>;
@@ -338,6 +761,7 @@ function Shell() {
     case 'buy-box': page = <BuyBoxPage />; break;
     case 'deals': page = <InboxPage />; break;
     case 'deal-inbox': page = <DealInbox item={id} />; break;
+    case 'viewings': page = <ViewingsPage id={id} />; break;
     case 'areas': page = <AreasPage />; break;
     case 'rents': page = <RentsPage />; break;
     case 'outreach': page = <OutreachPage id={id} />; break;
@@ -353,6 +777,7 @@ function Shell() {
     case 'entity': page = <EntityPage id={id} />; break;
     case 'contacts': page = <ContactsPage />; break;
     case 'contact': page = <ContactPage id={id} />; break;
+    case 'company': page = <CompanyPage id={id} />; break;
     case 'growth': page=<Investor/>; break;
     case 'finance': page = <FinancePage tab={id} />; break;
     case 'dashboards': page = <DashboardsPage />; break;
@@ -361,25 +786,51 @@ function Shell() {
     default: page = <TodayPage />;
   }
   const active = SECTION_NAV[section] ?? 'today';
-  const dealArea = ['deal', 'deals', 'buy-box', 'deal-inbox', 'areas', 'rents', 'outreach', 'assumptions'].includes(section);
+  const dealArea = ['deal', 'deals', 'buy-box', 'deal-inbox', 'viewings', 'areas', 'rents', 'outreach', 'assumptions'].includes(section);
+  const canSwitchWorkspace = session.status === 'ready' && session.entities.length > 0;
 
   return (
     <div className="min-h-screen bg-paper">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[224px] lg:block no-print">
         <Sidebar active={active} />
       </aside>
-      <header className="sticky top-0 z-30 bg-ink lg:hidden no-print">
+      <header ref={mobileHeaderRef} className="sticky top-0 z-30 bg-ink lg:hidden no-print">
         <div className="flex h-12 items-center gap-1 px-1.5">
           <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} aria-label="Menu" className="flex h-10 w-10 items-center justify-center rounded-md text-white hover:bg-white/10">
             {icon(<path d="M4 7h16M4 12h16M4 17h16" />)}
           </button>
           <Logo small />
-          <button type="button" onClick={() => setSearchOpen((o) => !o)} aria-expanded={searchOpen} aria-label="Search" className="ml-auto flex h-10 w-10 items-center justify-center rounded-md text-white hover:bg-white/10">
-            {icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>)}
-          </button>
-          <AccountMenu />
+          <div className="ml-auto flex items-center gap-0.5">
+            {canSwitchWorkspace && (
+              <button
+                type="button"
+                onClick={() => { setWorkspaceOpen((o) => !o); setSearchOpen(false); }}
+                aria-expanded={workspaceOpen}
+                aria-label="Switch workspace"
+                title={session.property?.name || session.entity?.name || 'Household'}
+                className={cx('flex h-10 w-10 items-center justify-center rounded-md text-white hover:bg-white/10', workspaceOpen && 'bg-white/10 text-lime')}
+              >
+                {icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>)}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => { setSearchOpen((o) => !o); setWorkspaceOpen(false); }}
+              aria-expanded={searchOpen}
+              aria-label="Search"
+              className={cx('flex h-10 w-10 items-center justify-center rounded-md text-white hover:bg-white/10', searchOpen && 'bg-white/10 text-lime')}
+            >
+              {icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>)}
+            </button>
+            <AccountMenu />
+          </div>
         </div>
-        <div className="px-3 pb-2 empty:hidden"><WorkspaceSwitcher mobile /></div>
+        {workspaceOpen && canSwitchWorkspace && (
+          <div className="absolute right-2 top-full z-40 mt-1 w-72 max-w-[calc(100vw-1rem)] rounded-lg border border-line bg-white p-3 text-ink shadow-lg">
+            <div className="mb-1.5 text-xs font-medium text-muted">Workspace</div>
+            <WorkspaceSwitcher mobile onSelect={() => setWorkspaceOpen(false)} />
+          </div>
+        )}
         {searchOpen && <div className="px-3 pb-2"><SearchBox autoFocus onDone={() => setSearchOpen(false)} /></div>}
       </header>
       {menuOpen && (
@@ -413,7 +864,9 @@ export default function App() {
   return (
     <StoreProvider>
       <SessionProvider>
-        <Shell />
+        <ConfirmProvider>
+          <Shell />
+        </ConfirmProvider>
       </SessionProvider>
     </StoreProvider>
   );

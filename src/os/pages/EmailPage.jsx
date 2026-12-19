@@ -1,7 +1,7 @@
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { api, openAttachment, useLoad } from '../api.js';
 import { Insights, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { navigate } from '../../router.js';
@@ -13,6 +13,15 @@ const when = (ts) => {
   return d.toLocaleString('en-GB', today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' });
 };
 const DRAFT_TAG = { proposed: ['accent', 'Reply ready'], draft: ['neutral', 'Draft'], queued: ['warning', 'Sending'], sent: ['success', 'Replied'], failed: ['danger', 'Not sent'] };
+const QUICK_TAGS = ['invoice', 'statement', 'maintenance', 'urgent'];
+
+function tagTone(t) {
+  if (t === 'invoice') return 'accent';
+  if (t === 'statement') return 'success';
+  if (t === 'urgent') return 'danger';
+  if (t === 'maintenance') return 'warning';
+  return 'neutral';
+}
 
 export default function EmailPage({ id }) {
   return (
@@ -25,10 +34,24 @@ export default function EmailPage({ id }) {
 function Email({ id }) {
   const [status, setStatus] = useState('open');
   const [type, setType] = useState('');
+  const [tag, setTag] = useState('');
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
+  const [builderOpen, setBuilderOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [qb, setQb] = useState({ domain: '', hasAttachment: false, from: '', tag: '', status: '' });
+
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t); }, [q]);
-  const list = useLoad(() => api.get('/api/email', { status: status === 'all' ? undefined : status, type: type || undefined, q: term || undefined }), `email:${status}:${type}:${term}`);
+  const list = useLoad(
+    () => api.get('/api/email', {
+      status: status === 'all' ? undefined : status,
+      type: type || undefined,
+      tag: tag || undefined,
+      q: term || undefined,
+    }),
+    `email:${status}:${type}:${tag}:${term}`,
+  );
+  const allTags = useLoad(() => api.get('/api/email/tags'), 'email-tags');
   const sync=useLoad(()=>api.get('/api/email/sync'),'mail-sync');
   const [starting,setStarting]=useState(false);
   const [problem,setProblem]=useState(null);
@@ -51,24 +74,109 @@ function Email({ id }) {
   const types = useLoad(() => api.get('/api/config/lists'), 'lists');
   const rows = list.data || [];
   const selected = id || null;
+
+  const filterTags = useMemo(() => {
+    const set = new Set([...(allTags.data || []), ...QUICK_TAGS]);
+    return [...set];
+  }, [allTags.data]);
+
+  const applyQueryBuilder = () => {
+    const stripped = q.replace(/(domain|has|from|tag|status):(?:"[^"]+"|\S+)/gi, '').replace(/\s+/g, ' ').trim();
+    const parts = [];
+    if (qb.domain.trim()) parts.push(`domain:${qb.domain.trim()}`);
+    if (qb.hasAttachment) parts.push('has:attachment');
+    if (qb.from.trim()) parts.push(qb.from.includes(' ') ? `from:"${qb.from.trim()}"` : `from:${qb.from.trim()}`);
+    if (qb.tag.trim()) parts.push(`tag:${qb.tag.trim().toLowerCase()}`);
+    if (qb.status) parts.push(`status:${qb.status}`);
+    if (stripped) parts.push(stripped);
+    setQ(parts.join(' '));
+    setBuilderOpen(false);
+  };
+
+  const clearQueryBuilder = () => {
+    setQb({ domain: '', hasAttachment: false, from: '', tag: '', status: '' });
+    setQ('');
+    setTag('');
+    setBuilderOpen(false);
+  };
+
+  const reloadAll = () => {
+    list.reload();
+    allTags.reload();
+  };
+
   return (
     <>
       <PageHeader title="Email" subtitle="From the domains you follow" switcher={false}
-        actions={<div className="flex items-center gap-3"><a href="#/settings/email" className="text-sm text-teal underline">Domains</a>
-          <Button disabled={starting||running} variant="primary" onClick={start}>{starting||running?'Syncing…':'Sync now'}</Button></div>} />
+        actions={<div className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={() => setGuideOpen((o) => !o)} className="text-sm text-teal underline">
+            {guideOpen ? 'Hide n8n guide' : 'n8n direct email sync guide'}
+          </button>
+          <a href="#/settings/email" className="text-sm text-teal underline">Domains</a>
+          <Button disabled={starting||running} variant="primary" onClick={start}>{starting||running?'Syncing…':'Sync now'}</Button>
+        </div>} />
       <ErrorNotice error={problem||sync.error} onRetry={sync.reload}/>
+      {guideOpen && (
+        <Card className="mb-3" title="n8n direct email sync guide" subtitle="Ingest matching property, tenant, and letting-agent emails without calling Hermes">
+          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink/90">
+            <li>Import <code className="rounded bg-paper px-1 text-xs">connectors/hermes-workshop/n8n-email-ingest.json</code> into n8n (in Workflows).</li>
+            <li>Connect your Gmail Trigger or IMAP Email Trigger node to poll incoming mail (with attachments enabled).</li>
+            <li>Set your NectarOS server URL and Bearer header <code className="rounded bg-paper px-1 text-xs">Authorization: Bearer &lt;API_TOKEN&gt;</code> plus <code className="rounded bg-paper px-1 text-xs">X-Actor: n8n</code> on the HTTP Request node targeting <code className="rounded bg-paper px-1 text-xs">POST /api/email/n8n-ingest</code>.</li>
+            <li>NectarOS matches incoming messages against property postcodes/addresses, active tenants, letting agents, and followed domains/contacts in Settings › Email, storing only relevant emails with zero AI cost.</li>
+          </ol>
+          <p className="mt-2 text-xs text-muted">Full payload specification and examples are in <code className="rounded bg-paper px-1">docs/AUTOMATIONS.md</code>.</p>
+        </Card>
+      )}
       {run && <div className="mb-3 text-sm" role="status">
         {running ? <p className="text-muted">{run.agent} is checking followed domains. You can leave this page.</p> :
         <span className={run.error?'text-rose-700':'text-muted'}>{run.error||'Last sync'} · {when(run.finished_at)} · {run.added} new during sync</span>}
       </div>}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
         <Segmented value={status} onChange={setStatus} options={[{ value: 'open', label: 'To do' }, { value: 'done', label: 'Done' }, { value: 'all', label: 'All' }]} />
         <select aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} className="h-8 rounded-md border border-line bg-white px-3 text-sm">
           <option value="">Every sender</option>
           {(types.data?.email_domain_types || []).map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
-        <input type="search" aria-label="Search email" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)}
-          className="h-8 min-w-[160px] flex-1 rounded-md border border-line bg-white px-2.5 text-sm placeholder:text-muted/70" />
+        <div className="relative flex min-w-[200px] flex-1 items-center gap-1.5">
+          <input type="search" aria-label="Search email" placeholder="Search or use domain: from: tag: has:attachment" value={q} onChange={(e) => setQ(e.target.value)}
+            className="h-8 min-w-[160px] flex-1 rounded-md border border-line bg-white px-2.5 text-sm placeholder:text-muted/70" />
+          <Button size="sm" onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>
+            Query builder
+          </Button>
+          {builderOpen && (
+            <div className="absolute right-0 top-full z-20 mt-1.5 w-80 rounded-lg border border-line bg-white p-3 shadow-lg space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-ink">Search query builder</span>
+                <button type="button" onClick={() => setBuilderOpen(false)} className="text-xs text-muted hover:text-ink" aria-label="Close query builder">✕</button>
+              </div>
+              <TextInput label="domain:" placeholder="e.g. agent.co.uk" value={qb.domain} onChange={(v) => setQb({ ...qb, domain: v })} />
+              <TextInput label="from:" placeholder="Sender name or address" value={qb.from} onChange={(v) => setQb({ ...qb, from: v })} />
+              <TextInput label="tag:" placeholder="e.g. invoice, statement" value={qb.tag} onChange={(v) => setQb({ ...qb, tag: v })} />
+              <Select label="status:" value={qb.status} onChange={(v) => setQb({ ...qb, status: v })}
+                options={[{ value: '', label: 'Any status' }, { value: 'new', label: 'New' }, { value: 'read', label: 'Read' }, { value: 'done', label: 'Done' }, { value: 'ignored', label: 'Ignored' }]} />
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-ink pt-1">
+                <input type="checkbox" checked={qb.hasAttachment} onChange={(e) => setQb({ ...qb, hasAttachment: e.target.checked })} className="rounded border-line" />
+                <span>has:attachment (only emails with files)</span>
+              </label>
+              <div className="flex items-center justify-end gap-2 pt-1 border-t border-line">
+                <Button size="sm" variant="ghost" onClick={clearQueryBuilder}>Clear</Button>
+                <Button size="sm" variant="primary" onClick={applyQueryBuilder}>Apply</Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label="Tag filters">
+        <button type="button" onClick={() => setTag('')} aria-pressed={!tag}
+          className={cx('rounded-full border px-2.5 py-0.5 text-xs font-medium transition', !tag ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink')}>
+          All tags
+        </button>
+        {filterTags.map((t) => (
+          <button key={t} type="button" onClick={() => setTag(tag === t ? '' : t)} aria-pressed={tag === t}
+            className={cx('rounded-full border px-2.5 py-0.5 text-xs font-medium transition', tag === t ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink')}>
+            #{t}
+          </button>
+        ))}
       </div>
       <ErrorNotice error={list.error} onRetry={list.reload} />
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
@@ -91,6 +199,7 @@ function Email({ id }) {
                       {e.domain_type && <Tag>{e.domain_type}</Tag>}
                       {e.draft_status && DRAFT_TAG[e.draft_status] && <Tag tone={DRAFT_TAG[e.draft_status][0]}>{DRAFT_TAG[e.draft_status][1]}</Tag>}
                       {e.maintenance && <Tag tone="warning">Maintenance</Tag>}
+                      {(e.tags || []).map((t) => <Tag key={t} tone={tagTone(t)}>#{t}</Tag>)}
                       {e.files > 0 && <span className="text-xs text-muted">{e.files} file{e.files === 1 ? '' : 's'}</span>}
                       {e.property_name && <span className="truncate text-xs text-muted">{e.property_name}</span>}
                     </div>
@@ -100,7 +209,7 @@ function Email({ id }) {
             </ul>
           )}
         </Card>
-        {selected ? <EmailDetail id={selected} onChanged={list.reload} /> : (
+        {selected ? <EmailDetail id={selected} onChanged={reloadAll} /> : (
           <Card className="hidden lg:block"><p className="text-sm text-muted">Pick an email.</p></Card>
         )}
       </div>
@@ -114,7 +223,23 @@ function EmailDetail({ id, onChanged }) {
   const [error, setError] = useState(null);
   const [chat, setChat] = useState(false);
   const [convo, setConvo] = useState(() => sessionStorage.getItem(`email-chat:${id}`) || null);
-  useEffect(() => { setConvo(sessionStorage.getItem(`email-chat:${id}`) || null); setChat(false); }, [id]);
+  const [newTag, setNewTag] = useState('');
+  const [extractingInvoice, setExtractingInvoice] = useState(false);
+  const [proposedInvoice, setProposedInvoice] = useState(null);
+  const [confirmingInvoice, setConfirmingInvoice] = useState(false);
+  const [invoiceSaved, setInvoiceSaved] = useState(null);
+  const [extractingStatement, setExtractingStatement] = useState(false);
+  const [statementResult, setStatementResult] = useState(null);
+
+  useEffect(() => {
+    setConvo(sessionStorage.getItem(`email-chat:${id}`) || null);
+    setChat(false);
+    setProposedInvoice(null);
+    setInvoiceSaved(null);
+    setStatementResult(null);
+    setError(null);
+  }, [id]);
+
   const d = detail.data;
   // Opening an email marks it read.
   useEffect(() => {
@@ -127,10 +252,91 @@ function EmailDetail({ id, onChanged }) {
   if (detail.loading) return <Card><Loading /></Card>;
   if (detail.error) return <Card><ErrorNotice error={detail.error} onRetry={detail.reload} /></Card>;
   const e = d.email;
+  const emailTags = e.tags || [];
   const patch = async (body) => {
     setError(null);
     try { await api.patch(`/api/email/${id}`, body); detail.reload(); onChanged(); } catch (x) { setError(x); }
   };
+
+  const extractInvoice = async () => {
+    setError(null);
+    setExtractingInvoice(true);
+    try {
+      const res = await api.post(`/api/email/${id}/extract-invoice`, {});
+      setProposedInvoice({
+        supplier: res.proposed?.supplier || '',
+        amount: res.proposed?.amount != null ? String(res.proposed.amount) : '',
+        date: res.proposed?.date || '',
+        reference: res.proposed?.reference || '',
+        description: res.proposed?.description || '',
+        property_id: res.proposed?.property_id || '',
+        notes: res.proposed?.notes || '',
+        attachment_id: res.proposed?.attachment_id || null,
+        attachments: res.proposed?.attachments || [],
+      });
+    } catch (x) {
+      setError(x);
+    } finally {
+      setExtractingInvoice(false);
+    }
+  };
+
+  const confirmInvoice = async () => {
+    if (!proposedInvoice) return;
+    setError(null);
+    setConfirmingInvoice(true);
+    try {
+      const res = await api.post(`/api/email/${id}/confirm-invoice`, {
+        supplier: proposedInvoice.supplier,
+        amount: Number(proposedInvoice.amount),
+        date: proposedInvoice.date,
+        reference: proposedInvoice.reference || null,
+        description: proposedInvoice.description,
+        property_id: proposedInvoice.property_id || null,
+        notes: proposedInvoice.notes || null,
+        attachment_id: proposedInvoice.attachment_id || null,
+      });
+      setInvoiceSaved(res);
+      setProposedInvoice(null);
+      detail.reload();
+      onChanged();
+    } catch (x) {
+      setError(x);
+    } finally {
+      setConfirmingInvoice(false);
+    }
+  };
+
+  const extractStatement = async () => {
+    setError(null);
+    setExtractingStatement(true);
+    try {
+      const res = await api.post(`/api/email/${id}/extract-statement`, {});
+      setStatementResult(res);
+      detail.reload();
+      onChanged();
+    } catch (x) {
+      setError(x);
+    } finally {
+      setExtractingStatement(false);
+    }
+  };
+
+  const addTag = async (raw) => {
+    const clean = String(raw || '').trim().toLowerCase().replace(/\s+/g, '-');
+    if (!clean) return;
+    setNewTag('');
+    if (!emailTags.includes(clean)) {
+      await patch({ tags: [...emailTags, clean] });
+    }
+    if (clean === 'invoice') extractInvoice();
+    if (clean === 'statement') extractStatement();
+  };
+
+  const removeTag = async (t) => {
+    await patch({ tags: emailTags.filter((x) => x !== t) });
+  };
+
   const active = d.drafts.find((x) => ['proposed', 'draft', 'failed'].includes(x.status));
   const done = d.drafts.filter((x) => ['queued', 'sent'].includes(x.status));
   return (
@@ -156,12 +362,80 @@ function EmailDetail({ id, onChanged }) {
             {e.status !== 'ignored' && <Button size="sm" variant="ghost" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>}
           </div>
         </div>
+
+        {/* Tags editor (F-55) & Extraction triggers (F-51, F-57) */}
+        <div className="mt-3 space-y-2 rounded-lg border border-line bg-paper/60 p-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-medium text-muted mr-1">Tags:</span>
+            {emailTags.map((t) => (
+              <Tag key={t} tone={tagTone(t)}>
+                <span>#{t}</span>
+                <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
+              </Tag>
+            ))}
+            {emailTags.length === 0 && <span className="text-xs text-muted">None</span>}
+            <form className="ml-auto flex items-center gap-1" onSubmit={(ev) => { ev.preventDefault(); addTag(newTag); }}>
+              <input
+                type="text"
+                aria-label="Add email tag"
+                placeholder="Add tag…"
+                value={newTag}
+                onChange={(ev) => setNewTag(ev.target.value)}
+                className="h-7 w-28 rounded-md border border-line bg-white px-2 text-xs focus:border-teal focus:outline-none"
+              />
+              <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
+            </form>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-muted">Quick tags:</span>
+            {QUICK_TAGS.filter((t) => !emailTags.includes(t)).map((t) => (
+              <button key={t} type="button" onClick={() => addTag(t)}
+                className="rounded-full border border-line bg-white px-2 py-0.5 text-[11px] text-muted hover:border-ink/40 hover:text-ink">
+                + {t}
+              </button>
+            ))}
+            <div className="ml-auto flex flex-wrap gap-1.5">
+              {emailTags.includes('invoice') && (
+                <Button size="sm" variant="accent" disabled={extractingInvoice} onClick={extractInvoice}>
+                  {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
+                </Button>
+              )}
+              {emailTags.includes('statement') && (
+                <Button size="sm" variant="accent" disabled={extractingStatement} onClick={extractStatement}>
+                  {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+
         <div className="mt-3 max-w-xs">
           <Select label="Property" value={e.property_id || ''} onChange={(v) => patch({ property_id: v || null })}
             options={[{ value: '', label: 'Not linked' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))]} />
         </div>
         {e.property_id && <a className="mt-2 inline-block text-sm font-medium text-teal underline" href={'#/property/' + e.property_id + '/activity'}>Open property activity →</a>}
         <ErrorNotice error={error} />
+
+        {invoiceSaved && (
+          <div className="mt-3">
+            <Notice tone="success">
+              Invoice saved for <strong>{invoiceSaved.invoice?.contact_name}</strong> (£{Number(invoiceSaved.invoice?.total_value || 0).toFixed(2)})
+              {invoiceSaved.attached?.length > 0 && ` and ${invoiceSaved.attached.length} file${invoiceSaved.attached.length === 1 ? '' : 's'} attached to property`}.{' '}
+              <a className="underline" href="#/finance/invoices">Open Invoices →</a>
+            </Notice>
+          </div>
+        )}
+        {statementResult && (
+          <div className="mt-3">
+            <Notice tone="success">
+              {statementResult.alreadyExists ? 'Statement already linked' : `Statement queued (${statementResult.lines?.length || 0} lines read)`}:{' '}
+              <strong>{statementResult.statement?.filename || 'Agent statement'}</strong>.{' '}
+              <a className="underline" href={statementResult.url}>Review statement →</a>{' · '}
+              <a className="underline" href="#/finance/statements">All statements</a>
+            </Notice>
+          </div>
+        )}
+
         <MaintenanceBar email={e} maintenance={d.maintenance} onCreated={() => { detail.reload(); onChanged(); }} />
         <div className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-paper p-4 text-sm leading-relaxed">{e.body_text || '(no text)'}</div>
         {d.attachments.length > 0 && (
@@ -177,6 +451,44 @@ function EmailDetail({ id, onChanged }) {
           </ul>
         )}
       </Card>
+
+      <Modal
+        open={!!proposedInvoice}
+        title="Confirm extracted invoice"
+        onClose={() => setProposedInvoice(null)}
+        footer={
+          <>
+            <Button onClick={() => setProposedInvoice(null)}>Cancel</Button>
+            <Button variant="primary" disabled={confirmingInvoice} onClick={confirmInvoice}>
+              {confirmingInvoice ? 'Saving…' : 'Confirm & save invoice'}
+            </Button>
+          </>
+        }
+      >
+        {proposedInvoice && (
+          <div className="space-y-3">
+            <ErrorNotice error={error} />
+            <TextInput label="Supplier" value={proposedInvoice.supplier} onChange={(v) => setProposedInvoice({ ...proposedInvoice, supplier: v })} />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <TextInput label="Amount (£)" type="number" step="0.01" value={proposedInvoice.amount} onChange={(v) => setProposedInvoice({ ...proposedInvoice, amount: v })} />
+              <TextInput label="Invoice date" type="date" value={proposedInvoice.date} onChange={(v) => setProposedInvoice({ ...proposedInvoice, date: v })} />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <TextInput label="Reference" value={proposedInvoice.reference} onChange={(v) => setProposedInvoice({ ...proposedInvoice, reference: v })} />
+              <Select label="Property" value={proposedInvoice.property_id} onChange={(v) => setProposedInvoice({ ...proposedInvoice, property_id: v })}
+                options={[{ value: '', label: 'Select property…' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))]} />
+            </div>
+            <TextInput label="Description" value={proposedInvoice.description} onChange={(v) => setProposedInvoice({ ...proposedInvoice, description: v })} />
+            <TextArea label="Notes" rows={2} value={proposedInvoice.notes} onChange={(v) => setProposedInvoice({ ...proposedInvoice, notes: v })} />
+            {proposedInvoice.attachments?.length > 0 && (
+              <p className="text-xs text-muted">
+                Confirming will also attach {proposedInvoice.attachments.map((a) => a.filename).join(', ')} to the selected property.
+              </p>
+            )}
+          </div>
+        )}
+      </Modal>
+
       {chat && (
         <Card title="Ask AI about this email">
           <Conversation compact conversationId={convo} context={context} placeholder="Ask about this email, or ask for a reply."
@@ -318,7 +630,8 @@ export function EmailSettings() {
   const [copied, setCopied] = useState(false);
   const [schedule, setSchedule] = useState('daily at 7am');
   const [addressText, setAddressText] = useState(null);
-  useEffect(() => { if (settings.data && !form) setForm({ domains: [], ...(settings.data.email || {}) }); }, [settings.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [contactText, setContactText] = useState(null);
+  useEffect(() => { if (settings.data && !form) setForm({ domains: [], contacts: [], ...(settings.data.email || {}) }); }, [settings.data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (settings.loading || !form) return <Loading />;
   const types = lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other'];
   const set = (patch) => { setForm((f) => ({ ...f, ...patch })); setMsg(null); };
@@ -334,9 +647,14 @@ export function EmailSettings() {
       if (form.includeSent && ownAddresses.some((a) => !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(a)))
         throw new Error('Enter each sending address in full, separated by a comma.');
       const domains = form.domains.map((r) => ({ ...r, domain: String(r.domain || '').trim().toLowerCase().replace(/^.*@/, '') })).filter((r) => r.domain);
-      await api.put('/api/config/settings/email', { value: { ...form, domains, ownAddresses } });
-      setForm({ ...form, domains, ownAddresses });
+      const rawContacts = contactText !== null
+        ? contactText.split(/[,;\s]+/).filter(Boolean).map((a) => a.toLowerCase())
+        : (form.contacts || []).map((c) => String(typeof c === 'string' ? c : c?.email || '').trim().toLowerCase()).filter(Boolean);
+      const contacts = [...new Set(rawContacts)];
+      await api.put('/api/config/settings/email', { value: { ...form, domains, contacts, ownAddresses } });
+      setForm({ ...form, domains, contacts, ownAddresses });
       setAddressText(null);
+      setContactText(null);
       setMsg('Saved');
       settings.reload();
     } catch (e) {
@@ -346,9 +664,10 @@ export function EmailSettings() {
   const prompt = `Every run: first call nectaros email_settings and use the domains (with their types) and lookbackDays it returns. Never use a fixed list, it changes. In each of my mailboxes, find emails from the last lookbackDays days sent from any of those domains or their subdomains. For each one, call nectaros submit_email once with the message id, sender, recipients, mailbox (the address of the mailbox it is in), stable thread_ref, subject, date, plain text and any attachments (base64). Only if includeSent is true, check the sent folder of each address in ownAddresses for that date range. Skip a sent message unless the sender is listed in ownAddresses, at least one To address is on a followed domain and every To and Cc address is on a followed domain or in ownAddresses. Set sent_copy to true, include mailbox and thread_ref and omit attachments, money_lines and drafts for sent messages. For incoming messages only, if an attachment is an invoice, bill or statement, read it and add money_lines (money out negative). If you are sure which property it is about, add property_id from list_properties. Then call emails_to_send and send each approved reply from the right mailbox exactly as written, as a reply to inReplyTo, and call report_sent. Never send anything that is not in emails_to_send.`;
   const command = `hermes cron create "${schedule}" "${prompt.replace(/"/g, '\\"')}" --name "NectarOS email"`;
   const byDomain = (d) => (senders.data || []).filter((s) => s.domain === d || s.domain?.endsWith(`.${d}`));
+  const contactsDisplay = contactText ?? (form.contacts || []).map((c) => (typeof c === 'string' ? c : c?.email || '')).filter(Boolean).join(', ');
   return (
     <div className="space-y-3 sm:space-y-4">
-      <Card title="Domains" subtitle="Mail from these is pulled in and its senders added to Contacts"
+      <Card title="Domains" subtitle="Mail from these (or wildcards like *.example.co.uk) is pulled in and its senders added to Contacts"
         actions={<Button variant="primary" onClick={save}>Save</Button>}>
         <ErrorNotice error={error || settings.error} />
         {msg && <Notice tone="success">{msg}</Notice>}
@@ -374,6 +693,14 @@ export function EmailSettings() {
             </div>
           ))}
           <Button onClick={() => set({ domains: [...form.domains, { domain: '', type: types[0] }] })}>Add domain</Button>
+          <div className="border-t border-line pt-3">
+            <TextInput
+              label="Followed contact addresses"
+              hint="Comma separated individual emails (e.g. from the Gmail Chrome extension)"
+              value={contactsDisplay}
+              onChange={(v) => { setContactText(v); setMsg(null); }}
+            />
+          </div>
         </div>
       </Card>
       <Card title="Replies" actions={<Button variant="primary" onClick={save}>Save</Button>}>

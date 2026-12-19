@@ -308,3 +308,75 @@ In **Relationships › Engagement**, choose a starter, compose a message or ask 
 The native Debian Node service checks once a minute. UK calendar dates include the end date. Set `ENGAGEMENT_WORKER=off` to disable automatic preparation. You can still prepare due drafts manually. The scheduler skips missed dates and waits for a decision and delivery result before preparing another email. Pausing or removing a workflow withdraws pending drafts. Previously approved sends can still be delivered. Check each message on Today. Recipient changes require a new check.
 
 Use your existing approvals executor from Settings › Email. After approval, handle `kind=email` and `payload.action=send_email`. Engagement is a new message, without a reply thread or draft ID. Read `payload.to`, `subject` and `body`. Use the approval ID to prevent repeat sends. Report completion or failure on `POST /api/approvals/:id/complete`. The app does not deliver email itself.
+
+## 17. Direct n8n email ingestion (without Hermes)
+
+To pull matching property, tenant, letting-agent, or followed-domain/contact emails into NectarOS without invoking Hermes (zero AI cost):
+
+1. Import `connectors/hermes-workshop/n8n-email-ingest.json` in n8n (**Workflows › Import from File**).
+2. Connect your **Gmail Trigger** (or **Email Trigger (IMAP)**) credential with **Download Attachments** enabled.
+3. Configure an **HTTP Header Auth** credential in n8n:
+   - Header Name: `Authorization`
+   - Header Value: `Bearer <API_TOKEN>` (matching `API_TOKEN` in the NectarOS server `.env`)
+4. In the **POST to NectarOS n8n-ingest** node, set `NECTAROS_URL` (e.g. `http://127.0.0.1:8787`) and keep `X-Actor: n8n`.
+5. Activate the workflow.
+
+Payload accepted by `POST /api/email/n8n-ingest`:
+```json
+{
+  "from": "jane@agent.example",
+  "fromName": "Jane Lettings",
+  "to": "you@example.com",
+  "subject": "Boiler service at 12 Sample Street AB1 2CD",
+  "bodyText": "Hi, please find the invoice attached.",
+  "messageId": "<unique-message-id>",
+  "receivedAt": "2026-12-19T09:00:00Z",
+  "attachments": [
+    { "filename": "invoice.pdf", "content_type": "application/pdf", "data_base64": "..." }
+  ]
+}
+```
+NectarOS checks each message against your properties (postcode, address, name), active tenants, letting agents, and `settings.email.domains` / `settings.email.contacts` (including wildcard domains like `*.agent.co.uk`). Unmatched personal mail returns `{ "ignored": true, "relevant": false }` without storing anything.
+
+## 18. Common n8n ↔ Hermes API / Webhook framework
+
+All endpoints below authenticate with `Authorization: Bearer <API_TOKEN>` and audit with `X-Actor: n8n`.
+
+- **Invoke any Hermes agent**: `POST /api/hermes/webhook/run`
+  ```json
+  {
+    "agent": "env::landlord",
+    "prompt": "Summarise open maintenance tasks for 12 Sample Street",
+    "context": { "property_id": "..." },
+    "callbackUrl": "https://n8n.local/webhook/optional-callback"
+  }
+  ```
+  Returns `{ "ok": true, "agent": "...", "model": "...", "output": "...", "parsed": { ... }, "usage": { ... } }`. If `callbackUrl` is supplied, NectarOS also POSTs the result JSON there.
+
+- **Store / upsert any NectarOS record**: `POST /api/hermes/webhook/store`
+  ```json
+  {
+    "resource": "contacts",
+    "id": "optional-existing-id",
+    "data": { "name": "Alex Builder", "kind": "Builder", "email": "alex@build.example" }
+  }
+  ```
+  Creates a new record (HTTP 201) or updates the existing record when `id` exists, enforcing ownership and audit rules.
+
+- **Query any NectarOS resource**: `GET /api/hermes/webhook/query?resource=properties&q=Sample`
+  Returns `{ "resource": "properties", "count": 1, "records": [...] }`.
+
+## 19. Calendar sync for viewings & tasks (n8n)
+
+1. Import `connectors/hermes-workshop/n8n-calendar-sync.json` into n8n and attach your NectarOS Bearer Header Auth credential and Google Calendar (or CalDAV) credential.
+2. `GET /api/calendar/sync-payload` returns upcoming scheduled **viewings** and open **tasks** in a clean JSON array (`viewings`, `tasks`, and merged `events`).
+3. To push from NectarOS to an n8n Webhook URL configured in `settings.calendar_sync.webhookUrl`:
+   `POST /api/calendar/n8n-sync` (optional body `{ "webhookUrl": "...", "days": 90 }`, or `{ "dryRun": true }` to preview).
+
+## 20. Embedding n8n in Workflows (iframe & reverse proxy)
+
+The Workflows page defaults to `https://192.168.1.152:5678/` and fills the viewport beside the sidebar.
+If the embedded iframe is blocked by `X-Frame-Options`, `Content-Security-Policy: frame-ancestors`, or a self-signed LAN certificate:
+- **Option A (Trust LAN cert + direct headers on n8n)**: open `https://192.168.1.152:5678/` once in a new tab to accept the self-signed certificate, set `N8N_EDITOR_BASE_URL=https://192.168.1.152:5678/`, and strip `X-Frame-Options` / allow `frame-ancestors` in your reverse proxy.
+- **Option B (Built-in NectarOS reverse proxy)**: enable **Use built-in reverse proxy** in **Settings › Workflows** (or toggle **Try built-in proxy** from the bottom-right `n8n` pill), which proxies through `/api/hermes/n8n-proxy/`, strips framing restrictions, and accepts self-signed LAN TLS.
+

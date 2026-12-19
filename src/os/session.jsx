@@ -6,13 +6,50 @@ import { api, request, useLoad } from './api.js';
 
 const SessionContext = createContext(null);
 const ENTITY_KEY = 'property-os:entity';
+const ACCOUNTS_KEY = 'nectaros:accounts';
 export const HOUSEHOLD = 'household';
+
+function readSavedAccounts() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedAccounts(list) {
+  try {
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list));
+  } catch {
+    // Storage blocked: continue without persistence.
+  }
+}
+
+function upsertSavedAccount(url, user) {
+  if (!user?.email) return readSavedAccounts();
+  const normalizedUrl = (url || '').trim();
+  const email = String(user.email).trim().toLowerCase();
+  const next = [
+    {
+      url: normalizedUrl,
+      email,
+      name: user.name || email,
+      role: user.role || 'member',
+      lastUsed: new Date().toISOString(),
+    },
+    ...readSavedAccounts().filter((a) => !(a.url === normalizedUrl && a.email === email)),
+  ].slice(0, 12);
+  writeSavedAccounts(next);
+  return next;
+}
 
 // status: no-server | loading | setup | signin | ready | error
 export function SessionProvider({ children }) {
   const { server, setServerSettings } = useStore();
   const [state, setState] = useState({ status: 'loading', me: null, entities: [], error: null });
   const [entityId, setEntityIdState] = useState(() => localStorage.getItem(ENTITY_KEY) || HOUSEHOLD);
+  const [savedAccounts, setSavedAccounts] = useState(() => readSavedAccounts());
 
   const [propertyId, selectProperty] = useState(null);
   const portfolio = useLoad(() => state.status === 'ready'
@@ -41,6 +78,7 @@ export function SessionProvider({ children }) {
         setState({ status: status.usersExist ? 'signin' : 'setup', me: null, entities: [], error: null, magicLinks: !!status.magicLinks });
         return;
       }
+      if (me.user) setSavedAccounts(upsertSavedAccount(server.url, me.user));
       const entities = await request('GET', '/api/entities', undefined, { cfg, query: { sort: 'name' } });
       setState({ status: 'ready', me: { ...me, usersExist: status.usersExist }, entities, error: null });
     } catch (error) {
@@ -61,14 +99,43 @@ export function SessionProvider({ children }) {
   const signIn = useCallback(
     async (email, password) => {
       const res = await request('POST', '/api/auth/login', { email, password }, { cfg: { url: server.url } });
+      if (res.user) setSavedAccounts(upsertSavedAccount(server.url, res.user));
       setServerSettings({ url: server.url, token: res.token });
     },
     [server.url, setServerSettings],
   );
 
+  const switchAccount = useCallback(
+    async (email, password) => {
+      const res = await request(
+        'POST',
+        '/api/auth/switch',
+        { email, password },
+        { cfg: { url: server.url, token: server.token } },
+      );
+      if (res.user) setSavedAccounts(upsertSavedAccount(server.url, res.user));
+      selectProperty(null);
+      setServerSettings({ url: server.url, token: res.token });
+      return res;
+    },
+    [server.url, server.token, setServerSettings],
+  );
+
+  const removeSavedAccount = useCallback(
+    (email) => {
+      const normalizedUrl = (server.url || '').trim();
+      const target = String(email || '').trim().toLowerCase();
+      const next = readSavedAccounts().filter((a) => !(a.url === normalizedUrl && a.email === target));
+      writeSavedAccounts(next);
+      setSavedAccounts(next);
+    },
+    [server.url],
+  );
+
   const setup = useCallback(
     async (name, email, password) => {
       const res = await request('POST', '/api/auth/setup', { name, email, password }, { cfg: { url: server.url, token: server.token } });
+      if (res.user) setSavedAccounts(upsertSavedAccount(server.url, res.user));
       setServerSettings({ url: server.url, token: res.token });
     },
     [server.url, server.token, setServerSettings],
@@ -83,6 +150,7 @@ export function SessionProvider({ children }) {
     async (token) => {
       const url = server.url || 'same-origin';
       const res = await request('POST', '/api/auth/link/redeem', { token }, { cfg: { url } });
+      if (res.user) setSavedAccounts(upsertSavedAccount(url, res.user));
       setServerSettings({ url, token: res.token });
     },
     [server.url, setServerSettings],
@@ -103,6 +171,8 @@ export function SessionProvider({ children }) {
     const properties = (portfolio.data || []).filter((p) => visible.some((e) => e.id === p.entity_id));
     const property = properties.find((p) => p.id === propertyId) || null;
     const selected = visible.find((e) => e.id === (property?.entity_id || entityId)) || null;
+    const serverKey = (server.url || '').trim();
+    const accountsForServer = savedAccounts.filter((a) => a.url === serverKey);
     return {
       ...state,
       reload: load,
@@ -116,13 +186,16 @@ export function SessionProvider({ children }) {
       entityById: Object.fromEntries(state.entities.map((e) => [e.id, e])),
       isOwner: !!state.me?.isOwner,
       canWrite: (id) => !!state.me && (state.me.isOwner || state.me.write.includes(id)),
+      savedAccounts: accountsForServer,
+      removeSavedAccount,
       signIn,
+      switchAccount,
       signOut,
       setup,
       requestLink,
       redeemLink,
     };
-  }, [state, load, portfolio.data, propertyId, entityId, setEntityId, signIn, signOut, setup, requestLink, redeemLink]);
+  }, [state, load, portfolio.data, propertyId, entityId, server.url, savedAccounts, removeSavedAccount, setEntityId, signIn, switchAccount, signOut, setup, requestLink, redeemLink]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

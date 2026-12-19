@@ -39,6 +39,7 @@ export default async function engagementRoutes(app, { db, env, fetchImpl, notify
     return plan;
   });
   app.patch('/api/engagement/plans/:id', async (req) => changePlan(db, req.params.id, req.body || {}, owner(req)));
+  app.put('/api/engagement/plans/:id', async (req) => changePlan(db, req.params.id, req.body || {}, owner(req)));
   app.post('/api/engagement/plans/:id/prepare', async (req) =>
     prepareMail(db, req.params.id, { actor: owner(req), notify }),
   );

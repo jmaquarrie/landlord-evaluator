@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Button, Card, EmptyState, Notice, Select, Tag, cx } from '../components/ui.jsx';
+import { useEffect, useState } from 'react';
+import { Button, Card, EmptyState, Modal, Notice, Select, Tag, cx } from '../components/ui.jsx';
 import { gbp } from '../lib/format.js';
 import { filterName, marketAge, summariseRules } from '../lib/research.js';
 import { api, useLoad } from '../os/api.js';
@@ -8,6 +8,7 @@ import { useResearch, whenResearch } from '../os/research.js';
 import { useSession } from '../os/session.jsx';
 import { hashQuery, navigate } from '../router.js';
 import { useStore } from '../state/store.jsx';
+import { apiBase, getServerConfig } from '../state/sync.js';
 
 const tabs = [
   ['new', 'New'],
@@ -18,13 +19,52 @@ const tabs = [
 const link = 'font-medium text-teal underline';
 const miles = (m) =>
   m == null ? 'Unknown distance' : m === 0 ? 'Same postcode' : (m < 0.1 ? '<0.1' : m.toFixed(1)) + ' mi';
+const postcodePrefix = (pc) => String(pc || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
 
-function Candidate({ item, search, reload }) {
+function CandidatePhoto({ candidateId, photo, className, onClick }) {
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    let live = true;
+    let objectUrl = null;
+    const cfg = getServerConfig();
+    fetch(`${apiBase(cfg.url)}/api/research/inbox/${candidateId}/photo/${encodeURIComponent(photo.filename)}`, {
+      headers: cfg.token ? { authorization: `Bearer ${cfg.token}` } : {},
+    })
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((blob) => {
+        if (blob && live) {
+          objectUrl = URL.createObjectURL(blob);
+          setUrl(objectUrl);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [candidateId, photo.filename]);
+
+  if (!url) {
+    return <div className={cx('animate-pulse rounded-md bg-paper ring-1 ring-line', className)} aria-hidden="true" />;
+  }
+  if (onClick) {
+    return (
+      <button type="button" onClick={() => onClick(url)} className="shrink-0 overflow-hidden rounded-md ring-1 ring-line transition hover:ring-teal">
+        <img src={url} alt="" className={cx('object-cover', className)} />
+      </button>
+    );
+  }
+  return <img src={url} alt="" className={cx('rounded-md object-contain', className)} />;
+}
+
+function Candidate({ item, search, reload, onBlacklisted }) {
   const { buyBox, syncNow } = useStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [created, setCreated] = useState(null);
+  const [galleryIndex, setGalleryIndex] = useState(null);
   const l = item.listing;
+  const photos = Array.isArray(item.photos) ? item.photos : [];
   const matches = Object.values(item.matches).sort((a, b) => b.at.localeCompare(a.at));
   const m = item.matches[search] || matches[0];
   const move = async (status) => {
@@ -45,11 +85,41 @@ function Candidate({ item, search, reload }) {
       setBusy(false);
     }
   };
+  const blacklist = async () => {
+    const prefix = postcodePrefix(l.postcode);
+    if (prefix.length < 2) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.post('/api/research/blacklist', { postcode: l.postcode, prefix, candidateId: item.id });
+      window.dispatchEvent(new Event('nectar:inbox'));
+      onBlacklisted?.(res);
+      await reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
   const age = marketAge(l.listedOn, new Date().toISOString().slice(0, 10)) ?? l.daysOnMarket;
   const converted = created || item.deal_id;
   const reduction = item.price_history.at(-1);
+  const prefix = postcodePrefix(l.postcode);
   return (
     <Card className="min-w-0 break-words">
+      {photos.length > 0 && (
+        <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
+          {photos.map((p, idx) => (
+            <CandidatePhoto
+              key={p.filename}
+              candidateId={item.id}
+              photo={p}
+              className="h-20 w-28"
+              onClick={() => setGalleryIndex(idx)}
+            />
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="text-xs text-muted">
@@ -153,6 +223,11 @@ function Candidate({ item, search, reload }) {
             <Button variant="ghost" disabled={busy} onClick={() => move('dismissed')}>
               Dismiss
             </Button>
+            {prefix.length >= 2 && (
+              <Button variant="ghost" disabled={busy} onClick={blacklist} title={`Blacklist postcode prefix ${prefix}`}>
+                Blacklist postcode ({prefix})
+              </Button>
+            )}
           </>
         )}
         <a href={l.url} target="_blank" rel="noreferrer" className={cx(link, 'sm:ml-auto')}>
@@ -160,6 +235,26 @@ function Candidate({ item, search, reload }) {
         </a>
       </div>
       <ErrorNotice error={error} onRetry={reload} />
+      {galleryIndex !== null && photos[galleryIndex] && (
+        <Modal
+          open
+          wide
+          title={`${l.address} · Photo ${galleryIndex + 1} of ${photos.length}`}
+          onClose={() => setGalleryIndex(null)}
+          footer={
+            photos.length > 1 && (
+              <>
+                <Button onClick={() => setGalleryIndex((galleryIndex - 1 + photos.length) % photos.length)}>Previous</Button>
+                <Button onClick={() => setGalleryIndex((galleryIndex + 1) % photos.length)}>Next</Button>
+              </>
+            )
+          }
+        >
+          <div className="flex justify-center bg-paper p-2 rounded-lg">
+            <CandidatePhoto candidateId={item.id} photo={photos[galleryIndex]} className="max-h-[70vh] w-full" />
+          </div>
+        </Modal>
+      )}
     </Card>
   );
 }
@@ -177,10 +272,71 @@ function Inbox({ item }) {
     () => api.get('/api/research/inbox', { search, status, offset, item }),
     JSON.stringify([search, status, offset, stamp, item]),
   );
+  const [busyAction, setBusyAction] = useState(false);
+  const [actionError, setActionError] = useState(null);
+  const [undoBanner, setUndoBanner] = useState(null);
+  const [blacklistNote, setBlacklistNote] = useState('');
+
   const counts = items.data?.counts || {};
   const total = counts[status] || 0;
   const reload = () => Promise.all([items.reload(), searches.reload()]);
   const running = jobs.filter((j) => j.running_id);
+  const blacklisted = searches.data?.defaults?.blacklistedPostcodes || [];
+
+  const activeUndo = undoBanner || items.data?.recentDismissBatch;
+  const showUndo =
+    activeUndo &&
+    activeUndo.count > 0 &&
+    activeUndo.batchId &&
+    (!activeUndo.expiresAt || Date.parse(activeUndo.expiresAt) > Date.now());
+
+  const dismissAll = async () => {
+    setBusyAction(true);
+    setActionError(null);
+    try {
+      const res = await api.post('/api/research/inbox/dismiss-all', { search: search || null });
+      window.dispatchEvent(new Event('nectar:inbox'));
+      if (res.dismissedCount > 0) {
+        setUndoBanner({ batchId: res.batchId, count: res.dismissedCount, expiresAt: res.expiresAt });
+      }
+      await reload();
+    } catch (e) {
+      setActionError(e);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const undoDismiss = async () => {
+    if (!activeUndo?.batchId) return;
+    setBusyAction(true);
+    setActionError(null);
+    try {
+      await api.post('/api/research/inbox/undo-dismiss', { batchId: activeUndo.batchId });
+      setUndoBanner(null);
+      window.dispatchEvent(new Event('nectar:inbox'));
+      await reload();
+    } catch (e) {
+      setActionError(e);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const removeBlacklist = async (prefix) => {
+    setBusyAction(true);
+    setActionError(null);
+    try {
+      await api.del('/api/research/blacklist/' + encodeURIComponent(prefix));
+      setBlacklistNote(`Removed ${prefix} from postcode blacklist.`);
+      await searches.reload();
+    } catch (e) {
+      setActionError(e);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <Card
@@ -188,6 +344,11 @@ function Inbox({ item }) {
         subtitle="Review Hermes findings before adding a Lead. Check the listing for changes and missing details."
         actions={
           <>
+            {!item && status === 'new' && (counts.new || 0) > 0 && (
+              <Button size="sm" variant="danger" disabled={busyAction || items.loading} onClick={dismissAll}>
+                Dismiss all
+              </Button>
+            )}
             <Button size="sm" disabled={items.loading} onClick={reload}>
               Refresh
             </Button>
@@ -230,6 +391,25 @@ function Inbox({ item }) {
             onChange={(search) => go({ search })}
           />
         </div>
+        {blacklisted.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-line pt-3 text-xs">
+            <span className="font-medium text-muted">Blacklisted postcodes:</span>
+            {blacklisted.map((prefix) => (
+              <span key={prefix} className="inline-flex items-center gap-1 rounded-md border border-line bg-paper px-2 py-0.5 font-medium text-ink">
+                {prefix}
+                <button
+                  type="button"
+                  disabled={busyAction}
+                  aria-label={`Remove blacklisted postcode ${prefix}`}
+                  onClick={() => removeBlacklist(prefix)}
+                  className="ml-0.5 text-muted hover:text-rose-700"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
         {item && (
           <p className="mt-2 text-sm">
             Viewing one listing.{' '}
@@ -244,13 +424,34 @@ function Inbox({ item }) {
           </p>
         )}
       </Card>
-      <ErrorNotice error={items.error || searches.error} onRetry={reload} />
+      {showUndo && (
+        <Notice tone="warning">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Dismissed {activeUndo.count} {activeUndo.count === 1 ? 'deal' : 'deals'} · Undo available for 30 minutes
+            </span>
+            <Button size="sm" disabled={busyAction} onClick={undoDismiss}>
+              Undo
+            </Button>
+          </div>
+        </Notice>
+      )}
+      {blacklistNote && <Notice tone="neutral">{blacklistNote}</Notice>}
+      <ErrorNotice error={actionError || items.error || searches.error} onRetry={reload} />
       {!items.data && items.loading ? (
         <Loading />
       ) : items.data?.items.length > 0 ? (
         <div className="grid items-start gap-3 xl:grid-cols-2">
           {items.data.items.map((item) => (
-            <Candidate key={item.id} item={item} search={search} reload={reload} />
+            <Candidate
+              key={item.id}
+              item={item}
+              search={search}
+              reload={reload}
+              onBlacklisted={(res) =>
+                setBlacklistNote(`Blacklisted ${res.prefix}${res.dismissedCount ? ` and dismissed ${res.dismissedCount} matching deal(s)` : ''}.`)
+              }
+            />
           ))}
         </div>
       ) : (

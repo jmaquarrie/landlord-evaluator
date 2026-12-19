@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button, Card, Notice, Tag, cx } from '../../components/ui.jsx';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { EntityChip, EntityDot, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
 import { dayMonth } from '../format.js';
@@ -78,8 +79,14 @@ export function FreeAgentSettings() {
     const d = window.prompt('Fetch everything from which date? (YYYY-MM-DD)', `${new Date().getFullYear() - 2}-04-06`);
     if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) sync(id, d);
   };
-  const disconnect = (id) => {
-    if (!window.confirm('Disconnect FreeAgent for this entity? Imported transactions stay. Also remove the app in FreeAgent (Settings > Connected apps).')) return;
+  const disconnect = async (id) => {
+    if (!(await confirmDialog({
+      title: 'Disconnect FreeAgent',
+      message: 'Disconnect FreeAgent for this entity? Imported transactions stay. Also remove the app in FreeAgent (Settings > Connected apps).',
+      confirmLabel: 'Disconnect',
+      cancelLabel: 'Cancel',
+      danger: true,
+    }))) return;
     run(`d${id}`, () => api.del(`/api/freeagent/${id}`));
   };
 

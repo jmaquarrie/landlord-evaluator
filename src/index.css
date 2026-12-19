@@ -2,6 +2,13 @@
 @tailwind components;
 @tailwind utilities;
 
+html,
+body {
+  overflow-x: hidden;
+  max-width: 100vw;
+  touch-action: pan-y;
+}
+
 html {
   -webkit-font-smoothing: antialiased;
 }

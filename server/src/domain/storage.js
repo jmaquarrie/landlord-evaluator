@@ -16,6 +16,8 @@ import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { badRequest, HttpError } from './errors.js';
 import { audit } from './audit.js';
+import { newId } from './ids.js';
+import { RECORD_TYPES } from './resources.js';
 import { open, seal } from './secrets.js';
 import { setting } from './settings.js';
 
@@ -24,8 +26,16 @@ const TOKEN = 'https://oauth2.googleapis.com/token';
 const FILES = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
 
 const clean = (value) => String(value || '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+function parseDriveId(input) {
+  const raw = String(input || '').trim();
+  const m = raw.match(/\/folders\/([\w-]{10,200})/) || raw.match(/\/d\/([\w-]{10,200})/) || raw.match(/[?&]id=([\w-]{10,200})/);
+  const id = m ? m[1] : raw;
+  if (!/^[\w-]{10,200}$/.test(id)) throw badRequest('Not a Google Drive file or folder id');
+  return id;
+}
 export function driveConfig(env = process.env) {
   if (!env.GDRIVE_CLIENT_ID || !env.GDRIVE_CLIENT_SECRET || !env.GDRIVE_REDIRECT_URI) return null;
   return {
@@ -155,7 +165,7 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
 
     async remove(att) {
       await unlink(path.join(dir, att.storage_key)).catch(() => {});
-      if (att.storage === 'gdrive-link') return; // the person's own Drive file: never deleted from here
+      if (att.storage === 'gdrive-link' || att.storage === 'gdrive-folder') return; // the person's own Drive file/folder: never deleted from here
       if (att.drive_file_id && (await connected())) {
         await drive(`${FILES}/${encodeURIComponent(att.drive_file_id)}`, { method: 'DELETE' }).catch(() => {});
       }
@@ -164,7 +174,7 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
     /** Drops the local copy of a file that is in Drive and read, when Settings say so. */
     async tidy(att) {
       const p = await prefs();
-      const keep = att.storage === 'gdrive-link' ? false : p.keepLocalCopy !== false; // picked Drive files: never kept here
+      const keep = (att.storage === 'gdrive-link' || att.storage === 'gdrive-folder') ? false : p.keepLocalCopy !== false; // picked Drive files/folders: never kept here
       if (keep || !att.drive_file_id || att.text_status === 'ocr_pending') return false;
       await unlink(path.join(dir, att.storage_key)).catch(() => {});
       await db.query('UPDATE attachments SET local_copy = false WHERE id = $1', [att.id]);
@@ -215,28 +225,90 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
     },
 
     // OAuth-only fallback. Never broaden drive.file or accept a raw Google query.
-    async sharedFiles({ q, pageToken } = {}) {
-      const search = String(q || '').trim().slice(0,150).replace(/['\\]/g, '\\$&');
+    async sharedFiles({ q, pageToken, kind } = {}) {
+      const search = String(q || '').trim().slice(0, 150).replace(/['\\]/g, '\\$&');
+      const mimeClause = kind === 'folder'
+        ? ` and mimeType = '${FOLDER_MIME}'`
+        : kind === 'all'
+          ? ''
+          : ` and mimeType != '${FOLDER_MIME}'`;
       const query = new URLSearchParams({
-        q: "trashed = false and mimeType != 'application/vnd.google-apps.folder'" + (search ? " and name contains '"+search+"'" : ''),
+        q: 'trashed = false' + mimeClause + (search ? " and name contains '" + search + "'" : ''),
         pageSize: '50', orderBy: 'modifiedTime desc',
         fields: 'nextPageToken,files(id,name,mimeType,modifiedTime)',
         supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
       });
-      if (pageToken) query.set('pageToken',String(pageToken).slice(0,4000));
+      if (pageToken) query.set('pageToken', String(pageToken).slice(0, 4000));
       const res = await drive(FILES + '?' + query, { signal: AbortSignal.timeout(15000) });
-      if (!res.ok) throw new HttpError(502,'Could not list the files available to NectarOS.');
+      if (!res.ok) throw new HttpError(502, 'Could not list the files available to NectarOS.');
       const result = await res.json();
-      return { files: (result.files || []).map(({id,name,mimeType,modifiedTime}) => ({id,name,mimeType,modifiedTime})),
-        nextPageToken: result.nextPageToken || null };
+      return {
+        files: (result.files || []).map(({ id, name, mimeType, modifiedTime }) => ({ id, name, mimeType, modifiedTime })),
+        nextPageToken: result.nextPageToken || null,
+      };
     },
 
-    /** Name, type and size of a Drive file the person picked (checks the app can read it). */
+    /** Name, type and size of a Drive file or folder the person picked (checks the app can read it). */
     async driveFile(fileId) {
       if (!/^[\w-]{10,200}$/.test(String(fileId || ''))) throw badRequest('Not a Google Drive file id');
-      const res = await drive(`${FILES}/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size,webViewLink`);
+      const res = await drive(`${FILES}/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size,webViewLink&supportsAllDrives=true`);
       if (res.status === 404) throw badRequest('That Drive file could not be read. Pick it again.');
       return res.json();
+    },
+
+    /** Lists files and subfolders inside a linked Google Drive folder when Drive is connected. */
+    async listFolder(folderId, { q, pageToken } = {}) {
+      const id = parseDriveId(folderId);
+      const search = String(q || '').trim().slice(0, 150).replace(/['\\]/g, '\\$&');
+      const query = new URLSearchParams({
+        q: `'${id}' in parents and trashed = false` + (search ? ` and name contains '${search}'` : ''),
+        pageSize: '100',
+        orderBy: 'folder,name',
+        fields: 'nextPageToken,files(id,name,mimeType,size,modifiedTime,webViewLink)',
+        supportsAllDrives: 'true',
+        includeItemsFromAllDrives: 'true',
+      });
+      if (pageToken) query.set('pageToken', String(pageToken).slice(0, 4000));
+      const res = await drive(`${FILES}?${query}`, { signal: AbortSignal.timeout(15000) });
+      if (res.status === 404) throw badRequest('That Drive folder could not be read.');
+      if (!res.ok) throw new HttpError(502, 'Could not list the files inside that Google Drive folder.');
+      const result = await res.json();
+      return {
+        folderId: id,
+        files: (result.files || []).map(({ id: fid, name, mimeType, size, modifiedTime, webViewLink }) => ({
+          id: fid,
+          name,
+          mimeType: mimeType || null,
+          size: size != null ? Number(size) : null,
+          modifiedTime: modifiedTime || null,
+          webViewLink: webViewLink || null,
+        })),
+        nextPageToken: result.nextPageToken || null,
+      };
+    },
+
+    /** Links a Google Drive folder to a record as a 'gdrive-folder' link in attachments. */
+    async linkFolder({ recordType, recordId, folderId, tags = [], actor }) {
+      if (!RECORD_TYPES.includes(recordType)) throw badRequest(`record type must be one of: ${RECORD_TYPES.join(', ')}`);
+      const recId = String(recordId || '').trim();
+      if (!recId) throw badRequest('record_id is required');
+      const id = parseDriveId(folderId);
+      const meta = await this.driveFile(id);
+      if (meta.mimeType && meta.mimeType !== FOLDER_MIME) {
+        throw badRequest('Selected Google Drive item is not a folder');
+      }
+      const filename = path.basename(meta.name || 'Drive folder').replace(/[^\w.\- ]+/g, '_').slice(0, 200) || 'Drive folder';
+      const attId = newId();
+      const key = path.join(recordType, recId.replace(/[^\w-]/g, '_'), `${attId}-${filename}`);
+      const cleanTags = Array.isArray(tags) ? tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 20) : [];
+      const { rows } = await db.query(
+        `INSERT INTO attachments (id, record_type, record_id, filename, mime, size, storage, storage_key, tags, drive_file_id, local_copy, text_status)
+         VALUES ($1, $2, $3, $4, $5, NULL, 'gdrive-folder', $6, $7, $8, false, 'no_text') RETURNING *`,
+        [attId, recordType, recId, filename, FOLDER_MIME, key, cleanTags, meta.id],
+      );
+      await audit(db, { actor, action: 'attach', recordType, recordId: recId, after: { ...rows[0], from: 'google-drive-folder' } });
+      const { search: _s, text_content: _t, ...row } = rows[0];
+      return row;
     },
 
     // ----- sign-in

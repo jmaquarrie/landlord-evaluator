@@ -1,10 +1,16 @@
-import { useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Stat, Tabs, Tag, TextInput } from '../../components/ui.jsx';
+import { useEffect, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { Button, Card, Modal, Notice, Row, Select, Stat, Tabs, Tag, TextInput, cx } from '../../components/ui.jsx';
+import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
-import { api, useLoad } from '../api.js';
+import { apiBase, getServerConfig } from '../../state/sync.js';
+import { api, openAttachment, useLoad } from '../api.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { AttachmentsPanel, CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
-import { RecordSection } from '../records.jsx';
+import { CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
+import DriveFiles from '../DriveFiles.jsx';
+import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
 import { AreaFlags, SellOrHold } from './PlanningPage.jsx';
 import { PropertyArea } from './AreaPage.jsx';
@@ -55,7 +61,7 @@ function Property({ id, tab }) {
       <div className="mb-5">
         <Tabs tabs={session.isOwner?TABS:TABS.filter(t=>t.id!=='activity')} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
       </div>
-      {session.isOwner && <Journey p={p} activity={tab==='activity'}/>}
+      {session.isOwner && tab !== 'money' && <Journey p={p} activity={tab==='activity'}/>}
       {tab === 'overview' && <Overview p={p} canWrite={canWrite} reload={prop.reload} />}
       {tab === 'tenancy' && <Tenancy p={p} canWrite={canWrite} />}
       {tab === 'value' && <Value p={p} canWrite={canWrite} />}
@@ -88,7 +94,7 @@ function Property({ id, tab }) {
       {tab === 'invoices' && <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />}
       {tab === 'area' && <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />}
       {tab === 'sell' && (session.isOwner ? <SellOrHold p={p} /> : <Notice>Only owners can see sell or hold figures.</Notice>)}
-      {tab === 'documents' && <AttachmentsPanel recordType="property" recordId={p.id} canWrite={canWrite} />}
+      {tab === 'documents' && <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />}
     </>
   );
 }
@@ -202,8 +208,10 @@ function Overview({ p, canWrite, reload }) {
           <Row label="Letting agent" value={agent.data ? <a className="text-teal underline" href={`#/contact/${agent.data.id}`}>{agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
           {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
         </Card>
+        <PropertyPhotos p={p} canWrite={canWrite} />
       </div>
       <div className="space-y-3 sm:space-y-4">
+        <PropertyMapCard p={p} />
         <AgentCard p={p} agent={agent.data} canWrite={canWrite} onSet={() => setEditing(true)} />
         <Card title="Ownership history" subtitle="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button size="sm" onClick={() => setTransferring(true)}>Transfer</Button>}>
           <ErrorNotice error={history.error} />
@@ -218,6 +226,319 @@ function Overview({ p, canWrite, reload }) {
       {editing && <EditPropertyModal p={p} defs={defs.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />}
       {transferring && <TransferModal p={p} onClose={() => setTransferring(false)} onSaved={() => { setTransferring(false); reload(); history.reload(); }} />}
     </div>
+  );
+}
+
+const OSM_TILES = import.meta.env.VITE_DEAL_MAP_TILES || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+function PropertyMapCard({ p }) {
+  const [state, setState] = useState({ status: p.postcode ? 'loading' : 'missing', loc: null, error: '' });
+  const [tileError, setTileError] = useState(false);
+  const elRef = useRef(null);
+
+  useEffect(() => {
+    const pc = (p.postcode || '').trim();
+    if (!pc) {
+      setState({ status: 'missing', loc: null, error: '' });
+      return undefined;
+    }
+    const ctrl = new AbortController();
+    setState({ status: 'loading', loc: null, error: '' });
+    setTileError(false);
+    lookupPostcode(pc, { signal: ctrl.signal })
+      .then((loc) => {
+        if (ctrl.signal.aborted) return;
+        if (!loc || !Number.isFinite(loc.lat) || !Number.isFinite(loc.lon)) {
+          setState({ status: 'error', loc: null, error: `Postcode “${pc}” was not found.` });
+        } else {
+          setState({ status: 'ready', loc, error: '' });
+        }
+      })
+      .catch((e) => {
+        if (ctrl.signal.aborted) return;
+        setState({ status: 'error', loc: null, error: e.message || 'Could not reach postcodes.io.' });
+      });
+    return () => ctrl.abort();
+  }, [p.postcode]);
+
+  useEffect(() => {
+    if (state.status !== 'ready' || !state.loc || !elRef.current) return undefined;
+    const { lat, lon, postcode } = state.loc;
+    const map = L.map(elRef.current, {
+      center: [lat, lon],
+      zoom: 15,
+      scrollWheelZoom: false,
+      attributionControl: true,
+      fadeAnimation: false,
+    });
+    const tiles = L.tileLayer(OSM_TILES, {
+      maxZoom: 19,
+      attribution: '© OpenStreetMap contributors',
+    });
+    tiles.on('tileerror', () => setTileError(true)).addTo(map);
+    const pinHtml =
+      '<svg width="26" height="34" viewBox="0 0 26 34" xmlns="http://www.w3.org/2000/svg">' +
+      '<path d="M13 0C5.8 0 0 5.8 0 13c0 9.6 13 21 13 21s13-11.4 13-21C26 5.8 20.2 0 13 0z" fill="#0b705c" stroke="#ffffff" stroke-width="2"/>' +
+      '<circle cx="13" cy="13" r="4.5" fill="#d9f99d"/>' +
+      '</svg>';
+    const marker = L.marker([lat, lon], {
+      icon: L.divIcon({
+        className: 'nectar-property-pin',
+        html: pinHtml,
+        iconSize: [26, 34],
+        iconAnchor: [13, 34],
+        popupAnchor: [0, -30],
+      }),
+    }).addTo(map);
+    marker.bindPopup(`<strong>${String(p.name || '').replace(/</g, '&lt;')}</strong><br/>${String(p.address || postcode || '').replace(/</g, '&lt;')}`);
+    const ro = new ResizeObserver(() => map.invalidateSize({ animate: false }));
+    ro.observe(elRef.current);
+    return () => {
+      ro.disconnect();
+      map.remove();
+    };
+  }, [state.status, state.loc, p.name, p.address]);
+
+  const subtitle = state.loc
+    ? [state.loc.postcode, state.loc.district].filter(Boolean).join(' · ')
+    : p.postcode || 'No postcode set';
+
+  return (
+    <Card title="Location" subtitle={subtitle}>
+      {state.status === 'missing' && (
+        <p className="text-sm text-muted">Add a postcode in Edit to show this property on a map.</p>
+      )}
+      {state.status === 'loading' && <Loading />}
+      {state.status === 'error' && (
+        <div className="space-y-2 text-sm text-muted">
+          <p>{state.error} Map unavailable offline or for unrecognised postcodes.</p>
+          {p.postcode && (
+            <a
+              href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(p.postcode)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-block text-xs font-medium text-teal underline"
+            >
+              Search OpenStreetMap ↗
+            </a>
+          )}
+        </div>
+      )}
+      {state.status === 'ready' && (
+        <div className="space-y-2">
+          <div ref={elRef} className="h-52 w-full overflow-hidden rounded-md border border-line bg-paper" />
+          {tileError && (
+            <p className="text-xs text-muted">
+              Map tiles could not load (offline or blocked). Coordinates: {state.loc.lat.toFixed(4)}, {state.loc.lon.toFixed(4)}.
+            </p>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function useAuthImageUrl(att) {
+  const [url, setUrl] = useState(null);
+  const isImage = /^image\//.test(att?.mime || '') || /\.(png|jpe?g|gif|webp|avif)$/i.test(att?.filename || '');
+  useEffect(() => {
+    if (!att?.id || !isImage) return undefined;
+    let live = true;
+    let objectUrl = null;
+    const cfg = getServerConfig();
+    fetch(`${apiBase(cfg.url)}/api/attachments/file/${att.id}`, {
+      headers: cfg.token ? { authorization: `Bearer ${cfg.token}` } : {},
+    })
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((b) => {
+        if (b && live) {
+          objectUrl = URL.createObjectURL(b);
+          setUrl(objectUrl);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [att?.id, isImage]);
+  return url;
+}
+
+function PhotoTile({ photo, onOpen, onDelete, canWrite }) {
+  const url = useAuthImageUrl(photo);
+  return (
+    <div className="group relative overflow-hidden rounded-md border border-line bg-paper">
+      <button
+        type="button"
+        onClick={() => onOpen(photo)}
+        className="block aspect-[4/3] w-full overflow-hidden text-left focus:outline-none focus:ring-2 focus:ring-teal"
+        title={photo.filename}
+      >
+        {url ? (
+          <img src={url} alt={photo.filename} className="h-full w-full object-cover transition group-hover:scale-[1.02]" />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center p-2 text-center text-xs text-muted">
+            {photo.filename}
+          </div>
+        )}
+      </button>
+      {canWrite && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete(photo);
+          }}
+          aria-label={`Delete photo ${photo.filename}`}
+          title="Delete photo"
+          className="absolute right-1.5 top-1.5 rounded bg-ink/75 px-1.5 py-0.5 text-xs text-white opacity-0 transition hover:bg-rose-700 group-hover:opacity-100 focus:opacity-100"
+        >
+          ×
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PhotoModal({ photo, canWrite, onClose, onDelete }) {
+  const url = useAuthImageUrl(photo);
+  return (
+    <Modal
+      open
+      wide
+      title={photo.filename}
+      onClose={onClose}
+      footer={
+        <>
+          {canWrite && (
+            <Button variant="danger" className="mr-auto" onClick={() => onDelete(photo)}>
+              Delete
+            </Button>
+          )}
+          <Button onClick={() => openAttachment(photo)}>Open full size</Button>
+          <Button variant="primary" onClick={onClose}>Close</Button>
+        </>
+      }
+    >
+      <div className="space-y-2">
+        {url ? (
+          <img src={url} alt={photo.filename} className="max-h-[65vh] w-full rounded-md bg-paper object-contain" />
+        ) : (
+          <div className="py-8 text-center"><Loading /></div>
+        )}
+        <p className="text-xs text-muted">
+          Uploaded {photo.created_at ? dayMonth(photo.created_at.slice(0, 10)) : 'recently'}
+        </p>
+      </div>
+    </Modal>
+  );
+}
+
+function PropertyPhotos({ p, canWrite }) {
+  const files = useLoad(() => api.get(`/api/attachments/property/${p.id}`), `photos-${p.id}`);
+  const inputRef = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [preview, setPreview] = useState(null);
+  const [dragging, setDragging] = useState(false);
+
+  const photos = (files.data || []).filter(
+    (a) =>
+      /^image\//.test(a.mime || '') ||
+      /\.(png|jpe?g|gif|webp|avif)$/i.test(a.filename || '') ||
+      (a.tags || []).includes('photo'),
+  );
+
+  const upload = async (list) => {
+    if (!list?.length) return;
+    setBusy(true);
+    setError('');
+    try {
+      const form = new FormData();
+      for (const f of list) form.append('file', f, f.name);
+      await api.post(`/api/attachments/property/${p.id}?tags=photo`, form);
+      files.reload();
+    } catch (e) {
+      setError(e.message || 'Could not upload photo.');
+    } finally {
+      setBusy(false);
+      if (inputRef.current) inputRef.current.value = '';
+    }
+  };
+
+  const remove = async (photo) => {
+    if (!(await confirmDialog({
+      title: 'Delete photo',
+      message: `Delete photo "${photo.filename}"?`,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      danger: true,
+    }))) return;
+    setError('');
+    try {
+      await api.del(`/api/attachments/file/${photo.id}`);
+      if (preview?.id === photo.id) setPreview(null);
+      files.reload();
+    } catch (e) {
+      setError(e.message || 'Could not delete photo.');
+    }
+  };
+
+  return (
+    <section
+      className={cx('rounded-lg border border-line bg-white p-3 sm:p-4', dragging && 'border-teal bg-teal-soft/20')}
+      onDragOver={(e) => {
+        if (!canWrite) return;
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        if (canWrite) upload(e.dataTransfer.files);
+      }}
+    >
+      <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-ink">Photos</h2>
+          <p className="text-xs text-muted">Visual identification and condition</p>
+        </div>
+        {canWrite && (
+          <div>
+            <Button size="sm" disabled={busy} onClick={() => inputRef.current?.click()}>
+              {busy ? 'Uploading…' : 'Upload photo'}
+            </Button>
+            <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
+          </div>
+        )}
+      </header>
+
+      {(error || files.error) && (
+        <div className="mb-3">
+          <Notice tone="danger">{error || files.error.message}</Notice>
+        </div>
+      )}
+
+      {files.loading ? (
+        <Loading />
+      ) : photos.length === 0 ? (
+        <p className="text-sm text-muted">
+          No photos yet.{canWrite ? ' Upload or drop a photo here to visually identify this property.' : ''}
+        </p>
+      ) : (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {photos.map((photo) => (
+            <PhotoTile key={photo.id} photo={photo} canWrite={canWrite} onOpen={setPreview} onDelete={remove} />
+          ))}
+        </div>
+      )}
+
+      {preview && (
+        <PhotoModal photo={preview} canWrite={canWrite} onClose={() => setPreview(null)} onDelete={remove} />
+      )}
+    </section>
   );
 }
 
@@ -348,8 +669,10 @@ function Compliance({ p, canWrite }) {
   const settings = useLoad(() => api.get('/api/config/settings'), 'settings');
   const [error, setError] = useState(null);
   const [key, setKey] = useState(0);
+  const [expanded, setExpanded] = useState({});
+  const [editing, setEditing] = useState(null);
   const rules = rulesFor(settings.data?.compliance_rules, p);
-  const items = useLoad(() => api.get('/api/compliance', { property_id: p.id }), `${p.id}:${key}`);
+  const items = useLoad(() => api.get('/api/compliance', { property_id: p.id, sort: 'next_due' }), `${p.id}:${key}`);
   const missing = rules.filter((r) => !(items.data || []).some((i) => i.rule_key === r.key));
   const addStandard = async () => {
     setError(null);
@@ -361,23 +684,104 @@ function Compliance({ p, canWrite }) {
     }
   };
   const label = (k) => rules.find((r) => r.key === k)?.label ?? k;
+  const toggleOpen = (id) => setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
+  const doneEditing = () => {
+    setEditing(null);
+    setKey((k) => k + 1);
+  };
+
   return (
     <div className="space-y-4">
-      <ErrorNotice error={error || settings.error} />
+      <ErrorNotice error={error || settings.error || items.error} />
       {canWrite && missing.length > 0 && items.data && (
         <Notice tone="warning">
           {missing.length} standard check{missing.length > 1 ? 's' : ''} for {NATIONS.find((n) => n.value === p.nation)?.label} not recorded yet: {missing.map((m) => m.label).join(', ')}.{' '}
           <button type="button" className="font-semibold underline" onClick={addStandard}>Add them</button>
         </Notice>
       )}
-      <RecordSection key={key} title="Compliance" subtitle="Rules and intervals are set in Settings > Rules" path="compliance" query={{ property_id: p.id, sort: 'next_due' }}
-        fields={complianceFields(rules)} defaults={{ property_id: p.id }} canWrite={canWrite} addLabel="Add check"
-        columns={[
-          { key: 'rule_key', label: 'Check', render: (c) => <span className="font-medium">{label(c.rule_key)}</span> },
-          { key: 'last_done', label: 'Last done', render: (c) => dayMonth(c.last_done) },
-          { key: 'next_due', label: 'Next due', render: (c) => (c.next_due ? <Tag tone={dueTone(c.next_due)}>{dueLabel(c.next_due)}</Tag> : '—') },
-          { key: 'status', label: 'Status', render: (c) => <Tag tone={c.status === 'ok' ? 'success' : c.status === 'missing' ? 'danger' : 'neutral'}>{c.status.replace('_', ' ')}</Tag> },
-        ]} />
+      <Card padded={false}>
+        <TableHeader
+          title="Compliance"
+          subtitle="Rules and intervals are set in Settings > Rules · expand a check for certificates and Drive folders"
+          actions={canWrite && <Button variant="primary" onClick={() => setEditing({})}>Add check</Button>}
+        />
+        {items.loading ? (
+          <Loading />
+        ) : !(items.data || []).length ? (
+          <p className="px-3 pb-5 text-sm text-muted sm:px-4">Nothing yet.</p>
+        ) : (
+          <div className="divide-y divide-line border-t border-line">
+            <div className="hidden grid-cols-[minmax(0,1.6fr)_110px_130px_110px_auto] gap-3 bg-paper/60 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted sm:grid sm:px-4">
+              <span>Check</span>
+              <span>Last done</span>
+              <span>Next due</span>
+              <span>Status</span>
+              <span className="sr-only">Actions</span>
+            </div>
+            {items.data.map((c) => {
+              const isOpen = !!expanded[c.id];
+              return (
+                <div key={c.id}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:grid sm:grid-cols-[minmax(0,1.6fr)_110px_130px_110px_auto] sm:items-center sm:gap-3 sm:px-4 hover:bg-paper/40">
+                    <button
+                      type="button"
+                      onClick={() => toggleOpen(c.id)}
+                      aria-expanded={isOpen}
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-ink"
+                    >
+                      <span className="w-3 shrink-0 text-xs text-muted" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                      <span className="truncate">{label(c.rule_key)}</span>
+                    </button>
+                    <span className="text-xs text-muted sm:text-sm sm:text-ink">{dayMonth(c.last_done)}</span>
+                    <span>
+                      {c.next_due ? <Tag tone={dueTone(c.next_due)}>{dueLabel(c.next_due)}</Tag> : <span className="text-sm text-muted">—</span>}
+                    </span>
+                    <span>
+                      <Tag tone={c.status === 'ok' ? 'success' : c.status === 'missing' ? 'danger' : 'neutral'}>
+                        {c.status.replace('_', ' ')}
+                      </Tag>
+                    </span>
+                    <div className="flex items-center justify-end gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => toggleOpen(c.id)}>
+                        {isOpen ? 'Hide files' : 'Files'}
+                      </Button>
+                      {canWrite && (
+                        <Button size="sm" onClick={() => setEditing(c)}>
+                          Edit
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  {isOpen && (
+                    <div className="border-t border-line/60 bg-paper/40 px-3 py-3 sm:px-4">
+                      {c.notes && <p className="mb-2 text-xs text-muted">{c.notes}</p>}
+                      <DriveFiles
+                        recordType="compliance"
+                        recordId={c.id}
+                        canWrite={canWrite}
+                        title="Certificates & evidence"
+                        compact
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+      {editing && (
+        <RecordModal
+          title={editing.id ? 'Edit compliance' : 'Add check'}
+          path="compliance"
+          record={editing.id ? editing : null}
+          fields={complianceFields(rules)}
+          defaults={{ property_id: p.id }}
+          onClose={() => setEditing(null)}
+          onSaved={doneEditing}
+          onDelete={doneEditing}
+        />
+      )}
     </div>
   );
 }

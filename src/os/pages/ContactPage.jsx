@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Button, Card, Modal, Row, Select, Tag } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { ActionsMenu, AttachmentsPanel, ErrorNotice, Loading, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
 import { navigate } from '../../router.js';
 import { Notice } from '../../components/ui.jsx';
 import { dayMonth, initials } from '../format.js';
-import { ContactModal } from './ContactsPage.jsx';
+import { ContactModal, companyHref, resolveCompany } from './ContactsPage.jsx';
 import { AllFieldsModal } from './ContactFields.jsx';
 
 // Records a contact can be linked to, and how to list them.
@@ -28,6 +29,7 @@ export default function ContactPage({ id }) {
 function Contact({ id }) {
   const session = useSession();
   const contact = useLoad(() => api.get(`/api/contacts/${id}`), id);
+  const companies = useLoad(() => api.get('/api/companies', { sort: 'name', limit: 5000 }), 'companies');
   const defs = useFieldDefs('contact');
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
   const links = useLoad(() => api.get('/api/record-links', { contact_id: id }), id);
@@ -42,6 +44,8 @@ function Contact({ id }) {
   if (contact.loading) return <Loading />;
   if (contact.error) return <ErrorNotice error={contact.error} />;
   const c = contact.data;
+  const linkedCompany = resolveCompany(c, companies.data || []);
+  const companyLabel = linkedCompany?.name || c.company;
   const removeLink = async (l) => {
     await api.del(`/api/record-links/${l.id}`);
     links.reload();
@@ -51,8 +55,14 @@ function Contact({ id }) {
     setErr(null);
     try { await fn(); } catch (e) { setErr(e); } finally { setBusy(false); }
   };
-  const remove = () => {
-    if (!window.confirm(`Delete ${c.name}? It goes to the Contacts archive and can be restored for 90 days.`)) return;
+  const remove = async () => {
+    if (!(await confirmDialog({
+      title: 'Delete contact',
+      message: `Delete ${c.name}? It goes to the Contacts archive and can be restored for 90 days.`,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      danger: true,
+    }))) return;
     act(async () => { await api.del(`/api/contacts/${c.id}`); navigate('/contacts'); });
   };
   const quick = [
@@ -90,7 +100,13 @@ function Contact({ id }) {
           <section className="rounded-lg border border-line bg-white p-3 sm:p-4 text-center">
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-teal-soft text-xl font-bold text-teal">{initials(c.name)}</span>
             <h1 className="mt-3 font-display text-xl font-bold text-ink">{c.name}{c.core_team && <span className="ml-1.5" title="Core team">★</span>}</h1>
-            <p className="text-sm text-muted">{[c.kind, c.company].filter(Boolean).join(' · ')}</p>
+            <p className="text-sm text-muted">
+              {c.kind}
+              {c.kind && companyLabel ? ' · ' : ''}
+              {companyLabel && (linkedCompany?.id
+                ? <a href={companyHref(linkedCompany)} className="text-teal hover:underline">{companyLabel}</a>
+                : companyLabel)}
+            </p>
             {c.email && <p className="mt-1 truncate text-sm"><a className="text-teal hover:underline" href={`mailto:${c.email}`}>{c.email}</a></p>}
             <div className="mt-4 flex justify-center gap-3">
               {quick.map((q) => {
@@ -103,6 +119,7 @@ function Contact({ id }) {
             </div>
           </section>
           <Card title="About this contact">
+            <Row label="Company" value={companyLabel ? (linkedCompany?.id ? <a className="text-teal underline" href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />
             <Row label="Email" value={c.email ? <a className="text-teal underline" href={`mailto:${c.email}`}>{c.email}</a> : '—'} />
             <Row label="Phone" value={c.phone ? <a className="text-teal underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
             <Row label="Trades" value={c.trades?.length ? <span className="flex flex-wrap justify-end gap-1">{c.trades.map((t) => <Tag key={t} tone="warning">{t}</Tag>)}</span> : '—'} />
@@ -145,7 +162,7 @@ function Contact({ id }) {
           )}
         </div>
       </div>
-      {editing && <ContactModal contact={c} lists={lists.data} defs={(defs.data || []).filter((d) => !d.archived)} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); contact.reload(); }} />}
+      {editing && <ContactModal contact={c} lists={lists.data} defs={(defs.data || []).filter((d) => !d.archived)} companies={companies.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); contact.reload(); }} />}
       {allFields && <AllFieldsModal contact={c} canWrite={canWrite} onClose={() => { setAllFields(false); defs.reload(); }} onSaved={() => { contact.reload(); defs.reload(); }} />}
       {linking && <LinkModal contactId={c.id} onClose={() => setLinking(false)} onSaved={() => { setLinking(false); links.reload(); }} />}
     </>

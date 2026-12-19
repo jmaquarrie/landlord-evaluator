@@ -6,6 +6,7 @@ import { useStore } from '../state/store.jsx';
 import { dealStages } from '../lib/defaults.js';
 import { gbpK } from '../lib/format.js';
 import { navigate } from '../router.js';
+import { confirmDialog } from '../os/ConfirmDialog.jsx';
 import { Tag, cx } from './ui.jsx';
 
 const FIXED = ['Lead', 'Dropped'];
@@ -31,11 +32,17 @@ export default function DealBoard({ rows }) {
     saveMiddle(middle.map((x) => (x === s ? name.trim() : x)));
     for (const d of deals.filter((x) => x.stage === s)) updateDeal(d.id, { stage: name.trim() });
   };
-  const remove = (s) => {
+  const remove = async (s) => {
     const inIt = deals.filter((x) => x.stage === s);
     const i = stages.indexOf(s);
     const to = stages[i - 1];
-    if (!window.confirm(inIt.length ? `Remove "${s}"? Its ${inIt.length} deal${inIt.length === 1 ? '' : 's'} move to "${to}".` : `Remove "${s}"?`)) return;
+    if (!(await confirmDialog({
+      title: 'Remove stage',
+      message: inIt.length ? `Remove "${s}"? Its ${inIt.length} deal${inIt.length === 1 ? '' : 's'} move to "${to}".` : `Remove "${s}"?`,
+      confirmLabel: 'Remove',
+      cancelLabel: 'Cancel',
+      danger: true,
+    }))) return;
     for (const d of inIt) updateDeal(d.id, { stage: to });
     saveMiddle(middle.filter((x) => x !== s));
   };

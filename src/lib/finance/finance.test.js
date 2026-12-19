@@ -92,6 +92,34 @@ describe('BRR', () => {
       expect(x.moneyLeftIn).toBeGreaterThan(base.moneyLeftIn);
     }
   });
+  it('supports monthsToRefi = 0 as a direct mortgage with no bridge or refinance', () => {
+    const direct = calcBrr({ purchasePrice: 120000, refurbCost: 5000, arv: 120000, rent: 950, monthsToRefi: 0 }, A);
+    expect(direct.months).toBe(0);
+    expect(direct.directMortgage).toBe(true);
+    expect(direct.bridge).toBe(0);
+    expect(direct.bridgeFees).toBe(0);
+    expect(direct.bridgeInterest).toBe(0);
+    expect(direct.holding).toBe(0);
+    expect(direct.refiFees).toBe(0);
+    expect(direct.released).toBe(0);
+    expect(direct.refiLoan).toBe(90000); // 75% of 120,000 purchase price
+    expect(direct.deposit).toBe(30000);
+    expect(direct.works).toBeCloseTo(5500, 6);
+    const expectedCashIn = direct.deposit + direct.stampDuty + direct.purchaseFees + direct.works;
+    expect(direct.cashIn).toBeCloseTo(expectedCashIn, 6);
+    expect(direct.moneyLeftIn).toBeCloseTo(expectedCashIn, 6);
+    expect(direct.recycledPct).toBe(0);
+
+    const directNoWorks = calcBrr({ purchasePrice: 120000, refurbCost: 0, arv: 0, rent: 950, monthsToRefi: 0 }, A);
+    expect(directNoWorks.works).toBe(0);
+    expect(directNoWorks.equityAfterRefi).toBe(30000);
+    const proj = project({ purchasePrice: 120000, refurbCost: 0, arv: 0, rent: 950, monthsToRefi: 0 }, A, { years: 5 });
+    expect(proj.rows[0].value).toBe(120000);
+    expect(proj.rows[5].value).toBeGreaterThan(120000);
+
+    const tests = stressTests({ purchasePrice: 120000, refurbCost: 5000, arv: 120000, rent: 950, monthsToRefi: 0 }, A, 40000);
+    expect(tests.some((t) => t.id === 'time')).toBe(false);
+  });
 });
 
 describe('hold and projection', () => {

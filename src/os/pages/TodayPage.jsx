@@ -1,18 +1,19 @@
 import { useState } from 'react';
-import { Card, Tag } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { ConnectPanel, EntityChip, ErrorNotice, Loading, PageHeader } from '../components.jsx';
+import { ConnectPanel, EntityChip, ErrorNotice, Insights, Loading, PageHeader } from '../components.jsx';
 import { addDays, dayMonth, daysUntil, dueLabel, dueTone } from '../format.js';
+import { money } from '../fields.js';
 import { projectProgress } from './ProjectsPage.jsx';
 import { Stat, tenancyFlags } from './PropertyPage.jsx';
 import { ApprovalsCard } from './AssistantPage.jsx';
 import { GoalsCard } from './PlanningPage.jsx';
-import { dealStages, isInactiveDeal } from '../../lib/defaults.js';
+import { dealStages, isInactiveDeal, milestoneStage } from '../../lib/defaults.js';
 
 import { useResearchSummary } from '../research.js';
-import { Business, useDealReport } from './Investor.jsx';
+import { useDealReport } from './Investor.jsx';
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening';
@@ -32,6 +33,267 @@ export default function TodayPage() {
         </div>
       )}
     </>
+  );
+}
+
+const cash = (n) => (n == null ? 'Unknown' : money(n));
+const briefLink = 'font-medium text-teal hover:underline';
+const briefLine = 'flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-sm last:border-0';
+
+function TodayBriefing() {
+  const session = useSession();
+  const filter = entityFilter(session);
+  const result = useDealReport('/api/investor', filter);
+  const nw = useLoad(() => api.get('/api/reports/net-worth', filter), `today-nw-${JSON.stringify(filter)}`);
+  const { deals, settings } = useStore();
+  if (result.loading) return null;
+  if (result.error) return <ErrorNotice error={result.error} onRetry={result.reload} />;
+  const { week, health, forecasts, projects, waiting, followUpDays } = result.data;
+  const over = projects.filter((p) => p.budget != null && p.spent > p.budget);
+  const leads = result.data.deals.filter((d) => !d.propertyId && !d.projectId && !isInactiveDeal(d, settings));
+  const opportunities = leads
+    .filter((d) => !d.missing.length && d.checks.every((c) => c.pass))
+    .sort((a, b) => b.score - a.score);
+
+  const propRows = (nw.data?.entities || []).flatMap((e) =>
+    (e.properties || []).map((p) => ({ ...p, entityName: e.name, entityColor: e.color })),
+  );
+  const knownProps = propRows.filter((p) => p.equity != null);
+  const maxAbsEquity = Math.max(1, ...knownProps.map((p) => Math.abs(p.equity)));
+  const totalPropEquity = knownProps.reduce((sum, p) => sum + p.equity, 0);
+
+  return (
+    <Card title="Business briefing" subtitle="Cash available after reserves and net worth by property">
+      <div className="space-y-1">
+        <div className="text-xs font-semibold uppercase tracking-wide text-muted">Cash available</div>
+        {forecasts.map((f) => {
+          const avail = f.available ?? f.knownHeadroom;
+          return (
+            <div key={f.entity_id} className={briefLine}>
+              <a href={'#/entity/' + f.entity_id} className={briefLink}>
+                {f.name}
+              </a>
+              <strong className={cx('tabular-nums', avail != null && avail < 0 ? 'text-rose-700' : 'text-ink')}>
+                {cash(avail)} available{f.available == null && f.knownHeadroom != null ? ' (before unpriced)' : ''}
+              </strong>
+            </div>
+          );
+        })}
+        {forecasts
+          .filter((f) => f.incomplete.length > 0)
+          .map((f) => (
+            <Notice key={f.entity_id} tone="warning">
+              Available cash is unknown. Check costs for {f.incomplete.join(', ')}.
+            </Notice>
+          ))}
+        {!forecasts.length && <p className="text-sm text-muted">Add an owning entity in Portfolio to track cash available.</p>}
+      </div>
+
+      <div className="mt-4 border-t border-line pt-3">
+        <div className="mb-2 flex items-baseline justify-between gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wide text-muted">Net worth by property</span>
+          {knownProps.length > 0 && (
+            <span className="text-xs font-semibold tabular-nums text-ink">{money(totalPropEquity)} total equity</span>
+          )}
+        </div>
+        {nw.loading && !nw.data ? (
+          <p className="text-xs text-muted">Loading property net worth…</p>
+        ) : nw.error ? (
+          <p className="text-xs text-rose-700">Couldn't load net worth breakdown.</p>
+        ) : propRows.length === 0 ? (
+          <p className="text-xs text-muted">No properties on file yet.</p>
+        ) : (
+          <ul className="space-y-2">
+            {propRows.map((p) => {
+              const pct = p.equity != null ? Math.min(100, Math.round((Math.abs(p.equity) / maxAbsEquity) * 100)) : 0;
+              return (
+                <li key={p.property_id}>
+                  <a href={`#/property/${p.property_id}/value`} className="block rounded-md px-1.5 py-1 hover:bg-paper/60">
+                    <div className="flex items-baseline justify-between gap-2 text-sm">
+                      <span className="min-w-0 truncate font-medium text-ink">{p.name}</span>
+                      <span className={cx('shrink-0 font-semibold tabular-nums', p.equity != null && p.equity < 0 ? 'text-rose-700' : 'text-ink')}>
+                        {p.equity != null ? money(p.equity) : 'Unknown'}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center gap-2">
+                      <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-paper">
+                        <div
+                          className={cx('h-full rounded-full', p.equity != null && p.equity < 0 ? 'bg-rose-500' : 'bg-teal')}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <span className="shrink-0 text-[11px] tabular-nums text-muted">
+                        {p.value != null ? `${money(p.value)} val` : 'No val'}{p.debt ? ` · ${money(p.debt)} debt` : ''}
+                      </span>
+                    </div>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {health
+        .filter((h) => h.rent != null && h.rent < h.target)
+        .map((h) => (
+          <a key={h.id} className={briefLine} href={'#/property/' + h.id + '/tenancy'}>
+            {h.name} · Agreed rent {cash(h.target - h.rent)}/mo below appraisal
+          </a>
+        ))}
+      {over.map((p) => (
+        <a key={p.id} className={briefLine} href={'#/project/' + p.id}>
+          {p.name}
+          <strong className="text-rose-700">{cash(p.spent - p.budget)} over budget</strong>
+        </a>
+      ))}
+      {result.data.deals
+        .filter(
+          (d) =>
+            !d.projectId &&
+            !d.propertyId &&
+            d.stage !== 'Dropped' &&
+            d.stage === milestoneStage(settings, 'accepted'),
+        )
+        .map((d) => (
+          <a
+            className={briefLine}
+            key={d.id}
+            href={
+              '#/deal/' +
+              d.id +
+              (d.needsAppraisal ? '/brr' : '?purchase=1' +
+                (session.entity ? '&buyer=' + encodeURIComponent(session.entity.id) : ''))
+            }
+          >
+            {d.address} · {d.needsAppraisal ? 'Finish appraisal' : 'Start purchase'} <span>Not yet reserved</span>
+          </a>
+        ))}
+      {opportunities.slice(0, 3).map((d) => (
+        <a className={briefLine} href={'#/deal/' + d.id} key={d.id}>
+          {d.address} · Meets buy box <span>{cash(d.monthly)}/mo estimated</span>
+        </a>
+      ))}
+      {deals
+        .filter(
+          (d) =>
+            d.rejectedAtPrice && d.askingPrice > 0 && d.askingPrice < d.rejectedAtPrice && d.stage === 'Dropped',
+        )
+        .map((d) => (
+          <a key={d.id} className={briefLine} href={'#/deal/' + d.id}>
+            Revisit {d.address} · down {cash(d.rejectedAtPrice - d.askingPrice)}
+          </a>
+        ))}
+      <details className="mt-3 text-sm">
+        <summary className="cursor-pointer font-semibold">
+          Last seven days · {week.reduce((n, w) => n + w.completed, 0)} tasks completed
+        </summary>
+        {week.map((w) => (
+          <a key={w.id} className={briefLine} href={'#/project/' + w.id}>
+            {w.name}
+            <span>
+              {w.completed} complete · {w.overdue} overdue · {w.next || 'No due date'}
+            </span>
+          </a>
+        ))}
+      </details>
+      <Insights entity_id={session.entity?.id} />
+      <details className="mt-3 text-sm">
+        <summary className="cursor-pointer font-semibold">
+          Waiting on others · {waiting.length} possible follow-ups
+        </summary>
+        <p className="mt-2 text-xs text-muted">
+          No later message recorded in the same mailbox and thread. Check for replies elsewhere.
+          {' '}<a className={briefLink} href="#/settings/email">Follow-up delay · {followUpDays || 0} days</a>
+        </p>
+        {waiting.map((e) => (
+          <a className={briefLine} key={e.id} href={'#/email/' + e.id}>
+            <span className="min-w-0 break-words">
+              <strong>{e.subject || 'Open email'}</strong>
+              <span className="block text-xs text-muted">
+                {[e.property_name, e.to_addresses.join(', '), e.days === 0 ? 'Sent today' : e.days + (e.days === 1 ? ' day ago' : ' days ago')].filter(Boolean).join(' · ')}
+              </span>
+            </span>
+            <span className={briefLink}>{e.has_draft ? 'Review draft' : 'Review thread'} →</span>
+          </a>
+        ))}
+      </details>
+    </Card>
+  );
+}
+
+function WeeklySummaryCard() {
+  const summary = useLoad(() => api.get('/api/review/weekly-summary'), 'weekly-summary');
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState(null);
+
+  const refresh = async (force = false) => {
+    setRefreshing(true);
+    setRefreshError(null);
+    try {
+      const res = await api.post('/api/review/weekly-summary', { force });
+      summary.setData((prev) => ({ ...(prev || {}), ...res }));
+    } catch (e) {
+      setRefreshError(e);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const s = summary.data;
+  const item = s?.summary;
+  const m = item?.metrics || {};
+  const hasCurrentWeek = s?.hasCurrentWeek;
+
+  return (
+    <Card
+      title="Monthly performance summary"
+      subtitle={item ? `Week ${item.week_key} · ${new Date(item.generated_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Generated weekly on Friday at 6pm'}
+      actions={
+        <Button size="sm" disabled={refreshing || summary.loading} onClick={() => refresh(Boolean(hasCurrentWeek))}>
+          {refreshing ? 'Generating…' : hasCurrentWeek ? '↻ Refresh' : 'Generate summary'}
+        </Button>
+      }
+    >
+      <ErrorNotice error={refreshError || summary.error} />
+      {summary.loading && !s ? (
+        <Loading />
+      ) : !item ? (
+        <div className="space-y-2 text-sm text-muted">
+          <p>No weekly performance summary has been generated yet. Automatic summaries run every Friday at 6pm.</p>
+          <p className="text-xs">Click <strong>Generate summary</strong> above to create one now using your current monthly figures.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {!hasCurrentWeek && (
+            <Notice>
+              Showing the previous week's summary ({item.week_key}). This week's summary runs Friday at 6pm, or click Refresh to generate it now.
+            </Notice>
+          )}
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{item.summary}</p>
+          {(m.income != null || m.net != null || m.equity != null) && (
+            <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 sm:grid-cols-4">
+              <div className="rounded-md bg-paper/70 px-2.5 py-1.5">
+                <div className="text-[11px] text-muted">Month income</div>
+                <div className="text-sm font-semibold tabular-nums text-ink">{money(m.income)}</div>
+              </div>
+              <div className="rounded-md bg-paper/70 px-2.5 py-1.5">
+                <div className="text-[11px] text-muted">Month costs</div>
+                <div className="text-sm font-semibold tabular-nums text-ink">{money(m.costs)}</div>
+              </div>
+              <div className="rounded-md bg-paper/70 px-2.5 py-1.5">
+                <div className="text-[11px] text-muted">Month net</div>
+                <div className={cx('text-sm font-semibold tabular-nums', (m.net || 0) < 0 ? 'text-rose-700' : 'text-teal')}>{money(m.net)}</div>
+              </div>
+              <div className="rounded-md bg-paper/70 px-2.5 py-1.5">
+                <div className="text-[11px] text-muted">Portfolio equity</div>
+                <div className="text-sm font-semibold tabular-nums text-ink">{money(m.equity)}</div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -67,10 +329,12 @@ function Dashboard() {
       .map((c) => ({ id: `c${c.id}`, when: c.next_due, title: `${settingsRules[c.rule_key] || c.rule_key.replace(/_/g, ' ')} · ${propName(c.property_id)}`, detail: c.status === 'missing' ? 'Not on file' : c.status === 'requested' ? 'Requested from letting agent' : 'Certificate due', href: `#/property/${c.property_id}/compliance`, tone: c.status === 'missing' ? 'danger' : dueTone(c.next_due) })),
     ...tasks.filter((t) => projIds.has(t.project_id) && !t.done_at && t.due_on && daysUntil(t.due_on) <= 14)
       .map((t) => ({ id: `t${t.id}`, when: t.due_on, title: t.name, detail: projects.find((p) => p.id === t.project_id)?.name, href: `#/project/${t.project_id}?task=${encodeURIComponent(t.id)}`, tone: dueTone(t.due_on, 3) })),
-    ...loans.filter((l) => l.fixed_until && daysUntil(l.fixed_until) <= 183)
-      .map((l) => ({ id: `l${l.id}`, when: l.fixed_until, title: `Fixed rate ends · ${l.lender}`, detail: propName(l.property_id) || 'Review with your broker', href: l.property_id?'#/property/'+l.property_id+'/loans':'#/finance/loans', tone: dueTone(l.fixed_until, 60) })),
+    ...loans.filter((l) => l.fixed_until && daysUntil(l.fixed_until) <= 180)
+      .map((l) => ({ id: `l${l.id}`, when: l.fixed_until, title: `Fixed rate ends · ${l.lender}`, detail: propName(l.property_id) || 'Review with your broker', href: l.property_id ? `#/property/${l.property_id}/loans` : '#/finance/loans', tone: dueTone(l.fixed_until, 60) })),
+    ...loans.filter((l) => l.term_end && daysUntil(l.term_end) <= 180)
+      .map((l) => ({ id: `lt${l.id}`, when: l.term_end, title: `Loan term ends · ${l.lender}`, detail: propName(l.property_id) || 'Arrange refinance or repayment', href: l.property_id ? `#/property/${l.property_id}/loans` : '#/finance/loans', tone: dueTone(l.term_end, 60) })),
     ...insurance.filter((i) => i.renews_on && daysUntil(i.renews_on) <= 45)
-      .map((i) => ({ id: `i${i.id}`, when: i.renews_on, title: `Insurance renewal · ${i.insurer}`, detail: propName(i.property_id), href: i.property_id?'#/property/'+i.property_id+'/insurance':'#/finance/insurance', tone: dueTone(i.renews_on, 14) })),
+      .map((i) => ({ id: `i${i.id}`, when: i.renews_on, title: `Insurance renewal · ${i.insurer}`, detail: propName(i.property_id), href: i.property_id ? `#/property/${i.property_id}/insurance` : '#/finance/insurance', tone: dueTone(i.renews_on, 14) })),
     ...tenancies.filter((t) => propIds.has(t.property_id)).flatMap((t) => tenancyFlags(t, settings.tenancy_alerts)
       .filter((f) => f.tone !== 'warning' || f.text.startsWith('Fixed term'))
       .map((f, n) => {
@@ -107,33 +371,38 @@ function Dashboard() {
         <Stat label="Live projects" value={String(live.length)} hint={live.some((x) => x.prog.behind) ? 'Some behind plan' : 'On plan'} />
         <Stat label="Borrowing" value={`£${Math.round(loans.reduce((t, l) => t + (l.balance || 0), 0)).toLocaleString('en-GB')}`} hint={`${loans.length} loan${loans.length === 1 ? '' : 's'}`} />
       </div>
-      {session.isOwner && <Business key={session.entityId} compact/>}
+      {session.isOwner && (
+        <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-2">
+          <TodayBriefing key={session.entityId} />
+          <WeeklySummaryCard />
+        </div>
+      )}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-3 sm:space-y-4">
-        <Card title="Coming up" subtitle="Everything due">
-          {items.length === 0 ? <p className="text-sm text-muted">Nothing due. Add compliance dates, loans and policies on each property to fill this in.</p> : (
-            <ul className="divide-y divide-line">
-              {items.slice(0, showAll ? undefined : 12).map((i) => (
-                <li key={i.id}>
-                  <a href={i.href} className="flex items-center justify-between gap-3 py-2 hover:bg-paper/40">
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{i.title}</span>
-                      {i.detail && <span className="block truncate text-xs text-muted">{i.detail}</span>}
-                    </span>
-                    <Tag tone={i.tone}>{i.when ? dueLabel(i.when) : 'missing'}</Tag>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-          {items.length > 12 && (
-            <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 text-sm font-medium text-teal underline">
-              {showAll ? 'Show fewer' : `Show all ${items.length}`}
-            </button>
-          )}
-        </Card>
-        {session.isOwner && <ResearchBrief />}
-        {session.isOwner && <Digest />}
+          {session.isOwner && <ResearchBrief />}
+          <Card title="Coming up" subtitle="Everything due">
+            {items.length === 0 ? <p className="text-sm text-muted">Nothing due. Add compliance dates, loans and policies on each property to fill this in.</p> : (
+              <ul className="divide-y divide-line">
+                {items.slice(0, showAll ? undefined : 9).map((i) => (
+                  <li key={i.id}>
+                    <a href={i.href} className="flex items-center justify-between gap-3 py-2 hover:bg-paper/40">
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">{i.title}</span>
+                        {i.detail && <span className="block truncate text-xs text-muted">{i.detail}</span>}
+                      </span>
+                      <Tag tone={i.tone}>{i.when ? dueLabel(i.when) : 'missing'}</Tag>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {items.length > 9 && (
+              <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 text-sm font-medium text-teal underline">
+                {showAll ? 'Show less' : `Show all (${items.length})`}
+              </button>
+            )}
+          </Card>
+          {session.isOwner && <Digest />}
         </div>
         <div className="space-y-3 sm:space-y-4">
           <Card title="Live projects" actions={<a href="#/projects" className="text-sm text-teal underline">Board</a>}>

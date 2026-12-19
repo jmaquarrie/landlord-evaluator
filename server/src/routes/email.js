@@ -19,7 +19,9 @@ import { forbidden } from '../domain/access.js';
 import { aiConfig } from '../domain/statements.js';
 import { askAgent } from '../domain/hermes.js';
 import {
-  createDraft, emailSettings, getEmail, ingestEmail, listEmails, maintenanceFromEmail, sendingAddresses, rejectDraft, saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
+  clipEmail, confirmInvoiceFromEmail, createDraft, emailSettings, extractInvoiceFromEmail, extractStatementFromEmail,
+  getEmail, ingestEmail, ingestN8nEmail, listEmails, listEmailTags, maintenanceFromEmail, sendingAddresses, rejectDraft,
+  saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
 } from '../domain/email.js';
 import { accessOf, actorOf } from './records.js';
 
@@ -47,14 +49,28 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
     if (out.id && !out.duplicate) reply.code(201);
     return out;
   });
+  app.post('/api/email/n8n-ingest', { bodyLimit: 60 * 1024 * 1024 }, async (req, reply) => {
+    const access = accessOf(req);
+    const actor = access.automation && !req.headers['x-actor'] ? 'n8n' : actorOf(req);
+    const out = await ingestN8nEmail(db, req.body || {}, { storage, actor, notify, ai: statementAi, fetchImpl });
+    if (out.id && !out.duplicate) reply.code(201);
+    return out;
+  });
+  app.post('/api/email/clip', async (req, reply) => {
+    const out = await clipEmail(db, req.body || {}, { actor: actorOf(req) });
+    if (out.id && !out.duplicate) reply.code(201);
+    return out;
+  });
   app.get('/api/email', async (req) => listEmails(db, {
     status: req.query.status || null, type: req.query.type || null, q: req.query.q || null, limit: req.query.limit,
     contactId: req.query.contact_id || null, domain: req.query.domain || null, propertyId: req.query.property_id || null,
+    tag: req.query.tag || null, hasAttachment: req.query.hasAttachment ?? req.query.has_attachment ?? null, from: req.query.from || null,
   }));
+  app.get('/api/email/tags', async () => listEmailTags(db));
   app.get('/api/email/settings', async () => {
     const s = await emailSettings(db);
     const own = s.includeSent === true ? sendingAddresses(s) : [];
-    return { domains: s.domains, lookbackDays: s.lookbackDays, sendVia: s.sendVia, autoDraft: s.autoDraft,
+    return { domains: s.domains, contacts: s.contacts || [], lookbackDays: s.lookbackDays, sendVia: s.sendVia, autoDraft: s.autoDraft,
       includeSent: own.length > 0, ownAddresses: own };
   });
   app.get('/api/email/senders', async () => sendersByDomain(db));
@@ -62,6 +78,26 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
   app.post('/api/email/:id/maintenance', async (req, reply) => {
     reply.code(201);
     return maintenanceFromEmail(db, req.params.id, req.body || {}, { access: accessOf(req) });
+  });
+  app.post('/api/email/:id/extract-invoice', async (req, reply) => {
+    if (req.body?.confirm === true) {
+      if (accessOf(req).automation) throw forbidden('Confirming an invoice needs a person');
+      const out = await confirmInvoiceFromEmail(db, req.params.id, req.body, { actor: actorOf(req) });
+      reply.code(201);
+      return out;
+    }
+    return extractInvoiceFromEmail(db, req.params.id, { storage, ai: statementAi, env, fetchImpl, actor: actorOf(req) });
+  });
+  app.post('/api/email/:id/confirm-invoice', async (req, reply) => {
+    if (accessOf(req).automation) throw forbidden('Confirming an invoice needs a person');
+    const out = await confirmInvoiceFromEmail(db, req.params.id, req.body || {}, { actor: actorOf(req) });
+    reply.code(201);
+    return out;
+  });
+  app.post('/api/email/:id/extract-statement', async (req, reply) => {
+    const out = await extractStatementFromEmail(db, req.params.id, { storage, ai: statementAi, fetchImpl, actor: actorOf(req) });
+    if (!out.alreadyExists) reply.code(201);
+    return out;
   });
   app.patch('/api/email/:id', async (req) => updateEmail(db, req.params.id, req.body || {}, { actor: actorOf(req) }));
 

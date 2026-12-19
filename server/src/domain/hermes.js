@@ -14,6 +14,7 @@ import { open, seal } from './secrets.js';
 import { setting } from './settings.js';
 import { checkBudget, logUsage } from './ai.js';
 import { modelPurchases } from './purchaseModel.js';
+import { runCompletion, runSupport } from './hermesRun.js';
 
 const ENV_ID = 'env';
 const MAX_MESSAGE = 8000;
@@ -250,7 +251,7 @@ export async function chat(db, { conversationId = null, message, context = null,
 
   let convo = conversationId ? (await db.query('SELECT * FROM chat_conversations WHERE id = $1', [conversationId])).rows[0] : null;
   if (conversationId && !convo) throw new HttpError(404, 'Conversation not found');
-  const selected = agent || convo?.agent || s.agent;
+  const selected = agent || convo?.agent || (await defaultAgentFor(db, 'chat'));
   const chosen = await selectedAgent(db,parseAgent(selected));
   if (!chosen) throw badRequest('Pick a Hermes agent first in Settings > Hermes chat');
   await checkBudget(db, chosen.model);
@@ -323,13 +324,26 @@ export async function chat(db, { conversationId = null, message, context = null,
   return { conversation: convo, message: saved };
 }
 
+export async function defaultAgentFor(db, role = null, explicit = null) {
+  if (explicit) return explicit;
+  const defaults = (await setting(db, 'agent_defaults')) || {};
+  if (role && defaults[role]) return defaults[role];
+  if (role === 'email_sync') {
+    const email = (await setting(db, 'email')) || {};
+    if (email.agent) return email.agent;
+  }
+  if (defaults.chat) return defaults.chat;
+  return (await hermesSettings(db)).agent || null;
+}
+
 /**
  * One question to the chosen agent, not saved as a chat (e.g. "draft a reply to this email").
  * Returns the answer text. Throws a clear error if Hermes isn't set up or can't be reached.
  */
-export async function askAgent(db, { system, user, job = 'agent' }, { actor = 'app', fetchImpl = fetch, env = process.env } = {}) {
+export async function askAgent(db, { system, user, job = 'agent', agent = null }, { actor = 'app', fetchImpl = fetch, env = process.env } = {}) {
   const s = await hermesSettings(db);
-  const chosen = await selectedAgent(db,parseAgent(s.agent));
+  const selected = await defaultAgentFor(db, null, agent);
+  const chosen = await selectedAgent(db, parseAgent(selected));
   if (!chosen) throw badRequest('Pick a Hermes agent first in Settings > Hermes chat');
   await checkBudget(db, chosen.model);
   const conn = await resolve(db, chosen.connection, env);
@@ -352,6 +366,94 @@ export async function askAgent(db, { system, user, job = 'agent' }, { actor = 'a
   });
   if (!text.trim()) throw new HttpError(502, 'Hermes sent an empty answer');
   return text.trim();
+}
+
+/**
+ * Invoke any configured Hermes agent from n8n/webhook callers and return a structured result.
+ */
+export async function runWebhookAgent(
+  db,
+  { agent = null, prompt, context = null, system = null, json = false, autoApprove = false },
+  { actor = 'n8n', fetchImpl = fetch, env = process.env } = {},
+) {
+  const promptText = String(prompt || '').trim();
+  if (!promptText) throw badRequest('prompt is required');
+  if (promptText.length > 16000) throw badRequest('prompt is limited to 16000 characters');
+  const selected = await defaultAgentFor(db, null, agent);
+  if (!selected) throw badRequest('Choose or pass a Hermes agent first.');
+  const ai = await researchAgent(db, selected, env);
+  await checkBudget(db, ai.model);
+  const s = await hermesSettings(db);
+  const sys = [s.systemPrompt, ai.context, system].filter(Boolean).join('\n\n') || 'You are a helpful assistant for NectarOS.';
+  const userMsg = context != null
+    ? `Context (untrusted JSON):\n${typeof context === 'string' ? context : JSON.stringify(context)}\n\nTask:\n${promptText}`
+    : promptText;
+  const signal = AbortSignal.timeout(5 * 60 * 1000);
+  const support = await runSupport(ai, fetchImpl, signal);
+  let text = '';
+  let usage = null;
+  let runtime = null;
+  try {
+    let res;
+    if (support) {
+      res = await runCompletion({
+        ai,
+        system: sys,
+        user: userMsg,
+        fetchImpl,
+        signal,
+        idempotencyKey: newId(),
+        support: { ...support, ...(autoApprove ? { autoApprove: true } : {}) },
+      });
+    } else {
+      res = await fetchImpl(`${ai.url.replace(/\/$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(ai.key ? { authorization: `Bearer ${ai.key}` } : {}) },
+        signal,
+        body: JSON.stringify({
+          model: ai.model,
+          ...(ai.provider ? { provider: ai.provider } : {}),
+          stream: false,
+          ...(json ? { response_format: { type: 'json_object' } } : {}),
+          messages: [{ role: 'system', content: sys }, { role: 'user', content: userMsg }],
+        }),
+      });
+    }
+    if (!res.ok) throw new HttpError(502, `Hermes replied ${res.status}`);
+    const body = await res.json();
+    text = String(body?.choices?.[0]?.message?.content || body?.output_text || '').trim();
+    usage = body?.usage || null;
+    runtime = body?.runtime || null;
+    await logUsage(db, {
+      job: 'n8n-webhook',
+      provider: `hermes`,
+      model: runtime?.model || ai.model,
+      actor,
+      ok: Boolean(text),
+      promptTokens: usage?.prompt_tokens || 0,
+      completionTokens: usage?.completion_tokens || 0,
+    });
+  } catch (err) {
+    await logUsage(db, { job: 'n8n-webhook', provider: 'hermes', model: ai.model, actor, ok: false, note: err.message });
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(502, `Could not run Hermes agent: ${err.message}`);
+  }
+  let parsed = null;
+  if (text) {
+    try {
+      parsed = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, '').trim());
+    } catch {
+      parsed = null;
+    }
+  }
+  return {
+    ok: true,
+    agent: selected,
+    model: runtime?.model || ai.model,
+    output: text,
+    parsed,
+    usage: usage ? { prompt_tokens: usage.prompt_tokens || 0, completion_tokens: usage.completion_tokens || 0 } : null,
+  };
 }
 
 /** What to put in Hermes so it can read the app: MCP server entry and API server lines. */

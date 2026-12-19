@@ -25,6 +25,18 @@ function configured({ url, key }) {
 }
 
 export const workshopId = (row) => 'workshop::' + row.id;
+
+/** Returns the configured agent for a function ('chat', 'research', 'email_sync', 'engagement', 'finance'), falling back to the global default only if unset. */
+export async function defaultAgentFor(db, fn) {
+  const defaults = (await setting(db, 'agent_defaults')) || {};
+  const direct = fn && typeof defaults[fn] === 'string' ? defaults[fn].trim() : '';
+  if (direct) return direct;
+  if (fn === 'research' && typeof defaults.deals === 'string' && defaults.deals.trim()) return defaults.deals.trim();
+  if (fn === 'deals' && typeof defaults.research === 'string' && defaults.research.trim()) return defaults.research.trim();
+  const hermes = (await setting(db, 'hermes_chat')) || {};
+  return hermes.agent || null;
+}
+
 export async function savedAgents(db, includeArchived = false) {
   return (
     await db.query('SELECT * FROM workshop_agents WHERE ($1 OR NOT archived) ORDER BY archived, lower(name)', [
@@ -78,11 +90,13 @@ export async function saveAgent(db, id, body, actor, options) {
       if (id && !before) throw notFound('Agent not found.');
       if (id && before.revision !== body.revision) throw conflict('This agent has changed. Reload the workshop.');
       if (archiveOnly && body.archived) {
+        const wid = workshopId(before);
         const pinned = await tx.query(
           "SELECT 1 FROM deal_searches WHERE NOT archived AND config->>'agent'=$1 LIMIT 1",
-          [workshopId(before)],
+          [wid],
         );
-        if (pinned.rows.length || (await setting(tx, 'hermes_chat'))?.agent === workshopId(before))
+        const agentDefaults = Object.values((await setting(tx, 'agent_defaults')) || {});
+        if (pinned.rows.length || (await setting(tx, 'hermes_chat'))?.agent === wid || agentDefaults.includes(wid))
           throw conflict('Choose another default and research agent before archiving this one.');
       }
       if (!archiveOnly) {

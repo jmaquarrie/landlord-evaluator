@@ -1,0 +1,103 @@
+{
+  "name": "NectarOS · Direct Email Ingest (No Hermes)",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  },
+  "nodes": [
+    {
+      "name": "Gmail Trigger",
+      "id": "b1a91f10-4b22-4a8e-9c01-111111111101",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 10,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {},
+        "options": {
+          "downloadAttachments": true
+        }
+      }
+    },
+    {
+      "name": "Format Email & Attachments",
+      "id": "b1a91f10-4b22-4a8e-9c01-111111111102",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const out = [];\nfor (const item of items) {\n  const j = item.json || {};\n  const attachments = [];\n  if (item.binary) {\n    for (const [key, bin] of Object.entries(item.binary)) {\n      if (!bin || !bin.data) continue;\n      attachments.push({\n        filename: bin.fileName || `${key}.bin`,\n        content_type: bin.mimeType || 'application/octet-stream',\n        data_base64: bin.data,\n      });\n    }\n  }\n  const fromRaw = j.from?.text || j.from?.value?.[0]?.address || j.from || '';\n  const fromName = j.from?.value?.[0]?.name || j.fromName || '';\n  const toRaw = j.to?.text || (Array.isArray(j.to?.value) ? j.to.value.map((x) => x.address).join(', ') : j.to || '');\n  out.push({\n    json: {\n      from: fromRaw,\n      fromName,\n      to: toRaw,\n      subject: j.subject || '',\n      bodyText: j.text || j.textPlain || j.snippet || '',\n      messageId: j.messageId || j.id,\n      threadRef: j.threadId || j.inReplyTo || null,\n      receivedAt: j.date || j.internalDate || new Date().toISOString(),\n      attachments,\n    },\n  });\n}\nreturn out;"
+      }
+    },
+    {
+      "name": "POST to NectarOS n8n-ingest",
+      "id": "b1a91f10-4b22-4a8e-9c01-111111111103",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.NECTAROS_URL || 'http://127.0.0.1:8787') + '/api/email/n8n-ingest' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "value": "n8n"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Email & Attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Email & Attachments": {
+      "main": [
+        [
+          {
+            "node": "POST to NectarOS n8n-ingest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -2,7 +2,9 @@
 import Fastify from 'fastify';
 import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+
+const { version: APP_VERSION } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 import { HttpError } from './domain/errors.js';
 import recordRoutes from './routes/records.js';
 import configRoutes from './routes/config.js';
@@ -86,7 +88,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
 
   app.get('/api/health', async () => {
     await db.query('SELECT 1');
-    return { ok: true };
+    return { ok: true, version: APP_VERSION };
   });
 
   await app.register(authRoutes, { db, ...(agent.env ? { env: agent.env } : {}), ...(fetchImpl ? { fetchImpl } : {}) });

@@ -7,6 +7,7 @@ import { RECORD_TYPE_PATHS } from './resources.js';
 // Apply the same record scopes as the file endpoint before ranking or counting files.
 const names = {
   deal: "data->>'address'",
+  viewing: 'title',
   loan: 'lender',
   insurance: 'insurer',
   ledger: 'coalesce(description,category)',

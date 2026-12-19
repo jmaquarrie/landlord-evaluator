@@ -43,7 +43,7 @@ export async function lenderPack(db, { at, entityIds = null }) {
     const otherLoans = loans.filter((l) => l.entity_id === e.entity_id && !l.property_id)
       .map((l) => ({ lender: l.lender, product: l.product, balance: Number(l.balance) || 0, rate: l.rate != null ? Number(l.rate) : null, fixed_until: l.fixed_until }));
     const guarantees = loans.filter((l) => l.entity_id === e.entity_id && l.personal_guarantee_by?.length)
-      .flatMap((l) => l.personal_guarantee_by.map((pid) => ({ person: people.get(pid) || 'Unknown', lender: l.lender, balance: Number(l.balance) || 0 })));
+      .flatMap((l) => l.personal_guarantee_by.map((pid) => ({ person: people.get(pid) || pid || 'Unknown', lender: l.lender, balance: Number(l.balance) || 0 })));
     const rent = round2(schedule.reduce((s, p) => s + p.rent, 0));
     const payment = round2(schedule.reduce((s, p) => s + p.payment, 0));
     return {

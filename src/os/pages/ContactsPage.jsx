@@ -1,9 +1,10 @@
 // CRM table, HubSpot style: choose columns (custom fields included), sort, filter by trade,
 // star the core team, save views, act on many rows at once.
 import { useMemo, useState } from 'react';
-import { Button, Card, Modal, Select, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Select, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { CustomFieldInputs, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useContextMenu, useFieldDefs } from '../components.jsx';
 import { dayMonth, initials } from '../format.js';
@@ -53,10 +54,28 @@ export default function ContactsPage() {
   );
 }
 
+export function resolveCompany(contact, companyList = []) {
+  if (!contact) return null;
+  if (contact.company_id) {
+    const byId = companyList.find((co) => co.id === contact.company_id);
+    if (byId) return byId;
+    return { id: contact.company_id, name: contact.company || 'Company' };
+  }
+  const needle = contact.company?.trim().toLowerCase();
+  if (!needle) return null;
+  return companyList.find((co) => co.name?.trim().toLowerCase() === needle) || null;
+}
+
+export function companyHref(company) {
+  return `#/company/${encodeURIComponent(company.id)}`;
+}
+
 function Contacts() {
   const session = useSession();
   const contacts = useLoad(() => api.get('/api/contacts', { limit: 5000 }), 'contacts');
+  const companies = useLoad(() => api.get('/api/companies', { sort: 'name', limit: 5000 }), 'companies');
   const defs = useFieldDefs('contact');
+  const companyDefs = useFieldDefs('company');
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
   const [view, setView] = useState(DEFAULT_VIEW);
   const [savedViews, setSavedViews] = useState(loadViews);
@@ -67,13 +86,23 @@ function Contacts() {
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState(null);
   const [showArchive, setShowArchive] = useState(false);
+  const [companyQ, setCompanyQ] = useState('');
+  const [companySort, setCompanySort] = useState({ key: 'name', dir: 'asc' });
+  const [editingCompany, setEditingCompany] = useState(null);
+  const [companyError, setCompanyError] = useState(null);
   const menu = useContextMenu();
   const canWrite = session.isOwner || session.me?.write?.length > 0;
 
   // Delete = archive. Archived contacts are deleted for good after Settings > archive.contactDays.
   const archive = async (ids) => {
     const names = ids.map((id) => contacts.data.find((x) => x.id === id)?.name).filter(Boolean);
-    if (!window.confirm(`Delete ${names.length === 1 ? names[0] : `${names.length} contacts`}? ${names.length === 1 ? 'It goes' : 'They go'} to the archive and can be restored for 90 days.`)) return;
+    if (!(await confirmDialog({
+      title: names.length === 1 ? 'Delete contact' : 'Delete contacts',
+      message: `Delete ${names.length === 1 ? names[0] : `${names.length} contacts`}? ${names.length === 1 ? 'It goes' : 'They go'} to the archive and can be restored for 90 days.`,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      danger: true,
+    }))) return;
     setError(null);
     try {
       for (const id of ids) await api.del(`/api/contacts/${id}`);
@@ -112,8 +141,10 @@ function Contacts() {
   };
 
   const customDefs = (defs.data || []).filter((d) => !d.archived);
+  const customCompanyDefs = (companyDefs.data || []).filter((d) => !d.archived);
   const allColumns = [...BUILT_IN_COLUMNS, ...customDefs.map((d) => ({ key: `custom.${d.key}`, label: d.label, def: d }))];
   const trades = lists.data?.trades || [];
+  const companyList = useMemo(() => companies.data || [], [companies.data]);
 
   const rows = useMemo(() => {
     let r = contacts.data || [];
@@ -123,10 +154,14 @@ function Contacts() {
     if (trade) r = r.filter((c) => c.trades?.includes(trade));
     if (q.trim()) {
       const n = q.trim().toLowerCase();
-      r = r.filter((c) => [c.name, c.company, c.email, c.phone, ...(c.tags || []), ...(c.trades || [])].some((x) => x?.toLowerCase().includes(n)));
+      r = r.filter((c) => {
+        const linked = resolveCompany(c, companyList)?.name;
+        return [c.name, c.company, linked, c.email, c.phone, ...(c.tags || []), ...(c.trades || [])].some((x) => x?.toLowerCase().includes(n));
+      });
     }
     const val = (c) => {
       if (view.sort.startsWith('custom.')) return c.custom?.[view.sort.slice(7)];
+      if (view.sort === 'company') return resolveCompany(c, companyList)?.name || c.company || '';
       const v = c[view.sort];
       return Array.isArray(v) ? v.join(', ') : v;
     };
@@ -136,7 +171,66 @@ function Contacts() {
       const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en-GB', { numeric: true });
       return view.dir === 'desc' ? -cmp : cmp;
     });
-  }, [contacts.data, view, trade, q]);
+  }, [contacts.data, companyList, view, trade, q]);
+
+  const contactCountByCompany = useMemo(() => {
+    const counts = new Map();
+    for (const c of contacts.data || []) {
+      const co = resolveCompany(c, companyList);
+      if (co?.id) counts.set(co.id, (counts.get(co.id) || 0) + 1);
+    }
+    return counts;
+  }, [contacts.data, companyList]);
+
+  const companyRows = useMemo(() => {
+    let r = companyList;
+    if (companyQ.trim()) {
+      const n = companyQ.trim().toLowerCase();
+      r = r.filter((co) => [co.name, co.kind, co.email, co.phone, co.website, co.address, ...(co.tags || [])].some((x) => x?.toLowerCase().includes(n)));
+    }
+    return [...r].sort((a, b) => {
+      const val = (co) => {
+        if (companySort.key === 'contacts') return contactCountByCompany.get(co.id) || 0;
+        const v = co[companySort.key];
+        return Array.isArray(v) ? v.join(', ') : v ?? '';
+      };
+      const x = val(a);
+      const y = val(b);
+      const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en-GB', { numeric: true });
+      return companySort.dir === 'desc' ? -cmp : cmp;
+    });
+  }, [companyList, companyQ, companySort, contactCountByCompany]);
+
+  const sortCompaniesBy = (key) => setCompanySort((s) => ({ key, dir: s.key === key && s.dir === 'asc' ? 'desc' : 'asc' }));
+  const deleteCompany = async (co) => {
+    if (!(await confirmDialog({
+      title: 'Delete company',
+      message: `Delete ${co.name}? Attached contacts will stay in Contacts.`,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      danger: true,
+    }))) return;
+    setCompanyError(null);
+    try {
+      await api.del(`/api/companies/${co.id}`);
+      companies.reload();
+      contacts.reload();
+    } catch (e) {
+      setCompanyError(e);
+    }
+  };
+  const companyMenu = (e, co) => {
+    menu.openAt(e, [
+      { label: 'Open', onClick: () => navigate(`/company/${co.id}`) },
+      { label: 'Open in new tab', onClick: () => window.open(`#/company/${co.id}`, '_blank') },
+      canWrite && { label: 'Edit', onClick: () => setEditingCompany(co) },
+      'divider',
+      { label: 'Email', hint: co.email ? '' : 'no email', disabled: !co.email, onClick: () => { window.location.href = `mailto:${co.email}`; } },
+      { label: 'Call', hint: co.phone ? '' : 'no phone', disabled: !co.phone, onClick: () => { window.location.href = `tel:${co.phone}`; } },
+      canWrite && 'divider',
+      canWrite && { label: 'Delete', danger: true, onClick: () => deleteCompany(co) },
+    ]);
+  };
 
   const viewCount = (v) => (contacts.data || []).filter((c) => (!v.filter?.core || c.core_team) && (!v.filter?.kinds || v.filter.kinds.includes(c.kind))).length;
   const tradeCount = (t) => (contacts.data || []).filter((c) => c.trades?.includes(t)).length;
@@ -208,6 +302,18 @@ function Contacts() {
     switch (key) {
       case 'kind':
         return <span className={cx('rounded-full px-2.5 py-0.5 text-xs font-medium', KIND_TONE[c.kind] || 'bg-paper text-ink/80')}>{c.kind}</span>;
+      case 'company': {
+        const co = resolveCompany(c, companyList);
+        const label = co?.name || c.company;
+        if (!label) return '—';
+        return co?.id ? (
+          <a href={companyHref(co)} className="font-medium text-teal hover:underline">
+            {label}
+          </a>
+        ) : (
+          label
+        );
+      }
       case 'trades':
       case 'tags':
         return c[key]?.length ? (
@@ -225,6 +331,8 @@ function Contacts() {
 
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
   const visibleCols = view.columns.filter((k) => allColumns.some((c) => c.key === k));
+
+  const companyUrl = (w) => (/^https?:\/\//i.test(w) ? w : `https://${w}`);
 
   return (
     <>
@@ -355,10 +463,133 @@ function Contacts() {
           <span className="hidden sm:inline">Click a column name to sort · right-click a row for actions</span>
         </div>
       </Card>
+
+      <section className="mt-6 space-y-3" aria-label="Companies">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg font-bold tracking-tight text-ink sm:text-xl">Companies</h2>
+            <p className="text-sm text-muted">Agencies, firms, lenders and contractors</p>
+          </div>
+          {canWrite && (
+            <Button variant="primary" onClick={() => setEditingCompany({})}>
+              Create company
+            </Button>
+          )}
+        </div>
+        <Card padded={false}>
+          <div className="flex items-center gap-2 p-2 sm:p-3">
+            <input
+              type="search"
+              value={companyQ}
+              onChange={(e) => setCompanyQ(e.target.value)}
+              placeholder="Search companies"
+              aria-label="Search companies"
+              className="h-8 min-w-0 flex-1 rounded-md border border-line bg-paper/60 px-2.5 text-sm focus:border-teal focus:outline-none"
+            />
+          </div>
+          <div className="px-4"><ErrorNotice error={companyError || companies.error} /></div>
+          {companies.loading ? <Loading /> : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-y border-line bg-paper/60 text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
+                    {[
+                      ['name', 'Name'],
+                      ['kind', 'Type'],
+                      ['contacts', 'Contacts'],
+                      ['email', 'Email'],
+                      ['phone', 'Phone'],
+                      ['website', 'Website'],
+                      ['tags', 'Tags'],
+                    ].map(([key, label]) => (
+                      <th
+                        key={key}
+                        scope="col"
+                        className="whitespace-nowrap px-3 py-2 font-medium"
+                        aria-sort={companySort.key === key ? (companySort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                      >
+                        <button type="button" onClick={() => sortCompaniesBy(key)} className="inline-flex items-center gap-1 hover:text-ink">
+                          {label}
+                          {companySort.key === key && <span aria-hidden="true">{companySort.dir === 'asc' ? '↑' : '↓'}</span>}
+                        </button>
+                      </th>
+                    ))}
+                    {canWrite && <th scope="col" className="whitespace-nowrap px-3 py-2 text-right font-medium">Actions</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {companyRows.map((co) => {
+                    const count = contactCountByCompany.get(co.id) || 0;
+                    return (
+                      <tr key={co.id} onContextMenu={(e) => companyMenu(e, co)} className="border-b border-line last:border-0 hover:bg-paper/40">
+                        <td className="whitespace-nowrap px-3 py-2">
+                          <a href={companyHref(co)} className="flex items-center gap-2.5 text-left font-medium text-ink hover:underline">
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[11px] font-bold text-teal">{initials(co.name)}</span>
+                            {co.name}
+                          </a>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2">
+                          {co.kind ? (
+                            <span className={cx('rounded-full px-2.5 py-0.5 text-xs font-medium', KIND_TONE[co.kind] || 'bg-paper text-ink/80')}>{co.kind}</span>
+                          ) : '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 tabular-nums">
+                          <a href={companyHref(co)} className="font-medium text-teal hover:underline">
+                            {count}
+                          </a>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2">
+                          {co.email ? <a href={`mailto:${co.email}`} className="text-teal hover:underline">{co.email}</a> : '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2">
+                          {co.phone ? <a href={`tel:${co.phone}`} className="text-teal hover:underline">{co.phone}</a> : '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2">
+                          {co.website ? (
+                            <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="text-teal hover:underline">
+                              {co.website.replace(/^https?:\/\//i, '')}
+                            </a>
+                          ) : '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2">
+                          {co.tags?.length ? (
+                            <span className="flex flex-wrap gap-1">
+                              {co.tags.map((t) => <span key={t} className="rounded-full bg-paper px-2 py-0.5 text-xs font-medium text-ink/80">{t}</span>)}
+                            </span>
+                          ) : '—'}
+                        </td>
+                        {canWrite && (
+                          <td className="whitespace-nowrap px-3 py-2 text-right">
+                            <span className="inline-flex items-center gap-1">
+                              <Button size="sm" variant="ghost" onClick={() => setEditingCompany(co)}>Edit</Button>
+                              <Button size="sm" variant="ghost" className="text-rose-700 hover:bg-rose-50" onClick={() => deleteCompany(co)}>Delete</Button>
+                            </span>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {companyRows.length === 0 && (
+                <p className="p-4 text-center text-sm text-muted">
+                  {companyList.length ? 'No companies match.' : 'No companies yet. Add agencies, brokers, solicitors and contractors.'}
+                </p>
+              )}
+            </div>
+          )}
+          <div className="flex justify-between border-t border-line px-3 py-2 text-xs text-muted">
+            <span>{companyRows.length} companies</span>
+            <span className="hidden sm:inline">Click a company to view attached contacts and notes</span>
+          </div>
+        </Card>
+      </section>
       </>}
       {menu.element}
-      {editing && <ContactModal contact={editing.id ? editing : null} lists={lists.data} defs={customDefs}
+      {editing && <ContactModal contact={editing.id ? editing : null} lists={lists.data} defs={customDefs} companies={companyList}
         onClose={() => setEditing(null)} onSaved={(c) => { setEditing(null); contacts.reload(); if (!editing.id) navigate(`/contact/${c.id}`); }} />}
+      {editingCompany && <CompanyModal company={editingCompany.id ? editingCompany : null} lists={lists.data} defs={customCompanyDefs}
+        onClose={() => setEditingCompany(null)} onSaved={() => { setEditingCompany(null); companies.reload(); contacts.reload(); }} />}
     </>
   );
 }
@@ -394,7 +625,16 @@ function ArchivedContacts({ canWrite, onChanged }) {
                   {canWrite && (
                     <span className="flex justify-end gap-2">
                       <Button size="sm" onClick={() => run(() => api.post(`/api/contacts/${c.id}/restore`))}>Restore</Button>
-                      <Button size="sm" variant="danger" onClick={() => window.confirm(`Delete ${c.name} for good? This can't be undone.`) && run(() => api.del(`/api/contacts/${c.id}?permanent=true`))}>Delete for good</Button>
+                      <Button size="sm" variant="danger" onClick={async () => {
+                        if (!(await confirmDialog({
+                          title: 'Delete permanently',
+                          message: `Delete ${c.name} for good? This can't be undone.`,
+                          confirmLabel: 'Delete',
+                          cancelLabel: 'Cancel',
+                          danger: true,
+                        }))) return;
+                        run(() => api.del(`/api/contacts/${c.id}?permanent=true`));
+                      }}>Delete for good</Button>
                     </span>
                   )}
                 </td>
@@ -407,35 +647,61 @@ function ArchivedContacts({ canWrite, onChanged }) {
   );
 }
 
-export function ContactModal({ contact, lists, defs, onClose, onSaved }) {
+export function ContactModal({ contact, lists, defs, companies: companiesProp, onClose, onSaved }) {
+  const loadedCompanies = useLoad(
+    () => (companiesProp !== undefined ? Promise.resolve(companiesProp) : api.get('/api/companies', { sort: 'name', limit: 5000 })),
+    companiesProp !== undefined ? 'provided' : 'modal-companies',
+  );
+  const companyList = companiesProp ?? loadedCompanies.data ?? [];
+  const isEdit = Boolean(contact?.id);
   const [form, setForm] = useState(() => ({
-    name: contact?.name || '', kind: contact?.kind || 'Other', company: contact?.company || '', email: contact?.email || '', phone: contact?.phone || '',
+    name: contact?.name || '', kind: contact?.kind || 'Other',
+    company_id: contact?.company_id || '', company: contact?.company || '',
+    email: contact?.email || '', phone: contact?.phone || '',
     trades: contact?.trades || [], tags: (contact?.tags || []).join(', '), core_team: !!contact?.core_team, custom: contact?.custom || {},
     follow_up_days: contact?.follow_up_days ?? '', next_follow_up_on: contact?.next_follow_up_on || '',
   }));
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const pickCompany = (companyId) => {
+    const picked = companyList.find((x) => x.id === companyId);
+    const prev = companyList.find((x) => x.id === form.company_id);
+    set({
+      company_id: companyId,
+      company: picked ? picked.name : form.company === prev?.name ? '' : form.company,
+    });
+  };
   const save = async () => {
     try {
+      const picked = companyList.find((x) => x.id === form.company_id);
       const body = {
-        ...form, tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean),
+        ...form,
+        company_id: form.company_id || null,
+        company: form.company.trim() || picked?.name || '',
+        tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean),
         follow_up_days: form.follow_up_days === '' || form.follow_up_days === null ? null : Math.max(0, Math.round(Number(form.follow_up_days)) || 0),
         next_follow_up_on: form.next_follow_up_on || null,
       };
-      onSaved(contact ? await api.patch(`/api/contacts/${contact.id}`, body) : await api.post('/api/contacts', body));
+      onSaved(isEdit ? await api.patch(`/api/contacts/${contact.id}`, body) : await api.post('/api/contacts', body));
     } catch (e) {
       setError(e);
     }
   };
   return (
-    <Modal open wide title={contact ? 'Edit contact' : 'New contact'} onClose={onClose}
+    <Modal open wide title={isEdit ? 'Edit contact' : 'New contact'} onClose={onClose}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name}>Save</Button></>}>
       <div className="space-y-4">
         <ErrorNotice error={error} />
         <div className="grid gap-3 sm:grid-cols-2">
           <TextInput label="Name" value={form.name} onChange={(v) => set({ name: v })} />
           <Select label="Type" value={form.kind} onChange={(v) => set({ kind: v })} options={(lists?.contact_kinds || ['Other']).map((k) => ({ value: k, label: k }))} />
-          <TextInput label="Company" value={form.company} onChange={(v) => set({ company: v })} />
+          <Select
+            label="Attached company"
+            value={form.company_id}
+            onChange={pickCompany}
+            options={[{ value: '', label: '— None —' }, ...companyList.map((co) => ({ value: co.id, label: co.kind ? `${co.name} · ${co.kind}` : co.name }))]}
+          />
+          <TextInput label="Company name" hint="Synced when choosing a company, or enter text" value={form.company} onChange={(v) => set({ company: v })} />
           <TextInput label="Email" type="email" value={form.email} onChange={(v) => set({ email: v })} />
           <TextInput label="Phone" value={form.phone} onChange={(v) => set({ phone: v })} />
           <TextInput label="Tags" hint="Separate with commas" value={form.tags} onChange={(v) => set({ tags: v })} />
@@ -457,6 +723,71 @@ export function ContactModal({ contact, lists, defs, onClose, onSaved }) {
           </div>
         </fieldset>
         <Toggle label="Core team" hint="People you use again and again. Starred in the table." checked={form.core_team} onChange={(v) => set({ core_team: v })} />
+        <CustomFieldInputs defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
+      </div>
+    </Modal>
+  );
+}
+
+export function CompanyModal({ company, lists, defs, onClose, onSaved }) {
+  const isEdit = Boolean(company?.id);
+  const [form, setForm] = useState(() => ({
+    name: company?.name || '',
+    kind: company?.kind || '',
+    email: company?.email || '',
+    phone: company?.phone || '',
+    website: company?.website || '',
+    address: company?.address || '',
+    tags: (company?.tags || []).join(', '),
+    notes: company?.notes || '',
+    custom: company?.custom || {},
+  }));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const kindSuggestions = lists?.contact_kinds || ['Estate agent', 'Letting agent', 'Broker', 'Lender', 'Solicitor', 'Surveyor', 'Accountant', 'Contractor', 'Other'];
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const body = {
+        ...form,
+        name: form.name.trim(),
+        kind: form.kind.trim() || null,
+        email: form.email.trim() || null,
+        phone: form.phone.trim() || null,
+        website: form.website.trim() || null,
+        address: form.address.trim() || null,
+        notes: form.notes.trim() || null,
+        tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean),
+      };
+      onSaved(isEdit ? await api.patch(`/api/companies/${company.id}`, body) : await api.post('/api/companies', body));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal open wide title={isEdit ? 'Edit company' : 'New company'} onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={busy || !form.name.trim()}>{busy ? 'Saving…' : 'Save'}</Button></>}>
+      <div className="space-y-4">
+        <ErrorNotice error={error} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextInput label="Company name" value={form.name} onChange={(v) => set({ name: v })} />
+          <div>
+            <TextInput label="Type" list="company-kind-options" placeholder="e.g. Estate agent, Contractor" value={form.kind} onChange={(v) => set({ kind: v })} />
+            <datalist id="company-kind-options">
+              {kindSuggestions.map((k) => <option key={k} value={k} />)}
+            </datalist>
+          </div>
+          <TextInput label="Email" type="email" value={form.email} onChange={(v) => set({ email: v })} />
+          <TextInput label="Phone" value={form.phone} onChange={(v) => set({ phone: v })} />
+          <TextInput label="Website" placeholder="https://example.co.uk" value={form.website} onChange={(v) => set({ website: v })} />
+          <TextInput label="Tags" hint="Separate with commas" value={form.tags} onChange={(v) => set({ tags: v })} />
+          <TextInput className="sm:col-span-2" label="Address" value={form.address} onChange={(v) => set({ address: v })} />
+        </div>
+        <TextArea label="Notes" rows={3} value={form.notes} onChange={(v) => set({ notes: v })} />
         <CustomFieldInputs defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
       </div>
     </Modal>

@@ -106,6 +106,22 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     return { ok: true };
   });
 
+  app.post('/api/auth/switch', async (req) => {
+    const email = cleanEmail(req.body?.email);
+    if (!checkLoginRate(email)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
+    const user = (await db.query('SELECT * FROM users WHERE email = $1 AND NOT disabled', [email])).rows[0];
+    if (!user || !(await verifyPassword(req.body?.password, user.password_hash))) {
+      recordLoginFailure(email);
+      throw new HttpError(401, 'Wrong email or password');
+    }
+    clearLoginFailures(email);
+    const token = await createSession(db, user.id);
+    const oldToken = req.headers.authorization?.replace(/^Bearer /, '');
+    if (oldToken && req.user) await endSession(db, oldToken);
+    await audit(db, { actor: user.email, action: 'sign-in', recordType: 'users', recordId: user.id, after: { via: 'switch', from: req.user?.email || null } });
+    return { token, user: publicUser(user) };
+  });
+
   app.get('/api/auth/me', async (req) => {
     const access = accessOf(req);
     return {

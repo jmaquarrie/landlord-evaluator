@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Card, Notice, Select, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useStore } from '../../state/store.jsx';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -120,6 +121,137 @@ export function Markdown({ text }) {
   );
 }
 
+// ---------------------------------------------------------------- in-flight chat store (survives navigation)
+
+const activeChatRuns = new Map();
+const chatRunListeners = new Set();
+
+function notifyChatRuns() {
+  for (const fn of chatRunListeners) fn();
+}
+
+function subscribeChatRuns(fn) {
+  chatRunListeners.add(fn);
+  return () => chatRunListeners.delete(fn);
+}
+
+function getChatRun(conversationId, scopeKey) {
+  if (conversationId) return activeChatRuns.get(`convo:${conversationId}`) || null;
+  return activeChatRuns.get(`draft:${scopeKey}`) || null;
+}
+
+async function startChatRun({
+  scopeKey,
+  conversationId,
+  body,
+  userText,
+  agentName,
+  prepareEvidence,
+  onStart,
+}) {
+  const ctrl = new AbortController();
+  const initialKey = conversationId ? `convo:${conversationId}` : `draft:${scopeKey}`;
+  const run = {
+    scopeKey,
+    initialKey,
+    conversationId: conversationId || null,
+    busy: true,
+    userMessage: { id: `local-${Date.now()}`, role: 'user', content: userText, at: new Date().toISOString() },
+    assistantMessage: { id: 'streaming', role: 'assistant', content: '', streaming: true, ...(agentName ? { agent_name: agentName } : {}) },
+    completedMessage: null,
+    error: null,
+    draftOnError: null,
+    draftRestored: false,
+    controller: ctrl,
+  };
+  activeChatRuns.set(initialKey, run);
+  if (conversationId) activeChatRuns.set(`convo:${conversationId}`, run);
+  notifyChatRuns();
+
+  try {
+    const evidence = prepareEvidence ? await prepareEvidence() : null;
+    if (ctrl.signal.aborted) {
+      run.busy = false;
+      run.assistantMessage = { ...run.assistantMessage, streaming: false, content: '(stopped)' };
+      notifyChatRuns();
+      return;
+    }
+    await streamChat(
+      { ...body, ...(evidence ? { context: evidence } : {}) },
+      {
+        signal: ctrl.signal,
+        onEvent: (event, data) => {
+          if (event === 'start') {
+            run.conversationId = data.conversationId;
+            activeChatRuns.set(`convo:${data.conversationId}`, run);
+            onStart?.(data.conversationId);
+            window.dispatchEvent(new CustomEvent('nectar:chat-started', { detail: { scopeKey, conversationId: data.conversationId } }));
+            notifyChatRuns();
+          } else if (event === 'delta') {
+            run.assistantMessage = { ...run.assistantMessage, content: (run.assistantMessage?.content || '') + data.text };
+            notifyChatRuns();
+          } else if (event === 'done') {
+            run.busy = false;
+            run.completedMessage = data.message;
+            run.assistantMessage = null;
+            window.dispatchEvent(new Event('nectar:approvals'));
+            window.dispatchEvent(new CustomEvent('nectar:chat-done', { detail: { scopeKey, conversationId: run.conversationId } }));
+            notifyChatRuns();
+          } else if (event === 'error') {
+            run.busy = false;
+            run.assistantMessage = null;
+            run.error = new Error(data.error);
+            run.draftOnError = userText;
+            notifyChatRuns();
+          }
+        },
+      },
+    );
+    if (run.busy) {
+      run.busy = false;
+      notifyChatRuns();
+    }
+  } catch (e) {
+    run.busy = false;
+    if (e.name !== 'AbortError') {
+      run.error = e;
+      run.draftOnError = userText;
+      run.assistantMessage = null;
+    } else {
+      run.assistantMessage = { ...run.assistantMessage, streaming: false, content: run.assistantMessage?.content || '(stopped)' };
+    }
+    notifyChatRuns();
+  }
+}
+
+function chatDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
+}
+
+function agentInfo(agentId, agents = [], connections = []) {
+  const found = agents.find((a) => a.id === agentId);
+  if (found) {
+    return {
+      id: found.id,
+      name: found.name || found.model,
+      icon: found.icon || '✦',
+      colour: found.colour || '#11665e',
+      connectionLabel: found.connectionLabel || '',
+    };
+  }
+  return {
+    id: agentId || '',
+    name: agentId ? agentLabel(agentId, connections) : 'Default agent',
+    icon: '✦',
+    colour: '#11665e',
+    connectionLabel: '',
+  };
+}
+
 // ---------------------------------------------------------------- the conversation itself
 
 const prompts={
@@ -132,9 +264,10 @@ const prompts={
   growth:['Explain the funding gap and the earliest purchase dates in this plan.','How does the stress case change monthly net income and the reserve?','Compare the selected deals and identify the assumptions to check.'],
   finance:['Explain the largest changes and cite records.','Check liquidity by entity.']
 };
-export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null, reviewPlan = false }) {
+export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null, reviewPlan = false, scopeKey = null }) {
   const session = useSession();
   const {syncNow} = useStore();
+  const resolvedScope = scopeKey || (context?.recordId ? `ctx:${context.recordType}:${context.recordId}` : compact ? 'panel' : 'main');
   const directory=useLoad(async()=>{
     const [cfg,list]=await Promise.all([api.get('/api/hermes/config'),api.get('/api/hermes/agents')]);
     return {...list,defaultId:cfg.agent};
@@ -150,76 +283,124 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   const questions = prompts[context?.recordType || (withContext && section)] || ['Prepare a weekly business briefing with source links.','What needs my attention today?'];
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState(reviewPlan && withContext ? prompts.growth[0] : '');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [, setRunTick] = useState(0);
   const idRef = useRef(conversationId);
   const endRef = useRef(null);
-  const abortRef = useRef(null);
 
-  const loadedRef = useRef(false);
+  useEffect(() => subscribeChatRuns(() => setRunTick((t) => t + 1)), []);
+
+  const activeRun = getChatRun(conversationId, resolvedScope);
+  const busy = Boolean(activeRun?.busy);
+
   useEffect(() => {
-    // The conversation this component just started streaming into: nothing to reload.
-    if (loadedRef.current && conversationId && conversationId === idRef.current) return undefined;
-    loadedRef.current = true;
-    abortRef.current?.abort();
     idRef.current = conversationId;
     setError(null);
-    choose('');
-    if (!conversationId) { setMessages([]); return undefined; }
+    if (!conversationId) {
+      choose('');
+      setMessages([]);
+      const draftRun = activeChatRuns.get(`draft:${resolvedScope}`);
+      if (draftRun?.conversationId) {
+        onConversation?.(draftRun.conversationId);
+      }
+      return undefined;
+    }
     let live = true;
-    api.get(`/api/hermes/conversations/${conversationId}`).then((c) => { if (live) { setMessages(c.messages);choose(c.agent||''); } }).catch((e) => live && setError(e));
+    api.get(`/api/hermes/conversations/${conversationId}`).then((c) => {
+      if (!live) return;
+      setMessages(c.messages);
+      choose(c.agent || '');
+      const existing = activeChatRuns.get(`convo:${conversationId}`);
+      if (existing && !existing.busy && existing.completedMessage && c.messages.some((m) => m.id === existing.completedMessage.id)) {
+        activeChatRuns.delete(`convo:${conversationId}`);
+        if (activeChatRuns.get(`draft:${existing.scopeKey}`) === existing) {
+          activeChatRuns.delete(`draft:${existing.scopeKey}`);
+        }
+        notifyChatRuns();
+      }
+    }).catch((e) => live && setError(e));
     return () => { live = false; };
-  }, [conversationId]);
+  }, [conversationId, resolvedScope]);
 
-  useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [messages]);
-  useEffect(() => () => abortRef.current?.abort(), []);
+  // Reload conversation from server once a background run finishes while mounted on it.
+  const prevBusyRef = useRef(busy);
+  useEffect(() => {
+    if (prevBusyRef.current && !busy && conversationId && activeRun?.completedMessage) {
+      let live = true;
+      api.get(`/api/hermes/conversations/${conversationId}`).then((c) => {
+        if (!live) return;
+        setMessages(c.messages);
+        if (c.messages.some((m) => m.id === activeRun.completedMessage.id)) {
+          activeChatRuns.delete(`convo:${conversationId}`);
+          if (activeChatRuns.get(`draft:${activeRun.scopeKey}`) === activeRun) {
+            activeChatRuns.delete(`draft:${activeRun.scopeKey}`);
+          }
+          notifyChatRuns();
+        }
+      }).catch(() => {});
+      return () => { live = false; };
+    }
+    prevBusyRef.current = busy;
+    return undefined;
+  }, [busy, conversationId, activeRun]);
 
-  const send = async () => {
-    if (!chosen&&!directory.loading&&!directory.error) { setError(new Error('Choose the agent to answer.'));return; }
+  useEffect(() => {
+    if (activeRun?.error && activeRun.draftOnError && !activeRun.draftRestored) {
+      activeRun.draftRestored = true;
+      setDraft((d) => d || activeRun.draftOnError);
+    }
+  }, [activeRun]);
+
+  const displayedMessages = (() => {
+    const out = [...messages];
+    if (!activeRun) return out;
+    if (activeRun.userMessage) {
+      const hasUser = out.some((m) => m.role === 'user' && m.content === activeRun.userMessage.content && (m.id === activeRun.userMessage.id || activeRun.busy || activeRun.completedMessage));
+      if (!hasUser) out.push(activeRun.userMessage);
+    }
+    if (activeRun.assistantMessage) {
+      out.push(activeRun.assistantMessage);
+    } else if (activeRun.completedMessage && !out.some((m) => m.id === activeRun.completedMessage.id)) {
+      out.push(activeRun.completedMessage);
+    }
+    return out;
+  })();
+
+  useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [displayedMessages.length, activeRun?.assistantMessage?.content]);
+
+  const send = () => {
+    if (!chosen && !directory.loading && !directory.error) { setError(new Error('Choose the agent to answer.')); return; }
     const text = draft.trim();
     if (!text || busy) return;
     setDraft('');
-    setBusy(true);
     setError(null);
-    setMessages((m) => [...m, { id: `local-${Date.now()}`, role: 'user', content: text }, { id: 'streaming', role: 'assistant', content: '', streaming: true }]);
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-    try {
-      const evidence = !includePage ? null : context || (withContext ? pageContext({
-        entityId:session.entity?.id, sharePlan:!!(offerPlan && includePlan),
-      }) : null);
-      if (evidence?.sharePlan || evidence?.recordType==='deal') await syncNow(false);
-      if (ctrl.signal.aborted) return;
-      await streamChat({ conversationId: idRef.current, message: text, ...(chosen?{agent:chosen}:{}), ...(evidence ? {context:evidence} : {}) }, {
-        signal: ctrl.signal,
-        onEvent: (event, data) => {
-          if (event === 'start') {
-            if (!idRef.current) { idRef.current = data.conversationId; onConversation?.(data.conversationId); }
-          } else if (event === 'delta') {
-            setMessages((m) => m.map((x) => (x.id === 'streaming' ? { ...x, content: x.content + data.text } : x)));
-          } else if (event === 'done') {
-            window.dispatchEvent(new Event('nectar:approvals'));
-            setMessages((m) => m.map((x) => (x.id === 'streaming' ? data.message : x)));
-          } else if (event === 'error') {
-            setMessages((m) => m.filter((x) => x.id !== 'streaming'));
-            setDraft(text);
-            setError(new Error(data.error));
-          }
-        },
-      });
-    } catch (e) {
-      if (e.name !== 'AbortError') { setError(e);setDraft(text); }
-      setMessages((m) => m.map((x) => (x.id === 'streaming' ? { ...x, streaming: false, content: x.content || '(stopped)' } : x)));
-    } finally {
-      setBusy(false);
-      abortRef.current = null;
-    }
+    const evidenceSnapshot = !includePage ? null : context || (withContext ? pageContext({
+      entityId: session.entity?.id, sharePlan: !!(offerPlan && includePlan),
+    }) : null);
+
+    startChatRun({
+      scopeKey: resolvedScope,
+      conversationId: idRef.current,
+      userText: text,
+      agentName: currentAgent?.name || currentAgent?.model || null,
+      body: { conversationId: idRef.current, message: text, ...(chosen ? { agent: chosen } : {}) },
+      prepareEvidence: async () => {
+        if (evidenceSnapshot?.sharePlan || evidenceSnapshot?.recordType === 'deal') await syncNow(false);
+        return evidenceSnapshot;
+      },
+      onStart: (cid) => {
+        idRef.current = cid;
+        onConversation?.(cid);
+      },
+    });
   };
 
+  const shownError = error || activeRun?.error || null;
+
   return (
-    <div className={cx('flex min-h-0 flex-col', compact ? 'h-full' : 'h-[calc(100vh-220px)] min-h-[420px]')}>
+    <div className={cx('flex min-h-0 flex-col', compact ? 'h-full' : 'h-[calc(100vh-260px)] min-h-[420px]')}>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
-        {!messages.length && (
+        {!displayedMessages.length && (
           <div className="rounded-lg bg-white p-4 text-sm text-muted ring-1 ring-line">
             {placeholder || 'Ask about your portfolio, deals, money or documents.'}
             <div className="mt-3 flex flex-wrap gap-2">
@@ -228,7 +409,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
             </div>
           </div>
         )}
-        {messages.map((m) => (
+        {displayedMessages.map((m) => (
           <div key={m.id} className={cx('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
             <div className={cx('max-w-[85%] rounded-lg px-4 py-2.5', m.role === 'user' ? 'bg-ink text-white' : m.ok === false ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-white text-ink ring-1 ring-line')}>
               {m.agent_name && <div className="mb-1 text-xs font-semibold text-teal">{m.agent_name}</div>}
@@ -239,7 +420,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
         ))}
         <div ref={endRef} />
       </div>
-      {error && <div className="mt-3"><ErrorNotice error={error} /></div>}
+      {shownError && <div className="mt-3"><ErrorNotice error={shownError} /></div>}
       {(withContext || context) && <div className="mt-2 space-y-1 text-xs text-muted">
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={includePage} onChange={e=>setIncludePage(e.target.checked)}/>
@@ -249,7 +430,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           <input type="checkbox" checked={includePlan} onChange={e=>setIncludePlan(e.target.checked)}/>
           Share buyer, selected deals, timing, stress settings and forecast
         </label>}
-        {!!messages.length && <details><summary className="cursor-pointer font-medium text-teal">Suggested questions</summary>
+        {!!displayedMessages.length && <details><summary className="cursor-pointer font-medium text-teal">Suggested questions</summary>
           {questions.map(q=><button type="button" key={q} onClick={()=>setDraft(q)} className="block py-1 text-left text-teal">{q}</button>)}
         </details>}
       </div>}
@@ -264,7 +445,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
         <button type="button" aria-label="Refresh chat agents" className="px-1 text-teal" disabled={directory.loading} onClick={directory.reload}>↻</button>
       </div>
       {directory.error && <ErrorNotice error={directory.error} onRetry={directory.reload}/>}
-      {chosen&&choice&&choice!==directory.data?.defaultId&&!!messages.length&&<p className="mt-1 text-xs text-muted">This agent receives recent messages in this thread.</p>}
+      {chosen&&choice&&choice!==directory.data?.defaultId&&!!displayedMessages.length&&<p className="mt-1 text-xs text-muted">This agent receives recent messages in this thread.</p>}
       <form className="mt-2 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <label className="sr-only" htmlFor={compact ? 'chat-input-panel' : 'chat-input'}>Message</label>
         <textarea
@@ -277,7 +458,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           className="min-w-0 flex-1 resize-none rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-teal focus:outline-none"
         />
         {busy
-          ? <Button onClick={() => abortRef.current?.abort()}>Stop</Button>
+          ? <Button onClick={() => activeRun?.controller.abort()}>Stop</Button>
           : <Button variant="primary" type="submit" disabled={!draft.trim()||(!chosen&&!directory.loading&&!directory.error)}>Send</Button>}
       </form>
     </div>
@@ -311,33 +492,130 @@ function ChatPageInner({ id }) {
   const session = useSession();
   const cfg = useChatConfig();
   const list = useLoad(() => api.get('/api/hermes/conversations'), 'chats');
+  const agentsLoad = useLoad(() => api.get('/api/hermes/agents').catch(() => ({ agents: [] })), 'chat-page-agents');
   const [current, setCurrent] = useState(id || null);
-  useEffect(() => { setCurrent(id || null); }, [id]);
+  const [, setRunTick] = useState(0);
+
+  useEffect(() => subscribeChatRuns(() => setRunTick((t) => t + 1)), []);
+  useEffect(() => {
+    if (id) {
+      setCurrent(id);
+      return;
+    }
+    const draftRun = activeChatRuns.get('draft:main');
+    if (draftRun?.conversationId) {
+      setCurrent(draftRun.conversationId);
+    } else {
+      setCurrent(null);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    const onRefresh = () => list.reload();
+    window.addEventListener('nectar:chat-started', onRefresh);
+    window.addEventListener('nectar:chat-done', onRefresh);
+    return () => {
+      window.removeEventListener('nectar:chat-started', onRefresh);
+      window.removeEventListener('nectar:chat-done', onRefresh);
+    };
+  }, [list.reload]);
+
   if (!session.isOwner) return <><PageHeader title="Chat" switcher={false} /><Notice>Only an owner can chat with Hermes.</Notice></>;
+
+  const agents = agentsLoad.data?.agents || [];
+  const connections = cfg.data?.connections || [];
+  const activeConvo = (list.data || []).find((c) => c.id === current) || null;
+  const headerAgent = agentInfo(activeConvo?.agent || cfg.data?.agent, agents, connections);
+
   const remove = async (c) => {
-    if (!window.confirm(`Delete "${c.title}"?`)) return;
+    if (!(await confirmDialog({
+      title: 'Delete conversation',
+      message: `Delete "${c.title}"?`,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      danger: true,
+    }))) return;
     await api.del(`/api/hermes/conversations/${c.id}`);
+    activeChatRuns.delete(`convo:${c.id}`);
     if (current === c.id) setCurrent(null);
     list.reload();
   };
+
+  const startNewChat = () => {
+    const draftRun = activeChatRuns.get('draft:main');
+    if (draftRun && !draftRun.busy) activeChatRuns.delete('draft:main');
+    setCurrent(null);
+    window.location.hash = '#/chat';
+  };
+
   return (
     <>
       <PageHeader title="Chat" subtitle="Your Hermes agent" switcher={false}
-        actions={<Button onClick={() => { setCurrent(null); window.location.hash = '#/chat'; }}>New chat</Button>} />
+        actions={<Button onClick={startNewChat}>New chat</Button>} />
       {cfg.loading ? <Loading /> : cfg.error ? <ErrorNotice error={cfg.error} onRetry={cfg.reload} /> : !cfg.data?.agent && !cfg.data?.connections?.length ? <NotSetUp /> : (
-        <div className="grid gap-3 sm:gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
-          <nav aria-label="Chats" className="space-y-1">
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <nav aria-label="Chats" className="w-full space-y-1 lg:w-80">
             <p className="px-2 text-xs font-medium uppercase tracking-wide text-muted">Recent</p>
-            {(list.data || []).map((c) => (
-              <div key={c.id} className={cx('group flex items-center gap-1 rounded-lg pr-1', current === c.id ? 'bg-white shadow-sm ring-1 ring-line' : 'hover:bg-white/60')}>
-                <a href={`#/chat/${c.id}`} className="min-w-0 flex-1 truncate px-3 py-2 text-sm" aria-current={current === c.id ? 'page' : undefined}>{c.title}</a>
-                <button type="button" onClick={() => remove(c)} className="rounded px-1.5 text-xs text-muted opacity-0 hover:text-ink group-hover:opacity-100 focus:opacity-100" aria-label={`Delete ${c.title}`}>✕</button>
-              </div>
-            ))}
+            {(list.data || []).map((c) => {
+              const info = agentInfo(c.agent, agents, connections);
+              const dateText = chatDate(c.created_at || c.updated_at);
+              const isThinking = Boolean(activeChatRuns.get(`convo:${c.id}`)?.busy);
+              return (
+                <div key={c.id} className={cx('group flex items-center gap-1 rounded-lg pr-1', current === c.id ? 'bg-white shadow-sm ring-1 ring-line' : 'hover:bg-white/60')}>
+                  <a href={`#/chat/${c.id}`} className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-sm" aria-current={current === c.id ? 'page' : undefined}>
+                    <span
+                      aria-hidden="true"
+                      className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold text-white"
+                      style={{ backgroundColor: info.colour }}
+                      title={info.name}
+                    >
+                      {info.icon}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="truncate font-medium text-ink">{c.title}</span>
+                        {dateText && <span className="shrink-0 text-[11px] tabular-nums text-muted">{dateText}</span>}
+                      </span>
+                      <span className="flex items-center gap-1.5 text-[11px] text-muted">
+                        <span className="truncate">{info.name}</span>
+                        {isThinking && <span className="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-teal" title="Thinking…" />}
+                      </span>
+                    </span>
+                  </a>
+                  <button type="button" onClick={() => remove(c)} className="rounded px-1.5 text-xs text-muted opacity-0 hover:text-ink group-hover:opacity-100 focus:opacity-100" aria-label={`Delete ${c.title}`}>✕</button>
+                </div>
+              );
+            })}
             {list.data && !list.data.length && <p className="px-3 text-sm text-muted">No chats yet.</p>}
           </nav>
           <Card padded>
-            <Conversation conversationId={current} onConversation={(cid) => { setCurrent(cid); list.reload(); }} />
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm font-semibold text-white"
+                  style={{ backgroundColor: headerAgent.colour }}
+                >
+                  {headerAgent.icon}
+                </span>
+                <div className="min-w-0">
+                  <h2 className="truncate text-sm font-semibold text-ink">{activeConvo?.title || 'New chat'}</h2>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-paper px-1.5 py-0.5 font-medium text-ink">
+                      {headerAgent.name}
+                    </span>
+                    {activeConvo && <span>· {chatDate(activeConvo.created_at || activeConvo.updated_at)}</span>}
+                  </div>
+                </div>
+              </div>
+              {activeChatRuns.get(`convo:${current}`)?.busy && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-soft px-2.5 py-0.5 text-xs font-medium text-teal">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-teal" />
+                  Thinking…
+                </span>
+              )}
+            </div>
+            <Conversation conversationId={current} scopeKey="main" onConversation={(cid) => { setCurrent(cid); list.reload(); }} />
           </Card>
         </div>
       )}

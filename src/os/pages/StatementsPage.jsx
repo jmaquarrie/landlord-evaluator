@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Card, Notice, Tag, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, openFile, useLoad } from '../api.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
 import { dayMonth } from '../format.js';
@@ -222,8 +223,28 @@ function Statement({ id }) {
             actions={editable && (
               <>
                 <Button size="sm" disabled={busy} onClick={() => act(() => api.post(`/api/statements/${id}/lines`, { amount: 0, description: 'New line' }))}>Add line</Button>
-                <Button size="sm" disabled={busy} onClick={() => { if (window.confirm('Read the PDF again? Your edits to lines will be lost.')) act(() => api.post(`/api/statements/${id}/reparse`, { parser: 'rules' })); }}>Read again</Button>
-                {cfg.data?.aiAvailable && <Button size="sm" disabled={busy} onClick={() => { if (window.confirm('Read again with the AI reader? The statement text is sent to the AI service set on the server.')) act(() => api.post(`/api/statements/${id}/reparse`, { parser: 'ai' })); }}>Read with AI</Button>}
+                <Button size="sm" disabled={busy} onClick={async () => {
+                  if (!(await confirmDialog({
+                    title: 'Read PDF again',
+                    message: 'Read the PDF again? Your edits to lines will be lost.',
+                    confirmLabel: 'Read again',
+                    cancelLabel: 'Cancel',
+                    danger: true,
+                  }))) return;
+                  act(() => api.post(`/api/statements/${id}/reparse`, { parser: 'rules' }));
+                }}>Read again</Button>
+                {cfg.data?.aiAvailable && (
+                  <Button size="sm" disabled={busy} onClick={async () => {
+                    if (!(await confirmDialog({
+                      title: 'Read again with AI',
+                      message: 'Read again with the AI reader? The statement text is sent to the AI service set on the server.',
+                      confirmLabel: 'Read with AI',
+                      cancelLabel: 'Cancel',
+                      danger: false,
+                    }))) return;
+                    act(() => api.post(`/api/statements/${id}/reparse`, { parser: 'ai' }));
+                  }}>Read with AI</Button>
+                )}
               </>
             )} />
           <div className="overflow-x-auto">
@@ -259,7 +280,16 @@ function Statement({ id }) {
             <span className="flex flex-wrap gap-2">
               <Button size="sm" variant="ghost" className="text-white hover:bg-white/10" disabled={busy} onClick={() => saveStatement({ status: 'rejected' })}>Reject</Button>
               {errors.length > 0 && errors.every((p) => p.code === 'total_mismatch') && (
-                <Button size="sm" variant="secondary" disabled={busy} onClick={() => { if (window.confirm('Post even though the lines do not add up to the amount paid?')) post(true); }}>Post anyway</Button>
+                <Button size="sm" variant="secondary" disabled={busy} onClick={async () => {
+                  if (!(await confirmDialog({
+                    title: 'Post statement anyway',
+                    message: 'Post even though the lines do not add up to the amount paid?',
+                    confirmLabel: 'Post anyway',
+                    cancelLabel: 'Cancel',
+                    danger: true,
+                  }))) return;
+                  post(true);
+                }}>Post anyway</Button>
               )}
               <Button size="sm" variant="accent" disabled={busy || errors.length > 0} onClick={() => post(false)}>Post to ledger</Button>
             </span>
@@ -268,7 +298,17 @@ function Statement({ id }) {
         {s.status === 'rejected' && (
           <div className="flex gap-2">
             <Button size="sm" onClick={() => saveStatement({ status: 'draft' })}>Back to draft</Button>
-            <Button size="sm" variant="danger" onClick={async () => { if (window.confirm('Delete this statement and its PDF?')) { await act(() => api.del(`/api/statements/${id}`)); navigate('/finance/statements'); } }}>Delete</Button>
+            <Button size="sm" variant="danger" onClick={async () => {
+              if (!(await confirmDialog({
+                title: 'Delete statement',
+                message: 'Delete this statement and its PDF?',
+                confirmLabel: 'Delete',
+                cancelLabel: 'Cancel',
+                danger: true,
+              }))) return;
+              await act(() => api.del(`/api/statements/${id}`));
+              navigate('/finance/statements');
+            }}>Delete</Button>
           </div>
         )}
       </div>

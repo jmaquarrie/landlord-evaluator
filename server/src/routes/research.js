@@ -1,6 +1,16 @@
+import { createReadStream } from 'node:fs';
 import { forbidden, requireOwner } from '../domain/access.js';
 import { researchWorker, saveSearch, searchOverview } from '../domain/research.js';
-import { inbox, researchSummary, reviewCandidate } from '../domain/researchInbox.js';
+import {
+  blacklistPostcodePrefix,
+  candidatePhotoPath,
+  dismissAllCandidates,
+  inbox,
+  removeBlacklistedPostcode,
+  researchSummary,
+  reviewCandidate,
+  undoDismissBatch,
+} from '../domain/researchInbox.js';
 import { RESEARCH_RESOURCES } from '../domain/resources.js';
 
 function owner(req, resource, writing = false) {
@@ -10,8 +20,12 @@ function owner(req, resource, writing = false) {
   return req.access;
 }
 
-export default async function researchRoutes(app, { db, fetchImpl = fetch, env = process.env, runScheduled = false }) {
-  const worker = researchWorker(db, { fetchImpl, env, logger: app.log });
+export default async function researchRoutes(
+  app,
+  { db, fetchImpl = fetch, env = process.env, runScheduled = false, attachmentsDir },
+) {
+  const opts = { attachmentsDir, env };
+  const worker = researchWorker(db, { fetchImpl, env, logger: app.log, attachmentsDir });
   let timer;
   if (runScheduled) {
     const check = () => worker.tick().catch((e) => app.log.error(e));
@@ -30,7 +44,7 @@ export default async function researchRoutes(app, { db, fetchImpl = fetch, env =
     owner(req, 'searches');
     owner(req, 'runs');
     owner(req, 'inbox');
-    const state = req.query.summary === 'true' ? await researchSummary(db) : await searchOverview(db);
+    const state = req.query.summary === 'true' ? await researchSummary(db, opts) : await searchOverview(db);
     return { ...state, schedulerEnabled: runScheduled };
   });
   const save = async (req, reply) => {
@@ -50,10 +64,33 @@ export default async function researchRoutes(app, { db, fetchImpl = fetch, env =
   });
   app.get('/api/research/inbox', async (req) => {
     owner(req, 'inbox');
-    return inbox(db, req.query);
+    return inbox(db, req.query, opts);
+  });
+  app.get('/api/research/inbox/:id/photo/:filename', async (req, reply) => {
+    owner(req, 'inbox');
+    const { filePath, mime } = await candidatePhotoPath(db, req.params.id, req.params.filename, opts);
+    reply.header('content-type', mime);
+    reply.header('cache-control', 'private, max-age=3600');
+    return reply.send(createReadStream(filePath));
+  });
+  app.post('/api/research/inbox/dismiss-all', async (req) => {
+    const access = owner(req, 'inbox', true);
+    return dismissAllCandidates(db, req.body || {}, access, opts);
+  });
+  app.post('/api/research/inbox/undo-dismiss', async (req) => {
+    const access = owner(req, 'inbox', true);
+    return undoDismissBatch(db, req.body || {}, access, opts);
   });
   app.patch('/api/research/inbox/:id', async (req) => {
     const access = owner(req, 'inbox', true);
-    return reviewCandidate(db, req.params.id, req.body || {}, access);
+    return reviewCandidate(db, req.params.id, req.body || {}, access, opts);
+  });
+  app.post('/api/research/blacklist', async (req) => {
+    const access = owner(req, 'inbox', true);
+    return blacklistPostcodePrefix(db, req.body || {}, access, opts);
+  });
+  app.delete('/api/research/blacklist/:prefix', async (req) => {
+    const access = owner(req, 'inbox', true);
+    return removeBlacklistedPostcode(db, req.params.prefix, access);
   });
 }

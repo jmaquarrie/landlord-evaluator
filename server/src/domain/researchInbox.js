@@ -1,9 +1,84 @@
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { detectSignals } from '../../../src/lib/signals.js';
 import { audit } from './audit.js';
 import { badRequest, conflict, notFound } from './errors.js';
 import { newId } from './ids.js';
-import { addressKey, listingKey } from './researchRules.js';
+import { addressKey, isPostcodeExcluded, listingKey, normalizePostcodeChars, postcodePrefix } from './researchRules.js';
 import { createRecord } from './records.js';
+import { setting } from './settings.js';
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const MAX_PHOTOS_PER_LISTING = 5;
+const UNDO_MINUTES = 30;
+
+export function resolveAttachmentsDir(attachmentsDir, env = process.env) {
+  if (attachmentsDir) return attachmentsDir;
+  if (env?.ATTACHMENTS_DIR) return env.ATTACHMENTS_DIR;
+  if (process.env.VITEST) return path.join(tmpdir(), 'nectaros-vitest-attachments');
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../data/attachments');
+}
+
+const safeSegment = (v) => path.basename(String(v || '')).replace(/[^\w-]/g, '_') || 'unknown';
+
+export async function deleteCandidatePhotos(candidateId, { attachmentsDir, env } = {}) {
+  const base = resolveAttachmentsDir(attachmentsDir, env);
+  await rm(path.join(base, 'deal-photos', safeSegment(candidateId)), { recursive: true, force: true }).catch(() => {});
+}
+
+function extFromContentType(ct, url) {
+  const clean = String(ct || '').split(';')[0].trim().toLowerCase();
+  if (clean === 'image/png') return '.png';
+  if (clean === 'image/webp') return '.webp';
+  if (clean === 'image/gif') return '.gif';
+  if (clean === 'image/avif') return '.avif';
+  if (clean === 'image/jpeg' || clean === 'image/jpg') return '.jpg';
+  const uExt = path.extname(new URL(url).pathname).toLowerCase();
+  if (['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif'].includes(uExt)) return uExt === '.jpeg' ? '.jpg' : uExt;
+  return '.jpg';
+}
+
+export async function fetchPhotoBuffers(photoUrls, { fetchImpl = fetch, signal } = {}) {
+  if (!Array.isArray(photoUrls) || !photoUrls.length) return [];
+  const out = [];
+  for (const url of photoUrls.slice(0, MAX_PHOTOS_PER_LISTING)) {
+    try {
+      const timeout = AbortSignal.timeout(8000);
+      const reqSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+      const res = await fetchImpl(url, { signal: reqSignal, redirect: 'follow' });
+      if (!res?.ok) continue;
+      const ct = String(res.headers?.get?.('content-type') || '').toLowerCase();
+      if (ct && !ct.startsWith('image/')) continue;
+      const lenHeader = Number(res.headers?.get?.('content-length'));
+      if (Number.isFinite(lenHeader) && lenHeader > MAX_PHOTO_BYTES) continue;
+      const ab = await res.arrayBuffer();
+      const buf = Buffer.from(ab);
+      if (!buf.length || buf.length > MAX_PHOTO_BYTES) continue;
+      const ext = extFromContentType(ct, url);
+      const mime = ct.startsWith('image/') ? ct.split(';')[0].trim() : ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+      out.push({ filename: `photo-${out.length + 1}${ext}`, mime, size: buf.length, sourceUrl: url, buf });
+    } catch {
+      // Skip unreachable or failing photo URLs gracefully (e.g. offline/tests).
+    }
+  }
+  return out;
+}
+
+async function savePhotoBuffers(candidateId, buffers, { attachmentsDir, env } = {}) {
+  if (!Array.isArray(buffers) || !buffers.length) return [];
+  const base = resolveAttachmentsDir(attachmentsDir, env);
+  const dir = path.join(base, 'deal-photos', safeSegment(candidateId));
+  await mkdir(dir, { recursive: true });
+  const meta = [];
+  for (const item of buffers) {
+    const filename = path.basename(item.filename).replace(/[^\w.-]/g, '_');
+    await writeFile(path.join(dir, filename), item.buf);
+    meta.push({ filename, mime: item.mime, size: item.size, sourceUrl: item.sourceUrl });
+  }
+  return meta;
+}
 
 // Only compare strong identifiers. The same street name is not enough.
 async function dealLookup(db) {
@@ -16,12 +91,21 @@ async function dealLookup(db) {
   return (keys, address) => [...keys, address].map((k) => index.get(k)).find(Boolean);
 }
 
-export async function storeMatches(tx, job, matches, actor, at) {
+export async function storeMatches(tx, job, matches, actor, at, opts = {}) {
   if (!matches.length) return;
   // Serialise just the short persistence step. Network work happens outside.
   await tx.query('LOCK TABLE deal_candidates IN SHARE ROW EXCLUSIVE MODE');
   const existing = await dealLookup(tx);
-  for (const { listing, site, ignored, report } of matches) {
+  const defaults = (await setting(tx, 'deal_research')) || {};
+  const excludedPostcodes = [
+    ...(Array.isArray(defaults.blacklistedPostcodes) ? defaults.blacklistedPostcodes : []),
+    ...(Array.isArray(job.config?.excludedPostcodes) ? job.config.excludedPostcodes : []),
+  ];
+  for (const { listing, site, ignored, report, photoBuffers } of matches) {
+    if (isPostcodeExcluded(listing.postcode, excludedPostcodes)) {
+      report.filtered++;
+      continue;
+    }
     const key = listingKey(listing.url);
     const address = addressKey(listing);
     if (existing([key], address)) {
@@ -61,12 +145,16 @@ export async function storeMatches(tx, job, matches, actor, at) {
     if (was && listing.askingPrice && was !== listing.askingPrice)
       history.push({ on: at.slice(0, 10), was, price: listing.askingPrice });
     const id = before?.id || newId();
+    let photos = Array.isArray(before?.photos) ? before.photos : [];
+    if (Array.isArray(photoBuffers) && photoBuffers.length) {
+      photos = await savePhotoBuffers(id, photoBuffers, opts);
+    }
     await tx.query(
-      `INSERT INTO deal_candidates (id,listing_keys,address_key,listing,matches,price_history,first_seen_at,last_seen_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$7) ON CONFLICT(id) DO UPDATE SET listing_keys=EXCLUDED.listing_keys,
+      `INSERT INTO deal_candidates (id,listing_keys,address_key,listing,matches,price_history,photos,first_seen_at,last_seen_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) ON CONFLICT(id) DO UPDATE SET listing_keys=EXCLUDED.listing_keys,
       address_key=COALESCE(deal_candidates.address_key,EXCLUDED.address_key), listing=EXCLUDED.listing,
-      matches=EXCLUDED.matches,price_history=EXCLUDED.price_history,last_seen_at=EXCLUDED.last_seen_at,updated_at=now()`,
-      [id, keys, address, JSON.stringify(listing), JSON.stringify(linked), JSON.stringify(history.slice(-30)), at],
+      matches=EXCLUDED.matches,price_history=EXCLUDED.price_history,photos=EXCLUDED.photos,last_seen_at=EXCLUDED.last_seen_at,updated_at=now()`,
+      [id, keys, address, JSON.stringify(listing), JSON.stringify(linked), JSON.stringify(history.slice(-30)), JSON.stringify(photos), at],
     );
     await audit(tx, {
       actor,
@@ -81,7 +169,20 @@ export async function storeMatches(tx, job, matches, actor, at) {
   }
 }
 
-export async function researchSummary(db) {
+export async function purgeExpiredDismissed(db, opts = {}) {
+  const cutoff = new Date(Date.now() - UNDO_MINUTES * 60 * 1000).toISOString();
+  const { rows } = await db.query(
+    "SELECT id FROM deal_candidates WHERE status = 'dismissed' AND dismissed_at IS NOT NULL AND dismissed_at < $1",
+    [cutoff],
+  );
+  if (!rows.length) return { purged: 0 };
+  for (const r of rows) await deleteCandidatePhotos(r.id, opts);
+  await db.query('DELETE FROM deal_candidates WHERE id = ANY($1)', [rows.map((r) => r.id)]);
+  return { purged: rows.length };
+}
+
+export async function researchSummary(db, opts = {}) {
+  await purgeExpiredDismissed(db, opts);
   const counts = (
     await db.query(`SELECT count(*) FILTER (WHERE status='new')::int AS "newCount",
     count(*) FILTER (WHERE status='shortlisted')::int AS shortlisted FROM deal_candidates`)
@@ -96,11 +197,12 @@ export async function researchSummary(db) {
   return { ...counts, ...jobs };
 }
 
-export async function inbox(db, { status = 'new', search, offset = '0', item } = {}) {
+export async function inbox(db, { status = 'new', search, offset = '0', item } = {}, opts = {}) {
   if (!['new', 'shortlisted', 'dismissed', 'converted'].includes(status)) throw badRequest('Check the inbox status.');
   if (!/^\d{1,7}$/.test(offset)) throw badRequest('Check the inbox page.');
+  await purgeExpiredDismissed(db, opts);
   const { rows } = await db.query(
-    `SELECT id,listing,matches,status,deal_id,price_history,first_seen_at,last_seen_at,updated_at
+    `SELECT id,listing,matches,status,deal_id,price_history,photos,dismissed_at,dismiss_batch_id,first_seen_at,last_seen_at,updated_at
     FROM deal_candidates WHERE (CASE WHEN $4::text IS NULL THEN status=$1 AND ($2::text IS NULL OR matches ? $2) ELSE id=$4 END)
     ORDER BY first_seen_at DESC,id LIMIT 40 OFFSET $3`,
     [status, search || null, Number(offset), item || null],
@@ -111,7 +213,21 @@ export async function inbox(db, { status = 'new', search, offset = '0', item } =
       [search || null],
     )
   ).rows;
-  return { items: rows, counts: Object.fromEntries(counts.map((r) => [r.status, r.n])) };
+  const cutoff = new Date(Date.now() - UNDO_MINUTES * 60 * 1000).toISOString();
+  const batch = (
+    await db.query(
+      `SELECT dismiss_batch_id AS "batchId", count(*)::int AS count, max(dismissed_at) AS "dismissedAt"
+       FROM deal_candidates
+       WHERE status = 'dismissed' AND dismiss_batch_id IS NOT NULL AND dismissed_at >= $1
+       GROUP BY dismiss_batch_id
+       ORDER BY max(dismissed_at) DESC LIMIT 1`,
+      [cutoff],
+    )
+  ).rows[0] || null;
+  const recentDismissBatch = batch
+    ? { ...batch, expiresAt: new Date(new Date(batch.dismissedAt).getTime() + UNDO_MINUTES * 60 * 1000).toISOString() }
+    : null;
+  return { items: rows, counts: Object.fromEntries(counts.map((r) => [r.status, r.n])), recentDismissBatch };
 }
 
 // A deliberate owner action turns a candidate into a normal Lead. Never modify a
@@ -164,9 +280,9 @@ async function promote(tx, c, access) {
   return { deal_id: id, alreadyExists: false };
 }
 
-export async function reviewCandidate(db, id, { status, updated_at }, access) {
+export async function reviewCandidate(db, id, { status, updated_at }, access, opts = {}) {
   if (!['new', 'shortlisted', 'dismissed', 'converted'].includes(status)) throw badRequest('Choose a review action.');
-  return db.transaction(async (tx) => {
+  const res = await db.transaction(async (tx) => {
     const c = (await tx.query('SELECT * FROM deal_candidates WHERE id=$1 FOR UPDATE', [id])).rows[0];
     if (!c) throw notFound('Inbox item not found.');
     if (c.status === 'converted') {
@@ -177,11 +293,22 @@ export async function reviewCandidate(db, id, { status, updated_at }, access) {
       throw conflict('The listing has changed. Reload before reviewing it.');
     if (c.status === 'dismissed' && status !== 'new') throw conflict('Restore this listing before reviewing it.');
     const result = status === 'converted' ? await promote(tx, c, access) : {};
-    await tx.query('UPDATE deal_candidates SET status=$2,deal_id=$3,updated_at=now() WHERE id=$1', [
-      id,
-      status,
-      result.deal_id || null,
-    ]);
+    if (status === 'dismissed') {
+      await tx.query(
+        "UPDATE deal_candidates SET status='dismissed',deal_id=NULL,dismissed_at=now(),dismiss_batch_id=NULL,photos='[]'::jsonb,updated_at=now() WHERE id=$1",
+        [id],
+      );
+    } else if (status === 'new') {
+      await tx.query(
+        "UPDATE deal_candidates SET status='new',deal_id=NULL,dismissed_at=NULL,dismiss_batch_id=NULL,updated_at=now() WHERE id=$1",
+        [id],
+      );
+    } else {
+      await tx.query(
+        'UPDATE deal_candidates SET status=$2,deal_id=$3,dismissed_at=NULL,dismiss_batch_id=NULL,updated_at=now() WHERE id=$1',
+        [id, status, result.deal_id || null],
+      );
+    }
     await audit(tx, {
       actor: access.actor,
       action: status,
@@ -192,4 +319,156 @@ export async function reviewCandidate(db, id, { status, updated_at }, access) {
     });
     return { id, status, ...result };
   });
+  if (status === 'dismissed') await deleteCandidatePhotos(id, opts);
+  return res;
+}
+
+export async function dismissAllCandidates(db, { search = null } = {}, access, opts = {}) {
+  await purgeExpiredDismissed(db, opts);
+  const { batchId, ids } = await db.transaction(async (tx) => {
+    const batch = newId();
+    const { rows } = await tx.query(
+      `UPDATE deal_candidates
+       SET status = 'dismissed', dismissed_at = now(), dismiss_batch_id = $1, photos = '[]'::jsonb, updated_at = now()
+       WHERE status = 'new' AND ($2::text IS NULL OR matches ? $2)
+       RETURNING id`,
+      [batch, search || null],
+    );
+    if (rows.length) {
+      await audit(tx, {
+        actor: access.actor,
+        action: 'dismiss_all',
+        recordType: 'deal_candidates',
+        recordId: batch,
+        after: { count: rows.length, search: search || null },
+      });
+    }
+    return { batchId: batch, ids: rows.map((r) => r.id) };
+  });
+  for (const id of ids) await deleteCandidatePhotos(id, opts);
+  return {
+    dismissedCount: ids.length,
+    batchId: ids.length ? batchId : null,
+    expiresAt: ids.length ? new Date(Date.now() + UNDO_MINUTES * 60 * 1000).toISOString() : null,
+  };
+}
+
+export async function undoDismissBatch(db, { batchId = null } = {}, access, opts = {}) {
+  await purgeExpiredDismissed(db, opts);
+  const cutoff = new Date(Date.now() - UNDO_MINUTES * 60 * 1000).toISOString();
+  return db.transaction(async (tx) => {
+    let targetBatch = batchId;
+    if (!targetBatch) {
+      const latest = (
+        await tx.query(
+          `SELECT dismiss_batch_id FROM deal_candidates
+           WHERE status = 'dismissed' AND dismiss_batch_id IS NOT NULL AND dismissed_at >= $1
+           ORDER BY dismissed_at DESC LIMIT 1`,
+          [cutoff],
+        )
+      ).rows[0];
+      targetBatch = latest?.dismiss_batch_id || null;
+    }
+    if (!targetBatch) return { restoredCount: 0, batchId: null };
+    const { rows } = await tx.query(
+      `UPDATE deal_candidates
+       SET status = 'new', dismissed_at = NULL, dismiss_batch_id = NULL, updated_at = now()
+       WHERE status = 'dismissed' AND dismiss_batch_id = $1 AND dismissed_at >= $2
+       RETURNING id`,
+      [targetBatch, cutoff],
+    );
+    if (rows.length) {
+      await audit(tx, {
+        actor: access.actor,
+        action: 'undo_dismiss',
+        recordType: 'deal_candidates',
+        recordId: targetBatch,
+        after: { count: rows.length },
+      });
+    }
+    return { restoredCount: rows.length, batchId: targetBatch };
+  });
+}
+
+export async function blacklistPostcodePrefix(db, { postcode, prefix, candidateId = null } = {}, access, opts = {}) {
+  const norm = postcodePrefix(prefix || postcode);
+  if (norm.length < 2) throw badRequest('Enter a valid UK postcode or prefix (at least 2 characters).');
+  const { blacklistedPostcodes, dismissedIds } = await db.transaction(async (tx) => {
+    const current = (await setting(tx, 'deal_research')) || {};
+    const existingList = Array.isArray(current.blacklistedPostcodes) ? current.blacklistedPostcodes : [];
+    const nextList = [...new Set([...existingList.map(normalizePostcodeChars).filter(Boolean), norm])];
+    const nextValue = { ...current, blacklistedPostcodes: nextList };
+    await tx.query(
+      `INSERT INTO settings (key, effective_from, value) VALUES ('deal_research', '1900-01-01', $1)
+       ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      [JSON.stringify(nextValue)],
+    );
+    const { rows } = await tx.query(
+      `SELECT id, status, listing->>'postcode' AS postcode FROM deal_candidates
+       WHERE status = 'new' OR ($1::text IS NOT NULL AND id = $1 AND status = 'shortlisted')`,
+      [candidateId || null],
+    );
+    const toDismiss = rows
+      .filter((r) => isPostcodeExcluded(r.postcode, [norm]) || (candidateId && r.id === candidateId && !r.postcode))
+      .map((r) => r.id);
+    if (toDismiss.length) {
+      await tx.query(
+        `UPDATE deal_candidates
+         SET status = 'dismissed', dismissed_at = now(), dismiss_batch_id = NULL, photos = '[]'::jsonb, updated_at = now()
+         WHERE id = ANY($1)`,
+        [toDismiss],
+      );
+    }
+    await audit(tx, {
+      actor: access.actor,
+      action: 'blacklist_postcode',
+      recordType: 'settings',
+      recordId: 'deal_research@1900-01-01',
+      after: { prefix: norm, dismissedCount: toDismiss.length },
+    });
+    return { blacklistedPostcodes: nextList, dismissedIds: toDismiss };
+  });
+  for (const id of dismissedIds) await deleteCandidatePhotos(id, opts);
+  return { prefix: norm, blacklistedPostcodes, dismissedCount: dismissedIds.length };
+}
+
+export async function removeBlacklistedPostcode(db, rawPrefix, access) {
+  const norm = normalizePostcodeChars(rawPrefix);
+  if (!norm) throw badRequest('Enter a postcode prefix to remove.');
+  return db.transaction(async (tx) => {
+    const current = (await setting(tx, 'deal_research')) || {};
+    const existingList = Array.isArray(current.blacklistedPostcodes) ? current.blacklistedPostcodes : [];
+    const nextList = existingList.map(normalizePostcodeChars).filter((p) => p && p !== norm);
+    const nextValue = { ...current, blacklistedPostcodes: nextList };
+    await tx.query(
+      `INSERT INTO settings (key, effective_from, value) VALUES ('deal_research', '1900-01-01', $1)
+       ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      [JSON.stringify(nextValue)],
+    );
+    await audit(tx, {
+      actor: access.actor,
+      action: 'unblacklist_postcode',
+      recordType: 'settings',
+      recordId: 'deal_research@1900-01-01',
+      after: { removed: norm },
+    });
+    return { prefix: norm, blacklistedPostcodes: nextList };
+  });
+}
+
+export async function candidatePhotoPath(db, id, filename, opts = {}) {
+  if (typeof filename !== 'string' || !/^[a-zA-Z0-9._-]{1,120}$/.test(filename) || filename.includes('..')) {
+    throw badRequest('Invalid photo filename.');
+  }
+  const row = (await db.query('SELECT id, photos FROM deal_candidates WHERE id = $1', [id])).rows[0];
+  if (!row) throw notFound('Inbox item not found.');
+  const meta = Array.isArray(row.photos) ? row.photos.find((p) => p?.filename === filename) : null;
+  const base = resolveAttachmentsDir(opts.attachmentsDir, opts.env);
+  const filePath = path.join(base, 'deal-photos', safeSegment(id), filename);
+  try {
+    await stat(filePath);
+  } catch {
+    throw notFound('Photo not found.');
+  }
+  return { filePath, mime: meta?.mime || 'image/jpeg' };
 }

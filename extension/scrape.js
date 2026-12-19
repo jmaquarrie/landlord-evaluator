@@ -268,4 +268,74 @@ function scrapeListing() {
   return out;
 }
 
-if (typeof module !== 'undefined') module.exports = { scrapeListing };
+function scrapeGmail() {
+  const str = (v) => (v === null || v === undefined ? '' : String(v)).replace(/\s+/g, ' ').trim();
+  const out = {
+    senderName: '',
+    senderEmail: '',
+    company: '',
+    subject: '',
+    bodyText: '',
+    messageId: null,
+    threadRef: null,
+    receivedAt: null,
+    url: location.href,
+  };
+
+  // Subject from Gmail thread header or fallback to document title
+  const h2 = document.querySelector('h2.hP, [data-thread-perm-id] h2, .ha h2');
+  out.subject = str(h2?.innerText || h2?.textContent || '');
+  if (!out.subject) {
+    out.subject = str(document.title.replace(/\s*-\s*[^-]+@[^-]+-\s*Gmail$/i, ''));
+  }
+
+  // Prefer the last visible/expanded message in the thread
+  const msgs = [...document.querySelectorAll('[data-message-id], [data-legacy-message-id], .adn, .h7')];
+  const lastMsg = msgs.reverse().find((m) => m.offsetParent !== null) || document;
+
+  const senderEl =
+    lastMsg.querySelector('.gD[email]') ||
+    [...document.querySelectorAll('.gD[email]')].pop() ||
+    lastMsg.querySelector('[data-hovercard-id*="@"]');
+  if (senderEl) {
+    out.senderEmail = str(senderEl.getAttribute('email') || senderEl.getAttribute('data-hovercard-id') || '').toLowerCase();
+    out.senderName = str(senderEl.getAttribute('name') || senderEl.innerText || senderEl.textContent || '');
+  }
+  if (!out.senderEmail) {
+    const go = lastMsg.querySelector('.go') || document.querySelector('.go');
+    const m = str(go?.innerText).match(/([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/i);
+    if (m) out.senderEmail = m[1].toLowerCase();
+  }
+  if (out.senderName && out.senderEmail && out.senderName.toLowerCase() === out.senderEmail) {
+    out.senderName = '';
+  }
+
+  const domain = out.senderEmail.split('@')[1] || '';
+  if (domain && !/^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|proton|protonmail)\./i.test(domain)) {
+    out.company = domain;
+  } else {
+    out.company = domain;
+  }
+
+  const bodyEl =
+    lastMsg.querySelector('.a3s.aiL') ||
+    lastMsg.querySelector('.a3s') ||
+    [...document.querySelectorAll('.a3s.aiL, .a3s')].pop();
+  if (bodyEl) {
+    out.bodyText = (bodyEl.innerText || bodyEl.textContent || '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
+  }
+
+  const msgNode = lastMsg.closest?.('[data-legacy-message-id], [data-message-id]') || document.querySelector('[data-legacy-message-id], [data-message-id]');
+  out.messageId = msgNode?.getAttribute('data-legacy-message-id') || msgNode?.getAttribute('data-message-id') || null;
+  const threadNode = document.querySelector('[data-legacy-thread-id], [data-thread-perm-id]');
+  out.threadRef = threadNode?.getAttribute('data-legacy-thread-id') || threadNode?.getAttribute('data-thread-perm-id') || (location.hash.split('/').pop() || null);
+  const dateEl = lastMsg.querySelector('span.g3[title], .g3');
+  const rawDate = dateEl?.getAttribute('title') || dateEl?.getAttribute('aria-label') || '';
+  if (rawDate && !Number.isNaN(Date.parse(rawDate))) {
+    out.receivedAt = new Date(rawDate).toISOString();
+  }
+
+  return out;
+}
+
+if (typeof module !== 'undefined') module.exports = { scrapeListing, scrapeGmail };

@@ -8,8 +8,10 @@
 // - Planning: no key. Coverage depends on councils publishing data, so "none found" means none recorded.
 // - Location: postcodes.io (no key) for latitude, longitude and the local authority.
 import { csvObjects, money, pickHeader, ukDate } from '../../../src/lib/csv.js';
+import { postcodeSector } from '../../../src/lib/evidence.js';
+import { audit } from './audit.js';
 import { badRequest } from './errors.js';
-import { newId } from './ids.js';
+import { newId, today } from './ids.js';
 import { setting } from './settings.js';
 
 const UA = 'NectarOS (self-hosted)';
@@ -263,4 +265,134 @@ export async function areaReport(db, { postcode, address = null, beds = null }, 
   }
   out.errors = errors;
   return out;
+}
+
+// ---------------------------------------------------------------- public UK rent lookup (ONS / VOA)
+
+const ONS_PIPR_PERIOD = '2026-10';
+const ONS_PIPR_URL = 'https://www.ons.gov.uk/economy/inflationandpriceindices/bulletins/privaterentandhousepricesuk/november2026';
+
+// Published ONS Price Index of Private Rents (Oct 2026) average monthly rents (£/month)
+const ONS_REGION_RENTS = {
+  London: 2350,
+  'South East': 1448,
+  'East of England': 1302,
+  'South West': 1254,
+  'West Midlands': 983,
+  'North West': 979,
+  'East Midlands': 928,
+  'Yorkshire and The Humber': 872,
+  'North East': 793,
+};
+const ONS_COUNTRY_RENTS = {
+  England: 1472,
+  Scotland: 1015,
+  Wales: 849,
+  'Northern Ireland': 876,
+  UK: 1411,
+};
+// Published ONS PIPR (Oct 2026) UK averages by bedroom count and property type relative to UK overall (£1,411)
+const ONS_BED_RATIO = {
+  0: 950 / 1411,
+  1: 1145 / 1411,
+  2: 1293 / 1411,
+  3: 1443 / 1411,
+  4: 2097 / 1411,
+};
+const ONS_TYPE_RATIO = {
+  detached: 1603 / 1411,
+  'semi-detached': 1406 / 1411,
+  terraced: 1399 / 1411,
+  flat: 1377 / 1411,
+  maisonette: 1377 / 1411,
+  bungalow: 1406 / 1411,
+};
+
+export async function rentLookup(db, { postcode, beds = null, propertyType = null }, { fetchImpl = fetch, actor = 'owner' } = {}) {
+  const pc = normalisePostcode(postcode);
+  if (!pc) throw badRequest('That postcode does not look right');
+  const loc = await locate(db, pc, { fetchImpl });
+  if (!loc?.found) throw badRequest('Postcode not found on postcodes.io');
+
+  const bedsInt = beds != null && beds !== '' && Number.isFinite(Number(beds)) ? Math.max(0, Math.round(Number(beds))) : null;
+  const pt = propertyType ? String(propertyType).trim().toLowerCase() : null;
+
+  // Prefer imported ONS local authority dataset when available in area_rents
+  const localOns =
+    (await onsRent(db, { code: loc.districtCode, beds: bedsInt })) ||
+    (await onsRent(db, { name: loc.district, beds: bedsInt })) ||
+    (loc.region ? await onsRent(db, { name: loc.region, beds: bedsInt }) : null);
+
+  let estimatedRent;
+  let benchmarkSource;
+  let period;
+  let areaLabel;
+
+  if (localOns?.beds?.rent || localOns?.all?.rent) {
+    const picked = localOns.beds || localOns.all;
+    const base = Number(picked.rent);
+    const bedFactor = !localOns.beds && bedsInt != null ? (ONS_BED_RATIO[Math.min(4, bedsInt)] || 1) : 1;
+    estimatedRent = Math.round(base * bedFactor);
+    benchmarkSource = localOns.beds
+      ? 'ONS local authority dataset (imported)'
+      : 'ONS local authority dataset (scaled by ONS bedroom ratio)';
+    period = String(picked.month || '').slice(0, 7) || ONS_PIPR_PERIOD;
+    areaLabel = localOns.area;
+  } else {
+    const regionRent = ONS_REGION_RENTS[loc.region] ?? ONS_COUNTRY_RENTS[loc.country] ?? ONS_COUNTRY_RENTS.UK;
+    const bedFactor = bedsInt != null ? (ONS_BED_RATIO[Math.min(4, bedsInt)] ?? 1) : 1;
+    const typeFactor = pt && ONS_TYPE_RATIO[pt] ? (bedsInt != null ? 1 : ONS_TYPE_RATIO[pt]) : 1;
+    estimatedRent = Math.round(regionRent * bedFactor * typeFactor);
+    benchmarkSource = 'ONS/VOA Private Rental Market Statistics (Oct 2026 regional benchmark)';
+    period = ONS_PIPR_PERIOD;
+    areaLabel = loc.region || loc.country || 'UK';
+  }
+
+  const sector = postcodeSector(pc);
+  const key = `ons-voa:${loc.districtCode || areaLabel.toLowerCase().replace(/\s+/g, '-')}:${bedsInt ?? 'all'}:${pt || 'any'}`;
+  const address = `ONS/VOA benchmark · ${[loc.district, areaLabel].filter(Boolean).join(', ')}`;
+  const notes = [
+    `Public ONS/VOA benchmark estimate (${period}, not a live asking rent listing).`,
+    `Location: ${[loc.district, loc.region, loc.country].filter(Boolean).join(', ')}.`,
+    `Source: ${benchmarkSource}.`,
+  ].join(' ');
+
+  const { rows } = await db.query(
+    `INSERT INTO rent_comparables (id, source, listing_key, url, address, postcode, sector, beds, property_type, rent_monthly, seen_on, let_agreed, notes)
+     VALUES ($1, 'portal', $2, $3, $4, $5, $6, $7, $8, $9, $10, false, $11)
+     ON CONFLICT (listing_key) DO UPDATE SET
+       rent_monthly = EXCLUDED.rent_monthly,
+       seen_on = EXCLUDED.seen_on,
+       notes = EXCLUDED.notes,
+       updated_at = now()
+     RETURNING *`,
+    [newId(), key, ONS_PIPR_URL, address.slice(0, 200), pc, sector, bedsInt, pt, estimatedRent, today(), notes],
+  );
+  const savedComparable = rows[0];
+  await audit(db, {
+    actor,
+    action: 'upsert',
+    recordType: 'rent-comparables',
+    recordId: savedComparable.id,
+    after: { postcode: pc, rent_monthly: estimatedRent, benchmark: true },
+  });
+
+  return {
+    postcode: pc,
+    sector,
+    location: {
+      district: loc.district || null,
+      districtCode: loc.districtCode || null,
+      region: loc.region || null,
+      country: loc.country || null,
+    },
+    beds: bedsInt,
+    propertyType: pt,
+    estimatedRent,
+    estimate: true,
+    benchmarkSource,
+    period,
+    referenceUrl: ONS_PIPR_URL,
+    savedComparable,
+  };
 }

@@ -7,6 +7,47 @@ import { setting } from './settings.js';
 const ADDRESS = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 export const addressesIn = (v) => [...new Set((Array.isArray(v) ? v.join(' ') : String(v || '')).match(ADDRESS) || [])].map((a) => a.toLowerCase());
 
+/** Normalize an array or comma-separated string of email tags. */
+export function normalizeTags(raw) {
+  const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : [];
+  const out = [];
+  for (const item of list) {
+    const t = String(item || '').trim().toLowerCase().replace(/\s+/g, '-').slice(0, 40);
+    if (t && !out.includes(t)) out.push(t);
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+
+/** Parse structured search tokens (domain:, has:attachment, from:, tag:, status:) out of q. */
+export function parseEmailSearchQuery(raw) {
+  const result = { domain: null, hasAttachment: null, from: null, tags: [], status: null, text: '' };
+  const s = String(raw || '').trim();
+  if (!s) return result;
+  const rest = [];
+  const re = /(domain|has|from|tag|status):(?:"([^"]+)"|(\S+))/gi;
+  let last = 0;
+  for (const m of s.matchAll(re)) {
+    if (m.index > last) rest.push(s.slice(last, m.index));
+    const key = m[1].toLowerCase();
+    const val = (m[2] ?? m[3] ?? '').trim();
+    if (val) {
+      if (key === 'domain') result.domain = val.toLowerCase().replace(/^@/, '');
+      else if (key === 'has' && /^attachments?$/i.test(val)) result.hasAttachment = true;
+      else if (key === 'has' && /^no-?attachments?$/i.test(val)) result.hasAttachment = false;
+      else if (key === 'from') result.from = val;
+      else if (key === 'tag') result.tags.push(...normalizeTags([val]));
+      else if (key === 'status' && ['new', 'read', 'done', 'ignored', 'open', 'all'].includes(val.toLowerCase()))
+        result.status = val.toLowerCase();
+    }
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) rest.push(s.slice(last));
+  result.tags = [...new Set(result.tags)];
+  result.text = rest.join(' ').replace(/\s+/g, ' ').trim();
+  return result;
+}
+
 /** Plain text of the email, without quoted replies and signatures, cut to `chars`. */
 export function summaryOf(subject, text, chars = 400) {
   const body = [];

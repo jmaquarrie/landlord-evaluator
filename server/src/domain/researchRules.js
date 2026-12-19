@@ -57,6 +57,24 @@ function number(v, label, { min = 0, max = 1000000000, decimal = false } = {}) {
   return Number(v);
 }
 
+export function normalizePostcodeChars(value) {
+  return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+export function postcodePrefix(value) {
+  return normalizePostcodeChars(value).slice(0, 4);
+}
+
+export function isPostcodeExcluded(postcode, excludedList) {
+  if (!postcode || !Array.isArray(excludedList) || !excludedList.length) return false;
+  const norm = normalizePostcodeChars(postcode);
+  if (!norm) return false;
+  return excludedList.some((p) => {
+    const prefix = normalizePostcodeChars(p);
+    return prefix.length >= 2 && norm.startsWith(prefix);
+  });
+}
+
 export function searchConfig(input) {
   const name = clean(input?.name, 120);
   const postcode = postcodeOf(input?.postcode);
@@ -106,9 +124,24 @@ export function searchConfig(input) {
       rules[key] = { min, max, allowMissing };
     }
   }
-  const timeoutMinutes = number(input.timeoutMinutes ?? 8, 'time per website in minutes', { min: 1, max: 30 });
+  const timeoutMinutes = number(input.timeoutMinutes ?? 3, 'time per website in minutes', { min: 1, max: 30 });
   if (!timeoutMinutes) throw badRequest('Enter a time limit for each website.');
-  return { name, postcode, agent, websites, intervalMinutes, resultsPerSite, timeoutMinutes, rules };
+  const rawExcluded = Array.isArray(input.excludedPostcodes)
+    ? input.excludedPostcodes
+    : typeof input.excludedPostcodes === 'string'
+      ? input.excludedPostcodes.split(/[\s,;]+/)
+      : [];
+  if (rawExcluded.length > 200) throw badRequest('Enter at most 200 excluded postcode prefixes.');
+  const excludedPostcodes = [];
+  for (const item of rawExcluded) {
+    const trimmed = String(item || '').trim();
+    if (!trimmed) continue;
+    const norm = normalizePostcodeChars(trimmed);
+    if (norm.length < 2 || norm.length > 8)
+      throw badRequest('Check excluded postcodes. Enter prefixes such as FY69 or FY6.');
+    if (!excludedPostcodes.includes(norm)) excludedPostcodes.push(norm);
+  }
+  return { name, postcode, agent, websites, intervalMinutes, resultsPerSite, timeoutMinutes, excludedPostcodes, rules };
 }
 
 function listingURL(value, site) {
@@ -204,6 +237,8 @@ export function listingFrom(raw, site, on) {
   if ([askingPrice, beds, baths, daysOnMarket].some(Number.isNaN) || (!unknown(raw.listedOn) && age == null))
     return null;
   if (raw.propertyType != null && typeof raw.propertyType !== 'string') return null;
+  const rawPhotos = Array.isArray(raw.photos) ? raw.photos : Array.isArray(raw.images) ? raw.images : [];
+  const photoUrls = [...new Set(rawPhotos.map((u) => website(u)?.href).filter(Boolean))].slice(0, 6);
   return {
     url: url.href,
     website: cleanHost(url.hostname),
@@ -218,6 +253,7 @@ export function listingFrom(raw, site, on) {
     daysOnMarket,
     quote,
     agent: clean(raw.agent, 120) || null,
+    ...(photoUrls.length ? { photoUrls } : {}),
   };
 }
 

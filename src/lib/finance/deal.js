@@ -61,7 +61,10 @@ export function requiredIcr(A) {
  */
 export function calcBrr(deal, A) {
   const price = Math.max(0, Number(deal.purchasePrice) || 0);
-  const months = Math.max(1, Number(deal.monthsToRefi) || 6);
+  const rawMonths = deal.monthsToRefi;
+  const hasMonths = rawMonths !== undefined && rawMonths !== null && rawMonths !== '' && Number.isFinite(Number(rawMonths));
+  const months = hasMonths ? Math.max(0, Number(rawMonths)) : 6;
+  const directMortgage = months === 0;
   const arv = Math.max(0, Number(deal.arv) || 0);
   const rent = Math.max(0, Number(deal.rent) || 0);
   // Rent the lender counts for the refinance: normally the rent, but an SA lender may count a
@@ -69,19 +72,58 @@ export function calcBrr(deal, A) {
   const refiRent = Number(deal.refiRent) > 0 ? Number(deal.refiRent) : rent;
   const nation = deal.nation || A.buyer.nation;
 
-  const bridge = A.bridging.use ? price * A.bridging.ltv : 0;
-  const deposit = price - bridge;
   const stampDuty = purchaseTax(price, { nation, additional: isAdditional(A) });
   const purchaseFees = A.purchase.legals + A.purchase.survey + (A.purchase.otherFees || 0);
+  const works = (Number(deal.refurbCost) || 0) * (1 + A.refurb.contingencyPct);
+  const icr = requiredIcr(A);
+  const icrLoan = refiRent > 0 ? (refiRent * 12) / (icr * A.refi.icrStressRate) : 0;
+
+  if (directMortgage) {
+    const ltvLoan = price * A.refi.ltv;
+    const refiLoan = Math.min(ltvLoan, icrLoan);
+    const limitedBy = icrLoan < ltvLoan ? 'rent' : 'ltv';
+    const deposit = price - refiLoan;
+    const cashIn = deposit + stampDuty + purchaseFees + works;
+    const endValue = arv || price;
+    return {
+      price,
+      months: 0,
+      directMortgage: true,
+      arv,
+      rent,
+      bridge: 0,
+      deposit,
+      stampDuty,
+      purchaseFees,
+      bridgeFees: 0,
+      bridgeInterest: 0,
+      works,
+      holding: 0,
+      cashIn,
+      refiLoan,
+      ltvLoan,
+      icrLoan,
+      limitedBy,
+      requiredIcr: icr,
+      icrCover: refiLoan > 0 ? (refiRent * 12) / (refiLoan * A.refi.icrStressRate) : 0,
+      refiRent,
+      refiFees: 0,
+      released: 0,
+      moneyLeftIn: cashIn,
+      recycledPct: 0,
+      equityAfterRefi: endValue - refiLoan,
+      costBase: price + stampDuty + purchaseFees + works,
+    };
+  }
+
+  const bridge = A.bridging.use ? price * A.bridging.ltv : 0;
+  const deposit = price - bridge;
   const bridgeFees = bridge * (A.bridging.arrangementPct + A.bridging.exitPct);
   const bridgeInterest = bridge * A.bridging.monthlyRate * months;
-  const works = (Number(deal.refurbCost) || 0) * (1 + A.refurb.contingencyPct);
   const holding = A.refurb.holdingPerMonth * months;
   const cashIn = deposit + stampDuty + purchaseFees + bridgeFees + bridgeInterest + works + holding;
 
-  const icr = requiredIcr(A);
   const ltvLoan = arv * A.refi.ltv;
-  const icrLoan = refiRent > 0 ? (refiRent * 12) / (icr * A.refi.icrStressRate) : 0;
   const refiLoan = Math.min(ltvLoan, icrLoan);
   const limitedBy = icrLoan < ltvLoan ? 'rent' : 'ltv';
   const refiFees = refiLoan * A.refi.productFeePct + A.refi.brokerFee + A.refi.valuationFee + A.refi.legals;
@@ -91,6 +133,7 @@ export function calcBrr(deal, A) {
   return {
     price,
     months,
+    directMortgage: false,
     arv,
     rent,
     bridge,
@@ -200,7 +243,7 @@ export function project(deal, A, { years = 25, mode = 'tied', reinvest = false }
   const owners = ownersOf(A);
   const loan = brr.refiLoan;
   let balance = loan;
-  let value = brr.arv;
+  let value = brr.arv || brr.price;
   let rent = brr.rent;
   let cumCash = 0;
   let reinvestFund = 0;
@@ -285,7 +328,7 @@ export function maxOffer(deal, A, target) {
   const left = (p) => calcBrr({ ...deal, purchasePrice: p }, A).moneyLeftIn;
   if (left(1000) > target) return 0;
   let lo = 1000;
-  let hi = Math.max(1000000, (Number(deal.arv) || 0) * 2);
+  let hi = Math.max(1000000, (Number(deal.arv) || Number(deal.purchasePrice) || 0) * 2);
   for (let i = 0; i < 60; i += 1) {
     const mid = (lo + hi) / 2;
     if (left(mid) <= target) lo = mid;
@@ -295,11 +338,13 @@ export function maxOffer(deal, A, target) {
 }
 
 export function stressTests(deal, A, target) {
+  const isDirect = deal.monthsToRefi !== undefined && deal.monthsToRefi !== null && deal.monthsToRefi !== '' && Number(deal.monthsToRefi) === 0;
+  const baseMonths = isDirect ? 0 : (Number(deal.monthsToRefi) || 6);
   const scenarios = [
     { id: 'base', label: 'Base case', deal, A },
     { id: 'arv', label: 'ARV down-valued 10%', deal: { ...deal, arv: deal.arv * 0.9 }, A },
     { id: 'refurb', label: 'Refurb overrun 20%', deal: { ...deal, refurbCost: deal.refurbCost * 1.2 }, A },
-    { id: 'time', label: 'Works take 3 months longer', deal: { ...deal, monthsToRefi: (Number(deal.monthsToRefi) || 6) + 3 }, A },
+    ...(!isDirect ? [{ id: 'time', label: 'Works take 3 months longer', deal: { ...deal, monthsToRefi: baseMonths + 3 }, A }] : []),
     { id: 'rate', label: 'Refinance rate 2% higher', deal, A: { ...A, refi: { ...A.refi, rate: A.refi.rate + 0.02, icrStressRate: A.refi.icrStressRate + 0.02 } } },
     { id: 'rent', label: 'Rent 10% lower', deal: { ...deal, rent: deal.rent * 0.9, ...(deal.refiRent ? { refiRent: deal.refiRent * 0.9 } : {}) }, A },
     { id: 'combo', label: 'ARV −10% and refurb +20%', deal: { ...deal, arv: deal.arv * 0.9, refurbCost: deal.refurbCost * 1.2 }, A },

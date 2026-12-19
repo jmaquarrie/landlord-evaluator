@@ -316,51 +316,53 @@ function Workshop() {
               <button onClick={() => toggle(!archived)}>{archived ? 'Active agents' : 'Archived agents'}</button>
             </div>
           </Card>
-          <div className="grid items-start gap-4 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             {rows
               .filter((r) => r.archived === archived)
               .map((row) => (
-                <Card key={row.id}>
+                <Card key={row.id} className="flex h-full flex-col">
                   <div className="mb-3 flex items-center gap-3">
                     <Pip agent={row} />
                     <div className="min-w-0">
-                      <h2 className="break-words font-display text-lg font-semibold">
+                      <h2 className="truncate font-display text-lg font-semibold">
                         {row.name} {selected === keyOf(row) && <Tag tone="success">Default</Tag>}
                       </h2>
-                      <p className="break-words text-xs text-muted">
+                      <p className="truncate text-xs text-muted">
                         {options.find((o) => o.connection === row.connection)?.connectionLabel || 'Offline'} ·{' '}
                         {row.provider || 'Profile default'} · {row.model}
                       </p>
                     </div>
                   </div>
-                  <p className="mb-4 line-clamp-4 whitespace-pre-wrap break-words text-sm">{row.context}</p>
-                  <div className="mb-2 flex flex-wrap gap-2">
-                    {!row.archived && (
-                      <>
-                        <Button size="sm" onClick={() => edit(row)}>
-                          Edit
-                        </Button>
-                        {selected !== keyOf(row) && (
-                          <Button size="sm" disabled={busy} onClick={() => act(() => pick(row))}>
-                            Use for new chats
+                  <p className="mb-4 line-clamp-2 min-h-[2.5rem] whitespace-pre-wrap break-words text-sm">{row.context}</p>
+                  <div className="mt-auto">
+                    <div className="mb-2 flex flex-wrap gap-2">
+                      {!row.archived && (
+                        <>
+                          <Button size="sm" onClick={() => edit(row)}>
+                            Edit
                           </Button>
-                        )}
-                      </>
-                    )}
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => archive(row))}>
-                      {row.archived ? 'Restore' : 'Archive'}
-                    </Button>
+                          {selected !== keyOf(row) && (
+                            <Button size="sm" disabled={busy} onClick={() => act(() => pick(row))}>
+                              Use for new chats
+                            </Button>
+                          )}
+                        </>
+                      )}
+                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => archive(row))}>
+                        {row.archived ? 'Restore' : 'Archive'}
+                      </Button>
+                    </div>
+                    {!row.archived &&
+                      targets.map((target) => (
+                        <Destination
+                          key={target}
+                          row={row}
+                          busy={busy}
+                          target={target}
+                          onSync={() => act(() => sync(row, target))}
+                        />
+                      ))}
                   </div>
-                  {!row.archived &&
-                    targets.map((target) => (
-                      <Destination
-                        key={target}
-                        row={row}
-                        busy={busy}
-                        target={target}
-                        onSync={() => act(() => sync(row, target))}
-                      />
-                    ))}
                 </Card>
               ))}
           </div>

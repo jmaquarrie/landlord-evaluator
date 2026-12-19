@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../../state/store.jsx';
 import { money } from '../fields.js';
-import { Button, Modal, Select, TextInput } from '../../components/ui.jsx';
+import { Button, Modal, Segmented, Select, TextInput, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -37,6 +37,7 @@ function Projects() {
   }, JSON.stringify(filter));
   const [adding, setAdding] = useState(false);
   const [type, setType] = useState('');
+  const [view, setView] = useState('board');
   const templates = useLoad(() => api.get('/api/config/templates', { kind: 'project', all: 'true' }), 'tpl-all');
   const writable = session.entities.filter((e) => session.canWrite(e.id));
   // A project's type is its template's name (Maintenance, BRR purchase to let, HMO conversion...).
@@ -44,12 +45,33 @@ function Projects() {
   const all = data.data?.projects || [];
   const types = [...new Set(all.map(typeOf))].sort();
 
-  const cards = all.filter((p) => !type || typeOf(p) === type).map((p) => ({ p, prog: projectProgress(data.data.tasks.filter((t) => t.project_id === p.id)) }));
+  const cards = all.filter((p) => !type || typeOf(p) === type).map((p) => {
+    const pTasks = (data.data?.tasks || []).filter((t) => t.project_id === p.id);
+    return { p, tasks: pTasks, prog: projectProgress(pTasks) };
+  });
   const stages = [...new Set(cards.map((c) => c.prog.stage))];
 
   return (
     <>
-      <PageHeader title="Projects" subtitle="Purchases, refurbs and maintenance" actions={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New project</Button>} />
+      <PageHeader
+        title="Projects"
+        subtitle="Purchases, refurbs and maintenance"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented
+              size="sm"
+              label="Project view"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'board', label: 'Board' },
+                { value: 'calendar', label: 'Calendar' },
+              ]}
+            />
+            {writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New project</Button>}
+          </div>
+        }
+      />
       <ErrorNotice error={data.error} onRetry={data.reload} />
       {types.length > 1 && (
         <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Project type">
@@ -61,6 +83,8 @@ function Projects() {
       )}
       {data.loading ? <Loading /> : cards.length === 0 ? (
         <SectionEmpty title="No projects yet" body="Start one from a template when an offer is accepted. Tasks and due dates are laid out for you, and you can change the template in Settings." action={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New project</Button>} />
+      ) : view === 'calendar' ? (
+        <ProjectsCalendar cards={cards} />
       ) : (
         <div className="flex gap-4 overflow-x-auto pb-2">
           {stages.map((stage) => (
@@ -89,6 +113,198 @@ function Projects() {
       {session.isOwner && <div className="mt-4"><RefurbHistoryCard /></div>}
       {adding && <NewProjectModal entities={writable} defaultEntity={session.entity?.id} onClose={() => setAdding(false)} onSaved={(p) => navigate(`/project/${p.id}`)} />}
     </>
+  );
+}
+
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function ProjectsCalendar({ cards }) {
+  const today = todayIso();
+  const now = new Date();
+  const [calMonth, setCalMonth] = useState({ year: now.getFullYear(), month: now.getMonth() });
+  const [showProjects, setShowProjects] = useState(true);
+  const [showTasks, setShowTasks] = useState(true);
+
+  const shiftMonth = (delta) => {
+    setCalMonth(({ year, month }) => {
+      const d = new Date(Date.UTC(year, month + delta, 1));
+      return { year: d.getUTCFullYear(), month: d.getUTCMonth() };
+    });
+  };
+
+  const { year, month } = calMonth;
+  const firstDay = new Date(Date.UTC(year, month, 1));
+  const startOffset = (firstDay.getUTCDay() + 6) % 7;
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+  const monthLabel = firstDay.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+  const byDate = new Map();
+  const pushItem = (date, item) => {
+    if (!date) return;
+    const key = date.slice(0, 10);
+    if (!byDate.has(key)) byDate.set(key, []);
+    byDate.get(key).push(item);
+  };
+
+  for (const { p, tasks, prog } of cards) {
+    if (showProjects) {
+      if (p.data?.startOn) {
+        pushItem(p.data.startOn, {
+          id: `proj-start-${p.id}`,
+          kind: 'project',
+          label: `Start: ${p.name}`,
+          title: `${p.name} — Project start`,
+          href: `/project/${p.id}`,
+          done: prog.total > 0 && prog.done === prog.total,
+        });
+      }
+      const lastDue = tasks.map((t) => t.due_on).filter(Boolean).sort().at(-1);
+      if (lastDue && lastDue.slice(0, 10) !== p.data?.startOn?.slice(0, 10)) {
+        pushItem(lastDue, {
+          id: `proj-end-${p.id}`,
+          kind: 'project',
+          label: `Finish: ${p.name}`,
+          title: `${p.name} — Planned finish (${prog.done}/${prog.total} done)`,
+          href: `/project/${p.id}`,
+          done: prog.total > 0 && prog.done === prog.total,
+        });
+      }
+    }
+    if (showTasks) {
+      for (const t of tasks) {
+        if (!t.due_on) continue;
+        const overdue = !t.done_at && daysUntil(t.due_on) < 0;
+        pushItem(t.due_on, {
+          id: `task-${t.id}`,
+          kind: 'task',
+          label: t.name,
+          sublabel: p.name,
+          title: `${t.name} — ${p.name}${t.stage ? ` (${t.stage})` : ''}`,
+          href: `/project/${p.id}?task=${encodeURIComponent(t.id)}`,
+          done: !!t.done_at,
+          overdue,
+        });
+      }
+    }
+  }
+
+  const cells = [];
+  for (let i = 0; i < totalCells; i++) {
+    const d = new Date(Date.UTC(year, month, 1 - startOffset + i));
+    const iso = d.toISOString().slice(0, 10);
+    cells.push({
+      iso,
+      day: d.getUTCDate(),
+      inMonth: d.getUTCMonth() === month,
+      items: byDate.get(iso) || [],
+    });
+  }
+
+  return (
+    <div className="rounded-lg border border-line bg-white p-3 sm:p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Button size="sm" onClick={() => shiftMonth(-1)} aria-label="Previous month">← Prev</Button>
+          <h2 className="min-w-[150px] text-center font-display text-base font-semibold text-ink">{monthLabel}</h2>
+          <Button size="sm" onClick={() => shiftMonth(1)} aria-label="Next month">Next →</Button>
+          <Button size="sm" variant="ghost" onClick={() => setCalMonth({ year: now.getFullYear(), month: now.getMonth() })}>Today</Button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4 text-xs">
+          <label className="flex cursor-pointer items-center gap-1.5 font-medium text-ink">
+            <input
+              type="checkbox"
+              checked={showProjects}
+              onChange={(e) => setShowProjects(e.target.checked)}
+              className="h-4 w-4 accent-teal"
+            />
+            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-teal" aria-hidden="true" />
+            Projects
+          </label>
+          <label className="flex cursor-pointer items-center gap-1.5 font-medium text-ink">
+            <input
+              type="checkbox"
+              checked={showTasks}
+              onChange={(e) => setShowTasks(e.target.checked)}
+              className="h-4 w-4 accent-teal"
+            />
+            <span className="inline-block h-2.5 w-2.5 rounded-sm border border-amber-400 bg-lime" aria-hidden="true" />
+            Tasks
+          </label>
+        </div>
+      </div>
+
+      {!showProjects && !showTasks ? (
+        <p className="py-6 text-center text-sm text-muted">
+          Tick Projects, Tasks, or both to show dates on the calendar.
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <div className="min-w-[680px]">
+            <div className="grid grid-cols-7 border-b border-line bg-paper/60 text-center text-[11px] font-semibold uppercase tracking-wide text-muted">
+              {WEEKDAYS.map((w) => (
+                <div key={w} className="py-1.5">{w}</div>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 border-l border-line">
+              {cells.map((cell) => {
+                const isToday = cell.iso === today;
+                return (
+                  <div
+                    key={cell.iso}
+                    className={cx(
+                      'min-h-[104px] border-b border-r border-line p-1.5 align-top',
+                      !cell.inMonth && 'bg-paper/40 text-muted/70',
+                      isToday && 'bg-teal-soft/20',
+                    )}
+                  >
+                    <div className="mb-1 flex items-center justify-between">
+                      <span
+                        className={cx(
+                          'inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[11px] font-semibold tabular-nums',
+                          isToday ? 'bg-teal text-white' : cell.inMonth ? 'text-ink' : 'text-muted',
+                        )}
+                      >
+                        {cell.day}
+                      </span>
+                      {cell.items.length > 0 && (
+                        <span className="text-[10px] tabular-nums text-muted">{cell.items.length}</span>
+                      )}
+                    </div>
+                    <div className="space-y-1">
+                      {cell.items.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          title={item.title}
+                          onClick={() => navigate(item.href)}
+                          className={cx(
+                            'block w-full truncate rounded border px-1.5 py-0.5 text-left text-[11px] leading-tight transition',
+                            item.kind === 'project'
+                              ? 'border-teal/30 bg-teal-soft font-medium text-teal hover:bg-teal/15'
+                              : item.done
+                                ? 'border-line bg-paper text-muted line-through hover:bg-line/40'
+                                : item.overdue
+                                  ? 'border-amber-400 bg-amber-100 font-medium text-amber-950 hover:bg-amber-200'
+                                  : 'border-lime bg-lime/45 font-medium text-ink hover:bg-lime/70',
+                          )}
+                        >
+                          {item.label}
+                          {item.sublabel && (
+                            <span className="ml-1 font-normal opacity-75">· {item.sublabel}</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

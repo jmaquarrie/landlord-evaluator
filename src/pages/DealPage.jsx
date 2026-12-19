@@ -4,6 +4,7 @@ import { analyseDeal } from '../lib/analyse.js';
 import { gbpK, pct } from '../lib/format.js';
 import { dealStages } from '../lib/defaults.js';
 import { serverConfigured } from '../os/api.js';
+import { confirmDialog } from '../os/ConfirmDialog.jsx';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
 import { Button, EmptyState, Notice, Stat, Tabs, Tag, cx, scoreTone } from '../components/ui.jsx';
@@ -60,11 +61,16 @@ export default function DealPage({ id, tab = 'brr' }) {
   const props = { deal, a, update, evidence, assumptions, buyBox };
   const activeTab = TABS.some((t) => t.id === tab) ? tab : 'brr';
 
-  const remove = () => {
-    if (window.confirm(`Delete ${deal.address}? This can't be undone.`)) {
-      deleteDeal(deal.id);
-      navigate('/deals');
-    }
+  const remove = async () => {
+    if (!(await confirmDialog({
+      title: 'Delete deal',
+      message: `Delete ${deal.address}? This can't be undone.`,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      danger: true,
+    }))) return;
+    deleteDeal(deal.id);
+    navigate('/deals');
   };
 
   return (

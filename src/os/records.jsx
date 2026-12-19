@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button, Card, Modal, Select, TextArea, TextInput } from '../components/ui.jsx';
 import { api, useLoad } from './api.js';
+import { confirmDialog } from './ConfirmDialog.jsx';
 import { CustomFieldInputs, ErrorNotice, Loading, Table, TableHeader, formatCustom, useFieldDefs } from './components.jsx';
 
 /**
@@ -48,7 +49,13 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
     }
   };
   const remove = async () => {
-    if (!window.confirm('Delete this record? This is recorded in the audit log.')) return;
+    if (!(await confirmDialog({
+      title: 'Delete record',
+      message: 'Delete this record? This is recorded in the audit log.',
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      danger: true,
+    }))) return;
     try {
       await api.del(`/api/${path}/${record.id}`);
       onDelete?.();

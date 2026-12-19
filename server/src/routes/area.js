@@ -8,7 +8,7 @@
 import { assertCan, requireOwner } from '../domain/access.js';
 import { badRequest } from '../domain/errors.js';
 import { createRecord, getRecord, resource } from '../domain/records.js';
-import { areaReport, epcConfigured, importOnsRents, onsAreas } from '../domain/areaData.js';
+import { areaReport, epcConfigured, importOnsRents, onsAreas, rentLookup } from '../domain/areaData.js';
 import { accessOf } from './records.js';
 
 export default async function areaRoutes(app, { db, fetchImpl = fetch, env = process.env }) {
@@ -20,6 +20,21 @@ export default async function areaRoutes(app, { db, fetchImpl = fetch, env = pro
     if (!postcode) throw badRequest('postcode is required');
     return areaReport(db, { postcode, address: address || null, beds: beds === undefined || beds === '' ? null : Number(beds) }, { fetchImpl, env });
   });
+
+  const handleRentLookup = async (req) => {
+    const access = accessOf(req);
+    requireOwner(access);
+    const src = req.method === 'GET' ? req.query : req.body || {};
+    const { postcode, beds, propertyType } = src;
+    if (!postcode) throw badRequest('postcode is required');
+    const bedsNum = beds === undefined || beds === null || beds === '' ? null : Number(beds);
+    if (bedsNum !== null && (!Number.isFinite(bedsNum) || bedsNum < 0 || bedsNum > 20)) {
+      throw badRequest('beds must be a number between 0 and 20');
+    }
+    return rentLookup(db, { postcode, beds: bedsNum, propertyType: propertyType || null }, { fetchImpl, actor: access.actor });
+  };
+  app.get('/api/area/rent-lookup', handleRentLookup);
+  app.post('/api/area/rent-lookup', handleRentLookup);
 
   app.post('/api/properties/:id/area-data', async (req) => {
     const access = accessOf(req);

@@ -9,10 +9,47 @@ const round4 = (n) => Math.round(n * 10000) / 10000;
 const monthStart = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
 const hostOf = (url) => { try { return new URL(url).host; } catch { return null; } };
 
-/** Price of a call from the price table: per million tokens, by model name, else "default". */
-export function costOf(cfg, model, promptTokens, completionTokens) {
+export const DEFAULT_MODEL_COSTS = {
+  'gpt-4o': { in: 2.5, out: 10, currency: 'USD' },
+  'gpt-4o-mini': { in: 0.15, out: 0.6, currency: 'USD' },
+  'gpt-4.1': { in: 2, out: 8, currency: 'USD' },
+  'gpt-4.1-mini': { in: 0.4, out: 1.6, currency: 'USD' },
+  'o1': { in: 15, out: 60, currency: 'USD' },
+  'o3-mini': { in: 1.1, out: 4.4, currency: 'USD' },
+  'o4-mini': { in: 1.1, out: 4.4, currency: 'USD' },
+  'claude-3.5-sonnet': { in: 3, out: 15, currency: 'USD' },
+  'claude-3-5-sonnet': { in: 3, out: 15, currency: 'USD' },
+  'claude-3.7-sonnet': { in: 3, out: 15, currency: 'USD' },
+  'claude-sonnet-4': { in: 3, out: 15, currency: 'USD' },
+  'claude-3.5-haiku': { in: 0.8, out: 4, currency: 'USD' },
+  'gemini-2.5-flash': { in: 0.15, out: 0.6, currency: 'USD' },
+  'gemini-2.5-pro': { in: 1.25, out: 10, currency: 'USD' },
+  'gemini-2.0-flash': { in: 0.1, out: 0.4, currency: 'USD' },
+  'deepseek-chat': { in: 0.27, out: 1.1, currency: 'USD' },
+  'deepseek-reasoner': { in: 0.55, out: 2.19, currency: 'USD' },
+};
+
+const USD_TO_GBP = 0.79;
+
+function lookupModelPrice(table, model) {
+  if (!table || typeof table !== 'object' || !model) return null;
+  if (table[model]) return table[model];
+  const short = model.includes('/') ? model.slice(model.indexOf('/') + 1) : null;
+  if (short && table[short]) return table[short];
+  return null;
+}
+
+/** Price of a call from settings.model_costs (preferred) or ai_budget.pricesPerMillionTokensGbp, else "default". */
+export function costOf(cfg, model, promptTokens, completionTokens, modelCosts = null) {
+  const mc = lookupModelPrice(modelCosts, model);
+  if (mc && typeof mc === 'object') {
+    const inRate = Number(mc.in ?? mc.input) || 0;
+    const outRate = Number(mc.out ?? mc.output) || 0;
+    const factor = mc.currency === 'USD' ? (Number(mc.usdToGbp) || USD_TO_GBP) : 1;
+    return round4(((inRate * promptTokens + outRate * completionTokens) / 1e6) * factor);
+  }
   const prices = cfg?.pricesPerMillionTokensGbp || {};
-  const p = prices[model] || prices.default || { in: 0, out: 0 };
+  const p = lookupModelPrice(prices, model) || prices.default || { in: 0, out: 0 };
   return round4(((Number(p.in) || 0) * promptTokens + (Number(p.out) || 0) * completionTokens) / 1e6);
 }
 
@@ -24,6 +61,9 @@ export async function budgetStatus(db, { at = new Date() } = {}) {
     'SELECT job, model, count(*)::int AS calls, sum(prompt_tokens)::int AS prompt_tokens, sum(completion_tokens)::int AS completion_tokens, sum(cost_gbp) AS cost FROM ai_usage WHERE at >= $1 GROUP BY job, model ORDER BY job, model',
     [from],
   )).rows.map((r) => ({ ...r, cost: round4(Number(r.cost) || 0) }));
+  const models = (await db.query(
+    'SELECT DISTINCT model FROM ai_usage WHERE model IS NOT NULL ORDER BY model',
+  )).rows.map((r) => r.model);
   const spent = round4(rows.reduce((s, r) => s + r.cost, 0));
   const cap = Number(cfg.monthlyCapGbp) || 0;
   return {
@@ -33,6 +73,8 @@ export async function budgetStatus(db, { at = new Date() } = {}) {
     over: cap ? spent >= cap : false,
     tokens: rows.reduce((s, r) => s + r.prompt_tokens + r.completion_tokens, 0),
     byJob: rows,
+    models,
+    defaultModelCosts: DEFAULT_MODEL_COSTS,
   };
 }
 
@@ -45,10 +87,10 @@ export async function allowance(db, { estimateGbp = 0 } = {}) {
 }
 
 export async function logUsage(db, { job, provider = null, model = null, promptTokens = 0, completionTokens = 0, costGbp = null, actor = null, ok = true, note = null }) {
-  const cfg = (await setting(db, 'ai_budget')) || {};
+  const [cfg, modelCosts] = await Promise.all([setting(db, 'ai_budget'), setting(db, 'model_costs')]);
   const p = Math.max(0, Math.round(Number(promptTokens) || 0));
   const c = Math.max(0, Math.round(Number(completionTokens) || 0));
-  const cost = costGbp !== null && costGbp !== undefined && Number.isFinite(Number(costGbp)) ? Math.max(0, Number(costGbp)) : costOf(cfg, model, p, c);
+  const cost = costGbp !== null && costGbp !== undefined && Number.isFinite(Number(costGbp)) ? Math.max(0, Number(costGbp)) : costOf(cfg || {}, model, p, c, modelCosts || {});
   const { rows } = await db.query(
     `INSERT INTO ai_usage (id, job, provider, model, prompt_tokens, completion_tokens, cost_gbp, actor, ok, note)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
@@ -60,8 +102,8 @@ export async function logUsage(db, { job, provider = null, model = null, promptT
 // Apply the same cap to JSON calls and the existing streaming Hermes client.
 export async function checkBudget(db, model) {
   if (db) {
-    const cfg = (await setting(db, 'ai_budget')) || {};
-    const paid = costOf(cfg, model, 1e6, 1e6) > 0;
+    const [cfg, modelCosts] = await Promise.all([setting(db, 'ai_budget'), setting(db, 'model_costs')]);
+    const paid = costOf(cfg || {}, model, 1e6, 1e6, modelCosts || {}) > 0;
     if (paid) {
       const b = await budgetStatus(db);
       if (b.over) throw new HttpError(429, `Monthly AI cap of £${b.cap} reached (spent £${b.spent}). Raise it in Settings > Assistant or use a free model.`);

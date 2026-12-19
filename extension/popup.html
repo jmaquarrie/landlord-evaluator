@@ -95,6 +95,30 @@
       <button type="submit" class="primary" id="save">Save as new deal</button>
       <div id="readers" class="hint"></div>
     </form>
+
+    <form id="gmail-form" class="hidden" autocomplete="off">
+      <div class="row">
+        <div>
+          <label for="gmail-sender-name">Sender name</label>
+          <input id="gmail-sender-name">
+        </div>
+        <div>
+          <label for="gmail-company">Company / domain</label>
+          <input id="gmail-company">
+        </div>
+      </div>
+      <label for="gmail-sender-email">Sender email</label>
+      <input id="gmail-sender-email" type="email" required>
+      <label for="gmail-subject">Subject</label>
+      <input id="gmail-subject">
+      <label for="gmail-body">Body snippet</label>
+      <textarea id="gmail-body" rows="5"></textarea>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer;color:var(--ink);font-size:12px;">
+        <input id="gmail-push-future" type="checkbox" style="width:auto;margin:0;">
+        <span>Push future emails direct to inbox</span>
+      </label>
+      <button type="submit" class="primary" id="gmail-save">Save to NectarOS</button>
+    </form>
   </main>
   <script src="scrape.js"></script>
   <script type="module" src="popup.js"></script>

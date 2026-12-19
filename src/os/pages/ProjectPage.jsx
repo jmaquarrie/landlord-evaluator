@@ -1,10 +1,12 @@
 import { useStore } from '../../state/store.jsx';
 import { hashQuery } from '../../router.js';
-import { useState } from 'react';
-import { Button, Card, Notice, Row, cx } from '../../components/ui.jsx';
+import { useEffect, useState } from 'react';
+import { Button, Card, Notice, Row, Tag, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
-import { AttachmentsPanel, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { EntityChip, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import DriveFiles from '../DriveFiles.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { money } from '../fields.js';
 import { dayMonth, daysUntil } from '../format.js';
@@ -29,6 +31,23 @@ function Project({ id }) {
   const [revision,refresh]=useState(0);
   const [editingTask, setEditingTask] = useState(null);
   const [error, setError] = useState(null);
+  const [collapsed, setCollapsed] = useState({});
+  const [autoInitKey, setAutoInitKey] = useState(null);
+
+  useEffect(() => {
+    if (!tasks.data || autoInitKey === id) return;
+    const targetTaskId = hashQuery().task;
+    const names = [...new Set([...(template.data?.body?.stages?.map((s) => s.name) || []), ...tasks.data.map((t) => t.stage)])];
+    const initial = {};
+    for (const s of names) {
+      const ts = tasks.data.filter((t) => t.stage === s);
+      const allDone = ts.length > 0 && ts.every((t) => t.done_at);
+      const hasTarget = targetTaskId && ts.some((t) => t.id === targetTaskId);
+      if (allDone && !hasTarget) initial[s] = true;
+    }
+    setCollapsed(initial);
+    setAutoInitKey(id);
+  }, [tasks.data, template.data, id, autoInitKey]);
 
   if (project.loading) return <Loading />;
   if (project.error) return <ErrorNotice error={project.error} />;
@@ -46,6 +65,7 @@ function Project({ id }) {
     return 'Next';
   };
   const contactName = (cid) => contacts.data?.find((c) => c.id === cid)?.name;
+  const toggleStage = (s) => setCollapsed((prev) => ({ ...prev, [s]: !prev[s] }));
 
   const toggle = async (t) => {
     setError(null);
@@ -106,25 +126,50 @@ function Project({ id }) {
           {stageNames.map((s) => {
             const ts = list.filter((t) => t.stage === s);
             if (!ts.length) return null;
+            const doneCount = ts.filter((t) => t.done_at).length;
+            const pct = Math.round((doneCount / ts.length) * 100);
+            const isCollapsed = !!collapsed[s];
             return (
-              <Card key={s} title={s} subtitle={`${ts.filter((t) => t.done_at).length} of ${ts.length} done`}>
-                <ul className="divide-y divide-line">
-                  {ts.map((t) => {
-                    const late = !t.done_at && t.due_on && daysUntil(t.due_on) < 0;
-                    return (
-                      <li key={t.id} ref={el=>{if(el && hashQuery().task===t.id)el.scrollIntoView({block:'center'});}} className={cx("flex items-center gap-3 py-2.5",hashQuery().task===t.id && "bg-teal-soft")}>
-                        <input type="checkbox" checked={!!t.done_at} disabled={!canWrite} onChange={() => toggle(t)} aria-label={`Done: ${t.name}`} className="h-5 w-5 accent-teal" />
-                        <button type="button" disabled={!canWrite} onClick={() => setEditingTask(t)} className="min-w-0 flex-1 text-left">
-                          <div className={cx('text-sm font-medium', t.done_at && 'text-muted line-through')}>{t.name}</div>
-                          {t.data?.evidence?.length > 0 && <div className="text-xs text-muted">Needs: {t.data.evidence.join(', ')}</div>}
-                        </button>
-                        <span className="hidden text-xs text-muted sm:block">{t.owner_contact_id ? <a className="text-teal" href={"#/contact/"+t.owner_contact_id}>{contactName(t.owner_contact_id)}</a> : t.data?.owner}</span>
-                        <span className={cx('w-16 text-right text-xs tabular-nums', late ? 'font-semibold text-rose-700' : 'text-ink')}>{dayMonth(t.due_on)}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </Card>
+              <section key={s} className="rounded-lg border border-line bg-white p-3 sm:p-4">
+                <button
+                  type="button"
+                  onClick={() => toggleStage(s)}
+                  aria-expanded={!isCollapsed}
+                  className={cx(
+                    'flex w-full items-center justify-between gap-2 rounded-md text-left hover:opacity-80',
+                    !isCollapsed && 'mb-3',
+                  )}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="w-3 shrink-0 text-xs text-muted" aria-hidden="true">
+                      {isCollapsed ? '▸' : '▾'}
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="truncate text-sm font-semibold text-ink">{s}</h2>
+                      <p className="text-xs text-muted">{doneCount} of {ts.length} done</p>
+                    </div>
+                  </div>
+                  <Tag tone={pct === 100 ? 'success' : pct > 0 ? 'accent' : 'neutral'}>{pct}%</Tag>
+                </button>
+                {!isCollapsed && (
+                  <ul className="divide-y divide-line">
+                    {ts.map((t) => {
+                      const late = !t.done_at && t.due_on && daysUntil(t.due_on) < 0;
+                      return (
+                        <li key={t.id} ref={el=>{if(el && hashQuery().task===t.id)el.scrollIntoView({block:'center'});}} className={cx("flex items-center gap-3 py-2.5",hashQuery().task===t.id && "bg-teal-soft")}>
+                          <input type="checkbox" checked={!!t.done_at} disabled={!canWrite} onChange={() => toggle(t)} aria-label={`Done: ${t.name}`} className="h-5 w-5 accent-teal" />
+                          <button type="button" disabled={!canWrite} onClick={() => setEditingTask(t)} className="min-w-0 flex-1 text-left">
+                            <div className={cx('text-sm font-medium', t.done_at && 'text-muted line-through')}>{t.name}</div>
+                            {t.data?.evidence?.length > 0 && <div className="text-xs text-muted">Needs: {t.data.evidence.join(', ')}</div>}
+                          </button>
+                          <span className="hidden text-xs text-muted sm:block">{t.owner_contact_id ? <a className="text-teal" href={"#/contact/"+t.owner_contact_id}>{contactName(t.owner_contact_id)}</a> : t.data?.owner}</span>
+                          <span className={cx('w-16 text-right text-xs tabular-nums', late ? 'font-semibold text-rose-700' : 'text-ink')}>{dayMonth(t.due_on)}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
             );
           })}
           {canWrite && (
@@ -140,7 +185,7 @@ function Project({ id }) {
             <Row label="Planned finish" value={dayMonth(list.map((t) => t.due_on).filter(Boolean).sort().at(-1))} />
             <Row label="Tasks done" value={`${prog.done} of ${prog.total}`} />
           </Card>
-          <AttachmentsPanel recordType="project" recordId={p.id} canWrite={canWrite} title="Photos and evidence" />
+          <DriveFiles recordType="project" recordId={p.id} canWrite={canWrite} title="Photos and evidence" />
         </div>
       </div>
       {editingTask && (
@@ -174,7 +219,13 @@ function Budget({ p, canWrite, changed }) {
   const [busy,setBusy] = useState(false);
   async function allocate(line) {
     const refund = !line.project_id && line.amount > 0;
-    if (refund && !window.confirm('Confirm ' + money(line.amount) + ' is a refund for this project. It will reduce the recorded spend.')) return;
+    if (refund && !(await confirmDialog({
+      title: 'Confirm refund',
+      message: `Confirm ${money(line.amount)} is a refund for this project. It will reduce the recorded spend.`,
+      confirmLabel: 'Confirm',
+      cancelLabel: 'Cancel',
+      danger: false,
+    }))) return;
     setBusy(true);
     setProblem(null);
     try {

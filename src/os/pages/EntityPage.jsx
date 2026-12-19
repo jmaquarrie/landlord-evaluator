@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, Card, Modal, Notice, Row, Select, Tag, TextInput } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { AttachmentsPanel, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import { dayMonth, dueLabel, dueTone, kindLabel, sharePct, todayIso } from '../format.js';
@@ -64,7 +65,13 @@ function Entity({ id }) {
     }
   };
   const archive = async () => {
-    if (!window.confirm(`Archive ${e.name}? It disappears from the switcher; its history stays.`)) return;
+    if (!(await confirmDialog({
+      title: 'Archive entity',
+      message: `Archive ${e.name}? It disappears from the switcher; its history stays.`,
+      confirmLabel: 'Archive',
+      cancelLabel: 'Cancel',
+      danger: true,
+    }))) return;
     await api.patch(`/api/entities/${e.id}`, { archived_at: new Date().toISOString() });
     await session.reload();
     navigate('/portfolio/entities');

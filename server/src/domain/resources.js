@@ -97,16 +97,35 @@ export const RESOURCES = {
     custom: 'deal',
     ownedBy: 'entity',
   },
+  companies: {
+    scope: 'shared',
+    table: 'companies',
+    columns: ['name', 'kind', 'website', 'email', 'phone', 'address', 'notes', 'tags', 'custom'],
+    softDelete: true,
+    json: ['custom'],
+    arrays: ['tags'],
+    custom: 'company',
+    required: ['name'],
+    search: ['name', 'kind', 'website', 'email', 'phone', 'address'],
+  },
   contacts: {
     scope: 'shared',
     table: 'contacts',
-    columns: ['kind', 'name', 'company', 'email', 'phone', 'trades', 'tags', 'core_team', 'custom', 'follow_up_days', 'next_follow_up_on'],
+    columns: ['kind', 'name', 'company', 'company_id', 'email', 'phone', 'trades', 'tags', 'core_team', 'custom', 'follow_up_days', 'next_follow_up_on'],
     softDelete: true, // DELETE archives (deleted_at); purged after settings.archive.contactDays
     json: ['custom'],
     arrays: ['trades', 'tags'],
     custom: 'contact',
     required: ['name'],
     search: ['name', 'company', 'email', 'phone'],
+  },
+  viewings: {
+    scope: 'owner',
+    table: 'viewings',
+    columns: ['deal_id', 'property_id', 'title', 'address', 'postcode', 'scheduled_for', 'status', 'checklist', 'notes', 'contact_id', 'company_id', 'custom'],
+    json: ['checklist', 'custom'],
+    required: ['title', 'scheduled_for'],
+    search: ['title', 'address', 'postcode', 'notes'],
   },
   'record-links': {
     scope: 'linked',
@@ -280,6 +299,8 @@ export const RECORD_TYPE_PATHS = {
   property: 'properties',
   deal: 'deals',
   contact: 'contacts',
+  company: 'companies',
+  viewing: 'viewings',
   project: 'projects',
   task: 'tasks',
   loan: 'loans',
@@ -291,5 +312,5 @@ export const RECORD_TYPE_PATHS = {
 
 /** Record types that can hold attachments and custom fields (used by Settings and uploads). */
 export const RECORD_TYPES = [
-  'person', 'entity', 'property', 'deal', 'contact', 'project', 'task', 'loan', 'insurance', 'ledger', 'compliance', 'tenancy',
+  'person', 'entity', 'property', 'deal', 'contact', 'company', 'viewing', 'project', 'task', 'loan', 'insurance', 'ledger', 'compliance', 'tenancy',
 ];

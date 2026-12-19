@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Segmented, cx } from '../components/ui.jsx';
 import { api } from './api.js';
+import { confirmDialog } from './ConfirmDialog.jsx';
 import { useSession } from './session.jsx';
 
 // Sections whose second part is a record id, not a tab.
@@ -210,7 +211,14 @@ export function EnhancementsSettings() {
   useEffect(() => { load().catch(setError); }, [load]);
   const complete = async () => {
     const ids = items.filter((i) => i.status === 'open').map((i) => i.id);
-    if (!ids.length || !window.confirm('Mark all ' + ids.length + ' open enhancements as done? Dropped items will stay dropped.')) return;
+    if (!ids.length) return;
+    if (!(await confirmDialog({
+      title: 'Mark enhancements as done',
+      message: `Mark all ${ids.length} open enhancements as done? Dropped items will stay dropped.`,
+      confirmLabel: 'Mark as done',
+      cancelLabel: 'Cancel',
+      danger: false,
+    }))) return;
     setBusy(true);
     setError(null);
     try {

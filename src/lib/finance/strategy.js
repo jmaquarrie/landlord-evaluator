@@ -108,12 +108,14 @@ export function strategyIncome(deal) {
  * `baseRent` is the long-let rent, used for the refinance when an SA lender figure isn't given.
  */
 export function applyStrategy(inputs, A, deal) {
+  const isDirect = deal?.monthsToRefi === 0 || (typeof deal?.monthsToRefi === 'string' && deal.monthsToRefi.trim() === '0') || inputs?.monthsToRefi === 0;
+  const baseInputs = isDirect ? { ...inputs, monthsToRefi: 0 } : inputs;
   const inc = strategyIncome(deal);
-  if (!inc) return { inputs, A, income: null };
-  const refiRent = inc.lenderRent ?? inputs.rent;
+  if (!inc) return { inputs: baseInputs, A, income: null };
+  const refiRent = inc.lenderRent ?? baseInputs.rent;
   return {
     income: inc,
-    inputs: { ...inputs, rent: inc.grossMonthly, refiRent, refurbCost: inputs.refurbCost + inc.furnishing },
+    inputs: { ...baseInputs, rent: inc.grossMonthly, refiRent, refurbCost: baseInputs.refurbCost + inc.furnishing },
     A: {
       ...A,
       operating: {

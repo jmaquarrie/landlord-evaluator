@@ -7,10 +7,12 @@
 //   GET /api/reports/cashflow?entity_id=&months=12&rateRisePoints=&voidMonthsPerProperty=&rentDropPercent=&bigRepairGbp=&stressFixed=
 //   GET /api/reports/books?from=&to=|tax_year=[&entity_id=]           FreeAgent books: months, categories, properties, bank
 //   GET /api/reports/bank-lines?from=&to=&q=&status=explained|unexplained[&entity_id=]
+//   GET /api/reports/balance-sheet?tax_year=|from=&to=&granularity=full|month|quarter[&entity_id=]
+//   GET /api/reports/vacancies?tax_year=|from=&to=[&entity_id=]
 // Members see only the entities they can read, and no per-person figures.
 import { badRequest } from '../domain/errors.js';
 import { requireOwner } from '../domain/access.js';
-import { mtdPack, profitAndLoss, taxYearOf } from '../domain/reports.js';
+import { balanceSheet, mtdPack, profitAndLoss, taxYearOf, vacancyReport } from '../domain/reports.js';
 import { today } from '../domain/ids.js';
 import { accessOf } from './records.js';
 import { forecastFor } from '../domain/cashflow.js';
@@ -24,12 +26,12 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 function rangeOf(q) {
   if (q.from || q.to) {
     if (!ISO.test(q.from || '') || !ISO.test(q.to || '')) throw badRequest('from and to must be YYYY-MM-DD');
-    return { from: q.from, to: q.to, label: `${q.from} to ${q.to}` };
+    return { from: q.from, to: q.to, label: `${q.from} to ${q.to}`, startYear: taxYearOf(q.from).startYear };
   }
   const year = q.tax_year ? Number(q.tax_year) : taxYearOf(today()).startYear;
   if (!Number.isInteger(year) || year < 2000 || year > 2100) throw badRequest('tax_year is the year it starts, e.g. 2026 for 2026/27');
   const t = taxYearOf(`${year}-04-06`);
-  return { from: t.start, to: t.end, label: t.label };
+  return { from: t.start, to: t.end, label: t.label, startYear: t.startYear };
 }
 
 const csvCell = (v) => {
@@ -66,6 +68,24 @@ export default async function reportRoutes(app, { db }) {
       entityIds: await readable(req), from: req.query.from || null, to: req.query.to || null,
       q: req.query.q ? String(req.query.q).slice(0, 100) : null, status: req.query.status || null, limit: req.query.limit,
     });
+  });
+
+  app.get('/api/reports/balance-sheet', async (req) => {
+    const access = accessOf(req);
+    const range = rangeOf(req.query);
+    const granularity = req.query.granularity ? String(req.query.granularity) : 'full';
+    if (!['full', 'month', 'quarter'].includes(granularity)) throw badRequest('granularity must be full, month or quarter');
+    let entityIds = req.query.entity_id ? [String(req.query.entity_id)] : null;
+    if (!access.isOwner) entityIds = (entityIds || [...access.read]).filter((id) => access.read.has(id));
+    return balanceSheet(db, { from: range.from, to: range.to, startYear: range.startYear, granularity, entityIds });
+  });
+
+  app.get('/api/reports/vacancies', async (req) => {
+    const access = accessOf(req);
+    const range = rangeOf(req.query);
+    let entityIds = req.query.entity_id ? [String(req.query.entity_id)] : null;
+    if (!access.isOwner) entityIds = (entityIds || [...access.read]).filter((id) => access.read.has(id));
+    return vacancyReport(db, { from: range.from, to: range.to, entityIds });
   });
 
   app.get('/api/reports/pnl.csv', async (req, reply) => {

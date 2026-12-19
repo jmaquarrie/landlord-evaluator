@@ -127,12 +127,20 @@ function Rule({ field, rule, change, types }) {
   );
 }
 
+const normalizeExcluded = (raw) =>
+  String(raw || '')
+    .split(/[\s,;]+/)
+    .map((s) => s.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+    .filter((s) => s.length >= 2);
+
 function blank(defaults) {
   return {
     name: '',
     postcode: '',
     agent: '',
     websites: [],
+    excludedPostcodes: [],
+    timeoutMinutes: defaults.timeoutMinutes ?? 3,
     intervalMinutes: defaults.intervalMinutes,
     resultsPerSite: defaults.resultsPerSite,
     rules: Object.fromEntries(
@@ -158,6 +166,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
   const [start, setStart] = useState(localTime(initial.next_run_at));
   const [interval, setIntervalParts] = useState(() => intervalParts(config.intervalMinutes));
   const [extra, setExtra] = useState('');
+  const [excludedInput, setExcludedInput] = useState('');
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
   const agents = useLoad(() => api.get('/api/hermes/agents'), 'research-agents');
@@ -173,6 +182,13 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
       setExtra('');
     }
   };
+  const addExcluded = () => {
+    const tokens = normalizeExcluded(excludedInput);
+    if (tokens.length) {
+      update({ excludedPostcodes: unique([...(config.excludedPostcodes || []), ...tokens]) });
+      setExcludedInput('');
+    }
+  };
   const save = async (e) => {
     e.preventDefault();
     setError(null);
@@ -186,6 +202,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
           ...config,
           intervalMinutes: Number(interval.count) * multiplier,
           websites: unique([...config.websites, extra.trim()]),
+          excludedPostcodes: unique([...(config.excludedPostcodes || []), ...normalizeExcluded(excludedInput)]),
         },
       };
       if (enabled && start !== localTime(initial.next_run_at))
@@ -230,6 +247,58 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
           />
         </div>
         <Rule field={filters[0]} rule={config.rules.distance} change={(p) => updateRule('distance', p)} />
+        <div className="mt-4 space-y-2 border-b border-line pb-4">
+          <div className="flex flex-wrap items-end gap-2">
+            <TextInput
+              className="min-w-0 flex-1"
+              label="Exclude postcodes"
+              value={excludedInput}
+              placeholder="FY69, BB1 (comma or space separated prefixes)"
+              maxLength={200}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addExcluded();
+                }
+              }}
+              onChange={setExcludedInput}
+            />
+            <Button onClick={addExcluded} disabled={!normalizeExcluded(excludedInput).length}>
+              Add prefix
+            </Button>
+          </div>
+          {(config.excludedPostcodes || []).length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              {(config.excludedPostcodes || []).map((prefix) => (
+                <span key={prefix} className="inline-flex items-center gap-1 rounded-md border border-line bg-paper px-2 py-0.5 font-medium text-ink">
+                  {prefix}
+                  <button
+                    type="button"
+                    aria-label={`Remove excluded postcode ${prefix}`}
+                    onClick={() => update({ excludedPostcodes: config.excludedPostcodes.filter((p) => p !== prefix) })}
+                    className="ml-0.5 text-muted hover:text-rose-700"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          {Array.isArray(defaults?.blacklistedPostcodes) && defaults.blacklistedPostcodes.length > 0 && (
+            <div className="rounded-md bg-paper p-2.5 text-xs">
+              <div className="mb-1 font-medium text-muted">
+                Global blacklisted postcodes (always excluded across all searches):
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {defaults.blacklistedPostcodes.map((p) => (
+                  <Tag key={p} tone="neutral" title="Always excluded (global Deal inbox blacklist)">
+                    {p}
+                  </Tag>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
         <div className="mt-3 space-y-3">
           <h3 className="text-sm font-semibold">Websites to search</h3>
           <p className="text-xs text-muted">
@@ -354,8 +423,8 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
             max={30}
             step={1}
             label="Minutes per website"
-            value={config.timeoutMinutes ?? 8}
-            hint="Each site gets its own limit of 1 to 30 minutes. For a slow portal, try 3–5 results and paste the public search results URL."
+            value={config.timeoutMinutes ?? 3}
+            hint="Default is 3 minutes (180 seconds) per website, adjustable from 1 to 30 minutes. For a slow portal, try 3–5 results and paste the public search results URL."
             onChange={(timeoutMinutes) => update({ timeoutMinutes })}
           />
           <Toggle
@@ -396,6 +465,11 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
 
 function RunReport({ run }) {
   const { report: r } = run;
+  const reasonLabel = (k) => {
+    const base = k.split(':').at(-1);
+    const label = base === 'excludedPostcode' ? 'Excluded postcode' : filterName(base);
+    return (k.startsWith('missing:') ? 'Missing ' : '') + label;
+  };
   return (
     <div className="mt-2 space-y-2 border-t border-line py-2 text-xs">
       <div className="flex flex-wrap items-center gap-2">
@@ -421,7 +495,7 @@ function RunReport({ run }) {
           {r.transport} · {r.timeoutMinutes} min limit per site
         </p>
       )}
-      {r.error && <p>{r.error}</p>}
+      {r.error && <p className="font-medium text-rose-700">{r.error}</p>}
       {r.sites?.map((site) => (
         <div key={site.site} className="rounded-md bg-paper p-2">
           <span className="font-semibold">{siteName(site.site)}</span>
@@ -429,7 +503,24 @@ function RunReport({ run }) {
           {site.startedAt && site.seconds == null && run.status === 'running' ? (
             <p>Checking listings…</p>
           ) : site.error ? (
-            <p className="text-rose-700">{site.error}</p>
+            <>
+              <p className="text-rose-700">{site.error}</p>
+              {site.diagnostic && (
+                <p className="mt-0.5 text-[11px] text-muted">
+                  Diagnostic:{' '}
+                  {[
+                    site.diagnostic.phase && `step=${site.diagnostic.phase}`,
+                    site.diagnostic.httpStatus && `http=${site.diagnostic.httpStatus}`,
+                    site.diagnostic.status && `status=${site.diagnostic.status}`,
+                    site.diagnostic.code && `code=${site.diagnostic.code}`,
+                    site.diagnostic.errorName && `type=${site.diagnostic.errorName}`,
+                    site.diagnostic.detail && site.diagnostic.detail !== site.error && site.diagnostic.detail,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
+            </>
           ) : (
             <p>
               {site.checked} returned · {site.added} new · {site.filtered} filtered out ·{' '}
@@ -441,10 +532,7 @@ function RunReport({ run }) {
           {Object.keys(site.reasons).length > 0 && (
             <p className="text-muted">
               {Object.entries(site.reasons)
-                .map(
-                  ([k, n]) =>
-                    (k.startsWith('missing:') ? 'Missing ' : '') + filterName(k.split(':').at(-1)) + ' · ' + n,
-                )
+                .map(([k, n]) => reasonLabel(k) + ' · ' + n)
                 .join(' / ')}
             </p>
           )}
@@ -474,6 +562,7 @@ function SearchCard({ job, edit, reload }) {
       setBusy(false);
     }
   };
+  const failedSites = last?.report?.sites?.filter((s) => s.error) || [];
   return (
     <Card
       className="min-w-0 break-words"
@@ -491,6 +580,7 @@ function SearchCard({ job, edit, reload }) {
           .map((text) => (
             <Tag key={text}>{text}</Tag>
           ))}
+        {c.excludedPostcodes?.length > 0 && <Tag>Excludes: {c.excludedPostcodes.join(', ')}</Tag>}
       </div>
       <p className="mt-3 text-sm">
         {job.agent_name || c.agent.split('::').slice(1).join('::')} · {intervalText(c.intervalMinutes)}
@@ -519,9 +609,19 @@ function SearchCard({ job, edit, reload }) {
         </details>
       )}
       {(last?.status === 'failed' || last?.status === 'partial') && (
-        <Notice tone="warning">
-          {last.report.error || last.report.sites?.find((s) => s.error)?.error || 'Some listings could not be checked.'}{' '}
-          See run details above.
+        <Notice tone={last.status === 'failed' ? 'danger' : 'warning'}>
+          <div>
+            {last.report.error ||
+              failedSites.map((s) => `${siteName(s.site)}: ${s.error}`).join(' · ') ||
+              'Some listings could not be checked.'}
+          </div>
+          {failedSites[0]?.diagnostic?.phase && (
+            <div className="mt-1 text-xs opacity-80">
+              Step: {failedSites[0].diagnostic.phase}
+              {failedSites[0].diagnostic.code ? ` (${failedSites[0].diagnostic.code})` : ''} · Open Latest run above for
+              full diagnostics.
+            </div>
+          )}
         </Notice>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">

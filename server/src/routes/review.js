@@ -12,13 +12,70 @@
 import { badRequest } from '../domain/errors.js';
 import { requireOwner } from '../domain/access.js';
 import { getRecord } from '../domain/records.js';
-import { projectReview, refurbHistory } from '../domain/review.js';
+import {
+  generateWeeklySummary,
+  latestWeeklySummary,
+  maybeGenerateWeeklySummary,
+  projectReview,
+  refurbHistory,
+  upcomingLoanRenewals,
+} from '../domain/review.js';
 import { incorporationCheck } from '../domain/incorporation.js';
 import { DEFAULT_LETTER, addTargets, campaignSummary, lettersDue, markSent, parseTargets, targetToDeal, targetsFromDeals } from '../domain/outreach.js';
 import { accessOf, actorOf } from './records.js';
 
-export default async function reviewRoutes(app, { db }) {
+export default async function reviewRoutes(app, { db, fetchImpl = fetch, env = process.env, runWeeklySummary = !process.env.VITEST && env.WEEKLY_SUMMARY_WORKER !== 'off' }) {
   const owner = (req) => requireOwner(accessOf(req));
+
+  if (runWeeklySummary) {
+    let timer;
+    let running = false;
+    const check = async () => {
+      if (running) return;
+      running = true;
+      try {
+        await maybeGenerateWeeklySummary(db, { env, fetchImpl });
+      } catch (e) {
+        app.log?.error?.(e);
+      } finally {
+        running = false;
+      }
+    };
+    app.addHook('onReady', async () => {
+      timer = setInterval(check, 15 * 60 * 1000);
+      timer.unref();
+      check();
+    });
+    app.addHook('onClose', async () => {
+      clearInterval(timer);
+    });
+  }
+
+  app.get('/api/review/weekly-summary', async (req) => {
+    owner(req);
+    return latestWeeklySummary(db);
+  });
+  app.post('/api/review/weekly-summary', async (req) => {
+    owner(req);
+    return generateWeeklySummary(db, {
+      force: req.body?.force === true,
+      env,
+      fetchImpl,
+      actor: actorOf(req),
+    });
+  });
+  app.get('/api/review/loan-renewals', async (req) => {
+    const access = accessOf(req);
+    const days = Math.min(730, Math.max(1, Number(req.query.days) || 180));
+    let entityIds = req.query.entity_id ? [String(req.query.entity_id)] : null;
+    if (!access.isOwner) entityIds = (entityIds || [...access.read]).filter((id) => access.read.has(id));
+    if (entityIds && !entityIds.length) return [];
+    return upcomingLoanRenewals(db, {
+      entityIds,
+      propertyId: req.query.property_id ? String(req.query.property_id) : null,
+      days,
+    });
+  });
 
   app.get('/api/refurb/history', async (req) => {
     owner(req);

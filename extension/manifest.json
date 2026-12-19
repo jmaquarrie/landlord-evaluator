@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "NectarOS deal capture",
+  "name": "NectarOS deal & email capture",
   "short_name": "NectarOS",
-  "version": "1.0.0",
-  "description": "Reads the property listing you are looking at (Rightmove, Zoopla, OnTheMarket or an agent's site) and saves it to NectarOS as a new deal.",
+  "version": "1.1.0",
+  "description": "Reads the property listing you are looking at (Rightmove, Zoopla, OnTheMarket or an agent's site) or an open Gmail email, and saves it to NectarOS.",
   "action": {
-    "default_title": "Save this listing to NectarOS",
+    "default_title": "Save this page to NectarOS",
     "default_popup": "popup.html",
     "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" }
   },

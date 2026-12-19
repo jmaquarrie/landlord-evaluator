@@ -4,7 +4,7 @@ import { connections, parseAgent } from './hermes.js';
 import { newId } from './ids.js';
 import { setting } from './settings.js';
 import { discover } from './researchAgent.js';
-import { storeMatches } from './researchInbox.js';
+import { fetchPhotoBuffers, purgeExpiredDismissed, storeMatches } from './researchInbox.js';
 import { selectedAgent } from './workshop.js';
 import { searchConfig } from './researchRules.js';
 
@@ -17,7 +17,12 @@ export async function searchOverview(db) {
     ORDER BY j.archived ASC,j.created_at DESC`)
   ).rows;
   const { n } = (await db.query("SELECT count(*)::int AS n FROM deal_candidates WHERE status='new'")).rows[0];
-  return { jobs, newCount: n, defaults: await setting(db, 'deal_research') };
+  const savedDefaults = (await setting(db, 'deal_research')) || {};
+  return {
+    jobs,
+    newCount: n,
+    defaults: { timeoutMinutes: 3, blacklistedPostcodes: [], ...savedDefaults },
+  };
 }
 
 async function stopRun(tx, job, actor, status, error) {
@@ -147,11 +152,16 @@ async function recover(db) {
   });
 }
 
-async function finish(db, job, actor, { report, matches }) {
+async function finish(db, job, actor, { report, matches }, opts = {}) {
+  for (const m of matches) {
+    if (m.listing?.photoUrls?.length) {
+      m.photoBuffers = await fetchPhotoBuffers(m.listing.photoUrls, { fetchImpl: opts.fetchImpl });
+    }
+  }
   await db.transaction(async (tx) => {
     const live = (await tx.query('SELECT running_id FROM deal_searches WHERE id=$1 FOR UPDATE', [job.id])).rows[0];
     if (live?.running_id !== job.running_id) return; // edited, paused or recovered
-    await storeMatches(tx, job, matches, actor, new Date().toISOString());
+    await storeMatches(tx, job, matches, actor, new Date().toISOString(), opts);
     const sites = report.sites || [];
     const status =
       report.error || sites.every((r) => r.error)
@@ -186,10 +196,11 @@ async function finish(db, job, actor, { report, matches }) {
 
 // The production API polls for due searches. The web app can close after Run now.
 // Database claims also protect deployments with multiple API processes.
-export function researchWorker(db, { fetchImpl = fetch, env = process.env, logger = console } = {}) {
+export function researchWorker(db, { fetchImpl = fetch, env = process.env, logger = console, attachmentsDir } = {}) {
   const active = new Map();
   let polling = null,
     closed = false;
+  const photoOpts = { fetchImpl, attachmentsDir, env };
   async function execute(job, actor, controller) {
     // Each site gets its own time. Keep the short recovery window even when a
     // healthy multi-site run lasts longer than 15 minutes.
@@ -220,12 +231,14 @@ export function researchWorker(db, { fetchImpl = fetch, env = process.env, logge
     try {
       const result = await discover(db, job, { fetchImpl, env, actor, signal, progress });
       signal.throwIfAborted();
-      await finish(db, job, actor, result);
+      await finish(db, job, actor, result, photoOpts);
     } catch (e) {
       const error =
-        e instanceof HttpError ? e.message : 'This search could not be completed. Check the connection and try again.';
+        e instanceof HttpError
+          ? e.message
+          : 'Search failed: ' + (e?.message || 'Check the connection and try again.');
       if (!(e instanceof HttpError) && !signal.aborted) logger.error(e);
-      await finish(db, job, actor, { report: { error }, matches: [] });
+      await finish(db, job, actor, { report: { error }, matches: [] }, photoOpts);
     } finally {
       clearInterval(heartbeat);
     }
@@ -245,6 +258,7 @@ export function researchWorker(db, { fetchImpl = fetch, env = process.env, logge
     if (polling || closed) return polling;
     polling = (async () => {
       await recover(db);
+      await purgeExpiredDismissed(db, photoOpts).catch((e) => logger.error(e));
       if (!active.size && !closed) await start();
     })().finally(() => {
       polling = null;

@@ -17,6 +17,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const gbp = (n) => (Number.isFinite(Number(n)) && n !== null ? `£${Number(n).toLocaleString('en-GB')}` : '—');
 const openTab = (url) => chrome.tabs.create({ url });
 const dealUrl = (id) => `${settings.server}/#/deal/${encodeURIComponent(id)}`;
+const emailUrl = (id) => `${settings.server}/#/email/${encodeURIComponent(id)}`;
+const contactUrl = (id) => `${settings.server}/#/contact/${encodeURIComponent(id)}`;
+let gmailClip = {};
 
 $('open-settings').addEventListener('click', (e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); });
 document.addEventListener('click', (e) => {
@@ -50,6 +53,15 @@ function fill(l) {
   $('readers').textContent = readers.length ? `Read from ${readers.map((r) => NAMES[r] || r).join(' and ')}, plus the page text.` : 'No listing data on this page: read from the visible text, so check every field.';
   if (l.reduced) $('price-hint').textContent = 'Marked as reduced on the listing';
   $('price-hint').classList.toggle('hidden', !l.reduced);
+}
+
+function fillGmail(g) {
+  $('gmail-sender-name').value = g.senderName || '';
+  $('gmail-sender-email').value = g.senderEmail || '';
+  $('gmail-company').value = g.company || '';
+  $('gmail-subject').value = g.subject || '';
+  $('gmail-body').value = g.bodyText || '';
+  $('gmail-sender-email').classList.toggle('blank', !g.senderEmail);
 }
 
 async function postcodeHelp(l) {
@@ -134,6 +146,35 @@ $('form').addEventListener('submit', async (e) => {
   }
 });
 
+$('gmail-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const senderEmail = $('gmail-sender-email').value.trim();
+  if (!senderEmail) { show('bad', 'Enter a sender email address first.'); return; }
+  $('gmail-save').disabled = true;
+  try {
+    const r = await api(settings, 'POST', '/api/email/clip', {
+      senderName: $('gmail-sender-name').value.trim() || null,
+      senderEmail,
+      company: $('gmail-company').value.trim() || null,
+      subject: $('gmail-subject').value.trim() || null,
+      bodyText: $('gmail-body').value.trim() || '',
+      messageId: gmailClip.messageId || null,
+      threadRef: gmailClip.threadRef || null,
+      receivedAt: gmailClip.receivedAt || null,
+      url: gmailClip.url || null,
+      pushFuture: $('gmail-push-future').checked,
+    });
+    const emailLink = r.id ? `<a href="#" data-open="${esc(emailUrl(r.id))}">Open email</a>` : '';
+    const contactLink = r.contact_id ? `<a href="#" data-open="${esc(contactUrl(r.contact_id))}">${r.contact_added ? 'New contact' : 'Open contact'}</a>` : '';
+    const futureMsg = r.pushed_future ? ' Future emails from this sender will be followed.' : '';
+    show('ok', `${r.duplicate ? 'Already saved in NectarOS.' : 'Saved email & contact to NectarOS.'}${futureMsg} ${[emailLink, contactLink].filter(Boolean).join(' · ')}`);
+    $('gmail-save').textContent = 'Saved';
+  } catch (err) {
+    show('bad', esc(err.message));
+    $('gmail-save').disabled = false;
+  }
+});
+
 async function start() {
   settings = await loadSettings();
   if (!settings.server) {
@@ -151,7 +192,25 @@ async function start() {
   // ?tab=<id> lets the end-to-end check (test/e2e.mjs) open the popup as a page; normally it's the active tab.
   const forced = Number(new URLSearchParams(location.search).get('tab'));
   const [tab] = forced ? [await chrome.tabs.get(forced)] : await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id || !/^https?:/.test(tab.url || '')) { show('warn', 'Open a property listing page, then click the NectarOS button again.'); return; }
+  if (!tab?.id || !/^https?:/.test(tab.url || '')) { show('warn', 'Open a property listing or Gmail thread, then click the NectarOS button again.'); return; }
+
+  const isGmail = /^https:\/\/mail\.google\.com\//i.test(tab.url || '');
+  if (isGmail) {
+    document.querySelector('.bar h1').textContent = 'Gmail Contact & Email';
+    $('form').classList.add('hidden');
+    try {
+      const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: scrapeGmail });
+      gmailClip = res?.result || {};
+    } catch (e) {
+      show('bad', `Couldn't read Gmail: ${esc(e.message)}`);
+      return;
+    }
+    fillGmail(gmailClip);
+    $('gmail-form').classList.remove('hidden');
+    show('info', gmailClip.senderEmail ? 'Check the contact & email details, then save to NectarOS.' : 'Open an email message in Gmail, or fill in the sender email below.');
+    return;
+  }
+
   try {
     // MAIN world so the scraper can read the portal's own page data (window.__PAGE_MODEL and friends).
     const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: scrapeListing });

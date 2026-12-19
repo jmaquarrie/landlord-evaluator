@@ -5,6 +5,8 @@
 //   POST   /api/storage/gdrive/push               copy files not yet in Drive; drop local copies if set (n8n nightly)
 //   DELETE /api/storage/gdrive                    forget the Drive sign-in (files stay in Drive)
 //   GET    /api/storage/gdrive/picker             { token, apiKey, appId } for Google's file picker
+//   GET    /api/storage/gdrive/folder/:id         list files inside a linked Google Drive folder
+//   POST   /api/storage/gdrive/folder             link a Google Drive folder to a record
 import { requireOwner } from '../domain/access.js';
 import { HttpError } from '../domain/errors.js';
 import { accessOf, actorOf } from './records.js';
@@ -31,4 +33,12 @@ export default async function storageRoutes(app, { storage }) {
   });
   app.put('/api/storage/gdrive/picker', async (req) => { owner(req); return storage.savePicker(req.body || {}, actorOf(req)); });
   app.get('/api/storage/gdrive/files', async (req) => { owner(req); return storage.sharedFiles(req.query); });
+  app.get('/api/storage/gdrive/folder/:id', async (req) => { owner(req); return storage.listFolder(req.params.id, req.query); });
+  app.post('/api/storage/gdrive/folder', async (req, reply) => {
+    owner(req);
+    const { record_type: recordType, record_id: recordId, folder_id: folderId, tags } = req.body || {};
+    const row = await storage.linkFolder({ recordType, recordId, folderId, tags, actor: actorOf(req) });
+    reply.code(201);
+    return row;
+  });
 }

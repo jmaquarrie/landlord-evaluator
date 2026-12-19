@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { breakEvenRent, project } from '../../lib/finance/deal.js';
+import { breakEvenRent, calcBrr, holdYear, project } from '../../lib/finance/deal.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
 import { Card, Metric, NumberInput, Segmented, cx } from '../../components/ui.jsx';
 
@@ -20,17 +20,29 @@ function BarRow({ label, value, max, tone = 'cost' }) {
 
 export default function CashflowTab({ deal, a, update }) {
   const A = a.A;
-  const y = a.y1;
+  const isDirectInput = deal.monthsToRefi !== undefined && deal.monthsToRefi !== null && deal.monthsToRefi !== '' && Number(deal.monthsToRefi) === 0;
+  const inputs = useMemo(
+    () => (isDirectInput ? { ...a.inputs, monthsToRefi: 0 } : a.inputs),
+    [a.inputs, isDirectInput],
+  );
+  const brr = useMemo(() => (inputs.monthsToRefi === 0 ? calcBrr(inputs, A) : a.brr), [inputs, A, a.brr]);
+  const y = useMemo(
+    () =>
+      inputs.monthsToRefi === 0
+        ? holdYear({ monthlyRent: inputs.rent, loan: brr.refiLoan, balance: brr.refiLoan, rate: A.refi.rate, A, serviceCharge: inputs.serviceCharge })
+        : a.y1,
+    [inputs, brr, A, a.y1],
+  );
   const m = (v) => v / 12;
   const overrides = deal.overrides || {};
   const setOverride = (section, patch) => update({ overrides: { ...overrides, [section]: { ...(overrides[section] || {}), ...patch } } });
   const chart = useMemo(
-    () => project(a.inputs, A, { years: 25 }).rows.slice(1).map((r) => ({ year: `Y${r.year}`, cashflow: Math.round(r.cashflow) })),
-    [a.inputs, A],
+    () => project(inputs, A, { years: 25 }).rows.slice(1).map((r) => ({ year: `Y${r.year}`, cashflow: Math.round(r.cashflow) })),
+    [inputs, A],
   );
-  const left = a.brr.moneyLeftIn;
-  const breakEven = useMemo(() => breakEvenRent(a.inputs, A), [a.inputs, A]);
-  const duringWorks = (a.brr.holding + (A.bridging.use ? a.brr.bridgeInterest : 0)) / a.brr.months;
+  const left = brr.moneyLeftIn;
+  const breakEven = useMemo(() => breakEvenRent(inputs, A), [inputs, A]);
+  const duringWorks = brr.months > 0 ? (brr.holding + (A.bridging.use ? brr.bridgeInterest : 0)) / brr.months : 0;
 
   const lines = [
     ['Voids', -y.voids],
@@ -73,7 +85,10 @@ export default function CashflowTab({ deal, a, update }) {
       </div>
 
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
-        <Card title="Where each month's rent goes" subtitle={`After refinance, year 1 · ${A.buyer.type === 'company' ? 'limited company' : 'personal ownership'}`}>
+        <Card
+          title="Where each month's rent goes"
+          subtitle={`${brr.directMortgage ? 'Direct mortgage (no refinance)' : 'After refinance'}, year 1 · ${A.buyer.type === 'company' ? 'limited company' : 'personal ownership'}`}
+        >
           <BarRow label="Rent" value={m(y.gross)} max={m(y.gross)} tone="income" />
           {lines.map(([label, v]) => (
             <BarRow key={label} label={label} value={m(v)} max={m(y.gross)} />
@@ -110,10 +125,12 @@ export default function CashflowTab({ deal, a, update }) {
               value={left <= 0 ? (y.net > 0 ? 'Infinite' : '—') : pct(y.net / left, 0)}
               hint={left <= 0 ? 'All your cash came back' : 'Cash-on-cash'}
             />
-            <Metric label="Break-even rent" value={`${gbpK(breakEven)}/mo`} hint={`${pct(1 - breakEven / (a.inputs.rent || 1), 0)} headroom`} />
+            <Metric label="Break-even rent" value={`${gbpK(breakEven)}/mo`} hint={`${pct(1 - breakEven / (inputs.rent || 1), 0)} headroom`} />
           </div>
           <div className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">
-            During works: about <strong className="text-ink">{gbp(duringWorks)}/mo</strong> in holding costs{A.bridging.use ? ' and bridging interest (rolled up into the bridge)' : ''}. It's already counted in money left in.
+            {brr.directMortgage
+              ? 'Direct mortgage (no refinance): mortgage starts on day 1 with no bridging interest or holding period.'
+              : <>During works: about <strong className="text-ink">{gbp(duringWorks)}/mo</strong> in holding costs{A.bridging.use ? ' and bridging interest (rolled up into the bridge)' : ''}. It's already counted in money left in.</>}
           </div>
         </div>
       </div>

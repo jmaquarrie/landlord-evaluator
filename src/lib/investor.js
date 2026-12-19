@@ -140,3 +140,161 @@ export function projectReleases(projects, forecast) {
     }))
     .filter((p) => p.month > 0);
 }
+
+export const DEFAULT_GROWTH_PLAN = {
+  horizonYears: 10,
+  startingCash: 50000,
+  annualContribution: 12000,
+  reinvestCashflow: true,
+  includeExisting: false,
+  existingPropertyValue: 0,
+  existingDebt: 0,
+  existingAnnualNetRent: 0,
+  propertyValue: 160000,
+  cashPerDeal: 35000,
+  ltvPercent: 75,
+  mortgageRatePercent: 5.25,
+  propertyGrowthPercent: 3.5,
+  rentalYieldPercent: 7.5,
+  operatingCostPercent: 25,
+  rentGrowthPercent: 3.0,
+  indexReturnPercent: 7.0,
+  indexYieldPercent: 3.5,
+  cashInterestPercent: 3.5,
+};
+
+/**
+ * Multi-year scenario comparison: Adding properties (BRR/BTL) vs Holding cash vs Index fund.
+ * Pure calculation for the Capital & growth planner.
+ */
+export function projectGrowthScenarios(input = {}) {
+  const cfg = { ...DEFAULT_GROWTH_PLAN, ...input };
+  const horizon = Math.max(1, Math.min(40, Math.round(Number(cfg.horizonYears) || 10)));
+  const startingCash = Math.max(0, Number(cfg.startingCash) || 0);
+  const annualContribution = Math.max(0, Number(cfg.annualContribution) || 0);
+  const reinvest = Boolean(cfg.reinvestCashflow);
+  const includeExisting = Boolean(cfg.includeExisting);
+  const existingPropVal = includeExisting ? Math.max(0, Number(cfg.existingPropertyValue) || 0) : 0;
+  const existingDebt = includeExisting ? Math.max(0, Number(cfg.existingDebt) || 0) : 0;
+  const existingAnnualRent = includeExisting ? Number(cfg.existingAnnualNetRent) || 0 : 0;
+
+  const basePropVal = Math.max(0, Number(cfg.propertyValue) || 0);
+  const baseCashPerDeal = Math.max(0, Number(cfg.cashPerDeal) || 0);
+  const ltv = Math.max(0, Math.min(100, Number(cfg.ltvPercent) || 0)) / 100;
+  const mortRate = Math.max(0, Number(cfg.mortgageRatePercent) || 0) / 100;
+  const propGrowth = (Number(cfg.propertyGrowthPercent) || 0) / 100;
+  const rentYield = Math.max(0, Number(cfg.rentalYieldPercent) || 0) / 100;
+  const opCost = Math.max(0, Math.min(100, Number(cfg.operatingCostPercent) || 0)) / 100;
+  const rentGrowth = (Number(cfg.rentGrowthPercent) || 0) / 100;
+  const indexReturn = (Number(cfg.indexReturnPercent) || 0) / 100;
+  const indexYield = Math.max(0, Number(cfg.indexYieldPercent) || 0) / 100;
+  const cashRate = Math.max(0, Number(cfg.cashInterestPercent) || 0) / 100;
+
+  const startYear = new Date().getUTCFullYear();
+  let propCashPot = startingCash;
+  let newPropVal = 0;
+  let newDebt = 0;
+  let propertiesAdded = 0;
+  let annualGrossRent = 0;
+  let indexBalance = startingCash;
+  let cashBalance = startingCash;
+
+  const baseExistingEquity = existingPropVal - existingDebt;
+  const rows = [
+    {
+      year: 0,
+      calendarYear: startYear,
+      label: 'Now',
+      contributed: Math.round(startingCash),
+      propertiesAdded: 0,
+      boughtThisYear: 0,
+      propertyAssetValue: Math.round(existingPropVal),
+      propertyDebt: Math.round(existingDebt),
+      propertyCashPot: Math.round(propCashPot),
+      propertyNetWorth: Math.round(startingCash + baseExistingEquity),
+      propertyIncome: Math.round(existingAnnualRent),
+      indexNetWorth: Math.round(startingCash + baseExistingEquity),
+      indexIncome: Math.round(startingCash * indexYield + existingAnnualRent),
+      cashNetWorth: Math.round(startingCash + baseExistingEquity),
+      cashIncome: Math.round(startingCash * cashRate + existingAnnualRent),
+    },
+  ];
+
+  for (let y = 1; y <= horizon; y++) {
+    const dealScale = (1 + Math.max(0, propGrowth)) ** (y - 1);
+    const dealValue = basePropVal * dealScale;
+    const dealCashRequired = baseCashPerDeal * dealScale;
+
+    propCashPot += annualContribution;
+    let boughtThisYear = 0;
+    while (dealCashRequired > 0 && propCashPot >= dealCashRequired && boughtThisYear < 10) {
+      propCashPot -= dealCashRequired;
+      newPropVal += dealValue;
+      newDebt += dealValue * ltv;
+      annualGrossRent += dealValue * rentYield;
+      propertiesAdded += 1;
+      boughtThisYear += 1;
+    }
+
+    const operatingCosts = annualGrossRent * opCost;
+    const mortgageInterest = newDebt * mortRate;
+    const netPropRent = annualGrossRent - operatingCosts - mortgageInterest;
+    const potInterest = Math.max(0, propCashPot) * cashRate;
+    const propPassiveIncome = netPropRent + potInterest;
+
+    newPropVal *= 1 + propGrowth;
+    annualGrossRent *= 1 + rentGrowth;
+    propCashPot += potInterest;
+    if (reinvest) propCashPot += netPropRent;
+
+    // Index fund
+    indexBalance += annualContribution;
+    const indexTotalRet = indexBalance * indexReturn;
+    const indexPassive = indexBalance * indexYield;
+    indexBalance += reinvest ? indexTotalRet : indexTotalRet - indexPassive;
+
+    // Holding cash
+    cashBalance += annualContribution;
+    const cashPassive = cashBalance * cashRate;
+    if (reinvest) cashBalance += cashPassive;
+
+    const existingValY = existingPropVal * (1 + propGrowth) ** y;
+    const existingEqY = existingValY - existingDebt;
+    const existingRentY = existingAnnualRent * (1 + rentGrowth) ** (y - 1);
+
+    rows.push({
+      year: y,
+      calendarYear: startYear + y,
+      label: `Yr ${y}`,
+      contributed: Math.round(startingCash + annualContribution * y),
+      propertiesAdded,
+      boughtThisYear,
+      propertyAssetValue: Math.round(newPropVal + existingValY),
+      propertyDebt: Math.round(newDebt + existingDebt),
+      propertyCashPot: Math.round(propCashPot),
+      propertyNetWorth: Math.round(newPropVal - newDebt + propCashPot + existingEqY),
+      propertyIncome: Math.round(propPassiveIncome + existingRentY),
+      indexNetWorth: Math.round(indexBalance + existingEqY),
+      indexIncome: Math.round(indexPassive + existingRentY),
+      cashNetWorth: Math.round(cashBalance + existingEqY),
+      cashIncome: Math.round(cashPassive + existingRentY),
+    });
+  }
+
+  const final = rows[rows.length - 1];
+  const rankings = [
+    { id: 'property', label: 'Adding properties (BRR/BTL)', netWorth: final.propertyNetWorth, income: final.propertyIncome },
+    { id: 'index', label: 'Index fund', netWorth: final.indexNetWorth, income: final.indexIncome },
+    { id: 'cash', label: 'Holding cash', netWorth: final.cashNetWorth, income: final.cashIncome },
+  ].sort((a, b) => b.netWorth - a.netWorth);
+
+  return {
+    cfg,
+    horizon,
+    rows,
+    final,
+    bestByNetWorth: rankings[0],
+    rankings,
+  };
+}
+
