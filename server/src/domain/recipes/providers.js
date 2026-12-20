@@ -1,5 +1,5 @@
 // Telephony (Mock / Vapi), SMS (Mock / Twilio), Email (Mock / Hermes),
-// Notifications (Mock / ntfy / webhook), LLM (chatJson with heuristic fallback),
+// Notifications (Mock / Telegram / ntfy / webhook), LLM (chatJson with heuristic fallback),
 // encrypted secret storage, and webhook signature verification.
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -17,6 +17,8 @@ const SECRET_KEYS = {
   twilioAccountSid: { dbKey: 'twilio:accountSid', envKey: 'TWILIO_ACCOUNT_SID' },
   twilioAuthToken: { dbKey: 'twilio:authToken', envKey: 'TWILIO_AUTH_TOKEN' },
   ntfyToken: { dbKey: 'ntfy:token', envKey: 'NTFY_TOKEN' },
+  telegramBotToken: { dbKey: 'telegram:botToken', envKey: 'TELEGRAM_BOT_TOKEN' },
+  telegramWebhookSecret: { dbKey: 'telegram:webhookSecret', envKey: 'TELEGRAM_WEBHOOK_SECRET' },
 };
 
 function safeEqualString(a, b) {
@@ -50,6 +52,8 @@ export async function getProviderSecrets(db, env = process.env) {
     hasTwilioAccountSid: Boolean(out.twilioAccountSid),
     hasTwilioAuthToken: Boolean(out.twilioAuthToken),
     hasNtfyToken: Boolean(out.ntfyToken),
+    hasTelegramBotToken: Boolean(out.telegramBotToken),
+    hasTelegramWebhookSecret: Boolean(out.telegramWebhookSecret),
   };
   return out;
 }
@@ -416,6 +420,7 @@ export async function recipeProviderSettings(db,env=process.env) {
     vapiPhoneNumberId:cfg.vapiPhoneNumberId || env.VAPI_PHONE_NUMBER_ID || '',
     vapiAssistantId:cfg.vapiAssistantId || env.VAPI_ASSISTANT_ID || '',
     vapiInboundAssistantId:cfg.vapiInboundAssistantId || env.VAPI_INBOUND_ASSISTANT_ID || '',
+    telegramChatId: cfg.telegramChatId || env.TELEGRAM_CHAT_ID || '',
   };
 }
 
@@ -860,20 +865,139 @@ export class HermesEmailProvider {
   }
 }
 
+function escapeTelegramHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export async function sendTelegramMessage({
+  botToken,
+  chatId,
+  title,
+  message,
+  actions = [],
+  approvalId = null,
+  url = null,
+  fetchImpl = fetch,
+}) {
+  if (!botToken) throw new Error('Telegram bot token is required');
+  if (!chatId) throw new Error('Telegram chat ID is required');
+
+  const safeTitle = title ? `<b>${escapeTelegramHtml(title)}</b>` : '';
+  const safeMessage = message ? escapeTelegramHtml(message) : '';
+  let text = [safeTitle, safeMessage].filter(Boolean).join('\n\n') || 'NectarOS notification';
+
+  const actionRow = [];
+  const fallbackLinks = [];
+  for (const a of actions || []) {
+    if (!a) continue;
+    const label = String(a.label || a.decision || 'Approve');
+    if (typeof a.url === 'string' && a.url.startsWith('https://')) {
+      actionRow.push({ text: label, url: a.url });
+    } else if (approvalId) {
+      const choiceOrDecision = a.choiceKey || a.decision || 'approve';
+      actionRow.push({
+        text: label,
+        callback_data: `ap:${approvalId}:${choiceOrDecision}`.slice(0, 64),
+      });
+    } else if (a.url) {
+      fallbackLinks.push(`${escapeTelegramHtml(label)}: ${escapeTelegramHtml(a.url)}`);
+    }
+  }
+
+  const inlineKeyboard = [];
+  if (actionRow.length) inlineKeyboard.push(actionRow);
+  if (typeof url === 'string' && url.startsWith('https://')) {
+    inlineKeyboard.push([{ text: 'Open in NectarOS', url }]);
+  } else if (typeof url === 'string' && url && !approvalId && fallbackLinks.length === 0 && actionRow.length === 0) {
+    fallbackLinks.push(`Open in NectarOS: ${escapeTelegramHtml(url)}`);
+  }
+
+  if (fallbackLinks.length) {
+    text = `${text}\n\n${fallbackLinks.join('\n')}`;
+  }
+
+  const payload = {
+    chat_id: chatId,
+    text,
+    parse_mode: 'HTML',
+    disable_web_page_preview: true,
+    ...(inlineKeyboard.length ? { reply_markup: { inline_keyboard: inlineKeyboard } } : {}),
+  };
+
+  const res = await fetchImpl(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(15000),
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json?.().catch(() => null);
+  if (!res.ok || data?.ok === false) {
+    throw new Error(`Telegram sendMessage failed (${res.status}): ${data?.description || 'unknown error'}`);
+  }
+  return data || { ok: true };
+}
+
+export async function answerTelegramCallback({
+  botToken,
+  callbackQueryId,
+  text = '',
+  showAlert = false,
+  fetchImpl = fetch,
+}) {
+  if (!botToken || !callbackQueryId) return null;
+  const res = await fetchImpl(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/answerCallbackQuery`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(10000),
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      callback_query_id: callbackQueryId,
+      ...(text ? { text: String(text).slice(0, 200) } : {}),
+      ...(showAlert ? { show_alert: true } : {}),
+    }),
+  });
+  return res.json?.().catch(() => null);
+}
+
+export async function editTelegramMessage({
+  botToken,
+  chatId,
+  messageId,
+  text,
+  fetchImpl = fetch,
+}) {
+  if (!botToken || chatId == null || messageId == null) return null;
+  const res = await fetchImpl(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/editMessageText`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(10000),
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: chatId,
+      message_id: messageId,
+      text: String(text || ''),
+      disable_web_page_preview: true,
+      reply_markup: { inline_keyboard: [] },
+    }),
+  });
+  return res.json?.().catch(() => null);
+}
+
 export class MockNotifyProvider {
   constructor({ db = null } = {}) {
     this.name = 'mock';
     this.db = db;
   }
 
-  async push({ title, message, priority = 'default', actions = [], url = null, runId = null, stepRunId = null }) {
+  async push({ title, message, priority = 'default', actions = [], approvalId = null, url = null, runId = null, stepRunId = null }) {
     if (this.db) {
       await writeRecipeAudit(this.db, {
         runId,
         stepRunId,
         actor: 'notify',
         type: 'notify.sent',
-        detail: { provider: 'mock', title, message, priority, actions, url },
+        detail: { provider: 'mock', title, message, priority, actions, approvalId, url },
       });
     }
     return { delivered: true, provider: 'mock' };
@@ -881,54 +1005,108 @@ export class MockNotifyProvider {
 }
 
 export class RealNotifyProvider {
-  constructor({ db = null, ntfyUrl = null, ntfyTopic = null, ntfyToken = null, webhookUrl = null, fetchImpl = fetch } = {}) {
+  constructor({
+    db = null,
+    ntfyUrl = null,
+    ntfyTopic = null,
+    ntfyToken = null,
+    telegramBotToken = null,
+    telegramChatId = null,
+    telegramEnabled = undefined,
+    webhookUrl = null,
+    fetchImpl = fetch,
+  } = {}) {
     this.name = 'real';
     this.db = db;
     this.ntfyUrl = ntfyUrl;
     this.ntfyTopic = ntfyTopic;
     this.ntfyToken = ntfyToken;
+    this.telegramBotToken = telegramBotToken;
+    this.telegramChatId = telegramChatId;
+    this.telegramEnabled = telegramEnabled !== undefined
+      ? Boolean(telegramEnabled)
+      : Boolean(telegramBotToken && telegramChatId);
     this.webhookUrl = webhookUrl;
     this.fetchImpl = fetchImpl;
   }
 
-  async push({ title, message, priority = 'default', actions = [], url = null, runId = null, stepRunId = null }) {
-    let delivered = false;
-    if (this.ntfyUrl && this.ntfyTopic) {
-      const target = `${this.ntfyUrl.replace(/\/$/, '')}/${encodeURIComponent(this.ntfyTopic)}`;
-      const headers = {
-        'content-type': 'application/json',
-        ...(this.ntfyToken ? { authorization: `Bearer ${this.ntfyToken}` } : {}),
-      };
-      const res = await this.fetchImpl(target, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          topic: this.ntfyTopic,
-          title: title || 'NectarOS',
-          message: message || '',
-          priority: priority === 'high' || priority === 'urgent' ? 4 : 3,
-          ...(url ? { click: url } : {}),
-          ...(actions?.length
-            ? {
-                actions: actions.map((a) => ({
-                  action: 'http',
-                  label: a.label || a.decision,
-                  url: a.url,
-                  method: 'POST',
-                })),
-              }
-            : {}),
-        }),
-      });
-      delivered = res.ok;
-    } else if (this.webhookUrl) {
-      const res = await this.fetchImpl(this.webhookUrl, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ event: 'recipe.notify', title, message, priority, actions, url, runId, stepRunId }),
-      });
-      delivered = res.ok;
+  async push({ title, message, priority = 'default', actions = [], approvalId = null, url = null, runId = null, stepRunId = null }) {
+    const channels = { telegram: null, ntfy: null, webhook: null };
+    const useTelegram = Boolean(this.telegramEnabled && this.telegramBotToken && this.telegramChatId);
+    const useNtfy = Boolean(this.ntfyUrl && this.ntfyTopic);
+
+    if (useTelegram) {
+      try {
+        await sendTelegramMessage({
+          botToken: this.telegramBotToken,
+          chatId: this.telegramChatId,
+          title,
+          message,
+          actions,
+          approvalId,
+          url,
+          fetchImpl: this.fetchImpl,
+        });
+        channels.telegram = { delivered: true };
+      } catch (err) {
+        channels.telegram = { delivered: false, error: err.message };
+      }
     }
+
+    if (useNtfy) {
+      try {
+        const target = `${this.ntfyUrl.replace(/\/$/, '')}/${encodeURIComponent(this.ntfyTopic)}`;
+        const headers = {
+          'content-type': 'application/json',
+          ...(this.ntfyToken ? { authorization: `Bearer ${this.ntfyToken}` } : {}),
+        };
+        const res = await this.fetchImpl(target, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            topic: this.ntfyTopic,
+            title: title || 'NectarOS',
+            message: message || '',
+            priority: priority === 'high' || priority === 'urgent' ? 4 : 3,
+            ...(url ? { click: url } : {}),
+            ...(actions?.length
+              ? {
+                  actions: actions.map((a) => ({
+                    action: 'http',
+                    label: a.label || a.decision,
+                    url: a.url,
+                    method: 'POST',
+                  })),
+                }
+              : {}),
+          }),
+        });
+        channels.ntfy = { delivered: Boolean(res.ok), status: res.status };
+      } catch (err) {
+        channels.ntfy = { delivered: false, error: err.message };
+      }
+    }
+
+    if (!useTelegram && !useNtfy && this.webhookUrl) {
+      try {
+        const res = await this.fetchImpl(this.webhookUrl, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ event: 'recipe.notify', title, message, priority, actions, approvalId, url, runId, stepRunId }),
+        });
+        channels.webhook = { delivered: Boolean(res.ok), status: res.status };
+      } catch (err) {
+        channels.webhook = { delivered: false, error: err.message };
+      }
+    }
+
+    const delivered = Boolean(channels.telegram?.delivered || channels.ntfy?.delivered || channels.webhook?.delivered);
+    const active = [
+      channels.telegram ? 'telegram' : null,
+      channels.ntfy ? 'ntfy' : null,
+      channels.webhook ? 'webhook' : null,
+    ].filter(Boolean);
+    const provider = active.length > 1 ? active.join('+') : (active[0] || 'none');
 
     if (this.db) {
       await writeRecipeAudit(this.db, {
@@ -936,10 +1114,10 @@ export class RealNotifyProvider {
         stepRunId,
         actor: 'notify',
         type: 'notify.sent',
-        detail: { provider: this.ntfyUrl ? 'ntfy' : 'webhook', delivered, title, priority },
+        detail: { provider, delivered, channels, title, priority, approvalId },
       });
     }
-    return { delivered, provider: this.ntfyUrl ? 'ntfy' : 'webhook' };
+    return { delivered, provider, channels };
   }
 }
 
@@ -1275,7 +1453,6 @@ export async function createProviders({
   const useMockCalls = dryRun || (cfg.calls || 'mock') === 'mock';
   const useMockSms = dryRun || (cfg.sms || 'mock') === 'mock';
   const useMockEmail = dryRun || (cfg.email || 'mock') === 'mock';
-  const useMockNotify = dryRun || (cfg.notify || 'mock') === 'mock';
 
   const calls = useMockCalls
     ? new MockCallProvider({ db, ownerName })
@@ -1305,13 +1482,21 @@ export async function createProviders({
     ? new MockEmailProvider({ db })
     : new HermesEmailProvider({ db, webhookUrl: env?.MAIL_WEBHOOK_URL || null, fetchImpl });
 
+  const notifyMode = cfg.notify || 'mock';
+  const useMockNotify = dryRun || notifyMode === 'mock';
+  const telegramAllowed = notifyMode === 'telegram' || notifyMode === 'both' || Boolean(cfg.telegramEnabled);
+  const ntfyAllowed = notifyMode === 'ntfy' || notifyMode === 'both' || notifyMode === 'real';
+
   const notify = useMockNotify
     ? new MockNotifyProvider({ db })
     : new RealNotifyProvider({
         db,
-        ntfyUrl: cfg.ntfyUrl || env?.NTFY_URL || null,
-        ntfyTopic: cfg.ntfyTopic || env?.NTFY_TOPIC || null,
-        ntfyToken: secrets.ntfyToken,
+        ntfyUrl: ntfyAllowed ? (cfg.ntfyUrl || env?.NTFY_URL || null) : null,
+        ntfyTopic: ntfyAllowed ? (cfg.ntfyTopic || env?.NTFY_TOPIC || null) : null,
+        ntfyToken: ntfyAllowed ? secrets.ntfyToken : null,
+        telegramBotToken: secrets.telegramBotToken || null,
+        telegramChatId: cfg.telegramChatId || env?.TELEGRAM_CHAT_ID || null,
+        telegramEnabled: telegramAllowed,
         webhookUrl: env?.APPROVAL_WEBHOOK_URL || null,
         fetchImpl,
       });

@@ -1039,3 +1039,208 @@ it('does not treat numbers or addresses in call history as authorised recipients
     run:{inputs:{record_last_call:recipient},context:{lastCall:{summary:recipient},record:{action_items:[recipient]}}}});
   expect(gate.code).toBe('unnamed_recipient');
 });
+
+describe('Telegram owner approvals and Workshop agent routing', () => {
+  it('RealNotifyProvider sends Telegram sendMessage with inline_keyboard (https URL & callback_data)', async () => {
+    const { RealNotifyProvider } = await import('../src/domain/recipes/providers.js');
+    const calls = [];
+    const notify = new RealNotifyProvider({
+      db,
+      telegramBotToken: '12345:test-token',
+      telegramChatId: '987654321',
+      telegramEnabled: true,
+      fetchImpl: async (url, init) => {
+        calls.push({ url, body: JSON.parse(init.body) });
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      },
+    });
+
+    // Local HTTP links fall back to inline callback_data when approvalId is given
+    const res1 = await notify.push({
+      title: 'Approve quote <£380>',
+      message: 'Sample Roofing Ltd & Co.',
+      approvalId: 'appr-1',
+      actions: [
+        { label: 'Approve', decision: 'approve', url: 'http://localhost:8787/api/approvals/signed/tok1' },
+        { label: 'Reject', decision: 'reject', url: 'https://nectaros.example/api/approvals/signed/tok2' },
+      ],
+      url: 'https://nectaros.example/#/recipes/runs/run-1',
+    });
+    expect(res1.delivered).toBe(true);
+    expect(res1.provider).toBe('telegram');
+    expect(calls[0].url).toContain('https://api.telegram.org/bot12345%3Atest-token/sendMessage');
+    expect(calls[0].body.chat_id).toBe('987654321');
+    expect(calls[0].body.text).toContain('&lt;£380&gt;');
+    expect(calls[0].body.text).toContain('&amp; Co.');
+    expect(calls[0].body.reply_markup.inline_keyboard[0]).toEqual([
+      { text: 'Approve', callback_data: 'ap:appr-1:approve' },
+      { text: 'Reject', url: 'https://nectaros.example/api/approvals/signed/tok2' },
+    ]);
+    expect(calls[0].body.reply_markup.inline_keyboard[1]).toEqual([
+      { text: 'Open in NectarOS', url: 'https://nectaros.example/#/recipes/runs/run-1' },
+    ]);
+  });
+
+  it('aiStageReview pushes notification with approvalId when AI flags needsApproval', async () => {
+    const { aiStageReview } = await import('../src/domain/recipes/engine.js');
+    const recipeRes = await req('POST', '/api/recipes', {
+      name: 'AI Review Alert Test',
+      steps: [{ id: 's1', type: 'log', name: 'Log step', config: { text: 'Quote £950 received' }, next: null }],
+    });
+    expect(recipeRes.status).toBe(201);
+    const runId = 'run-ai-review-tg-test';
+    await db.query(
+      `INSERT INTO recipe_runs (id, recipe_id, recipe_version, dry_run, status, inputs, limits, context)
+       VALUES ($1, $2, 1, false, 'running', '{}', '{}', '{}')`,
+      [runId, recipeRes.body.id],
+    );
+    const pushed = [];
+    const mockProviders = {
+      notify: {
+        push: async (payload) => {
+          pushed.push(payload);
+          return { delivered: true, provider: 'telegram' };
+        },
+      },
+    };
+
+    const review = await aiStageReview(db, {
+      run: { id: runId, dry_run: false, inputs: {} },
+      recipe: recipeRes.body,
+      step: recipeRes.body.steps[0],
+      stepRun: { id: 'sr-ai-tg-1', step_id: 's1' },
+      output: { summary: 'Quote £950 exceeds cap' },
+      askAi: { url: 'http://mock-ai.local/v1', model: 'test-model' },
+      providers: mockProviders,
+      baseUrl: 'https://nectaros.example',
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [{
+            finish_reason: 'stop',
+            message: { content: JSON.stringify({ summary: 'Quote exceeds £500 cap', recommendedAction: 'approve_spend', needsApproval: true, important: true }) },
+          }],
+        }),
+      }),
+    });
+
+    expect(review.needsApproval).toBe(true);
+    expect(pushed.length).toBe(1);
+    expect(pushed[0].approvalId).toBeTruthy();
+    expect(pushed[0].actions.length).toBe(2);
+    expect(pushed[0].url).toBe(`https://nectaros.example/#/recipes/runs/${runId}`);
+    const runRow = (await db.query('SELECT status FROM recipe_runs WHERE id = $1', [runId])).rows[0];
+    expect(runRow.status).toBe('awaiting_approval');
+  });
+
+  it('Telegram webhook verifies secret + chat ID and resolves pending approvals', async () => {
+    await db.query(
+      `INSERT INTO settings (key, effective_from, value) VALUES ('recipe_providers', '1900-01-01', $1)
+       ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value`,
+      [JSON.stringify({ calls: 'mock', sms: 'mock', email: 'mock', notify: 'telegram', telegramEnabled: true, telegramChatId: '555111222' })],
+    );
+    await saveProviderSecrets(db, { telegramBotToken: 'bot-tok-test', telegramWebhookSecret: 'tg-secret-xyz' });
+
+    const apprId = 'appr-tg-webhook-1';
+    await db.query(
+      `INSERT INTO approvals (id, kind, title, summary, payload, executor, requested_by, status)
+       VALUES ($1, 'recipe', 'Approve £380 repair', 'Test summary', '{}', 'nectaros', 'engine', 'pending')`,
+      [apprId],
+    );
+
+    const badSecret = await app.inject({
+      method: 'POST',
+      url: '/api/recipes/webhooks/telegram',
+      headers: { 'x-telegram-bot-api-secret-token': 'wrong' },
+      payload: { callback_query: { id: 'cb1', data: `ap:${apprId}:approve`, message: { chat: { id: 555111222 }, message_id: 10 } } },
+    });
+    expect(badSecret.statusCode).toBe(403);
+
+    const badChat = await app.inject({
+      method: 'POST',
+      url: '/api/recipes/webhooks/telegram',
+      headers: { 'x-telegram-bot-api-secret-token': 'tg-secret-xyz' },
+      payload: { callback_query: { id: 'cb2', data: `ap:${apprId}:approve`, message: { chat: { id: 999999 }, message_id: 10 } } },
+    });
+    expect(badChat.statusCode).toBe(403);
+
+    const good = await app.inject({
+      method: 'POST',
+      url: '/api/recipes/webhooks/telegram',
+      headers: { 'x-telegram-bot-api-secret-token': 'tg-secret-xyz' },
+      payload: { callback_query: { id: 'cb3', data: `ap:${apprId}:approve`, message: { chat: { id: 555111222 }, message_id: 10, text: 'Approve £380 repair' } } },
+    });
+    expect(good.statusCode).toBe(200);
+    const body = JSON.parse(good.body);
+    expect(body.ok).toBe(true);
+    expect(body.decision).toBe('approve');
+    const row = (await db.query('SELECT status, decided_by FROM approvals WHERE id = $1', [apprId])).rows[0];
+    expect(row.status).toBe('approved');
+    expect(row.decided_by).toBe('telegram');
+  });
+
+  it('POST /api/recipes/draft-sequence resolves Workshop agent via agent_defaults when askAi is null', async () => {
+    const tempDb = await connectMemory();
+    await migrate(tempDb);
+    const seen = [];
+    const customApp = await buildApp({
+      db: tempDb,
+      attachmentsDir,
+      apiToken: API_TOKEN,
+      askAi: null,
+      runRecipes: false,
+      fetchImpl: async (url, init) => {
+        seen.push({ url, body: init?.body ? JSON.parse(init.body) : null });
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [{
+              finish_reason: 'stop',
+              message: {
+                content: JSON.stringify({
+                  name: 'Workshop Follow-Up',
+                  actions: [
+                    { type: 'email.send', subject: 'Hello {{name}}', body: 'Checking in regarding the viewing.' },
+                    { type: 'wait.duration', days: 2, stopOnReply: true },
+                  ],
+                }),
+              },
+            }],
+          }),
+        };
+      },
+    });
+    try {
+      await tempDb.query(
+        `INSERT INTO settings (key, effective_from, value) VALUES ('hermes_chat', '1900-01-01', $1)
+         ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value`,
+        [JSON.stringify({ connections: [{ id: 'main', label: 'Main Hermes', url: 'http://hermes.local:8642' }] })],
+      );
+      await tempDb.query(
+        `INSERT INTO workshop_agents (id, name, icon, colour, context, connection, model)
+         VALUES ('ws-builder', 'Recipe Builder Bot', 'zap', '#0F8A6C', 'Write crisp UK landlord messages.', 'main', 'hermes-test')`,
+      );
+      await tempDb.query(
+        `INSERT INTO settings (key, effective_from, value) VALUES ('agent_defaults', '1900-01-01', $1)
+         ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value`,
+        [JSON.stringify({ recipes_builder: 'workshop::ws-builder' })],
+      );
+
+      const res = await customApp.inject({
+        method: 'POST',
+        url: '/api/recipes/draft-sequence',
+        headers: { authorization: `Bearer ${API_TOKEN}` },
+        payload: { prompt: 'Send a viewing email and wait 2 days' },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(JSON.parse(res.body).name).toBe('Workshop Follow-Up');
+      expect(seen[0].url).toBe('http://hermes.local:8642/v1/chat/completions');
+      expect(seen[0].body.messages[0].content).toContain('Write crisp UK landlord messages.');
+    } finally {
+      await customApp.close();
+      await tempDb.close();
+    }
+  });
+});

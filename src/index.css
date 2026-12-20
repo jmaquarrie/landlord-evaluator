@@ -3,10 +3,10 @@
 @tailwind utilities;
 
 :root {
-  --surface-canvas: #f6f7f9;
+  --surface-canvas: #f7f8fa;
   --surface-card: #ffffff;
   --surface-sidebar: #11161c;
-  --border-subtle: #e5e8ee;
+  --border-subtle: #e6eaf0;
 }
 
 html,
@@ -111,7 +111,7 @@ body {
 /* Keep focus visible below the sticky navigation and allow pinch zoom. */
 html { scroll-padding-top: 3.5rem; }
 :where(a, button, [tabindex="0"]):focus-visible {
-  outline: 2px solid #0B7A5E;
+  outline: 2px solid #0F8A6C;
   outline-offset: -2px;
 }
 @media (max-width: 639px) {

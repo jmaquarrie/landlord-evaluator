@@ -255,12 +255,10 @@ export default function DealBoard({ rows }) {
                 <button aria-label={'Collapse '+stage} aria-expanded="true" onClick={()=>fold(stage)} className="px-1 text-lg leading-5">‹</button>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1">
-                    <h3 className={cx('inline-flex max-w-full items-center truncate rounded-md px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
-                      {stage}
+                    <h3 className={cx('inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
+                      <span className="truncate">{stage}</span>
+                      <span className="tabular-nums opacity-90">({cards.length})</span>
                     </h3>
-                    <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full border border-line bg-white/90 px-1.5 text-[11px] font-semibold tabular-nums text-muted">
-                      {cards.length}
-                    </span>
                     {hasPct && (
                       <span
                         title={`${meta.completionPct}% completion`}

@@ -207,9 +207,14 @@ export function PendingApprovalsStrip({ onChanged }) {
           </h2>
           <Tag tone="warning" className="tabular-nums">{items.length}</Tag>
         </div>
-        <a href="#/settings/assistant" className="text-xs font-medium text-teal hover:underline">
-          Approval history
-        </a>
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <a href="#/settings/recipes" className="text-amber-900/75 hover:text-ink hover:underline">
+            Mirrored to Telegram when configured
+          </a>
+          <a href="#/settings/assistant" className="font-medium text-teal hover:underline">
+            Approval history
+          </a>
+        </div>
       </div>
 
       {error && (
