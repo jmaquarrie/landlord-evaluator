@@ -9,6 +9,10 @@ import { useSession } from '../session.jsx';
 import { CustomFieldInputs, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useContextMenu, useFieldDefs } from '../components.jsx';
 import { dayMonth, initials } from '../format.js';
 
+import { companyLookup, tradeCounts } from '../../lib/contactDirectory.js';
+
+const collator = new Intl.Collator('en-GB', { numeric:true });
+const PAGE_SIZE = 50;
 const VIEWS_KEY = 'property-os:contact-views';
 const PROFESSIONALS = ['Solicitor', 'Broker', 'Accountant', 'Surveyor', 'Lender'];
 
@@ -55,15 +59,7 @@ export default function ContactsPage({ initialTab = 'contacts' }) {
 }
 
 export function resolveCompany(contact, companyList = []) {
-  if (!contact) return null;
-  if (contact.company_id) {
-    const byId = companyList.find((co) => co.id === contact.company_id);
-    if (byId) return byId;
-    return { id: contact.company_id, name: contact.company || 'Company' };
-  }
-  const needle = contact.company?.trim().toLowerCase();
-  if (!needle) return null;
-  return companyList.find((co) => co.name?.trim().toLowerCase() === needle) || null;
+  return companyLookup(companyList)(contact);
 }
 
 export function companyHref(company) {
@@ -102,7 +98,7 @@ function Contacts({ initialTab = 'contacts' }) {
 
   // Delete = archive. Archived contacts are deleted for good after Settings > archive.contactDays.
   const archive = async (ids) => {
-    const names = ids.map((id) => contacts.data.find((x) => x.id === id)?.name).filter(Boolean);
+    const names = ids.map((id) => contactById.get(id)?.name).filter(Boolean);
     if (!(await confirmDialog({
       title: names.length === 1 ? 'Delete contact' : 'Delete contacts',
       message: `Delete ${names.length === 1 ? names[0] : `${names.length} contacts`}? ${names.length === 1 ? 'It goes' : 'They go'} to the archive and can be restored for 90 days.`,
@@ -138,7 +134,7 @@ function Contacts({ initialTab = 'contacts' }) {
       canWrite && { label: 'Edit', onClick: () => setEditing(c) },
       'divider',
       { label: 'Email', hint: c.email ? '' : 'no email', disabled: !c.email, onClick: () => { window.location.href = `mailto:${c.email}`; } },
-      { label: 'Call', hint: c.phone ? '' : 'no phone', disabled: !c.phone, onClick: () => { window.location.href = `tel:${c.phone}`; } },
+      { label: 'Call', hint: c.phone ? '' : 'no phone', disabled: !c.phone || c.do_not_call, onClick: () => { window.location.href = `tel:${c.phone}`; } },
       { label: 'Copy email', disabled: !c.email, onClick: () => navigator.clipboard?.writeText(c.email) },
       { label: 'Copy phone', disabled: !c.phone, onClick: () => navigator.clipboard?.writeText(c.phone) },
       canWrite && 'divider',
@@ -153,6 +149,10 @@ function Contacts({ initialTab = 'contacts' }) {
   const trades = lists.data?.trades || [];
   const companyList = useMemo(() => companies.data || [], [companies.data]);
 
+  const companyFor = useMemo(() => companyLookup(companyList), [companyList]);
+  const [contactLimit, setContactLimit] = useState(PAGE_SIZE);
+  const [companyLimit, setCompanyLimit] = useState(PAGE_SIZE);
+  const contactById = useMemo(() => new Map((contacts.data || []).map(c => [c.id,c])), [contacts.data]);
   const rows = useMemo(() => {
     let r = contacts.data || [];
     const f = view.filter || {};
@@ -162,32 +162,32 @@ function Contacts({ initialTab = 'contacts' }) {
     if (q.trim()) {
       const n = q.trim().toLowerCase();
       r = r.filter((c) => {
-        const linked = resolveCompany(c, companyList)?.name;
+        const linked = companyFor(c)?.name;
         return [c.name, c.company, linked, c.email, c.phone, ...(c.tags || []), ...(c.trades || [])].some((x) => x?.toLowerCase().includes(n));
       });
     }
     const val = (c) => {
       if (view.sort.startsWith('custom.')) return c.custom?.[view.sort.slice(7)];
-      if (view.sort === 'company') return resolveCompany(c, companyList)?.name || c.company || '';
+      if (view.sort === 'company') return companyFor(c)?.name || c.company || '';
       const v = c[view.sort];
       return Array.isArray(v) ? v.join(', ') : v;
     };
     return [...r].sort((a, b) => {
       const x = val(a) ?? '';
       const y = val(b) ?? '';
-      const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en-GB', { numeric: true });
+      const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(x,y);
       return view.dir === 'desc' ? -cmp : cmp;
     });
-  }, [contacts.data, companyList, view, trade, q]);
+  }, [contacts.data, companyFor, view, trade, q]);
 
   const contactCountByCompany = useMemo(() => {
     const counts = new Map();
     for (const c of contacts.data || []) {
-      const co = resolveCompany(c, companyList);
+      const co = companyFor(c);
       if (co?.id) counts.set(co.id, (counts.get(co.id) || 0) + 1);
     }
     return counts;
-  }, [contacts.data, companyList]);
+  }, [contacts.data, companyFor]);
 
   const companyRows = useMemo(() => {
     let r = companyList;
@@ -203,7 +203,7 @@ function Contacts({ initialTab = 'contacts' }) {
       };
       const x = val(a);
       const y = val(b);
-      const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en-GB', { numeric: true });
+      const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(x,y);
       return companySort.dir === 'desc' ? -cmp : cmp;
     });
   }, [companyList, companyQ, companySort, contactCountByCompany]);
@@ -239,8 +239,10 @@ function Contacts({ initialTab = 'contacts' }) {
     ]);
   };
 
-  const viewCount = (v) => (contacts.data || []).filter((c) => (!v.filter?.core || c.core_team) && (!v.filter?.kinds || v.filter.kinds.includes(c.kind))).length;
-  const tradeCount = (t) => (contacts.data || []).filter((c) => c.trades?.includes(t)).length;
+  const counts = useMemo(() => tradeCounts(contacts.data || []), [contacts.data]);
+  const viewCounts = useMemo(() => new Map(PRESET_VIEWS.map(v => [v.name, (contacts.data || []).filter(
+    c => (!v.filter.core || c.core_team) && (!v.filter.kinds || v.filter.kinds.includes(c.kind))
+  ).length])), [contacts.data]);
 
   const sortBy = (key) => setView((v) => ({ ...v, sort: key, dir: v.sort === key && v.dir === 'asc' ? 'desc' : 'asc' }));
   const toggleColumn = (key) => setView((v) => ({ ...v, columns: v.columns.includes(key) ? v.columns.filter((k) => k !== key) : [...v.columns, key] }));
@@ -259,6 +261,7 @@ function Contacts({ initialTab = 'contacts' }) {
   };
   const applyView = (v) => {
     setView(v);
+    setContactLimit(PAGE_SIZE);
     setTrade(v.trade ?? null);
     setSelected(new Set());
   };
@@ -267,7 +270,7 @@ function Contacts({ initialTab = 'contacts' }) {
     setError(null);
     try {
       for (const id of selected) {
-        const c = contacts.data.find((x) => x.id === id);
+        const c = contactById.get(id);
         const patch = fn(c);
         if (patch) await api.patch(`/api/contacts/${id}`, patch);
       }
@@ -310,7 +313,7 @@ function Contacts({ initialTab = 'contacts' }) {
       case 'kind':
         return <span className={cx('rounded-full px-2.5 py-0.5 text-xs font-medium', KIND_TONE[c.kind] || 'bg-paper text-ink/80')}>{c.kind}</span>;
       case 'company': {
-        const co = resolveCompany(c, companyList);
+        const co = companyFor(c);
         const label = co?.name || c.company;
         if (!label) return '—';
         return co?.id ? (
@@ -321,6 +324,10 @@ function Contacts({ initialTab = 'contacts' }) {
           label
         );
       }
+      case 'email':
+        return c.email ? <a href={'mailto:'+c.email} className="text-teal hover:underline">{c.email}</a> : '—';
+      case 'phone':
+        return c.phone && !c.do_not_call ? <a href={'tel:'+c.phone} className="text-teal hover:underline">{c.phone}</a> : c.phone || '—';
       case 'trades':
       case 'tags':
         return c[key]?.length ? (
@@ -336,8 +343,9 @@ function Contacts({ initialTab = 'contacts' }) {
     }
   };
 
-  const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
-  const visibleCols = view.columns.filter((k) => allColumns.some((c) => c.key === k));
+  const visible = rows.slice(0, contactLimit);
+  const allSelected = visible.length > 0 && visible.every((r) => selected.has(r.id));
+  const visibleCols = contactLayout === 'list' ? [] : view.columns.filter((k) => allColumns.some((c) => c.key === k));
 
   const companyUrl = (w) => (/^https?:\/\//i.test(w) ? w : `https://${w}`);
 
@@ -347,7 +355,7 @@ function Contacts({ initialTab = 'contacts' }) {
         <input
           type="search"
           value={companyQ}
-          onChange={(e) => setCompanyQ(e.target.value)}
+          onChange={(e) => { setCompanyQ(e.target.value); setCompanyLimit(PAGE_SIZE); }}
           placeholder="Search companies"
           aria-label="Search companies"
           className="h-8 min-w-[160px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] focus:border-teal focus:bg-white focus:outline-none"
@@ -373,7 +381,7 @@ function Contacts({ initialTab = 'contacts' }) {
           </p>
         ) : (
           <div className="grid grid-cols-1 gap-1.5 p-2 sm:grid-cols-2 lg:grid-cols-3">
-            {companyRows.map((co) => {
+            {companyRows.slice(0,companyLimit).map((co) => {
               const count = contactCountByCompany.get(co.id) || 0;
               return (
                 <article
@@ -468,7 +476,7 @@ function Contacts({ initialTab = 'contacts' }) {
               </tr>
             </thead>
             <tbody>
-              {companyRows.map((co) => {
+              {companyRows.slice(0,companyLimit).map((co) => {
                 const count = contactCountByCompany.get(co.id) || 0;
                 return (
                   <tr key={co.id} onContextMenu={(e) => companyMenu(e, co)} className="border-b border-line/80 last:border-0 hover:bg-paper/50">
@@ -529,7 +537,8 @@ function Contacts({ initialTab = 'contacts' }) {
         </div>
       )}
       <div className="flex justify-between border-t border-line px-2.5 py-1.5 text-[11px] text-muted">
-        <span className="tabular-nums">{companyRows.length} companies</span>
+        <span className="tabular-nums" role="status">{companyLimit < companyRows.length ? companyLimit+' of ' : ''}{companyRows.length} companies</span>
+        {companyLimit < companyRows.length && <Button size="sm" onClick={() => setCompanyLimit(n => n+PAGE_SIZE)}>Show more companies</Button>}
         <span className="hidden sm:inline">Click a company to view attached contacts and notes</span>
       </div>
     </Card>
@@ -601,7 +610,7 @@ function Contacts({ initialTab = 'contacts' }) {
                       on ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
                     )}
                   >
-                    {v.name} {!saved && <span className="text-[11px] tabular-nums text-muted">{viewCount(v)}</span>}
+                    {v.name} {!saved && <span className="text-[11px] tabular-nums text-muted">{viewCounts.get(v.name)}</span>}
                   </button>
                   {saved && on && (
                     <button type="button" onClick={() => deleteView(v.name)} className="ml-1 text-xs text-muted underline">
@@ -623,13 +632,13 @@ function Contacts({ initialTab = 'contacts' }) {
                 key={t}
                 type="button"
                 aria-pressed={trade === t}
-                onClick={() => setTrade(trade === t ? null : t)}
+                onClick={() => { setTrade(trade === t ? null : t); setContactLimit(PAGE_SIZE); setSelected(new Set()); }}
                 className={cx(
                   'shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium',
                   trade === t ? 'border-orange-700 bg-orange-700 text-white' : 'border-orange-100 bg-orange-50 text-orange-800',
                 )}
               >
-                {t} <span className="opacity-70">{tradeCount(t)}</span>
+                {t} <span className="opacity-70">{counts.get(t) || 0}</span>
               </button>
             ))}
             {session.isOwner && (
@@ -644,22 +653,24 @@ function Contacts({ initialTab = 'contacts' }) {
               <input
                 type="search"
                 value={q}
-                onChange={(e) => setQ(e.target.value)}
+                onChange={(e) => { setQ(e.target.value); setContactLimit(PAGE_SIZE); setSelected(new Set()); }}
                 placeholder="Search contacts"
                 aria-label="Search contacts"
                 className="h-8 min-w-[160px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] focus:border-teal focus:bg-white focus:outline-none"
               />
+              {(q || trade || view.name !== 'All') && <Button size="sm" variant="ghost" onClick={() => {setQ(''); applyView(DEFAULT_VIEW);}}>Reset</Button>}
               <Segmented
                 size="sm"
                 label="Contacts layout"
                 value={contactLayout}
-                onChange={setContactLayout}
+                onChange={(layout) => { setContactLayout(layout); setPicker(false); }}
                 options={[
+                  { value: 'list', label: 'List' },
                   { value: 'table', label: 'Table' },
                   { value: 'cards', label: 'Cards' },
                 ]}
               />
-              <Button size="sm" onClick={() => setPicker((p) => !p)} aria-expanded={picker}>
+              <Button className={contactLayout === 'table' ? '' : 'hidden'} size="sm" onClick={() => setPicker((p) => !p)} aria-expanded={picker}>
                 {picker ? 'Done' : '+ Column'}
               </Button>
             </div>
@@ -739,8 +750,8 @@ function Contacts({ initialTab = 'contacts' }) {
                 </p>
               ) : (
                 <div className="grid grid-cols-1 gap-1.5 p-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {rows.map((c) => {
-                    const co = resolveCompany(c, companyList);
+                  {visible.map((c) => {
+                    const co = companyFor(c);
                     const companyLabel = co?.name || c.company;
                     return (
                       <article
@@ -849,10 +860,10 @@ function Contacts({ initialTab = 'contacts' }) {
                       <th className="w-8 px-2.5 py-1.5">
                         <input
                           type="checkbox"
-                          aria-label="Select all"
+                          aria-label="Select visible contacts"
                           checked={allSelected}
                           className="h-4 w-4 accent-teal"
-                          onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)))}
+                          onChange={() => setSelected(allSelected ? new Set() : new Set(visible.map((r) => r.id)))}
                         />
                       </th>
                       <th className="w-7 px-1 py-1.5" aria-label="Core team" />
@@ -872,7 +883,7 @@ function Contacts({ initialTab = 'contacts' }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((c) => (
+                    {visible.map((c) => (
                       <tr
                         key={c.id}
                         onContextMenu={(e) => rowMenu(e, c)}
@@ -910,7 +921,9 @@ function Contacts({ initialTab = 'contacts' }) {
                               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[10px] font-bold text-teal">
                                 {initials(c.name)}
                               </span>
-                              {c.name}
+                              <span className="min-w-0 truncate">{c.name}
+                                {contactLayout === 'list' && <span className="block truncate text-xs font-normal text-muted">{[companyFor(c)?.name, c.kind].filter(Boolean).join(' · ')}</span>}
+                              </span>
                             </button>
                             {c.do_not_call && (
                               <Tag tone="danger" title="Do not call (hard block)">
@@ -936,7 +949,8 @@ function Contacts({ initialTab = 'contacts' }) {
               </div>
             )}
             <div className="flex justify-between border-t border-line px-2.5 py-1.5 text-[11px] text-muted">
-              <span className="tabular-nums">{rows.length} contacts</span>
+              <span className="tabular-nums" role="status">{contactLimit < rows.length ? contactLimit+' of ' : ''}{rows.length} contacts</span>
+              {contactLimit < rows.length && <Button size="sm" onClick={() => setContactLimit(n => n+PAGE_SIZE)}>Show more contacts</Button>}
               <span className="hidden sm:inline">Click a column name to sort · right-click a row for actions</span>
             </div>
           </Card>
@@ -1060,6 +1074,9 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
     companiesProp !== undefined ? 'provided' : 'modal-companies',
   );
   const companyList = companiesProp ?? loadedCompanies.data ?? [];
+  const companyOptions = useMemo(() => [{ value:'', label:'— None —' }, ...companyList.map(co => ({
+    value:co.id, label:co.kind ? co.name+' · '+co.kind : co.name,
+  }))], [companyList]);
   const isEdit = Boolean(contact?.id);
   const [form, setForm] = useState(() => ({
     name: contact?.name || '', kind: contact?.kind || 'Other',
@@ -1109,7 +1126,7 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
             label="Attached company"
             value={form.company_id}
             onChange={pickCompany}
-            options={[{ value: '', label: '— None —' }, ...companyList.map((co) => ({ value: co.id, label: co.kind ? `${co.name} · ${co.kind}` : co.name }))]}
+            options={companyOptions}
           />
           <TextInput label="Company name" hint="Synced when choosing a company, or enter text" value={form.company} onChange={(v) => set({ company: v })} />
           <TextInput label="Email" type="email" value={form.email} onChange={(v) => set({ email: v })} />

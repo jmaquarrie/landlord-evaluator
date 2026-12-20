@@ -1,3 +1,4 @@
+import RecordRecipe from '../os/components/RecordRecipe.jsx';
 import { useMemo } from 'react';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
@@ -83,6 +84,7 @@ export default function DealPage({ id, tab = 'brr' }) {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">{deal.address}</h1>
+            <RecordRecipe type="deal" record={deal}/>
               {deal.sample && <Tag title="Example deal with made-up figures. Delete it whenever you like.">Sample</Tag>}
               {a.needsAppraisal ? <Tag tone="warning">Needs appraisal</Tag> : a.passes ? <Tag tone="success">Passes buy box</Tag> : <Tag tone="danger">Misses buy box</Tag>}
             </div>

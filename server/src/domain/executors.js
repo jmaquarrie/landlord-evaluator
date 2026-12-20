@@ -2,7 +2,7 @@
 import { publishAgent } from './workshop.js';
 import { complete } from './approvals.js';
 import { explainApproved } from './freeagentBooks.js';
-import { fileDocument } from './email.js';
+import { fileDocument, maintenanceFromEmail } from './email.js';
 import { postStatement } from './statements.js';
 import { createRecord } from './records.js';
 
@@ -23,6 +23,15 @@ async function addLines(db, a, { actor }) {
 }
 
 const HANDLERS = {
+  'task:start_maintenance': (db,a,{actor}) => db.transaction(async tx => {
+    const {rows} = await tx.query(`SELECT e.id FROM emails e JOIN properties p ON p.id=e.property_id
+      WHERE e.id=$1 AND e.direction='in' AND e.property_id=$2 AND e.contact_id=$3 AND e.status<>'ignored'
+        AND p.letting_agent_id=e.contact_id AND p.entity_id=$4 AND p.status<>'sold' FOR UPDATE`,
+      [a.record_id,a.payload.propertyId,a.payload.contactId,a.entity_id]);
+    if (a.record_type!=='email' || !rows.length) throw new Error('Review the current property and agent before starting work.');
+    const {project} = await maintenanceFromEmail(tx,a.record_id,{},{access:ownerAs(actor)});
+    return {ok:true,result:{projectId:project.id}};
+  }),
   'other:publish_agent': publishAgent,
   'freeagent:explain': (db, a, ctx) => explainApproved(db, ctx.freeagent, a, { fetchImpl: ctx.fetchImpl }),
   'other:file_document': (db, a) => fileDocument(db, a),

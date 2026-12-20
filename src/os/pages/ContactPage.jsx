@@ -1,3 +1,4 @@
+import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useState } from 'react';
 import { Button, Card, Modal, Notice, Row, Select, Tag, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
@@ -27,10 +28,38 @@ export default function ContactPage({ id }) {
   );
 }
 
+function InboxFollow({id}) {
+  const url='/api/email/follow/'+id;
+  const list=useLoad(()=>api.get(url),url);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState(null);
+  const update=async (address,follow)=>{
+    if(busy)return;
+    setBusy(true);
+    try { setError(null); list.setData(await api.put(url,{address,follow})); }
+    catch(e){setError(e);}
+    finally {setBusy(false);}
+  };
+  return <div className="mt-2 space-y-1 text-left text-xs">
+    <ErrorNotice error={error || list.error}/>
+    {list.data?.map(({address,follow,domain})=><div key={address}>
+      <Toggle label={list.data.length>1?'Follow '+address:'Follow email'} checked={follow} onChange={v=>update(address,v)}/>
+      {domain && <p className="text-muted">The domain is also followed.</p>}
+    </div>)}
+    <a href="#/settings/email" className="text-teal">Email rules</a>
+  </div>;
+}
+
 function Contact({ id }) {
   const session = useSession();
   const contact = useLoad(() => api.get(`/api/contacts/${id}`), id);
-  const companies = useLoad(() => api.get('/api/companies', { sort: 'name', limit: 5000 }), 'companies');
+  const companyId = contact.data?.company_id;
+  const legacyCompany = !companyId && contact.data?.company?.trim();
+  const companies = useLoad(async () => {
+    if (companyId) return [await api.get('/api/companies/'+companyId)];
+    if (legacyCompany) return api.get('/api/companies', {sort:'name', limit:5000});
+    return [];
+  }, JSON.stringify([companyId, legacyCompany]));
   const defs = useFieldDefs('contact');
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
   const links = useLoad(() => api.get('/api/record-links', { contact_id: id }), id);
@@ -69,7 +98,7 @@ function Contact({ id }) {
   const quick = [
     { label: 'Engage', icon:'↗', href:'#/engagement?contact='+encodeURIComponent(c.id), hide:!session.isOwner||!c.email||c.deleted_at },
     { label: 'Email', icon: '✉', href: c.email ? `mailto:${c.email}` : null },
-    { label: 'Call', icon: '☎', href: c.phone ? `tel:${c.phone}` : null },
+    { label: 'Call', icon: '☎', href: c.phone && !c.do_not_call ? `tel:${c.phone}` : null },
     { label: 'Log', icon: '✎', onClick: () => document.getElementById('contact-timeline')?.scrollIntoView({ behavior: 'smooth' }) },
     { label: 'Link', icon: '⧉', onClick: () => setLinking(true), hide: !canWrite },
   ].filter((q) => !q.hide);
@@ -113,6 +142,7 @@ function Contact({ id }) {
               {c.core_team && <span title="Core team">★</span>}
               {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}
             </h1>
+            <RecordRecipe type="contact" record={c}/>
             <p className="text-sm text-muted">
               {c.kind}
               {c.kind && companyLabel ? ' · ' : ''}
@@ -121,20 +151,21 @@ function Contact({ id }) {
                 : companyLabel)}
             </p>
             {c.email && <p className="mt-1 truncate text-sm"><a className="text-teal hover:underline" href={`mailto:${c.email}`}>{c.email}</a></p>}
+            {session.isOwner && c.email && !c.deleted_at && <InboxFollow id={id}/>}
             <div className="mt-4 flex justify-center gap-3">
               {quick.map((q) => {
                 const inner = <><span className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-paper text-base text-ink group-hover:border-teal group-hover:text-teal" aria-hidden="true">{q.icon}</span><span className="mt-1 text-[11px] text-muted">{q.label}</span></>;
                 return q.href || q.onClick ? (
                   q.href ? <a key={q.label} href={q.href} className="group flex flex-col items-center">{inner}</a>
                     : <button key={q.label} type="button" onClick={q.onClick} className="group flex flex-col items-center">{inner}</button>
-                ) : <span key={q.label} className="flex flex-col items-center opacity-40" title={`No ${q.label === 'Email' ? 'email' : 'phone'}`}>{inner}</span>;
+                ) : <span key={q.label} className="flex flex-col items-center opacity-40" title={q.label === 'Call' && c.do_not_call ? 'Do not call' : `No ${q.label === 'Email' ? 'email' : 'phone'}`}>{inner}</span>;
               })}
             </div>
           </section>
           <Card title="About this contact">
             <Row label="Company" value={companyLabel ? (linkedCompany?.id ? <a className="text-teal underline" href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />
             <Row label="Email" value={c.email ? <a className="text-teal underline" href={`mailto:${c.email}`}>{c.email}</a> : '—'} />
-            <Row label="Phone" value={c.phone ? <a className="text-teal underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
+            <Row label="Phone" value={c.do_not_call ? c.phone || '—' : c.phone ? <a className="text-teal underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
             <Row label="Preferred channel" value={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} />
             <Row
               label="Do not call"
@@ -190,7 +221,7 @@ function Contact({ id }) {
           )}
         </div>
       </div>
-      {editing && <ContactModal contact={c} lists={lists.data} defs={(defs.data || []).filter((d) => !d.archived)} companies={companies.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); contact.reload(); }} />}
+      {editing && <ContactModal contact={c} lists={lists.data} defs={(defs.data || []).filter((d) => !d.archived)} companies={legacyCompany && companies.data ? companies.data : undefined} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); contact.reload(); }} />}
       {allFields && <AllFieldsModal contact={c} canWrite={canWrite} onClose={() => { setAllFields(false); defs.reload(); }} onSaved={() => { contact.reload(); defs.reload(); }} />}
       {linking && <LinkModal contactId={c.id} onClose={() => setLinking(false)} onSaved={() => { setLinking(false); links.reload(); }} />}
     </>

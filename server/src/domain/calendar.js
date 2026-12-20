@@ -1,7 +1,7 @@
 // Calendar feed (iCalendar): every dated thing the app tracks, as all-day events, for Google
 // Calendar, Apple Calendar or Outlook to subscribe to. The feed address carries a secret token
 // (calendar apps can't sign in); rotate it from Settings to cut off an old link.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { latestSettings, setting } from './settings.js';
 import { audit } from './audit.js';
 import { badRequest, HttpError } from './errors.js';
@@ -180,17 +180,37 @@ export async function calendarSyncPayload(db, { baseUrl = '', days = 90, include
     }
   }
 
-  const events = [...viewings, ...tasks].sort((a, b) => String(a.start).localeCompare(String(b.start)));
+  const syncBookings = cfg.syncBookings === true && cfg.enabled === true;
+  const bookings = syncBookings ? (await db.query(`SELECT e.*,p.name AS property_name
+    FROM recipe_calendar_events e JOIN recipe_runs r ON r.id=e.run_id
+    LEFT JOIN properties p ON p.id=e.property_id
+    WHERE NOT r.dry_run AND r.status NOT IN ('cancelled','expired','failed')
+      AND NOT e.tentative AND e.sync_approved_at IS NOT NULL AND e.end_at>e.start_at
+      AND e.end_at>now() AND e.start_at<=now()+($1 || ' days')::interval`,[String(windowDays)])).rows.map(e=>({
+    uid:'booking-'+e.id+'@nectaros', type:'booking', id:e.id, title:e.title, calendar:e.calendar,
+    start:isoStr(e.start_at), end:isoStr(e.end_at), date:isoStr(e.start_at).slice(0,10), allDay:false,
+    property_id:e.property_id, property_name:e.property_name, url:link('/recipes/runs/'+e.run_id),
+  })) : [];
+  const events = [...viewings, ...tasks, ...bookings].sort((a, b) => String(a.start).localeCompare(String(b.start)));
+  for (const event of events) {
+    // Google Calendar accepts base32hex IDs. Keep them stable on repeat sync.
+    event.googleId = createHash('sha256').update(event.uid).digest('hex');
+    const end = event.end || new Date(Date.parse(event.start)+3600000).toISOString();
+    event.googleStart = event.allDay ? {date:event.date} : {dateTime:event.start};
+    event.googleEnd = event.allDay ? {date:nextDay(event.date)} : {dateTime:end};
+  }
   return {
     generatedAt: new Date().toISOString(),
     config: {
       enabled: !!cfg.enabled,
       syncViewings,
       syncTasks,
+      syncBookings,
       hasWebhook: Boolean(cfg.webhookUrl),
     },
     viewings,
     tasks,
+    bookings,
     events,
   };
 }
@@ -233,6 +253,7 @@ export async function pushCalendarSync(db, { webhookUrl = null, baseUrl = '', da
     status: res.status,
     viewings: payload.viewings.length,
     tasks: payload.tasks.length,
+    bookings: payload.bookings.length,
     payload,
   };
 }

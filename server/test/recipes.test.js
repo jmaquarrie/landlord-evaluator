@@ -576,3 +576,207 @@ describe('Phase 4 providers (Vapi REST, Twilio SMS, webhook signatures) & Hermes
     }
   });
 });
+
+describe('record sequences', () => {
+  it('previews a personalised approval and isolates the simulated run', async () => {
+    const {sequenceRecipe, sequenceFields, readActions} = await import('../../src/lib/sequence.js');
+    const draft = sequenceRecipe('Viewing', [
+      {type:'email.send', subject:'Viewing {{custom_ref}}', body:'Hello {{name}}'},
+      {type:'wait.duration', days:1},
+      {type:'call.place', body:'Ask about {{custom_ref}}'},
+    ]);
+    expect(sequenceRecipe(draft.name, readActions(draft))).toEqual(draft);
+    const created = await req('POST','/api/recipes',draft);
+    expect(created.status).toBe(201);
+    const id = created.body.id;
+    const inputs = {name:'Sample',email:'sample@example.com',phone:'07700900123',recordType:'deal',recordId:'sample-id'};
+    await expect(startRun(db,id,{inputs})).rejects.toThrow('custom ref');
+    Object.assign(inputs, sequenceFields({custom:{ref:'Unit 1'}}));
+    const live = await startRun(db,id,{inputs});
+    const test = await runDryRun(db,id,{inputs});
+    expect(test.status).toBe('awaiting_approval');
+    expect(test.approvals[0].summary).toBe('Viewing Unit 1\n\nHello Sample');
+    expect((await req('GET','/api/runs/'+live.id)).body.approvals).toHaveLength(0);
+    const history = await req('GET','/api/runs?recordType=deal&recordId=sample-id');
+    expect(history.body.map(r => r.id).sort()).toEqual([live.id,test.id].sort());
+    const skipped = await req('POST','/api/runs/'+live.id+'/skip-step',{});
+    expect(skipped.status).toBe(409);
+    const approved = await req('POST', '/api/approvals/'+test.approvals[0].id+'/decide', {decision:'approve'});
+    expect(approved.status).toBe(200);
+    const result = (await req('GET','/api/runs/'+test.id)).body;
+    expect(result.mockEmails).toMatchObject([{subject:'Viewing Unit 1', body:'Hello Sample'}]);
+    expect(result.calls).toHaveLength(0);
+    expect((await req('GET','/api/runs/'+live.id)).body.approvals).toHaveLength(0);
+  });
+
+  it('drafts email and sequence templates without sending record values or accepting arbitrary steps', async () => {
+    const topic = 'Arrange a viewing at {{record_address}}';
+    const template = {subject:'Viewing', body:'Hello {{name}}, can we view {{record_address}}?'};
+    let answer = template;
+    let sent;
+    const aiApp = await buildApp({db, attachmentsDir, runRecipes:false,
+      agent:{askAi:{url:'https://sample.invalid',model:'sample'}},
+      fetchImpl: async (_, opts) => {
+        sent = JSON.parse(opts.body).messages.at(-1).content;
+        return Response.json({choices:[{message:{content:JSON.stringify(answer)}}]});
+      },
+    });
+    try {
+      const response = await aiApp.inject({method:'POST',url:'/api/recipes/email-template',
+        headers:{authorization:'Bearer '+ownerToken},payload:{topic,record:{address:'Sample address'}}});
+      expect(response.json()).toEqual(template);
+      expect(sent).toBe(topic);
+      const generate = () => aiApp.inject({method:'POST',url:'/api/recipes/draft-sequence',
+        headers:{authorization:'Bearer '+ownerToken},payload:{prompt:'Email, wait and call',
+          fields:['record_address'],record:{address:'Private address'}}});
+      answer = {name:'Viewing',actions:[{type:'email.send',...template},
+        {type:'wait.duration',days:2},{type:'call.place',body:'Ask for times'}]};
+      expect((await generate()).json()).toEqual(answer);
+      expect(sent).not.toContain('Private address');
+      expect(JSON.parse(sent).fields).toContain('record_address');
+      for (const action of [{type:'notify'}, {type:'wait.duration',days:-1},
+        {type:'call.place',body:'Ask {{custom_missing}}'}, {type:'call.place',body:'Ask',to:'other'}]) {
+        answer = {name:'Invalid', actions:[action]};
+        expect((await generate()).statusCode).toBe(400);
+      }
+    } finally {
+      await aiApp.close();
+    }
+  });
+});
+
+describe('connected operations', () => {
+  it('uses the configured callback, keeps transcript-only reports and ignores replays', async () => {
+    const { vapiCallback } = await import('../src/domain/recipes/providers.js');
+    expect(vapiCallback('http://localhost')).toBeNull();
+    const url = new URL(vapiCallback('https://hooks.example/')).pathname;
+    const provider = new VapiCallProvider({inboundAssistantId:'inbound'});
+    expect(provider.parseWebhook({message:{type:'assistant-request'}}).assistantResponse).toEqual({assistantId:'inbound'});
+    const payload = {message:{type:'end-of-call-report',call:{id:'vapi-out-2',type:'outboundPhoneCall',
+      customer:{number:'+447700900123'},phoneNumber:{number:'+447700900199'}}, transcript:'Please confirm the inspection.'}};
+    const deliver = () => app.inject({method:'POST',url,headers:{'x-vapi-secret':'super-secret-vapi'},payload});
+    const first = await deliver();
+    expect(first.statusCode).toBe(200);
+    expect((await deliver()).json()).toMatchObject({duplicate:true,callId:first.json().callId});
+    const call = (await req('GET','/api/calls/'+first.json().callId)).body;
+    expect(call).toMatchObject({contact_id:ids.contact,to_number:'+447700900123',from_number:'+447700900199',
+      transcript:[{text:'Please confirm the inspection.'}]});
+    const health = (await req('GET','/api/recipes/vapi/status')).body;
+    expect(health.last.transcript).toBeTruthy();
+    expect(JSON.stringify(health)).not.toContain('super-secret-vapi');
+  });
+
+  it('leaves a shared agent unassigned until the owner picks the job, and avoids duplicate tasks', async () => {
+    const {processCallEvent} = await import('../src/domain/recipes/calls.js');
+    const second = await req('POST','/api/properties',{entity_id:ids.entity,name:'Other sample property',letting_agent_id:ids.agent});
+    expect(second.status).toBe(201);
+    const call = await processCallEvent(db,{provider:'vapi',providerCallId:'shared',fromNumber:'+447700900110'});
+    expect(call.property_id).toBeNull();
+    const create = () => req('POST','/api/calls/'+call.id+'/task',{project_id:ids.project,name:'Confirm engineer visit'});
+    const first = await create();
+    expect(first.status).toBe(200);
+    expect((await create()).body.id).toBe(first.body.id);
+    expect((await req('GET','/api/calls/'+call.id)).body.property_id).toBe(ids.property);
+  });
+
+  it('uses the Gmail receipt and stops on an imported reply from the correct sender only', async () => {
+    const {HermesEmailProvider} = await import('../src/domain/recipes/providers.js');
+    const {sequenceRecipe,readActions} = await import('../../src/lib/sequence.js');
+    const mail = new HermesEmailProvider({webhookUrl:'https://example.test',fetchImpl:async()=>({
+      ok:true,json:async()=>({threadId:'gmail-1',messageId:'mail-1'})})});
+    const receipt = await mail.send({to:'agent@example.test',subject:'Evidence',body:'Please send'});
+    expect(receipt.threadId).toBe('gmail-1');
+    const recipe = sequenceRecipe('Evidence',[{type:'email.send',subject:'Certificate',body:'Please send'},
+      {type:'wait.duration',days:2,stopOnReply:true},{type:'call.place',body:'Follow up'}]);
+    expect(sequenceRecipe(recipe.name,readActions(recipe))).toEqual(recipe);
+    const created = await req('POST','/api/recipes',recipe);
+    expect(created.status,JSON.stringify(created.body)).toBe(201);
+    const run = await startRun(db,created.body.id,{inputs:{email:'agent@example.test',phone:'+447700900110'}});
+    await db.query("UPDATE recipe_step_runs SET status='waiting',step_id='action1',waiting_for=$2 WHERE run_id=$1",
+      [run.id,JSON.stringify({eventKind:'email.reply',threadIds:[receipt.threadId],expectedThreads:[receipt],matchedReplies:[]})]);
+    const insert = from => db.query(`INSERT INTO emails(id,message_id,thread_ref,direction,from_address,domain,received_at)
+      VALUES ($1,$1,'gmail-1','in',$1,'example.test',now())`,[from]);
+    await insert('other@example.test');
+    await tickScheduler(db,{maxSteps:0});
+    const status = async ()=>(await db.query('SELECT status FROM recipe_runs WHERE id=$1',[run.id])).rows[0].status;
+    expect(await status()).not.toBe('completed');
+    await insert('agent@example.test');
+    await tickScheduler(db,{maxSteps:0});
+    expect(await status()).toBe('completed');
+  });
+
+  it('keeps waiting through automated responses and a different mailbox, then accepts a colleague on the exact thread', async()=>{
+    const {recordDelivery}=await import('../src/domain/emailThreads.js');
+    const {sequenceRecipe}=await import('../../src/lib/sequence.js');
+    const mailbox='owner@landlord.test';
+    const receipt={threadId:'gmail-scoped',rfcMessageId:'<sent@landlord.test>',mailbox,to:['agent@lettings.test']};
+    const recipe=sequenceRecipe('Scoped evidence',[{type:'email.send',subject:'Certificate',body:'Please send'},
+      {type:'wait.duration',days:2,stopOnReply:true},{type:'call.place',body:'Follow up'}]);
+    const created=await req('POST','/api/recipes',recipe);
+    const run=await startRun(db,created.body.id,{inputs:{email:receipt.to[0],phone:'+447700900110'}});
+    await recordDelivery(db,receipt,receipt,'engine');
+    const post=(messageId,patch={})=>req('POST','/api/email/n8n-ingest',{
+      mailbox,messageId,from:'colleague@agency.test',references:['<older>',receipt.rfcMessageId],...patch});
+    expect((await post('wrong',{mailbox:'personal@example.test'})).body.ignored).toBe(true);
+    expect((await post('absent',{subject:'Out of office'})).status).toBe(201);
+    expect((await post('bounce',{from:'postmaster@agency.test'})).status).toBe(201);
+    await db.query("UPDATE recipe_step_runs SET status='waiting',step_id='action1',waiting_for=$2 WHERE run_id=$1",
+      [run.id,JSON.stringify({eventKind:'email.reply',threadIds:[receipt.threadId],expectedThreads:[receipt],matchedReplies:[]})]);
+    const status=async()=>(await db.query('SELECT status FROM recipe_runs WHERE id=$1',[run.id])).rows[0].status;
+    await tickScheduler(db,{maxSteps:0});
+    expect(await status()).not.toBe('completed');
+    expect((await post('colleague')).status).toBe(201);
+    await tickScheduler(db,{maxSteps:0});
+    expect(await status()).toBe('completed');
+  });
+
+  it('schedules a register date once, with an approval and the real linked agent', async () => {
+    const {sequenceRecipe} = await import('../../src/lib/sequence.js');
+    const draft = sequenceRecipe('Due',[{type:'email.send',subject:'{{record_item}}',body:'Due {{record_due}} at {{record_address}}'}]);
+    draft.trigger = {...draft.trigger,kind:'relativeDate',source:'compliance',offsetDays:-7};
+    const created = await req('POST','/api/recipes',draft);
+    expect(created.status).toBe(201);
+    await db.query('UPDATE properties SET letting_agent_id=$1 WHERE id=$2',[ids.agent,ids.property]);
+    await db.query("INSERT INTO compliance_items(id,property_id,rule_key,next_due) VALUES ('sample-due',$1,'gas','2028-02-08')",[ids.property]);
+    const now = new Date('2028-02-01T10:00:00Z');
+    for (let i=0;i<2;i++) await tickScheduler(db,{now,maxSteps:0});
+    const {rows} = await db.query('SELECT * FROM recipe_runs WHERE recipe_id=$1',[created.body.id]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].inputs.email).toBe('desk@sample-lettings.example');
+    await tickScheduler(db,{now,onlyRunId:rows[0].id,checkCronTriggers:false});
+    expect((await req('GET','/api/runs/'+rows[0].id)).body.status).toBe('awaiting_approval');
+  });
+
+  it('only exports approved live bookings and keeps their identity when rescheduled', async () => {
+    const {calendarSyncPayload} = await import('../src/domain/calendar.js');
+    const run = await startRun(db,'generic-booking');
+    const test = await startRun(db,'generic-booking',{dryRun:true});
+    for(const id of [run.id,test.id]) await db.query("INSERT INTO recipe_calendar_events(id,run_id,title) VALUES ($1,$1,'Inspection')",[id]);
+    await db.query("UPDATE settings SET value=$1 WHERE key='calendar_sync'",[JSON.stringify({enabled:true,syncBookings:true})]);
+    const booking = (id,hours)=>req('POST','/api/runs/'+id+'/bookings/'+id,{
+      start:new Date(Date.now()+hours*3600000).toISOString(),end:new Date(Date.now()+(hours+1)*3600000).toISOString()});
+    expect((await booking(test.id,2)).status).toBe(400);
+    expect((await calendarSyncPayload(db)).bookings).toHaveLength(0);
+    expect((await booking(run.id,2)).status).toBe(200);
+    const first = (await calendarSyncPayload(db)).bookings[0];
+    expect(first.googleEnd.dateTime).not.toBe(first.googleStart.dateTime);
+    await booking(run.id,4);
+    expect((await calendarSyncPayload(db)).bookings[0].googleId).toBe(first.googleId);
+  });
+});
+
+it('prevents repeat dialling when Vapi accepts a request but the response is lost',async()=>{
+  const {createProviders} = await import('../src/domain/recipes/providers.js');
+  await db.query("UPDATE settings SET value=$1 WHERE key='recipe_providers'",[JSON.stringify({calls:'vapi'})]);
+  let attempts=0;
+  const providers=await createProviders({db,env:{PUBLIC_URL:'https://example.test',VAPI_API_KEY:'test',VAPI_PHONE_NUMBER_ID:'test',VAPI_WEBHOOK_SECRET:'test'},
+    fetchImpl:async(url,init)=>{
+      attempts++;
+      expect(JSON.parse(init.body).assistant.server.url).toBe('https://example.test/webhooks/calls/vapi');
+      throw Error('response lost');
+    }});
+  const place=()=>providers.calls.placeCall({to:'+447700900123',idempotencyKey:'ambiguous-send'});
+  await expect(place()).rejects.toThrow('response lost');
+  await expect(place()).rejects.toThrow('uncertain');
+  expect(attempts).toBe(1);
+});

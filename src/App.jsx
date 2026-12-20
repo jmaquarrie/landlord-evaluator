@@ -29,6 +29,7 @@ const ContactsPage = lazy(() => import('./os/pages/ContactsPage.jsx'));
 const ContactPage = lazy(() => import('./os/pages/ContactPage.jsx'));
 const CompanyPage = lazy(() => import('./os/pages/CompanyPage.jsx'));
 const ViewingsPage = lazy(() => import('./os/pages/ViewingsPage.jsx'));
+const TasksPage = lazy(() => import('./os/pages/TasksPage.jsx'));
 const ProjectsPage = lazy(() => import('./os/pages/ProjectsPage.jsx'));
 const ProjectPage = lazy(() => import('./os/pages/ProjectPage.jsx'));
 const FinancePage = lazy(() => import('./os/pages/FinancePage.jsx'));
@@ -59,7 +60,7 @@ const NAV = [
   { id: 'dashboards', label: 'Dashboards', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
   { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
   { id: 'viewings', label: 'Viewings', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>) },
-  { id: 'projects', label: 'Projects', href: '#/projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
+  { id: 'projects', label: 'Tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'portfolio', label: 'Portfolio', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
   { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>) },
   { id: 'companies', label: 'Companies', href: '#/companies', icon: icon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" /></>) },
@@ -74,6 +75,8 @@ const NAV = [
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
+const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes'].includes(id);
+
 const GROUPS = [
   { label: null, ids: ['today', 'dashboards'] },
   { label: 'Acquire', ids: ['deals', 'viewings'] },
@@ -86,7 +89,7 @@ const GROUPS = [
 
 const SECTION_NAV = {
   'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', deal: 'deals', deals: 'deals', 'deal-inbox': 'deals', viewings: 'viewings', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
-  project: 'projects', projects: 'projects',
+  project: 'projects', projects: 'projects', tasks: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
   growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email',
@@ -105,6 +108,7 @@ const BREADCRUMB_LABELS = {
   rents: ['Acquire', 'Rents'],
   outreach: ['Acquire', 'Outreach'],
   assumptions: ['Acquire', 'Assumptions'],
+  tasks: ['Deliver', 'Tasks'],
   projects: ['Deliver', 'Projects'],
   project: ['Deliver', 'Project'],
   portfolio: ['Manage', 'Portfolio'],
@@ -174,7 +178,7 @@ function Logo({ small }) {
       <span className={cx('flex items-center justify-center bg-lime text-ink', small ? 'h-7 w-7 rounded-md' : 'h-8 w-8 rounded-lg')}>
         <NectarMark />
       </span>
-      <span className={cx('font-display font-bold tracking-tight text-white', small ? 'text-lg' : 'text-xl')}>
+      <span className={cx('font-display font-bold tracking-tight text-white', small ? 'text-lg max-[360px]:hidden' : 'text-xl')}>
         Nectar<span className="text-lime">OS</span>
       </span>
     </a>
@@ -273,7 +277,7 @@ function Sidebar({ active, onNavigate }) {
                 </svg>
               </button>
             )}
-            {!collapsed[g.label] && g.ids.filter((id) => !['workflows', 'workshop', 'engagement', 'recipes'].includes(id) || session.isOwner).map((id) => item(byId[id]))}
+            {!collapsed[g.label] && g.ids.filter((id) => canNavigate(id, session.isOwner)).map((id) => item(byId[id]))}
           </div>
         ))}
       </nav>
@@ -660,43 +664,44 @@ function RecordSearch({ autoFocus, onDone }) {
   const [open, setOpen] = useState(false);
   const [hits, setHits] = useState({ contacts: [], properties: [] });
   const box = useRef(null);
-  const inputRef = useRef(null);
+  const [cursor, setCursor] = useState(-1);
+  const queryText = q.trim();
+  const term = queryText.toLowerCase();
+  const listId = autoFocus ? 'mobile-results' : 'desktop-results';
   useEffect(() => {
-    const onKey = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        if (inputRef.current && inputRef.current.offsetParent !== null) {
-          e.preventDefault();
-          inputRef.current.focus();
-          setOpen(true);
-        }
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-  useEffect(() => {
-    const term = q.trim();
-    if (term.length < 2 || session.status !== 'ready') { setHits({ contacts: [], properties: [] }); return undefined; }
-    let live=true;
+    setCursor(-1);
+    if (!open || term.length < 2 || session.status !== 'ready') {
+      setHits({ contacts: [], properties: [] });
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
     setHits({ contacts: [], properties: [], loading: true });
-    const t = setTimeout(() => {
-      Promise.all([
-        api.get('/api/contacts', { q: term, limit: 5 }).catch(() => []),
-        api.get('/api/companies', { q: term, limit: 5 }).catch(() => []),
-        api.get('/api/properties', { q: term, limit: 5,...(session.entity?{entity_id:session.entity.id}:{}) }).catch(() => []),
-        api.get('/api/projects',{q:term,limit:5,...(session.entity?{entity_id:session.entity.id}:{})}).catch(()=>[]),
-        api.get('/api/tasks',{q:term,limit:5}).catch(()=>[]),
-        session.isOwner ? api.get('/api/investor/search',{q:term}).catch(()=>[]) : [],
-      ]).then(([contacts,companies,properties,projects,tasks,more])=>live&&setHits({contacts,companies,properties,projects,tasks,more}));
+    const timer = setTimeout(async () => {
+      const query = { q:queryText, limit:5 };
+      const scoped = session.entity ? {...query, entity_id:session.entity.id} : query;
+      const results = await Promise.allSettled([
+        api.get('/api/contacts', query, signal),
+        api.get('/api/companies', query, signal),
+        api.get('/api/properties', scoped, signal),
+        api.get('/api/projects', scoped, signal),
+        api.get('/api/tasks', query, signal),
+        session.isOwner ? api.get('/api/investor/search', {q:queryText}, signal) : [],
+      ]);
+      if (signal.aborted) return;
+      const [contacts,companies,properties,projects,tasks,more] = results.map(r => r.value || []);
+      setHits({contacts,companies,properties,projects,tasks,more,partial:results.some(r => r.status === 'rejected')});
     }, 200);
-    return () => {live=false;clearTimeout(t);};
-  }, [q, session.status,session.entityId,session.isOwner]);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [queryText, open, session.status, session.entityId, session.isOwner]);
+  useEffect(() => {
+    if (cursor >= 0) document.getElementById(listId+'-'+cursor)?.scrollIntoView({block:'nearest'});
+  }, [cursor,listId]);
   useEffect(() => {
     const close = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
     window.addEventListener('mousedown', close);
     return () => window.removeEventListener('mousedown', close);
   }, []);
-  const term = q.trim().toLowerCase();
   const dealHits = term.length >= 2 ? deals.filter((d) => [d.address, d.postcode].some((x) => x?.toLowerCase().includes(term))).slice(0, 5) : [];
   const go = (path, item) => {
     setPreview(null);
@@ -708,7 +713,11 @@ function RecordSearch({ autoFocus, onDone }) {
     else if (path.startsWith('file/')) openFile('/api/attachments/' + path);
     else navigate(path);
   };
+  const pages = term.length < 2 ? [] : NAV.filter(n => canNavigate(n.id, session.isOwner) && n.label.toLowerCase().includes(term))
+    .map(n => ({...n,title:n.label,path:n.href,page:true}));
   const groups = [
+    {label:'Pages',rows:pages},
+    { label: 'Deals', rows: dealHits.map((d) => ({ id: d.id, title: d.address, sub: [d.postcode, d.stage].filter(Boolean).join(' · '), path: `/deal/${d.id}` })) },
     {label:'Projects',rows:(hits.projects||[]).map(p=>({id:p.id,title:p.name,path:'/project/'+p.id}))},
     {label:'Tasks',rows:(hits.tasks||[]).map(t=>({id:t.id,title:t.name,sub:t.due_on,path:'/project/'+t.project_id+'?task='+encodeURIComponent(t.id)}))},
     {label:'Deal inbox',rows:(hits.more||[]).filter(r=>r.kind==='inbox')},
@@ -716,8 +725,23 @@ function RecordSearch({ autoFocus, onDone }) {
     { label: 'Contacts', rows: (hits.contacts || []).map((c) => ({ id: c.id, title: c.name, sub: [c.kind, c.company].filter(Boolean).join(' · '), path: `/contact/${c.id}` })) },
     { label: 'Companies', rows: (hits.companies || []).map((c) => ({ id: c.id, title: c.name, sub: c.kind, path: `/company/${c.id}` })) },
     { label: 'Properties', rows: (hits.properties || []).map((p) => ({ id: p.id, title: p.name, sub: p.postcode, path: `/property/${p.id}` })) },
-    { label: 'Deals', rows: dealHits.map((d) => ({ id: d.id, title: d.address, sub: [d.postcode, d.stage].filter(Boolean).join(' · '), path: `/deal/${d.id}` })) },
   ].filter((g) => g.rows.length);
+  const results = groups.flatMap(g => g.rows);
+  const positions = new Map(results.map((r,i) => [r,i]));
+  function handleKey(e) {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); setOpen(false); setQ(''); onDone?.(); }
+    if (e.key === 'Enter' && open) {
+      const choice = results[Math.max(0,cursor)];
+      if (choice) go(choice.path, choice);
+    }
+    if (['ArrowDown','ArrowUp'].includes(e.key) && results.length) {
+      e.preventDefault();
+      setOpen(true);
+      const delta = e.key === 'ArrowDown' ? 1 : -1;
+      setCursor((Math.max(cursor, delta === 1 ? -1 : 0) + delta + results.length) % results.length);
+    }
+  }
   return (
       <div ref={box} className="relative w-full max-w-md">
         {preview && <QuickView item={preview} close={()=>setPreview(null)} go={go}/>}
@@ -732,11 +756,11 @@ function RecordSearch({ autoFocus, onDone }) {
           <svg viewBox="0 0 24 24" className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
           </svg>
-          <input ref={inputRef} type="search" value={q} placeholder="Search records, emails, docs…" aria-label="Search everything" autoFocus={autoFocus}
-            onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-            onKeyDown={(e) => { if (e.key === 'Enter' && groups[0]) go(groups[0].rows[0].path); if (e.key === 'Escape') { setOpen(false); onDone?.(); } }}
-            className="h-8 w-full rounded-lg border border-line bg-paper pl-8 pr-16 text-[13px] placeholder:text-muted focus:border-teal focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-soft [&::-webkit-search-cancel-button]:appearance-none" />
-          <kbd className="pointer-events-none absolute right-8 hidden rounded border border-line bg-white px-1 py-0.5 text-[10px] font-medium text-muted sm:inline">⌘K</kbd>
+          <input type="search" value={q} placeholder="Search pages, records and emails" aria-label="Search everything" autoFocus={autoFocus}
+            onClick={() => setOpen(true)} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+            onKeyDown={handleKey} aria-keyshortcuts="Control+k Meta+k"
+            className="h-8 w-full rounded-lg border border-line bg-paper pl-8 pr-10 lg:pr-24 text-[13px] placeholder:text-muted focus:border-teal focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-soft [&::-webkit-search-cancel-button]:appearance-none" />
+          {!q && <kbd className="pointer-events-none absolute right-10 top-2 hidden rounded border border-line bg-white px-1.5 text-xs text-muted lg:block">{/Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>}
           <button
             type="button"
             aria-label="Advanced search"
@@ -749,20 +773,23 @@ function RecordSearch({ autoFocus, onDone }) {
             </svg>
           </button>
         </div>
+        <span className="sr-only" role="status">{open && results[cursor]?.title}</span>
         {open && term.length >= 2 && (
-          <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-[420px] overflow-y-auto rounded-xl border border-line bg-white py-1 shadow-float">
-            {hits.loading && <p className="px-3 py-2 text-xs text-muted">Searching…</p>}
-            {!hits.loading && groups.length === 0 && <p className="px-3 py-2 text-xs text-muted">No matches. <button type="button" className="text-teal underline" onClick={() => go('/ask')}>Search inside documents</button></p>}
+          <div className="absolute left-0 right-0 top-full mt-1 max-h-[min(420px,55dvh)] overflow-y-auto overscroll-contain rounded-lg border border-line bg-white py-1 shadow-lg">
+            {hits.loading && <p className="px-3 py-2 text-sm text-muted">Searching…</p>}
+            {hits.partial && <p role="status" className="px-3 py-2 text-xs text-amber-800">Some results could not be loaded.</p>}
+            {!hits.loading && !hits.partial && groups.length === 0 && <p className="px-3 py-2 text-sm text-muted">No matches. <button type="button" className="text-teal underline" onClick={() => go('/ask')}>Search inside documents</button></p>}
             {groups.map((g) => (
               <div key={g.label}>
                 <div className="px-3 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted">{g.label}</div>
                 {g.rows.map((r) => (
                   <div key={r.path+r.id} className="flex items-center">
-                  <button type="button" onClick={() => go(r.path)} className="block w-full px-3 py-1.5 text-left hover:bg-paper">
-                    <div className="text-[13px] font-medium text-ink">{r.title}</div>
-                    {r.sub && <div className="text-[11px] text-muted">{r.sub}</div>}
+                  <button type="button" id={listId+'-'+positions.get(r)} onClick={() => go(r.path,r)}
+                    className={cx('min-w-0 flex-1 break-words px-3 py-2 text-left hover:bg-paper',results[cursor] === r && 'bg-teal-soft')}>
+                    <div className="text-sm font-medium text-ink">{r.title}</div>
+                    {r.sub && <div className="text-xs text-muted">{r.sub}</div>}
                   </button>
-                  {!r.path.startsWith('file/') && g.label!=='Tasks' && r.kind!=='inbox' && <button type="button" onClick={()=>{setOpen(false);setPreview(r);}} className="shrink-0 px-2.5 py-1.5 text-xs font-medium text-teal hover:underline">Preview</button>}
+                  {!r.page && !r.path.startsWith('file/') && g.label!=='Tasks' && r.kind!=='inbox' && <button onClick={()=>{setOpen(false);setPreview(r);}} className="px-3 py-2 text-xs text-teal">Preview</button>}
                   </div>
                 ))}
               </div>
@@ -798,7 +825,7 @@ function MobileBottomNav({ active, onOpenMore }) {
   const tabs = [
     { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M3 12h4l3-8 4 16 3-8h4" />) },
     { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
-    { id: 'projects', label: 'Projects', href: '#/projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
+    { id: 'projects', label: 'Tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
     { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
   ];
   return (
@@ -881,6 +908,22 @@ function Shell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const mobileHeaderRef = useRef(null);
+  const [feedbackSlot, setFeedbackSlot] = useState(null);
+  useEffect(() => {
+    const shortcut = e => {
+      if (e.key === 'Escape') setMenuOpen(false);
+      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k' || document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      setMenuOpen(false);
+      setWorkspaceOpen(false);
+      if (!window.matchMedia('(min-width:1024px)').matches) setSearchOpen(true);
+      const input = [...document.querySelectorAll('input[aria-label="Search everything"]')].find(el => el.offsetWidth);
+      input?.focus();
+      input?.select();
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, []);
   useEffect(() => {
     setMenuOpen(false);
     setSearchOpen(false);
@@ -912,7 +955,7 @@ function Shell() {
     case 'deal': page = <DealPage key={id} id={id} tab={tab} />; break;
     case 'workshop': page=<AgentWorkshop/>; break;
     case 'workflows': page = <WorkflowsPage />; break;
-    case 'recipes': page = <RecipesPage id={id === 'runs' ? undefined : id} runId={id === 'runs' ? tab : undefined} />; break;
+    case 'recipes': page = <RecipesPage id={id} runId={id === 'runs' ? tab : undefined} />; break;
     case 'buy-box': page = <BuyBoxPage />; break;
     case 'deals': page = <InboxPage />; break;
     case 'deal-inbox': page = <DealInbox item={id} />; break;
@@ -925,6 +968,7 @@ function Shell() {
     case 'engagement': page=<EngagementPage/>; break;
     case 'email': page = <EmailPage id={id} />; break;
     case 'assumptions': page = <AssumptionsPage />; break;
+    case 'tasks': page = <TasksPage projectId={id} taskId={tab} />; break;
     case 'projects': page = <ProjectsPage />; break;
     case 'project': page = <ProjectPage key={id} id={id} />; break;
     case 'portfolio': page = <PortfolioPage tab={id} />; break;
@@ -958,6 +1002,7 @@ function Shell() {
           </button>
           <Logo small />
           <div className="ml-auto flex items-center gap-0.5">
+            <div ref={setFeedbackSlot} />
             {canSwitchWorkspace && (
               <button
                 type="button"
@@ -1015,7 +1060,7 @@ function Shell() {
       </main>
       {!fullBleed && <MobileBottomNav active={active} onOpenMore={() => setMenuOpen(true)} />}
       {section !== 'chat' && section !== 'email' && section !== 'workflows' && <Suspense fallback={null}><ChatLauncher /></Suspense>}
-      <Suspense fallback={null}><FeedbackTab route={route} /></Suspense>
+      <Suspense fallback={null}><FeedbackTab route={route} mobileSlot={feedbackSlot} /></Suspense>
     </div>
   );
 }

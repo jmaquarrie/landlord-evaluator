@@ -1,6 +1,8 @@
+import inboxWorkflow from '../../../connectors/hermes-workshop/n8n-email-ingest.json?url';
+import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { api, openAttachment, useLoad } from '../api.js';
 import { Insights, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -14,6 +16,12 @@ const when = (ts) => {
 };
 const DRAFT_TAG = { proposed: ['accent', 'Reply ready'], draft: ['neutral', 'Draft'], queued: ['warning', 'Sending'], sent: ['success', 'Replied'], failed: ['danger', 'Not sent'] };
 const QUICK_TAGS = ['invoice', 'statement', 'maintenance', 'urgent'];
+
+function ConversationTag({email}) {
+  const status = email.conversation_status;
+  const tones = {'Delivery failed':'danger','Follow-up overdue':'danger','Awaiting reply':'warning','Reply received':'accent',Active:'success'};
+  return status ? <Tag tone={tones[status] || 'neutral'}>{status}</Tag> : null;
+}
 
 function tagTone(t) {
   if (t === 'invoice') return 'accent';
@@ -52,6 +60,22 @@ function Email({ id }) {
     `email:${status}:${type}:${tag}:${term}`,
   );
   const allTags = useLoad(() => api.get('/api/email/tags'), 'email-tags');
+  useEffect(()=>{
+    const controller=new AbortController();
+    let timer;
+    const wait=async()=>{
+      try {
+        const result=await api.get('/api/email/changes',undefined,controller.signal);
+        if(controller.signal.aborted)return;
+        if(result.changed){ list.reload(); allTags.reload(); }
+        timer=setTimeout(wait,100);
+      } catch {
+        if(!controller.signal.aborted)timer=setTimeout(wait,5000);
+      }
+    };
+    wait();
+    return ()=>{controller.abort();clearTimeout(timer);};
+  },[list.reload,allTags.reload]);
   const sync=useLoad(()=>api.get('/api/email/sync'),'mail-sync');
   const [starting,setStarting]=useState(false);
   const [problem,setProblem]=useState(null);
@@ -62,9 +86,16 @@ function Email({ id }) {
     const timer=setInterval(sync.reload,2500);
     return ()=>clearInterval(timer);
   },[sync.reload,running]);
-  useEffect(()=>{
-    if(run?.finished_at) list.reload();
-  },[run?.finished_at,list.reload]);
+  const lastSync = useRef(undefined);
+  useEffect(() => {
+    if (!sync.data) return;
+    const finished = run?.finished_at || null;
+    if (finished && lastSync.current !== undefined && lastSync.current !== finished) {
+      list.reload();
+      allTags.reload();
+    }
+    lastSync.current = finished;
+  }, [sync.data, run?.finished_at, list.reload, allTags.reload]);
   const start=async()=>{
     setStarting(true);setProblem(null);
     try{sync.setData(await api.post('/api/email/sync',{}))}
@@ -96,10 +127,13 @@ function Email({ id }) {
   const clearQueryBuilder = () => {
     setQb({ domain: '', hasAttachment: false, from: '', tag: '', status: '' });
     setQ('');
+    setTerm('');
+    setType('');
     setTag('');
     setBuilderOpen(false);
   };
 
+  const filtered = Boolean(q || type || tag);
   const reloadAll = () => {
     list.reload();
     allTags.reload();
@@ -107,22 +141,24 @@ function Email({ id }) {
 
   return (
     <>
-      <PageHeader title="Email" subtitle="From the domains you follow" switcher={false}
+      <div className={selected ? 'hidden lg:block' : ''}>
+      <PageHeader title="Email" subtitle="Property mail and followed senders" switcher={false}
         actions={<div className="flex flex-wrap items-center gap-3">
           <button type="button" onClick={() => setGuideOpen((o) => !o)} className="text-sm text-teal underline">
-            {guideOpen ? 'Hide n8n guide' : 'n8n direct email sync guide'}
+            {guideOpen ? 'Hide n8n guide' : 'Sync guide'}
           </button>
-          <a href="#/settings/email" className="text-sm text-teal underline">Domains</a>
-          <Button disabled={starting||running} variant="primary" onClick={start}>{starting||running?'Syncing…':'Sync now'}</Button>
+          <a href="#/settings/email" className="text-sm text-teal underline">Email rules</a>
+          <Button disabled={starting||running} variant="primary" onClick={start}>{starting||running?'Syncing…':'Check with Hermes (AI)'}</Button>
         </div>} />
       <ErrorNotice error={problem||sync.error} onRetry={sync.reload}/>
       {guideOpen && (
-        <Card className="mb-3" title="n8n direct email sync guide" subtitle="Ingest matching property, tenant, and letting-agent emails without calling Hermes">
+        <Card className="mb-3" title="Instant inbox" subtitle="Keep Gmail unchanged. Copy matching messages without spending AI credits.">
           <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink/90">
-            <li>Import <code className="rounded bg-paper px-1 text-xs">connectors/hermes-workshop/n8n-email-ingest.json</code> into n8n (in Workflows).</li>
-            <li>Connect your Gmail Trigger or IMAP Email Trigger node to poll incoming mail (with attachments enabled).</li>
-            <li>Set your NectarOS server URL and Bearer header <code className="rounded bg-paper px-1 text-xs">Authorization: Bearer &lt;API_TOKEN&gt;</code> plus <code className="rounded bg-paper px-1 text-xs">X-Actor: n8n</code> on the HTTP Request node targeting <code className="rounded bg-paper px-1 text-xs">POST /api/email/n8n-ingest</code>.</li>
-            <li>NectarOS matches incoming messages against property postcodes/addresses, active tenants, letting agents, and followed domains/contacts in Settings › Email, storing only relevant emails with zero AI cost.</li>
+            <li><a className="font-semibold text-teal underline" download="nectaros-inbox.json" href={inboxWorkflow}>Download the workflow</a> and import into your private n8n. Disable the old polling workflow.</li>
+            <li>Connect the IMAP listener to Gmail at imap.gmail.com on port 993 with TLS and an app password if your account permits it. Leave messages unread.</li>
+            <li>Set <code>account</code> in Screen text only to the Gmail address for this connection. Repeat for each mailbox. To include sent mail, enable it in Settings, duplicate the workflow for the Sent folder and set <code>sentCopy</code> to true there.</li>
+            <li>Set your NectarOS server URL and Bearer header <code className="rounded bg-paper px-1 text-xs">Authorization: Bearer &lt;API_TOKEN&gt;</code> plus <code className="rounded bg-paper px-1 text-xs">X-Actor: n8n</code> on both HTTP Request nodes targeting <code className="rounded bg-paper px-1 text-xs">POST /api/email/n8n-ingest</code>.</li>
+            <li>Activate the workflow. Follow senders in Contacts and manage domains, phrases or a dedicated alias in <a href="#/settings/email" className="underline">Email settings</a>. Only matches enter the inbox. The listener reads incoming messages and sends their text to your NectarOS server for screening.</li>
           </ol>
           <p className="mt-2 text-xs text-muted">Full payload specification and examples are in <code className="rounded bg-paper px-1">docs/AUTOMATIONS.md</code>.</p>
         </Card>
@@ -137,14 +173,19 @@ function Email({ id }) {
           <option value="">Every sender</option>
           {(types.data?.email_domain_types || []).map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
-        <div className="relative flex min-w-[200px] flex-1 items-center gap-1.5">
-          <input type="search" aria-label="Search email" placeholder="Search or use domain: from: tag: has:attachment" value={q} onChange={(e) => setQ(e.target.value)}
-            className="h-8 min-w-[160px] flex-1 rounded-md border border-line bg-white px-2.5 text-sm placeholder:text-muted/70" />
+        <select aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}
+          className="h-8 max-w-full rounded-md border border-line bg-white px-3 text-sm">
+          <option value="">All tags</option>
+          {filterTags.map(t => <option key={t} value={t}>#{t}</option>)}
+        </select>
+        <div className="relative flex min-w-0 basis-full items-center gap-1.5 lg:min-w-[260px] lg:flex-1">
+          <input type="search" aria-label="Search email" placeholder="Search email" value={q} onChange={(e) => setQ(e.target.value)}
+            className="h-8 min-w-0 flex-1 rounded-md border border-line bg-white px-2.5 text-sm placeholder:text-muted/70" />
           <Button size="sm" onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>
-            Query builder
+            Filters
           </Button>
           {builderOpen && (
-            <div className="absolute right-0 top-full z-20 mt-1.5 w-80 rounded-lg border border-line bg-white p-3 shadow-lg space-y-2.5">
+            <div className="absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-white p-3 shadow-lg space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-ink">Search query builder</span>
                 <button type="button" onClick={() => setBuilderOpen(false)} className="text-xs text-muted hover:text-ink" aria-label="Close query builder">✕</button>
@@ -165,24 +206,14 @@ function Email({ id }) {
             </div>
           )}
         </div>
+        {filtered && <Button size="sm" variant="ghost" onClick={clearQueryBuilder}>Clear filters</Button>}
       </div>
-      <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label="Tag filters">
-        <button type="button" onClick={() => setTag('')} aria-pressed={!tag}
-          className={cx('rounded-full border px-2.5 py-0.5 text-xs font-medium transition', !tag ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink')}>
-          All tags
-        </button>
-        {filterTags.map((t) => (
-          <button key={t} type="button" onClick={() => setTag(tag === t ? '' : t)} aria-pressed={tag === t}
-            className={cx('rounded-full border px-2.5 py-0.5 text-xs font-medium transition', tag === t ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink')}>
-            #{t}
-          </button>
-        ))}
       </div>
       <ErrorNotice error={list.error} onRetry={list.reload} />
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <Card padded={false} className={cx(selected && 'hidden lg:block')}>
           {list.loading ? <div className="p-3 sm:p-4"><Loading /></div> : rows.length === 0 ? (
-            <p className="p-3 sm:p-4 text-sm text-muted">No email here. Add domains in Settings › Email, then let Hermes pass mail in.</p>
+            <p className="p-3 sm:p-4 text-sm text-muted"> {filtered ? 'No emails match these filters.' : status === 'open' ? 'No emails to do. Select All to see other messages.' : status === 'done' ? 'No completed emails.' : 'No emails yet. Manage domains and sync to bring in mail.'}</p>
           ) : (
             <ul className="divide-y divide-line">
               {rows.map((e) => (
@@ -196,6 +227,7 @@ function Email({ id }) {
                     <div className="truncate text-sm">{e.subject || '(no subject)'}</div>
                     {e.received_by && <div className="truncate text-xs text-muted">{e.direction === 'out' ? 'From' : 'To'} {e.received_by}</div>}
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <ConversationTag email={e}/>
                       {e.domain_type && <Tag>{e.domain_type}</Tag>}
                       {e.draft_status && DRAFT_TAG[e.draft_status] && <Tag tone={DRAFT_TAG[e.draft_status][0]}>{DRAFT_TAG[e.draft_status][1]}</Tag>}
                       {e.maintenance && <Tag tone="warning">Maintenance</Tag>}
@@ -357,10 +389,24 @@ function EmailDetail({ id, onChanged }) {
             {e.received_by && <p className="text-sm text-muted">{e.direction === 'out' ? 'From' : 'To'} <span className="font-medium text-ink">{e.received_by}</span></p>}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
+            {e.direction !== 'out' && <RecordRecipe type="email" record={e}/>}
             <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
             {e.status !== 'done' ? <Button size="sm" onClick={() => patch({ status: 'done' })}>Done</Button> : <Button size="sm" onClick={() => patch({ status: 'read' })}>Reopen</Button>}
             {e.status !== 'ignored' && <Button size="sm" variant="ghost" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>}
           </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <ConversationTag email={e}/>
+          {e.resolved ?
+            <Button size="sm" onClick={()=>patch({resolved:false,following:true})}>Reopen conversation</Button> :
+            <>
+              <Button size="sm" onClick={()=>patch({following:!e.following})}>{e.following ? 'Unfollow conversation' : 'Follow conversation'}</Button>
+              {e.following && <Button size="sm" variant="ghost" onClick={()=>patch({resolved:true})}>Resolve conversation</Button>}
+            </>}
+          {e.reply_kind==='bounce' && <span className="text-sm text-muted">Check the address and review any scheduled chasers.</span>}
+          {d.maintenance?.suggestions?.map(job=>
+            <Button size="sm" key={job.id} onClick={()=>patch({linkProject:job.id})}>Link to {job.name}?</Button>)}
         </div>
 
         {/* Tags editor (F-55) & Extraction triggers (F-51, F-57) */}

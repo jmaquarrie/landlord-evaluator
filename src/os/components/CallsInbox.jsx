@@ -334,14 +334,9 @@ function CreateTaskModal({ call, onClose, onCreated }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    if (!projectId && projects.data?.length) {
-      const match = call?.property_id
-        ? projects.data.find((p) => p.property_id === call.property_id)
-        : null;
-      setProjectId((match || projects.data[0]).id);
-    }
-  }, [projects.data, projectId, call?.property_id]);
+  const candidates = (projects.data || []).filter(p => !call.property_id || p.property_id === call.property_id);
+  const onlyProject = call.property_id && candidates.length === 1 ? candidates[0].id : '';
+  useEffect(() => { setProjectId(onlyProject); },[onlyProject]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -381,14 +376,16 @@ function CreateTaskModal({ call, onClose, onCreated }) {
         <ErrorNotice error={error || projects.error} />
         {projects.loading ? (
           <Loading />
-        ) : !(projects.data || []).length ? (
-          <Notice tone="warning">No projects found. Create a project in Projects first.</Notice>
+        ) : !call.property_id && !candidates.length ? (
+          <Notice tone="warning">No projects found. Create a project in Tasks first.</Notice>
         ) : (
           <Select
             label="Project"
             value={projectId}
             onChange={setProjectId}
-            options={(projects.data || []).map((p) => ({ value: p.id, label: p.name }))}
+            options={[{value:'',label:'Choose a project'},
+              ...candidates.map(p=>({value:p.id,label:p.name})),
+              ...(call.property_id ? [{value:'new-maintenance',label:'+ New maintenance project'}] : [])]}
           />
         )}
         <TextInput label="Task name" maxLength={200} value={name} onChange={setName} autoFocus />

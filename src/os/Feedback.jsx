@@ -1,5 +1,6 @@
 // Feedback: a tab on the right edge of every screen. Notes are saved on the server against the
 // screen they were written on, and Settings > Enhancements downloads them all as one file.
+import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Segmented, cx } from '../components/ui.jsx';
 import { api } from './api.js';
@@ -115,7 +116,7 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
 }
 
 /** The right-edge tab and its panel. `route` is useRoute()'s parts. */
-export default function FeedbackTab({ route }) {
+export default function FeedbackTab({ route, mobileSlot }) {
   const session = useSession();
   const where = pageOf(route);
   const [open, setOpen] = useState(false);
@@ -126,10 +127,15 @@ export default function FeedbackTab({ route }) {
   const input = useRef(null);
   const ready = session.status === 'ready' && session.isOwner;
 
-  const load = useCallback(() => {
-    api.get('/api/feedback', { page: where.page, sort: 'created_at', dir: 'asc' }).then(setItems).catch(() => setItems([]));
-  }, [where.page]);
-  useEffect(() => { if (ready) load(); }, [ready, load]);
+  useEffect(() => {
+    if (!ready) return;
+    const controller = new AbortController();
+    setItems([]);
+    api.get('/api/feedback', {page:where.page, sort:'created_at', dir:'asc'}, controller.signal)
+      .then(rows => { if (!controller.signal.aborted) setItems(rows); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [ready, where.page]);
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
@@ -157,9 +163,17 @@ export default function FeedbackTab({ route }) {
 
   return (
     <Fragment>
+      {mobileSlot && createPortal(
+        <button type="button" aria-label="Feedback" title="Feedback" aria-expanded={open}
+          onClick={() => setOpen(!open)} className="relative grid h-10 w-10 place-items-center rounded-md text-white hover:bg-white/10">
+          <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+            <path d="M4 4h16v12H9l-5 4zM8 8h8m-8 4h5" />
+          </svg>
+          {openCount > 0 && <span className="absolute right-0 top-0 rounded-full bg-lime px-1 text-xs text-ink">{openCount}</span>}
+        </button>, mobileSlot)}
       {!open && (
         <button type="button" onClick={() => setOpen(true)} aria-label={`Feedback${openCount ? `, ${openCount} open on this page` : ''}`}
-          className="fixed right-0 top-1/2 z-40 flex -translate-y-1/2 flex-col items-center gap-2 rounded-l-lg bg-ink px-1.5 py-3 text-xs font-semibold text-white shadow-lg hover:bg-ink-soft no-print">
+          className="fixed right-0 top-1/2 z-40 hidden lg:flex -translate-y-1/2 flex-col items-center gap-2 rounded-l-lg bg-ink px-1.5 py-3 text-xs font-semibold text-white shadow-lg hover:bg-ink-soft no-print">
           <span className="[writing-mode:vertical-rl] rotate-180 tracking-wide">Feedback</span>
           {openCount > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-lime px-1 text-[11px] text-ink">{openCount}</span>}
         </button>

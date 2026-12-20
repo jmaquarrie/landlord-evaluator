@@ -1,3 +1,4 @@
+import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Modal, Notice, Row, Select, Tag, TextArea } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
@@ -198,6 +199,7 @@ function Company({ id }) {
               {initials(co.name)}
             </span>
             <h1 className="mt-3 font-display text-xl font-bold text-ink">{co.name}</h1>
+            <RecordRecipe type="company" record={co}/>
             {co.kind && <p className="text-sm text-muted">{co.kind}</p>}
             {co.email && (
               <p className="mt-1 truncate text-sm">

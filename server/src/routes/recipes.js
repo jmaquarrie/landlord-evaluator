@@ -1,3 +1,6 @@
+import { z } from 'zod';
+import { sequenceRecipe } from '../../../src/lib/sequence.js';
+import { chatJson } from '../domain/ai.js';
 // Recipes, runs, calls & transcription inbox, settings, signed approvals, and public webhooks.
 import { timingSafeEqual } from 'node:crypto';
 import { forbidden, requireOwner } from '../domain/access.js';
@@ -40,7 +43,7 @@ import {
   updateRecipe,
 } from '../domain/recipes/engine.js';
 import {
-  VapiCallProvider,
+  vapiPath, vapiCallback, recipeProviderSettings, VapiCallProvider,
   TwilioSmsProvider,
   createProviders,
   fetchVapiResources,
@@ -55,7 +58,7 @@ import { autoFixRecipeApprovals, validateRecipe } from '../domain/recipes/valida
 import { accessOf, actorOf } from './records.js';
 
 const WEBHOOK_PATHS = {
-  callsVapi: '/webhooks/calls/vapi',
+  callsVapi: vapiPath,
   callsMock: '/webhooks/calls/mock',
   smsTwilio: '/webhooks/sms/twilio',
   smsMock: '/webhooks/sms/mock',
@@ -241,7 +244,7 @@ export default async function recipeRoutes(
       } else {
         matches = true;
       }
-      if (!matches) continue;
+      if (!matches || (recipe.is_example && savedCall.provider !== 'mock')) continue;
 
       const isMock = savedCall.provider === 'mock';
       const run = await startRun(db, recipe.id, {
@@ -290,6 +293,63 @@ export default async function recipeRoutes(
     return ensureExampleRecipes(db);
   });
 
+  app.post('/api/recipes/draft-sequence', async (req) => {
+    requireOwner(accessOf(req));
+    const input = z.object({
+      prompt: z.string().trim().min(1).max(4000),
+      fields: z.array(z.string().regex(/^(custom|record)_[\w-]+$/)).default([]),
+    }).safeParse(req.body);
+    if (!input.success) throw badRequest('Describe your sequence in up to 4,000 characters.');
+    if (!askAi?.url || !askAi?.model) throw badRequest('Set up Ask AI or add steps manually.');
+    const fields = new Set(['name', 'email', 'phone', ...input.data.fields]);
+    const draft = await chatJson({
+      db, ai: askAi, fetchImpl, job: 'recipe_draft', actor: actorOf(req),
+      system: `Draft a linear follow-up sequence for one recipient in UK English. Return only JSON
+        {"name":"short title","actions":[...]} using only these exact action shapes
+        {"type":"email.send","subject":"...","body":"complete editable email"},
+        {"type":"wait.duration","days":2,"stopOnReply":true}, {"type":"call.place","body":"concise AI caller brief"}.
+        For a wait directly after an email set stopOnReply true unless instructed to continue after a reply.
+        Keep the requested order and whole-day delays. Use {{name}} for the recipient and relevant
+        {{field}} placeholders from the supplied field names. Preserve explicit tags. Never invent
+        facts, contact details or commitments. Never choose a destination. If the request requires
+        unsupported actions, return {"unsupported":true}.`,
+      user: JSON.stringify({prompt:input.data.prompt, fields:[...fields]}),
+    });
+    if (draft?.unsupported) throw badRequest('Try a sequence of emails, whole-day waits and calls. For conditions use the advanced builder.');
+    const text = z.string().trim().min(1);
+    const result = z.strictObject({
+      name: text,
+      actions: z.array(z.discriminatedUnion('type', [
+        z.strictObject({type:z.literal('email.send'), subject:text, body:text}),
+        z.strictObject({type:z.literal('call.place'), body:text}),
+        z.strictObject({type:z.literal('wait.duration'), days:z.number().int().positive(),stopOnReply:z.boolean().optional()}),
+      ])).min(1),
+    }).safeParse(draft);
+    if (!result.success) throw badRequest('AI returned an incomplete sequence. Try again or add steps manually.');
+    const {name, actions} = result.data;
+    let recipe;
+    try { recipe = sequenceRecipe(name, actions); }
+    catch (err) { throw badRequest(err.message); }
+    if (recipe.inputs.some(f => !fields.has(f.key))) throw badRequest('AI used an unavailable field. Try again with a field from the list.');
+    return result.data;
+  });
+
+  app.post('/api/recipes/email-template', async (req) => {
+    requireOwner(accessOf(req));
+    const topic = String(req.body?.topic || '').trim();
+    if (!topic || topic.length > 4000) throw badRequest('Give AI a topic of up to 4,000 characters.');
+    if (!askAi?.url || !askAi?.model) throw badRequest('Set up Ask AI or write your own email.');
+    const draft = await chatJson({
+      db, ai: askAi, fetchImpl, job: 'recipe_draft', actor: actorOf(req),
+      system: 'Write a concise UK English email template. Return JSON with string subject and body. Keep all {{tags}} in the topic exactly as written. You may use {{name}} for the recipient. Invent no other tags, facts, promises or signatures.',
+      user: topic,
+    });
+    if (typeof draft?.subject !== 'string' || !draft.subject.trim() || typeof draft.body !== 'string' || !draft.body.trim()) {
+      throw badRequest('AI returned an incomplete email. Try again or write your own.');
+    }
+    return { subject: draft.subject, body: draft.body };
+  });
+
   app.post('/api/recipes/draft-from-prompt', async (req) => {
     requireOwner(accessOf(req));
     const res = await draftRecipeFromPrompt(db, req.body?.prompt, {
@@ -302,15 +362,33 @@ export default async function recipeRoutes(
   app.get('/api/recipes/vapi/status', async (req) => {
     requireOwner(accessOf(req));
     const secrets = await getProviderSecrets(db, env);
-    if (!secrets.vapiApiKey) {
-      return { configured: false, assistants: [], phoneNumbers: [] };
-    }
+    const cfg = await recipeProviderSettings(db,env);
+    const calendar = await setting(db, 'calendar_sync') || {};
+    const { rows: [last] } = await db.query(`SELECT max(created_at) AS report,
+      max(created_at) FILTER (WHERE jsonb_array_length(transcript)>0) AS transcript
+      FROM call_records WHERE provider='vapi'`);
+    const status = {
+      configured: Boolean(secrets.vapiApiKey), assistants: [], phoneNumbers: [],
+      callback: vapiCallback(env.PUBLIC_URL), last,
+      checks: [
+        ['Calls', cfg.calls === 'vapi' ? 'Live provider selected' : 'Simulated'],
+        ['Webhook secret', secrets.vapiWebhookSecret ? 'Set' : 'Missing'],
+        ['Recipe worker', runRecipes ? 'Enabled' : 'Off'],
+        ['Mail', cfg.email !== 'hermes' ? 'Simulated' : env.MAIL_WEBHOOK_URL ? 'Hermes webhook set' : 'Hermes approval queue'],
+        ['Calendar', !calendar.enabled ? 'Sync off' : calendar.syncBookings ? 'Includes confirmed bookings' : 'Booking sync off'],
+      ],
+    };
+    if (!status.configured) return status;
     try {
-      const res = await fetchVapiResources({ apiKey: secrets.vapiApiKey, fetchImpl });
-      return { configured: true, ...res };
-    } catch (err) {
-      return { configured: true, assistants: [], phoneNumbers: [], error: err.message };
-    }
+      Object.assign(status, await fetchVapiResources({ apiKey: secrets.vapiApiKey, fetchImpl }));
+      for (const [label,id,resources] of [
+        ['Phone number',cfg.vapiPhoneNumberId,status.phoneNumbers],
+        ['Outbound assistant',cfg.vapiAssistantId,status.assistants],
+        ['Inbound assistant',cfg.vapiInboundAssistantId,status.assistants],
+      ]) status.checks.push([label, !id ? (resources===status.phoneNumbers ? 'Missing' : 'Built-in') :
+        resources.some(r=>r.id===id) ? 'Found' : 'Not found in response']);
+    } catch (err) { status.error = err.message; }
+    return status;
   });
 
   app.get('/api/recipes/:id', async (req) => {
@@ -351,7 +429,7 @@ export default async function recipeRoutes(
     });
     if (body.tick !== false) {
       await tickScheduler(db, {
-        providers: await providersFor(Boolean(run.dry_run), req),
+        onlyRunId: run.id, providers: await providersFor(Boolean(run.dry_run), req),
         notify,
         baseUrl: baseUrlOf(req),
         checkCronTriggers: false,
@@ -380,6 +458,8 @@ export default async function recipeRoutes(
     return listRuns(db, {
       status: req.query.status,
       recipeId: req.query.recipeId,
+      recordType: req.query.recordType,
+      recordId: req.query.recordId,
       limit: req.query.limit,
     });
   });
@@ -387,6 +467,25 @@ export default async function recipeRoutes(
   app.get('/api/runs/:id', async (req) => {
     requireOwner(accessOf(req));
     return formatRunResponse(await getRun(db, req.params.id));
+  });
+
+  app.post('/api/runs/:id/bookings/:eventId', async req => {
+    const access = accessOf(req);
+    requireOwner(access);
+    if (access.automation) throw forbidden('Sign in to approve a calendar booking.');
+    const { start, end } = req.body || {};
+    if (!Number.isFinite(Date.parse(start)) || !(Date.parse(end)>Date.parse(start)))
+      throw badRequest('Choose a start and a later end time.');
+    return db.transaction(async tx => {
+      const { rows } = await tx.query(`UPDATE recipe_calendar_events e SET start_at=$3,end_at=$4,
+        tentative=false, confirmed_at=now(), sync_approved_at=now(), updated_at=now()
+        FROM recipe_runs r WHERE r.id=e.run_id AND r.id=$1 AND e.id=$2 AND NOT r.dry_run
+        AND r.status NOT IN ('cancelled','expired','failed') RETURNING e.*`,
+        [req.params.id,req.params.eventId,new Date(start).toISOString(),new Date(end).toISOString()]);
+      if (!rows.length) throw badRequest('Choose a booking on an active or completed live run.');
+      await audit(tx,{actor:actorOf(req),action:'approve',recordType:'recipe_calendar_events',recordId:rows[0].id,after:rows[0]});
+      return rows[0];
+    });
   });
 
   app.post('/api/runs/:id/pause', async (req) => {
@@ -427,7 +526,7 @@ export default async function recipeRoutes(
         ? new Date(req.body.now)
         : new Date();
     await tickScheduler(db, {
-      providers: await providersFor(Boolean(run.dry_run), req),
+      onlyRunId: run.id, providers: await providersFor(Boolean(run.dry_run), req),
       notify,
       now,
       baseUrl: baseUrlOf(req),
@@ -490,10 +589,10 @@ export default async function recipeRoutes(
 
   app.post('/api/calls/:id/task', async (req) => {
     requireOwner(accessOf(req));
-    return createTaskFromCall(db, req.params.id, {
+    return db.transaction(tx => createTaskFromCall(tx, req.params.id, {
       ...(req.body || {}),
       access: accessOf(req),
-    });
+    }));
   });
 
   app.get('/api/properties/:id/log', async (req) => {
@@ -558,7 +657,7 @@ export default async function recipeRoutes(
 
   app.get('/api/settings/providers', async (req) => {
     requireOwner(accessOf(req));
-    const cfg = { ...DEFAULT_PROVIDERS_CFG, ...((await setting(db, 'recipe_providers')) || {}) };
+    const cfg = { ...DEFAULT_PROVIDERS_CFG, ...await recipeProviderSettings(db,env) };
     const secrets = await getProviderSecrets(db, env);
     return {
       ...cfg,
@@ -723,6 +822,7 @@ export default async function recipeRoutes(
             db,
             apiKey: secrets.vapiApiKey,
             webhookSecret: secrets.vapiWebhookSecret,
+            inboundAssistantId: providers.config.vapiInboundAssistantId,
             ownerName: providers.ownerName,
             fetchImpl,
           });
@@ -734,12 +834,14 @@ export default async function recipeRoutes(
         return { ok: true, type: 'status-update', providerCallId: parsed.providerCallId, status: parsed.status };
       }
       if (parsed.type === 'end-of-call-report' || parsed.providerCallId) {
+        if (!parsed.providerCallId) throw badRequest('Missing Vapi call ID');
         const saved = await processCallEvent(db, parsed, {
           providers,
           notify,
           onStepWake: (c) => handleCallStepWake(db, c, { providers, baseUrl: baseUrlOf(req) }),
           onInboundTrigger: (c) => triggerInboundCallRecipes(c, { providers, req }),
         });
+        if (saved.duplicate) return { ok: true, callId: saved.id, duplicate: true };
         await handleInboundEvent(db, 'call.completed', {
           callId: saved.id,
           providerCallId: saved.provider_call_id,

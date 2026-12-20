@@ -1,3 +1,5 @@
+import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
+import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
@@ -221,6 +223,8 @@ function stepMeta(type) {
     email: 'email.send',
     sms: 'sms.send',
     call: 'call.outbound',
+    'call.place': 'call.outbound',
+    'wait.duration': 'wait.delay',
     wait: 'wait.delay',
     'calendar.hold': 'calendar.tentative',
     'calendar.book': 'calendar.confirm',
@@ -315,7 +319,7 @@ function summariseTrigger(trigger) {
   if (trigger.kind === 'relativeDate') {
     const days = Number(trigger.offsetDays ?? 0);
     const dir = days < 0 ? `${Math.abs(days)} days before` : days > 0 ? `${days} days after` : 'on';
-    return `Date trigger: ${dir} ${trigger.field || 'due date'}`;
+    return `Date trigger: ${dir} ${registerDates[trigger.source] || trigger.field || 'due date'}`;
   }
   if (trigger.kind === 'inboundCall') return `Inbound call${trigger.match?.intent ? ` (${trigger.match.intent})` : ''}`;
   if (trigger.kind === 'inboundEmail') return `Inbound email${trigger.match?.subjectContains ? ` ("${trigger.match.subjectContains}")` : ''}`;
@@ -338,11 +342,13 @@ function summariseStep(step, allSteps) {
     case 'sms.send':
     case 'sms':
       return `Send SMS to ${cfg.to || 'recipient'}${loop}`;
+    case 'call.place':
     case 'call.outbound':
     case 'call':
       return `Call ${cfg.contactName || cfg.to || 'contact'}${loop}${cfg.purpose ? ` about "${cfg.purpose}"` : ''}`;
     case 'notify':
       return `Notify owner: ${cfg.title || cfg.message || 'push alert'}`;
+    case 'wait.duration':
     case 'wait.delay':
     case 'wait': {
       const mins = Number(cfg.minutes || 0);
@@ -564,12 +570,16 @@ function blankRecipe() {
 
 // ================================================================= StartRunModal
 
-export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, onClose, onStarted }) {
+export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, record, onClose, onStarted }) {
+  const history = useLoad(() => record ? api.get('/api/runs', {
+    recordType: initialInputs.recordType, recordId: record.id, limit: 5,
+  }) : Promise.resolve([]), record?.id);
+  const [building, setBuilding] = useState(false);
   const recipesLoad = useLoad(() => api.get('/api/recipes'), 'start-run-recipes');
   const contactsLoad = useLoad(() => api.get('/api/contacts', { limit: 200 }).catch(() => []), 'start-run-contacts');
-  const propsLoad = useLoad(() => api.get('/api/properties', { sort: 'name', limit: 200 }).catch(() => []), 'start-run-props');
 
-  const recipes = recipesLoad.data || [];
+
+  const recipes = useMemo(() => (recipesLoad.data || []).filter(r => initialRecipeId || r.enabled), [recipesLoad.data, initialRecipeId]);
   const [selectedId, setSelectedId] = useState(initialRecipeId || '');
   useEffect(() => {
     if (initialRecipeId) setSelectedId(initialRecipeId);
@@ -578,6 +588,9 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, o
 
   const recipe = useMemo(() => recipes.find((r) => r.id === selectedId) || null, [recipes, selectedId]);
 
+  const needsProperties = recipe?.inputs?.some(f => f.type === 'property');
+  const propsLoad = useLoad(() => needsProperties ? api.get('/api/properties', {sort:'name', limit:200}) : Promise.resolve([]), needsProperties);
+  const [editingRecipient, setEditingRecipient] = useState(false);
   const [inputs, setInputs] = useState(() => ({ ...initialInputs }));
   const [limits, setLimits] = useState({});
   const [mockScenario, setMockScenario] = useState('booked');
@@ -588,14 +601,28 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, o
 
   useEffect(() => {
     if (!recipe) return;
+    setEditingRecipient(false);
     const nextInputs = { ...initialInputs };
+    const linked = contactsLoad.data?.find(c => c.id === initialInputs.contactId);
+    const fields = sequenceFields(record || linked);
+    if (isSequence(recipe)) {
+      nextInputs.name ||= initialInputs.contact_name || linked?.name || '';
+      nextInputs.phone ||= linked?.phone || '';
+      nextInputs.email ||= linked?.email || '';
+    }
     for (const f of recipe.inputs || []) {
       if (nextInputs[f.key] === undefined) {
-        if (f.type === 'contacts') nextInputs[f.key] = [];
+        if (isSequence(recipe)) nextInputs[f.key] = fields[f.key] || '';
+        else if (initialInputs.recordType === 'property' && ['agentEmail','agentPhone','agentName'].includes(f.key))
+          nextInputs[f.key] = linked?.[f.key.slice(5).toLowerCase()] || '';
+        else if (f.type === 'contact' && linked) nextInputs[f.key] = { id:linked.id, name:linked.name, email:linked.email, phone:linked.phone };
+        else if (f.type === 'property' && initialInputs.propertyId) nextInputs[f.key] = initialInputs.propertyId;
+        else if (f.type === 'contacts') nextInputs[f.key] = [];
         else if (f.type === 'timeslots') nextInputs[f.key] = [{ label: 'Tomorrow 10:00–12:00' }];
         else nextInputs[f.key] = f.default ?? '';
       }
     }
+    if (sequenceProblem(recipe, nextInputs)) setEditingRecipient(true);
     setInputs(nextInputs);
     const rl = recipe.limits || {};
     setLimits({
@@ -605,7 +632,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, o
       maxCallMinutes: rl.maxCallMinutes ?? 8,
       expiresAfterDays: rl.expiresAfterDays ?? 14,
     });
-  }, [recipe?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [recipe?.id, contactsLoad.loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const contacts = contactsLoad.data || [];
   const properties = propsLoad.data || [];
@@ -812,29 +839,45 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, o
     );
   };
 
+  if (building) return <SequenceBuilder record={record} onClose={() => setBuilding(false)} onSaved={saved => {
+    recipesLoad.setData(list => [...(list || []),saved]);
+    setSelectedId(saved.id);
+    setBuilding(false);
+  }}/>;
+  const simple = isSequence(recipe);
+  const problem = sequenceProblem(recipe, inputs);
+  const showFields = !simple || editingRecipient || !!problem;
+  const preview = value => value.replace(/\{\{inputs\.([\w-]+)\}\}/g, (_,key) => inputs[key] || '['+key+']');
   const firstTwo = (recipe?.steps || []).slice(0, 2);
 
   return (
     <Modal
       open
       wide
-      title={recipe ? `Run recipe: ${recipe.name}` : 'Start recipe run'}
+      title={record ? 'Add recipe · ' + (record.name || record.subject || record.address || initialInputs.recordType) : recipe?.name || 'Start recipe run'}
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="secondary" onClick={() => submit(true)} disabled={busy || !recipe}>
+          <Button variant="secondary" onClick={() => submit(true)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
             {busy ? 'Running…' : 'Dry run'}
           </Button>
-          <Button variant="primary" onClick={() => submit(false)} disabled={busy || !recipe}>
+          <Button variant="primary" onClick={() => submit(false)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
             {busy ? 'Starting…' : 'Start live run'}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <ErrorNotice error={error || recipesLoad.error} />
-        {!initialRecipeId && (
+        <ErrorNotice error={error || recipesLoad.error || propsLoad.error || history.error} />
+        {history.data?.length > 0 && <details>
+          <summary className="cursor-pointer text-sm">Recent runs on this record</summary>
+          {history.data.map(run => <a key={run.id} className="block text-sm text-teal" href={'#/recipes/runs/'+run.id}>
+            {run.recipe_name} · {run.dry_run ? 'Test · ' : ''}{run.status}
+          </a>)}
+        </details>}
+        {record && <Button variant="accent" onClick={() => setBuilding(true)} disabled={recipesLoad.loading}>+ New sequence</Button>}
+        {!initialRecipeId && recipes.length > 0 && (
           <Select
             label="Recipe"
             value={selectedId}
@@ -845,18 +888,46 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, o
         {recipesLoad.loading && !recipe ? (
           <Loading />
         ) : !recipe ? (
-          <Notice>No recipe found. Create or seed an example recipe first.</Notice>
+          <Notice>No enabled recipes found.</Notice>
         ) : (
           <>
-            {(recipe.inputs || []).length > 0 && (
+            {simple && !showFields && <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="break-all text-sm">{inputs.name || inputs.email || inputs.phone}</strong>
+              <Button size="sm" onClick={() => setEditingRecipient(true)}>Edit recipient or fields</Button>
+            </div>}
+            {simple && showFields && <Select label={initialInputs.recordType === 'email' ? 'Recipient · email sender' : 'Recipient'}
+              value={inputs.contactId || ''} options={[{value:'', label:'Enter details below'}, ...contacts.map(c => ({value:c.id,label:c.name}))]}
+              onChange={id => {
+                const c = contacts.find(c => c.id === id);
+                const fields = sequenceFields(c);
+                setInputs(prev => {
+                  const next = {...prev, contactId:id, name:c?.name || '', phone:c?.phone || '', email:c?.email || ''};
+                  if (!record) for (const f of recipe.inputs) if (/^(custom|record)_/.test(f.key)) next[f.key] = fields[f.key] || '';
+                  return next;
+                });
+              }}/>}
+            {showFields && (recipe.inputs || []).length > 0 && (
               <div className="space-y-3">
-                <div className="text-xs font-semibold uppercase tracking-wide text-muted">Inputs</div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-muted">{simple ? 'Recipient and fields' : 'Inputs'}</div>
                 <div className="space-y-3">
                   {recipe.inputs.map(renderInputField)}
                 </div>
               </div>
             )}
 
+            {simple && <>
+              {problem && <Notice>{problem}</Notice>}
+              <ol>{recipe.steps.filter(s => s.type !== 'approval.ask').map(({id,type,config}) =>
+                <TimelineStep key={id} type={type}>
+                  <div className="break-words px-3 py-2">
+                    <strong>{type === 'wait.event' ? 'Stop on reply within '+config.timeoutDays+' day(s)' : type === 'wait.duration' ? summariseStep({type,config}, recipe.steps) : (type === 'call.place' ? 'Call ' : 'Email ') + preview(config.to)}</strong>
+                    {config.subject && <p className="my-1 font-medium text-teal">{preview(config.subject)}</p>}
+                    <div className="whitespace-pre-wrap text-muted">{preview(config.brief || config.body || '')}</div>
+                  </div>
+                </TimelineStep>)}</ol>
+              <Notice>Each call and email needs approval. A dry run uses simulated providers.</Notice>
+            </>}
+            <details><summary className="cursor-pointer text-sm text-muted">Limits and simulation settings</summary>
             <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted">Tighten-only limits</span>
@@ -909,7 +980,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, o
               </div>
             </div>
 
-            {firstTwo.length > 0 && (
+            {!simple && firstTwo.length > 0 && (
               <div className="space-y-1.5">
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">Preview of first steps</div>
                 <ol className="space-y-1.5">
@@ -938,7 +1009,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, o
                 onChange={setMockScenario}
                 options={MOCK_SCENARIOS}
               />
-            </div>
+            </div></details>
           </>
         )}
       </div>
@@ -2159,6 +2230,27 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 
 // ================================================================= Run Timeline View
 
+function BookingReview({ev, runId, act, busy}) {
+  const local = value => {
+    if (!value) return '';
+    const d = new Date(value);
+    return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  };
+  const [start,setStart] = useState(local(ev.start_at));
+  const [end,setEnd] = useState(local(ev.end_at));
+  return <details className="w-full">
+    <summary className="cursor-pointer font-medium text-teal">{ev.sync_approved_at ? 'Approved for sync · Edit times' : 'Review for calendar sync'}</summary>
+    <p className="my-2 text-xs">Times in {Intl.DateTimeFormat().resolvedOptions().timeZone}. Enable bookings in <a className="underline" href="#/settings/calendar">Calendar settings</a> for n8n to collect them.</p>
+    <div className="flex flex-wrap items-end gap-2">
+      <TextInput type="datetime-local" label="Start" value={start} onChange={setStart}/>
+      <TextInput type="datetime-local" label="End" value={end} onChange={setEnd}/>
+      <Button size="sm" disabled={busy || !(Date.parse(end)>Date.parse(start))}
+        onClick={()=>act(()=>api.post('/api/runs/'+runId+'/bookings/'+ev.id,
+          {start:new Date(start).toISOString(),end:new Date(end).toISOString()}))}>Approve times for sync</Button>
+    </div>
+  </details>;
+}
+
 function RunTimelineView({ runId }) {
   const load = useLoad(() => api.get(`/api/runs/${runId}`), `run:${runId}`);
   const [busy, setBusy] = useState(false);
@@ -2291,7 +2383,7 @@ function RunTimelineView({ runId }) {
               <>
                 <Button
                   size="sm"
-                  disabled={busy || !activeStepRun}
+                  disabled={busy || !activeStepRun || recipe?.steps?.some(s => s.id === activeStepRun.step_id && s.type === 'approval.ask')}
                   onClick={() => act(() => api.post(`/api/runs/${runId}/skip-step`, activeStepRun ? { stepRunId: activeStepRun.id } : {}))}
                 >
                   Skip step
@@ -2377,13 +2469,15 @@ function RunTimelineView({ runId }) {
               <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-paper/50 px-2.5 py-2 text-xs sm:text-[13px]">
                 <div className="min-w-0">
                   <div className="font-medium text-ink">{ev.title}</div>
-                  <div className="text-[11.5px] text-muted">
-                    {ev.calendar} calendar · {formatLondonTime(ev.start_at)}
+                  <div className="text-xs text-muted">
+                    {ev.calendar} calendar · {ev.start_at ? formatLondonTime(ev.start_at) : 'Time required'}
                     {ev.end_at ? ` – ${formatLondonTime(ev.end_at)}` : ''}
                     {ev.confirmation_ref ? ` · Ref: ${ev.confirmation_ref}` : ''}
                   </div>
                 </div>
                 <Tag tone={ev.tentative ? 'warning' : 'success'}>{ev.tentative ? 'Tentative' : 'Confirmed'}</Tag>
+                {!run.dry_run && !['cancelled','expired','failed'].includes(run.status) &&
+                  <BookingReview ev={ev} runId={runId} act={act} busy={busy}/>}
               </div>
             ))}
           </div>
@@ -2687,25 +2781,27 @@ export default function RecipesPage({ id, runId }) {
   const session = useSession();
   const [search, setSearch] = useState('');
   const [tagFilter, setTagFilter] = useState('');
+  const [sequence, setSequence] = useState(null);
   const [draftModalOpen, setDraftModalOpen] = useState(false);
   const [unsavedDraft, setUnsavedDraft] = useState(null);
   const [runModal, setRunModal] = useState(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
 
+  const showLibrary = session.status === 'ready' && session.isOwner && !id && !runId;
   const recipesLoad = useLoad(
-    () => (session.status === 'ready' ? api.get('/api/recipes') : Promise.resolve([])),
-    `recipes:${session.status}`,
+    () => showLibrary ? api.get('/api/recipes') : Promise.resolve([]),
+    `recipes:${showLibrary}`,
   );
   const killSwitchLoad = useLoad(
-    () => (session.status === 'ready' ? api.get('/api/settings/kill-switch').catch(() => ({ enabled: false })) : Promise.resolve({ enabled: false })),
+    () => (session.status === 'ready' ? api.get('/api/settings/kill-switch') : Promise.resolve({ enabled: false })),
     `kill-switch:${session.status}`,
   );
 
   // Support both <RecipesPage id="runs" runId="123" /> and direct runId prop
-  const resolvedRunId = runId || (id && id !== 'runs' && id !== 'new' && runId ? runId : null);
+  const resolvedRunId = runId || null;
   const isRunsTab = id === 'runs' && !resolvedRunId;
-  const isEditor = Boolean((id && id !== 'runs') || resolvedRunId === null && id === 'new');
+  const isEditor = Boolean(id && id !== 'runs');
 
   const toggleKillSwitch = async () => {
     setBusy(true);
@@ -2808,13 +2904,13 @@ export default function RecipesPage({ id, runId }) {
       <div className="space-y-2.5 sm:space-y-3">
         <PageHeader
           title="Recipes"
-          subtitle="Multi-step property automations with human approvals and safety limits"
+          subtitle="Build sequences and review their progress."
           actions={
             <div className="flex flex-wrap items-center gap-1.5">
               {!killEnabled && <SafetyGatePill />}
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || !killSwitchLoad.data}
                 onClick={toggleKillSwitch}
                 className={cx(
                   'inline-flex h-8 min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold shadow-card transition sm:min-h-0',
@@ -2823,8 +2919,8 @@ export default function RecipesPage({ id, runId }) {
                     : 'border-line bg-white text-ink hover:bg-paper',
                 )}
               >
-                <span className={cx('h-2 w-2 rounded-full', killEnabled ? 'bg-rose-600' : 'bg-teal')} />
-                {killEnabled ? 'Kill switch ON · Resume' : 'Kill switch OFF · Pause all'}
+                <span className={cx('h-2 w-2 rounded-full', !killSwitchLoad.data ? 'bg-muted' : killEnabled ? 'bg-rose-600' : 'bg-teal')} />
+                {killSwitchLoad.error ? 'Status unavailable' : !killSwitchLoad.data ? 'Checking status…' : killEnabled ? 'Resume automations' : 'Pause all automations'}
               </button>
               <a
                 href="#/settings/recipes"
@@ -2848,6 +2944,7 @@ export default function RecipesPage({ id, runId }) {
           </Notice>
         )}
 
+        <ErrorNotice error={killSwitchLoad.error} onRetry={killSwitchLoad.reload} />
         <ErrorNotice error={actionError} />
 
         {/* Sub-nav Tabs when at list level */}
@@ -2886,7 +2983,6 @@ export default function RecipesPage({ id, runId }) {
             initialDraft={id === 'new' ? unsavedDraft : null}
             onSaved={(saved) => {
               setUnsavedDraft(null);
-              recipesLoad.reload();
               if (id === 'new' && saved?.id) navigate(`/recipes/${saved.id}`);
             }}
             onOpenRun={(rid) => navigate(`/recipes/runs/${rid}`)}
@@ -2928,19 +3024,13 @@ export default function RecipesPage({ id, runId }) {
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Button size="sm" disabled={busy} onClick={() => setDraftModalOpen(true)}>Draft with AI</Button>
-                <Button size="sm" disabled={busy} onClick={seedExamples}>Start from example</Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => {
-                    setUnsavedDraft(blankRecipe());
-                    navigate('/recipes/new');
-                  }}
-                >
-                  + New recipe
-                </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="primary" onClick={() => setSequence({})}>+ New sequence</Button>
+                <details><summary className="cursor-pointer text-sm">More options</summary>
+                  <Button size="sm" disabled={busy} onClick={() => setDraftModalOpen(true)}>Draft advanced recipe with AI</Button>
+                  <Button size="sm" disabled={busy} onClick={seedExamples}>Start from example</Button>
+                  <Button size="sm" onClick={() => {setUnsavedDraft(blankRecipe()); navigate('/recipes/new');}}>Advanced builder</Button>
+                </details>
               </div>
             </div>
 
@@ -2953,16 +3043,8 @@ export default function RecipesPage({ id, runId }) {
                 title={allRecipes.length === 0 ? 'No recipes yet' : 'No matching recipes'}
                 body={
                   allRecipes.length === 0
-                    ? 'Seed the 10 ready-to-use property management recipes, draft one from plain English, or build your own.'
+                    ? 'Create a sequence of emails, AI calls and waits. You can also start from a contact or incoming email.'
                     : 'Try clearing your search or tag filter.'
-                }
-                action={
-                  allRecipes.length === 0 && (
-                    <div className="flex flex-wrap justify-center gap-2">
-                      <Button size="sm" variant="primary" onClick={seedExamples} disabled={busy}>Start from example</Button>
-                      <Button size="sm" onClick={() => setDraftModalOpen(true)}>Draft with AI</Button>
-                    </div>
-                  )
                 }
               />
             ) : (
@@ -2972,7 +3054,7 @@ export default function RecipesPage({ id, runId }) {
                     <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <a href={`#/recipes/${r.id}`} className="font-display text-[15px] font-semibold text-ink hover:text-teal">
+                          <a href={`#/recipes/${r.id}`} onClick={isSequence(r) ? e => {e.preventDefault(); setSequence(r);} : undefined} className="font-display text-[15px] font-semibold text-ink hover:text-teal">
                             {r.name}
                           </a>
                           <Tag>v{r.version}</Tag>
@@ -2986,17 +3068,18 @@ export default function RecipesPage({ id, runId }) {
                         </div>
                         {r.description && <p className="text-xs leading-snug text-muted sm:text-[13px]">{r.description}</p>}
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted">
+                          {isSequence(r) ? <span>{r.steps.filter(s => s.type !== 'approval.ask').map(s => stepMeta(s.type).label).join(' → ')}</span> : <>
                           <span>{summariseTrigger(r.trigger)}</span>
-                          <span className="tabular-nums">{(r.steps || []).length} step{(r.steps || []).length === 1 ? '' : 's'}</span>
+                          <span>{(r.steps || []).length} step{(r.steps || []).length === 1 ? '' : 's'}</span></>}
                           {r.updated_at && <span>Updated {formatLondonTime(r.updated_at)}</span>}
                         </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5 border-t border-line/70 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
                         <Toggle label="Enabled" checked={r.enabled !== false} onChange={() => toggleEnabled(r)} />
-                        <Button size="sm" onClick={() => navigate(`/recipes/${r.id}`)}>Edit</Button>
-                        <Button size="sm" variant="accent" onClick={() => setRunModal({ recipeId: r.id })}>Run</Button>
-                        <Button size="sm" onClick={() => setRunModal({ recipeId: r.id })}>Dry run</Button>
+                        <Button size="sm" onClick={() => isSequence(r) ? setSequence(r) : navigate(`/recipes/${r.id}`)}>Edit</Button>
+                        <Button size="sm" variant="accent" disabled={!r.enabled} onClick={() => setRunModal({ recipeId: r.id })}>Review and run</Button>
+
                         <Button size="sm" variant="ghost" disabled={busy} onClick={() => duplicateRecipe(r)}>Duplicate</Button>
                         <Button size="sm" variant="danger" onClick={() => deleteRecipe(r)}>Delete</Button>
                       </div>
@@ -3008,6 +3091,8 @@ export default function RecipesPage({ id, runId }) {
           </div>
         )}
 
+        {sequence && <SequenceBuilder recipe={sequence.id ? sequence : null} onClose={() => setSequence(null)}
+          onSaved={() => {setSequence(null); recipesLoad.reload();}}/>}
         {draftModalOpen && (
           <DraftWithAiModal
             onClose={() => setDraftModalOpen(false)}

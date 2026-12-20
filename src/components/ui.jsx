@@ -1,5 +1,5 @@
 // Shared UI building blocks — ClickUp 3.0 inspired density, crisp micro-borders and mobile-friendly touch targets.
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 export function cx(...parts) {
   return parts.filter(Boolean).join(' ');
@@ -268,8 +268,17 @@ export function Toggle({ checked, onChange, label, hint }) {
 }
 
 export function Tabs({ tabs, active, onChange }) {
+  const strip = useRef(null);
+  useEffect(() => {
+    const nav = strip.current;
+    const selected = nav.querySelector('[aria-current="page"]');
+    if (!selected) return;
+    const {left,right} = selected.getBoundingClientRect();
+    const bounds = nav.getBoundingClientRect();
+    if (left < bounds.left || right > bounds.right) nav.scrollLeft += left - bounds.left - 12;
+  }, [active]);
   return (
-    <nav className="no-scrollbar -mb-px flex gap-0.5 overflow-x-auto border-b border-line" aria-label="Sections">
+    <nav ref={strip} className="no-scrollbar -mb-px flex gap-0.5 overflow-x-auto border-b border-line" aria-label="Sections">
       {tabs.map((t) => (
         <button
           key={t.id}
@@ -321,20 +330,33 @@ export function Row({ label, value, strong, tone, hint }) {
 }
 
 export function Modal({ open, title, onClose, children, footer, wide }) {
+  const panel = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement;
+    if (!panel.current.contains(previous)) panel.current.focus({preventScroll:true});
+    return () => previous?.focus?.({preventScroll:true});
+  }, [open]);
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (e) => e.key === 'Escape' && onClose();
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      if (dialogs[dialogs.length - 1] === panel.current) onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-ink/45 backdrop-blur-[1px] sm:items-start sm:p-6" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto overscroll-contain bg-ink/45 backdrop-blur-[1px] sm:items-start sm:p-6" onMouseDown={onClose}>
       <div
+        ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={cx('flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-float sm:mt-4 sm:max-h-[calc(100vh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
+        className={cx('flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100vh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <header className="flex shrink-0 items-center justify-between border-b border-line px-3.5 py-2.5 sm:px-4">

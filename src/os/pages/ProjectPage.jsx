@@ -1,3 +1,4 @@
+import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery } from '../../router.js';
 import { useEffect, useState } from 'react';
@@ -96,6 +97,7 @@ function Project({ id }) {
         switcher={false}
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
+            <RecordRecipe type="project" record={p} />
             <Tag tone={overallPct === 100 && prog.total > 0 ? 'solidSuccess' : overallPct > 0 ? 'accent' : 'neutral'} className="tabular-nums">
               {overallPct}% complete · {prog.done}/{prog.total}
             </Tag>
@@ -104,6 +106,7 @@ function Project({ id }) {
         }
       />
       <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-teal">
+        <a className="font-semibold" href={'#/tasks/'+id}>Manage tasks and subtasks →</a>
         {p.deal_id && <a className="font-medium hover:underline" href={'#/deal/'+p.deal_id}>Original deal ↗</a>}
         {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion →</a>}
         {p.property_id && <a className="font-medium hover:underline" href={'#/property/'+p.property_id}>Property ↗</a>}

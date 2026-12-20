@@ -128,6 +128,10 @@ describe('per-entity access', () => {
     expect((await call('GET', `/api/freeagent/invoices?property_id=${ids.houseA}`, null, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/freeagent/invoices', { property_id: ids.houseA, items: [] }, 'spouse')).status).toBe(403);
     expect((await call('GET', `/api/freeagent/pnl?entity_id=${ids.company}`, null, 'spouse')).status).toBe(403);
+    expect((await call('PATCH','/api/email/x',{following:true},'spouse')).status).toBe(403);
+    expect((await call('GET','/api/email/changes',null,'spouse')).status).toBe(403);
+    expect((await call('PUT','/api/email/follow/x',{follow:true},'spouse')).status).toBe(403);
+    expect((await call('GET','/api/email/follow/x',null,'spouse')).status).toBe(403);
     expect((await call('POST', '/api/email/x/maintenance', {}, 'spouse')).status).toBe(403);
     for (const who of ['spouse','automation-secret'])for(const method of ['GET','POST'])
       expect((await call(method,'/api/email/sync',undefined,who)).status).toBe(403);
@@ -164,7 +168,10 @@ describe('per-entity access', () => {
   });
 
   it('keeps recipes, runs, calls, settings and mock routes owner-only', async () => {
-    for (const path of ['/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/limits', '/api/settings/providers']) {
+    expect((await call('POST', '/api/runs/run/bookings/event', {}, 'spouse')).status).toBe(403);
+    expect((await call('POST', '/api/recipes/email-template', { topic: 'Follow up' }, 'spouse')).status).toBe(403);
+    expect((await call('POST', '/api/recipes/draft-sequence', { topic: 'Follow up' }, 'spouse')).status).toBe(403);
+    for (const path of ['/api/recipes/vapi/status', '/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/limits', '/api/settings/providers']) {
       expect((await call('GET', path, null, 'spouse')).status).toBe(403);
     }
     expect((await call('POST', '/api/recipes', { name: 'Test', steps: [{ id: 'a', type: 'notify', config: {} }] }, 'spouse')).status).toBe(403);
@@ -247,6 +254,33 @@ describe('per-entity access', () => {
     expect((await library('spouse')).some((x) => x.record_id === ids.houseA)).toBe(true);
     expect((await library('accountant')).some((x) => x.record_id === ids.houseA)).toBe(false);
     expect((await call('GET', `/api/attachments/property/${ids.houseA}`, null, 'accountant')).status).toBe(403);
+  });
+
+  it('keeps nested tasks and comments in the right project and respects read-only access', async () => {
+    const project = (await call('POST','/api/projects',{name:'Blank project',entity_id:ids.joint},'spouse')).body;
+    expect((await call('GET','/api/tasks?project_id='+project.id,null,'spouse')).body).toEqual([]);
+    const create = (name, extra={}) => call('POST','/api/tasks',{name,project_id:project.id,...extra},'spouse');
+    const patch = (task,fields) => call('PATCH','/api/tasks/'+task.id,fields,'spouse');
+    const root = (await create('Prepare')).body;
+    expect(root.work_state).toBe('todo');
+    const child = (await create('Quotes',{parent_id:root.id,priority:'high',tags:['trade']})).body;
+    const leaf = (await create('Call',{parent_id:child.id})).body;
+    expect(leaf.parent_id).toBe(child.id);
+    expect((await patch(root,{parent_id:leaf.id})).status).toBe(400);
+    expect((await patch(root,{depends_on:[leaf.id]})).status).toBe(400);
+    expect((await patch(leaf,{work_state:'active',checklist:[{text:'Ask for dates',done:false}]})).body.work_state).toBe('active');
+    expect((await call('DELETE','/api/tasks/'+root.id,null,'spouse')).status).toBe(400);
+    const foreign = (await call('GET','/api/tasks?project_id='+ids.project,null,'owner')).body[0];
+    expect((await create('Other',{parent_id:foreign.id})).status).toBe(400);
+    expect((await patch(leaf,{depends_on:[foreign.id]})).status).toBe(400);
+    const comment = (task, who) => call('POST','/api/tasks/'+task.id+'/comments',{text:'Confirmed',author:'fake'},who);
+    expect((await comment(foreign,'accountant')).status).toBe(403);
+    expect((await comment(leaf,'accountant')).status).toBe(403);
+    expect((await comment(leaf,'spouse')).body.comments[0]).toMatchObject({text:'Confirmed',author:'spouse@example.com'});
+    expect((await patch(leaf,{comments:[]})).status).toBe(400);
+    expect((await patch(leaf,{done_at:new Date().toISOString()})).body.done_at).toBeTruthy();
+    expect((await patch(leaf,{done_at:null,parent_id:null})).body.parent_id).toBeNull();
+    expect((await call('DELETE','/api/tasks/'+child.id,null,'spouse')).status).toBe(200);
   });
 
   it('ends sessions when a user is disabled, and stops self-lockout', async () => {
