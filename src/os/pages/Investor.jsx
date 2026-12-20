@@ -19,6 +19,7 @@ import { api, openFile, useLoad } from '../api.js';
 import { Insights, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
 import { money } from '../fields.js';
 import { DEFAULT_GROWTH_PLAN, projectGrowthScenarios } from '../../lib/investor.js';
+import { TranscriptModal } from '../components/CallsInbox.jsx';
 import PurchasePlanner from './PurchasePlanner.jsx';
 import { hashQuery } from '../../router.js';
 import { milestoneStage, isInactiveDeal } from '../../lib/defaults.js';
@@ -33,6 +34,7 @@ const date = (at) => new Date(at).toLocaleDateString('en-GB');
 export function Journey({ p, activity }) {
   const session = useSession();
   const [adding, setAdding] = useState(false);
+  const [callId,setCallId] = useState(null);
   const history = useLoad(() => api.get('/api/investor/history/' + p.id), p.id);
   if (history.loading) return <Loading />;
   if (history.error) return <ErrorNotice error={history.error} />;
@@ -104,7 +106,9 @@ export function Journey({ p, activity }) {
       {activity &&
         events.map((e, i) => (
           <div className={line} key={i}>
-            {e.path?.startsWith('file/') ? (
+            {e.path?.startsWith('call/') ? (
+              <button className={link} onClick={()=>setCallId(e.path.slice(5))}>{e.title}</button>
+            ) : e.path?.startsWith('file/') ? (
               <button className={link} onClick={() => openFile('/api/attachments/' + e.path)}>
                 {e.title}
               </button>
@@ -118,6 +122,7 @@ export function Journey({ p, activity }) {
             <span className="text-muted">{date(e.at)}</span>
           </div>
         ))}
+      {callId && <TranscriptModal callId={callId} onClose={()=>setCallId(null)} onChanged={history.reload}/>}
       {activity && !events.length && <p>No activity recorded.</p>}
     </Card>
   );

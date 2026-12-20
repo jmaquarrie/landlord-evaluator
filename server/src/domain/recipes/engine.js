@@ -1,3 +1,4 @@
+import { recordDelivery, replyKind } from '../emailThreads.js';
 import { sequenceProblem } from '../../../../src/lib/sequence.js';
 // Recipe CRUD, durable step execution engine, scheduler tick,
 // signed approval tokens, inbound event matching, forEach fan-out, and dry-run runner.
@@ -607,28 +608,32 @@ export async function onRecipeApprovalDecided(db, approval, { now = new Date(), 
 // --- Inbound event matching & async call step wake ---
 
 function eventMatchesWaitingStep(sr, kind, payload) {
+  if (payload.runId && payload.runId !== sr.run_id) return false;
   const wf = sr.waiting_for || {};
   if (wf.eventKind !== kind) return false;
   if (kind === 'email.reply') {
     const threadIds = Array.isArray(wf.threadIds) ? wf.threadIds.filter(Boolean) : [];
     if (threadIds.length) {
-      return Boolean(payload.threadId && threadIds.includes(payload.threadId));
+      if (!payload.threadId || !threadIds.includes(payload.threadId)) return false;
+      const expected = wf.expectedThreads?.find(t=>t.threadId===payload.threadId);
+      if (expected?.mailbox) return expected.mailbox === String(payload.mailbox || '').trim().toLowerCase();
+      const recipients = expected?.to;
+      return !recipients || [recipients].flat().some(to=>String(to).toLowerCase()===String(payload.from || '').toLowerCase());
     }
     const froms = Array.isArray(wf.fromAddresses) ? wf.fromAddresses.map((s) => s.toLowerCase()) : [];
-    if (froms.length && payload.from) {
-      return froms.includes(String(payload.from).toLowerCase());
-    }
-    return true;
+    if (froms.length) return froms.includes(String(payload.from || '').toLowerCase());
+    return sr.run_id === payload.runId && !wf.requireThread;
   }
   if (kind === 'call.completed') {
-    if (wf.providerCallId && payload.providerCallId) return wf.providerCallId === payload.providerCallId;
-    if (wf.callId && payload.callId) return wf.callId === payload.callId;
-    return true;
+    if (wf.providerCallId) return false; // Call steps require the commitment check in handleCallStepWake.
+    if (wf.callId) return wf.callId === payload.callId;
+    return sr.run_id === payload.runId;
   }
   return !wf.runId || wf.runId === payload.runId;
 }
 
 export async function handleInboundEvent(db, kind, payload = {}, { now = new Date() } = {}) {
+  if (kind === 'email.reply' && replyKind(payload)) return {eventId:null,matchedStepRunIds:[]};
   const eventId = newId();
   await db.query(
     `INSERT INTO recipe_events (id, kind, payload, received_at) VALUES ($1, $2, $3, $4)`,
@@ -719,10 +724,11 @@ export async function handleCallStepWake(db, callRecord, { providers = null, now
         "SELECT * FROM recipe_step_runs WHERE status = 'waiting' AND waiting_for->>'providerCallId' = $1 LIMIT 1",
         [callRecord.provider_call_id],
       )).rows[0];
-  if (!sr) return null;
+  if (!sr || sr.waiting_for?.providerCallId !== callRecord.provider_call_id) return null;
+  if (callRecord.run_id && callRecord.run_id !== sr.run_id) return null;
 
   const run = (await db.query('SELECT * FROM recipe_runs WHERE id = $1', [sr.run_id])).rows[0];
-  if (!run || ['cancelled', 'expired', 'completed', 'failed'].includes(run.status)) return null;
+  if (!run || !['running','waiting'].includes(run.status)) return null;
 
   const output = {
     callId: callRecord.id,
@@ -838,7 +844,7 @@ async function maybeFinishFanOutParent(db, parentStepRunId, { now = new Date() }
   }));
   const threads = items
     .filter((o) => o.threadId)
-    .map((o) => ({ threadId: o.threadId, to: o.to, item: o.item }));
+    .map((o) => ({ threadId: o.threadId, mailbox: o.mailbox, to: o.to, item: o.item }));
   const output = { items, threads, count: items.length };
 
   await db.query(
@@ -1026,7 +1032,6 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
           runId: run.id,
           stepRunId: sr.id,
           idempotencyKey: sr.idempotency_key,
-          webhookUrl: baseUrl ? `${baseUrl.replace(/\/$/, '')}/api/webhooks/vapi` : undefined,
         });
         if (callRes.immediateResult) {
           const saved = await processCallEvent(db, {
@@ -1105,6 +1110,19 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         body: cfg.body || cfg.message || '',
         idempotencyKey: sr.idempotency_key,
       });
+      if (emailRes.queuedApprovalId) {
+        const delivery = (await db.query('SELECT status,result FROM approvals WHERE id=$1',[emailRes.queuedApprovalId])).rows[0];
+        if (['approved','pending'].includes(delivery?.status)) {
+          return {status:'deferred',wakeAt:new Date(now.getTime()+60000).toISOString(),error:'Awaiting Hermes delivery receipt'};
+        }
+        if (delivery?.status !== 'done') throw Object.assign(new Error('Hermes did not send this email.'),{noRetry:true});
+        emailRes.mailbox = String(delivery.result?.mailbox || '').trim().toLowerCase() || undefined;
+        emailRes.messageId = delivery.result?.rfcMessageId || delivery.result?.messageId || emailRes.messageId;
+        emailRes.threadId = delivery.result?.threadId || emailRes.threadId;
+      }
+      if (!run.dry_run && emailRes.provider === 'hermes' && !emailRes.queuedApprovalId) {
+        await recordDelivery(db,emailRes,{runId:run.id,to:emailRes.to,subject:emailRes.subject,body:cfg.body || cfg.message || ''},'engine');
+      }
       await writeRecipeAudit(db, {
         runId: run.id,
         stepRunId: sr.id,
@@ -1150,7 +1168,6 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         runId: run.id,
         stepRunId: sr.id,
         idempotencyKey: sr.idempotency_key,
-        webhookUrl: baseUrl ? `${baseUrl.replace(/\/$/, '')}/api/webhooks/vapi` : undefined,
       });
 
       if (callRes.immediateResult) {
@@ -1221,16 +1238,23 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
 
       let expectedThreads = [];
       let threadIds = [];
-      if (cfg.matchThreadsFrom) {
-        const srcOut = ctx.steps?.[cfg.matchThreadsFrom]?.output;
+      const source = cfg.matchThreadsFrom || (eventKind === 'email.reply'
+        ? Object.keys(ctx.steps || {}).reverse().find(k => ctx.steps[k]?.output?.threadId) : null);
+      if (source && cfg.matchThreadsFrom && run.inputs && !run.dry_run) {
+        const sent = ctx.steps?.[source]?.output;
+        if (sent?.provider==='hermes' && sent.threadId?.startsWith('hermes-thread-') && sent.messageId?.endsWith('@nectaros.local>'))
+          throw new SafetyBlockError('missing_receipt','No mail tracking ID returned. Check the original message before following up.');
+      }
+      if (source) {
+        const srcOut = ctx.steps?.[source]?.output;
         if (Array.isArray(srcOut?.threads)) {
           expectedThreads = srcOut.threads;
           threadIds = expectedThreads.map((t) => t.threadId).filter(Boolean);
         } else if (Array.isArray(srcOut?.items)) {
-          expectedThreads = srcOut.items.filter((i) => i.threadId).map((i) => ({ threadId: i.threadId, to: i.to, item: i.item }));
+          expectedThreads = srcOut.items.filter((i) => i.threadId).map((i) => ({ threadId: i.threadId, mailbox: i.mailbox, to: i.to, item: i.item }));
           threadIds = expectedThreads.map((t) => t.threadId);
         } else if (srcOut?.threadId) {
-          expectedThreads = [{ threadId: srcOut.threadId, to: srcOut.to, item: null }];
+          expectedThreads = [{ threadId: srcOut.threadId, mailbox: srcOut.mailbox, to: srcOut.to, item: null }];
           threadIds = [srcOut.threadId];
         }
       }
@@ -1240,6 +1264,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         waitingFor: {
           eventKind,
           all: Boolean(cfg.all),
+          requireThread: Boolean(source),
           threadIds,
           expectedThreads,
           matchedReplies: [],
@@ -1357,18 +1382,18 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       const tentative = cfg.tentative !== false;
       const startAt = cfg.startAt && Number.isFinite(Date.parse(String(cfg.startAt)))
         ? new Date(cfg.startAt).toISOString()
-        : new Date(now.getTime() + 2 * 86400000).toISOString();
+        : null;
       const endAt = cfg.endAt && Number.isFinite(Date.parse(String(cfg.endAt)))
         ? new Date(cfg.endAt).toISOString()
-        : new Date(Date.parse(startAt) + 3600000).toISOString();
+        : null;
 
       if (cfg.updateFromStep && ctx.steps?.[cfg.updateFromStep]?.output?.eventId) {
         const existingEventId = ctx.steps[cfg.updateFromStep].output.eventId;
         const { rows } = await db.query(
           `UPDATE recipe_calendar_events
-           SET title = COALESCE($2, title), tentative = $3, confirmed_at = CASE WHEN $3 = false THEN $4 ELSE confirmed_at END, updated_at = $4
-           WHERE id = $1 RETURNING *`,
-          [existingEventId, cfg.title || null, tentative, now.toISOString()],
+           SET title = COALESCE($2, title), tentative = $3, confirmed_at = CASE WHEN $3 = false THEN $4 ELSE NULL END, updated_at = $4
+           WHERE id = $1 AND run_id=$5 AND sync_approved_at IS NULL RETURNING *`,
+          [existingEventId, cfg.title || null, tentative, now.toISOString(),run.id],
         );
         return { status: 'succeeded', output: { eventId: existingEventId, event: rows[0] || null, tentative } };
       }
@@ -1466,6 +1491,53 @@ function cronMatchesLondon(cronExpr, parts) {
   );
 }
 
+// Use the same registers as Today and the calendar. The source is selected
+// from a fixed set, never interpolated from a user-supplied table or column.
+const registerQueries = {
+  compliance: `SELECT id,property_id,rule_key AS item,NULL::text AS agent FROM compliance_items
+    WHERE next_due=$1 AND status NOT IN ('not_needed','requested') AND NOT EXISTS (
+      SELECT 1 FROM approvals a WHERE a.status IN ('pending','approved')
+        AND (a.payload->'onDone'->'complianceRequested') ? compliance_items.id)`,
+  tenancy: `SELECT id,property_id,'Tenancy' AS item,agent_contact_id AS agent FROM tenancies WHERE fixed_term_end=$1 AND status<>'ended'`,
+  loan: `SELECT id,property_id,lender AS item,NULL::text AS agent FROM loans WHERE fixed_until=$1`,
+  insurance: `SELECT id,property_id,insurer AS item,NULL::text AS agent FROM insurance_policies WHERE renews_on=$1`,
+};
+
+async function registerStarts(db,recipe,date,now) {
+  const {source,contactId,builder} = recipe.trigger;
+  if (builder !== 'sequence' || !Object.hasOwn(registerQueries,source)) return 0;
+  if (['loan','insurance'].includes(source) && !contactId) return 0;
+  const {rows} = await db.query(`SELECT d.*,p.name AS property,p.address,c.id AS contact,c.name,c.email,c.phone
+    FROM (${registerQueries[source]}) d JOIN properties p ON p.id=d.property_id AND p.status<>'sold'
+    LEFT JOIN contacts c ON c.id=coalesce($2::text,d.agent,p.letting_agent_id) AND c.deleted_at IS NULL`,[date,contactId || null]);
+  let count=0;
+  for (const row of rows) {
+    const inputs = {name:row.name,email:row.email,phone:row.phone,contactId:row.contact,propertyId:row.property_id,
+      recordType:source,recordId:row.id,record_address:row.address || row.property,record_due:date,record_item:row.item};
+    const problem = sequenceProblem(recipe,inputs);
+    if (problem) {
+      const reasonKey = ['missing',recipe.id,source,row.id,date].join(':');
+      await db.transaction(async tx => {
+        const logged = await tx.query(`INSERT INTO recipe_idempotency (key,provider,response)
+          VALUES ($1,'scheduler','{}') ON CONFLICT DO NOTHING RETURNING key`,[reasonKey]);
+        if (logged.rows.length) await writeRecipeAudit(tx,{actor:'scheduler',type:'trigger.missing_input',
+          detail:{recipeId:recipe.id,propertyId:row.property_id,itemId:row.id,date,problem}});
+      });
+      continue;
+    }
+    const key = ['trigger',recipe.id,source,row.id,date].join(':');
+    const started = await db.transaction(async tx=>{
+      const result = await tx.query(`INSERT INTO recipe_idempotency (key,provider,response)
+        VALUES ($1,'scheduler',$2) ON CONFLICT DO NOTHING RETURNING key`,[key,JSON.stringify({firedAt:now.toISOString()})]);
+      if (!result.rows.length) return false;
+      await startRun(tx, recipe.id, {actor:'scheduler',inputs,now});
+      return true;
+    });
+    if (started) count++;
+  }
+  return count;
+}
+
 async function checkTriggers(db, { now = new Date() } = {}) {
   const { rows: recipes } = await db.query(
     `SELECT * FROM recipes WHERE enabled = true AND trigger->>'kind' IN ('schedule', 'relativeDate')`,
@@ -1474,6 +1546,8 @@ async function checkTriggers(db, { now = new Date() } = {}) {
   let triggered = 0;
 
   for (const recipe of recipes) {
+    // Example recipes contain fictional contacts and must never start live on a timer.
+    if (recipe.is_example) continue;
     const trig = recipe.trigger || {};
     if (trig.kind === 'schedule' && trig.cron) {
       if (!cronMatchesLondon(trig.cron, lp)) continue;
@@ -1491,6 +1565,10 @@ async function checkTriggers(db, { now = new Date() } = {}) {
       const targetDate = new Date(Date.parse(`${lp.dateStr}T00:00:00Z`) - offsetDays * 86400000)
         .toISOString()
         .slice(0, 10);
+      if (trig.source) {
+        triggered += await registerStarts(db,recipe,targetDate,now);
+        continue;
+      }
       const field = trig.field || 'dueDate';
       const { rows: props } = await db.query(
         `SELECT id, custom FROM properties WHERE custom->>$1 = $2`,
@@ -1551,6 +1629,40 @@ export async function tickScheduler(
   for (const app of expiredApprovals) {
     await onRecipeApprovalDecided(db, app, { now, actor: 'scheduler' });
     stats.expiredApprovals += 1;
+  }
+
+  // Match replies already imported by Hermes/n8n, including ones arriving before
+  // the wait was installed. Legacy receipts without a mailbox still require the original sender.
+  if (checkCronTriggers && !onlyRunId && !providers?.dryRun) {
+    const { rows } = await db.query(`
+      SELECT DISTINCT ON (sr.id,e.thread_ref) sr.run_id, e.id, e.thread_ref, e.from_address, e.mailbox,
+        e.subject, left(e.body_text, 12000) AS body
+      FROM recipe_step_runs sr JOIN recipe_runs r ON r.id=sr.run_id
+      CROSS JOIN LATERAL jsonb_array_elements(sr.waiting_for->'expectedThreads') t
+      JOIN emails e ON e.thread_ref=t->>'threadId' AND e.direction='in'
+      WHERE sr.status='waiting' AND sr.waiting_for->>'eventKind'='email.reply'
+        AND NOT r.dry_run AND r.status IN ('waiting','running')
+        AND e.received_at >= r.started_at AND e.received_at <= $1
+        AND e.reply_kind IS NULL
+        AND CASE WHEN nullif(t->>'mailbox','') IS NOT NULL THEN lower(e.mailbox)=t->>'mailbox'
+          ELSE lower(e.from_address) IN (SELECT lower(value) FROM jsonb_array_elements_text(
+          CASE WHEN jsonb_typeof(t->'to')='array' THEN t->'to' ELSE jsonb_build_array(t->>'to') END)) END
+        AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(sr.waiting_for->'matchedReplies') m
+          WHERE m->>'threadId'=e.thread_ref)
+      ORDER BY sr.id,e.thread_ref,e.received_at DESC`, [nowIso]);
+    for (const e of rows) {
+      await handleInboundEvent(db, 'email.reply', { runId:e.run_id, threadId:e.thread_ref,
+        from:e.from_address, mailbox:e.mailbox, emailId:e.id, subject:e.subject, body:e.body }, {now});
+    }
+  }
+
+  // Recover reports received while the call step was still being saved or paused.
+  if (checkCronTriggers && !onlyRunId && !providers?.dryRun) {
+    const reports = await db.query(`SELECT c.* FROM recipe_step_runs s
+      JOIN recipe_runs r ON r.id=s.run_id
+      JOIN call_records c ON c.provider='vapi' AND c.provider_call_id=s.waiting_for->>'providerCallId'
+      WHERE s.status='waiting' AND r.status IN ('running','waiting') AND NOT r.dry_run`);
+    for (const report of reports.rows) await handleCallStepWake(db,report,{providers,now,baseUrl});
   }
 
   // 3. Evaluate scheduled / relativeDate triggers
@@ -1689,7 +1801,7 @@ export async function tickScheduler(
         continue;
       }
       if (logger?.error) logger.error(err, 'Recipe step failed');
-      const isPermanent = Boolean(err?.isSafetyBlock);
+      const isPermanent = Boolean(err?.isSafetyBlock || err?.noRetry);
       const attempt = Number(leased.attempt || 1);
 
       if (!isPermanent && attempt < RETRY_BACKOFF_MINUTES.length) {

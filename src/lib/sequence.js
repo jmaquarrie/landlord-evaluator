@@ -1,5 +1,8 @@
 // Keep templates portable. Only referenced fields are copied into a run.
 export const tagPattern = /\{\{([a-zA-Z0-9_-]+)\}\}/g;
+export const registerDates = {
+  compliance:'Certificate due', tenancy:'Tenancy term ends', loan:'Mortgage fixed rate ends', insurance:'Insurance renewal',
+};
 export const isSequence = recipe => recipe?.trigger?.builder === 'sequence';
 export function sequenceFields(record = {}) {
   const fields = {};
@@ -24,11 +27,16 @@ export function sequenceRecipe(name, actions) {
     if (!result || /[{}]/.test(value.replace(tagPattern, ''))) throw Error('Complete the message and check its tags.');
     return result;
   }
-  actions.forEach(({type, body, subject, days}, i) => {
+  actions.forEach(({type, body, subject, days, stopOnReply}, i) => {
     const id = 'action' + i;
     if (type === 'wait.duration') {
       if (!Number.isInteger(+days) || +days < 1) throw Error('Choose a whole number of days.');
-      steps.push({id, type, config: {days: +days}});
+      if (stopOnReply && actions[i-1]?.type === 'email.send') {
+        const following = actions[i+1];
+        steps.push({id, type:'wait.event', config:{kind:'email.reply', matchThreadsFrom:'action'+(i-1),
+          days:+days, timeoutDays:+days}, next:{onSuccess:null,
+          onTimeout:following ? (following.type === 'wait.duration' ? 'action' : 'review')+(i+1) : null}});
+      } else steps.push({id, type, config: {days: +days}});
       return;
     }
     const call = type === 'call.place';
@@ -51,7 +59,8 @@ export function sequenceRecipe(name, actions) {
 export function readActions(recipe) {
   const unpack = s => s?.replaceAll('{{inputs.', '{{');
   return recipe.steps.filter(s => s.type !== 'approval.ask').map(({type,config}) => ({
-    type, subject: unpack(config.subject), body: unpack(config.body ?? config.brief), days: config.days,
+    type: type === 'wait.event' ? 'wait.duration' : type,
+    ...(type === 'wait.event' ? {stopOnReply:true} : {}), subject: unpack(config.subject), body: unpack(config.body ?? config.brief), days: config.days,
   }));
 }
 

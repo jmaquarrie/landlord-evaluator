@@ -593,6 +593,7 @@ function ProvidersCard({ canEdit }) {
         TWILIO_AUTH_TOKEN: '',
         NTFY_TOKEN: '',
       });
+      setVapiStatus(null);
       setSavedMsg('Provider configuration saved.');
     } catch (err) {
       setError(err);
@@ -675,15 +676,27 @@ function ProvidersCard({ canEdit }) {
               <p className="text-xs text-muted">Used by NectarOS backend to place and transcribe calls.</p>
             </div>
             <Button size="sm" onClick={fetchVapi} disabled={fetchingVapi}>
-              {fetchingVapi ? 'Fetching…' : 'Fetch assistants & numbers from Vapi'}
+              {fetchingVapi ? 'Fetching…' : 'Check saved integrations'}
             </Button>
           </div>
 
+          {vapiStatus?.checks && <div className="rounded-lg border border-line bg-white p-3 text-sm">
+            <h4 className="font-semibold">Integration health</h4>
+            <p className="mb-2 text-xs text-muted">Saved settings and recent reports. This check places no calls and sends no messages.</p>
+            <dl className="grid gap-x-5 sm:grid-cols-2">
+              {[...vapiStatus.checks, ['Last Vapi report', vapiStatus.last.report ? new Date(vapiStatus.last.report).toLocaleString('en-GB') : 'None received'],
+                ['Last transcript',vapiStatus.last.transcript ? new Date(vapiStatus.last.transcript).toLocaleString('en-GB') : 'None received']].map(([key,value]) =>
+                <div key={key} className="flex justify-between gap-3 border-t border-line py-2">
+                  <dt>{key}</dt><dd className="text-right font-medium">{value}</dd>
+                </div>)}
+            </dl>
+            <p className="break-all text-xs text-muted">{vapiStatus.callback || 'Set PUBLIC_URL to your public HTTPS address before calling.'}</p>
+          </div>}
           {vapiStatus?.error && <Notice tone="warning">{vapiStatus.error}</Notice>}
           {vapiStatus && !vapiStatus.error && (
             <Notice tone={vapiStatus.configured ? 'success' : 'warning'}>
               {vapiStatus.configured
-                ? `Connected to Vapi — found ${assistants.length} assistant(s) and ${phoneNumbers.length} phone number(s).`
+                ? `Vapi API responded with ${assistants.length} assistant(s) and ${phoneNumbers.length} phone number(s).`
                 : 'Vapi API key is not configured on the server yet.'}
             </Notice>
           )}
@@ -849,7 +862,7 @@ function ProvidersCard({ canEdit }) {
           </p>
           <ul className="space-y-1.5 pt-1">
             {webhooks.map((w) => {
-              const full = origin ? `${origin}${w.path}` : w.path;
+              const full = (w.id === 'vapi' && vapiStatus?.callback) || origin + w.path;
               return (
                 <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-white px-2.5 py-1.5">
                   <div className="min-w-0">

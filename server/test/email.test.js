@@ -227,3 +227,84 @@ describe('manual email sync',()=>{
   expect((await call('POST','/api/email/sync',{})).status).toBe(400);
  });
 });
+
+describe('instant inbox',()=>{
+  it('screens a personal inbox without storing misses or using AI, and reuses the followed contacts',async()=>{
+    const before=asked.length;
+    await call('PUT','/api/config/settings/email',{value:{autoDraft:true,domains:[{domain:'example.test'}],
+      propertyPhrases:'mortgage offer, buy to let', propertyInbox:'owner+property@gmail.com'}});
+    const sender='agent@independent.test';
+    const person=(await call('POST','/api/contacts',{name:'Sample Agent',email:sender})).body;
+    const url='/api/email/follow/'+person.id;
+    const screen=(data={})=>call('POST','/api/email/n8n-ingest',{from:sender,subject:'Hello',messageId:'direct',checkOnly:true,...data});
+    expect((await screen()).body.ignored).toBe(true);
+    expect((await call('PUT',url,{address:'other@invalid.test',follow:true})).status).toBe(400);
+    expect((await call('PUT',url,{address:sender,follow:true})).body[0].follow).toBe(true);
+    expect((await screen()).body.matched_by).toContain('followed_contact');
+    expect((await screen({from:'agent@example.test <x@personal.test>'})).body.ignored).toBe(true);
+    expect((await screen({from:'x@sub.example.test'})).body.matched_by).toContain('followed_domain');
+    expect((await screen({from:'x@personal.test',subject:'My mortgage offer'})).body.matched_by).toContain('property_phrase');
+    expect((await screen({from:'x@personal.test',to:'owner+property@gmail.com'})).body.matched_by).toContain('property_inbox');
+    expect((await screen({from:'x@personal.test',subject:'12 Sample Street'})).body.matched_by).toContain('property');
+    expect((await db.query("SELECT id FROM emails WHERE message_id='direct'")).rows).toHaveLength(0);
+    const stored=await screen({checkOnly:false});
+    expect(stored.status).toBe(201);
+    expect(stored.body.draft_id).toBeNull();
+    expect((await screen()).body.duplicate).toBe(true);
+    expect((await call('PUT',url,{address:sender,follow:false})).body[0].follow).toBe(false);
+    expect((await screen({messageId:'direct2'})).body.ignored).toBe(true);
+    expect(asked.length).toBe(before);
+  });
+});
+
+describe('mailbox conversations',()=>{
+  const mailbox='home@owner.test', dedicated='lettings@owner.test';
+  const other='colleague@independent.test';
+  const post=(messageId,extra={})=>call('POST','/api/email/n8n-ingest',{from:other,messageId,mailbox,...extra});
+  const detail=async id=>(await call('GET','/api/email/'+id)).body.email;
+  const change=(id,patch)=>call('PATCH','/api/email/'+id,patch);
+  beforeAll(async()=>{
+    await call('PUT','/api/config/settings/email',{value:{domains:[{domain:'letting.test'}],
+      ownAddresses:[mailbox,dedicated],includeSent:true,dedicatedMailbox:dedicated,followUpDays:2}});
+  });
+  it('follows one conversation across senders, honours the entire References chain and isolates mailboxes',async()=>{
+    const before=asked.length;
+    const initial=await post('<initial>',{from:'alice@letting.test',threadId:'gmail',property_id:property.id});
+    const id=initial.body.id;
+    expect((await post('miss',{threadId:'gmail'})).body.ignored).toBe(true);
+    expect((await change(id,{following:true})).body.email.conversation_status).toBe('Active');
+    const headers={references:'<old> <initial> <missing>',inReplyTo:'<missing>'};
+    expect((await post('reply',{...headers,mailbox:'elsewhere@owner.test'})).body.ignored).toBe(true);
+    expect((await post('reply',{...headers,checkOnly:true})).body.matched_by).toContain('conversation');
+    const reply=await post('reply',headers);
+    expect(reply.status).toBe(201);
+    expect(await detail(reply.body.id)).toMatchObject({thread_ref:'gmail',property_id:property.id,following:true});
+    expect((await post('reply',{mailbox:dedicated})).status).toBe(201);
+    expect((await post('reply',headers)).body.duplicate).toBe(true);
+    await change(id,{resolved:true});
+    expect((await detail(reply.body.id)).conversation_status).toBe('Resolved');
+    expect((await post('late',{inReplyTo:'reply'})).body.ignored).toBe(true);
+    await change(id,{resolved:false});
+    expect((await post('late',{inReplyTo:'reply'})).status).toBe(201);
+    await change(id,{following:false});
+    expect((await post('later',{threadId:'gmail'})).body.ignored).toBe(true);
+    expect(asked.length).toBe(before);
+  });
+  it('screens sent copies, skips spam and keeps auto-replies out of real reply counts',async()=>{
+    const sent={from:mailbox,to:other,sent_copy:true};
+    expect((await post('private',sent)).body.ignored).toBe(true);
+    expect((await post('spam',{mailbox:dedicated,labelIds:['SPAM']})).body.ignored).toBe(true);
+    expect((await post('dedicated',{...sent,from:dedicated,mailbox:dedicated})).status).toBe(201);
+    const result=await post('sent',{...sent,to:'alice@letting.test',date:new Date(Date.now()-4*86400000).toISOString()});
+    const id=result.body.id;
+    expect((await detail(id)).conversation_status).toBe('Follow-up overdue');
+    const waiting=async()=> (await call('GET','/api/investor')).body.waiting.some(w=>w.id===id);
+    await post('ooo',{inReplyTo:'sent',headers:{'Auto-Submitted':'Auto-Submitted: auto-replied'}});
+    expect(await waiting()).toBe(true);
+    await post('failed',{inReplyTo:'sent',from:'mailer-daemon@independent.test'});
+    expect((await detail(id)).conversation_status).toBe('Delivery failed');
+    await post('human',{inReplyTo:'sent'});
+    expect((await detail(id)).conversation_status).toBe('Reply received');
+    expect(await waiting()).toBe(false);
+  });
+});

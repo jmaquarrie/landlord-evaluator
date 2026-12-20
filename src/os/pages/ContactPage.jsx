@@ -28,6 +28,28 @@ export default function ContactPage({ id }) {
   );
 }
 
+function InboxFollow({id}) {
+  const url='/api/email/follow/'+id;
+  const list=useLoad(()=>api.get(url),url);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState(null);
+  const update=async (address,follow)=>{
+    if(busy)return;
+    setBusy(true);
+    try { setError(null); list.setData(await api.put(url,{address,follow})); }
+    catch(e){setError(e);}
+    finally {setBusy(false);}
+  };
+  return <div className="mt-2 space-y-1 text-left text-xs">
+    <ErrorNotice error={error || list.error}/>
+    {list.data?.map(({address,follow,domain})=><div key={address}>
+      <Toggle label={list.data.length>1?'Follow '+address:'Follow email'} checked={follow} onChange={v=>update(address,v)}/>
+      {domain && <p className="text-muted">The domain is also followed.</p>}
+    </div>)}
+    <a href="#/settings/email" className="text-teal">Email rules</a>
+  </div>;
+}
+
 function Contact({ id }) {
   const session = useSession();
   const contact = useLoad(() => api.get(`/api/contacts/${id}`), id);
@@ -129,6 +151,7 @@ function Contact({ id }) {
                 : companyLabel)}
             </p>
             {c.email && <p className="mt-1 truncate text-sm"><a className="text-teal hover:underline" href={`mailto:${c.email}`}>{c.email}</a></p>}
+            {session.isOwner && c.email && !c.deleted_at && <InboxFollow id={id}/>}
             <div className="mt-4 flex justify-center gap-3">
               {quick.map((q) => {
                 const inner = <><span className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-paper text-base text-ink group-hover:border-teal group-hover:text-teal" aria-hidden="true">{q.icon}</span><span className="mt-1 text-[11px] text-muted">{q.label}</span></>;

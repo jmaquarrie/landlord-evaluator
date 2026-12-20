@@ -1,5 +1,5 @@
 {
-  "name": "NectarOS · Calendar Sync (Viewings & Tasks)",
+  "name": "NectarOS · Calendar Sync",
   "active": false,
   "settings": {
     "executionOrder": "v1",
@@ -69,6 +69,19 @@
       }
     },
     {
+      "name": "Enabled events",
+      "id": "c2b82e20-5c33-4b9f-8d02-222222222206",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        390,
+        100
+      ],
+      "parameters": {
+        "jsCode": "return $input.all().filter(item => item.json.config?.enabled && item.json.events?.length);"
+      }
+    },
+    {
       "name": "Split Events",
       "id": "c2b82e20-5c33-4b9f-8d02-222222222204",
       "type": "n8n-nodes-base.splitOut",
@@ -83,30 +96,47 @@
       }
     },
     {
-      "name": "Google Calendar (Upsert Event)",
-      "id": "c2b82e20-5c33-4b9f-8d02-222222222205",
-      "type": "n8n-nodes-base.googleCalendar",
-      "typeVersion": 1.2,
+      "name": "Find existing event",
+      "id": "c2b82e20-5c33-4b9f-8d02-222222222207",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
         780,
         100
       ],
       "parameters": {
-        "resource": "event",
-        "operation": "create",
-        "calendar": {
-          "__rl": true,
-          "mode": "list",
-          "value": "primary"
-        },
-        "start": "={{ $json.allDay ? $json.date : $json.start }}",
-        "end": "={{ $json.allDay ? $json.date : $json.start }}",
-        "additionalFields": {
-          "summary": "={{ $json.title }}",
-          "description": "={{ [$json.type.toUpperCase(), $json.property_name, $json.notes, $json.url].filter(Boolean).join('\\n') }}",
-          "location": "={{ $json.location || '' }}",
-          "id": "={{ $json.uid.replace(/[^a-z0-9]/gi, '').toLowerCase() }}"
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleCalendarOAuth2Api",
+        "method": "GET",
+        "url": "={{ \"https://www.googleapis.com/calendar/v3/calendars/primary/events/\" + $json.googleId }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
         }
+      }
+    },
+    {
+      "name": "Google Calendar (Upsert Event)",
+      "id": "c2b82e20-5c33-4b9f-8d02-222222222205",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1020,
+        100
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleCalendarOAuth2Api",
+        "method": "={{ $json.statusCode === 404 ? 'POST' : $json.statusCode === 200 ? 'PATCH' : (() => { throw new Error('Calendar lookup failed ' + $json.statusCode) })() }}",
+        "url": "={{ 'https://www.googleapis.com/calendar/v3/calendars/primary/events' + ($json.statusCode === 200 ? '/' + $('Split Events').item.json.googleId : '') }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => {\n  const e = $('Split Events').item.json;\n  return { ...($json.statusCode === 404 ? {id:e.googleId} : {}),\n    summary:e.title, start:e.googleStart, end:e.googleEnd,\n    description:[e.type.toUpperCase(),e.property_name,e.notes,e.url].filter(Boolean).join('\\n'), location:e.location || '' };\n})() }}",
+        "options": {}
       }
     }
   ],
@@ -137,7 +167,7 @@
       "main": [
         [
           {
-            "node": "Split Events",
+            "node": "Enabled events",
             "type": "main",
             "index": 0
           }
@@ -145,6 +175,28 @@
       ]
     },
     "Split Events": {
+      "main": [
+        [
+          {
+            "node": "Find existing event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enabled events": {
+      "main": [
+        [
+          {
+            "node": "Split Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find existing event": {
       "main": [
         [
           {

@@ -128,6 +128,10 @@ describe('per-entity access', () => {
     expect((await call('GET', `/api/freeagent/invoices?property_id=${ids.houseA}`, null, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/freeagent/invoices', { property_id: ids.houseA, items: [] }, 'spouse')).status).toBe(403);
     expect((await call('GET', `/api/freeagent/pnl?entity_id=${ids.company}`, null, 'spouse')).status).toBe(403);
+    expect((await call('PATCH','/api/email/x',{following:true},'spouse')).status).toBe(403);
+    expect((await call('GET','/api/email/changes',null,'spouse')).status).toBe(403);
+    expect((await call('PUT','/api/email/follow/x',{follow:true},'spouse')).status).toBe(403);
+    expect((await call('GET','/api/email/follow/x',null,'spouse')).status).toBe(403);
     expect((await call('POST', '/api/email/x/maintenance', {}, 'spouse')).status).toBe(403);
     for (const who of ['spouse','automation-secret'])for(const method of ['GET','POST'])
       expect((await call(method,'/api/email/sync',undefined,who)).status).toBe(403);
@@ -164,9 +168,10 @@ describe('per-entity access', () => {
   });
 
   it('keeps recipes, runs, calls, settings and mock routes owner-only', async () => {
+    expect((await call('POST', '/api/runs/run/bookings/event', {}, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/recipes/email-template', { topic: 'Follow up' }, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/recipes/draft-sequence', { topic: 'Follow up' }, 'spouse')).status).toBe(403);
-    for (const path of ['/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/limits', '/api/settings/providers']) {
+    for (const path of ['/api/recipes/vapi/status', '/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/limits', '/api/settings/providers']) {
       expect((await call('GET', path, null, 'spouse')).status).toBe(403);
     }
     expect((await call('POST', '/api/recipes', { name: 'Test', steps: [{ id: 'a', type: 'notify', config: {} }] }, 'spouse')).status).toBe(403);

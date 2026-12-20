@@ -19,7 +19,7 @@ import { forbidden } from '../domain/access.js';
 import { aiConfig } from '../domain/statements.js';
 import { askAgent } from '../domain/hermes.js';
 import {
-  clipEmail, confirmInvoiceFromEmail, createDraft, emailSettings, extractInvoiceFromEmail, extractStatementFromEmail,
+  contactInbox, clipEmail, confirmInvoiceFromEmail, createDraft, emailSettings, extractInvoiceFromEmail, extractStatementFromEmail,
   getEmail, ingestEmail, ingestN8nEmail, listEmails, listEmailTags, maintenanceFromEmail, sendingAddresses, rejectDraft,
   saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
 } from '../domain/email.js';
@@ -35,7 +35,7 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
   app.addHook('onClose',()=>manual.close());
   function human(req){
     const access=accessOf(req);
-    if (MAIL_SYNC_RESOURCE.scope!=='owner' || !access.isOwner || access.automation) throw forbidden('Sign in as the owner to run email sync.');
+    if (MAIL_SYNC_RESOURCE.scope!=='owner' || !access.isOwner || access.automation) throw forbidden('Sign in as the owner to manage the inbox.');
   }
   app.get('/api/email/sync',async req=>{human(req);return latestSync(db)});
   app.post('/api/email/sync',async (req,reply)=>{
@@ -44,21 +44,50 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
     reply.code(202);
     return result;
   });
+  app.get('/api/email/follow/:contactId',async req=>{
+    human(req);
+    return contactInbox(db,req.params.contactId);
+  });
+  app.put('/api/email/follow/:contactId',async req=>{
+    human(req);
+    return contactInbox(db,req.params.contactId,req.body,actorOf(req));
+  });
+
+  // An open inbox waits for an insert. Never pass mailbox content to listeners.
+  const listeners = new Set();
+  app.get('/api/email/changes',async (req,reply)=>{
+    human(req);
+    reply.header('cache-control','no-store');
+    return new Promise(resolve=>{
+      const finish = changed => {
+        listeners.delete(wake);
+        clearTimeout(timer);
+        reply.raw.off('close',closed);
+        resolve({changed});
+      };
+      const wake=()=>finish(true);
+      const closed=()=>finish(false);
+      const timer=setTimeout(closed,25000);
+      listeners.add(wake);
+      reply.raw.once('close',closed);
+    });
+  });
+
   app.post('/api/email/intake', { bodyLimit: 60 * 1024 * 1024 }, async (req, reply) => {
     const out = await ingestEmail(db, req.body || {}, { storage, actor: actorOf(req), notify, ask, ai: statementAi, fetchImpl });
-    if (out.id && !out.duplicate) reply.code(201);
+    if (out.id && !out.duplicate) {reply.code(201); for (const wake of listeners) wake();}
     return out;
   });
   app.post('/api/email/n8n-ingest', { bodyLimit: 60 * 1024 * 1024 }, async (req, reply) => {
     const access = accessOf(req);
     const actor = access.automation && !req.headers['x-actor'] ? 'n8n' : actorOf(req);
     const out = await ingestN8nEmail(db, req.body || {}, { storage, actor, notify, ai: statementAi, fetchImpl });
-    if (out.id && !out.duplicate) reply.code(201);
+    if (out.id && !out.duplicate) {reply.code(201); for (const wake of listeners) wake();}
     return out;
   });
   app.post('/api/email/clip', async (req, reply) => {
     const out = await clipEmail(db, req.body || {}, { actor: actorOf(req) });
-    if (out.id && !out.duplicate) reply.code(201);
+    if (out.id && !out.duplicate) {reply.code(201); for (const wake of listeners) wake();}
     return out;
   });
   app.get('/api/email', async (req) => listEmails(db, {
@@ -77,7 +106,7 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
   app.get('/api/email/:id', async (req) => getEmail(db, req.params.id));
   app.post('/api/email/:id/maintenance', async (req, reply) => {
     reply.code(201);
-    return maintenanceFromEmail(db, req.params.id, req.body || {}, { access: accessOf(req) });
+    return db.transaction(tx => maintenanceFromEmail(tx, req.params.id, req.body || {}, { access: accessOf(req) }));
   });
   app.post('/api/email/:id/extract-invoice', async (req, reply) => {
     if (req.body?.confirm === true) {

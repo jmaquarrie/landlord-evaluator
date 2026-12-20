@@ -154,9 +154,12 @@ export function createServer({ url, token, actor = 'hermes', fetchImpl } = {}) {
   tool('email_settings', 'Call this first on every email run: the current sender domains to read (with their type, e.g. Letting agent; subdomains count), how many days back to look, and whether you send approved replies. Only check sent copies when includeSent is true, from ownAddresses to followed domains. The list changes in Settings, so never keep your own copy.', {}, async () =>
     api('GET', '/api/email/settings'));
 
-  tool('submit_email', 'Give the app one email from a domain in email_settings. For a permitted outgoing copy include sent_copy, mailbox and thread_ref and omit attachments, drafts and money lines. It is filed in the Email section, the sender added to Contacts, attachments kept and proposed for filing, agent statements read, and a reply drafted for approval. Send each message once (message_id is the key). Attachments as base64. Optionally add money_lines you read from an invoice or statement (amount: + money in, - money out) and property_id when you are sure which property it is about.', {
+  tool('submit_email', 'Give the app one email from a domain in email_settings. For a permitted outgoing copy include sent_copy, mailbox and thread_ref and omit attachments, drafts and money lines. It is filed in the Email section, the sender added to Contacts, attachments kept and proposed for filing, agent statements read, and a reply drafted for approval. Send each message once per mailbox, including the original Message-ID, references, In-Reply-To and automation headers where available. Attachments as base64. Optionally add money_lines you read from an invoice or statement (amount: + money in, - money out) and property_id when you are sure which property it is about.', {
     message_id: z.string(), sent_copy:z.boolean().optional(), from: z.string(), to: z.array(z.string()).optional(), cc: z.array(z.string()).optional(),
     subject: z.string().optional(), date: z.string().optional(), text: z.string().optional(), mailbox: z.string().optional(), thread_ref: z.string().optional(),
+    inReplyTo:z.string().optional(), references:z.array(z.string()).optional(),
+    headers:z.object({'auto-submitted':z.string().optional(),'x-autoreply':z.string().optional(),
+      'x-autorespond':z.string().optional(),precedence:z.string().optional(),'content-type':z.string().optional()}).optional(),
     attachments: z.array(z.object({ filename: z.string(), content_type: z.string().optional(), data_base64: z.string() })).optional(),
     property_id: z.string().optional(), summary: z.string().max(2000).optional(),
     reply: z.object({ body: z.string(), subject: z.string().optional(), to: z.array(z.string()).optional() }).optional(),
@@ -166,9 +169,10 @@ export function createServer({ url, token, actor = 'hermes', fetchImpl } = {}) {
   tool('emails_to_send', 'Replies the owner approved for you to send from their mailbox. Send each one exactly as given (to, subject, body, inReplyTo), then call report_sent.', {}, async () =>
     (await api('GET', '/api/approvals?status=approved&executor=hermes')).filter((a) => a.kind === 'email').map((a) => ({ approval_id: a.id, ...a.payload })));
 
-  tool('report_sent', 'Tell the app whether an approved email went out.', {
+  tool('report_sent', 'Report delivery. For sent mail include the sending mailbox, Gmail threadId and actual RFC Message-ID (including angle brackets) as rfcMessageId. Never invent identifiers.', {
     approval_id: z.string(), ok: z.boolean(), error: z.string().optional(),
-  }, async ({ approval_id: id, ok, error }) => api('POST', `/api/approvals/${id}/complete`, { ok, result: ok ? { sent: true } : { error } }));
+    mailbox:z.string().optional(), threadId:z.string().optional(), rfcMessageId:z.string().optional(), messageId:z.string().optional(),
+  }, async ({ approval_id: id, ok, error, ...receipt }) => api('POST', `/api/approvals/${id}/complete`, { ok, result: ok ? { sent: true, ...receipt } : { error } }));
 
   // ----- Recipes, runs, and calls & transcription inbox -----
   tool('list_recipes', 'List automation recipes with their triggers, inputs, limits, and enabled status.', {

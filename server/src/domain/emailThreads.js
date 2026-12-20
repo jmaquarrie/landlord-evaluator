@@ -1,0 +1,57 @@
+import { audit } from './audit.js';
+import { newId } from './ids.js';
+import { addressesIn } from './emails.js';
+
+export function replyKind(mail) {
+  const headers = Object.fromEntries(Object.entries(mail.headers || {}).map(([k,v]) =>
+    [k.toLowerCase(),String(v).replace(/^[\w-]+:\s*/,'').trim()]));
+  const subject = String(mail.subject || '').trim();
+  if (/^(mailer-daemon|postmaster)@/i.test(addressesIn(mail.from)[0]) ||
+      /delivery-status/i.test(headers['content-type']) ||
+      /^(undeliverable:|delivery status notification|mail delivery (failed|subsystem)|returned mail:)/i.test(subject)) return 'bounce';
+  const auto = mail.autoSubmitted || headers['auto-submitted'];
+  if ((auto && !/^no\b/i.test(auto)) || headers['x-autoreply'] || headers['x-autorespond'] ||
+      /^(bulk|list|junk|auto_reply)$/i.test(headers.precedence) ||
+      /^(automatic reply|auto.?reply|out of (the )?office|on annual leave|ooo)\b/i.test(subject)) return 'automatic';
+  return null;
+}
+
+export async function conversation(db, mail, mailbox, thread) {
+  const refs = [mail.inReplyTo,mail.in_reply_to,mail.references].flat()
+    .flatMap(v => typeof v === 'string' ? v.match(/<[^<>\s]+>|[^\s,]+/g) || [] : [])
+    .filter(v => v.length <= 500);
+  if (!thread && !refs.length) return null;
+  // Only a scoped thread or RFC ancestry can extend tracking to a new sender.
+  const { rows } = await db.query(`SELECT thread_ref,property_id
+    FROM emails WHERE following AND NOT resolved AND thread_ref IS NOT NULL
+      AND (thread_ref=$1 OR provider_thread=$1 OR message_id=ANY($2::text[]))
+      AND (lower(mailbox)=lower($3) OR (mailbox IS NULL AND direction='out' AND $4=ANY(to_addresses)))
+    ORDER BY received_at DESC`,[thread,refs,mailbox,addressesIn(mail.from)[0]]);
+  if (new Set(rows.map(r=>r.thread_ref)).size !== 1) return null;
+  const properties = [...new Set(rows.map(r=>r.property_id).filter(Boolean))];
+  return { thread:rows[0].thread_ref, property:properties.length===1 ? properties[0] : null };
+}
+
+// Record confirmed deliveries without enabling a general Sent folder read.
+export async function recordDelivery(db, receipt, payload, actor) {
+  const original = payload.emailId && (await db.query('SELECT * FROM emails WHERE id=$1',[payload.emailId])).rows[0];
+  const mailbox = addressesIn(receipt?.mailbox || payload.mailbox || original?.mailbox)[0] || null;
+  const message = receipt?.rfcMessageId || receipt?.messageId;
+  const property = original?.property_id || (payload.runId &&
+    (await db.query('SELECT property_id FROM recipe_runs WHERE id=$1',[payload.runId])).rows[0]?.property_id);
+  const thread = original?.thread_ref || receipt?.threadId || payload.threadId || message || original?.message_id;
+  const to = addressesIn(payload.to);
+  if (!thread || !to.length) return;
+  if (original) {
+    await db.query(`UPDATE emails SET thread_ref=$2,following=true,resolved=false,updated_at=now()
+      WHERE id=$1 OR (thread_ref=$2 AND lower(mailbox)=lower($3))`,[original.id,thread,original.mailbox]);
+  }
+  const id = newId();
+  const result = await db.query(`INSERT INTO emails
+    (id,message_id,thread_ref,mailbox,direction,from_address,to_addresses,subject,body_text,property_id,status,following,provider_thread)
+    VALUES ($1,$2,$3,$4,'out',$5,$6,$7,$8,$9,'read',true,$10)
+    ON CONFLICT DO NOTHING RETURNING id`,
+    [id,message || 'delivery-'+(payload.approvalId || id),thread,mailbox,mailbox || 'Hermes',to,
+      payload.subject,payload.body,property || null,receipt?.threadId || null]);
+  if (result.rows.length) await audit(db,{actor,action:'create',recordType:'emails',recordId:id,after:{direction:'out',following:true}});
+}
