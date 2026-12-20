@@ -1158,5 +1158,63 @@ describe('Telegram owner approvals and Workshop agent routing', () => {
       await tempDb.close();
     }
   });
+
+  it('POST /api/recipes/settings/telegram/dry-run-preview creates approval and resolves via webhook', async () => {
+    const tempDb = await connectMemory();
+    await migrate(tempDb);
+    const sent = [];
+    const customApp = await buildApp({
+      db: tempDb,
+      attachmentsDir,
+      apiToken: API_TOKEN,
+      runRecipes: false,
+      fetchImpl: async (url, init) => {
+        sent.push({ url, body: init?.body ? JSON.parse(init.body) : null });
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      },
+    });
+    try {
+      await tempDb.query(
+        `INSERT INTO settings (key, effective_from, value) VALUES ('recipe_providers', '1900-01-01', $1)
+         ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value`,
+        [JSON.stringify({ calls: 'mock', sms: 'mock', email: 'mock', notify: 'telegram', telegramEnabled: true, telegramChatId: '777888999' })],
+      );
+      await saveProviderSecrets(tempDb, { telegramBotToken: 'bot-preview-tok', telegramWebhookSecret: 'preview-sec' });
+
+      const previewRes = await customApp.inject({
+        method: 'POST',
+        url: '/api/recipes/settings/telegram/dry-run-preview',
+        headers: { authorization: `Bearer ${API_TOKEN}` },
+        payload: {},
+      });
+      expect(previewRes.statusCode).toBe(200);
+      const previewBody = JSON.parse(previewRes.body);
+      expect(previewBody.ok).toBe(true);
+      expect(previewBody.approvalId).toBeTruthy();
+      expect(sent[0].url).toContain('/sendMessage');
+      expect(sent[0].body.chat_id).toBe('777888999');
+      expect(sent[0].body.reply_markup.inline_keyboard[0][0].callback_data).toBe(`ap:${previewBody.approvalId}:approve`);
+
+      const cbRes = await customApp.inject({
+        method: 'POST',
+        url: '/api/recipes/webhooks/telegram',
+        headers: { 'x-telegram-bot-api-secret-token': 'preview-sec' },
+        payload: {
+          callback_query: {
+            id: 'cb-prev-1',
+            data: `ap:${previewBody.approvalId}:approve`,
+            message: { chat: { id: 777888999 }, message_id: 42, text: 'Dry-run preview' },
+          },
+        },
+      });
+      expect(cbRes.statusCode).toBe(200);
+      const row = (await tempDb.query('SELECT status, decided_by FROM approvals WHERE id = $1', [previewBody.approvalId])).rows[0];
+      expect(row.status).toBe('approved');
+      expect(row.decided_by).toBe('telegram');
+    } finally {
+      await customApp.close();
+      await tempDb.close();
+    }
+  });
 });
 

@@ -529,6 +529,7 @@ function ProvidersCard({ canEdit }) {
   const [vapiStatus, setVapiStatus] = useState(null);
   const [fetchingVapi, setFetchingVapi] = useState(false);
   const [testingTelegram, setTestingTelegram] = useState(false);
+  const [previewingTelegram, setPreviewingTelegram] = useState(false);
   const [telegramMsg, setTelegramMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -582,6 +583,24 @@ function ProvidersCard({ canEdit }) {
       setError(e);
     } finally {
       setTestingTelegram(false);
+    }
+  };
+
+  const previewTelegram = async () => {
+    setPreviewingTelegram(true);
+    setError(null);
+    setTelegramMsg('');
+    try {
+      const res = await api.post('/api/recipes/settings/telegram/dry-run-preview', {
+        telegramBotToken: secrets.TELEGRAM_BOT_TOKEN?.trim() || undefined,
+        telegramChatId: form?.telegramChatId?.trim() || undefined,
+      });
+      window.dispatchEvent(new Event('nectar:approvals'));
+      setTelegramMsg(res?.message || 'Dry-run approval sent to Telegram and mirrored on Today.');
+    } catch (e) {
+      setError(e);
+    } finally {
+      setPreviewingTelegram(false);
     }
   };
 
@@ -858,9 +877,14 @@ function ProvidersCard({ canEdit }) {
                 Tap Approve / Reject straight from Telegram — mirrored in Today&apos;s top approval banner.
               </p>
             </div>
-            <Button size="sm" onClick={testTelegram} disabled={testingTelegram || !canEdit}>
-              {testingTelegram ? 'Sending…' : 'Send test message'}
-            </Button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button size="sm" onClick={previewTelegram} disabled={previewingTelegram || !canEdit}>
+                {previewingTelegram ? 'Sending…' : 'Run dry-run approval preview'}
+              </Button>
+              <Button size="sm" onClick={testTelegram} disabled={testingTelegram || !canEdit}>
+                {testingTelegram ? 'Sending…' : 'Send test message'}
+              </Button>
+            </div>
           </div>
           {telegramMsg && <Notice tone="success">{telegramMsg}</Notice>}
           <Toggle
