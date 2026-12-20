@@ -17,6 +17,12 @@ const when = (ts) => {
 const DRAFT_TAG = { proposed: ['accent', 'Reply ready'], draft: ['neutral', 'Draft'], queued: ['warning', 'Sending'], sent: ['success', 'Replied'], failed: ['danger', 'Not sent'] };
 const QUICK_TAGS = ['invoice', 'statement', 'maintenance', 'urgent'];
 
+function ConversationTag({email}) {
+  const status = email.conversation_status;
+  const tones = {'Delivery failed':'danger','Follow-up overdue':'danger','Awaiting reply':'warning','Reply received':'accent',Active:'success'};
+  return status ? <Tag tone={tones[status] || 'neutral'}>{status}</Tag> : null;
+}
+
 function tagTone(t) {
   if (t === 'invoice') return 'accent';
   if (t === 'statement') return 'success';
@@ -150,6 +156,7 @@ function Email({ id }) {
           <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink/90">
             <li><a className="font-semibold text-teal underline" download="nectaros-inbox.json" href={inboxWorkflow}>Download the workflow</a> and import into your private n8n. Disable the old polling workflow.</li>
             <li>Connect the IMAP listener to Gmail at imap.gmail.com on port 993 with TLS and an app password if your account permits it. Leave messages unread.</li>
+            <li>Set <code>account</code> in Screen text only to the Gmail address for this connection. Repeat for each mailbox. To include sent mail, enable it in Settings, duplicate the workflow for the Sent folder and set <code>sentCopy</code> to true there.</li>
             <li>Set your NectarOS server URL and Bearer header <code className="rounded bg-paper px-1 text-xs">Authorization: Bearer &lt;API_TOKEN&gt;</code> plus <code className="rounded bg-paper px-1 text-xs">X-Actor: n8n</code> on both HTTP Request nodes targeting <code className="rounded bg-paper px-1 text-xs">POST /api/email/n8n-ingest</code>.</li>
             <li>Activate the workflow. Follow senders in Contacts and manage domains, phrases or a dedicated alias in <a href="#/settings/email" className="underline">Email settings</a>. Only matches enter the inbox. The listener reads incoming messages and sends their text to your NectarOS server for screening.</li>
           </ol>
@@ -220,6 +227,7 @@ function Email({ id }) {
                     <div className="truncate text-sm">{e.subject || '(no subject)'}</div>
                     {e.received_by && <div className="truncate text-xs text-muted">{e.direction === 'out' ? 'From' : 'To'} {e.received_by}</div>}
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <ConversationTag email={e}/>
                       {e.domain_type && <Tag>{e.domain_type}</Tag>}
                       {e.draft_status && DRAFT_TAG[e.draft_status] && <Tag tone={DRAFT_TAG[e.draft_status][0]}>{DRAFT_TAG[e.draft_status][1]}</Tag>}
                       {e.maintenance && <Tag tone="warning">Maintenance</Tag>}
@@ -386,6 +394,19 @@ function EmailDetail({ id, onChanged }) {
             {e.status !== 'done' ? <Button size="sm" onClick={() => patch({ status: 'done' })}>Done</Button> : <Button size="sm" onClick={() => patch({ status: 'read' })}>Reopen</Button>}
             {e.status !== 'ignored' && <Button size="sm" variant="ghost" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>}
           </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <ConversationTag email={e}/>
+          {e.resolved ?
+            <Button size="sm" onClick={()=>patch({resolved:false,following:true})}>Reopen conversation</Button> :
+            <>
+              <Button size="sm" onClick={()=>patch({following:!e.following})}>{e.following ? 'Unfollow conversation' : 'Follow conversation'}</Button>
+              {e.following && <Button size="sm" variant="ghost" onClick={()=>patch({resolved:true})}>Resolve conversation</Button>}
+            </>}
+          {e.reply_kind==='bounce' && <span className="text-sm text-muted">Check the address and review any scheduled chasers.</span>}
+          {d.maintenance?.suggestions?.map(job=>
+            <Button size="sm" key={job.id} onClick={()=>patch({linkProject:job.id})}>Link to {job.name}?</Button>)}
         </div>
 
         {/* Tags editor (F-55) & Extraction triggers (F-51, F-57) */}

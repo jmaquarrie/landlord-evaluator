@@ -1676,6 +1676,9 @@ function EmailSettingsSection() {
             <TextInput label="Property address or alias (optional)" placeholder="name+property@gmail.com"
               hint="Accept all mail sent to this address in the connected mailbox. Leave blank for a mixed personal inbox."
               value={form.propertyInbox || ''} disabled={!canEdit} onChange={propertyInbox=>set({propertyInbox})}/>
+            <TextInput label="Dedicated property mailbox (optional)" placeholder="property@example.com"
+              hint="Imports every incoming message from this connected inbox. Leave blank for personal Gmail. For sent mail, also list it under My addresses and enable sent messages below."
+              value={form.dedicatedMailbox || ''} disabled={!canEdit} onChange={dedicatedMailbox=>set({dedicatedMailbox})}/>
           </div>
           <Toggle label="Propose maintenance projects for repair emails from the linked letting agent"
             checked={!!form.proposeMaintenance} onChange={v=>canEdit && set({proposeMaintenance:v})}/>
@@ -1702,7 +1705,7 @@ function EmailSettingsSection() {
               hint="Today shows outgoing conversations after this delay. Zero shows them immediately."
             />
             <Toggle
-              label="Include sent messages to followed domains in the Hermes job"
+              label="Include sent messages to followed contacts and domains, tracked conversations and all dedicated mailbox recipients"
               checked={form.includeSent === true}
               onChange={(includeSent) => canEdit && set({ includeSent })}
             />

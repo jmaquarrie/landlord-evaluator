@@ -1,3 +1,4 @@
+import { recordDelivery, replyKind } from '../emailThreads.js';
 import { sequenceProblem } from '../../../../src/lib/sequence.js';
 // Recipe CRUD, durable step execution engine, scheduler tick,
 // signed approval tokens, inbound event matching, forEach fan-out, and dry-run runner.
@@ -614,7 +615,9 @@ function eventMatchesWaitingStep(sr, kind, payload) {
     const threadIds = Array.isArray(wf.threadIds) ? wf.threadIds.filter(Boolean) : [];
     if (threadIds.length) {
       if (!payload.threadId || !threadIds.includes(payload.threadId)) return false;
-      const recipients = wf.expectedThreads?.find(t=>t.threadId===payload.threadId)?.to;
+      const expected = wf.expectedThreads?.find(t=>t.threadId===payload.threadId);
+      if (expected?.mailbox) return expected.mailbox === String(payload.mailbox || '').trim().toLowerCase();
+      const recipients = expected?.to;
       return !recipients || [recipients].flat().some(to=>String(to).toLowerCase()===String(payload.from || '').toLowerCase());
     }
     const froms = Array.isArray(wf.fromAddresses) ? wf.fromAddresses.map((s) => s.toLowerCase()) : [];
@@ -630,6 +633,7 @@ function eventMatchesWaitingStep(sr, kind, payload) {
 }
 
 export async function handleInboundEvent(db, kind, payload = {}, { now = new Date() } = {}) {
+  if (kind === 'email.reply' && replyKind(payload)) return {eventId:null,matchedStepRunIds:[]};
   const eventId = newId();
   await db.query(
     `INSERT INTO recipe_events (id, kind, payload, received_at) VALUES ($1, $2, $3, $4)`,
@@ -840,7 +844,7 @@ async function maybeFinishFanOutParent(db, parentStepRunId, { now = new Date() }
   }));
   const threads = items
     .filter((o) => o.threadId)
-    .map((o) => ({ threadId: o.threadId, to: o.to, item: o.item }));
+    .map((o) => ({ threadId: o.threadId, mailbox: o.mailbox, to: o.to, item: o.item }));
   const output = { items, threads, count: items.length };
 
   await db.query(
@@ -1112,8 +1116,12 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
           return {status:'deferred',wakeAt:new Date(now.getTime()+60000).toISOString(),error:'Awaiting Hermes delivery receipt'};
         }
         if (delivery?.status !== 'done') throw Object.assign(new Error('Hermes did not send this email.'),{noRetry:true});
-        emailRes.messageId = delivery.result?.messageId || emailRes.messageId;
+        emailRes.mailbox = String(delivery.result?.mailbox || '').trim().toLowerCase() || undefined;
+        emailRes.messageId = delivery.result?.rfcMessageId || delivery.result?.messageId || emailRes.messageId;
         emailRes.threadId = delivery.result?.threadId || emailRes.threadId;
+      }
+      if (!run.dry_run && emailRes.provider === 'hermes' && !emailRes.queuedApprovalId) {
+        await recordDelivery(db,emailRes,{runId:run.id,to:emailRes.to,subject:emailRes.subject,body:cfg.body || cfg.message || ''},'engine');
       }
       await writeRecipeAudit(db, {
         runId: run.id,
@@ -1243,10 +1251,10 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
           expectedThreads = srcOut.threads;
           threadIds = expectedThreads.map((t) => t.threadId).filter(Boolean);
         } else if (Array.isArray(srcOut?.items)) {
-          expectedThreads = srcOut.items.filter((i) => i.threadId).map((i) => ({ threadId: i.threadId, to: i.to, item: i.item }));
+          expectedThreads = srcOut.items.filter((i) => i.threadId).map((i) => ({ threadId: i.threadId, mailbox: i.mailbox, to: i.to, item: i.item }));
           threadIds = expectedThreads.map((t) => t.threadId);
         } else if (srcOut?.threadId) {
-          expectedThreads = [{ threadId: srcOut.threadId, to: srcOut.to, item: null }];
+          expectedThreads = [{ threadId: srcOut.threadId, mailbox: srcOut.mailbox, to: srcOut.to, item: null }];
           threadIds = [srcOut.threadId];
         }
       }
@@ -1624,10 +1632,10 @@ export async function tickScheduler(
   }
 
   // Match replies already imported by Hermes/n8n, including ones arriving before
-  // the wait was installed. Only the original recipient and thread can wake it.
+  // the wait was installed. Legacy receipts without a mailbox still require the original sender.
   if (checkCronTriggers && !onlyRunId && !providers?.dryRun) {
     const { rows } = await db.query(`
-      SELECT DISTINCT ON (sr.id,e.thread_ref) sr.run_id, e.id, e.thread_ref, e.from_address,
+      SELECT DISTINCT ON (sr.id,e.thread_ref) sr.run_id, e.id, e.thread_ref, e.from_address, e.mailbox,
         e.subject, left(e.body_text, 12000) AS body
       FROM recipe_step_runs sr JOIN recipe_runs r ON r.id=sr.run_id
       CROSS JOIN LATERAL jsonb_array_elements(sr.waiting_for->'expectedThreads') t
@@ -1635,14 +1643,16 @@ export async function tickScheduler(
       WHERE sr.status='waiting' AND sr.waiting_for->>'eventKind'='email.reply'
         AND NOT r.dry_run AND r.status IN ('waiting','running')
         AND e.received_at >= r.started_at AND e.received_at <= $1
-        AND lower(e.from_address) IN (SELECT lower(value) FROM jsonb_array_elements_text(
-          CASE WHEN jsonb_typeof(t->'to')='array' THEN t->'to' ELSE jsonb_build_array(t->>'to') END))
+        AND e.reply_kind IS NULL
+        AND CASE WHEN nullif(t->>'mailbox','') IS NOT NULL THEN lower(e.mailbox)=t->>'mailbox'
+          ELSE lower(e.from_address) IN (SELECT lower(value) FROM jsonb_array_elements_text(
+          CASE WHEN jsonb_typeof(t->'to')='array' THEN t->'to' ELSE jsonb_build_array(t->>'to') END)) END
         AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(sr.waiting_for->'matchedReplies') m
           WHERE m->>'threadId'=e.thread_ref)
       ORDER BY sr.id,e.thread_ref,e.received_at DESC`, [nowIso]);
     for (const e of rows) {
       await handleInboundEvent(db, 'email.reply', { runId:e.run_id, threadId:e.thread_ref,
-        from:e.from_address, emailId:e.id, subject:e.subject, body:e.body }, {now});
+        from:e.from_address, mailbox:e.mailbox, emailId:e.id, subject:e.subject, body:e.body }, {now});
     }
   }
 

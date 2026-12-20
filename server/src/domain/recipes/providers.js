@@ -827,7 +827,8 @@ export class HermesEmailProvider {
         if (!res.ok) throw new Error(`Hermes mail webhook failed (${res.status})`);
         const receipt = await res.json?.().catch(() => null);
         const ref = value => typeof value === 'string' && value.trim() ? value.trim() : null;
-        return { provider: 'hermes', messageId: ref(receipt?.messageId) || messageId,
+        return { provider: 'hermes', mailbox:ref(receipt?.mailbox)?.toLowerCase(),
+          messageId: ref(receipt?.rfcMessageId) || ref(receipt?.messageId) || messageId,
           threadId: ref(receipt?.threadId) || resolvedThreadId, to: recipients, subject, dispatched: true };
       });
     }

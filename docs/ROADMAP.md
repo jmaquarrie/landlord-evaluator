@@ -3,6 +3,7 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] Follow conversations across senders using mailbox-scoped delivery receipts and reply headers. Flag automatic responses and delivery failures, suggest links to open maintenance jobs and keep sent-folder monitoring optional.
 - [x] Instant inbox. Screen new IMAP arrivals in the existing n8n intake, follow contacts and domains, check phrases and an optional alias, and update the open inbox without AI.
 - [x] Connect call outcomes, reply-aware sequences, property activity, date registers, approved bookings and maintenance proposals. See [setup and verification](AUTOMATIONS.md#17-instant-property-inbox).
 - [ ] Verify actual call outcomes, mail delivery receipts and calendar updates with production credentials. Add inspection evidence review, arrears escalation and broker packs to the existing workflows.

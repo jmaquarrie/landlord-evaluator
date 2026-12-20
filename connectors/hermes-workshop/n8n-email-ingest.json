@@ -38,7 +38,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "const out = [];\nconst addresses = field => field?.value?.map(v => v.address).filter(Boolean) || field?.text || field || '';\nfor (const [index,item] of $input.all().entries()) {\n  const j = item.json;\n  const from = j.from?.value?.[0]?.address || j.from?.text || j.from;\n  const messageId = j.messageId || j.headers?.['message-id'] || j.id;\n  if (!from || !messageId) continue;\n  const deliveredTo = String(j.headers?.['delivered-to'] || j.metadata?.['delivered-to'] || '').replace(/^delivered-to:\\s*/i,'').trim();\n  const to = addresses(j.to);\n  const refs = Array.isArray(j.references) ? j.references : String(j.references || '').split(/\\s+/);\n  const email = {from, fromName:j.from?.value?.[0]?.name || '', to, cc:addresses(j.cc),\n    deliveredTo, mailbox:deliveredTo || (Array.isArray(to) ? to[0] : to) || '', subject:j.subject || '',\n    bodyText:String(j.text || j.textPlain || j.snippet || String(j.html || '').replace(/<[^>]*>/g,' ')).slice(0,100000),\n    messageId, threadRef:j.threadId || refs[0] || j.inReplyTo || messageId, inReplyTo:j.inReplyTo || '',\n    receivedAt:j.date || new Date().toISOString()};\n  out.push({json:{email},binary:item.binary,pairedItem:{item:index}});\n}\nreturn out;"
+        "jsCode": "// Set to the connected Gmail address, including when monitoring aliases.\nconst account = '';\nconst sentCopy = false;\nconst out = [];\nconst addresses = field => field?.value?.map(v => v.address).filter(Boolean) || field?.text || field || '';\nfor (const [index,item] of $input.all().entries()) {\n  const j = item.json;\n  const from = j.from?.value?.[0]?.address || j.from?.text || j.from;\n  const messageId = j.messageId || j.headers?.['message-id'] || j.id;\n  if (!from || !messageId) continue;\n  const deliveredTo = String(j.headers?.['delivered-to'] || j.metadata?.['delivered-to'] || '').replace(/^delivered-to:\\s*/i,'').trim();\n  const to = addresses(j.to);\n  const refs = Array.isArray(j.references) ? j.references : String(j.references || '').split(/\\s+/);\n  const email = {from, fromName:j.from?.value?.[0]?.name || '', to, cc:addresses(j.cc),\n    deliveredTo, mailbox:account || deliveredTo || '', sent_copy:sentCopy,\n    references:refs, labelIds:j.labelIds || [],\n    headers:Object.fromEntries(['auto-submitted','x-autoreply','x-autorespond','precedence','content-type'].map(k=>[k,j.headers?.[k] || j.metadata?.[k] || ''])), subject:j.subject || '',\n    bodyText:String(j.text || j.textPlain || j.snippet || String(j.html || '').replace(/<[^>]*>/g,' ')).slice(0,100000),\n    messageId, threadRef:j.threadId || refs[0] || j.inReplyTo || messageId, inReplyTo:j.inReplyTo || '',\n    receivedAt:j.date || new Date().toISOString()};\n  out.push({json:{email},binary:item.binary,pairedItem:{item:index}});\n}\nreturn out;"
       }
     },
     {
@@ -66,7 +66,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({...$json.email,checkOnly:true}) }}",
+        "jsonBody": "={{ JSON.stringify({...$json.email,checkOnly:true,...($json.email.sent_copy ? {bodyText:\"\",subject:\"\"} : {})}) }}",
         "options": {}
       },
       "retryOnFail": true,
@@ -98,7 +98,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const out=[];\nfor (const [index,item] of $input.all().entries()) {\n  if (!item.json.relevant || item.json.duplicate || !item.json.email) continue;\n  const attachments=[];\n  let bytes=0;\n  for (const [key,file] of Object.entries(item.binary || {})) {\n    const buf=await this.helpers.getBinaryDataBuffer(index,key);\n    if (buf.length>25*1024*1024 || bytes+buf.length>40*1024*1024 || attachments.length>=20) {\n      item.json.email.tags=['check-files-in-gmail'];\n      continue;\n    }\n    bytes+=buf.length;\n    attachments.push({filename:file.fileName || key,content_type:file.mimeType,data_base64:buf.toString('base64')});\n  }\n  out.push({json:{...item.json.email,attachments},pairedItem:{item:index}});\n}\nreturn out;"
+        "jsCode": "const out=[];\nfor (const [index,item] of $input.all().entries()) {\n  if (!item.json.relevant || item.json.duplicate || !item.json.email) continue;\n  const attachments=[];\n  let bytes=0;\n  for (const [key,file] of Object.entries(item.json.email.sent_copy ? {} : item.binary || {})) {\n    const buf=await this.helpers.getBinaryDataBuffer(index,key);\n    if (buf.length>25*1024*1024 || bytes+buf.length>40*1024*1024 || attachments.length>=20) {\n      item.json.email.tags=['check-files-in-gmail'];\n      continue;\n    }\n    bytes+=buf.length;\n    attachments.push({filename:file.fileName || key,content_type:file.mimeType,data_base64:buf.toString('base64')});\n  }\n  out.push({json:{...item.json.email,attachments},pairedItem:{item:index}});\n}\nreturn out;"
       }
     },
     {

@@ -321,6 +321,16 @@ Use the existing private n8n installation and the existing Email inbox. This wor
 6. Activate the workflow. Test a neutral message from an unfollowed sender, a followed sender and an address-specific message. The latter two should appear once. `checkOnly:true` performs the same relevance check without writing. Messages need a stable Message-ID. Over-limit files stay in Gmail and the message gets the tag `check-files-in-gmail`. The open inbox listens for inserts on its server process. Reload after disconnection or when running several server processes.
 7. Optionally enable maintenance proposals in Email settings. An incoming repair message from the property's linked letting agent can propose a Maintenance project for approval. Repeated messages on the same mailbox thread reuse the open job. No contractor instructions or expenditure are authorised. Use **Check with Hermes (AI)** only for an intentional manual AI check.
 
+### Following replies across mailboxes
+
+In **Screen text only** set `account` to the primary Gmail address of the IMAP credential. Use one workflow per inbox. The account must match the mailbox sent by Hermes, including when using aliases. Keep the Inbox listener enabled for replies from new colleagues. A folder filtered by sender alone can miss these. For a busy personal inbox, a dedicated account limits what the listener reads. Set **Dedicated property mailbox** only for that separate account. Every incoming message there qualifies. Monitor Inbox and optionally Sent only, leaving Spam and Trash out.
+
+**Follow conversation** tracks one thread without adding a sender rule. A confirmed NectarOS send starts tracking automatically. The listener checks the Gmail thread and all RFC references in that mailbox before the usual property rules. A colleague can take over by replying in the same thread. An unrelated fresh thread needs its own match. If the property, sender, mailbox and subject match an open maintenance job, confirm the suggested link yourself. This keeps separate threads intact. **Resolve conversation** removes the follow-up from Today and stops importing solely by thread. Other filters still apply. **Done** applies to one message. Manage running recipes separately.
+
+For **optional Sent monitoring**, add your address under **My addresses**, enable sent messages and duplicate the workflow for the Gmail Sent folder (often `[Gmail]/Sent Mail`). Set `sentCopy = true` and the same account on that copy only. The first pass omits sent body and subject. Personal sent copies qualify on tracked threads or when all external To and Cc recipients are followed. A dedicated mailbox accepts all external recipients. Sent attachments are skipped. The original Gmail messages stay in place.
+
+Report the actual `mailbox`, `threadId` and `rfcMessageId` in the send receipt, including angle brackets for the RFC ID. Update the Hermes MCP connector for the expanded `report_sent` inputs. Receipts without a mailbox require the original recipient to reply. Without reliable identifiers, check Gmail manually. Recognised auto-replies and delivery failures do not count as human replies. Review **Delivery failed** messages and pause any affected recipe before its next follow-up. Matching uses message metadata, which does not authenticate the sender or authorise spending.
+
 Payload accepted by `POST /api/email/n8n-ingest`:
 ```json
 {
@@ -330,6 +340,10 @@ Payload accepted by `POST /api/email/n8n-ingest`:
   "subject": "Boiler service at 12 Sample Street AB1 2CD",
   "bodyText": "Hi, please find the invoice attached.",
   "messageId": "<unique-message-id>",
+  "mailbox": "you@example.com",
+  "threadRef": "gmail-thread-id",
+  "inReplyTo": "<previous@example.com>",
+  "references": ["<first@example.com>", "<previous@example.com>"],
   "receivedAt": "2026-12-19T09:00:00Z",
   "attachments": [
     { "filename": "invoice.pdf", "content_type": "application/pdf", "data_base64": "..." }
@@ -387,7 +401,7 @@ Multi-step automations (3-quotes, compliance renewal, agent chasing, viewing boo
 
 Apply migration 033 with the normal server update. Set `PUBLIC_URL` to the HTTPS public origin. In **Settings → Recipes & calls**, save the provider details and use **Check saved integrations**. The check lists available resources, configuration and last Vapi reports. It does not test public reachability or send anything. The inbound assistant selection applies to assistant requests. If using a saved inbound assistant, configure the disclosure, recording policy and restrictions there. For an authorised test number verify the call, transcript, property assignment and next step in the run. A shared agent without a specific property stays unassigned. Review failed dispatches against provider history before starting a replacement run.
 
-For a direct Hermes mail webhook set `MAIL_WEBHOOK_URL`. Return JSON with `threadId` and `messageId` after sending. For IMAP reply matching, `messageId` must be the actual RFC Message-ID including angle brackets. Gmail's internal ID is different. When using the approvals executor return these same fields inside `result` on completion. A wait after an email can stop a sequence on a matching reply. The recipe worker checks imported replies on its next tick. Without a usable receipt, check the sent conversation manually.
+For a direct Hermes mail webhook set `MAIL_WEBHOOK_URL`. Return JSON with `mailbox`, `threadId` and `rfcMessageId` after sending. For IMAP reply matching, `rfcMessageId` (or legacy `messageId`) must be the actual RFC Message-ID including angle brackets. Gmail's internal ID is different. When using the approvals executor return these same fields inside `result` on completion. A wait after an email can stop a sequence on a matching reply. The recipe worker checks imported replies on its next tick. Without a usable receipt, check the sent conversation manually.
 
 In Recipes create a sequence, insert register fields, choose an automatic start and lead time. The trigger runs on the matching London date across the portfolio. Select a specific recipient for loans and insurance. Compliance and tenancy sequences can use the linked agent. Each communication in the sequence needs approval. Resolve missing inputs from Today and start manually if the trigger date has passed. Built-in examples are excluded from automatic live starts. Duplicate and review an example before enabling its trigger, replacing all sample recipients.
 

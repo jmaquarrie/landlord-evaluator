@@ -705,6 +705,31 @@ describe('connected operations', () => {
     expect(await status()).toBe('completed');
   });
 
+  it('keeps waiting through automated responses and a different mailbox, then accepts a colleague on the exact thread', async()=>{
+    const {recordDelivery}=await import('../src/domain/emailThreads.js');
+    const {sequenceRecipe}=await import('../../src/lib/sequence.js');
+    const mailbox='owner@landlord.test';
+    const receipt={threadId:'gmail-scoped',rfcMessageId:'<sent@landlord.test>',mailbox,to:['agent@lettings.test']};
+    const recipe=sequenceRecipe('Scoped evidence',[{type:'email.send',subject:'Certificate',body:'Please send'},
+      {type:'wait.duration',days:2,stopOnReply:true},{type:'call.place',body:'Follow up'}]);
+    const created=await req('POST','/api/recipes',recipe);
+    const run=await startRun(db,created.body.id,{inputs:{email:receipt.to[0],phone:'+447700900110'}});
+    await recordDelivery(db,receipt,receipt,'engine');
+    const post=(messageId,patch={})=>req('POST','/api/email/n8n-ingest',{
+      mailbox,messageId,from:'colleague@agency.test',references:['<older>',receipt.rfcMessageId],...patch});
+    expect((await post('wrong',{mailbox:'personal@example.test'})).body.ignored).toBe(true);
+    expect((await post('absent',{subject:'Out of office'})).status).toBe(201);
+    expect((await post('bounce',{from:'postmaster@agency.test'})).status).toBe(201);
+    await db.query("UPDATE recipe_step_runs SET status='waiting',step_id='action1',waiting_for=$2 WHERE run_id=$1",
+      [run.id,JSON.stringify({eventKind:'email.reply',threadIds:[receipt.threadId],expectedThreads:[receipt],matchedReplies:[]})]);
+    const status=async()=>(await db.query('SELECT status FROM recipe_runs WHERE id=$1',[run.id])).rows[0].status;
+    await tickScheduler(db,{maxSteps:0});
+    expect(await status()).not.toBe('completed');
+    expect((await post('colleague')).status).toBe(201);
+    await tickScheduler(db,{maxSteps:0});
+    expect(await status()).toBe('completed');
+  });
+
   it('schedules a register date once, with an approval and the real linked agent', async () => {
     const {sequenceRecipe} = await import('../../src/lib/sequence.js');
     const draft = sequenceRecipe('Due',[{type:'email.send',subject:'{{record_item}}',body:'Due {{record_due}} at {{record_address}}'}]);

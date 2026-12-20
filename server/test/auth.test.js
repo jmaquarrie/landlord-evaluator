@@ -128,6 +128,7 @@ describe('per-entity access', () => {
     expect((await call('GET', `/api/freeagent/invoices?property_id=${ids.houseA}`, null, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/freeagent/invoices', { property_id: ids.houseA, items: [] }, 'spouse')).status).toBe(403);
     expect((await call('GET', `/api/freeagent/pnl?entity_id=${ids.company}`, null, 'spouse')).status).toBe(403);
+    expect((await call('PATCH','/api/email/x',{following:true},'spouse')).status).toBe(403);
     expect((await call('GET','/api/email/changes',null,'spouse')).status).toBe(403);
     expect((await call('PUT','/api/email/follow/x',{follow:true},'spouse')).status).toBe(403);
     expect((await call('GET','/api/email/follow/x',null,'spouse')).status).toBe(403);
