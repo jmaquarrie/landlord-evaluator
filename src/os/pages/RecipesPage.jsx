@@ -1,3 +1,5 @@
+import SequenceBuilder from '../components/SequenceBuilder.jsx';
+import { isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
@@ -221,6 +223,8 @@ function stepMeta(type) {
     email: 'email.send',
     sms: 'sms.send',
     call: 'call.outbound',
+    'call.place': 'call.outbound',
+    'wait.duration': 'wait.delay',
     wait: 'wait.delay',
     'calendar.hold': 'calendar.tentative',
     'calendar.book': 'calendar.confirm',
@@ -264,11 +268,13 @@ function summariseStep(step, allSteps) {
     case 'sms.send':
     case 'sms':
       return `Send SMS to ${cfg.to || 'recipient'}${loop}`;
+    case 'call.place':
     case 'call.outbound':
     case 'call':
       return `Call ${cfg.contactName || cfg.to || 'contact'}${loop}${cfg.purpose ? ` about "${cfg.purpose}"` : ''}`;
     case 'notify':
       return `Notify owner: ${cfg.title || cfg.message || 'push alert'}`;
+    case 'wait.duration':
     case 'wait.delay':
     case 'wait': {
       const mins = Number(cfg.minutes || 0);
@@ -490,12 +496,16 @@ function blankRecipe() {
 
 // ================================================================= StartRunModal
 
-export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, onClose, onStarted }) {
+export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, record, onClose, onStarted }) {
+  const history = useLoad(() => record ? api.get('/api/runs', {
+    recordType: initialInputs.recordType, recordId: record.id, limit: 5,
+  }) : Promise.resolve([]), record?.id);
+  const [building, setBuilding] = useState(false);
   const recipesLoad = useLoad(() => api.get('/api/recipes'), 'start-run-recipes');
   const contactsLoad = useLoad(() => api.get('/api/contacts', { limit: 200 }).catch(() => []), 'start-run-contacts');
-  const propsLoad = useLoad(() => api.get('/api/properties', { sort: 'name', limit: 200 }).catch(() => []), 'start-run-props');
 
-  const recipes = recipesLoad.data || [];
+
+  const recipes = useMemo(() => (recipesLoad.data || []).filter(r => initialRecipeId || r.enabled), [recipesLoad.data, initialRecipeId]);
   const [selectedId, setSelectedId] = useState(initialRecipeId || '');
   useEffect(() => {
     if (initialRecipeId) setSelectedId(initialRecipeId);
@@ -504,6 +514,9 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, o
 
   const recipe = useMemo(() => recipes.find((r) => r.id === selectedId) || null, [recipes, selectedId]);
 
+  const needsProperties = recipe?.inputs?.some(f => f.type === 'property');
+  const propsLoad = useLoad(() => needsProperties ? api.get('/api/properties', {sort:'name', limit:200}) : Promise.resolve([]), needsProperties);
+  const [editingRecipient, setEditingRecipient] = useState(false);
   const [inputs, setInputs] = useState(() => ({ ...initialInputs }));
   const [limits, setLimits] = useState({});
   const [mockScenario, setMockScenario] = useState('booked');
@@ -514,14 +527,26 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, o
 
   useEffect(() => {
     if (!recipe) return;
+    setEditingRecipient(false);
     const nextInputs = { ...initialInputs };
+    const linked = contactsLoad.data?.find(c => c.id === initialInputs.contactId);
+    const fields = sequenceFields(record || linked);
+    if (isSequence(recipe)) {
+      nextInputs.name ||= initialInputs.contact_name || linked?.name || '';
+      nextInputs.phone ||= linked?.phone || '';
+      nextInputs.email ||= linked?.email || '';
+    }
     for (const f of recipe.inputs || []) {
       if (nextInputs[f.key] === undefined) {
-        if (f.type === 'contacts') nextInputs[f.key] = [];
+        if (isSequence(recipe)) nextInputs[f.key] = fields[f.key] || '';
+        else if (f.type === 'contact' && linked) nextInputs[f.key] = { id:linked.id, name:linked.name, email:linked.email, phone:linked.phone };
+        else if (f.type === 'property' && initialInputs.propertyId) nextInputs[f.key] = initialInputs.propertyId;
+        else if (f.type === 'contacts') nextInputs[f.key] = [];
         else if (f.type === 'timeslots') nextInputs[f.key] = [{ label: 'Tomorrow 10:00–12:00' }];
         else nextInputs[f.key] = f.default ?? '';
       }
     }
+    if (sequenceProblem(recipe, nextInputs)) setEditingRecipient(true);
     setInputs(nextInputs);
     const rl = recipe.limits || {};
     setLimits({
@@ -531,7 +556,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, o
       maxCallMinutes: rl.maxCallMinutes ?? 8,
       expiresAfterDays: rl.expiresAfterDays ?? 14,
     });
-  }, [recipe?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [recipe?.id, contactsLoad.loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const contacts = contactsLoad.data || [];
   const properties = propsLoad.data || [];
@@ -738,29 +763,45 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, o
     );
   };
 
+  if (building) return <SequenceBuilder record={record} onClose={() => setBuilding(false)} onSaved={saved => {
+    recipesLoad.setData(list => [...(list || []),saved]);
+    setSelectedId(saved.id);
+    setBuilding(false);
+  }}/>;
+  const simple = isSequence(recipe);
+  const problem = sequenceProblem(recipe, inputs);
+  const showFields = !simple || editingRecipient || !!problem;
+  const preview = value => value.replace(/\{\{inputs\.([\w-]+)\}\}/g, (_,key) => inputs[key] || '['+key+']');
   const firstTwo = (recipe?.steps || []).slice(0, 2);
 
   return (
     <Modal
       open
       wide
-      title={recipe ? `Run recipe: ${recipe.name}` : 'Start recipe run'}
+      title={record ? 'Add recipe · ' + (record.name || record.subject || record.address || initialInputs.recordType) : recipe?.name || 'Start recipe run'}
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="secondary" onClick={() => submit(true)} disabled={busy || !recipe}>
+          <Button variant="secondary" onClick={() => submit(true)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
             {busy ? 'Running…' : 'Dry run'}
           </Button>
-          <Button variant="primary" onClick={() => submit(false)} disabled={busy || !recipe}>
+          <Button variant="primary" onClick={() => submit(false)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
             {busy ? 'Starting…' : 'Start live run'}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <ErrorNotice error={error || recipesLoad.error} />
-        {!initialRecipeId && (
+        <ErrorNotice error={error || recipesLoad.error || propsLoad.error || history.error} />
+        {history.data?.length > 0 && <details>
+          <summary className="cursor-pointer text-sm">Recent runs on this record</summary>
+          {history.data.map(run => <a key={run.id} className="block text-sm text-teal" href={'#/recipes/runs/'+run.id}>
+            {run.recipe_name} · {run.dry_run ? 'Test · ' : ''}{run.status}
+          </a>)}
+        </details>}
+        {record && <Button variant="accent" onClick={() => setBuilding(true)} disabled={recipesLoad.loading}>+ New sequence</Button>}
+        {!initialRecipeId && recipes.length > 0 && (
           <Select
             label="Recipe"
             value={selectedId}
@@ -771,18 +812,43 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, o
         {recipesLoad.loading && !recipe ? (
           <Loading />
         ) : !recipe ? (
-          <Notice>No recipe found. Create or seed an example recipe first.</Notice>
+          <Notice>No enabled recipes found.</Notice>
         ) : (
           <>
-            {(recipe.inputs || []).length > 0 && (
+            {simple && !showFields && <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="break-all text-sm">{inputs.name || inputs.email || inputs.phone}</strong>
+              <Button size="sm" onClick={() => setEditingRecipient(true)}>Edit recipient or fields</Button>
+            </div>}
+            {simple && showFields && <Select label={initialInputs.recordType === 'email' ? 'Recipient · email sender' : 'Recipient'}
+              value={inputs.contactId || ''} options={[{value:'', label:'Enter details below'}, ...contacts.map(c => ({value:c.id,label:c.name}))]}
+              onChange={id => {
+                const c = contacts.find(c => c.id === id);
+                const fields = sequenceFields(c);
+                setInputs(prev => {
+                  const next = {...prev, contactId:id, name:c?.name || '', phone:c?.phone || '', email:c?.email || ''};
+                  if (!record) for (const f of recipe.inputs) if (/^(custom|record)_/.test(f.key)) next[f.key] = fields[f.key] || '';
+                  return next;
+                });
+              }}/>}
+            {showFields && (recipe.inputs || []).length > 0 && (
               <div className="space-y-3">
-                <div className="text-xs font-semibold uppercase tracking-wide text-muted">Inputs</div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-muted">{simple ? 'Recipient and fields' : 'Inputs'}</div>
                 <div className="space-y-3">
                   {recipe.inputs.map(renderInputField)}
                 </div>
               </div>
             )}
 
+            {simple && <>
+              {problem && <Notice>{problem}</Notice>}
+              <ol className="space-y-2">{recipe.steps.filter(s => s.type !== 'approval.ask').map(({id,type,config},i) =>
+                <li key={id} className="rounded-lg border border-line p-3 text-sm">
+                  <strong>{i+1}. {type === 'wait.duration' ? summariseStep({type,config}, recipe.steps) : (type === 'call.place' ? 'Call ' : 'Email ') + preview(config.to)}</strong>
+                  <div className="whitespace-pre-wrap break-words">{preview(config.brief || [config.subject,config.body].filter(Boolean).join('\n\n'))}</div>
+                </li>)}</ol>
+              <Notice>Each call and email needs approval. A dry run uses simulated providers.</Notice>
+            </>}
+            <details><summary className="cursor-pointer text-sm text-muted">Limits and simulation settings</summary>
             <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted">Tighten-only limits</span>
@@ -835,7 +901,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, o
               </div>
             </div>
 
-            {firstTwo.length > 0 && (
+            {!simple && firstTwo.length > 0 && (
               <div className="space-y-1.5">
                 <div className="text-xs font-semibold uppercase tracking-wide text-muted">Preview of first steps</div>
                 <ol className="space-y-1.5">
@@ -863,7 +929,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, o
                 onChange={setMockScenario}
                 options={MOCK_SCENARIOS}
               />
-            </div>
+            </div></details>
           </>
         )}
       </div>
@@ -2168,7 +2234,7 @@ function RunTimelineView({ runId }) {
               <>
                 <Button
                   size="sm"
-                  disabled={busy || !activeStepRun}
+                  disabled={busy || !activeStepRun || recipe?.steps?.some(s => s.id === activeStepRun.step_id && s.type === 'approval.ask')}
                   onClick={() => act(() => api.post(`/api/runs/${runId}/skip-step`, activeStepRun ? { stepRunId: activeStepRun.id } : {}))}
                 >
                   Skip step
@@ -2554,6 +2620,7 @@ export default function RecipesPage({ id, runId }) {
   const session = useSession();
   const [search, setSearch] = useState('');
   const [tagFilter, setTagFilter] = useState('');
+  const [sequence, setSequence] = useState(null);
   const [draftModalOpen, setDraftModalOpen] = useState(false);
   const [unsavedDraft, setUnsavedDraft] = useState(null);
   const [runModal, setRunModal] = useState(null);
@@ -2795,17 +2862,12 @@ export default function RecipesPage({ id, runId }) {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                <Button variant="primary" onClick={() => setSequence({})}>+ New sequence</Button>
                 <Button disabled={busy} onClick={() => setDraftModalOpen(true)}>Draft with AI</Button>
-                <Button disabled={busy} onClick={seedExamples}>Start from example</Button>
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    setUnsavedDraft(blankRecipe());
-                    navigate('/recipes/new');
-                  }}
-                >
-                  + New recipe
-                </Button>
+                <details><summary className="cursor-pointer text-sm">More options</summary>
+                  <Button disabled={busy} onClick={seedExamples}>Start from example</Button>
+                  <Button onClick={() => {setUnsavedDraft(blankRecipe()); navigate('/recipes/new');}}>Advanced builder</Button>
+                </details>
               </div>
             </div>
 
@@ -2818,16 +2880,8 @@ export default function RecipesPage({ id, runId }) {
                 title={allRecipes.length === 0 ? 'No recipes yet' : 'No matching recipes'}
                 body={
                   allRecipes.length === 0
-                    ? 'Seed the 10 ready-to-use property management recipes, draft one from plain English, or build your own.'
+                    ? 'Create a sequence of emails, AI calls and waits. You can also start from a contact or incoming email.'
                     : 'Try clearing your search or tag filter.'
-                }
-                action={
-                  allRecipes.length === 0 && (
-                    <div className="flex flex-wrap justify-center gap-2">
-                      <Button variant="primary" onClick={seedExamples} disabled={busy}>Start from example</Button>
-                      <Button onClick={() => setDraftModalOpen(true)}>Draft with AI</Button>
-                    </div>
-                  )
                 }
               />
             ) : (
@@ -2837,7 +2891,7 @@ export default function RecipesPage({ id, runId }) {
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <a href={`#/recipes/${r.id}`} className="font-display text-base font-semibold text-ink hover:text-teal">
+                          <a href={`#/recipes/${r.id}`} onClick={isSequence(r) ? e => {e.preventDefault(); setSequence(r);} : undefined} className="font-display text-base font-semibold text-ink hover:text-teal">
                             {r.name}
                           </a>
                           <Tag>v{r.version}</Tag>
@@ -2851,17 +2905,18 @@ export default function RecipesPage({ id, runId }) {
                         </div>
                         {r.description && <p className="text-sm text-muted">{r.description}</p>}
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                          {isSequence(r) ? <span>{r.steps.filter(s => s.type !== 'approval.ask').map(s => stepMeta(s.type).label).join(' → ')}</span> : <>
                           <span>{summariseTrigger(r.trigger)}</span>
-                          <span>{(r.steps || []).length} step{(r.steps || []).length === 1 ? '' : 's'}</span>
+                          <span>{(r.steps || []).length} step{(r.steps || []).length === 1 ? '' : 's'}</span></>}
                           {r.updated_at && <span>Updated {formatLondonTime(r.updated_at)}</span>}
                         </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
                         <Toggle label="Enabled" checked={r.enabled !== false} onChange={() => toggleEnabled(r)} />
-                        <Button size="sm" onClick={() => navigate(`/recipes/${r.id}`)}>Edit</Button>
-                        <Button size="sm" variant="accent" onClick={() => setRunModal({ recipeId: r.id })}>Run</Button>
-                        <Button size="sm" onClick={() => setRunModal({ recipeId: r.id })}>Dry run</Button>
+                        <Button size="sm" onClick={() => isSequence(r) ? setSequence(r) : navigate(`/recipes/${r.id}`)}>Edit</Button>
+                        <Button size="sm" variant="accent" disabled={!r.enabled} onClick={() => setRunModal({ recipeId: r.id })}>Review and run</Button>
+
                         <Button size="sm" variant="ghost" disabled={busy} onClick={() => duplicateRecipe(r)}>Duplicate</Button>
                         <Button size="sm" variant="danger" onClick={() => deleteRecipe(r)}>Delete</Button>
                       </div>
@@ -2873,6 +2928,8 @@ export default function RecipesPage({ id, runId }) {
           </div>
         )}
 
+        {sequence && <SequenceBuilder recipe={sequence.id ? sequence : null} onClose={() => setSequence(null)}
+          onSaved={() => {setSequence(null); recipesLoad.reload();}}/>}
         {draftModalOpen && (
           <DraftWithAiModal
             onClose={() => setDraftModalOpen(false)}

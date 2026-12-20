@@ -1,3 +1,4 @@
+import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useState } from 'react';
 import { Button, Card, Modal, Notice, Row, Select, Tag, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
@@ -113,6 +114,7 @@ function Contact({ id }) {
               {c.core_team && <span title="Core team">★</span>}
               {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}
             </h1>
+            <RecordRecipe type="contact" record={c}/>
             <p className="text-sm text-muted">
               {c.kind}
               {c.kind && companyLabel ? ' · ' : ''}

@@ -3,6 +3,8 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] Record sequences. Owners can build and enrol from incoming emails, contacts, companies, deals, properties, projects and entities. AI drafts editable emails. Calls and emails require approval. Review recent runs from Add recipe.
+
 Status key: `[x]` done · `[~]` partly done · `[ ]` not started.
 
 ---

@@ -1,3 +1,4 @@
+import { sequenceProblem } from '../../../../src/lib/sequence.js';
 // Recipe CRUD, durable step execution engine, scheduler tick,
 // signed approval tokens, inbound event matching, forEach fan-out, and dry-run runner.
 
@@ -201,6 +202,8 @@ export async function startRun(
   const ownerName = await resolveOwnerName(db, { recipe_limits: globalLimits });
 
   const resolvedInputs = applyInputDefaults(recipe.inputs, inputs);
+  const problem = sequenceProblem(recipe, resolvedInputs);
+  if (problem) throw badRequest(problem);
   const targetPropertyId = propertyId || resolvedInputs.propertyId || null;
   let propertyRow = null;
   if (targetPropertyId) {
@@ -266,7 +269,7 @@ export async function startRun(
   return run;
 }
 
-export async function listRuns(db, { status = null, recipeId = null, limit = 50 } = {}) {
+export async function listRuns(db, { status = null, recipeId = null, recordType = null, recordId = null, limit = 50 } = {}) {
   const where = [];
   const params = [];
   if (status) {
@@ -277,6 +280,10 @@ export async function listRuns(db, { status = null, recipeId = null, limit = 50 
   if (recipeId) {
     params.push(recipeId);
     where.push(`r.recipe_id = $${params.length}`);
+  }
+  if (recordType && recordId) {
+    params.push(recordType, recordId);
+    where.push(`r.inputs->>'recordType' = $${params.length-1} AND r.inputs->>'recordId' = $${params.length}`);
   }
   const cap = Math.min(200, Math.max(1, Number(limit) || 50));
   const { rows } = await db.query(
@@ -395,6 +402,10 @@ export async function skipStep(db, runId, stepRunId, { actor = 'owner', now = ne
   if (!run) throw notFound(`Run ${runId} not found`);
   const sr = (await db.query('SELECT * FROM recipe_step_runs WHERE id = $1 AND run_id = $2', [stepRunId, runId])).rows[0];
   if (!sr) throw notFound(`Step run ${stepRunId} not found`);
+  const snapshot = await getRunVersionSnapshot(db, run);
+  if (snapshot.steps.some(s => s.id === sr.step_id && s.type === 'approval.ask')) {
+    throw conflict('Approve or reject this step instead of skipping it.');
+  }
   if (!['pending', 'waiting', 'running'].includes(sr.status)) {
     throw conflict(`Step run already ${sr.status}`);
   }
@@ -411,7 +422,7 @@ export async function skipStep(db, runId, stepRunId, { actor = 'owner', now = ne
   });
 
   if (!sr.parent_step_run_id) {
-    const recipe = await getRunVersionSnapshot(db, run);
+    const recipe = snapshot;
     const step = (recipe.steps || []).find((s) => s.id === sr.step_id);
     const nextId = step ? resolveNextStepId(step, 'onSuccess', recipe.steps || []) : null;
     const nextStep = nextId ? (recipe.steps || []).find((s) => s.id === nextId) : null;
@@ -1508,7 +1519,7 @@ async function checkTriggers(db, { now = new Date() } = {}) {
 
 export async function tickScheduler(
   db,
-  { providers = null, notify = null, now = new Date(), baseUrl = '', logger = null, maxSteps = 50, checkCronTriggers = true } = {},
+  { providers = null, notify = null, now = new Date(), baseUrl = '', logger = null, onlyRunId = null, maxSteps = 50, checkCronTriggers = true } = {},
 ) {
   const nowIso = (now instanceof Date ? now : new Date(now)).toISOString();
   const stats = { expiredRuns: 0, expiredApprovals: 0, triggeredRuns: 0, processedSteps: 0 };
@@ -1516,9 +1527,9 @@ export async function tickScheduler(
   // 1. Expire old runs
   const expiredRuns = (await db.query(
     `UPDATE recipe_runs SET status = 'expired', finished_at = $1, updated_at = $1
-     WHERE status IN ('running', 'waiting', 'awaiting_approval') AND expires_at IS NOT NULL AND expires_at <= $1
+     WHERE status IN ('running', 'waiting', 'awaiting_approval') AND expires_at IS NOT NULL AND expires_at <= $1 AND ($2::text IS NULL OR id::text = $2)
      RETURNING id`,
-    [nowIso],
+    [nowIso, onlyRunId],
   )).rows;
   for (const er of expiredRuns) {
     await db.query(
@@ -1533,9 +1544,9 @@ export async function tickScheduler(
   // 2. Expire old recipe approvals and route via onExpired
   const expiredApprovals = (await db.query(
     `UPDATE approvals SET status = 'expired', updated_at = $1
-     WHERE record_type = 'recipe_run' AND status = 'pending' AND expires_at IS NOT NULL AND expires_at <= $1
+     WHERE record_type = 'recipe_run' AND status = 'pending' AND expires_at IS NOT NULL AND expires_at <= $1 AND ($2::text IS NULL OR record_id::text = $2)
      RETURNING *`,
-    [nowIso],
+    [nowIso, onlyRunId],
   )).rows;
   for (const app of expiredApprovals) {
     await onRecipeApprovalDecided(db, app, { now, actor: 'scheduler' });
@@ -1553,7 +1564,8 @@ export async function tickScheduler(
     const leased = await db.transaction(async (tx) => {
       const { rows } = await tx.query(
         `SELECT * FROM recipe_step_runs
-         WHERE run_id IN (SELECT id FROM recipe_runs WHERE status IN ('running', 'waiting'))
+         WHERE ($2::text IS NULL OR run_id = $2)
+           AND run_id IN (SELECT id FROM recipe_runs WHERE status IN ('running', 'waiting') AND (NOT $3::boolean OR dry_run))
            AND (
              (status = 'pending' AND (wake_at IS NULL OR wake_at <= $1))
              OR
@@ -1563,7 +1575,7 @@ export async function tickScheduler(
          ORDER BY created_at ASC
          LIMIT 1
          FOR UPDATE SKIP LOCKED`,
-        [nowIso],
+        [nowIso, onlyRunId, Boolean(providers?.dryRun)],
       );
       if (!rows[0]) return null;
       const sr = rows[0];
@@ -1614,7 +1626,7 @@ export async function tickScheduler(
       const step = steps.find((s) => s.id === leased.step_id);
       if (!step) throw new Error(`Step "${leased.step_id}" not found in recipe snapshot`);
 
-      const stepProviders = providers || await createProviders({ db, dryRun: run.dry_run, webhookBaseUrl: baseUrl });
+      const stepProviders = (providers && Boolean(providers.dryRun) === run.dry_run) ? providers : await createProviders({ db, dryRun: run.dry_run, webhookBaseUrl: baseUrl });
       if (notify && stepProviders.notify?.name === 'mock') {
         // Keep mock notify, callers can inspect audit events
       }
@@ -1764,6 +1776,7 @@ export async function runDryRun(
   for (let cycle = 0; cycle < maxCycles; cycle += 1) {
     const res = await tickScheduler(db, {
       providers,
+      onlyRunId: run.id,
       now: simNow,
       baseUrl,
       maxSteps: 50,

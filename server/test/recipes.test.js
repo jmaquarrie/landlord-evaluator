@@ -576,3 +576,57 @@ describe('Phase 4 providers (Vapi REST, Twilio SMS, webhook signatures) & Hermes
     }
   });
 });
+
+describe('record sequences', () => {
+  it('previews a personalised approval and isolates the simulated run', async () => {
+    const {sequenceRecipe, sequenceFields, readActions} = await import('../../src/lib/sequence.js');
+    const draft = sequenceRecipe('Viewing', [
+      {type:'email.send', subject:'Viewing {{custom_ref}}', body:'Hello {{name}}'},
+      {type:'wait.duration', days:1},
+      {type:'call.place', body:'Ask about {{custom_ref}}'},
+    ]);
+    expect(sequenceRecipe(draft.name, readActions(draft))).toEqual(draft);
+    const created = await req('POST','/api/recipes',draft);
+    expect(created.status).toBe(201);
+    const id = created.body.id;
+    const inputs = {name:'Sample',email:'sample@example.com',phone:'07700900123',recordType:'deal',recordId:'sample-id'};
+    await expect(startRun(db,id,{inputs})).rejects.toThrow('custom ref');
+    Object.assign(inputs, sequenceFields({custom:{ref:'Unit 1'}}));
+    const live = await startRun(db,id,{inputs});
+    const test = await runDryRun(db,id,{inputs});
+    expect(test.status).toBe('awaiting_approval');
+    expect(test.approvals[0].summary).toBe('Viewing Unit 1\n\nHello Sample');
+    expect((await req('GET','/api/runs/'+live.id)).body.approvals).toHaveLength(0);
+    const history = await req('GET','/api/runs?recordType=deal&recordId=sample-id');
+    expect(history.body.map(r => r.id).sort()).toEqual([live.id,test.id].sort());
+    const skipped = await req('POST','/api/runs/'+live.id+'/skip-step',{});
+    expect(skipped.status).toBe(409);
+    const approved = await req('POST', '/api/approvals/'+test.approvals[0].id+'/decide', {decision:'approve'});
+    expect(approved.status).toBe(200);
+    const result = (await req('GET','/api/runs/'+test.id)).body;
+    expect(result.mockEmails).toMatchObject([{subject:'Viewing Unit 1', body:'Hello Sample'}]);
+    expect(result.calls).toHaveLength(0);
+    expect((await req('GET','/api/runs/'+live.id)).body.approvals).toHaveLength(0);
+  });
+
+  it('drafts an editable template from the topic alone', async () => {
+    const topic = 'Arrange a viewing at {{record_address}}';
+    const template = {subject:'Viewing', body:'Hello {{name}}, can we view {{record_address}}?'};
+    let sent;
+    const aiApp = await buildApp({db, attachmentsDir, runRecipes:false,
+      agent:{askAi:{url:'https://sample.invalid',model:'sample'}},
+      fetchImpl: async (_, opts) => {
+        sent = JSON.parse(opts.body).messages.at(-1).content;
+        return Response.json({choices:[{message:{content:JSON.stringify(template)}}]});
+      },
+    });
+    try {
+      const response = await aiApp.inject({method:'POST',url:'/api/recipes/email-template',
+        headers:{authorization:'Bearer '+ownerToken},payload:{topic,record:{address:'Sample address'}}});
+      expect(response.json()).toEqual(template);
+      expect(sent).toBe(topic);
+    } finally {
+      await aiApp.close();
+    }
+  });
+});

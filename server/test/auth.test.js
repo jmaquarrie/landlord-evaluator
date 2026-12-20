@@ -164,6 +164,7 @@ describe('per-entity access', () => {
   });
 
   it('keeps recipes, runs, calls, settings and mock routes owner-only', async () => {
+    expect((await call('POST', '/api/recipes/email-template', { topic: 'Follow up' }, 'spouse')).status).toBe(403);
     for (const path of ['/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/limits', '/api/settings/providers']) {
       expect((await call('GET', path, null, 'spouse')).status).toBe(403);
     }

@@ -1,3 +1,4 @@
+import { chatJson } from '../domain/ai.js';
 // Recipes, runs, calls & transcription inbox, settings, signed approvals, and public webhooks.
 import { timingSafeEqual } from 'node:crypto';
 import { forbidden, requireOwner } from '../domain/access.js';
@@ -290,6 +291,22 @@ export default async function recipeRoutes(
     return ensureExampleRecipes(db);
   });
 
+  app.post('/api/recipes/email-template', async (req) => {
+    requireOwner(accessOf(req));
+    const topic = String(req.body?.topic || '').trim();
+    if (!topic || topic.length > 4000) throw badRequest('Give AI a topic of up to 4,000 characters.');
+    if (!askAi?.url || !askAi?.model) throw badRequest('Set up Ask AI or write your own email.');
+    const draft = await chatJson({
+      db, ai: askAi, fetchImpl, job: 'recipe_draft', actor: actorOf(req),
+      system: 'Write a concise UK English email template. Return JSON with string subject and body. Keep all {{tags}} in the topic exactly as written. You may use {{name}} for the recipient. Invent no other tags, facts, promises or signatures.',
+      user: topic,
+    });
+    if (typeof draft?.subject !== 'string' || !draft.subject.trim() || typeof draft.body !== 'string' || !draft.body.trim()) {
+      throw badRequest('AI returned an incomplete email. Try again or write your own.');
+    }
+    return { subject: draft.subject, body: draft.body };
+  });
+
   app.post('/api/recipes/draft-from-prompt', async (req) => {
     requireOwner(accessOf(req));
     const res = await draftRecipeFromPrompt(db, req.body?.prompt, {
@@ -351,7 +368,7 @@ export default async function recipeRoutes(
     });
     if (body.tick !== false) {
       await tickScheduler(db, {
-        providers: await providersFor(Boolean(run.dry_run), req),
+        onlyRunId: run.id, providers: await providersFor(Boolean(run.dry_run), req),
         notify,
         baseUrl: baseUrlOf(req),
         checkCronTriggers: false,
@@ -380,6 +397,8 @@ export default async function recipeRoutes(
     return listRuns(db, {
       status: req.query.status,
       recipeId: req.query.recipeId,
+      recordType: req.query.recordType,
+      recordId: req.query.recordId,
       limit: req.query.limit,
     });
   });
@@ -427,7 +446,7 @@ export default async function recipeRoutes(
         ? new Date(req.body.now)
         : new Date();
     await tickScheduler(db, {
-      providers: await providersFor(Boolean(run.dry_run), req),
+      onlyRunId: run.id, providers: await providersFor(Boolean(run.dry_run), req),
       notify,
       now,
       baseUrl: baseUrlOf(req),
