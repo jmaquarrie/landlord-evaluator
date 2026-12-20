@@ -206,6 +206,24 @@ describe('Email: maintenance, receiving address and approvals', () => {
     expect((await o.get(`/api/email?property_id=${oak.id}`)).body).toHaveLength(0);
   });
 
+  it('proposes one maintenance project for a linked agent thread and reuses the job',async()=>{
+    const o=as(ownerAuth);
+    const {email}= (await o.get('/api/config/settings')).body;
+    const agent=(await o.get('/api/email/'+emailId)).body.email.contact_id;
+    await db.query('UPDATE properties SET letting_agent_id=$1 WHERE id=$2',[agent,elm.id]);
+    await call('PUT','/api/config/settings/email',{value:{...email,proposeMaintenance:true}},ownerAuth);
+    const send=message_id=>call('POST','/api/email/intake',{message_id,thread_ref:'repair1',mailbox:'work',
+      from:'jo@agent.example',subject:'Repair at 7 Elm Road',text:'Roof leak at 7 Elm Road'},app.authHeaders);
+    const first=await send('repairA');
+    expect(first.body.proposed).toHaveLength(1);
+    expect((await send('repairB')).body.proposed).toHaveLength(0);
+    const approved=await o.post('/api/approvals/'+first.body.proposed[0]+'/decide',{decision:'approve'});
+    expect(approved.body.status).toBe('done');
+    const last=await send('repairC');
+    expect(last.body.proposed).toHaveLength(0);
+    expect((await o.post('/api/email/'+last.body.id+'/maintenance',{})).body.project.id).toBe(approved.body.result.projectId);
+  });
+
   it('takes a suggested reply off the approval list once the email is done, and everything once ignored', async () => {
     const o = as(ownerAuth);
     const reply = (await o.post(`/api/email/${emailId}/drafts/blank`, {})).body;

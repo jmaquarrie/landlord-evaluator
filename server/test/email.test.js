@@ -227,3 +227,32 @@ describe('manual email sync',()=>{
   expect((await call('POST','/api/email/sync',{})).status).toBe(400);
  });
 });
+
+describe('instant inbox',()=>{
+  it('screens a personal inbox without storing misses or using AI, and reuses the followed contacts',async()=>{
+    const before=asked.length;
+    await call('PUT','/api/config/settings/email',{value:{autoDraft:true,domains:[{domain:'example.test'}],
+      propertyPhrases:'mortgage offer, buy to let', propertyInbox:'owner+property@gmail.com'}});
+    const sender='agent@independent.test';
+    const person=(await call('POST','/api/contacts',{name:'Sample Agent',email:sender})).body;
+    const url='/api/email/follow/'+person.id;
+    const screen=(data={})=>call('POST','/api/email/n8n-ingest',{from:sender,subject:'Hello',messageId:'direct',checkOnly:true,...data});
+    expect((await screen()).body.ignored).toBe(true);
+    expect((await call('PUT',url,{address:'other@invalid.test',follow:true})).status).toBe(400);
+    expect((await call('PUT',url,{address:sender,follow:true})).body[0].follow).toBe(true);
+    expect((await screen()).body.matched_by).toContain('followed_contact');
+    expect((await screen({from:'agent@example.test <x@personal.test>'})).body.ignored).toBe(true);
+    expect((await screen({from:'x@sub.example.test'})).body.matched_by).toContain('followed_domain');
+    expect((await screen({from:'x@personal.test',subject:'My mortgage offer'})).body.matched_by).toContain('property_phrase');
+    expect((await screen({from:'x@personal.test',to:'owner+property@gmail.com'})).body.matched_by).toContain('property_inbox');
+    expect((await screen({from:'x@personal.test',subject:'12 Sample Street'})).body.matched_by).toContain('property');
+    expect((await db.query("SELECT id FROM emails WHERE message_id='direct'")).rows).toHaveLength(0);
+    const stored=await screen({checkOnly:false});
+    expect(stored.status).toBe(201);
+    expect(stored.body.draft_id).toBeNull();
+    expect((await screen()).body.duplicate).toBe(true);
+    expect((await call('PUT',url,{address:sender,follow:false})).body[0].follow).toBe(false);
+    expect((await screen({messageId:'direct2'})).body.ignored).toBe(true);
+    expect(asked.length).toBe(before);
+  });
+});

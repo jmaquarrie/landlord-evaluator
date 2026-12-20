@@ -14,7 +14,7 @@ export default function RecordRecipe({type, record}) {
     recordType:type, recordId:record.id,
     name:contact ? record.name : email ? record.from_name || record.contact_name : '',
     phone:record.phone || '', email:email ? record.from_address : record.email || '',
-    contactId: contact ? record.id : record.contact_id,
+    contactId: contact ? record.id : type === 'property' ? record.letting_agent_id : record.contact_id,
     propertyId: type === 'property' ? record.id : record.property_id,
   };
   return <>

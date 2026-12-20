@@ -110,6 +110,7 @@ export async function guessProperty(db, text) {
       if (first.length >= 6 && t.includes(first)) score += 2;
     }
     if (score > (best?.score || 0)) best = { id: p.id, score };
+    else if (score && score === best?.score) best.id = null;
   }
   return best?.id || null;
 }
@@ -215,6 +216,24 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
   const proposed = [];
   const propose = async (a) => proposed.push(await createApproval(db, { ...a, record_type: 'email', record_id: id }, { actor, notify }));
 
+  if (!outgoing && settings.proposeMaintenance && propertyId && contact?.id &&
+      maintenanceHits([body.subject,text].join(' '),await maintenanceWords(db)).length) {
+    // A sender name or a keyword alone must never authorise works.
+    const linked = (await db.query(`SELECT entity_id FROM properties WHERE id=$1 AND status<>'sold'
+      AND letting_agent_id=$2`,[propertyId,contact.id])).rows[0];
+    if (linked) {
+      const existing = await maintenanceJobs(db,{id,property_id:propertyId,mailbox,thread_ref:thread});
+      const pending = thread && mailbox && (await db.query(`SELECT a.id FROM approvals a JOIN emails e ON e.id=a.record_id
+        WHERE a.record_type='email' AND a.payload->>'action'='start_maintenance' AND a.status IN ('pending','approved')
+          AND e.property_id=$1 AND lower(e.mailbox)=lower($2) AND e.thread_ref=$3`,[propertyId,mailbox,thread])).rows.length;
+      if (!existing.length && !pending) await propose({
+        kind:'task',executor:'app',entity_id:linked.entity_id,title:'Start maintenance project · '+propName,
+        summary:[from,body.subject,'Create internal tasks only. No work or spending is authorised.'].join(' · '),
+        payload:{action:'start_maintenance',propertyId,contactId:contact.id},
+      });
+    }
+  }
+
   for (const att of saved) {
     // Letting agent statements: read them and propose posting.
     const pdf = /pdf/.test(att.mime) || /\.pdf$/i.test(att.filename);
@@ -271,7 +290,7 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
  * relevance and stores relevant mail without ever invoking Hermes.
  */
 export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify = null, ai = null, fetchImpl } = {}) {
-  const from = addressesIn(body?.from)[0];
+  const from = addressesIn(String(body?.from || '').match(/<([^<>]+)>\s*$/)?.[1] || body?.from)[0];
   if (!from) throw badRequest('from must hold an email address');
   const fromName = clip(body.fromName ?? body.from_name ?? displayName(body?.from), 200);
   const subject = clip(body.subject, 500) || '';
@@ -279,7 +298,15 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
   const messageId = clip(String(body.messageId ?? body.message_id ?? '').trim(), 500);
   if (!messageId) throw badRequest('messageId is required');
   const receivedAt = body.receivedAt ?? body.date ?? null;
-  const threadRef = body.thread_ref ?? body.threadRef ?? body.threadId ?? null;
+  let threadRef = body.thread_ref ?? body.threadRef ?? body.threadId ?? null;
+  // IMAP sends the RFC Message-ID in In-Reply-To. Gmail can use a separate
+  // thread ID, so map a reply back to the exact recipient and sent message.
+  if (body.inReplyTo) {
+    const sent = (await db.query(`SELECT s.output->>'threadId' AS thread FROM recipe_step_runs s
+      JOIN recipe_runs r ON r.id=s.run_id WHERE NOT r.dry_run AND s.output->>'messageId'=$1
+      AND s.output->'to' ? $2 AND s.output->>'provider'='hermes' LIMIT 2`,[String(body.inReplyTo),from])).rows;
+    if (sent.length===1 && sent[0].thread) threadRef=sent[0].thread;
+  }
 
   const dup = (await db.query('SELECT id FROM emails WHERE message_id = $1', [messageId])).rows[0];
   if (dup) return { duplicate: true, id: dup.id, relevant: true };
@@ -290,6 +317,12 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
   let propertyId = null;
 
   const rule = ruleFor(settings, from);
+  if (threadRef) {
+    const expected = await db.query(`SELECT 1 FROM recipe_step_runs s JOIN recipe_runs r ON r.id=s.run_id
+      WHERE NOT r.dry_run AND r.status IN ('running','waiting','awaiting_approval')
+        AND s.output->>'threadId'=$1 AND s.output->'to' ? $2 AND s.output->>'provider'='hermes' LIMIT 1`,[threadRef,from]);
+    if (expected.rows.length) matchedBy.push('recipe_reply');
+  }
   if (rule) {
     matchedBy.push(rule.fromContactList ? 'followed_contact' : 'followed_domain');
     matchedType = rule.type || null;
@@ -300,32 +333,38 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
     if (p) { propertyId = p.id; matchedBy.push('property'); }
   }
   const combined = `${subject}\n${bodyText}`;
+  const alias = String(settings.propertyInbox || '').trim().toLowerCase();
+  if (alias && addressesIn([body.to,body.cc,body.deliveredTo]).includes(alias)) matchedBy.push('property_inbox');
+  const phrases = String(settings.propertyPhrases || '').split(/[,\n]/).map(s=>s.trim()).filter(s=>s.length>=4);
+  if (phrases.length && maintenanceHits(combined,phrases).length) matchedBy.push('property_phrase');
   if (!propertyId) {
     const guessed = await guessProperty(db, combined);
     if (guessed) { propertyId = guessed; matchedBy.push('property'); }
   }
 
   // Match active letting agents (from properties.letting_agent_id, tenancies.agent_contact_id, or contacts.kind='Letting agent').
-  const agents = (await db.query(
+  const agents = propertyId ? [] : (await db.query(
     `SELECT c.id, c.name, c.company, c.email, c.kind, p.id AS property_id
        FROM contacts c
        LEFT JOIN properties p ON p.letting_agent_id = c.id AND p.status <> 'sold'
        WHERE c.deleted_at IS NULL AND (c.kind = 'Letting agent' OR p.id IS NOT NULL
          OR EXISTS (SELECT 1 FROM tenancies t WHERE t.agent_contact_id = c.id AND t.status <> 'ended'))`,
   )).rows;
+  const agentProperties = new Set(agents.filter(a=>addressesIn(a.email).includes(from)).map(a=>a.property_id).filter(Boolean));
   for (const a of agents) {
     const addrs = addressesIn(a.email);
     if (addrs.includes(from)) {
       matchedBy.push('letting_agent');
       matchedType ||= a.kind || 'Letting agent';
-      if (!propertyId && a.property_id) propertyId = a.property_id;
+      if (!propertyId && agentProperties.size===1) propertyId = [...agentProperties][0];
       break;
     }
   }
 
   // Match tenants on non-ended tenancies (by name in email or sender contact).
   const hay = ` ${[fromName, from, subject, bodyText].filter(Boolean).join(' ').toLowerCase()} `;
-  const tenancies = (await db.query("SELECT id, property_id, tenants FROM tenancies WHERE status <> 'ended'")).rows;
+  const tenancies = propertyId ? [] : (await db.query("SELECT id, property_id, tenants FROM tenancies WHERE status <> 'ended'")).rows;
+  const tenantMatches = new Set();
   for (const t of tenancies) {
     const names = Array.isArray(t.tenants) ? t.tenants : [];
     const hit = names.find((n) => {
@@ -335,24 +374,25 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
     if (hit) {
       matchedBy.push('tenant');
       matchedType ||= 'Tenant';
-      if (!propertyId && t.property_id) propertyId = t.property_id;
-      break;
+      if (t.property_id) tenantMatches.add(t.property_id);
     }
   }
 
+  if (tenantMatches.size===1) propertyId=[...tenantMatches][0];
   // Also check if sender matches any known contact linked to a property/deal/project.
   if (!matchedBy.length) {
     const known = (await db.query('SELECT id, kind, email FROM contacts WHERE deleted_at IS NULL AND email ILIKE $1', [`%${from}%`])).rows
       .find((c) => addressesIn(c.email).includes(from));
     if (known) {
-      const link = (await db.query(
-        "SELECT record_type, record_id FROM record_links WHERE contact_id = $1 AND record_type IN ('property', 'deal', 'project') LIMIT 1",
+      const links = (await db.query(
+        "SELECT DISTINCT record_type, record_id FROM record_links WHERE contact_id = $1 AND record_type IN ('property', 'deal', 'project') LIMIT 2",
         [known.id],
-      )).rows[0];
+      )).rows;
+      const link = links[0];
       if (link || ['Letting agent', 'Tenant'].includes(known.kind)) {
         matchedBy.push('contact');
         matchedType ||= known.kind || null;
-        if (link?.record_type === 'property' && !propertyId) propertyId = link.record_id;
+        if (links.length===1 && link?.record_type === 'property' && !propertyId) propertyId = link.record_id;
       }
     }
   }
@@ -361,12 +401,15 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
     return { ignored: true, relevant: false, reason: 'Email did not match any property, tenant, letting agent, or followed domain/contact.' };
   }
 
+  // First pass from n8n carries no binary files and never writes to the inbox.
+  if (body.checkOnly === true) return { relevant:true, matched_by:[...new Set(matchedBy)] };
   const out = await ingestEmail(
     db,
     {
       ...body,
       message_id: messageId,
-      from: fromName ? `${fromName} <${from}>` : from,
+      from,
+      tags: [...normalizeTags(body.tags),...matchedBy.map(reason=>'via-'+reason.replaceAll('_','-'))],
       from_name: fromName,
       subject,
       text: bodyText,
@@ -387,6 +430,38 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
     },
   );
   return { ...out, relevant: true, matched_by: [...new Set(matchedBy)] };
+}
+
+// The contact screen and Gmail clip share Settings > Email's existing list.
+export async function setFollowedSender(db,address,follow,actor) {
+  return db.transaction(async tx => {
+    const {rows:[row]} = await tx.query(`SELECT effective_from,value FROM settings
+      WHERE key='email' AND effective_from <= $1 ORDER BY effective_from DESC LIMIT 1 FOR UPDATE`,[today()]);
+    const cur = row?.value || {};
+    const list = cur.contacts || [];
+    const matches = c => String(typeof c==='string' ? c : c?.email || '').toLowerCase().trim()===address;
+    if (list.some(matches)!==follow) {
+      const contacts = follow ? [...list,address] : list.filter(c=>!matches(c));
+      await tx.query(`INSERT INTO settings (key,effective_from,value) VALUES ('email',$1,$2)
+        ON CONFLICT (key,effective_from) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`,
+        [row?.effective_from || '1900-01-01',JSON.stringify({...cur,contacts})]);
+      await audit(tx,{actor,action:'update',recordType:'settings',recordId:'email',after:{address,follow}});
+    }
+    return {address,follow};
+  });
+}
+
+export async function contactInbox(db,id,body,actor) {
+  const contact=(await db.query('SELECT email FROM contacts WHERE id=$1 AND deleted_at IS NULL',[id])).rows[0];
+  if (!contact) throw notFound('Contact not found');
+  const addresses=addressesIn(contact.email);
+  if (body) {
+    if (!addresses.includes(body.address) || typeof body.follow!=='boolean') throw badRequest('Select a current contact email.');
+    await setFollowedSender(db,body.address,body.follow,actor);
+  }
+  const settings=await emailSettings(db);
+  return addresses.map(address=>({address,follow:!!ruleFor(settings,address)?.fromContactList,
+    domain:!!ruleFor({...settings,contacts:[]},address)}));
 }
 
 /**
@@ -421,25 +496,8 @@ export async function clipEmail(db, body, { actor = 'extension' } = {}) {
     await db.query('UPDATE contacts SET company = $2, updated_at = now() WHERE id = $1', [contact.id, company]);
   }
 
-  let pushedFuture = false;
-  if (pushFuture) {
-    const row = (await db.query("SELECT effective_from, value FROM settings WHERE key = 'email' ORDER BY effective_from DESC LIMIT 1")).rows[0];
-    const eff = row?.effective_from || '1900-01-01';
-    const cur = row?.value || await emailSettings(db);
-    const list = Array.isArray(cur.contacts) ? [...cur.contacts] : [];
-    const exists = list.some((c) => String(typeof c === 'string' ? c : c?.email || '').toLowerCase().trim() === senderEmail);
-    if (!exists) {
-      list.push(senderEmail);
-      const next = { ...cur, contacts: list };
-      await db.query(
-        `INSERT INTO settings (key, effective_from, value) VALUES ('email', $1, $2)
-         ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-        [eff, JSON.stringify(next)],
-      );
-      await audit(db, { actor, action: 'update', recordType: 'settings', recordId: 'email', after: { addedContact: senderEmail } });
-    }
-    pushedFuture = true;
-  }
+  const pushedFuture = Boolean(pushFuture);
+  if (pushFuture) await setFollowedSender(db,senderEmail,true,actor);
 
   const dup = (await db.query('SELECT id, property_id FROM emails WHERE message_id = $1', [messageId])).rows[0];
   if (dup) {
@@ -527,11 +585,22 @@ export function maintenanceHits(text, words = []) {
   });
 }
 
+async function maintenanceJobs(db,email) {
+  return (await db.query(`SELECT p.* FROM projects p JOIN emails e ON p.data->>'emailId'=e.id
+    WHERE p.property_id=$1 AND (e.id=$2 OR (lower(e.mailbox)=lower($3) AND e.thread_ref=nullif($4,'')
+      AND EXISTS (SELECT 1 FROM tasks WHERE project_id=p.id AND done_at IS NULL)))
+    ORDER BY p.created_at DESC`,[email.property_id,email.id,email.mailbox,email.thread_ref])).rows;
+}
+
 /** Start a Maintenance project from an email, on the property it's about. */
 export async function maintenanceFromEmail(db, id, body = {}, { access }) {
   const { email } = await getEmail(db, id);
   const propertyId = body.property_id || email.property_id;
   if (!propertyId) throw badRequest('Link the email to a property first');
+  // Reuse the job for a repeat click or another message on the same mailbox thread.
+  await db.query('SELECT id FROM properties WHERE id=$1 FOR UPDATE',[propertyId]);
+  const [existing] = await maintenanceJobs(db,{...email,property_id:propertyId});
+  if (existing) return { project:existing, tasks:(await db.query('SELECT * FROM tasks WHERE project_id=$1',[existing.id])).rows, reused:true };
   const tpl = body.template_id
     ? (await db.query("SELECT * FROM templates WHERE id = $1 AND kind = 'project'", [body.template_id])).rows[0]
     : await templateOfType(db, 'maintenance');
@@ -625,7 +694,7 @@ export async function getEmail(db, id) {
     ),
   ]);
   const words = maintenanceHits(`${email.subject || ''}\n${email.body_text || ''}`, await maintenanceWords(db));
-  const projects = (await db.query("SELECT id, name, stage FROM projects WHERE data->>'emailId' = $1", [id])).rows;
+  const projects = (await maintenanceJobs(db,email)).map(({id,name,stage})=>({id,name,stage}));
   return {
     email: { ...email, tags: email.tags || [], received_by: receivedBy(email, await ownAddresses(db)) },
     maintenance: { words, projects },

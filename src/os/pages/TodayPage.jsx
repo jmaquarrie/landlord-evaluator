@@ -135,6 +135,19 @@ function TodayBriefing() {
         )}
       </div>
 
+      {(result.data.missingInputs || []).map((m,i) =>
+        <a key={i} className={briefLine} href={'#/property/'+m.id}>
+          <span>{m.name} · {m.property_name}</span><strong className="text-amber-800">Could not start · {m.problem}</strong>
+        </a>)}
+      {result.data.automations?.length > 0 && <div className="mt-4">
+        <div className="text-xs font-semibold uppercase tracking-wide text-muted">Automation activity</div>
+        {result.data.automations.map(r=><a key={r.id} className={briefLine} href={'#/recipes/runs/'+r.id}>
+          <span>{[r.name,r.property_name].filter(Boolean).join(' · ')}</span>
+          <span className={r.status==='failed'?'text-rose-700':'text-teal'}>
+            {r.status==='failed'?'Review failure':r.status}{r.wake_at ? ' · '+dayMonth(r.wake_at.slice(0,10)) : ''}
+          </span>
+        </a>)}
+      </div>}
       {health
         .filter((h) => h.rent != null && h.rent < h.target)
         .map((h) => (

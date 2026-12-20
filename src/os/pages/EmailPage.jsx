@@ -1,3 +1,4 @@
+import inboxWorkflow from '../../../connectors/hermes-workshop/n8n-email-ingest.json?url';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
@@ -53,6 +54,22 @@ function Email({ id }) {
     `email:${status}:${type}:${tag}:${term}`,
   );
   const allTags = useLoad(() => api.get('/api/email/tags'), 'email-tags');
+  useEffect(()=>{
+    const controller=new AbortController();
+    let timer;
+    const wait=async()=>{
+      try {
+        const result=await api.get('/api/email/changes',undefined,controller.signal);
+        if(controller.signal.aborted)return;
+        if(result.changed){ list.reload(); allTags.reload(); }
+        timer=setTimeout(wait,100);
+      } catch {
+        if(!controller.signal.aborted)timer=setTimeout(wait,5000);
+      }
+    };
+    wait();
+    return ()=>{controller.abort();clearTimeout(timer);};
+  },[list.reload,allTags.reload]);
   const sync=useLoad(()=>api.get('/api/email/sync'),'mail-sync');
   const [starting,setStarting]=useState(false);
   const [problem,setProblem]=useState(null);
@@ -119,22 +136,22 @@ function Email({ id }) {
   return (
     <>
       <div className={selected ? 'hidden lg:block' : ''}>
-      <PageHeader title="Email" subtitle="From the domains you follow" switcher={false}
+      <PageHeader title="Email" subtitle="Property mail and followed senders" switcher={false}
         actions={<div className="flex flex-wrap items-center gap-3">
           <button type="button" onClick={() => setGuideOpen((o) => !o)} className="text-sm text-teal underline">
             {guideOpen ? 'Hide n8n guide' : 'Sync guide'}
           </button>
-          <a href="#/settings/email" className="text-sm text-teal underline">Manage domains</a>
-          <Button disabled={starting||running} variant="primary" onClick={start}>{starting||running?'Syncing…':'Sync now'}</Button>
+          <a href="#/settings/email" className="text-sm text-teal underline">Email rules</a>
+          <Button disabled={starting||running} variant="primary" onClick={start}>{starting||running?'Syncing…':'Check with Hermes (AI)'}</Button>
         </div>} />
       <ErrorNotice error={problem||sync.error} onRetry={sync.reload}/>
       {guideOpen && (
-        <Card className="mb-3" title="n8n direct email sync guide" subtitle="Ingest matching property, tenant, and letting-agent emails without calling Hermes">
+        <Card className="mb-3" title="Instant inbox" subtitle="Keep Gmail unchanged. Copy matching messages without spending AI credits.">
           <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink/90">
-            <li>Import <code className="rounded bg-paper px-1 text-xs">connectors/hermes-workshop/n8n-email-ingest.json</code> into n8n (in Workflows).</li>
-            <li>Connect your Gmail Trigger or IMAP Email Trigger node to poll incoming mail (with attachments enabled).</li>
-            <li>Set your NectarOS server URL and Bearer header <code className="rounded bg-paper px-1 text-xs">Authorization: Bearer &lt;API_TOKEN&gt;</code> plus <code className="rounded bg-paper px-1 text-xs">X-Actor: n8n</code> on the HTTP Request node targeting <code className="rounded bg-paper px-1 text-xs">POST /api/email/n8n-ingest</code>.</li>
-            <li>NectarOS matches incoming messages against property postcodes/addresses, active tenants, letting agents, and followed domains/contacts in Settings › Email, storing only relevant emails with zero AI cost.</li>
+            <li><a className="font-semibold text-teal underline" download="nectaros-inbox.json" href={inboxWorkflow}>Download the workflow</a> and import into your private n8n. Disable the old polling workflow.</li>
+            <li>Connect the IMAP listener to Gmail at imap.gmail.com on port 993 with TLS and an app password if your account permits it. Leave messages unread.</li>
+            <li>Set your NectarOS server URL and Bearer header <code className="rounded bg-paper px-1 text-xs">Authorization: Bearer &lt;API_TOKEN&gt;</code> plus <code className="rounded bg-paper px-1 text-xs">X-Actor: n8n</code> on both HTTP Request nodes targeting <code className="rounded bg-paper px-1 text-xs">POST /api/email/n8n-ingest</code>.</li>
+            <li>Activate the workflow. Follow senders in Contacts and manage domains, phrases or a dedicated alias in <a href="#/settings/email" className="underline">Email settings</a>. Only matches enter the inbox. The listener reads incoming messages and sends their text to your NectarOS server for screening.</li>
           </ol>
           <p className="mt-2 text-xs text-muted">Full payload specification and examples are in <code className="rounded bg-paper px-1">docs/AUTOMATIONS.md</code>.</p>
         </Card>

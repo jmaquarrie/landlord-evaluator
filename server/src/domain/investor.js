@@ -63,6 +63,12 @@ export async function propertyHistory(db, id) {
       WHERE (record_type IN ('property','properties') AND record_id=$1) OR after->>'property_id'=$1 OR
         after->>'project_id' IN (SELECT id FROM linked) OR (record_type='deals' AND after->'data'->>'propertyId'=$1)
     UNION ALL SELECT happened_at,summary,'/contact/'||contact_id FROM contact_activities WHERE property_id=$1
+    UNION ALL SELECT started_at,'Call · '||status||' · '||summary,'call/'||id
+      FROM call_records WHERE property_id=$1 AND provider<>'mock'
+    UNION ALL SELECT r.started_at,'Recipe · '||coalesce(rec.name,'Archived')||' · '||replace(r.status,'_',' '),'/recipes/runs/'||r.id
+      FROM recipe_runs r LEFT JOIN recipes rec ON rec.id=r.recipe_id WHERE r.property_id=$1 AND NOT r.dry_run
+    UNION ALL SELECT created_at,'Maintenance · '||name,'/tasks/'||id FROM projects
+      WHERE property_id=$1 AND data->>'type'='maintenance'
     UNION ALL SELECT received_at,subject,'/email/'||id FROM emails WHERE property_id=$1
     UNION ALL SELECT created_at,filename,'file/'||id FROM attachments WHERE (record_type='property' AND record_id=$1)
         OR (record_type='project' AND record_id IN (SELECT id FROM linked))
@@ -126,6 +132,19 @@ export async function business(db, entityId) {
       available: c.availableToday,
     });
   }
+  const automations = await rows(`SELECT r.id,rec.name,p.name AS property_name,r.status,r.updated_at,
+    (SELECT min(wake_at) FROM recipe_step_runs WHERE run_id=r.id AND status IN ('pending','waiting')) AS wake_at
+    FROM recipe_runs r JOIN recipes rec ON rec.id=r.recipe_id LEFT JOIN properties p ON p.id=r.property_id
+    WHERE NOT r.dry_run AND (p.entity_id=ANY($1) OR ($2 AND r.property_id IS NULL))
+    AND (r.status IN ('running','waiting','paused') OR (r.status='failed' AND r.updated_at>now()-interval '7 days'))
+    ORDER BY (r.status='failed') DESC,r.updated_at DESC LIMIT 10`,[ids[0],!entityId]);
+  const missingInputs = await rows(`SELECT rec.name,p.id,p.name AS property_name,a.detail->>'problem' AS problem
+    FROM recipe_audit_events a JOIN properties p ON p.id=a.detail->>'propertyId'
+    JOIN recipes rec ON rec.id=a.detail->>'recipeId' AND rec.enabled
+    WHERE a.type='trigger.missing_input' AND a.at>now()-interval '7 days' AND p.entity_id=ANY($1)
+    AND NOT EXISTS (SELECT 1 FROM recipe_runs r WHERE r.recipe_id=rec.id AND r.inputs->>'recordId'=a.detail->>'itemId'
+      AND r.inputs->>'record_due'=a.detail->>'date' AND NOT r.dry_run)
+    ORDER BY a.at DESC LIMIT 10`,ids);
   const { waiting, followUpDays } = await waitingForReply(db, entityId);
   const people = await rows(
     `SELECT c.id,c.name,count(*)::int AS assigned,count(t.done_at)::int AS finished,
@@ -188,6 +207,7 @@ export async function business(db, entityId) {
   }
   return {
     week,
+    automations, missingInputs,
     health,
     on: today(),
     forecasts,

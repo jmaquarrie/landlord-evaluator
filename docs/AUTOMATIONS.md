@@ -309,17 +309,17 @@ The native Debian Node service checks once a minute. UK calendar dates include t
 
 Use your existing approvals executor from Settings › Email. After approval, handle `kind=email` and `payload.action=send_email`. Engagement is a new message, without a reply thread or draft ID. Read `payload.to`, `subject` and `body`. Use the approval ID to prevent repeat sends. Report completion or failure on `POST /api/approvals/:id/complete`. The app does not deliver email itself.
 
-## 17. Direct n8n email ingestion (without Hermes)
+## 17. Instant property inbox
 
-To pull matching property, tenant, letting-agent, or followed-domain/contact emails into NectarOS without invoking Hermes (zero AI cost):
+Use the existing private n8n installation and the existing Email inbox. This workflow does not call Hermes or a paid model. It leaves originals and read flags in Gmail alone. The listener reads all arriving messages in the chosen folder, including attachments. It sends sender, recipients, subject, identifiers and up to 100,000 characters of message text to your NectarOS server. NectarOS discards misses. Only matches proceed to attachment transfer and storage. Production execution history is disabled in the template. Keep n8n, logs and binary storage private. A manual test can display personal mail.
 
-1. Import `connectors/hermes-workshop/n8n-email-ingest.json` in n8n (**Workflows › Import from File**).
-2. Connect your **Gmail Trigger** (or **Email Trigger (IMAP)**) credential with **Download Attachments** enabled.
-3. Configure an **HTTP Header Auth** credential in n8n:
-   - Header Name: `Authorization`
-   - Header Value: `Bearer <API_TOKEN>` (matching `API_TOKEN` in the NectarOS server `.env`)
-4. In the **POST to NectarOS n8n-ingest** node, set `NECTAROS_URL` (e.g. `http://127.0.0.1:8787`) and keep `X-Actor: n8n`.
-5. Activate the workflow.
+1. In **Contacts**, turn on **Follow email** for individual addresses. In **Settings → Email**, use domains or specific phrases such as `mortgage offer` and `gas safety certificate`. Avoid broad terms or wildcard matches on personal domains. Turning off a contact flag leaves other matching rules intact.
+2. Optional for a busy personal mailbox, add a Gmail plus address such as `name+property@gmail.com` to **Property address or alias**. This accepts every message addressed to the alias in the monitored folder. For complete separation, connect a dedicated property mailbox instead. A Gmail filter that labels property messages and an IMAP trigger monitoring only that label also reduce what n8n reads. Messages outside that folder are invisible to the listener.
+3. In **Email → Sync guide**, download the workflow or import [the JSON](../connectors/hermes-workshop/n8n-email-ingest.json) into n8n. Disable the old polling version and any scheduled Hermes mailbox reads for this same inbox. Keep the separate outgoing approvals executor running.
+4. Connect **Incoming mail** to an IMAP credential. Gmail uses `imap.gmail.com`, port 993 with TLS, full email and a Google app password where available with two-step verification. Enter credentials in n8n only. If your organisation disables IMAP or app passwords, use an authorised mailbox or retain the OAuth Gmail trigger with its polling interval. Keep **Action** set to **Nothing**, **Fetch Only New Emails** on, and **Format** set to **Resolved**. New mail notifications depend on the live IMAP connection. Initial activation may also read earlier messages from that day.
+5. Use the same HTTP Header Auth credential on **Check relevance** and **POST to NectarOS n8n-ingest**. Set `Authorization` to `Bearer <API_TOKEN>` and use the private NectarOS address on both nodes. The template reads `NECTAROS_URL`. If n8n blocks environment expressions, replace both URLs with the full private URL ending in `/api/email/n8n-ingest`. Never expose this route publicly.
+6. Activate the workflow. Test a neutral message from an unfollowed sender, a followed sender and an address-specific message. The latter two should appear once. `checkOnly:true` performs the same relevance check without writing. Messages need a stable Message-ID. Over-limit files stay in Gmail and the message gets the tag `check-files-in-gmail`. The open inbox listens for inserts on its server process. Reload after disconnection or when running several server processes.
+7. Optionally enable maintenance proposals in Email settings. An incoming repair message from the property's linked letting agent can propose a Maintenance project for approval. Repeated messages on the same mailbox thread reuse the open job. No contractor instructions or expenditure are authorised. Use **Check with Hermes (AI)** only for an intentional manual AI check.
 
 Payload accepted by `POST /api/email/n8n-ingest`:
 ```json
@@ -366,12 +366,11 @@ All endpoints below authenticate with `Authorization: Bearer <API_TOKEN>` and au
 - **Query any NectarOS resource**: `GET /api/hermes/webhook/query?resource=properties&q=Sample`
   Returns `{ "resource": "properties", "count": 1, "records": [...] }`.
 
-## 19. Calendar sync for viewings & tasks (n8n)
+## 19. Calendar sync for viewings, tasks and approved bookings
 
-1. Import `connectors/hermes-workshop/n8n-calendar-sync.json` into n8n and attach your NectarOS Bearer Header Auth credential and Google Calendar (or CalDAV) credential.
-2. `GET /api/calendar/sync-payload` returns upcoming scheduled **viewings** and open **tasks** in a clean JSON array (`viewings`, `tasks`, and merged `events`).
-3. To push from NectarOS to an n8n Webhook URL configured in `settings.calendar_sync.webhookUrl`:
-   `POST /api/calendar/n8n-sync` (optional body `{ "webhookUrl": "...", "days": 90 }`, or `{ "dryRun": true }` to preview).
+Replace the old create-only workflow with [the updated template](../connectors/hermes-workshop/n8n-calendar-sync.json). Set the private NectarOS URL and Header Auth credential on Fetch Calendar Payload. Connect both Google HTTP nodes to the same Google Calendar OAuth2 credential. These nodes target the primary calendar. Change both URLs together if a different destination is needed.
+
+In **Settings → Calendar**, enable sync and select event types. Booking export is off by default. In a live recipe run review the start and end on your device, then approve times for sync. Test runs, unapproved bookings and cancelled runs are excluded. **Sync now** requests collection. The active workflow also pulls hourly. Confirm the result in Google Calendar. Changing approved times updates the same Google event. This is one-way sync. Removing an item from the feed does not remove an existing Google event. Reconcile events from older connector versions once as their IDs may differ.
 
 ## 20. Embedding n8n in Workflows (iframe & reverse proxy)
 
@@ -383,6 +382,14 @@ If the embedded iframe is blocked by `X-Frame-Options`, `Content-Security-Policy
 ## 21. Recipes, Calls, Vapi & Twilio
 
 Multi-step automations (3-quotes, compliance renewal, agent chasing, viewing bookings, guest enquiries) run inside NectarOS with a 60-second durable scheduler (`RECIPE_WORKER=on`), defaulting all channels to `mock` until live providers are configured in **Settings › Recipes**.
+
+### Connected operations
+
+Apply migration 033 with the normal server update. Set `PUBLIC_URL` to the HTTPS public origin. In **Settings → Recipes & calls**, save the provider details and use **Check saved integrations**. The check lists available resources, configuration and last Vapi reports. It does not test public reachability or send anything. The inbound assistant selection applies to assistant requests. If using a saved inbound assistant, configure the disclosure, recording policy and restrictions there. For an authorised test number verify the call, transcript, property assignment and next step in the run. A shared agent without a specific property stays unassigned. Review failed dispatches against provider history before starting a replacement run.
+
+For a direct Hermes mail webhook set `MAIL_WEBHOOK_URL`. Return JSON with `threadId` and `messageId` after sending. For IMAP reply matching, `messageId` must be the actual RFC Message-ID including angle brackets. Gmail's internal ID is different. When using the approvals executor return these same fields inside `result` on completion. A wait after an email can stop a sequence on a matching reply. The recipe worker checks imported replies on its next tick. Without a usable receipt, check the sent conversation manually.
+
+In Recipes create a sequence, insert register fields, choose an automatic start and lead time. The trigger runs on the matching London date across the portfolio. Select a specific recipient for loans and insurance. Compliance and tenancy sequences can use the linked agent. Each communication in the sequence needs approval. Resolve missing inputs from Today and start manually if the trigger date has passed. Built-in examples are excluded from automatic live starts. Duplicate and review an example before enabling its trigger, replacing all sample recipients.
 
 ### Reverse proxy (Nginx Proxy Manager)
 Expose **ONLY** `/webhooks/*` over public HTTPS so Vapi and Twilio can reach NectarOS. Keep `/api/*` private on your LAN or VPN:

@@ -3,6 +3,9 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] Instant inbox. Screen new IMAP arrivals in the existing n8n intake, follow contacts and domains, check phrases and an optional alias, and update the open inbox without AI.
+- [x] Connect call outcomes, reply-aware sequences, property activity, date registers, approved bookings and maintenance proposals. See [setup and verification](AUTOMATIONS.md#17-instant-property-inbox).
+- [ ] Verify actual call outcomes, mail delivery receipts and calendar updates with production credentials. Add inspection evidence review, arrears escalation and broker packs to the existing workflows.
 - [x] Record sequences. Owners can build and enrol from incoming emails, contacts, companies, deals, properties, projects and entities. A single prompt drafts an editable timeline of emails, waits and AI calls. Calls and emails require approval. Review recent runs from Add recipe.
 - [x] Search pages and records by keyboard, browse large contact lists on phones, simplify inbox filters, restore run history navigation and reduce repeated dashboard lookups.
 
