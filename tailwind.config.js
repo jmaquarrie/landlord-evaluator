@@ -8,12 +8,12 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: { DEFAULT: '#11161C', soft: '#1C242D', muted: '#26303B' },
-        lime: { DEFAULT: '#D4F24A', soft: '#F1FAC4' },
-        teal: { DEFAULT: '#0B7A5E', soft: '#E3F2EC' },
-        paper: '#F6F7F9',
-        line: '#E5E8EE',
-        muted: '#5D6773',
+        ink: { DEFAULT: '#11161C', soft: '#1A222B', muted: '#25303C' },
+        lime: { DEFAULT: '#C2F23C', soft: '#EEFBC8' },
+        teal: { DEFAULT: '#0F8A6C', soft: '#E6F6F1' },
+        paper: '#F7F8FA',
+        line: '#E6EAF0',
+        muted: '#64707D',
       },
       fontFamily: {
         display: ['"Bricolage Grotesque"', 'Geist', 'ui-sans-serif', 'system-ui', 'sans-serif'],

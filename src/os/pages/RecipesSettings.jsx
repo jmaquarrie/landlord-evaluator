@@ -523,9 +523,13 @@ function ProvidersCard({ canEdit }) {
     TWILIO_ACCOUNT_SID: '',
     TWILIO_AUTH_TOKEN: '',
     NTFY_TOKEN: '',
+    TELEGRAM_BOT_TOKEN: '',
+    TELEGRAM_WEBHOOK_SECRET: '',
   });
   const [vapiStatus, setVapiStatus] = useState(null);
   const [fetchingVapi, setFetchingVapi] = useState(false);
+  const [testingTelegram, setTestingTelegram] = useState(false);
+  const [telegramMsg, setTelegramMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [savedMsg, setSavedMsg] = useState('');
@@ -544,6 +548,8 @@ function ProvidersCard({ canEdit }) {
         twilioFromNumber: '',
         ntfyUrl: '',
         ntfyTopic: '',
+        telegramEnabled: false,
+        telegramChatId: '',
         ...load.data,
       });
     }
@@ -562,12 +568,30 @@ function ProvidersCard({ canEdit }) {
     }
   };
 
+  const testTelegram = async () => {
+    setTestingTelegram(true);
+    setError(null);
+    setTelegramMsg('');
+    try {
+      const res = await api.post('/api/recipes/settings/telegram/test', {
+        telegramBotToken: secrets.TELEGRAM_BOT_TOKEN?.trim() || undefined,
+        telegramChatId: form?.telegramChatId?.trim() || undefined,
+      });
+      setTelegramMsg(res?.message || 'Test message sent to Telegram.');
+    } catch (e) {
+      setError(e);
+    } finally {
+      setTestingTelegram(false);
+    }
+  };
+
   const save = async (e) => {
     e.preventDefault();
     if (!form) return;
     setBusy(true);
     setError(null);
     setSavedMsg('');
+    setTelegramMsg('');
     try {
       const payload = {
         calls: form.calls,
@@ -580,6 +604,8 @@ function ProvidersCard({ canEdit }) {
         twilioFromNumber: form.twilioFromNumber || '',
         ntfyUrl: form.ntfyUrl || '',
         ntfyTopic: form.ntfyTopic || '',
+        telegramEnabled: Boolean(form.telegramEnabled),
+        telegramChatId: form.telegramChatId || '',
       };
       for (const [k, v] of Object.entries(secrets)) {
         if (v && v.trim()) payload[k] = v.trim();
@@ -592,6 +618,8 @@ function ProvidersCard({ canEdit }) {
         TWILIO_ACCOUNT_SID: '',
         TWILIO_AUTH_TOKEN: '',
         NTFY_TOKEN: '',
+        TELEGRAM_BOT_TOKEN: '',
+        TELEGRAM_WEBHOOK_SECRET: '',
       });
       setVapiStatus(null);
       setSavedMsg('Provider configuration saved.');
@@ -620,6 +648,7 @@ function ProvidersCard({ canEdit }) {
     { id: 'vapi', label: 'Vapi calls webhook', path: '/webhooks/calls/vapi' },
     { id: 'twilio', label: 'Twilio SMS webhook', path: '/webhooks/sms/twilio' },
     { id: 'email', label: 'Inbound email webhook', path: '/webhooks/email' },
+    { id: 'telegram', label: 'Telegram approvals webhook', path: '/api/recipes/webhooks/telegram' },
   ];
 
   return (
@@ -664,7 +693,12 @@ function ProvidersCard({ canEdit }) {
             disabled={!canEdit}
             value={form.notify}
             onChange={(notify) => { setForm({ ...form, notify }); setSavedMsg(''); }}
-            options={[{ value: 'mock', label: 'Mock (simulated)' }, { value: 'ntfy', label: 'ntfy push' }]}
+            options={[
+              { value: 'mock', label: 'Mock (simulated)' },
+              { value: 'telegram', label: 'Telegram' },
+              { value: 'ntfy', label: 'ntfy push' },
+              { value: 'both', label: 'Telegram + ntfy' },
+            ]}
           />
         </div>
 
@@ -812,6 +846,60 @@ function ProvidersCard({ canEdit }) {
               value={form.twilioFromNumber}
               onChange={(twilioFromNumber) => setForm({ ...form, twilioFromNumber })}
             />
+          </div>
+        </div>
+
+        {/* Telegram owner approvals */}
+        <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-ink">Telegram owner approvals</h3>
+              <p className="text-xs text-muted">
+                Tap Approve / Reject straight from Telegram — mirrored in Today&apos;s top approval banner.
+              </p>
+            </div>
+            <Button size="sm" onClick={testTelegram} disabled={testingTelegram || !canEdit}>
+              {testingTelegram ? 'Sending…' : 'Send test message'}
+            </Button>
+          </div>
+          {telegramMsg && <Notice tone="success">{telegramMsg}</Notice>}
+          <Toggle
+            checked={Boolean(form.telegramEnabled)}
+            disabled={!canEdit}
+            onChange={(telegramEnabled) => setForm({ ...form, telegramEnabled })}
+            label="Enable Telegram approvals"
+            hint="Sends inline Approve / Reject buttons for recipe approvals and AI-flagged stage reviews."
+          />
+          <div className="grid gap-3 sm:grid-cols-3">
+            <SecretInput
+              label="Bot token"
+              placeholder="From @BotFather"
+              disabled={!canEdit}
+              configured={isSecretConfigured(load.data, 'TELEGRAM_BOT_TOKEN', 'telegramBotToken')}
+              value={secrets.TELEGRAM_BOT_TOKEN}
+              onChange={(v) => setSecrets({ ...secrets, TELEGRAM_BOT_TOKEN: v })}
+            />
+            <TextInput
+              label="Owner chat ID"
+              placeholder="e.g. 123456789"
+              hint="Numeric Telegram chat ID allowed to approve"
+              disabled={!canEdit}
+              value={form.telegramChatId}
+              onChange={(telegramChatId) => setForm({ ...form, telegramChatId })}
+            />
+            <SecretInput
+              label="Webhook secret (optional)"
+              disabled={!canEdit}
+              configured={isSecretConfigured(load.data, 'TELEGRAM_WEBHOOK_SECRET', 'telegramWebhookSecret')}
+              value={secrets.TELEGRAM_WEBHOOK_SECRET}
+              onChange={(v) => setSecrets({ ...secrets, TELEGRAM_WEBHOOK_SECRET: v })}
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-white px-2.5 py-1.5 text-xs">
+            <span className="truncate font-mono text-muted">{`${origin}/api/recipes/webhooks/telegram`}</span>
+            <Button size="sm" onClick={() => copyText('tg-webhook', `${origin}/api/recipes/webhooks/telegram`)}>
+              {copiedKey === 'tg-webhook' ? 'Copied' : 'Copy URL'}
+            </Button>
           </div>
         </div>
 

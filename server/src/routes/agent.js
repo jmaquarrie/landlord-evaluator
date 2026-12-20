@@ -29,6 +29,7 @@ import { syncDraftWithApproval } from '../domain/email.js';
 import { documentLibrary } from '../domain/documentLibrary.js';
 import { onRecipeApprovalDecided, tickScheduler } from '../domain/recipes/engine.js';
 import { createProviders } from '../domain/recipes/providers.js';
+import { resolveAiForFunction } from '../domain/hermes.js';
 import engagementRoutes from './engagement.js';
 import emailRoutes from './email.js';
 
@@ -156,22 +157,28 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     const access = accessOf(req);
     const question = String(req.body?.question || '').trim();
     if (!question) throw badRequest('question is required');
-    return askDocuments(db, question, { ai: req.body?.useAi === false ? null : askAi, fetchImpl, allowed: allowedFor(access), actor: actorOf(req) });
+    const ai = req.body?.useAi === false ? null : await resolveAiForFunction(db, 'documents', { fallbackAi: askAi });
+    return askDocuments(db, question, { ai, fetchImpl, allowed: allowedFor(access), actor: actorOf(req) });
   });
 
   app.post('/api/investor/insights', async (req) => {
     requireOwner(accessOf(req));
-    return insights(db, req.body || {}, { ai: askAi, fetchImpl, actor: actorOf(req) });
+    const ai = await resolveAiForFunction(db, 'finance', { fallbackAi: askAi });
+    return insights(db, req.body || {}, { ai, fetchImpl, actor: actorOf(req) });
   });
 
-  app.get('/api/documents/config', async () => ({ aiAvailable: Boolean(askAi), aiModel: askAi?.model || null }));
+  app.get('/api/documents/config', async () => {
+    const ai = await resolveAiForFunction(db, 'documents', { fallbackAi: askAi });
+    return { aiAvailable: Boolean(ai), aiModel: ai?.name || ai?.model || null };
+  });
 
   // What is set up on the server (no secrets), for Settings > Assistant.
   app.get('/api/agent/config', async (req) => {
     requireOwner(accessOf(req));
     const indexed = (await db.query("SELECT text_status, count(*)::int AS n FROM attachments GROUP BY text_status")).rows;
+    const docsAi = await resolveAiForFunction(db, 'documents', { fallbackAi: askAi });
     return {
-      homeAssistant: Boolean(process.env.HA_URL && process.env.HA_TOKEN && process.env.HA_NOTIFY_SERVICE), approvalWebhook: Boolean(process.env.APPROVAL_WEBHOOK_URL), approvalToken: Boolean(approvalToken), askAiModel: askAi?.model || null, ocr: await ocrAvailable(),
+      homeAssistant: Boolean(process.env.HA_URL && process.env.HA_TOKEN && process.env.HA_NOTIFY_SERVICE), approvalWebhook: Boolean(process.env.APPROVAL_WEBHOOK_URL), approvalToken: Boolean(approvalToken), askAiModel: docsAi?.name || docsAi?.model || askAi?.model || null, ocr: await ocrAvailable(),
       documents: Object.fromEntries(indexed.map((r) => [r.text_status || 'not_read', r.n])),
     };
   });

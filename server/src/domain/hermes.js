@@ -113,9 +113,19 @@ export async function listAgents(db, { fetchImpl = fetch, env = process.env } = 
   out.sort((a,b)=>sources.findIndex(s=>s.id===a.connection)-sources.findIndex(s=>s.id===b.connection));
   const book = await savedAgents(db);
   for (const row of book) {
-    const source=out.find(a=>a.connection===row.connection);
-    if (source) out.push({id:workshopId(row),connection:row.connection,connectionLabel:source.connectionLabel,
-      name:row.name,colour:row.colour,icon:row.icon,model:row.model,provider:row.provider});
+    const source = out.find(a => a.connection === row.connection);
+    const connMeta = sources.find(s => s.id === row.connection);
+    out.push({
+      id: workshopId(row),
+      connection: row.connection,
+      connectionLabel: source?.connectionLabel || connMeta?.label || row.connection,
+      name: row.name,
+      colour: row.colour,
+      icon: row.icon,
+      model: row.model,
+      provider: row.provider,
+      isWorkshop: true,
+    });
   }
   return { agents: out, errors };
 }
@@ -327,13 +337,57 @@ export async function chat(db, { conversationId = null, message, context = null,
 export async function defaultAgentFor(db, role = null, explicit = null) {
   if (explicit) return explicit;
   const defaults = (await setting(db, 'agent_defaults')) || {};
-  if (role && defaults[role]) return defaults[role];
-  if (role === 'email_sync') {
+  const pick = (key) => (typeof defaults[key] === 'string' && defaults[key].trim() ? defaults[key].trim() : null);
+  if (role) {
+    const direct = pick(role);
+    if (direct) return direct;
+    if (role === 'recipes_builder' && pick('recipes')) return pick('recipes');
+    if (role === 'calls' && pick('recipes')) return pick('recipes');
+    if (role === 'email_drafts' && pick('email_sync')) return pick('email_sync');
+    if (role === 'deals' && pick('research')) return pick('research');
+    if (role === 'research' && pick('deals')) return pick('deals');
+  }
+  if (role === 'email_sync' || role === 'email_drafts') {
     const email = (await setting(db, 'email')) || {};
     if (email.agent) return email.agent;
   }
-  if (defaults.chat) return defaults.chat;
+  if (pick('chat')) return pick('chat');
   return (await hermesSettings(db)).agent || null;
+}
+
+/**
+ * Resolve the OpenAI-compatible AI config ({ url, model, provider, context, name, key, agentId })
+ * for any app function using Settings > Assistant and AI per-function defaults (Workshop or Hermes),
+ * falling back to explicit/env Ask AI credentials only when no agent resolves.
+ */
+export async function resolveAiForFunction(db, fn, { fallbackAi = null, env = process.env } = {}) {
+  if (db) {
+    let agentId = null;
+    try {
+      agentId = await defaultAgentFor(db, fn);
+    } catch {
+      agentId = null;
+    }
+    if (agentId) {
+      try {
+        const resolved = await researchAgent(db, agentId, env);
+        if (resolved?.url && resolved?.model) return { ...resolved, agentId };
+      } catch {
+        // Broken/offline connection falls through to Ask AI fallback if configured
+      }
+    }
+  }
+  if (fallbackAi?.url && fallbackAi?.model) return fallbackAi;
+  const url = env?.ASK_AI_URL || env?.STATEMENT_AI_URL;
+  const model = env?.ASK_AI_MODEL || env?.STATEMENT_AI_MODEL;
+  if (url && model) {
+    return {
+      url,
+      model,
+      key: env?.ASK_AI_KEY || (env?.ASK_AI_URL ? '' : env?.STATEMENT_AI_KEY) || '',
+    };
+  }
+  return null;
 }
 
 /**

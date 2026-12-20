@@ -235,6 +235,153 @@ function StatusCard() {
   );
 }
 
+function SidebarWorkspaceCard({ onNavigate }) {
+  const session = useSession();
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointer = (e) => {
+      if (!boxRef.current?.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const label = session.property
+    ? session.property.name
+    : session.entity
+      ? session.entity.name
+      : 'Household';
+  const hasEntities = session.status === 'ready' && session.entities.length > 0;
+  const activeKey = session.property
+    ? `p:${session.property.id}`
+    : session.entity
+      ? `e:${session.entity.id}`
+      : 'household';
+
+  const selectScope = (key) => {
+    if (key.startsWith('p:')) session.setPropertyId(key.slice(2));
+    else session.setEntityId(key === 'household' ? key : key.slice(2));
+    setOpen(false);
+    onNavigate?.();
+  };
+
+  return (
+    <div ref={boxRef} className="relative px-1">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label="Switch workspace or entity scope"
+        className="flex w-full items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-left text-xs font-medium text-white transition hover:border-white/25 hover:bg-white/10"
+      >
+        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-white/70" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 21h18" />
+          <path d="M5 21V7l8-4v18" />
+          <path d="M19 21V11l-6-4" />
+          <path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01" />
+        </svg>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-white/55" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m5 6 3-3 3 3M5 10l3 3 3-3" />
+        </svg>
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          aria-label="Workspace scope"
+          className="absolute left-1 right-1 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-xl border border-white/15 bg-ink-soft p-1 text-xs text-white shadow-float"
+        >
+          {hasEntities ? (
+            <>
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={activeKey === 'household'}
+                onClick={() => selectScope('household')}
+                className={cx(
+                  'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left transition',
+                  activeKey === 'household' ? 'bg-white/10 font-semibold text-lime' : 'text-white/80 hover:bg-white/10 hover:text-white',
+                )}
+              >
+                <span className="truncate">Household (All)</span>
+                {activeKey === 'household' && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" />}
+              </button>
+              <div className="mt-1 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white/45">
+                Owning entities
+              </div>
+              {session.entities.map((e) => {
+                const key = `e:${e.id}`;
+                const selected = activeKey === key;
+                return (
+                  <button
+                    key={e.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={selected}
+                    onClick={() => selectScope(key)}
+                    className={cx(
+                      'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left transition',
+                      selected ? 'bg-white/10 font-semibold text-lime' : 'text-white/80 hover:bg-white/10 hover:text-white',
+                    )}
+                  >
+                    <span className="truncate">{e.name}</span>
+                    {selected && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" />}
+                  </button>
+                );
+              })}
+              {session.properties.length > 0 && (
+                <>
+                  <div className="mt-1 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white/45">
+                    Properties
+                  </div>
+                  {session.properties.map((p) => {
+                    const key = `p:${p.id}`;
+                    const selected = activeKey === key;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        onClick={() => selectScope(key)}
+                        className={cx(
+                          'flex w-full items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-left transition',
+                          selected ? 'bg-white/10 font-semibold text-lime' : 'text-white/80 hover:bg-white/10 hover:text-white',
+                        )}
+                      >
+                        <span className="min-w-0 truncate">{p.name}</span>
+                        {selected && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" />}
+                      </button>
+                    );
+                  })}
+                </>
+              )}
+            </>
+          ) : (
+            <div className="px-2 py-1.5 text-white/75">
+              <div className="font-semibold text-white">Household</div>
+              <div className="mt-0.5 text-[11px] text-white/55">
+                {session.status === 'ready' ? 'Add entities in Portfolio to filter by scope.' : 'Connect a server to switch entities.'}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Sidebar({ active, onNavigate }) {
   const session = useSession();
   const [collapsed, setCollapsed] = useState(() => {
@@ -253,21 +400,23 @@ function Sidebar({ active, onNavigate }) {
       onClick={onNavigate}
       aria-current={active === n.id ? 'page' : undefined}
       className={cx(
-        'relative flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] font-medium transition',
+        'relative flex items-center gap-2 rounded-lg px-2 py-1 text-[13px] font-medium transition',
         active === n.id
-          ? 'bg-white/[0.11] text-white shadow-sm before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-lime'
+          ? 'bg-white/[0.11] text-white shadow-sm ring-1 ring-inset ring-white/10'
           : 'text-white/75 hover:bg-white/[0.07] hover:text-white',
       )}
     >
       <span className={cx('shrink-0', active === n.id ? 'text-lime' : 'text-white/60')}>{n.icon}</span>
-      <span className="truncate">{n.label}</span>
+      <span className="min-w-0 flex-1 truncate">{n.label}</span>
+      {active === n.id && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" aria-hidden="true" />}
     </a>
   );
   const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
   return (
-    <div className="flex h-full flex-col gap-2.5 bg-ink px-2 py-2.5">
+    <div className="flex h-full flex-col gap-1.5 bg-ink px-2 py-2">
       <div className="px-1.5"><Logo small /></div>
-      <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-2 overflow-y-auto">
+      <SidebarWorkspaceCard onNavigate={onNavigate} />
+      <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-0.5 overflow-y-auto">
         {GROUPS.map((g) => (
           <div key={g.label || 'top'} className="flex flex-col gap-0.5">
             {g.label && (
@@ -275,7 +424,7 @@ function Sidebar({ active, onNavigate }) {
                 type="button"
                 onClick={() => toggle(g.label)}
                 aria-expanded={!collapsed[g.label]}
-                className="flex items-center justify-between rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white/45 hover:bg-white/5 hover:text-white/80"
+                className="mt-1.5 flex items-center justify-between rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white/50 hover:bg-white/5 hover:text-white/80"
               >
                 {g.label}
                 <svg aria-hidden="true" viewBox="0 0 16 16" className={cx('h-3 w-3 transition-transform', collapsed[g.label] && '-rotate-90')}>
@@ -287,7 +436,7 @@ function Sidebar({ active, onNavigate }) {
           </div>
         ))}
       </nav>
-      <div className="mt-auto flex flex-col gap-1.5 border-t border-white/10 pt-2">
+      <div className="mt-auto flex flex-col gap-1 border-t border-white/10 pt-1.5">
         {item(byId.settings)}
         <StatusCard />
       </div>
@@ -806,6 +955,125 @@ function RecordSearch({ autoFocus, onDone }) {
   );
 }
 
+const QUICK_CREATE_ITEMS = [
+  { id: 'deal', label: 'New deal', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
+  { id: 'viewing', label: 'New viewing / event', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></>) },
+  { id: 'task', label: 'New task', href: '#/tasks', icon: icon(<><path d="m9 11 3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>) },
+  { id: 'project', label: 'New project', href: '#/projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
+  { id: 'contact', label: 'New contact', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
+  { id: 'call', label: 'One-shot call', href: '#/call', ownerOnly: true, icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
+  { id: 'recipe', label: 'New recipe', href: '#/recipes/new', ownerOnly: true, icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
+];
+
+function QuickCreateMenu() {
+  const session = useSession();
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointer = (e) => {
+      if (!menuRef.current?.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const items = QUICK_CREATE_ITEMS.filter(
+    (item) => !item.ownerOnly || session.status !== 'ready' || session.isOwner,
+  );
+
+  return (
+    <div ref={menuRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className="inline-flex h-8 items-center gap-1 rounded-lg bg-lime px-2.5 text-xs font-semibold text-ink shadow-card transition hover:brightness-95"
+      >
+        <span aria-hidden="true">+</span>
+        <span>New</span>
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label="Quick create"
+          className="absolute right-0 top-full z-50 mt-1.5 w-52 rounded-xl border border-line bg-white p-1.5 shadow-float"
+        >
+          {items.map((item) => (
+            <a
+              key={item.id}
+              href={item.href}
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink transition hover:bg-paper"
+            >
+              <span className="shrink-0 text-muted">{item.icon}</span>
+              <span>{item.label}</span>
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NotificationBell({ section }) {
+  const session = useSession();
+  const [pendingCount, setPendingCount] = useState(0);
+
+  useEffect(() => {
+    if (session.status !== 'ready' || !session.isOwner) {
+      setPendingCount(0);
+      return undefined;
+    }
+    let live = true;
+    const loadCount = () => {
+      api.get('/api/approvals', { status: 'pending', limit: 20 })
+        .then((rows) => {
+          if (live) setPendingCount(Array.isArray(rows) ? rows.length : 0);
+        })
+        .catch(() => {
+          if (live) setPendingCount(0);
+        });
+    };
+    loadCount();
+    window.addEventListener('nectar:approvals', loadCount);
+    return () => {
+      live = false;
+      window.removeEventListener('nectar:approvals', loadCount);
+    };
+  }, [session.status, session.isOwner, section]);
+
+  return (
+    <a
+      href="#/"
+      aria-label={pendingCount > 0 ? `${pendingCount} pending approvals` : 'Notifications'}
+      title={pendingCount > 0 ? `${pendingCount} pending approval${pendingCount === 1 ? '' : 's'} on Today` : 'Today & approvals'}
+      className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-muted shadow-card transition hover:border-teal/40 hover:bg-paper hover:text-ink"
+    >
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+        <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+      </svg>
+      {pendingCount > 0 && (
+        <span
+          className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white"
+          aria-hidden="true"
+        />
+      )}
+    </a>
+  );
+}
+
 /** ClickUp 3.0 compact desktop top bar with breadcrumbs and centered ⌘K command bar. */
 function TopBar({ section }) {
   const crumbs = BREADCRUMB_LABELS[section || ''] || ['Home', section || 'Today'];
@@ -821,6 +1089,8 @@ function TopBar({ section }) {
       </div>
       <div className="flex shrink-0 items-center gap-2 text-sm">
         <WorkspaceSwitcher />
+        <QuickCreateMenu />
+        <NotificationBell section={section} />
         <AccountMenu />
       </div>
     </div>

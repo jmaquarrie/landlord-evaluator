@@ -7,7 +7,7 @@ export function cx(...parts) {
 
 export function Card({ title, subtitle, actions, children, className, padded = true }) {
   return (
-    <section className={cx('rounded-xl border border-line bg-white shadow-card', padded && 'p-2.5 sm:p-3.5', className)}>
+    <section className={cx('rounded-2xl border border-line bg-white shadow-card', padded && 'p-3 sm:p-4', className)}>
       {(title || actions) && (
         <header className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="min-w-0">
@@ -149,15 +149,43 @@ export function TextInput({ label, hint, value, onChange, className, ...props })
 }
 
 export function Select({ label, hint, value, onChange, options, className, disabled, 'aria-label': ariaLabel }) {
+  const hasGroups = options.some((o) => o.group);
+  const grouped = hasGroups
+    ? options.reduce((acc, o) => {
+        const g = o.group || '';
+        const last = acc.find((x) => x.group === g);
+        if (last) last.items.push(o);
+        else acc.push({ group: g, items: [o] });
+        return acc;
+      }, [])
+    : null;
   return (
     <Field label={label} hint={hint} className={className}>
       {(id) => (
         <select id={id} aria-label={ariaLabel} disabled={disabled} className={inputClass} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
+          {grouped
+            ? grouped.map((sec) =>
+                sec.group ? (
+                  <optgroup key={sec.group} label={sec.group}>
+                    {sec.items.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : (
+                  sec.items.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))
+                ),
+              )
+            : options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
         </select>
       )}
     </Field>

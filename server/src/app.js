@@ -69,7 +69,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
 
   // Who is calling. Order: automation token, then a user's session token. With no users and no
   // automation token set, the server is open (first run / local use) and acts as the owner.
-  const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/auth/link', '/api/auth/link/redeem', '/api/freeagent/callback', '/api/storage/gdrive/callback']);
+  const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/auth/link', '/api/auth/link/redeem', '/api/freeagent/callback', '/api/storage/gdrive/callback', '/api/recipes/webhooks/telegram']);
   const readCookie = (header, name) => {
     if (!header) return null;
     for (const part of String(header).split(';')) {

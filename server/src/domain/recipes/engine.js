@@ -7,6 +7,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { chatJson } from '../ai.js';
 import { complete, createApproval, decide } from '../approvals.js';
 import { badRequest, conflict, HttpError, notFound } from '../errors.js';
+import { resolveAiForFunction } from '../hermes.js';
 import { newId } from '../ids.js';
 import { setting } from '../settings.js';
 import { processCallEvent } from './calls.js';
@@ -1787,6 +1788,8 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         message: summary || `Approval needed for ${run.id}`,
         priority: 'high',
         actions: links.links,
+        approvalId: approval.id,
+        url: baseUrl ? `${baseUrl}/#/recipes/runs/${run.id}` : null,
         runId: run.id,
         stepRunId: sr.id,
       });
@@ -2070,19 +2073,20 @@ async function checkTriggers(db, { now = new Date() } = {}) {
   return triggered;
 }
 
-async function aiStageReview(db, { run, recipe, step, stepRun, output, askAi = null, fetchImpl = fetch, now = new Date() }) {
+export async function aiStageReview(db, { run, recipe, step, stepRun, output, askAi = null, providers = null, baseUrl = '', fetchImpl = fetch, now = new Date() }) {
   try {
     if (run?.inputs?.enableAiReview === false || recipe?.limits?.enableAiReview === false) return null;
     const defaults = (await setting(db, 'agent_defaults')) || {};
     const agent = defaults.recipes || defaults.research || defaults.chat || '';
     const checkedAt = now.toISOString();
+    const resolvedAi = await resolveAiForFunction(db, 'recipes', { fallbackAi: askAi });
 
     let review = null;
-    if ((!run.dry_run || run?.inputs?.enableAiReview === true) && askAi?.url && askAi?.model) {
+    if ((!run.dry_run || run?.inputs?.enableAiReview === true) && resolvedAi?.url && resolvedAi?.model) {
       try {
         const aiRes = await chatJson({
           db,
-          ai: askAi,
+          ai: resolvedAi,
           fetchImpl,
           job: 'recipe_stage_review',
           actor: 'ai-review',
@@ -2103,7 +2107,7 @@ async function aiStageReview(db, { run, recipe, step, stepRun, output, askAi = n
             needsApproval: Boolean(aiRes.needsApproval),
             important: Boolean(aiRes.important),
             checkedAt,
-            agent: agent || 'built-in',
+            agent: resolvedAi?.name || agent || 'built-in',
             stepId: step?.id || stepRun?.step_id,
           };
         }
@@ -2122,7 +2126,7 @@ async function aiStageReview(db, { run, recipe, step, stepRun, output, askAi = n
         needsApproval: false,
         important,
         checkedAt,
-        agent: agent || 'built-in',
+        agent: resolvedAi?.name || agent || 'built-in',
         stepId: step?.id || stepRun?.step_id,
       };
     }
@@ -2146,11 +2150,12 @@ async function aiStageReview(db, { run, recipe, step, stepRun, output, askAi = n
     if (review.needsApproval) {
       const latest = (await db.query('SELECT status FROM recipe_runs WHERE id = $1', [run.id])).rows[0];
       if (latest && ['running', 'waiting'].includes(latest.status)) {
-        await createApproval(
+        const title = `AI review: ${step?.name || step?.id || 'Stage needs decision'}`;
+        const approval = await createApproval(
           db,
           {
             kind: 'recipe',
-            title: `AI review: ${step?.name || step?.id || 'Stage needs decision'}`,
+            title,
             summary: review.summary,
             payload: { runId: run.id, stepRunId: stepRun?.id, stepId: step?.id, review },
             record_type: 'recipe_run',
@@ -2165,6 +2170,24 @@ async function aiStageReview(db, { run, recipe, step, stepRun, output, askAi = n
           run.id,
           checkedAt,
         ]);
+        const links = await createSignedApprovalLinks(db, approval.id, {
+          choices: ['approve', 'reject'],
+          expiresHours: 24,
+          baseUrl,
+        });
+        const notifyProvider = providers?.notify || null;
+        if (notifyProvider?.push) {
+          await notifyProvider.push({
+            title,
+            message: review.summary,
+            priority: 'high',
+            actions: links.links,
+            approvalId: approval.id,
+            url: baseUrl ? `${baseUrl}/#/recipes/runs/${run.id}` : null,
+            runId: run.id,
+            stepRunId: stepRun?.id || null,
+          });
+        }
       }
     }
 
@@ -2375,6 +2398,8 @@ export async function tickScheduler(
           stepRun: leased,
           output: outcome.output || {},
           askAi,
+          providers: stepProviders,
+          baseUrl,
           fetchImpl,
           now: new Date(nowIso),
         });
