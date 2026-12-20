@@ -15,6 +15,7 @@ import authRoutes from './routes/auth.js';
 import statementRoutes from './routes/statements.js';
 import freeagentRoutes from './routes/freeagent.js';
 import reportRoutes from './routes/reports.js';
+import reportBuilderRoutes from './routes/reportBuilder.js';
 import prospectingRoutes from './routes/prospecting.js';
 import agentRoutes, { askAiConfig } from './routes/agent.js';
 import planningRoutes from './routes/planning.js';
@@ -141,6 +142,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(attachmentRoutes, { db, attachmentsDir, storage });
   await app.register(statementRoutes, { db, attachmentsDir, storage, ...(statementAi !== undefined ? { ai: statementAi } : {}), fetchImpl });
   await app.register(reportRoutes, { db });
+  await app.register(reportBuilderRoutes, { db });
   await app.register(prospectingRoutes, { db, fetchImpl, askAi: agent.askAi !== undefined ? agent.askAi : askAiConfig() });
   await app.register(planningRoutes, { db });
   await app.register(feedbackRoutes, { db });

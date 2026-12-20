@@ -33,6 +33,7 @@ const ProjectsPage = lazy(() => import('./os/pages/ProjectsPage.jsx'));
 const ProjectPage = lazy(() => import('./os/pages/ProjectPage.jsx'));
 const FinancePage = lazy(() => import('./os/pages/FinancePage.jsx'));
 const DashboardsPage = lazy(() => import('./os/pages/DashboardsPage.jsx'));
+const ReportBuilderPage = lazy(() => import('./os/pages/ReportBuilderPage.jsx'));
 const StatementPage = lazy(() => import('./os/pages/StatementsPage.jsx'));
 const SettingsPage = lazy(() => import('./os/pages/SettingsPage.jsx'));
 const LenderPackPage = lazy(() => import('./os/pages/LendingPage.jsx'));
@@ -56,6 +57,7 @@ const NAV = [
   { id: 'growth', label: 'Capital & growth', href: '#/growth', icon: icon(<path d="M2 18l7-7 4 4 9-10M14 5h8v8" />) },
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M3 12h4l3-8 4 16 3-8h4" />) },
   { id: 'dashboards', label: 'Dashboards', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
+  { id: 'reports', label: 'Reports', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
   { id: 'deal-inbox', label: 'Opportunities', href: '#/deal-inbox', icon: icon(<><path d="M3 12h4l2 3h6l2-3h4" /><path d="M5.4 5h13.2a2 2 0 0 1 2 1.7L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l1.4-5.3A2 2 0 0 1 5.4 5Z" /></>) },
   { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
   { id: 'viewings', label: 'Calendar', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>) },
@@ -76,7 +78,7 @@ const NAV = [
 const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call'].includes(id);
 
 const GROUPS = [
-  { label: null, ids: ['today', 'dashboards', 'email'] },
+  { label: null, ids: ['today', 'dashboards', 'reports', 'email'] },
   { label: 'Deals', ids: ['deals', 'deal-inbox', 'viewings'] },
   { label: 'Deliver', ids: ['projects'] },
   { label: 'Manage', ids: ['portfolio'] },
@@ -91,13 +93,14 @@ const SECTION_NAV = {
   project: 'projects', projects: 'projects', tasks: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
-  growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email',
+  growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', reports: 'reports', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email',
 };
 
 const BREADCRUMB_LABELS = {
   '': ['Home', 'Today'],
   today: ['Home', 'Today'],
   dashboards: ['Home', 'Dashboards'],
+  reports: ['Home', 'Custom Reports'],
   deals: ['Acquire', 'Deals'],
   deal: ['Acquire', 'Deal'],
   'deal-inbox': ['Deals', 'Opportunities'],
@@ -893,6 +896,7 @@ function RecordSearch({ autoFocus, onDone }) {
     setTimeout(() => setActionMsg(null), 3500);
   };
   const quickActions = [
+    { id: 'act-report', title: 'Build custom report', sub: 'Cross-object charts, tables & pivots', path: '/reports/new', ownerOnly: true, action: true },
     { id: 'act-recipe', title: 'Draft new recipe', sub: 'Open visual builder', path: '/recipes/new', ownerOnly: true, action: true },
     { id: 'act-call', title: 'Start one-shot call', sub: 'AI script & Vapi call', path: '/call', ownerOnly: true, action: true },
     { id: 'act-sync-cal', title: 'Sync calendars now', sub: 'Pull iCal events into Calendar', onSelect: runCalendarSync, ownerOnly: true, action: true },
@@ -1024,6 +1028,7 @@ const QUICK_CREATE_ITEMS = [
   { id: 'contact', label: 'New contact', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
   { id: 'call', label: 'One-shot call', href: '#/call', ownerOnly: true, icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
   { id: 'recipe', label: 'New recipe', href: '#/recipes/new', ownerOnly: true, icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
+  { id: 'report', label: 'New report', href: '#/reports/new', ownerOnly: true, icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
 ];
 
 function QuickCreateMenu() {
@@ -1144,6 +1149,7 @@ const SHORTCUT_CHORDS = [
   { key: 'o', id: 'portfolio', path: '/portfolio', label: 'Portfolio' },
   { key: 'e', id: 'email', path: '/email', label: 'Email' },
   { key: 'r', id: 'recipes', path: '/recipes', label: 'Recipes' },
+  { key: 'b', id: 'reports', path: '/reports', label: 'Custom Reports' },
   { key: 'l', id: 'call', path: '/call', label: 'One-shot Call' },
   { key: 's', id: 'settings', path: '/settings', label: 'Settings' },
 ];
@@ -1427,6 +1433,7 @@ function Shell() {
     case 'growth': page=<Investor/>; break;
     case 'finance': page = <FinancePage tab={id} />; break;
     case 'dashboards': page = <DashboardsPage />; break;
+    case 'reports': page = <ReportBuilderPage id={id} />; break;
     case 'statement': page = <StatementPage id={id} />; break;
     case 'settings': page = <SettingsPage section={id} />; break;
     default: page = <TodayPage />;
