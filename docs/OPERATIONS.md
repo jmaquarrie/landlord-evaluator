@@ -259,14 +259,27 @@ The Version merged PR workflow needs Actions enabled and permission to
 push to main. A rerun recognises its previous release commit. Deploy the
 release commit and restart the server to see the new version.
 
-## Closed deals and n8n
+## Closed deals
 
-A closed column hides deals after 14 days. Permanent attachment cleanup
-requires an owner to enable and confirm it on each column. It runs at startup
-and every 12 hours, including for previously closed deals. Back up attachments
-first. Linked Drive originals are retained.
+Closed columns hide cards after 14 days. The server permanently removes
+deal attachments only after 14 days in Lost, Closed Lost or Dropped
+(case-insensitive). It skips stages marked open or won, purchases linked to
+properties and deals with prior wins. Reopening a deal stops the countdown.
+When the stage history is absent the last edit starts the grace period.
+Cleanup runs at startup and every 12 hours, including for existing files.
+Back up attachments before deployment. Linked Drive originals are retained.
 
-For F-167, configure the external n8n editor with HTTPS and use that URL in
-NectarOS. For isolated local testing only, see deploy/n8n-local.env.example.
-That setting belongs on n8n itself and requires restarting n8n. Disabling
-secure cookies exposes session cookies over HTTP and may still fail in Safari.
+## n8n secure cookies
+
+Keep HTTPS and secure cookies on shared or remote installations. For an
+isolated local HTTP test only, first ensure the editor is reachable exclusively
+on loopback. For Docker, bind the published port to `127.0.0.1:5678:5678`
+and remove any public proxy or tunnel.
+
+To opt in, copy the setting from `deploy/n8n-local.env.example` into the
+**n8n service** environment. For Compose use the service's `environment`
+or `env_file` and recreate the n8n container. For a native process restart
+n8n with that environment. Open http://localhost:5678 on the same machine.
+This allows session cookies over HTTP and Safari may still block embedded
+cookies. Remove the override and restart or recreate n8n before enabling
+network access. NectarOS itself never disables n8n's cookie protections.

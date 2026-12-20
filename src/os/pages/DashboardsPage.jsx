@@ -1,3 +1,4 @@
+import {closedByDefault} from '../../lib/dealRetention.js';
 // Dashboards: every money report in one place, HubSpot style. Reads the FreeAgent books
 // (/api/reports/books), FreeAgent's own P&L per account (/api/freeagent/pnl, owner only), the
 // rental cashflow forecast (/api/reports/cashflow) and net worth (/api/reports/net-worth).
@@ -43,7 +44,7 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
     const completionPct = raw.completionPct != null && Number.isFinite(Number(raw.completionPct))
       ? Math.max(0, Math.min(100, Number(raw.completionPct)))
       : defaultPct;
-    const closed = raw.closed !== undefined ? Boolean(raw.closed) : (stageName === 'Dropped' || stageName === 'Refinanced');
+    const closed = raw.closed !== undefined ? Boolean(raw.closed) : closedByDefault(stageName);
     const won = raw.won !== undefined ? Boolean(raw.won) : stageName === 'Refinanced';
     return { completionPct, closed, won };
   };
@@ -328,7 +329,7 @@ function MonthlySales({meta}) {
       if(!last)continue;
       const stage=meta[last.to] || {};
       if(stage.won ?? last.to==='Refinanced') { row.won++;row.value+=Number(d.purchasePrice || d.askingPrice || 0); }
-      else if(stage.closed ?? last.to==='Dropped') row.lost++;
+      else if(stage.closed ?? closedByDefault(last.to)) row.lost++;
     }
   }
   return <Card title="Deal performance" subtitle="Last 12 months · Last stage change per deal each month. Won value uses purchase price or asking price.">

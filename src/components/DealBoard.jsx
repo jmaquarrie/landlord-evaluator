@@ -3,6 +3,7 @@
 // Dropped last are fixed, the ones between can be added, renamed, reordered and removed.
 import { useEffect, useState } from 'react';
 import { useStore } from '../state/store.jsx';
+import { closedByDefault, isLossStage } from '../lib/dealRetention.js';
 import { dealStages } from '../lib/defaults.js';
 import { gbpK } from '../lib/format.js';
 import { navigate } from '../router.js';
@@ -123,8 +124,7 @@ export default function DealBoard({ rows }) {
         existing.completionPct !== undefined && existing.completionPct !== null && existing.completionPct !== ''
           ? String(existing.completionPct)
           : '',
-      closed: existing.closed ?? ['Dropped','Refinanced'].includes(stage),
-      deleteFilesAfter14Days: Boolean(existing.deleteFilesAfter14Days),
+      closed: existing.closed ?? closedByDefault(stage),
       won: existing.won ?? stage==='Refinanced',
     });
     setColError(null);
@@ -149,14 +149,10 @@ export default function DealBoard({ rows }) {
       const nextEntry = {
         ...(completionPct !== null ? { completionPct } : {}),
         closed: Boolean(colForm.closed),
-        deleteFilesAfter14Days: Boolean(colForm.closed && colForm.deleteFilesAfter14Days),
         won: Boolean(colForm.won),
       };
-      if(nextEntry.deleteFilesAfter14Days && !stageMeta[editingCol]?.deleteFilesAfter14Days &&
-        !(await confirmDialog({title:'Enable permanent file deletion?',message:'This includes existing deal attachments in '+editingCol+' after 14 days in the stage. NectarOS uploads will be deleted. Linked Drive originals stay in Drive.',
-          confirmLabel:'Enable deletion',cancelLabel:'Cancel',danger:true}))) return;
       const nextMeta = { ...stageMeta };
-      if (completionPct === null && !nextEntry.closed && !nextEntry.won && !['Dropped','Refinanced'].includes(editingCol)) {
+      if (completionPct === null && !nextEntry.closed && !nextEntry.won && !closedByDefault(editingCol)) {
         delete nextMeta[editingCol];
       } else {
         nextMeta[editingCol] = nextEntry;
@@ -229,7 +225,7 @@ export default function DealBoard({ rows }) {
     <div className="-mx-1 snap-x snap-mandatory overflow-x-auto pb-2" onClick={() => setMenu(null)}>
       <div className="flex min-w-max gap-2.5 px-1">
         {stages.map((stage, idx) => {
-          const meta = {closed:['Dropped','Refinanced'].includes(stage), won:stage==='Refinanced', ...stageMeta?.[stage]};
+          const meta = {closed:closedByDefault(stage), won:stage==='Refinanced', ...stageMeta?.[stage]};
           const cards = rows.filter(({deal})=>{
             if ((stages.includes(deal.stage) ? deal.stage : 'Lead')!==stage) return false;
             const entered=deal.decisions?.findLast(d=>d.to===stage)?.at || deal.createdAt;
@@ -430,11 +426,8 @@ export default function DealBoard({ rows }) {
                 <span className="block text-xs text-muted">Hide cards after 14 days in this stage.</span>
               </span>
             </label>
-            {session.isOwner && colForm.closed && <label className="flex items-center gap-2 text-sm text-rose-800">
-              <input type="checkbox" checked={!!colForm.deleteFilesAfter14Days}
-                onChange={e=>setColForm(f=>({...f,deleteFilesAfter14Days:e.target.checked}))}/>
-              Permanently remove deal photos and files after 14 days in this stage
-            </label>}
+            {hasServer && isLossStage(editingCol) && colForm.closed && !colForm.won &&
+              <p className="text-sm text-rose-800">After 14 days here, NectarOS automatically deletes deal photos and files, including existing uploads. Purchased properties and linked Drive originals are protected.</p>}
             <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
               <input
                 type="checkbox"
