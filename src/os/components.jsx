@@ -57,6 +57,7 @@ export function ErrorNotice({ error, onRetry }) {
   return (
     <Notice tone="danger">
       {error.message}
+      {/set up ask ai|ai.*(not configured|unavailable)/i.test(error.message) && <a href="#/settings/assistant" className="ml-2 underline">Open Assistant and AI settings</a>}
       {details && <span className="block text-xs">{details}</span>}
       {onRetry && (
         <button type="button" onClick={onRetry} className="ml-2 font-medium underline">

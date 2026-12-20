@@ -86,3 +86,16 @@ it('keeps workflow credentials and executable URLs out of editor settings', asyn
   }
   expect((await save('https://example.test/n8n/')).status).toBe(200);
 });
+
+it('exports UAT notes, holds failures and finishes a passed batch',async()=>{
+  const {body:a}=await call('POST','/api/feedback',{page:'#/tasks',body:'Test view'});
+  const batch=stage=>call('POST','/api/feedback/complete',{stage,ids:[a.id]});
+  expect((await batch('uat')).body.completed).toBe(1);
+  expect((await batch('finish')).status).toBe(400);
+  await call('PATCH','/api/feedback/'+a.id,{uat_result:'fail',uat_comment:'Repeat on mobile'});
+  expect((await call('GET','/api/feedback/export?status=uat')).body).toContain('UAT · fail\nRepeat on mobile');
+  expect((await batch('finish')).status).toBe(400);
+  await call('PATCH','/api/feedback/'+a.id,{uat_result:'pass'});
+  expect((await batch('finish')).body.completed).toBe(1);
+  expect((await call('GET','/api/feedback/'+a.id)).body).toMatchObject({status:'done',uat_result:'pass',uat_comment:'Repeat on mobile'});
+});

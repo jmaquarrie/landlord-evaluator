@@ -1,3 +1,6 @@
+import { createApproval, decide } from '../domain/approvals.js';
+import { addressesIn } from '../domain/emails.js';
+import { badRequest } from '../domain/errors.js';
 // Email section (owner only). Hermes or n8n posts messages to /api/email/intake with the automation
 // token; the owner reads them, drafts, sends (an approval Hermes/n8n carries out) and files documents.
 //   POST  /api/email/intake                    one message (see domain/email.js ingestEmail)
@@ -40,6 +43,23 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
     const access=accessOf(req);
     if (MAIL_SYNC_RESOURCE.scope!=='owner' || !access.isOwner || access.automation) throw forbidden('Sign in as the owner to manage the inbox.');
   }
+  app.post('/api/email/compose', async req=>{
+    human(req);
+    const actor=actorOf(req);
+    const {contactId,mailbox,subject,body,to}=req.body || {};
+    const settings=await emailSettings(db);
+    const c=(await db.query('SELECT email FROM contacts WHERE id=$1 AND deleted_at IS NULL',[contactId])).rows[0];
+    if(!c || !addressesIn(c.email).includes(to) || !sendingAddresses(settings).includes(mailbox)) throw badRequest('Check the contact address and sending mailbox.');
+    if(!subject?.trim() || !body?.trim() || /[\r\n]/.test(subject)) throw badRequest('Enter a subject and message.');
+    const payload={action:'send_email',contactId,mailbox,account:mailbox,to:[to],subject,body,via:settings.sendVia};
+    return db.transaction(async tx=>{
+      const approval=await createApproval(tx,{kind:'email',executor:settings.sendVia || 'hermes',
+        record_type:'contact',record_id:contactId,title:'Email '+to+' · '+subject,summary:body.slice(0,4000),payload},{actor});
+      await decide(tx,approval.id,{decision:'approve',payload},{actor});
+      return {id:approval.id,status:'queued'};
+    });
+  });
+
   app.get('/api/email/sync',async req=>{human(req);return latestSync(db)});
   app.post('/api/email/sync',async (req,reply)=>{
     human(req);

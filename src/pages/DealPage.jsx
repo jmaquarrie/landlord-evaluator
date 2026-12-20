@@ -1,3 +1,4 @@
+import { AttachmentsPanel } from '../os/components.jsx';
 import RecordRecipe from '../os/components/RecordRecipe.jsx';
 import { useMemo } from 'react';
 import { useStore } from '../state/store.jsx';
@@ -31,6 +32,7 @@ const TABS = [
   { id: 'long-term', label: 'Long-term vs index fund' },
   { id: 'viewing', label: 'Viewing' },
   { id: 'evidence', label: 'Evidence' },
+  { id: 'files', label:'Files' },
   { id: 'notes', label: 'Notes and offers' },
   { id: 'who-buys', label: 'Which entity buys' },
 ];
@@ -104,7 +106,7 @@ export default function DealPage({ id, tab = 'brr' }) {
               <SignalTags deal={deal} />
             </div>
             {deal.research && <details className="mt-2 text-sm">
-              <summary className="cursor-pointer text-teal">From Deal inbox · {deal.research.searches?.join(', ')}</summary>
+              <summary className="cursor-pointer text-teal">From Opportunities · {deal.research.searches?.join(', ')}</summary>
               <blockquote className="my-2 border-l-2 border-teal pl-3 text-muted">“{deal.research.quote}”</blockquote>
               <div className="flex flex-wrap gap-4 text-teal underline">
                 <a href={'#/deal-inbox/'+deal.research.id}>Original inbox listing</a>
@@ -190,6 +192,7 @@ export default function DealPage({ id, tab = 'brr' }) {
         {activeTab === 'cashflow' && <CashflowTab {...props} />}
         {activeTab === 'long-term' && <LongTermTab {...props} />}
         {activeTab === 'evidence' && <><EvidenceTab {...props} /><div className="mt-5"><DealArea deal={deal} /></div></>}
+        {activeTab === 'files' && (serverConfigured() ? <AttachmentsPanel recordType="deal" recordId={deal.id} canWrite title="Deal files" /> : <Notice>Connect to NectarOS to attach files.</Notice>)}
         {activeTab === 'notes' && <NotesTab {...props} />}
         {activeTab === 'who-buys' && <WhoBuysTab {...props} />}
         {activeTab === 'viewing' && <ViewingTab {...props} />}

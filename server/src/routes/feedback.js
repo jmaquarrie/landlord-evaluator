@@ -13,11 +13,23 @@ export default async function feedbackRoutes(app, { db }) {
   // dismissal must not be overwritten by an older confirmation.
   app.post('/api/feedback/complete', async (req) => {
     requireOwner(accessOf(req));
-    const { ids } = req.body || {};
+    const { ids, stage } = req.body || {};
     if (!Array.isArray(ids) || !ids.length || ids.some((id) => typeof id !== 'string' || !id)) {
       throw badRequest('Choose the open enhancements to mark as done.');
     }
     return db.transaction(async (tx) => {
+      if (stage==='uat' || stage==='finish') {
+        const ready = stage==='uat';
+        if (!ready) {
+          const batch = (await tx.query("SELECT id,uat_result FROM feedback WHERE status='uat' FOR UPDATE")).rows;
+          if (!batch.length || batch.some(r=>r.uat_result!=='pass' || !ids.includes(r.id))) throw badRequest('Pass all UAT items first, then refresh.');
+        }
+        const {rows}=await tx.query(ready
+          ? "UPDATE feedback SET status='uat',uat_result=NULL,updated_at=now() WHERE id=ANY($1::text[]) AND status='open' RETURNING id"
+          : "UPDATE feedback SET status='done',updated_at=now() WHERE id=ANY($1::text[]) AND status='uat' AND uat_result='pass' RETURNING id",[ids]);
+        await audit(tx,{actor:actorOf(req),action:'update',recordType:'feedback',recordId:'bulk',after:{stage,ids:rows.map(r=>r.id)}});
+        return {completed:rows.length};
+      }
       const { rows } = await tx.query(
         "UPDATE feedback SET status = 'done', updated_at = now() WHERE id = ANY($1::text[]) AND status = 'open' RETURNING id",
         [ids],

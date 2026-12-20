@@ -291,7 +291,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {defaults.blacklistedPostcodes.map((p) => (
-                  <Tag key={p} tone="neutral" title="Always excluded (global Deal inbox blacklist)">
+                  <Tag key={p} tone="neutral" title="Always excluded (global Opportunities blacklist)">
                     {p}
                   </Tag>
                 ))}
@@ -367,7 +367,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
               Refresh agents
             </Button>
           </div>
-          <a className={link+' text-sm'} href="#/workshop" target="_blank" rel="noreferrer">Create an agent in Agent Workshop ↗</a>
+          <a className={link+' text-sm'} href="#/workshop" target="_blank" rel="noreferrer">Create an agent in Agents ↗</a>
           <ErrorNotice error={agents.error} />
           {agents.data?.errors?.map((e) => (
             <Notice key={e.connection} tone="warning">
@@ -709,7 +709,7 @@ export default function ResearchSettings() {
       >
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <a className={link} href="#/deal-inbox">
-            Deal inbox · {newCount} new →
+            Opportunities · {newCount} new →
           </a>
           <span className="text-muted">{jobs.filter((j) => j.enabled).length} scheduled</span>
           <a className={link} href="#/settings/hermes">

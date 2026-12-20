@@ -1,3 +1,4 @@
+import { PropertyEdit } from './PropertyPage.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Button, Card, Modal, Notice, Row, Select, Tag, Toggle } from '../../components/ui.jsx';
@@ -168,6 +169,7 @@ function ActiveRecipesCard({ contact, companyLabel }) {
 }
 
 function Contact({ id }) {
+  const [compose,setCompose]=useState(false);
   const session = useSession();
   const contact = useLoad(() => api.get(`/api/contacts/${id}`), id);
   const companyId = contact.data?.company_id;
@@ -222,9 +224,11 @@ function Contact({ id }) {
     }))) return;
     act(async () => { await api.del(`/api/contacts/${c.id}`); navigate('/contacts'); });
   };
+  const canEmail=session.isOwner && c.email && !c.deleted_at;
+  const mailLink=canEmail ? <button className="text-teal underline" onClick={()=>setCompose(true)}>{c.email}</button> : c.email;
+  const editCore=canWrite && !c.deleted_at ? ()=>setEditing(true) : null;
   const quick = [
-    { label: 'Engage', icon:'↗', href:'#/engagement?contact='+encodeURIComponent(c.id), hide:!session.isOwner||!c.email||c.deleted_at },
-    { label: 'Email', icon: '✉', href: c.email ? `mailto:${c.email}` : null },
+    { label: 'Email', icon: '✉', onClick: canEmail ? ()=>setCompose(true) : null },
     { label: 'Call', icon: '☎', href: c.phone && !c.do_not_call ? `tel:${c.phone}` : null },
     { label: 'Log', icon: '✎', onClick: () => document.getElementById('contact-timeline')?.scrollIntoView({ behavior: 'smooth' }) },
     { label: 'Link', icon: '⧉', onClick: () => setLinking(true), hide: !canWrite },
@@ -254,6 +258,7 @@ function Contact({ id }) {
         )}
       </div>
       <ErrorNotice error={err} />
+      {compose && <ContactEmail contact={c} close={()=>setCompose(false)}/>}
       {companyToast && (
         <div className="mb-3">
           <Notice tone="success">
@@ -287,7 +292,7 @@ function Contact({ id }) {
                 ? <a href={companyHref(linkedCompany)} className="text-teal hover:underline">{companyLabel}</a>
                 : companyLabel)}
             </p>
-            {c.email && <p className="mt-1 truncate text-sm"><a className="text-teal hover:underline" href={`mailto:${c.email}`}>{c.email}</a></p>}
+            {c.email && <p className="mt-1 truncate text-sm">{mailLink}</p>}
             {session.isOwner && c.email && !c.deleted_at && <InboxFollow id={id}/>}
             <div className="mt-4 flex justify-center gap-3">
               {quick.map((q) => {
@@ -300,11 +305,11 @@ function Contact({ id }) {
             </div>
           </section>
           <Card title="About this contact">
-            <Row label="Company" value={companyLabel ? (linkedCompany?.id ? <a className="text-teal underline" href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />
-            <Row label="Email" value={c.email ? <a className="text-teal underline" href={`mailto:${c.email}`}>{c.email}</a> : '—'} />
-            <Row label="Phone" value={c.do_not_call ? c.phone || '—' : c.phone ? <a className="text-teal underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
-            <Row label="Preferred channel" value={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} />
-            <Row
+            <ContactField edit={editCore} label="Company" value={companyLabel ? (linkedCompany?.id ? <a className="text-teal underline" href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />
+            <ContactField edit={editCore} label="Email" value={c.email ? mailLink : '—'} />
+            <ContactField edit={editCore} label="Phone" value={c.do_not_call ? c.phone || '—' : c.phone ? <a className="text-teal underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
+            <ContactField edit={editCore} label="Preferred channel" value={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} />
+            <ContactField edit={editCore}
               label="Do not call"
               value={c.do_not_call ? <Tag tone="danger" title="Do not call (hard block)">DNC</Tag> : 'Allowed'}
             />
@@ -318,10 +323,10 @@ function Contact({ id }) {
                 />
               </div>
             )}
-            <Row label="Trades" value={c.trades?.length ? <span className="flex flex-wrap justify-end gap-1">{c.trades.map((t) => <Tag key={t} tone="warning">{t}</Tag>)}</span> : '—'} />
-            <Row label="Tags" value={c.tags?.length ? <span className="flex flex-wrap justify-end gap-1">{c.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span> : '—'} />
-            {(defs.data || []).filter((d) => !d.archived && d.starred).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />)}
-            <Row label="Follow up" value={c.next_follow_up_on ? `On ${dayMonth(c.next_follow_up_on)}` : c.follow_up_days ? `Every ${c.follow_up_days} days` : 'Cadence for the type'} />
+            <ContactField edit={editCore} label="Trades" value={c.trades?.length ? <span className="flex flex-wrap justify-end gap-1">{c.trades.map((t) => <Tag key={t} tone="warning">{t}</Tag>)}</span> : '—'} />
+            <ContactField edit={editCore} label="Tags" value={c.tags?.length ? <span className="flex flex-wrap justify-end gap-1">{c.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span> : '—'} />
+            {(defs.data || []).filter((d) => !d.archived && d.starred).map((d) => <ContactField edit={editCore && (()=>setAllFields(true))} key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />)}
+            <ContactField edit={editCore} label="Follow up" value={c.next_follow_up_on ? `On ${dayMonth(c.next_follow_up_on)}` : c.follow_up_days ? `Every ${c.follow_up_days} days` : 'Cadence for the type'} />
             <Row label="Added" value={dayMonth(c.created_at?.slice(0, 10))} />
             <button type="button" onClick={() => setAllFields(true)} className="mt-3 text-sm font-medium text-teal hover:underline">View all properties</button>
           </Card>
@@ -374,7 +379,7 @@ function Contact({ id }) {
           }}
         />
       )}
-      {allFields && <AllFieldsModal contact={c} canWrite={canWrite} onClose={() => { setAllFields(false); defs.reload(); }} onSaved={() => { contact.reload(); defs.reload(); }} />}
+      {allFields && <AllFieldsModal contact={c} canWrite={canWrite && !c.deleted_at} onEdit={()=>{setAllFields(false);setEditing(true);}} onClose={() => { setAllFields(false); defs.reload(); }} onSaved={() => { contact.reload(); defs.reload(); }} />}
       {linking && <LinkModal contactId={c.id} onClose={() => setLinking(false)} onSaved={() => { setLinking(false); links.reload(); }} />}
     </>
   );
@@ -384,7 +389,8 @@ function LinkedName({ link }) {
   const def = LINKABLE[link.record_type];
   const rec = useLoad(() => (def ? api.get(`/api/${def.path}/${link.record_id}`) : Promise.resolve(null)), link.record_id);
   const name = rec.data ? (def.name ? def.name(rec.data) : rec.data.name) : rec.error ? '(no access)' : '…';
-  return def ? <a className="font-medium text-teal hover:underline" href={def.href(link.record_id)}>{name}</a> : <span>{link.record_id}</span>;
+  return def ? <span className="inline-flex items-center gap-2"><a className="font-medium text-teal hover:underline" href={def.href(link.record_id)}>{name}</a>
+    {link.record_type==='property' && <PropertyEdit property={rec.data} onSaved={rec.reload}/>}</span> : <span>{link.record_id}</span>;
 }
 
 function LinkModal({ contactId, onClose, onSaved }) {
@@ -488,4 +494,51 @@ function Timeline({ contactId, canWrite, kinds, onLogged }) {
       )}
     </Card>
   );
+}
+
+function ContactEmail({contact,close}) {
+  const settings=useLoad(()=>api.get('/api/config/settings').then(s=>s.email?.ownAddresses || []),'sender-addresses');
+  const addresses=contact.email.toLowerCase().match(/[\w.+-]+@[\w.-]+\.[a-z]+/g) || [];
+  const [to,setTo]=useState(addresses[0]);
+  const [from,setFrom]=useState('');
+  const [subject,setSubject]=useState('');
+  const [body,setBody]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState(null);
+  const [sent,setSent]=useState(false);
+  const mailbox=(from || settings.data?.[0] || '').trim().toLowerCase();
+  async function submit(draft) {
+    setBusy(true);setError(null);
+    try {
+      if(draft) {
+        const r=await api.post('/api/recipes/email-template',{topic:[subject,body].join('\n')});
+        setSubject(r.subject.replaceAll('{{name}}',contact.name));
+        setBody(r.body.replaceAll('{{name}}',contact.name));
+      } else {
+        await api.post('/api/email/compose',{mailbox,to,contactId:contact.id,subject,body});
+        setSent(true);
+      }
+    } catch(e){setError(e);} finally {setBusy(false);}
+  }
+  return <Modal open title={'Email '+contact.name} onClose={close} footer={sent ? <Button onClick={close}>Close</Button> : <>
+    <Button disabled={busy || !(subject || body).trim()} onClick={()=>submit(true)}>Help me draft</Button>
+    <Button variant="primary" disabled={busy || !to || !mailbox || !subject.trim() || !body.trim() || /\{\{/.test(subject+body)} onClick={()=>submit(false)}>Approve and send</Button>
+  </>}>
+    {sent ? <Notice tone="success">Queued for delivery from {mailbox}.</Notice> : <div className="space-y-3">
+      <ErrorNotice error={error || settings.error}/>
+      {error && <a href="#/settings/assistant" className="text-sm underline">AI settings</a>}
+      <Select label="From" value={mailbox} onChange={setFrom} options={(settings.data || []).map(a=>({value:a.trim().toLowerCase(),label:a}))}/>
+      {!mailbox && <a href="#/settings/email" className="text-sm underline">Add your connected addresses in Email settings</a>}
+      <Select label="To" value={to} onChange={setTo} options={addresses.map(a=>({value:a,label:a}))}/>
+      <input aria-label="Subject" className="w-full rounded border border-line p-2" placeholder="Subject" value={subject} onChange={e=>setSubject(e.target.value)}/>
+      <textarea aria-label="Message" className="w-full rounded border border-line p-2" rows={9} placeholder="Write your message or give AI a topic" value={body} onChange={e=>setBody(e.target.value)}/>
+    </div>}
+  </Modal>;
+}
+
+function ContactField({edit,label,...rest}) {
+  return <div className="group flex items-center gap-2 border-t border-line/80">
+    <div className="min-w-0 flex-1"><Row label={label} {...rest}/></div>
+    {edit && <button aria-label={'Edit '+label} className="text-xs text-teal hover:underline sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" onClick={edit}>Edit</button>}
+  </div>;
 }

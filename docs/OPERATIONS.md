@@ -248,3 +248,38 @@ with the existing [per-file grant](https://developers.google.com/workspace/drive
 It works without the Picker key. To grant access to a new file, repair the key and use the Picker or upload
 a copy. Ask Docs lists linked documents even when they have no searchable text. Google-native files open
 in Drive, where the signed-in user also needs permission.
+
+## Versioning from 0.1.1
+
+The installation PR ships 0.1.1. Each subsequent PR merged into main
+increments the patch version in package.json and package-lock.json, e.g.
+0.1.2. For a larger release, apply the GitHub label `release:minor` (0.2.0)
+or `release:major` (1.0.0) before merging. Major takes priority.
+The Version merged PR workflow needs Actions enabled and permission to
+push to main. A rerun recognises its previous release commit. Deploy the
+release commit and restart the server to see the new version.
+
+## Closed deals
+
+Closed columns hide cards after 14 days. The server permanently removes
+deal attachments only after 14 days in Lost, Closed Lost or Dropped
+(case-insensitive). It skips stages marked open or won, purchases linked to
+properties and deals with prior wins. Reopening a deal stops the countdown.
+When the stage history is absent the last edit starts the grace period.
+Cleanup runs at startup and every 12 hours, including for existing files.
+Back up attachments before deployment. Linked Drive originals are retained.
+
+## n8n secure cookies
+
+Keep HTTPS and secure cookies on shared or remote installations. For an
+isolated local HTTP test only, first ensure the editor is reachable exclusively
+on loopback. For Docker, bind the published port to `127.0.0.1:5678:5678`
+and remove any public proxy or tunnel.
+
+To opt in, copy the setting from `deploy/n8n-local.env.example` into the
+**n8n service** environment. For Compose use the service's `environment`
+or `env_file` and recreate the n8n container. For a native process restart
+n8n with that environment. Open http://localhost:5678 on the same machine.
+This allows session cookies over HTTP and Safari may still block embedded
+cookies. Remove the override and restart or recreate n8n before enabling
+network access. NectarOS itself never disables n8n's cookie protections.

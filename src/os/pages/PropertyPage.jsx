@@ -833,6 +833,21 @@ function AgentCard({ p, agent, canWrite, onSet }) {
   );
 }
 
+export function PropertyEdit({property,onSaved}) {
+  const session=useSession();
+  const [editing,setEditing]=useState(false);
+  if(!property || !session.canWrite(property.entity_id)) return null;
+  return <span onClick={e=>e.stopPropagation()}>
+    <Button size="sm" onClick={()=>setEditing(true)}>Edit</Button>
+    {editing && <PropertyEditor property={property} close={()=>setEditing(false)} reload={onSaved}/>}
+  </span>;
+}
+
+function PropertyEditor({property,close,reload}) {
+  const defs=useFieldDefs('property');
+  return <EditPropertyModal p={property} defs={defs.data} onClose={close} onSaved={()=>{close();reload();}}/>;
+}
+
 function EditPropertyModal({ p, defs, onClose, onSaved }) {
   const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', custom: p.custom || {} });
   const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name', limit: 500 }), 'agents');

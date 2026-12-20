@@ -1,3 +1,4 @@
+import { cleanClosedFiles } from './domain/dealFiles.js';
 // Builds the HTTP app. index.js starts it; tests call buildApp with an in-memory database.
 import Fastify from 'fastify';
 import multipart from '@fastify/multipart';
@@ -135,6 +136,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(stateRoutes, { db });
   await app.register(configRoutes, { db });
   const storage = createStorage({ db, dir: attachmentsDir, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
+  app.decorate('cleanClosedFiles',()=>cleanClosedFiles(db,storage));
   await app.register(storageRoutes, { storage });
   await app.register(attachmentRoutes, { db, attachmentsDir, storage });
   await app.register(statementRoutes, { db, attachmentsDir, storage, ...(statementAi !== undefined ? { ai: statementAi } : {}), fetchImpl });

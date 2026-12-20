@@ -1,3 +1,4 @@
+import { PropertyEdit } from './PropertyPage.jsx';
 import { useState } from 'react';
 import { Button, Card, Modal, Select, Tabs, Tag, TextInput, Toggle } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
@@ -59,6 +60,7 @@ function PropertiesTab() {
             { key: 'nation', label: 'Nation', render: (p) => NATIONS.find((n) => n.value === p.nation)?.label ?? p.nation },
             { key: 'status', label: 'Status', render: (p) => <Tag>{p.status}</Tag> },
             { key: 'acquired_on', label: 'Bought', render: (p) => dayMonth(p.acquired_on) },
+            { key:'edit', label:'',render:p=><PropertyEdit property={p} onSaved={list.reload}/> },
           ]}
         />
       )}

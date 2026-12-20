@@ -267,8 +267,8 @@ function Project({ id }) {
           {canWrite && (
             <Button size="sm" onClick={() => setEditingTask({ stage: prog.next?.stage || stageNames[0] })}>+ Add task</Button>
           )}
-          <Budget changed={()=>refresh(v=>v+1)} p={p} canWrite={canWrite} onLinked={project.reload} />
-          <ProjectReview key={revision} p={p} canWrite={canWrite} onSaved={project.reload} />
+          {!p.data?.hideBudget && <Budget changed={()=>refresh(v=>v+1)} p={p} canWrite={canWrite} onLinked={project.reload} />}
+          {!p.data?.hideReview && <ProjectReview key={revision} p={p} canWrite={canWrite} onSaved={project.reload} />}
         </div>
         <div className="space-y-2.5">
           <Card title="Key dates">
@@ -277,6 +277,7 @@ function Project({ id }) {
             <Row label="Planned finish" value={dayMonth(list.map((t) => t.due_on).filter(Boolean).sort().at(-1))} />
             <Row label="Tasks done" value={`${prog.done} of ${prog.total}`} />
           </Card>
+          <ProjectNotes key={p.id} project={p} canWrite={canWrite} reload={project.reload}/>
           <DriveFiles recordType="project" recordId={p.id} canWrite={canWrite} title="Photos and evidence" compact />
         </div>
       </div>
@@ -466,4 +467,28 @@ function Budget({ p, canWrite, changed, onLinked }) {
       </Card>}
     </>
   );
+}
+
+function ProjectNotes({project,canWrite,reload}) {
+  const {isOwner} = useSession();
+  const [description,setDescription]=useState(project.data?.description || '');
+  const [hidden,setHidden]=useState({hideBudget:!!project.data?.hideBudget,hideReview:!!project.data?.hideReview});
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState(null);
+  async function submit(ai) {
+    setBusy(true);setError(null);
+    try {
+      if(ai) setDescription((await api.post('/api/recipes/project-description',{name:project.name,description})).description);
+      else {await api.patch('/api/projects/'+project.id,{data:{...project.data,...hidden,description}});reload();}
+    } catch(e){setError(e);} finally{setBusy(false);}
+  }
+  if(!canWrite && !description) return null;
+  return <Card title="Project description">
+    <ErrorNotice error={error}/>
+    <textarea disabled={!canWrite || busy} aria-label="Project description" rows={5} className="w-full rounded border border-line p-2 text-sm" value={description} onChange={e=>setDescription(e.target.value)}/>
+    {canWrite && <>
+      {Object.keys(hidden).map(k=><label className="mr-3 text-sm" key={k}><input type="checkbox" checked={!hidden[k]} onChange={()=>setHidden({...hidden,[k]:!hidden[k]})}/> Show {k.slice(4)}</label>)}
+      <div className="mt-2 flex gap-2">{isOwner && <Button size="sm" disabled={busy} onClick={()=>submit(true)}>Help me draft</Button>}<Button size="sm" disabled={busy} onClick={()=>submit(false)}>Save</Button></div>
+    </>}
+  </Card>;
 }

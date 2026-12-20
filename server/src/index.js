@@ -31,6 +31,9 @@ const app = await buildApp({
 
 // Contacts archived longer than Settings > archive.contactDays are deleted for good, twice a day.
 const purge = () => purgeArchived(db).then((r) => r.purged && app.log.info(`Purged ${r.purged} archived contacts`)).catch((e) => app.log.error(e));
+const cleanDeals=()=>app.cleanClosedFiles().catch(e=>app.log.error(e));
+cleanDeals();
+setInterval(cleanDeals,12*3600*1000).unref();
 purge();
 setInterval(purge, 12 * 3600 * 1000).unref();
 

@@ -91,7 +91,9 @@ export async function listRecipes(
     where.push(`NOT (is_one_shot = true AND hidden_after IS NOT NULL AND hidden_after < now())`);
   }
   const { rows } = await db.query(
-    `SELECT * FROM recipes ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY is_example DESC, name ASC`,
+    `SELECT recipes.*, (SELECT jsonb_build_object('id',r.id,'dry_run',r.dry_run,'status',r.status)
+      FROM recipe_runs r WHERE r.recipe_id=recipes.id AND recipes.is_one_shot
+      ORDER BY dry_run,started_at DESC LIMIT 1) AS last_run FROM recipes ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY is_example DESC, name ASC`,
     params,
   );
   return rows;
@@ -252,6 +254,11 @@ async function hydrateRecordContext(db, recordType, recordId) {
   if (!db || !recordType || !recordId) return null;
   const type = String(recordType).toLowerCase();
   try {
+    if (type === 'call') {
+      const row=(await db.query('SELECT id,contact_id,property_id,direction,from_number,to_number FROM call_records WHERE id=$1',[recordId])).rows[0];
+      if(!row) return null;
+      return {record:row,propertyId:row.property_id,fields:{contactId:row.contact_id,phone:row.direction==='outbound'?row.to_number:row.from_number}};
+    }
     if (type === 'contact') {
       const row = (await db.query('SELECT * FROM contacts WHERE id = $1 AND deleted_at IS NULL', [recordId])).rows[0];
       if (!row) return null;
@@ -377,6 +384,12 @@ export async function startRun(
   const resolvedRecordId = recordId || record_id || inputs?.recordId || inputs?.record_id || recipe.attached_record_id || null;
   const hydrated = await hydrateRecordContext(db, resolvedRecordType, resolvedRecordId);
 
+  if (recipe.is_one_shot && !dryRun) {
+    if (!hydrated || recipe.attached_record_type!==resolvedRecordType || recipe.attached_record_id!==resolvedRecordId)
+      throw badRequest('Choose one existing target in the one-shot builder.');
+    if ((await db.query('SELECT 1 FROM recipe_runs WHERE recipe_id=$1 AND NOT dry_run LIMIT 1',[recipe.id])).rows.length)
+      throw badRequest('This one shot has already run.');
+  }
   const mergedInputs = { ...(inputs && typeof inputs === 'object' ? inputs : {}) };
   if (hydrated?.fields) {
     for (const [k, v] of Object.entries(hydrated.fields)) {
@@ -414,9 +427,9 @@ export async function startRun(
 
   const { rows } = await db.query(
     `INSERT INTO recipe_runs
-       (id, recipe_id, recipe_version, dry_run, mock_scenario, inputs, limits, status, current_step_id, context, property_id, record_type, record_id, one_shot, expires_at, started_at, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 'running', $8, $9, $10, $11, $12, $13, $14, $15, $16)
-     RETURNING *`,
+       (id, recipe_id, recipe_version, dry_run, mock_scenario, inputs, limits, status, current_step_id, context, property_id, record_type, record_id, one_shot, expires_at, started_at, created_by, single_use_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'running', $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+     ON CONFLICT (single_use_id) DO NOTHING RETURNING *`,
     [
       runId,
       recipe.id,
@@ -434,8 +447,10 @@ export async function startRun(
       expiresAt,
       now.toISOString(),
       actor,
+      recipe.is_one_shot && !dryRun ? recipe.id : null,
     ],
   );
+  if (!rows.length) throw badRequest('This one shot has already run.');
   const run = rows[0];
 
   if (firstStep) {
@@ -1294,9 +1309,21 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
 
   // Fan-out if config.forEach (or step.forEach) is defined on a root step run
   const rawConfig = step.config || {};
-  const forEachExpr = rawConfig.forEach || step.forEach;
+  let forEachExpr = rawConfig.forEach || step.forEach;
+  if (!forEachExpr && sr.item_index===null && canonicalStepType(step.type)==='email.send' &&
+      /^\{\{\s*item\.email\s*\}\}$/.test(rawConfig.to || '')) {
+    const sources=Object.values(ctx.steps || {}).filter(s=>s.output?.source==='research.find');
+    if(sources.length>1) throw badRequest('Choose a contact search in Repeat for each item.');
+    if(sources.length===1) {
+      const matches=sources[0].output.items;
+      if(!matches.length || matches.some(c=>!c.email && !(rawConfig.channel==='auto' && c.phone)))
+        throw badRequest('Check the search results. Every supplier needs an email address or a phone for Auto.');
+      forEachExpr=matches;
+    } else if (ctx.inputs.email) ctx.item=ctx.inputs;
+  }
+  if(!forEachExpr && !ctx.item && ctx.inputs.phone && rawConfig.to==='{{item.phone}}') ctx.item=ctx.inputs;
   if (forEachExpr && sr.item_index === null) {
-    const rawItems = resolveTemplates(forEachExpr, ctx);
+    const rawItems = Array.isArray(forEachExpr) ? forEachExpr : resolveTemplates(forEachExpr, ctx);
     const items = Array.isArray(rawItems) ? rawItems : (rawItems ? [rawItems] : []);
     if (!items.length) {
       return { status: 'succeeded', output: { items: [], threads: [], count: 0 } };
@@ -1365,7 +1392,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
           });
         }
       }
-      return { status: 'succeeded', output: { items, count: items.length } };
+      return { status: 'succeeded', output: { source:'research.find', items, count: items.length } };
     }
 
     case 'email.send':

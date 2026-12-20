@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 // Shared UI building blocks — ClickUp 3.0 inspired density, crisp micro-borders and mobile-friendly touch targets.
 import { useEffect, useId, useRef, useState } from 'react';
 
@@ -348,8 +349,8 @@ export function Modal({ open, title, onClose, children, footer, wide }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto overscroll-contain bg-ink/45 backdrop-blur-[1px] sm:items-start sm:p-6" onMouseDown={onClose}>
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto overscroll-contain bg-ink/45 backdrop-blur-[1px] sm:items-start sm:p-6" onMouseDown={onClose}>
       <div
         ref={panel}
         tabIndex={-1}
@@ -368,7 +369,7 @@ export function Modal({ open, title, onClose, children, footer, wide }) {
         <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3 sm:px-4">{children}</div>
         {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-3.5 py-2 sm:px-4 pb-safe">{footer}</footer>}
       </div>
-    </div>
+    </div>, document.body
   );
 }
 

@@ -12,7 +12,7 @@ const RECORD_SECTIONS = new Set(['deal', 'property', 'entity', 'contact', 'proje
 
 const SECTION_LABELS = {
   '': 'Today', today: 'Today', dashboards: 'Dashboards',
-  deals: 'Deals › Pipeline', 'buy-box': 'Deals › Buy box', 'deal-inbox': 'Deals › Deal inbox', workflows: 'Workflows', workshop:'Agent Workshop', deal: 'Deal', areas: 'Deals › Area finder', rents: 'Deals › Rents', outreach: 'Deals › Outreach', assumptions: 'Deals › Assumptions',
+  deals: 'Deals › Pipeline', 'buy-box': 'Deals › Buy box', 'deal-inbox': 'Deals › Opportunities', workflows: 'Workflows', workshop:'Agent Workshop', deal: 'Deal', areas: 'Deals › Area finder', rents: 'Deals › Rents', outreach: 'Deals › Outreach', assumptions: 'Deals › Assumptions',
   projects: 'Projects', project: 'Project', portfolio: 'Portfolio', property: 'Property', entity: 'Entity',
   contacts: 'Contacts', contact: 'Contact', engagement:'Engagement', email: 'Email', chat: 'Chat', ask: 'Ask Docs',
   finance: 'Finance', growth: 'Growth', statement: 'Statement', settings: 'Settings',
@@ -22,6 +22,7 @@ const titleCase = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/[-_]/g,
 
 export const STATUS_OPTIONS = [
   { value: 'open', label: 'Open' },
+  { value: 'uat', label:'UAT' },
   { value: 'done', label: 'Done' },
   { value: 'dropped', label: 'Dropped' },
 ];
@@ -57,6 +58,8 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState(item.body);
   const [status, setStatus] = useState(item.status);
+  const [result,setResult]=useState(item.uat_result || '');
+  const [comment,setComment]=useState(item.uat_comment || '');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState(null);
@@ -66,7 +69,7 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
     if (!body.trim()) return;
     setBusy(true); setError(null);
     try {
-      onSaved(await api.patch(`/api/feedback/${item.id}`, { body: body.trim(), status }));
+      onSaved(await api.patch(`/api/feedback/${item.id}`, { body: body.trim(), status, uat_result:result || null, uat_comment:comment }));
       setOpen(false);
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
@@ -84,9 +87,9 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
         <button type="button" onClick={() => setOpen(true)} title={item.body}
           className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-paper">
           <span className="shrink-0 font-mono text-[11px] text-muted">F-{item.number}</span>
-          <span className={cx('min-w-0 flex-1 truncate', item.status !== 'open' && 'text-muted line-through decoration-muted/40')}>{item.body}</span>
+          <span className={cx('min-w-0 flex-1 truncate', ['done','dropped'].includes(item.status) && 'text-muted line-through decoration-muted/40')}>{item.body}</span>
           {showPage && item.context && <span className="hidden shrink-0 truncate text-xs text-muted sm:block sm:max-w-[240px]">{item.context}</span>}
-          {item.status !== 'open' && <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium', item.status === 'done' ? 'bg-teal-soft text-teal' : 'bg-paper text-muted')}>{item.status}</span>}
+          {item.status !== 'open' && <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium', item.status === 'done' ? 'bg-teal-soft text-teal' : 'bg-paper text-muted')}>{item.status==='uat' ? item.uat_result || 'Pending' : item.status}</span>}
         </button>
       </li>
     );
@@ -101,7 +104,10 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save(); if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }}
         className="w-full resize-y rounded-md border border-line bg-white px-2.5 py-2 text-sm focus:border-teal focus:outline-none" />
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Segmented size="sm" label="Status" value={status} onChange={setStatus} options={STATUS_OPTIONS} />
+        {status==='uat' ? <div className="grid w-full gap-2">
+          <Segmented label="Test result" value={result} onChange={setResult} options={[{value:'',label:'Pending'},{value:'pass',label:'Pass'},{value:'fail',label:'Fail'}]}/>
+          <textarea aria-label="UAT comments" className="w-full rounded border border-line p-2" rows={3} placeholder="Test comments or steps to reproduce" value={comment} onChange={e=>setComment(e.target.value)}/>
+        </div> : <Segmented size="sm" label="Status" value={status} onChange={setStatus} options={STATUS_OPTIONS.filter(o=>o.value!=='done' || status==='done')} />}
         <div className="ml-auto flex items-center gap-1">
           {confirm
             ? <Button size="sm" variant="danger" onClick={remove} disabled={busy}>Confirm delete</Button>
@@ -200,7 +206,7 @@ export default function FeedbackTab({ route, mobileSlot }) {
           <ul className="-mx-2 mt-3 min-h-0 flex-1 space-y-0.5 overflow-y-auto border-t border-line px-2 pt-2">
             {items.length === 0 && <li className="px-2 py-2 text-sm text-muted">Nothing on this page yet.</li>}
             {items.map((it) => (
-              <FeedbackItem key={it.id} item={it}
+              <FeedbackItem key={it.id+it.updated_at} item={it}
                 onSaved={(row) => setItems((xs) => xs.map((x) => (x.id === row.id ? row : x)))}
                 onDeleted={(id) => setItems((xs) => xs.filter((x) => x.id !== id))} />
             ))}
@@ -224,20 +230,22 @@ export function EnhancementsSettings() {
   }, []);
   useEffect(() => { load().catch(setError); }, [load]);
   const complete = async () => {
-    const ids = items.filter((i) => i.status === 'open').map((i) => i.id);
+    const finish=filter==='uat';
+    const ids = items.filter((i) => i.status === (finish?'uat':'open')).map((i) => i.id);
     if (!ids.length) return;
     if (!(await confirmDialog({
-      title: 'Mark enhancements as done',
-      message: `Mark all ${ids.length} open enhancements as done? Dropped items will stay dropped.`,
-      confirmLabel: 'Mark as done',
+      title: finish ? 'Complete testing' : 'Ready for UAT',
+      message: finish ? 'Move all passed items to Done?' : 'Move all open items to user acceptance testing?',
+      confirmLabel: finish ? 'Move to Done' : 'Ready for UAT',
       cancelLabel: 'Cancel',
       danger: false,
     }))) return;
     setBusy(true);
     setError(null);
     try {
-      const { completed } = await api.post('/api/feedback/complete', { ids });
-      setMessage(completed + ' marked as done. Reopen an item from the Done tab.');
+      const { completed } = await api.post('/api/feedback/complete', { ids, stage:finish?'finish':'uat' });
+      setMessage(completed + (finish?' completed.':' ready for testing.'));
+      setFilter(finish?'done':'uat');
       await load();
     } catch (e) { setError(e); }
     finally { setBusy(false); }
@@ -276,7 +284,7 @@ export function EnhancementsSettings() {
           <p className="text-sm text-muted">Feedback from every page. Export the selected status for review.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={complete} disabled={busy || !count('open')}>Mark all as done</Button>
+          <Button size="sm" onClick={complete} disabled={busy || (filter==='uat' ? !count('uat') || shown.some(i=>i.uat_result!=='pass') : !count('open'))}>{filter==='uat'?'Move passed batch to Done':'Mark all ready for UAT'}</Button>
           <Button size="sm" variant="primary" onClick={() => download('md')}>Download .md</Button>
           <Button size="sm" onClick={() => download('json')}>.json</Button>
         </div>
@@ -295,7 +303,7 @@ export function EnhancementsSettings() {
               <span className="font-mono text-[11px] text-muted">{p}</span>
             </div>
             <ul className="space-y-0.5">
-              {groups.get(p).rows.map((it) => <FeedbackItem key={it.id} item={it} showPage onSaved={update} onDeleted={drop} />)}
+              {groups.get(p).rows.map((it) => <FeedbackItem key={it.id+it.updated_at} item={it} showPage onSaved={update} onDeleted={drop} />)}
             </ul>
           </div>
         ))}

@@ -525,6 +525,16 @@ export default async function recipeRoutes(
     return result.data;
   });
 
+  app.post('/api/recipes/project-description', async req=>{
+    requireOwner(accessOf(req));
+    if(!askAi?.url || !askAi?.model) throw badRequest('Set up Ask AI in Settings › Assistant and AI.');
+    const draft=await chatJson({db,ai:askAi,fetchImpl,job:'recipe_draft',actor:actorOf(req),
+      system:'Draft a concise UK English project description. Return JSON with a description string. Use only the supplied facts and do not make commitments.',
+      user:JSON.stringify(req.body).slice(0,6000)});
+    if(!draft?.description?.trim()) throw badRequest('No description returned.');
+    return {description:draft.description};
+  });
+
   app.post('/api/recipes/email-template', async (req) => {
     requireOwner(accessOf(req));
     const topic = String(req.body?.topic || '').trim();

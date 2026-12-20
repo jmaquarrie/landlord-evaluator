@@ -370,7 +370,20 @@ export async function latestWeeklySummary(db, { now = new Date(), scopeType = 'a
     'SELECT * FROM weekly_summaries WHERE scope_type = $1 AND scope_id = $2 ORDER BY generated_at DESC LIMIT 1',
     [scope.scopeType, scope.scopeId],
   )).rows[0] || null;
+  const on = now.toISOString().slice(0,10);
+  const metrics = await monthlyPerformanceMetrics(db,{on,...scope});
+  const end = new Date(on.slice(0,7)+'-01T00:00:00Z');
+  end.setUTCMonth(end.getUTCMonth()-1);
+  end.setUTCDate(0);
+  const older = await booksReport(db,{from:end.toISOString().slice(0,7)+'-01',to:end.toISOString().slice(0,10),
+    entityIds:scope.scopeType==='entity' ? [scope.scopeId] : (await db.query('SELECT id FROM entities WHERE archived_at IS NULL')).rows.map(r=>r.id)});
+  const first=scope.scopeType==='property' ? older.properties.find(p=>p.property_id===scope.scopeId) : older.totals;
   return {
+    metrics,months:[
+      {month:end.toISOString().slice(0,7),income:first?.income || 0,costs:first?.costs || 0},
+      {month:metrics.prevMonth,income:metrics.prevIncome,costs:metrics.prevCosts},
+      {month:metrics.month,income:metrics.income,costs:metrics.costs},
+    ],
     summary: latest,
     currentWeekKey,
     hasCurrentWeek: Boolean(current),

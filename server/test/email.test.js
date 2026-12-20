@@ -351,3 +351,15 @@ describe('mailbox conversations',()=>{
     expect(await waiting()).toBe(false);
   });
 });
+
+it('queues contact email only from a configured mailbox to an address on the contact',async()=>{
+  const mailbox='landlord@owner.test',to='plumber@suppliers.test';
+  await call('PUT','/api/config/settings/email',{value:{ownAddresses:[mailbox],sendVia:'hermes'}});
+  const c=await call('POST','/api/contacts',{name:'Plumber',email:to});
+  const send=patch=>call('POST','/api/email/compose',{contactId:c.body.id,mailbox,to,subject:'Availability',body:'When can you visit?',...patch});
+  expect((await send({to:'someone@else.test'})).status).toBe(400);
+  expect((await send({mailbox:'unknown@else.test'})).status).toBe(400);
+  const queued=await send({});
+  expect(queued.body).toMatchObject({status:'queued'});
+  expect((await db.query('SELECT * FROM approvals WHERE id=$1',[queued.body.id])).rows[0]).toMatchObject({status:'approved',payload:{mailbox,to:[to]}});
+});
