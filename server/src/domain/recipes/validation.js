@@ -88,8 +88,8 @@ export const STEP_TYPES = {
   },
   log: {
     type: 'log',
-    label: 'Log to property file',
-    description: 'Write an entry to the property log and audit trail.',
+    label: 'Log to record',
+    description: 'Write an entry to the attached record and audit trail.',
     category: 'data',
     canCommit: false,
   },

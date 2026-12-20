@@ -1,3 +1,4 @@
+import {ActivityButton} from './components/Activity.jsx';
 // A generic list + add/edit form for any record type, driven by a field list.
 // Used for loans, insurance, compliance items, ledger lines, tasks and more.
 import { useState } from 'react';
@@ -74,6 +75,7 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
       footer={
         <>
           {record?.id && onDelete && <Button variant="danger" className="mr-auto" onClick={remove}>Delete</Button>}
+          <ActivityButton type={path} id={record?.id}/>
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" onClick={save} disabled={busy || missing}>Save</Button>
         </>

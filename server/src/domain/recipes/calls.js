@@ -66,6 +66,20 @@ function ruleMatches(rule, { triage, inPropertyFile }) {
   return Boolean(m.urgency || m.inPropertyFile || (Array.isArray(m.categories) && m.categories.length));
 }
 
+// Queue acceptance is not an outcome. Correlate even when the final webhook omits metadata.
+export async function queueCall(db,result,{phone,contactId,propertyId,runId,stepRunId,now}) {
+  if (!result.providerCallId) throw badRequest('The provider returned no call ID.');
+  const {rows}=await db.query(`INSERT INTO call_records
+    (id,direction,provider,provider_call_id,to_number,contact_id,property_id,run_id,step_run_id,started_at,status,summary,inbox_state)
+    VALUES ($1,'outbound',$2,$3,$4,$5,$6,$7,$8,$9,'queued','Awaiting call report','read')
+    ON CONFLICT (provider,provider_call_id) DO UPDATE SET
+      run_id=coalesce(call_records.run_id,excluded.run_id),step_run_id=coalesce(call_records.step_run_id,excluded.step_run_id),
+      contact_id=coalesce(call_records.contact_id,excluded.contact_id),property_id=coalesce(call_records.property_id,excluded.property_id)
+    RETURNING *`,[newId(),result.provider || 'vapi',result.providerCallId,phone,contactId || null,
+      propertyId || null,runId || null,stepRunId || null,now]);
+  return rows[0];
+}
+
 export async function processCallEvent(
   db,
   event = {},
@@ -73,9 +87,14 @@ export async function processCallEvent(
 ) {
   const provider = event.provider || 'mock';
   const providerCallId = event.providerCallId || event.provider_call_id || `call-${newId().slice(0, 10)}`;
+  let queued;
   if (provider === 'vapi') {
     const seen = await db.query('SELECT * FROM call_records WHERE provider=$1 AND provider_call_id=$2',[provider,providerCallId]);
-    if (seen.rows.length) return {...seen.rows[0],duplicate:true};
+    queued = seen.rows[0];
+    if (queued && queued.status!=='queued') return {...queued,duplicate:true};
+    if (queued) event = {...event,direction:'outbound',toNumber:queued.to_number || event.toNumber,
+      contactId:queued.contact_id || event.contactId,propertyId:queued.property_id || event.propertyId,
+      runId:queued.run_id || event.runId,stepRunId:queued.step_run_id || event.stepRunId};
   }
   const direction = event.direction === 'outbound' ? 'outbound' : 'inbound';
   const fromNumber = event.fromNumber || event.from_number || null;
@@ -136,7 +155,9 @@ export async function processCallEvent(
   if (requestedDnc) {
     extracted = { ...(extracted || {}), doNotCall: true };
     if (contact?.id) {
-      await db.query('UPDATE contacts SET do_not_call = true, updated_at = now() WHERE id = $1', [contact.id]);
+      const changed = await db.query('UPDATE contacts SET do_not_call = true, updated_at = now() WHERE id = $1 AND NOT do_not_call RETURNING id', [contact.id]);
+      if (changed.rows.length) await audit(db,{actor:'calls',action:'update',recordType:'contacts',recordId:contact.id,
+        before:{do_not_call:false},after:{do_not_call:true}});
       await writeRecipeAudit(db, {
         runId,
         stepRunId,
@@ -222,7 +243,16 @@ export async function processCallEvent(
        $13, $14, $15, $16, $17,
        $18, $19, $20, $21, $22, $23
      )
-     ON CONFLICT (provider, provider_call_id) DO NOTHING
+     ON CONFLICT (provider, provider_call_id) DO UPDATE SET
+       status=excluded.status,duration_sec=excluded.duration_sec,started_at=excluded.started_at,
+       from_number=excluded.from_number,to_number=coalesce(excluded.to_number,call_records.to_number),
+       recording_url=excluded.recording_url,recording_expires_at=excluded.recording_expires_at,
+       transcript=excluded.transcript,summary=excluded.summary,action_items=excluded.action_items,
+       extracted=excluded.extracted,triage=excluded.triage,inbox_state=excluded.inbox_state,
+       forwarded_to=excluded.forwarded_to,retain_until=excluded.retain_until,updated_at=now(),
+       contact_id=coalesce(call_records.contact_id,excluded.contact_id),
+       property_id=coalesce(call_records.property_id,excluded.property_id)
+     WHERE call_records.status='queued'
      RETURNING *`,
     [
       callId, direction, provider, providerCallId, fromNumber, toNumber,
@@ -266,13 +296,13 @@ export async function processCallEvent(
   if (actions.includes('logProperty') && propertyId) {
     const alreadyLogged = (await db.query(
       'SELECT id FROM property_log_entries WHERE call_id = $1 LIMIT 1',
-      [callId],
+      [savedCall.id],
     )).rows[0];
     if (!alreadyLogged) {
       await db.query(
         `INSERT INTO property_log_entries (id, property_id, run_id, call_id, entry_type, text, created_by)
          VALUES ($1, $2, $3, $4, 'call', $5, 'triage')`,
-        [newId(), propertyId, runId, callId, `${contact?.name || targetPhone || 'Caller'}: ${summary}`],
+        [newId(), propertyId, runId, savedCall.id, `${contact?.name || targetPhone || 'Caller'}: ${summary}`],
       );
     }
   }
@@ -491,6 +521,8 @@ export async function callbackFromCall(db, id, { providers, actor = 'owner', now
     ownerName,
     idempotencyKey: `callback:${id}:${now.toISOString().slice(0, 16)}`,
   });
+  if (!res.immediateResult) await queueCall(db,res,{phone:to,contactId:contact?.id,propertyId:call.property_id,now});
+  else await processCallEvent(db,{...res.immediateResult,contactId:contact?.id,propertyId:call.property_id},{providers,now});
   await db.query(`UPDATE call_records SET inbox_state = 'actioned', updated_at = now() WHERE id = $1`, [id]);
   await writeRecipeAudit(db, {
     runId: call.run_id,
@@ -686,23 +718,7 @@ export async function placeOneShotCall(
       { providers, now },
     );
   } else {
-    const { rows } = await db.query(
-      `INSERT INTO call_records (id, direction, provider, provider_call_id, to_number, contact_id, property_id, started_at, status, summary)
-       VALUES ($1, 'outbound', $2, $3, $4, $5, $6, $7, 'completed', $8)
-       ON CONFLICT (provider, provider_call_id) DO UPDATE SET updated_at = now()
-       RETURNING *`,
-      [
-        newId(),
-        providerResult.provider || 'vapi',
-        providerResult.providerCallId,
-        phone,
-        contact?.id || null,
-        propertyId || null,
-        now.toISOString(),
-        `Outbound one-shot call queued (${goal || 'Call'}).`,
-      ],
-    );
-    callRecord = rows[0];
+    callRecord = await queueCall(db,providerResult,{phone,contactId:contact?.id,propertyId,now});
   }
 
   const actionsTaken = [];
@@ -713,7 +729,7 @@ export async function placeOneShotCall(
     || /\b(pencil you in|booked|viewing|meeting|appointment|confirmed slot|thursday|tuesday)\b/i.test(combinedText),
   );
 
-  if ((autoBookCalendar || mayCommit) && agreedViewing) {
+  if (callRecord?.status==='completed' && (autoBookCalendar || mayCommit) && agreedViewing) {
     const startAt = callRecord?.extracted?.startAt
       || scheduledFor
       || new Date(now.getTime() + 48 * 3600000).toISOString();

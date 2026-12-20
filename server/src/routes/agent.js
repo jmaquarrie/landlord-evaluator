@@ -1,3 +1,4 @@
+import {activityTarget,appendActivity,recordActivity,recordCalls} from '../domain/activity.js';
 // Agent operations: approval queue, AI usage and cap, document search and questions.
 //   POST /api/approvals                    propose (Hermes, n8n): { kind, title, summary, payload, record_type, record_id, entity_id, executor, expiresInDays }
 //   GET  /api/approvals?status=&executor=  list (the executor polls ?status=approved&executor=n8n)
@@ -54,6 +55,23 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
   );
   await app.register(engagementRoutes,{db,runEngagement,notify:notifier,fetchImpl,env:env||process.env});
   await app.register(emailRoutes, { db, storage, notify: notifier, fetchImpl, ...(env ? { env } : {}), ...(statementAi !== undefined ? { statementAi } : {}) });
+
+  app.post('/api/agent/activity', async req => {
+    requireOwner(accessOf(req));
+    return recordActivity(db,req.body || {});
+  });
+  app.post('/api/agent/activity/last-call', async req => {
+    requireOwner(accessOf(req));
+    const {type,id}=await activityTarget(db,req.body?.type,req.body?.id);
+    const [last]=await recordCalls(db,type,id,1,true);
+    return {summary:last?.summary || ''};
+  });
+  app.post('/api/agent/activity/note', async (req,reply) => {
+    requireOwner(accessOf(req));
+    const result=await appendActivity(db,req.body || {},actorOf(req));
+    reply.code(201);
+    return result;
+  });
 
   app.post('/api/agent/records', async req => {
     requireOwner(accessOf(req));

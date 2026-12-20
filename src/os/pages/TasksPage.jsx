@@ -1,3 +1,4 @@
+import {ActivityButton} from '../components/Activity.jsx';
 import { useMemo, useState } from 'react';
 import { Button, Card, EmptyState, Modal, Notice, Segmented, Select, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
@@ -431,6 +432,7 @@ function TaskEditor({task,projects,rows,people,canWrite,isOwner,onOneShot,onClos
   return <Modal open wide title={task.id ? 'Task details' : form.parent_id ? 'New subtask' : 'New task'} onClose={close}
     footer={<>
       {task.id && canWrite && <Button className="mr-auto" variant="danger" disabled={busy} onClick={remove}>Delete</Button>}
+      <ActivityButton type="task" id={task.id}/>
       {task.id && isOwner && <Button disabled={busy} onClick={()=>window.dispatchEvent(new CustomEvent('nectar:ask-task',{detail:task.id}))}>Ask Hermes</Button>}
       {task.id && isOwner && onOneShot && (
         <Button disabled={busy} onClick={() => { close(); onOneShot(); }}>

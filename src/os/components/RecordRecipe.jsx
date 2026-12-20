@@ -1,3 +1,4 @@
+import {ActivityButton} from '../components/Activity.jsx';
 import { lazy, Suspense, useState } from 'react';
 import { Button } from '../../components/ui.jsx';
 import { useSession } from '../session.jsx';
@@ -18,6 +19,7 @@ export default function RecordRecipe({type, record}) {
     propertyId: type === 'property' ? record.id : record.property_id,
   };
   return <>
+    {!['contact','company'].includes(type) && <ActivityButton type={type} id={record.id}/>}
     <Button onClick={() => setOpen(true)}>Add recipe</Button>
     {open && <Suspense fallback="Loading recipes…"><Run key={record.id} record={record} recordType={type} initialInputs={initialInputs} onClose={() => setOpen(false)}/></Suspense>}
   </>;

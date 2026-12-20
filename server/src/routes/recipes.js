@@ -567,7 +567,7 @@ export default async function recipeRoutes(
     const calendar = await setting(db, 'calendar_sync') || {};
     const { rows: [last] } = await db.query(`SELECT max(created_at) AS report,
       max(created_at) FILTER (WHERE jsonb_array_length(transcript)>0) AS transcript
-      FROM call_records WHERE provider='vapi'`);
+      FROM call_records WHERE provider='vapi' AND status<>'queued'`);
     const status = {
       configured: Boolean(secrets.vapiApiKey), assistants: [], phoneNumbers: [],
       callback: vapiCallback(env.PUBLIC_URL), last,

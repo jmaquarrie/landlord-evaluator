@@ -245,7 +245,10 @@ function collectKnownRecipients(obj, out = new Set()) {
     return out;
   }
   if (typeof obj === 'object') {
-    for (const v of Object.values(obj)) collectKnownRecipients(v, out);
+    for (const [key,v] of Object.entries(obj)) {
+      if (!['lastCall','record_last_call','summary','action_items','actionItems','transcript'].includes(key))
+        collectKnownRecipients(v,out);
+    }
   }
   return out;
 }
@@ -322,6 +325,7 @@ export async function checkSafetyGate(
     }
     const known = new Set();
     if (run?.inputs) collectKnownRecipients(run.inputs, known);
+    // Prior call evidence must never authorise a new recipient.
     if (run?.context) collectKnownRecipients(run.context, known);
     if (resolvedContact) collectKnownRecipients(resolvedContact, known);
 

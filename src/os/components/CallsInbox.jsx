@@ -1,3 +1,4 @@
+import {ActivityButton} from '../components/Activity.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
@@ -1249,6 +1250,7 @@ function CallbackBuilder({call,close}) {
       <ErrorNotice error={error}/>
       {(!phone || call.contact_do_not_call) && <Notice tone="danger">Check the phone number and do-not-call flag.</Notice>}
       {call.summary && <p>{call.summary}</p>}
+      <ActivityButton type="call" id={call.id} label="Review calls and activity"/>
       <label className="block">What should the assistant do?
         <textarea className="mt-1 w-full rounded border border-line p-2" rows={4} value={goal} onChange={e=>setGoal(e.target.value)} placeholder="Ask whether Tuesday at 10 is still available and report back."/></label>
       <label className="block">Earliest callback in your local time

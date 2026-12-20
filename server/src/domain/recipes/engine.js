@@ -9,7 +9,10 @@ import { complete, createApproval, decide } from '../approvals.js';
 import { badRequest, conflict, HttpError, notFound } from '../errors.js';
 import { newId } from '../ids.js';
 import { setting } from '../settings.js';
-import { processCallEvent } from './calls.js';
+import {activityType,activityTypes} from '../../../../src/lib/activityTypes.js';
+import {recordCalls} from '../activity.js';
+import {getRecord} from '../records.js';
+import { processCallEvent, queueCall } from './calls.js';
 import { createProviders } from './providers.js';
 import {
   buildDisclosure,
@@ -108,6 +111,11 @@ export async function getRecipe(db, idOrSlug) {
   return rows[0];
 }
 
+function recipeDetail(recipe) {
+  return {recipeId:recipe.id,name:recipe.name,version:recipe.version,oneShot:recipe.is_one_shot,
+    recordType:activityType(recipe.attached_record_type),recordId:recipe.attached_record_id};
+}
+
 export async function createRecipe(db, body, { actor = 'owner' } = {}) {
   const check = validateRecipe(body);
   if (!check.valid) {
@@ -154,7 +162,7 @@ export async function createRecipe(db, body, { actor = 'owner' } = {}) {
   await writeRecipeAudit(db, {
     actor,
     type: 'recipe.created',
-    detail: { recipeId: created.id, name: created.name, version: 1 },
+    detail: recipeDetail(created),
   });
   return created;
 }
@@ -220,7 +228,7 @@ export async function updateRecipe(db, id, body, { actor = 'owner' } = {}) {
   await writeRecipeAudit(db, {
     actor,
     type: 'recipe.updated',
-    detail: { recipeId: updated.id, version: updated.version },
+    detail: recipeDetail(updated),
   });
   return updated;
 }
@@ -231,7 +239,7 @@ export async function deleteRecipe(db, id, { actor = 'owner' } = {}) {
   await writeRecipeAudit(db, {
     actor,
     type: 'recipe.deleted',
-    detail: { recipeId: before.id, name: before.name },
+    detail: recipeDetail(before),
   });
   return { deleted: true, id: before.id };
 }
@@ -252,10 +260,15 @@ function applyInputDefaults(recipeInputs, provided) {
 
 async function hydrateRecordContext(db, recordType, recordId) {
   if (!db || !recordType || !recordId) return null;
-  const type = String(recordType).toLowerCase();
+  const type = activityType(String(recordType).toLowerCase());
   try {
+    if (type==='email') {
+      const row=(await db.query('SELECT id,subject,from_name,from_address,property_id,contact_id FROM emails WHERE id=$1',[recordId])).rows[0];
+      if (!row) return null;
+      return {record:row,propertyId:row.property_id,fields:{name:row.from_name,email:row.from_address,contactId:row.contact_id}};
+    }
     if (type === 'call') {
-      const row=(await db.query('SELECT id,contact_id,property_id,direction,from_number,to_number FROM call_records WHERE id=$1',[recordId])).rows[0];
+      const row=(await db.query('SELECT id,contact_id,property_id,direction,from_number,to_number,summary,status,action_items FROM call_records WHERE id=$1',[recordId])).rows[0];
       if(!row) return null;
       return {record:row,propertyId:row.property_id,fields:{contactId:row.contact_id,phone:row.direction==='outbound'?row.to_number:row.from_number}};
     }
@@ -350,6 +363,11 @@ async function hydrateRecordContext(db, recordType, recordId) {
         },
       };
     }
+    if (type) {
+      const row=await getRecord(db,activityTypes[type],recordId);
+      return {record:row,propertyId:row.property_id,fields:{name:row.name || row.label || row.title,
+        email:row.email,phone:row.phone,contactId:row.contact_id,propertyId:row.property_id}};
+    }
   } catch {
     return null;
   }
@@ -380,12 +398,13 @@ export async function startRun(
   const finalLimits = tightenLimits(recipe.limits || {}, limits || {}, globalLimits);
   const ownerName = await resolveOwnerName(db, { recipe_limits: globalLimits });
 
-  const resolvedRecordType = recordType || record_type || inputs?.recordType || inputs?.record_type || recipe.attached_record_type || null;
+  const rawRecordType = recordType || record_type || inputs?.recordType || inputs?.record_type || recipe.attached_record_type || null;
+  const resolvedRecordType = activityType(rawRecordType) || rawRecordType;
   const resolvedRecordId = recordId || record_id || inputs?.recordId || inputs?.record_id || recipe.attached_record_id || null;
   const hydrated = await hydrateRecordContext(db, resolvedRecordType, resolvedRecordId);
 
   if (recipe.is_one_shot && !dryRun) {
-    if (!hydrated || recipe.attached_record_type!==resolvedRecordType || recipe.attached_record_id!==resolvedRecordId)
+    if (!hydrated || activityType(recipe.attached_record_type)!==resolvedRecordType || recipe.attached_record_id!==resolvedRecordId)
       throw badRequest('Choose one existing target in the one-shot builder.');
     if ((await db.query('SELECT 1 FROM recipe_runs WHERE recipe_id=$1 AND NOT dry_run LIMIT 1',[recipe.id])).rows.length)
       throw badRequest('This one shot has already run.');
@@ -401,6 +420,11 @@ export async function startRun(
     if (resolvedRecordId && !mergedInputs.recordId) mergedInputs.recordId = resolvedRecordId;
   }
 
+  // Only fetch prior call evidence when an owner has included a call tag.
+  const wantsCallSummary=recipe.inputs?.some(f=>f.key==='record_last_call');
+  const lastCall = hydrated && (wantsCallSummary || /{{\s*lastCall\./.test(JSON.stringify(recipe.steps)))
+    ? (await recordCalls(db,resolvedRecordType,resolvedRecordId,1,true))[0] : null;
+  if (wantsCallSummary && lastCall && !mergedInputs.record_last_call) mergedInputs.record_last_call=lastCall.summary;
   const resolvedInputs = applyInputDefaults(recipe.inputs, mergedInputs);
   const problem = sequenceProblem(recipe, resolvedInputs);
   if (problem) throw badRequest(problem);
@@ -416,6 +440,7 @@ export async function startRun(
   const runId = newId();
   const isOneShotRun = Boolean(oneShot || one_shot || recipe.is_one_shot);
   const context = {
+    ...(lastCall ? {lastCall:{summary:lastCall.summary,at:lastCall.at,actionItems:lastCall.action_items}} : {}),
     inputs: resolvedInputs,
     property: propertyRow,
     record: hydrated?.record || null,
@@ -1343,7 +1368,12 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     };
   }
 
+  if (['call.place','sms.send','email.send'].includes(canonicalStepType(step.type)) &&
+      /lastCall|record_last_call|record[.](summary|action_items)/.test(JSON.stringify([rawConfig.to,rawConfig.phone,rawConfig.contactId]))) {
+    throw badRequest('Choose a recipient independently of call history.');
+  }
   const cfg = resolveTemplates(rawConfig, ctx);
+  sr.resolved_config = cfg;
   await db.query(
     'UPDATE recipe_step_runs SET resolved_config = $2, updated_at = now() WHERE id = $1',
     [sr.id, JSON.stringify(cfg)],
@@ -1455,6 +1485,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
           }
           return { status: 'succeeded', output };
         }
+        if (!run.dry_run) await queueCall(db,callRes,{phone:phone,contactId:gate.contact?.id,propertyId:run.property_id,runId:run.id,stepRunId:sr.id,now});
         return {
           status: 'waiting',
           waitingFor: { eventKind: 'call.completed', providerCallId: callRes.providerCallId },
@@ -1536,8 +1567,8 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     }
 
     case 'call.place': {
-      const toPhone = cfg.to || sr.item_value?.phone;
-      const contactId = cfg.contactId || sr.item_value?.id || null;
+      const toPhone = cfg.to || sr.item_value?.phone || (rawConfig.to==='{{item.phone}}' && !sr.item_value ? ctx.inputs.phone : null);
+      const contactId = cfg.contactId || sr.item_value?.id || (toPhone && toPhone===ctx.inputs.phone ? ctx.inputs.contactId : null);
       let contact = null;
       if (contactId && !String(contactId).startsWith('sample-')) {
         contact = (await db.query('SELECT * FROM contacts WHERE id = $1', [contactId])).rows[0] || null;
@@ -1561,7 +1592,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       const disclosure = buildDisclosure(providers.ownerName);
       const callRes = await providers.calls.placeCall({
         to: toPhone,
-        contactName: cfg.contactName || sr.item_value?.name || gate.contact?.name,
+        contactName: cfg.contactName || sr.item_value?.name || gate.contact?.name || ctx.inputs.name,
         disclosure,
         brief: cfg.brief || cfg.goal || cfg.purpose || '',
         limits: run.limits,
@@ -1602,6 +1633,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         return { status: 'succeeded', output };
       }
 
+      if (!run.dry_run) await queueCall(db,callRes,{phone:toPhone,contactId:gate.contact?.id,propertyId:run.property_id,runId:run.id,stepRunId:sr.id,now});
       return {
         status: 'waiting',
         waitingFor: { eventKind: 'call.completed', providerCallId: callRes.providerCallId },
@@ -1938,7 +1970,10 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     }
 
     case 'log': {
-      const text = cfg.text || step.name || 'Workflow logged';
+      const text = String(cfg.text || step.name || 'Workflow logged');
+      const attached = !!(run.record_type && run.record_id && run.context?.record);
+      if (!run.dry_run && !attached && !cfg.propertyId && !run.property_id)
+        throw badRequest('Attach a record before logging an update.');
       const entryType = cfg.entryType || 'note';
       const targetPropId = cfg.propertyId || run.property_id || null;
       let logEntryId = null;
@@ -1954,10 +1989,10 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         runId: run.id,
         stepRunId: sr.id,
         actor: 'engine',
-        type: 'property.logged',
+        type: targetPropId ? 'property.logged' : 'record.logged',
         detail: { logEntryId, propertyId: targetPropId, entryType, text },
       });
-      return { status: 'succeeded', output: { logged: true, logEntryId, text } };
+      return { status: 'succeeded', output: { logged: !!(attached || targetPropId), logEntryId, text } };
     }
 
     default:
@@ -2267,7 +2302,7 @@ export async function tickScheduler(
     const reports = await db.query(`SELECT c.* FROM recipe_step_runs s
       JOIN recipe_runs r ON r.id=s.run_id
       JOIN call_records c ON c.provider='vapi' AND c.provider_call_id=s.waiting_for->>'providerCallId'
-      WHERE s.status='waiting' AND r.status IN ('running','waiting') AND NOT r.dry_run`);
+      WHERE c.status<>'queued' AND s.status='waiting' AND r.status IN ('running','waiting') AND NOT r.dry_run`);
     for (const report of reports.rows) await handleCallStepWake(db,report,{providers,now,baseUrl});
   }
 

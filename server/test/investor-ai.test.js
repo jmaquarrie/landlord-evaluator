@@ -460,3 +460,16 @@ it('creates a complete lead and preserves its unrelated appraisal inputs on edit
   await decide(edit.review.split('=').at(-1),'approve');
   expect((await request('GET','/api/deals/'+result.id)).data).toMatchObject({notes:'Viewing requested',askingPrice:90000,stage:'Lead',offers:[]});
 });
+
+it('lets Hermes read changes and append notes to the exact object without replacing fields',async()=>{
+  const {id}=await add('companies',{name:'Sample heating',notes:'Keep this'});
+  await request('PATCH','/api/companies/'+id,{phone:'01234567890'});
+  const target={type:'companies',id};
+  expect(await tool('log_record_note',{...target,text:'Discussed annual cover'})).toMatchObject({status:'logged'});
+  const events=await tool('record_activity',target);
+  expect(events.find(e=>e.kind==='note').text).toBe('Discussed annual cover');
+  expect(events.find(e=>e.kind==='update').fields).toContain('phone');
+  expect((await request('GET','/api/companies/'+id)).notes).toBe('Keep this');
+  await request('POST','/api/agent/activity/note',{...target,id:'bad',text:'Wrong'},404);
+  await request('POST','/api/agent/activity',{...target,type:'secrets'},400);
+});

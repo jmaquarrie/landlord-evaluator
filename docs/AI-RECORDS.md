@@ -26,3 +26,15 @@ Deploy the API and UI together. Update the [NectarOS MCP connector](../connector
 ## Extending the catalogue
 
 The server allowlist in `server/src/domain/agentRecords.js` covers contacts, companies, projects, tasks, properties, entities, people, deals, viewings, compliance, tenancies, loans, insurance, valuations, goals, project budgets, rent comparables, contact activities and enhancements. Map a new resource's allowed fields, safe links, required values and result path explicitly. Preserve its domain write rules. Keep privileged fields and arbitrary JSON out of the catalogue. Check the MCP round trip in `server/test/investor-ai.test.js` and member restrictions in `server/test/auth.test.js`. No extra model call is needed for discovery, validation or approval.
+
+## Activity, calls and recipe history
+
+Open **Activity** on a saved record or **Review calls and activity** while setting up a recipe. Ask Hermes “Log that I spoke to the surveyor about Friday access” or “What happened on the last call about this project?” Hermes uses `record_activity` to read recent history and `log_record_note` to append an explicitly requested note immediately. A note leaves all editable fields untouched. Use the reviewed change tools to change those fields.
+
+The owner timeline combines audited field names, dated notes, manual contact activities, linked calls, recipe setup and live run status. It reuses the underlying call and audit records. Open call details for the transcript. A queued Vapi call is awaiting a final report. An accepted request alone does not establish that someone answered. Mock calls and dry runs are excluded from the linked record timeline. Existing audit and run data remain available. Setup events link to the target from this release onwards.
+
+Both one-shot and reusable recipes can use **Log to record**. Select a target and insert an earlier call step's summary to log its outcome. An attached record can be a contact, company, property, deal, project, task, entity, person, viewing, loan, insurance policy, compliance check, tenancy, valuation, goal, ledger line, budget line, rent comparable, contact activity, enhancement, email or call. The history tools also accept registered resource paths and recipe, recipe_run, candidate, statement, attachment and approval IDs.
+
+In a record sequence, insert `{{record_last_call}}` to review the latest completed call summary. In the visual builder the corresponding tags are `{{lastCall.summary}}`, `{{lastCall.at}}` and `{{lastCall.actionItems}}`. These refer to the last completed linked call at launch. For a call made during the run, choose that step's output instead. A property can have calls with several people. Check the intended recipient before including call details in a script or email. No history is automatically added to outgoing messages.
+
+Migration 039 adds queued call status and history indexes. After updating NectarOS, restart the Hermes connector and verify both activity tools. Test with a permitted number before relying on live Vapi reporting.
