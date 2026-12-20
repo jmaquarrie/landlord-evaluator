@@ -186,7 +186,7 @@ export default function FeedbackTab({ route, mobileSlot }) {
       )}
       {open && (
         <section role="dialog" aria-label="Feedback on this page"
-          className="fixed right-3 top-1/2 z-50 flex max-h-[min(640px,calc(100vh-24px))] w-[360px] max-w-[calc(100vw-24px)] -translate-y-1/2 flex-col rounded-2xl bg-white p-4 shadow-2xl ring-1 ring-line no-print">
+          className="fixed inset-x-3 top-1/2 z-50 flex max-h-[min(640px,calc(100dvh-24px))] -translate-y-1/2 flex-col rounded-2xl bg-white p-4 shadow-2xl ring-1 ring-line sm:left-auto sm:right-3 sm:w-[360px] no-print">
           <div className="mb-3 flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="font-display text-base font-bold text-ink">Feedback</p>

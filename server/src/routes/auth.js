@@ -5,7 +5,7 @@
 // Owners manage users and their per-entity access under /api/users.
 import {
   checkLoginRate, clearLoginFailures, createSession, createSignInLink, endSession, hashPassword,
-  publicUser, recordLoginFailure, redeemSignInLink, usersExist, verifyPassword,
+  publicUser, recordLoginFailure, redeemSignInLink, usersExist, validatePreferencesPatch, verifyPassword,
 } from '../domain/auth.js';
 import { setting } from '../domain/settings.js';
 import { requireOwner } from '../domain/access.js';
@@ -138,13 +138,54 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
 
   app.get('/api/auth/me', async (req) => {
     const access = accessOf(req);
+    const user = req.user ? publicUser(req.user) : null;
+    const preferences = user
+      ? user.preferences
+      : ((await setting(db, 'owner_account_preferences')) || {});
     return {
-      user: req.user ? publicUser(req.user) : null,
+      user,
+      preferences: preferences && typeof preferences === 'object' && !Array.isArray(preferences) ? preferences : {},
       actor: access.actor,
       isOwner: access.isOwner,
       read: [...access.read],
       write: [...access.write],
     };
+  });
+
+  app.patch('/api/auth/preferences', async (req) => {
+    const access = accessOf(req);
+    const patch = validatePreferencesPatch(req.body || {});
+    if (req.user) {
+      let row;
+      if (patch.mobileNav === null) {
+        row = (await db.query(
+          `UPDATE users SET preferences = COALESCE(preferences, '{}'::jsonb) - 'mobileNav', updated_at = now()
+            WHERE id = $1 RETURNING *`,
+          [req.user.id],
+        )).rows[0];
+      } else {
+        row = (await db.query(
+          `UPDATE users SET preferences = COALESCE(preferences, '{}'::jsonb) || $2::jsonb, updated_at = now()
+            WHERE id = $1 RETURNING *`,
+          [req.user.id, JSON.stringify(patch)],
+        )).rows[0];
+      }
+      const user = publicUser(row);
+      return { ok: true, preferences: user.preferences, user };
+    }
+    if (!access.isOwner) {
+      throw badRequest('Sign in to an account to save account preferences');
+    }
+    const current = (await setting(db, 'owner_account_preferences')) || {};
+    const nextPrefs = { ...(typeof current === 'object' && !Array.isArray(current) ? current : {}) };
+    if (patch.mobileNav === null) delete nextPrefs.mobileNav;
+    else Object.assign(nextPrefs, patch);
+    await db.query(
+      `INSERT INTO settings (key, effective_from, value) VALUES ('owner_account_preferences', '1900-01-01', $1)
+       ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value`,
+      [JSON.stringify(nextPrefs)],
+    );
+    return { ok: true, preferences: nextPrefs, user: null };
   });
 
   app.post('/api/auth/password', async (req) => {

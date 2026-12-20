@@ -54,7 +54,53 @@ export async function accessFor(db, user) {
   return { actor: user.email, userId: user.id, isOwner: user.role === 'owner', read, write };
 }
 
-export const publicUser = ({ password_hash, ...u }) => u; // eslint-disable-line no-unused-vars
+export const MOBILE_NAV_IDS = [
+  'today', 'dashboards', 'reports', 'deals', 'deal-inbox', 'viewings',
+  'projects', 'portfolio', 'contacts', 'companies', 'email', 'chat',
+  'ask', 'finance', 'growth', 'workshop', 'workflows', 'recipes', 'settings',
+];
+const MOBILE_NAV_SET = new Set(MOBILE_NAV_IDS);
+export const MAX_MOBILE_NAV = 5;
+
+export function validatePreferencesPatch(body = {}) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw badRequest('Preferences must be a JSON object');
+  }
+  const patch = {};
+  if (Object.prototype.hasOwnProperty.call(body, 'mobileNav')) {
+    const raw = body.mobileNav;
+    if (raw === null) {
+      patch.mobileNav = null;
+    } else if (!Array.isArray(raw)) {
+      throw badRequest('mobileNav must be a list of menu IDs or null');
+    } else {
+      const seen = new Set();
+      const cleaned = [];
+      for (const item of raw) {
+        if (typeof item !== 'string' || !MOBILE_NAV_SET.has(item)) {
+          throw badRequest(`Unknown mobile menu item: ${String(item)}`);
+        }
+        if (!seen.has(item)) {
+          seen.add(item);
+          cleaned.push(item);
+        }
+      }
+      if (cleaned.length < 1 || cleaned.length > MAX_MOBILE_NAV) {
+        throw badRequest(`Choose between 1 and ${MAX_MOBILE_NAV} mobile menu items`);
+      }
+      patch.mobileNav = cleaned;
+    }
+  }
+  if (!Object.keys(patch).length) {
+    throw badRequest('No valid preferences provided');
+  }
+  return patch;
+}
+
+export const publicUser = ({ password_hash, preferences, ...u }) => ({ // eslint-disable-line no-unused-vars
+  ...u,
+  preferences: preferences && typeof preferences === 'object' && !Array.isArray(preferences) ? preferences : {},
+});
 
 export async function usersExist(db) {
   return (await db.query('SELECT EXISTS (SELECT 1 FROM users) AS e')).rows[0].e;

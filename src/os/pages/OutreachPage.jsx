@@ -46,7 +46,7 @@ function Campaigns() {
       <ErrorNotice error={error || list.error} />
       <Card title="New campaign">
         <div className="flex flex-wrap items-end gap-3">
-          <TextInput className="min-w-[260px] flex-1" label="Name" placeholder="e.g. Terraces near the station" value={name} onChange={setName} />
+          <TextInput className="min-w-0 w-full sm:min-w-[240px] sm:flex-1" label="Name" placeholder="e.g. Terraces near the station" value={name} onChange={setName} />
           <Button variant="primary" disabled={!name.trim()} onClick={create}>Start</Button>
         </div>
       </Card>
@@ -137,7 +137,7 @@ function Campaign({ id }) {
               );
             })}
           </div>
-          <div className="-mx-5 -mb-5 overflow-x-auto">
+          <div className="-mx-3.5 -mb-3.5 overflow-x-auto sm:-mx-4 sm:-mb-4">
             <table className="w-full text-sm">
               <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted"><th className="px-3 sm:px-4 py-2 font-medium">Address</th><th className="font-medium">Owner</th><th className="font-medium">Letters</th><th className="font-medium">Next</th><th className="font-medium">Status</th><th /></tr></thead>
               <tbody>

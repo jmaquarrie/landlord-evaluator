@@ -142,10 +142,10 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
         <div className="flex flex-wrap items-end gap-3">
           <Segmented value={to} onChange={setTo} label="Invoice to" options={[{ value: 'freeagent', label: 'FreeAgent contact' }, { value: 'app', label: 'My contacts' }]} />
           {to === 'freeagent' ? (
-            <Select className="min-w-[240px] flex-1" label="To" value={form.freeagent_contact} onChange={(v) => set({ freeagent_contact: v })}
+            <Select className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="To" value={form.freeagent_contact} onChange={(v) => set({ freeagent_contact: v })}
               options={[{ value: '', label: faContacts.loading ? 'Loading…' : 'Choose…' }, ...(faContacts.data || []).map((c) => ({ value: c.url, label: c.email ? `${c.name} (${c.email})` : c.name }))]} />
           ) : (
-            <Select className="min-w-[240px] flex-1" label="To" hint="Added to FreeAgent if new" value={form.contact_id} onChange={(v) => set({ contact_id: v })}
+            <Select className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="To" hint="Added to FreeAgent if new" value={form.contact_id} onChange={(v) => set({ contact_id: v })}
               options={[{ value: '', label: 'Choose…' }, ...(contacts.data || []).map((c) => ({ value: c.id, label: c.company ? `${c.name} · ${c.company}` : c.name }))]} />
           )}
         </div>

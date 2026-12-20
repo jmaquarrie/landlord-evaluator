@@ -96,7 +96,7 @@ export function ImportSection() {
               </label>
             ))}
           </div>
-          <div className="-mx-5 overflow-x-auto">
+          <div className="-mx-3.5 overflow-x-auto sm:-mx-4">
             <table className="w-full text-sm">
               <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted"><th className="px-3 sm:px-4 py-1.5 font-medium">Line</th><th className="font-medium">Property</th><th className="font-medium">What it becomes</th><th className="pr-5 font-medium">Problems</th></tr></thead>
               <tbody>
@@ -196,7 +196,7 @@ export function ClassifyCosts() {
       actions={withGuess.length > 0 && <Button variant="primary" disabled={busy} onClick={() => save(withGuess.map((r) => ({ id: r.id, value: r.suggestion.value })))}>Accept {withGuess.length} suggestion{withGuess.length === 1 ? '' : 's'}</Button>}>
       <ErrorNotice error={error || list.error} />
       {!rows.length ? <p className="text-sm text-muted">Every cost has a choice. New ones appear here.</p> : (
-        <div className="-mx-5 overflow-x-auto">
+        <div className="-mx-3.5 overflow-x-auto sm:-mx-4">
           <table className="w-full text-sm">
             <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted"><th className="px-3 sm:px-4 py-1.5 font-medium">Date</th><th className="font-medium">Property</th><th className="font-medium">Description</th><th className="text-right font-medium">Amount</th><th className="pl-4 font-medium">Suggestion</th><th className="pr-5" /></tr></thead>
             <tbody>{rows.map((r) => (

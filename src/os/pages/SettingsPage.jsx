@@ -22,9 +22,18 @@ import { WorkflowSettings } from './WorkflowsPage.jsx';
 import RecipesSettings from './RecipesSettings.jsx';
 import { EnhancementsSettings } from '../Feedback.jsx';
 import { FieldModal, RECORD_TYPE_LABELS, slugKey } from '../fieldDefs.jsx';
+import {
+  availableMobileNavItems,
+  DEFAULT_MOBILE_NAV,
+  MAX_MOBILE_NAV_ITEMS,
+  MIN_MOBILE_NAV_ITEMS,
+  MOBILE_NAV_BY_ID,
+  resolveMobileNavIds,
+} from '../../lib/mobileNav.js';
 
 const SECTIONS = [
   { id: 'server', label: 'Server and data' },
+  { id: 'account', label: 'My account' },
   { id: 'fields', label: 'Custom fields' },
   { id: 'lists', label: 'Lists' },
   { id: 'templates', label: 'Project templates' },
@@ -51,7 +60,7 @@ export default function SettingsPage({ section = 'server' }) {
     <>
       <PageHeader title="Settings"  switcher={false} />
       <div className="grid gap-3 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-5">
-        <nav aria-label="Settings" className="no-scrollbar -mx-3 flex flex-row gap-0.5 overflow-x-auto border-b border-line px-3 sm:mx-0 sm:px-0 lg:flex-col lg:border-b-0">
+        <nav aria-label="Settings" className="no-scrollbar -mx-3.5 flex flex-row gap-0.5 overflow-x-auto border-b border-line px-3.5 sm:mx-0 sm:px-0 lg:flex-col lg:border-b-0">
           {SECTIONS.map((s) => (
             <a key={s.id} href={`#/settings/${s.id}`} aria-current={active === s.id ? 'page' : undefined}
               className={cx('-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium lg:mb-0 lg:rounded-md lg:border-b-0 lg:py-1.5',
@@ -63,7 +72,8 @@ export default function SettingsPage({ section = 'server' }) {
         <div className="min-w-0 space-y-3 sm:space-y-4">
           {active === 'server' ? <ServerSection /> : session.status !== 'ready' ? <ConnectPanel /> : (
             <>
-              {!session.isOwner && <Notice>Only an owner can change settings. You can see them here.</Notice>}
+              {!session.isOwner && active !== 'account' && <Notice>Only an owner can change settings. You can see them here.</Notice>}
+              {active === 'account' && <AccountSection />}
               {active === 'drive' && <StorageSettings />}
               {active === 'fields' && <FieldsSection />}
               {active === 'lists' && <ListsSection />}
@@ -94,6 +104,274 @@ export default function SettingsPage({ section = 'server' }) {
         </div>
       </div>
     </>
+  );
+}
+
+// ---------------------------------------------------------------- My account
+function AccountSection() {
+  const session = useSession();
+  const user = session.me?.user;
+  return (
+    <div className="space-y-3 sm:space-y-4">
+      <Card title="Profile and security" subtitle="Your sign-in details and access level">
+        {user ? (
+          <div className="space-y-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-semibold text-ink">{user.name}</div>
+                <div className="truncate text-xs text-muted">{user.email}</div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Tag tone={session.isOwner ? 'success' : 'neutral'}>{session.isOwner ? 'Owner' : 'Member'}</Tag>
+                <span className="text-xs text-muted">
+                  {session.entities.length} visible {session.entities.length === 1 ? 'entity' : 'entities'}
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+              <PasswordButton />
+              <Button onClick={session.signOut}>Sign out</Button>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-muted">
+            Running without user accounts (open local server or automation token). Preferences below are saved for the owner workspace.
+          </p>
+        )}
+      </Card>
+      <MobileBottomNavSettingsCard />
+    </div>
+  );
+}
+
+function MobileBottomNavSettingsCard() {
+  const session = useSession();
+  const availableItems = useMemo(
+    () => availableMobileNavItems(session.isOwner),
+    [session.isOwner],
+  );
+  const availableIdSet = useMemo(
+    () => new Set(availableItems.map((item) => item.id)),
+    [availableItems],
+  );
+  const savedKey = JSON.stringify(session.preferences?.mobileNav || null);
+  const [selected, setSelected] = useState(() =>
+    resolveMobileNavIds(session.preferences?.mobileNav, {
+      isOwner: session.isOwner,
+      availableIds: availableIdSet,
+    }),
+  );
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    setSelected(
+      resolveMobileNavIds(session.preferences?.mobileNav, {
+        isOwner: session.isOwner,
+        availableIds: availableIdSet,
+      }),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedKey, session.isOwner, availableIdSet]);
+
+  const move = (idx, dir) => {
+    const nextIdx = idx + dir;
+    if (nextIdx < 0 || nextIdx >= selected.length) return;
+    setSelected((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(idx, 1);
+      next.splice(nextIdx, 0, item);
+      return next;
+    });
+    setStatus(null);
+  };
+
+  const toggleItem = (id) => {
+    setStatus(null);
+    setError(null);
+    setSelected((prev) => {
+      if (prev.includes(id)) {
+        if (prev.length <= MIN_MOBILE_NAV_ITEMS) return prev;
+        return prev.filter((x) => x !== id);
+      }
+      if (prev.length >= MAX_MOBILE_NAV_ITEMS) return prev;
+      return [...prev, id];
+    });
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    setStatus(null);
+    try {
+      await session.updatePreferences({ mobileNav: selected });
+      setStatus('Saved to your account. Your mobile bottom bar has updated.');
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const reset = async () => {
+    setSaving(true);
+    setError(null);
+    setStatus(null);
+    try {
+      const defaults = resolveMobileNavIds(DEFAULT_MOBILE_NAV, {
+        isOwner: session.isOwner,
+        availableIds: availableIdSet,
+      });
+      await session.updatePreferences({ mobileNav: null });
+      setSelected(defaults);
+      setStatus('Reset to default mobile menu bar.');
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const isDirty = (() => {
+    const currentSaved = resolveMobileNavIds(session.preferences?.mobileNav, {
+      isOwner: session.isOwner,
+      availableIds: availableIdSet,
+    });
+    return currentSaved.length !== selected.length || currentSaved.some((id, idx) => id !== selected[idx]);
+  })();
+
+  return (
+    <Card
+      title="Mobile bottom menu bar"
+      subtitle="Choose and order the menus shown in your mobile bottom bar. Saved to your account."
+      actions={<Tag tone="neutral">{selected.length} / {MAX_MOBILE_NAV_ITEMS} selected</Tag>}
+    >
+      <div className="space-y-4">
+        <ErrorNotice error={error} />
+        {status && <Notice tone="success">{status}</Notice>}
+
+        {/* Live miniature preview */}
+        <div>
+          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">Preview</div>
+          <div className="flex items-stretch overflow-hidden rounded-xl border border-line bg-white px-1 shadow-card">
+            {selected.map((id, idx) => {
+              const meta = MOBILE_NAV_BY_ID[id];
+              const isFirst = idx === 0;
+              return (
+                <div
+                  key={id}
+                  className={cx(
+                    'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[10.5px] font-medium',
+                    isFirst ? 'text-teal' : 'text-muted',
+                  )}
+                >
+                  <span className={cx('flex h-5 w-8 items-center justify-center rounded-full text-[9px] font-bold', isFirst ? 'bg-teal-soft text-teal' : 'bg-paper text-muted')}>
+                    {idx + 1}
+                  </span>
+                  <span className="max-w-full truncate leading-tight">{meta?.mobileLabel || id}</span>
+                </div>
+              );
+            })}
+            <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[10.5px] font-medium text-muted">
+              <span className="flex h-5 w-8 items-center justify-center rounded-full bg-paper text-[10px] font-bold">•••</span>
+              <span className="max-w-full truncate leading-tight">More</span>
+            </div>
+          </div>
+          <p className="mt-1 text-[11px] text-muted">The “More” button stays pinned on the right so every screen remains reachable. Recommended: 3–4 menus.</p>
+        </div>
+
+        {/* Ordered list of selected menus */}
+        <div>
+          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">Order on mobile</div>
+          <ul className="divide-y divide-line rounded-xl border border-line bg-paper/40">
+            {selected.map((id, idx) => {
+              const meta = MOBILE_NAV_BY_ID[id];
+              const renamed = meta && meta.mobileLabel !== meta.label;
+              return (
+                <li key={id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <span className="font-medium text-ink">{meta?.label || id}</span>
+                    {renamed && (
+                      <span className="ml-2 text-xs text-muted">shown as “{meta.mobileLabel}”</span>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={idx === 0}
+                      onClick={() => move(idx, -1)}
+                      aria-label={`Move ${meta?.label || id} up`}
+                    >
+                      ↑
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={idx === selected.length - 1}
+                      onClick={() => move(idx, 1)}
+                      aria-label={`Move ${meta?.label || id} down`}
+                    >
+                      ↓
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={selected.length <= MIN_MOBILE_NAV_ITEMS}
+                      onClick={() => toggleItem(id)}
+                      aria-label={`Remove ${meta?.label || id} from mobile bar`}
+                    >
+                      ✕
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        {/* Available menu chips */}
+        <div>
+          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
+            Available menus ({selected.length >= MAX_MOBILE_NAV_ITEMS ? 'remove one to add another' : `tap to add up to ${MAX_MOBILE_NAV_ITEMS}`})
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {availableItems.map((item) => {
+              const active = selected.includes(item.id);
+              const disabled = !active && selected.length >= MAX_MOBILE_NAV_ITEMS;
+              const onlyOneLeft = active && selected.length <= MIN_MOBILE_NAV_ITEMS;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={disabled || onlyOneLeft}
+                  onClick={() => toggleItem(item.id)}
+                  className={cx(
+                    'inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-0',
+                    active ? 'border-teal bg-teal-soft text-teal' : 'border-line bg-white text-ink hover:border-teal/50 hover:bg-paper',
+                  )}
+                >
+                  <span>{active ? '✓' : '+'}</span>
+                  <span>{item.label}</span>
+                  {item.mobileLabel !== item.label && (
+                    <span className="text-[10.5px] opacity-75">({item.mobileLabel})</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+          <Button onClick={reset} disabled={saving}>Reset to default</Button>
+          <Button variant="primary" onClick={save} disabled={saving || !isDirty}>
+            {saving ? 'Saving…' : 'Save preferences'}
+          </Button>
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -133,6 +411,9 @@ function ServerSection() {
             <div className="flex flex-wrap gap-2 pt-2">
               {session.me?.user && <Button onClick={session.signOut}>Sign out</Button>}
               <PasswordButton />
+              <a href="#/settings/account" className="inline-flex h-8 min-h-[34px] items-center rounded-lg border border-line bg-white px-2.5 text-[13px] font-medium text-teal shadow-card hover:bg-paper sm:min-h-0">
+                Account &amp; mobile nav →
+              </a>
             </div>
           </div>
         </Card>

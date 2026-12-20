@@ -268,6 +268,13 @@ export function AccountMenu() {
         <div className="absolute right-0 top-full z-50 w-60 pt-1">
           <div className="space-y-1 rounded-lg border border-line bg-white p-2 text-left shadow-lg">
             <div className="break-words px-2 py-1 font-semibold">{user.name}</div>
+            <a
+              href="#/settings/account"
+              className="block w-full rounded px-2 py-2 text-left hover:bg-paper"
+              onClick={() => setOpen(false)}
+            >
+              Account &amp; mobile nav
+            </a>
             <button
               type="button"
               className="w-full rounded px-2 py-2 text-left hover:bg-paper"
@@ -321,6 +328,15 @@ export function AccountMenu() {
                 </li>
               ))}
             </ul>
+            <div className="border-t border-line pt-2.5">
+              <a
+                href="#/settings/account"
+                onClick={() => setDetails(false)}
+                className="text-xs font-medium text-teal hover:underline"
+              >
+                Edit mobile nav &amp; preferences →
+              </a>
+            </div>
           </div>
         </Modal>
       )}

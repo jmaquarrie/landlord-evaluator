@@ -8,9 +8,9 @@ export function cx(...parts) {
 
 export function Card({ title, subtitle, actions, children, className, padded = true }) {
   return (
-    <section className={cx('rounded-2xl border border-line bg-white shadow-card', padded && 'p-3 sm:p-4', className)}>
+    <section className={cx('rounded-2xl border border-line bg-white shadow-card', padded && 'p-3.5 sm:p-4', className)}>
       {(title || actions) && (
-        <header className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <header className="mb-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="min-w-0">
             {title && <h2 className="text-[13px] font-semibold tracking-tight text-ink sm:text-sm">{title}</h2>}
             {subtitle && <p className="text-[11px] leading-snug text-muted">{subtitle}</p>}
@@ -51,7 +51,7 @@ export const TONE_TEXT = {
 /** Headline figure card, compact ClickUp bento style. All cards share a uniform white style (F-121). */
 export function Stat({ label, value, hint, dark: _dark, tone = 'neutral' }) {
   return (
-    <div className="min-w-0 rounded-xl border border-line bg-white px-2.5 py-2 shadow-card sm:px-3.5 sm:py-2.5">
+    <div className="min-w-0 rounded-xl border border-line bg-white px-3 py-2.5 shadow-card sm:px-3.5 sm:py-2.5">
       <div className="truncate text-[10.5px] font-semibold uppercase tracking-wide text-muted">{label}</div>
       <div className={cx('mt-0.5 truncate font-display text-lg font-bold leading-tight tabular-nums sm:text-xl', TONE_TEXT[tone] || 'text-ink')}>{value}</div>
       {hint && <div className="truncate text-[11px] leading-tight text-muted" title={typeof hint === 'string' ? hint : undefined}>{hint}</div>}
@@ -385,17 +385,17 @@ export function Modal({ open, title, onClose, children, footer, wide }) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={cx('flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100vh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
+        className={cx('flex max-h-[90dvh] w-full flex-col rounded-t-2xl bg-white text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-line px-3.5 py-2.5 sm:px-4">
+        <header className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
           <h2 className="truncate text-[15px] font-semibold text-ink">{title}</h2>
           <button type="button" onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-paper hover:text-ink" aria-label="Close">
             ✕
           </button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3 sm:px-4">{children}</div>
-        {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-3.5 py-2 sm:px-4 pb-safe">{footer}</footer>}
+        <div className={cx('min-h-0 flex-1 overflow-y-auto px-4 py-3.5', !footer && 'pb-safe')}>{children}</div>
+        {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-2.5 pb-safe">{footer}</footer>}
       </div>
     </div>, document.body
   );

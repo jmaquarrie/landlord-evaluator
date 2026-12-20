@@ -1,4 +1,5 @@
 import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { navigate } from './router.js';
 import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
@@ -8,6 +9,8 @@ import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
 import { AccountMenu, WorkspaceSwitcher } from './os/Account.jsx';
 import { SignInLink } from './os/components.jsx';
+import { MOBILE_NAV_BY_ID, resolveMobileNavIds } from './lib/mobileNav.js';
+import { useMobileKeyboardOpen } from './os/useMobileKeyboard.js';
 
 // Each page loads when first opened, so the first screen starts fast.
 import { useResearchSummary } from './os/research.js';
@@ -1225,47 +1228,74 @@ function TopBar({ section, onOpenShortcuts }) {
 }
 
 function MobileBottomNav({ active, onOpenMore }) {
-  const tabs = [
-    { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M3 12h4l3-8 4 16 3-8h4" />) },
-    { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
-    { id: 'projects', label: 'Projects & Tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
-    { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
-  ];
-  return (
-    <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 backdrop-blur lg:hidden pb-safe no-print">
-      <div className="grid grid-cols-5">
+  const session = useSession();
+  const keyboardOpen = useMobileKeyboardOpen();
+  const availableIds = new Set(NAV.map((n) => n.id));
+  const navById = Object.fromEntries(NAV.map((n) => [n.id, n]));
+  const tabIds = resolveMobileNavIds(session.preferences?.mobileNav, {
+    isOwner: session.status !== 'ready' || session.isOwner,
+    availableIds,
+  });
+  const tabIdSet = new Set(tabIds);
+  const tabs = tabIds
+    .map((id) => {
+      const item = navById[id];
+      if (!item) return null;
+      return {
+        id,
+        label: MOBILE_NAV_BY_ID[id]?.mobileLabel || item.label,
+        href: item.href,
+        icon: item.icon,
+      };
+    })
+    .filter(Boolean);
+
+  if (keyboardOpen || typeof document === 'undefined') return null;
+
+  return createPortal(
+    <nav
+      aria-label="Quick navigation"
+      className="mobile-bottom-nav z-30 border-t border-line bg-white shadow-[0_-4px_16px_-6px_rgba(15,26,22,0.12)] lg:hidden pb-safe no-print"
+    >
+      <div className="flex items-stretch px-1">
         {tabs.map((t) => {
-          const isActive = active === t.id || (t.id === 'contacts' && active === 'companies') || (t.id === 'deals' && (active === 'viewings' || active === 'deal-inbox'));
+          const isActive =
+            active === t.id ||
+            (t.id === 'contacts' && active === 'companies' && !tabIdSet.has('companies')) ||
+            (t.id === 'deals' &&
+              ((active === 'viewings' && !tabIdSet.has('viewings')) ||
+                (active === 'deal-inbox' && !tabIdSet.has('deal-inbox'))));
           return (
             <a
               key={t.id}
               href={t.href}
               aria-current={isActive ? 'page' : undefined}
               className={cx(
-                'flex flex-col items-center justify-center gap-0.5 py-1.5 text-[10.5px] font-medium transition',
+                'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[10.5px] font-medium transition',
                 isActive ? 'text-teal' : 'text-muted',
               )}
             >
-              <span className={cx('flex h-6 w-10 items-center justify-center rounded-full', isActive && 'bg-teal-soft text-teal')}>
+              <span className={cx('flex h-6 w-10 shrink-0 items-center justify-center rounded-full', isActive && 'bg-teal-soft text-teal')}>
                 {t.icon}
               </span>
-              <span>{t.label}</span>
+              <span className="max-w-full truncate leading-tight">{t.label}</span>
             </a>
           );
         })}
         <button
           type="button"
           onClick={onOpenMore}
-          className="flex flex-col items-center justify-center gap-0.5 py-1.5 text-[10.5px] font-medium text-muted"
+          className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[10.5px] font-medium text-muted"
           aria-label="More navigation"
         >
-          <span className="flex h-6 w-10 items-center justify-center rounded-full">
+          <span className="flex h-6 w-10 shrink-0 items-center justify-center rounded-full">
             {icon(<><circle cx="5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="19" cy="12" r="1.5" /></>)}
           </span>
-          <span>More</span>
+          <span className="max-w-full truncate leading-tight">More</span>
         </button>
       </div>
-    </nav>
+    </nav>,
+    document.body,
   );
 }
 
@@ -1280,7 +1310,7 @@ function DealsSubnav({ section }) {
     { id: 'outreach', label: 'Outreach', href: '#/outreach' },
   ];
   return (
-    <div className="mb-2 border-b border-line bg-white/70 px-2 pt-1 sm:rounded-t-xl sm:border sm:bg-white sm:px-3 sm:pt-1.5 no-print">
+    <div className="mb-3 rounded-xl border border-line bg-white px-2.5 pt-1 shadow-card sm:px-3 sm:pt-1.5 no-print">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
         <h1 className="hidden pb-1.5 font-display text-base font-bold tracking-tight text-ink sm:block">Deals</h1>
         <nav aria-label="Deals" className="no-scrollbar flex flex-1 gap-0.5 overflow-x-auto">
@@ -1444,12 +1474,12 @@ function Shell() {
   const fullBleed = section === 'workflows';
 
   return (
-    <div className="min-h-screen bg-paper">
+    <div className="min-h-screen min-h-[100dvh] bg-paper">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[216px] lg:block no-print">
         <Sidebar active={active} />
       </aside>
-      <header ref={mobileHeaderRef} className="sticky top-0 z-30 bg-ink shadow-sm lg:hidden no-print">
-        <div className="flex h-11 items-center gap-1 px-1.5">
+      <header ref={mobileHeaderRef} className="sticky top-0 z-30 bg-ink pt-safe shadow-sm lg:hidden no-print">
+        <div className="flex h-12 items-center gap-1.5 px-3">
           <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} aria-label="Menu" className="flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10">
             {icon(<path d="M4 7h16M4 12h16M4 17h16" />)}
           </button>
@@ -1486,17 +1516,17 @@ function Shell() {
             <WorkspaceSwitcher mobile onSelect={() => setWorkspaceOpen(false)} />
           </div>
         )}
-        {searchOpen && <div className="px-2 pb-2"><SearchBox autoFocus onDone={() => setSearchOpen(false)} /></div>}
+        {searchOpen && <div className="px-3 pb-2.5"><SearchBox autoFocus onDone={() => setSearchOpen(false)} /></div>}
       </header>
       {menuOpen && (
         <div className="fixed inset-0 z-40 bg-ink/45 backdrop-blur-[1px] lg:hidden" onClick={() => setMenuOpen(false)}>
-          <div className="h-full max-w-[260px] overflow-hidden shadow-float" onClick={(e) => e.stopPropagation()}>
+          <div className="h-full max-w-[272px] overflow-hidden bg-ink pt-safe pb-safe shadow-float" onClick={(e) => e.stopPropagation()}>
             <Sidebar active={active} onNavigate={() => setMenuOpen(false)} />
           </div>
         </div>
       )}
       <div className="lg:ml-[216px]"><TopBar section={section} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
-      <main className={cx('lg:ml-[216px]', fullBleed ? 'p-0' : 'main-mobile-pad px-2 py-2 sm:px-4 sm:py-2.5 lg:px-5 lg:py-3')}>
+      <main className={cx('lg:ml-[216px]', fullBleed ? 'p-0' : 'main-mobile-pad px-3.5 py-3 sm:px-5 sm:py-3.5 lg:px-6 lg:py-4')}>
         <div className={cx('mx-auto', fullBleed ? 'max-w-none' : section === 'deals' || section === 'dashboards' || section === 'contacts' || section === 'companies' || section === 'recipes' ? 'max-w-[1640px]' : 'max-w-[1440px]')}>
           {dealArea && section !== 'deal' && !(section === 'outreach' && id) && <DealsSubnav section={section} />}
           {server.status === 'error' && <div role="alert" className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Deals could not be saved. {server.error}</div>}
