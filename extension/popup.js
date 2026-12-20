@@ -1,5 +1,6 @@
 // The popup: read the page, let the owner check the fields, then save a Lead deal in NectarOS.
 import { api, hasServerPermission, loadSettings, originPattern } from './settings.js';
+import { readContact } from './signature.js';
 
 const $ = (id) => document.getElementById(id);
 const FIELDS = ['address', 'postcode', 'price', 'beds', 'propertyType', 'nation', 'tenure', 'leaseYears', 'floorArea', 'agent', 'epc', 'notes', 'url'];
@@ -20,6 +21,8 @@ const dealUrl = (id) => `${settings.server}/#/deal/${encodeURIComponent(id)}`;
 const emailUrl = (id) => `${settings.server}/#/email/${encodeURIComponent(id)}`;
 const contactUrl = (id) => `${settings.server}/#/contact/${encodeURIComponent(id)}`;
 let gmailClip = {};
+let gPerson = null; // the person picked in the Gmail view
+const companyUrl = (id) => `${settings.server}/#/company/${encodeURIComponent(id)}`;
 
 $('open-settings').addEventListener('click', (e) => { e.preventDefault(); chrome.runtime.openOptionsPage(); });
 document.addEventListener('click', (e) => {
@@ -55,13 +58,114 @@ function fill(l) {
   $('price-hint').classList.toggle('hidden', !l.reduced);
 }
 
+// Gmail: the people in the open email, newest sender first. Picking one reads their signature
+// from their newest message and asks NectarOS what it already has for them.
+function gmailPeople(g) {
+  const people = (g.people || []).length ? g.people : (g.senderEmail ? [{ name: g.senderName, email: g.senderEmail, role: 'from' }] : []);
+  return people.map((p) => {
+    const msg = [...(g.messages || [])].reverse().find((m) => m.from?.email === p.email);
+    return { ...p, bodyText: msg?.bodyText || '', messageId: msg?.messageId || null, receivedAt: msg?.receivedAt || null };
+  });
+}
+
+function setBlank(id) { $(id).classList.toggle('blank', !$(id).value.trim()); }
+
+async function pickGmailPerson(p) {
+  gPerson = p;
+  const read = readContact(p);
+  $('g-name').value = read.name || '';
+  $('g-email').value = read.email || '';
+  $('g-phone').value = read.phone || '';
+  $('g-job').value = read.jobTitle || '';
+  $('g-notes').value = '';
+  $('g-co-name').value = read.company?.name || '';
+  $('g-co-website').value = read.company?.website || '';
+  $('g-co-phone').value = read.company?.phone || '';
+  $('g-co-address').value = read.company?.address || '';
+  gPerson.extra = { otherPhone: read.otherPhone, linkedin: read.linkedin };
+  ['g-name', 'g-phone', 'g-email'].forEach(setBlank);
+  $('g-save-email').closest('label').classList.toggle('hidden', !p.bodyText);
+  $('g-save-email').checked = !!p.bodyText;
+  $('gmail-push-future').closest('label').classList.toggle('hidden', !p.bodyText);
+  $('gmail-save').disabled = false;
+  $('gmail-save').textContent = 'Push to NectarOS';
+  await lookupGmailPerson(read.email);
+}
+
+function companyMode(free, domain) {
+  // Personal address (gmail.com...): no company unless the owner asks for one.
+  $('g-company-box').classList.toggle('hidden', free);
+  $('g-company-off').classList.toggle('hidden', !free);
+  if (free) {
+    $('g-company-on').checked = false;
+    $('g-company-off').innerHTML = `${esc(domain)} is a personal email provider, so there's no company to add. <button type="button" class="ghost" id="g-add-co">Add one anyway</button>`;
+    $('g-add-co').addEventListener('click', () => {
+      ['g-co-name', 'g-co-website', 'g-co-phone', 'g-co-address'].forEach((id) => { $(id).value = ''; });
+      $('g-company-on').checked = true;
+      $('g-company-box').classList.remove('hidden');
+      $('g-company-fields').classList.remove('hidden');
+      $('g-company-off').classList.add('hidden');
+    });
+  } else {
+    $('g-company-on').checked = true;
+  }
+  $('g-company-fields').classList.toggle('hidden', !$('g-company-on').checked);
+}
+
+function stateTag(id, record, url, label) {
+  const el = $(id);
+  el.classList.remove('hidden');
+  el.classList.toggle('new', !record);
+  el.innerHTML = record ? `In NectarOS · <a href="#" data-open="${esc(url)}">${esc(label)}</a>` : 'New';
+}
+
+async function lookupGmailPerson(email) {
+  if (!email) {
+    companyMode(false, '');
+    show('info', 'Open an email in Gmail, or type the person\'s email address.');
+    return;
+  }
+  let r;
+  try {
+    r = await api(settings, 'GET', `/api/email/capture-contact?email=${encodeURIComponent(email)}`);
+  } catch (e) {
+    show('bad', esc(e.message));
+    companyMode(false, email.split('@')[1] || '');
+    return;
+  }
+  if (r.freeDomain) {
+    // The server's list is the one in Settings: trust it over the reader's guess.
+    companyMode(true, r.domain);
+  } else {
+    companyMode(false, r.domain);
+    if (!$('g-co-name').value && !r.company) {
+      const read = readContact({ ...gPerson, email }, { freeDomains: [] });
+      $('g-co-name').value = read.company?.name || '';
+      $('g-co-website').value = $('g-co-website').value || read.company?.website || '';
+    }
+  }
+  stateTag('g-contact-state', r.contact, r.contact ? contactUrl(r.contact.id) : '', 'open');
+  if (r.company) {
+    stateTag('g-company-state', r.company, companyUrl(r.company.id), r.company.name);
+    $('g-co-name').value = r.company.name;
+  } else {
+    stateTag('g-company-state', null);
+  }
+  ['g-co-name'].forEach(setBlank);
+  show('info', r.contact
+    ? 'Already a contact: pushing fills in anything they\'re missing and links the company.'
+    : 'Check the details read from the email, then push them to NectarOS.');
+}
+
 function fillGmail(g) {
-  $('gmail-sender-name').value = g.senderName || '';
-  $('gmail-sender-email').value = g.senderEmail || '';
-  $('gmail-company').value = g.company || '';
-  $('gmail-subject').value = g.subject || '';
-  $('gmail-body').value = g.bodyText || '';
-  $('gmail-sender-email').classList.toggle('blank', !g.senderEmail);
+  const people = gmailPeople(g);
+  const sel = $('g-person');
+  sel.innerHTML = people.map((p, i) => `<option value="${i}">${esc(p.name ? `${p.name} <${p.email}>` : p.email)}${p.role === 'to' ? ' (recipient)' : ''}</option>`).join('');
+  $('g-person-row').classList.toggle('hidden', people.length < 2);
+  sel.onchange = () => pickGmailPerson(people[Number(sel.value)]);
+  $('g-company-on').onchange = () => $('g-company-fields').classList.toggle('hidden', !$('g-company-on').checked);
+  $('g-email').onchange = () => { setBlank('g-email'); lookupGmailPerson($('g-email').value.trim().toLowerCase()); };
+  return pickGmailPerson(people[0] || { name: '', email: '', bodyText: '' });
 }
 
 async function postcodeHelp(l) {
@@ -148,27 +252,41 @@ $('form').addEventListener('submit', async (e) => {
 
 $('gmail-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const senderEmail = $('gmail-sender-email').value.trim();
-  if (!senderEmail) { show('bad', 'Enter a sender email address first.'); return; }
+  const email = $('g-email').value.trim().toLowerCase();
+  if (!email) { show('bad', 'Enter their email address first.'); return; }
+  const t = (id) => $(id).value.trim() || null;
+  const withCompany = $('g-company-on').checked && !$('g-company-box').classList.contains('hidden');
+  if (withCompany && !t('g-co-name')) { show('bad', 'Add the company name, or untick Company.'); return; }
   $('gmail-save').disabled = true;
   try {
-    const r = await api(settings, 'POST', '/api/email/clip', {
-      senderName: $('gmail-sender-name').value.trim() || null,
-      senderEmail,
-      company: $('gmail-company').value.trim() || null,
-      subject: $('gmail-subject').value.trim() || null,
-      bodyText: $('gmail-body').value.trim() || '',
-      messageId: gmailClip.messageId || null,
-      threadRef: gmailClip.threadRef || null,
-      receivedAt: gmailClip.receivedAt || null,
-      url: gmailClip.url || null,
-      pushFuture: $('gmail-push-future').checked,
+    const r = await api(settings, 'POST', '/api/email/capture-contact', {
+      contact: { name: t('g-name'), email, phone: t('g-phone'), jobTitle: t('g-job'), notes: t('g-notes'), ...(gPerson?.extra || {}) },
+      company: withCompany ? { name: t('g-co-name'), website: t('g-co-website'), phone: t('g-co-phone'), address: t('g-co-address') } : null,
     });
-    const emailLink = r.id ? `<a href="#" data-open="${esc(emailUrl(r.id))}">Open email</a>` : '';
-    const contactLink = r.contact_id ? `<a href="#" data-open="${esc(contactUrl(r.contact_id))}">${r.contact_added ? 'New contact' : 'Open contact'}</a>` : '';
-    const futureMsg = r.pushed_future ? ' Future emails from this sender will be followed.' : '';
-    show('ok', `${r.duplicate ? 'Already saved in NectarOS.' : 'Saved email & contact to NectarOS.'}${futureMsg} ${[emailLink, contactLink].filter(Boolean).join(' · ')}`);
-    $('gmail-save').textContent = 'Saved';
+    const links = [`<a href="#" data-open="${esc(contactUrl(r.contact_id))}">${r.contact_added ? 'New contact' : 'Open contact'}</a>`];
+    if (r.company_id) links.push(`<a href="#" data-open="${esc(companyUrl(r.company_id))}">${esc(r.company_name)}</a>${r.company_added ? ' (new)' : ''}`);
+    const done = [r.contact_added ? 'Contact added' : (r.contact_updated.length ? `Contact updated (${r.contact_updated.join(', ').replace('company_id', 'company link')})` : 'Contact already up to date')];
+    if (withCompany) done.push(r.company_added ? 'company added' : (r.company_updated.length ? `company updated (${r.company_updated.join(', ')})` : 'linked to the company'));
+
+    if ($('g-save-email').checked && gPerson?.bodyText) {
+      try {
+        const c = await api(settings, 'POST', '/api/email/clip', {
+          senderName: t('g-name'), senderEmail: email, company: withCompany ? t('g-co-name') : null,
+          subject: gmailClip.subject || null, bodyText: gPerson.bodyText, messageId: gPerson.messageId || null,
+          threadRef: gmailClip.threadRef || null, receivedAt: gPerson.receivedAt || null, url: gmailClip.url || null,
+          pushFuture: $('gmail-push-future').checked,
+        });
+        done.push(c.duplicate ? 'email was already saved' : 'email saved');
+        if (c.id) links.push(`<a href="#" data-open="${esc(emailUrl(c.id))}">Open email</a>`);
+        if (c.pushed_future) done.push('future emails will come in');
+      } catch (err) {
+        done.push(`email not saved: ${err.message}`);
+      }
+    } else if ($('gmail-push-future').checked) {
+      done.push('tick "Also save this email" to follow their future emails');
+    }
+    show('ok', `${esc(done.join(', '))}. ${links.join(' · ')}`);
+    $('gmail-save').textContent = 'Pushed';
   } catch (err) {
     show('bad', esc(err.message));
     $('gmail-save').disabled = false;
@@ -196,7 +314,7 @@ async function start() {
 
   const isGmail = /^https:\/\/mail\.google\.com\//i.test(tab.url || '');
   if (isGmail) {
-    document.querySelector('.bar h1').textContent = 'Gmail Contact & Email';
+    document.querySelector('.bar h1').textContent = 'Contact to NectarOS';
     $('form').classList.add('hidden');
     try {
       const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: scrapeGmail });
@@ -205,9 +323,8 @@ async function start() {
       show('bad', `Couldn't read Gmail: ${esc(e.message)}`);
       return;
     }
-    fillGmail(gmailClip);
     $('gmail-form').classList.remove('hidden');
-    show('info', gmailClip.senderEmail ? 'Check the contact & email details, then save to NectarOS.' : 'Open an email message in Gmail, or fill in the sender email below.');
+    await fillGmail(gmailClip);
     return;
   }
 

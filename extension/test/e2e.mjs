@@ -94,6 +94,37 @@ try {
   assert(p.values.address === 'Flat 4, 9 Example Road, Sampletown', `plain page address (${p.values.address})`);
   assert(p.values.postcode === 'AB1 2CD' && p.values.price === '120000' && p.values.beds === '2', 'plain page postcode, price, beds');
   assert(p.values.propertyType === 'flat' && p.values.tenure === 'leasehold' && p.values.leaseYears === '89' && p.values.floorArea === '58', 'plain page type, lease, area');
+  // Gmail: a cut-down conversation served at mail.google.com.
+  await ctx.route('https://mail.google.com/**', async (route) => route.fulfill({ contentType: 'text/html', body: await readFile(path.join(here, 'gmail.html')) }));
+  const mail = await ctx.newPage();
+  await mail.goto('https://mail.google.com/mail/u/0/#inbox/FMfcgzQ');
+  const mailTab = await options.evaluate(async () => (await chrome.tabs.query({ url: 'https://mail.google.com/*' }))[0].id);
+  const g = await ctx.newPage();
+  await g.goto(`chrome-extension://${id}/popup.html?tab=${mailTab}`);
+  await g.waitForSelector('#gmail-form:not(.hidden)');
+  await g.waitForFunction(() => /Check the details|Already a contact/.test(document.getElementById('status').textContent));
+  const gv = await g.evaluate(() => Object.fromEntries([...document.querySelectorAll('input,select,textarea')].map((e) => [e.id, e.type === 'checkbox' ? e.checked : e.value])));
+  assert(gv['g-email'] === 'jane.doe@acme-lettings.co.uk' && gv['g-name'] === 'Jane Doe', `Gmail picks the newest other sender (${gv['g-email']})`);
+  assert(gv['g-phone'] === '07700 900123' && gv['g-job'] === 'Senior Lettings Negotiator', `Gmail reads phone and job title (${gv['g-phone']} / ${gv['g-job']})`);
+  assert(gv['g-co-name'] === 'Acme Lettings Ltd' && gv['g-co-address'] === '1 Sample Road, Leeds LS1 1AA' && gv['g-co-phone'] === '0113 496 0000', `Gmail reads the company (${gv['g-co-name']} / ${gv['g-co-address']})`);
+  const options2 = await g.$$eval('#g-person option', (o) => o.map((x) => x.textContent));
+  assert(options2.length === 2 && options2.some((t) => /bob\.builder@gmail\.com/.test(t)) && !options2.some((t) => /me@example/.test(t)), `offers the other people, not me (${options2.join(' | ')})`);
+  if (process.env.SHOTS) await g.locator('body').screenshot({ path: path.join(process.env.SHOTS, 'gmail.png') });
+  await g.click('#gmail-save');
+  await g.waitForSelector('#status.ok, #status.bad');
+  const gs = await g.textContent('#status');
+  assert(/Contact added, company added, email saved/.test(gs), `pushes contact, company and email (${gs})`);
+  if (process.env.SHOTS) await g.locator('body').screenshot({ path: path.join(process.env.SHOTS, 'gmail-saved.png') });
+  const contactId = await g.getAttribute('#status a[data-open*="/contact/"]', 'data-open').then((u) => decodeURIComponent(u.split('/contact/')[1]));
+  const contact = await (await fetch(`${API}/api/contacts/${contactId}`, { headers: { Authorization: `Bearer ${token}` } })).json();
+  assert(contact.company === 'Acme Lettings Ltd' && contact.company_id && contact.phone === '07700 900123', 'contact on the server is linked to the company');
+
+  // A personal address: no company offered.
+  await g.selectOption('#g-person', '1');
+  await g.waitForFunction(() => /personal email provider/.test(document.getElementById('g-company-off').textContent));
+  assert(await g.isHidden('#g-company-box'), 'no company for a gmail.com address');
+  assert(await g.isHidden('#g-save-email'), 'recipient has no message of their own to save');
+  if (process.env.SHOTS) await g.locator('body').screenshot({ path: path.join(process.env.SHOTS, 'gmail-personal.png') });
   console.log('\nAll extension checks passed');
 } finally {
   await ctx.close();

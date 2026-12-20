@@ -12,6 +12,8 @@
 //   POST  /api/email/drafts/:id/send {to?, subject?, body?}   = approve; Hermes/n8n sends it
 //   POST  /api/email/drafts/:id/reject {feedback?}            taught to later drafts
 //   POST  /api/email/:id/maintenance {property_id?, name?}    start a Maintenance project from it
+//   GET   /api/email/capture-contact?email=     what NectarOS has for a sender (Chrome extension in Gmail)
+//   POST  /api/email/capture-contact {contact, company?}      add or complete the contact and company
 import {mailSync,latestSync} from '../domain/mailSync.js';
 import {MAIL_SYNC_RESOURCE} from '../domain/resources.js';
 import { requireOwner } from '../domain/access.js';
@@ -24,6 +26,7 @@ import {
   saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
 } from '../domain/email.js';
 import { accessOf, actorOf } from './records.js';
+import { captureContact, lookupCapture } from '../domain/contactCapture.js';
 
 export default async function emailRoutes(app, { db, storage, notify = null, fetchImpl = fetch, env = process.env, statementAi = aiConfig() }) {
   app.addHook('preHandler', async (req) => {
@@ -59,6 +62,12 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
   app.post('/api/email/clip', async (req, reply) => {
     const out = await clipEmail(db, req.body || {}, { actor: actorOf(req) });
     if (out.id && !out.duplicate) reply.code(201);
+    return out;
+  });
+  app.get('/api/email/capture-contact', async (req) => lookupCapture(db, { email: req.query.email }));
+  app.post('/api/email/capture-contact', async (req, reply) => {
+    const out = await captureContact(db, req.body || {}, { actor: actorOf(req) });
+    if (out.contact_added || out.company_added) reply.code(201);
     return out;
   });
   app.get('/api/email', async (req) => listEmails(db, {
