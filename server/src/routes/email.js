@@ -30,6 +30,7 @@ import {
 } from '../domain/email.js';
 import { accessOf, actorOf } from './records.js';
 import { captureContact, lookupCapture } from '../domain/contactCapture.js';
+import { createTaskFromEmail, planEmailNextStep } from '../domain/nextStepAi.js';
 
 export default async function emailRoutes(app, { db, storage, notify = null, fetchImpl = fetch, env = process.env, statementAi = aiConfig() }) {
   app.addHook('preHandler', async (req) => {
@@ -145,6 +146,23 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
   app.post('/api/email/:id/maintenance', async (req, reply) => {
     reply.code(201);
     return db.transaction(tx => maintenanceFromEmail(tx, req.params.id, req.body || {}, { access: accessOf(req) }));
+  });
+  app.post('/api/email/:id/ai-next-step', async (req) => {
+    return planEmailNextStep(db, req.params.id, {
+      instruction: req.body?.instruction ? String(req.body.instruction).slice(0, 1000) : null,
+      askAi: statementAi,
+      env,
+      fetchImpl,
+      actor: actorOf(req),
+    });
+  });
+  app.post('/api/email/:id/task', async (req, reply) => {
+    const res = await db.transaction((tx) => createTaskFromEmail(tx, req.params.id, {
+      ...(req.body || {}),
+      access: accessOf(req),
+    }));
+    reply.code(201);
+    return res;
   });
   app.post('/api/email/:id/extract-invoice', async (req, reply) => {
     if (req.body?.confirm === true) {

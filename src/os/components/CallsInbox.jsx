@@ -322,10 +322,108 @@ export function PendingApprovalsStrip({ onChanged }) {
   );
 }
 
-function CreateTaskModal({ call, onClose, onCreated }) {
-  const projects = useLoad(() => api.get('/api/projects', { limit: 100 }), 'call-task-projects');
+function EmailIcon({ urgent }) {
+  return (
+    <span
+      title={urgent ? 'Urgent email' : 'Email needing reply'}
+      aria-label={urgent ? 'Urgent email' : 'Email needing reply'}
+      className={cx(
+        'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full',
+        urgent ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800',
+      )}
+    >
+      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="2.5" y="4.5" width="15" height="11" rx="2" />
+        <path d="m3 5.5 7 5 7-5" />
+      </svg>
+    </span>
+  );
+}
+
+function SparkleGlyph() {
+  return (
+    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" fill="currentColor" aria-hidden="true">
+      <path d="M10 2.25 11.75 7.5 17 9.25l-5.25 1.75L10 16.25 8.25 11 3 9.25 8.25 7.5 10 2.25ZM15.5 13.25l.75 2 2 .75-2 .75-.75 2-.75-2-2-.75 2-.75.75-2Z" />
+    </svg>
+  );
+}
+
+function futureDateIso(days = 1) {
+  const d = new Date(Date.now() + Number(days || 0) * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+
+function buildOneShotSteps(title, summary, actions, fallbackContactName) {
+  const valid = (actions || []).filter((a) => {
+    if (a.type === 'email.send') return Boolean(a.to?.trim() && a.subject?.trim() && a.body?.trim());
+    if (a.type === 'call.place') return Boolean(a.to?.trim() && (a.brief || a.body || '').trim());
+    if (a.type === 'wait.duration') return Number(a.days) > 0;
+    return false;
+  });
+  const stepIds = valid.map((_, idx) => `step_${idx + 1}`);
+  const firstId = stepIds[0] || null;
+  const steps = [
+    {
+      id: 'review',
+      type: 'approval.ask',
+      config: {
+        title: title.slice(0, 140),
+        summary: summary.slice(0, 1800),
+      },
+      next: { onSuccess: firstId, onFailure: null, onExpired: null },
+    },
+  ];
+  valid.forEach((a, idx) => {
+    const id = stepIds[idx];
+    const nextId = stepIds[idx + 1] || null;
+    if (a.type === 'email.send') {
+      steps.push({
+        id,
+        type: 'email.send',
+        config: {
+          to: a.to.trim(),
+          subject: a.subject.trim(),
+          body: a.body.trim(),
+        },
+        next: nextId,
+      });
+    } else if (a.type === 'wait.duration') {
+      steps.push({
+        id,
+        type: 'wait.duration',
+        config: {
+          days: Math.max(1, Math.round(Number(a.days) || 1)),
+          stopOnReply: a.stopOnReply !== false,
+        },
+        next: nextId,
+      });
+    } else if (a.type === 'call.place') {
+      steps.push({
+        id,
+        type: 'call.place',
+        config: {
+          to: a.to.trim(),
+          contactName: a.contactName || fallbackContactName || '',
+          brief: (a.brief || a.body || '').trim(),
+          gatherInfoOnly: true,
+        },
+        next: nextId,
+      });
+    }
+  });
+  return { steps, count: valid.length };
+}
+
+function CreateTaskModal({ call = null, email = null, onClose, onCreated }) {
+  const isEmail = Boolean(email && !call);
+  const item = call || email;
+  const projects = useLoad(() => api.get('/api/projects', { limit: 100 }), `task-projects-${isEmail ? 'email' : 'call'}`);
   const [projectId, setProjectId] = useState('');
   const defaultName = useMemo(() => {
+    if (isEmail) {
+      const subject = email?.subject || '(no subject)';
+      return email?.property_name ? `${subject} · ${email.property_name}`.slice(0, 200) : subject.slice(0, 200);
+    }
     const firstAction = Array.isArray(call?.action_items) && call.action_items[0];
     if (typeof firstAction === 'string' && firstAction.trim()) return firstAction.trim().slice(0, 200);
     if (firstAction && typeof firstAction === 'object') {
@@ -334,26 +432,29 @@ function CreateTaskModal({ call, onClose, onCreated }) {
     }
     const who = call?.contact_name || call?.from_number || 'caller';
     return call?.summary ? `${who}: ${call.summary}`.slice(0, 200) : `Follow up call with ${who}`;
-  }, [call]);
+  }, [call, email, isEmail]);
   const [name, setName] = useState(defaultName);
   const [dueOn, setDueOn] = useState('');
+  const [markDone, setMarkDone] = useState(isEmail);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
-  const candidates = (projects.data || []).filter(p => !call.property_id || p.property_id === call.property_id);
-  const onlyProject = call.property_id && candidates.length === 1 ? candidates[0].id : '';
-  useEffect(() => { setProjectId(onlyProject); },[onlyProject]);
+  const candidates = (projects.data || []).filter((p) => !item?.property_id || p.property_id === item.property_id);
+  const onlyProject = item?.property_id && candidates.length === 1 ? candidates[0].id : '';
+  useEffect(() => { setProjectId(onlyProject); }, [onlyProject]);
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!projectId || !name.trim()) return;
+    if (!projectId || !name.trim() || !item) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await api.post(`/api/calls/${call.id}/task`, {
+      const endpoint = isEmail ? `/api/email/${email.id}/task` : `/api/calls/${call.id}/task`;
+      const res = await api.post(endpoint, {
         project_id: projectId,
         name: name.trim(),
         ...(dueOn ? { due_on: dueOn } : {}),
+        ...(isEmail ? { mark_done: markDone } : {}),
       });
       onCreated?.(res);
       onClose();
@@ -367,7 +468,7 @@ function CreateTaskModal({ call, onClose, onCreated }) {
   return (
     <Modal
       open
-      title="Create task from call"
+      title={isEmail ? 'Create task from email' : 'Create task from call'}
       onClose={onClose}
       footer={
         <>
@@ -382,76 +483,564 @@ function CreateTaskModal({ call, onClose, onCreated }) {
         <ErrorNotice error={error || projects.error} />
         {projects.loading ? (
           <Loading />
-        ) : !call.property_id && !candidates.length ? (
+        ) : !item?.property_id && !candidates.length ? (
           <Notice tone="warning">No projects found. Create a project in Tasks first.</Notice>
         ) : (
           <Select
             label="Project"
             value={projectId}
             onChange={setProjectId}
-            options={[{value:'',label:'Choose a project'},
-              ...candidates.map(p=>({value:p.id,label:p.name})),
-              ...(call.property_id ? [{value:'new-maintenance',label:'+ New maintenance project'}] : [])]}
+            options={[
+              { value: '', label: 'Choose a project' },
+              ...candidates.map((p) => ({ value: p.id, label: p.name })),
+              ...(item?.property_id ? [{ value: 'new-maintenance', label: '+ New maintenance project' }] : []),
+            ]}
           />
         )}
         <TextInput label="Task name" maxLength={200} value={name} onChange={setName} autoFocus />
         <TextInput label="Due date (optional)" type="date" value={dueOn} onChange={setDueOn} />
+        {isEmail && (
+          <label className="flex items-center gap-2 text-xs text-ink">
+            <input type="checkbox" className="h-4 w-4 accent-teal" checked={markDone} onChange={(e) => setMarkDone(e.target.checked)} />
+            Also mark email as done
+          </label>
+        )}
       </form>
     </Modal>
   );
 }
 
-function ForwardCallModal({ call, onClose, onForwarded }) {
-  const [to, setTo] = useState('');
-  const [busy, setBusy] = useState(false);
+function AiNextStepModal({ kind, item, onClose, onCompleted }) {
+  const isEmail = kind === 'email';
+  const [instruction, setInstruction] = useState('');
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [data, setData] = useState(null);
+  const [mode, setMode] = useState('one_shot_recipe');
+  const [busy, setBusy] = useState(null);
 
-  const submit = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await api.post(`/api/calls/${call.id}/forward`, to.trim() ? { to: to.trim() } : {});
-      onForwarded?.(res);
-      onClose();
-    } catch (err) {
-      setError(err);
-    } finally {
-      setBusy(false);
+  // Editable draft fields synced from AI plan
+  const [recipeName, setRecipeName] = useState('');
+  const [recipeDesc, setRecipeDesc] = useState('');
+  const [recipeActions, setRecipeActions] = useState([]);
+  const [emailTo, setEmailTo] = useState('');
+  const [emailSubject, setEmailSubject] = useState('');
+  const [emailBody, setEmailBody] = useState('');
+  const [taskProjectId, setTaskProjectId] = useState('');
+  const [taskName, setTaskName] = useState('');
+  const [taskDueOn, setTaskDueOn] = useState('');
+  const [markEmailDone, setMarkEmailDone] = useState(isEmail);
+  const [cbGoal, setCbGoal] = useState('');
+  const [cbScript, setCbScript] = useState('');
+  const [cbWhen, setCbWhen] = useState('');
+
+  const projects = useLoad(() => api.get('/api/projects', { limit: 100 }), `ai-ns-projects-${kind}`);
+
+  const applyResponse = (res) => {
+    setData(res);
+    const p = res?.plan;
+    if (!p) return;
+    setRecipeName(p.oneShotRecipe?.name || '');
+    setRecipeDesc(p.oneShotRecipe?.description || '');
+    setRecipeActions(Array.isArray(p.oneShotRecipe?.actions) ? p.oneShotRecipe.actions.map((a) => ({ ...a })) : []);
+    setEmailTo(p.emailReply?.to || res.email || '');
+    setEmailSubject(p.emailReply?.subject || '');
+    setEmailBody(p.emailReply?.body || '');
+    setTaskName(p.task?.name || '');
+    setTaskDueOn(p.task?.dueDays != null ? futureDateIso(p.task.dueDays) : '');
+    setCbGoal(p.callback?.goal || '');
+    setCbScript(p.callback?.script || '');
+    if (p.recommendedAction) {
+      if (p.recommendedAction === 'callback' && (!res.phone || res.contact?.do_not_call)) {
+        setMode(isEmail ? 'email_reply' : 'one_shot_recipe');
+      } else {
+        setMode(p.recommendedAction);
+      }
     }
   };
+
+  const fetchPlan = async (customInstruction = '') => {
+    setLoading(true);
+    setError(null);
+    try {
+      const endpoint = isEmail
+        ? `/api/email/${encodeURIComponent(item.id)}/ai-next-step`
+        : `/api/calls/${encodeURIComponent(item.id)}/ai-next-step`;
+      const res = await api.post(endpoint, customInstruction.trim() ? { instruction: customInstruction.trim() } : {});
+      applyResponse(res);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchPlan('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, item.id]);
+
+  const candidates = useMemo(
+    () => (projects.data || []).filter((p) => !item?.property_id || p.property_id === item.property_id),
+    [projects.data, item?.property_id],
+  );
+  useEffect(() => {
+    if (!taskProjectId && item?.property_id && candidates.length === 1) {
+      setTaskProjectId(candidates[0].id);
+    }
+  }, [candidates, item?.property_id, taskProjectId]);
+
+  const updateRecipeAction = (idx, patch) => {
+    setRecipeActions((prev) => prev.map((a, i) => (i === idx ? { ...a, ...patch } : a)));
+  };
+
+  const createOneShot = async ({ startAndApprove = true, overrideActions = null, overrideName = null } = {}) => {
+    setBusy(startAndApprove ? 'run' : 'builder');
+    setError(null);
+    try {
+      const nameToUse = (overrideName || recipeName || `Follow up: ${data?.title || item.id}`).trim().slice(0, 120);
+      const actionsToUse = overrideActions || recipeActions;
+      const summaryLines = actionsToUse.map((a, i) => {
+        if (a.type === 'email.send') return `${i + 1}. Email ${a.to || '(missing recipient)'}: ${a.subject}`;
+        if (a.type === 'wait.duration') return `${i + 1}. Wait ${a.days} day${Number(a.days) === 1 ? '' : 's'}${a.stopOnReply !== false ? ' (stop on reply)' : ''}`;
+        return `${i + 1}. AI call ${a.to || '(missing phone)'}: ${(a.brief || '').slice(0, 120)}`;
+      }).join('\n');
+      const { steps, count } = buildOneShotSteps(nameToUse, summaryLines, actionsToUse, data?.contact?.name || data?.title || '');
+      if (!count) throw new Error('Add at least one valid email recipient, phone number, or wait step.');
+
+      const recipe = await api.post('/api/recipes', {
+        name: nameToUse,
+        description: recipeDesc.trim() || `AI next step from ${isEmail ? 'email' : 'call'}`,
+        is_one_shot: true,
+        attached_record_type: kind,
+        attached_record_id: item.id,
+        trigger: { kind: 'manual' },
+        inputs: [],
+        limits: {
+          maxCallsPerRun: actionsToUse.filter((a) => a.type === 'call.place').length || 0,
+          mayCommit: false,
+          maxSpendGBP: 0,
+        },
+        steps,
+      });
+
+      if (!startAndApprove) {
+        onCompleted?.(`Opened one-shot recipe “${recipe.name}”.`);
+        onClose();
+        navigate(`/recipes/${recipe.id}`);
+        return;
+      }
+
+      await api.post(`/api/recipes/${recipe.id}/runs`, {
+        dryRun: false,
+        record_type: kind,
+        record_id: item.id,
+      });
+      window.dispatchEvent(new Event('nectar:approvals'));
+      onCompleted?.(`Automation queued for your approval in Today & Telegram: “${recipe.name}”.`);
+      onClose();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleSaveEmailDraft = async ({ send = false } = {}) => {
+    setBusy(send ? 'send' : 'draft');
+    setError(null);
+    try {
+      if (!emailTo.trim() || !emailSubject.trim() || !emailBody.trim()) {
+        throw new Error('Enter recipient email, subject, and message.');
+      }
+      if (!isEmail) {
+        await createOneShot({
+          startAndApprove: true,
+          overrideName: `Email ${data?.title || emailTo}`.slice(0, 120),
+          overrideActions: [{ type: 'email.send', to: emailTo.trim(), subject: emailSubject.trim(), body: emailBody.trim() }],
+        });
+        return;
+      }
+      const draft = await api.post(`/api/email/${encodeURIComponent(item.id)}/drafts/blank`, {});
+      await api.patch(`/api/email/drafts/${encodeURIComponent(draft.id)}`, {
+        to: emailTo.trim(),
+        subject: emailSubject.trim(),
+        body: emailBody.trim(),
+      });
+      if (send) {
+        await api.post(`/api/email/drafts/${encodeURIComponent(draft.id)}/send`, {
+          to: emailTo.trim(),
+          subject: emailSubject.trim(),
+          body: emailBody.trim(),
+        });
+        await api.patch(`/api/email/${encodeURIComponent(item.id)}`, {
+          status: 'done',
+          resolved: true,
+          needs_attention: false,
+        }).catch(() => {});
+        window.dispatchEvent(new Event('nectar:approvals'));
+        onCompleted?.(`Reply queued to send to ${emailTo.trim()}.`);
+      } else {
+        onCompleted?.('Draft reply saved.');
+      }
+      onClose();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleCreateTask = async () => {
+    if (!taskProjectId || !taskName.trim()) {
+      setError(new Error('Choose a project and enter a task name.'));
+      return;
+    }
+    setBusy('task');
+    setError(null);
+    try {
+      const endpoint = isEmail ? `/api/email/${item.id}/task` : `/api/calls/${item.id}/task`;
+      await api.post(endpoint, {
+        project_id: taskProjectId,
+        name: taskName.trim(),
+        ...(taskDueOn ? { due_on: taskDueOn } : {}),
+        ...(isEmail ? { mark_done: markEmailDone } : {}),
+      });
+      onCompleted?.(`Task created: ${taskName.trim()}`);
+      onClose();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleCallback = async () => {
+    const phone = data?.phone;
+    if (!phone || data?.contact?.do_not_call) {
+      setError(new Error('Check the phone number and do-not-call flag.'));
+      return;
+    }
+    if (!cbGoal.trim()) {
+      setError(new Error('Enter the goal for the callback.'));
+      return;
+    }
+    const actions = [];
+    if (cbWhen) {
+      const until = new Date(cbWhen).toISOString();
+      if (Date.parse(until) <= Date.now()) {
+        setError(new Error('Choose a future time or leave blank.'));
+        return;
+      }
+      actions.push({ type: 'call.place', to: phone, contactName: data?.title || '', brief: `${cbGoal.trim()}\n${cbScript.trim()}` });
+      setBusy('callback');
+      setError(null);
+      try {
+        const steps = [
+          {
+            id: 'review',
+            type: 'approval.ask',
+            config: { title: `Call back ${data?.title || phone}`, summary: `${cbWhen}\n${cbGoal.trim()}\n${cbScript.trim()}`.slice(0, 1800) },
+            next: { onSuccess: 'schedule', onFailure: null, onExpired: null },
+          },
+          { id: 'schedule', type: 'wait.duration', config: { until }, next: 'callback' },
+          { id: 'callback', type: 'call.place', config: { to: phone, contactName: data?.title || '', brief: `${cbGoal.trim()}\n${cbScript.trim()}`, gatherInfoOnly: true }, next: null },
+        ];
+        const recipe = await api.post('/api/recipes', {
+          name: `Call back ${data?.title || phone}`.slice(0, 120),
+          description: cbGoal.trim().slice(0, 280),
+          is_one_shot: true,
+          attached_record_type: kind,
+          attached_record_id: item.id,
+          trigger: { kind: 'manual' },
+          inputs: [],
+          limits: { maxCallsPerRun: 1, mayCommit: false, maxSpendGBP: 0 },
+          steps,
+        });
+        await api.post(`/api/recipes/${recipe.id}/runs`, { dryRun: false, record_type: kind, record_id: item.id });
+        window.dispatchEvent(new Event('nectar:approvals'));
+        onCompleted?.(`Callback queued for approval in Today & Telegram: ${data?.title || phone}.`);
+        onClose();
+      } catch (e) {
+        setError(e);
+      } finally {
+        setBusy(null);
+      }
+      return;
+    }
+    await createOneShot({
+      startAndApprove: true,
+      overrideName: `Call back ${data?.title || phone}`.slice(0, 120),
+      overrideActions: [{ type: 'call.place', to: phone, contactName: data?.title || '', brief: `${cbGoal.trim()}\n${cbScript.trim()}` }],
+    });
+  };
+
+  const canCallback = Boolean(data?.phone && !data?.contact?.do_not_call);
+  const modeOptions = [
+    { value: 'one_shot_recipe', label: 'Automate' },
+    { value: 'email_reply', label: 'Email reply' },
+    { value: 'create_task', label: 'Create task' },
+    ...(canCallback ? [{ value: 'callback', label: 'Call back' }] : []),
+  ];
 
   return (
     <Modal
       open
-      title="Forward call summary"
+      wide
+      title={`AI next step · ${isEmail ? 'Email' : 'Call'}`}
       onClose={onClose}
       footer={
-        <>
-          <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="primary" disabled={busy} onClick={submit}>
-            {busy ? 'Forwarding…' : 'Send email'}
-          </Button>
-        </>
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <Button size="sm" onClick={onClose} disabled={!!busy}>Close</Button>
+          {!loading && data && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {mode === 'one_shot_recipe' && (
+                <>
+                  <Button size="sm" disabled={!!busy} onClick={() => createOneShot({ startAndApprove: false })}>
+                    {busy === 'builder' ? 'Opening…' : 'Open in Recipe Builder'}
+                  </Button>
+                  <Button size="sm" variant="accent" disabled={!!busy} onClick={() => createOneShot({ startAndApprove: true })}>
+                    {busy === 'run' ? 'Queueing…' : 'Create & request approval'}
+                  </Button>
+                </>
+              )}
+              {mode === 'email_reply' && (
+                <>
+                  {isEmail && (
+                    <Button size="sm" disabled={!!busy} onClick={() => handleSaveEmailDraft({ send: false })}>
+                      {busy === 'draft' ? 'Saving…' : 'Save draft'}
+                    </Button>
+                  )}
+                  <Button size="sm" variant="accent" disabled={!!busy} onClick={() => handleSaveEmailDraft({ send: true })}>
+                    {busy === 'send' || busy === 'run'
+                      ? 'Queueing…'
+                      : isEmail ? 'Approve & send' : 'Queue via approval'}
+                  </Button>
+                </>
+              )}
+              {mode === 'create_task' && (
+                <Button size="sm" variant="accent" disabled={!!busy || !taskProjectId || !taskName.trim()} onClick={handleCreateTask}>
+                  {busy === 'task' ? 'Creating…' : 'Create task'}
+                </Button>
+              )}
+              {mode === 'callback' && (
+                <Button size="sm" variant="accent" disabled={!!busy || !cbGoal.trim()} onClick={handleCallback}>
+                  {busy === 'callback' || busy === 'run' ? 'Queueing…' : 'Create callback for approval'}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
       }
     >
-      <form onSubmit={submit} className="space-y-3">
+      <div className="space-y-3">
         <ErrorNotice error={error} />
-        <TextInput
-          label="Recipient email (optional)"
-          type="email"
-          placeholder="Leave blank to use default forwarding address"
-          hint="Configured in Settings > Recipes (Forward email)."
-          value={to}
-          onChange={setTo}
-          autoFocus
-        />
-      </form>
+
+        {/* Source context strip */}
+        <div className="rounded-xl border border-line bg-paper/60 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-ink">{data?.title || item.subject || item.contact_name || 'Item'}</span>
+            {data?.property?.name && <Tag tone="accent">{data.property.name}</Tag>}
+          </div>
+          {(data?.summary || item.summary || item.attention_reason) && (
+            <p className="mt-1 line-clamp-2 text-muted">{data?.summary || item.summary || item.attention_reason}</p>
+          )}
+        </div>
+
+        {/* Instruction refinement row */}
+        <div className="flex flex-wrap items-end gap-2">
+          <TextInput
+            className="min-w-0 w-full sm:min-w-[240px] sm:flex-1"
+            label="Tell AI what you want to happen next (optional)"
+            placeholder="e.g. Ask for two availability slots and chase in 2 days"
+            value={instruction}
+            onChange={setInstruction}
+          />
+          <Button size="sm" disabled={loading || !!busy} onClick={() => fetchPlan(instruction)}>
+            {loading ? 'Thinking…' : 'Regenerate'}
+          </Button>
+        </div>
+
+        {loading && !data ? (
+          <Loading />
+        ) : data ? (
+          <>
+            {/* Rationale banner */}
+            <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-teal/25 bg-teal-soft/40 px-3 py-2 text-xs">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Tag tone={data.aiPowered ? 'accent' : 'neutral'}>
+                    <SparkleGlyph />
+                    {data.aiPowered ? 'AI recommended' : 'Smart suggestion'}
+                  </Tag>
+                  <span className="text-ink">{data.plan?.rationale}</span>
+                </div>
+                {!data.aiPowered && (
+                  <p className="mt-1 text-[11px] text-muted">
+                    Configure a Workshop agent in{' '}
+                    <a href="#/settings/assistant" onClick={onClose} className="font-medium text-teal hover:underline">
+                      Settings › Assistant and AI
+                    </a>{' '}
+                    for richer personalised drafts.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <Segmented label="Next step mode" value={mode} onChange={setMode} options={modeOptions} />
+
+            {mode === 'one_shot_recipe' && (
+              <div className="space-y-2.5">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <TextInput label="One-shot recipe name" value={recipeName} onChange={setRecipeName} />
+                  <TextInput label="Description" value={recipeDesc} onChange={setRecipeDesc} />
+                </div>
+                <div className="space-y-2">
+                  {recipeActions.map((a, idx) => (
+                    <div key={idx} className="space-y-2 rounded-xl border border-line bg-paper/40 p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <Tag tone={a.type === 'email.send' ? 'info' : a.type === 'call.place' ? 'warning' : 'neutral'}>
+                          Step {idx + 1} · {a.type === 'email.send' ? 'Email' : a.type === 'call.place' ? 'AI call' : 'Wait'}
+                        </Tag>
+                        {recipeActions.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setRecipeActions((prev) => prev.filter((_, i) => i !== idx))}
+                            className="text-xs font-medium text-rose-600 hover:underline"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                      {a.type === 'email.send' && (
+                        <>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <TextInput label="To" type="email" value={a.to || ''} onChange={(v) => updateRecipeAction(idx, { to: v })} />
+                            <TextInput label="Subject" value={a.subject || ''} onChange={(v) => updateRecipeAction(idx, { subject: v })} />
+                          </div>
+                          <textarea
+                            rows={3}
+                            className="w-full rounded-lg border border-line bg-white p-2 text-[13px] text-ink focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft"
+                            value={a.body || ''}
+                            onChange={(e) => updateRecipeAction(idx, { body: e.target.value })}
+                          />
+                        </>
+                      )}
+                      {a.type === 'wait.duration' && (
+                        <div className="flex flex-wrap items-center gap-3 text-xs">
+                          <TextInput
+                            className="w-28"
+                            label="Wait days"
+                            type="number"
+                            min={1}
+                            max={30}
+                            value={String(a.days ?? 2)}
+                            onChange={(v) => updateRecipeAction(idx, { days: Number(v) || 1 })}
+                          />
+                          <label className="mt-4 flex items-center gap-1.5 text-ink">
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 accent-teal"
+                              checked={a.stopOnReply !== false}
+                              onChange={(e) => updateRecipeAction(idx, { stopOnReply: e.target.checked })}
+                            />
+                            Stop automatically if they reply
+                          </label>
+                        </div>
+                      )}
+                      {a.type === 'call.place' && (
+                        <>
+                          <TextInput label="Phone number" value={a.to || ''} onChange={(v) => updateRecipeAction(idx, { to: v })} />
+                          <textarea
+                            rows={2}
+                            className="w-full rounded-lg border border-line bg-white p-2 text-[13px] text-ink focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft"
+                            value={a.brief || ''}
+                            onChange={(e) => updateRecipeAction(idx, { brief: e.target.value })}
+                          />
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <Notice tone="warning">
+                  Safety gate active: starts with an owner approval card in Today &amp; Telegram before sending any email or placing a call.
+                </Notice>
+              </div>
+            )}
+
+            {mode === 'email_reply' && (
+              <div className="space-y-2.5">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <TextInput label="To" type="email" value={emailTo} onChange={setEmailTo} placeholder="recipient@example.co.uk" />
+                  <TextInput label="Subject" value={emailSubject} onChange={setEmailSubject} />
+                </div>
+                <label className="block text-[11px] font-medium text-muted">
+                  Message
+                  <textarea
+                    rows={6}
+                    className="mt-1 w-full rounded-lg border border-line bg-white p-2.5 text-[13px] text-ink focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft"
+                    value={emailBody}
+                    onChange={(e) => setEmailBody(e.target.value)}
+                  />
+                </label>
+                {!isEmail && (
+                  <p className="text-xs text-muted">Queues a single safety-gated approval step before sending.</p>
+                )}
+              </div>
+            )}
+
+            {mode === 'create_task' && (
+              <div className="space-y-2.5">
+                {projects.loading ? (
+                  <Loading />
+                ) : (
+                  <Select
+                    label="Project"
+                    value={taskProjectId}
+                    onChange={setTaskProjectId}
+                    options={[
+                      { value: '', label: 'Choose a project' },
+                      ...candidates.map((p) => ({ value: p.id, label: p.name })),
+                      ...(item?.property_id ? [{ value: 'new-maintenance', label: '+ New maintenance project' }] : []),
+                    ]}
+                  />
+                )}
+                <TextInput label="Task name" maxLength={200} value={taskName} onChange={setTaskName} />
+                <TextInput label="Due date (optional)" type="date" value={taskDueOn} onChange={setTaskDueOn} />
+                {isEmail && (
+                  <label className="flex items-center gap-2 text-xs text-ink">
+                    <input type="checkbox" className="h-4 w-4 accent-teal" checked={markEmailDone} onChange={(e) => setMarkEmailDone(e.target.checked)} />
+                    Also mark email as done
+                  </label>
+                )}
+              </div>
+            )}
+
+            {mode === 'callback' && (
+              <div className="space-y-2.5">
+                <TextInput label="Goal" value={cbGoal} onChange={setCbGoal} />
+                <label className="block text-[11px] font-medium text-muted">
+                  AI call script
+                  <textarea
+                    rows={4}
+                    className="mt-1 w-full rounded-lg border border-line bg-white p-2.5 text-[13px] text-ink focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft"
+                    value={cbScript}
+                    onChange={(e) => setCbScript(e.target.value)}
+                  />
+                </label>
+                <TextInput label="Earliest callback (optional local time)" type="datetime-local" value={cbWhen} onChange={setCbWhen} />
+                <Notice tone="warning">Follows calling hours and waits for your approval before placing the call.</Notice>
+              </div>
+            )}
+          </>
+        ) : null}
+      </div>
     </Modal>
   );
 }
 
-function RunRecipePickerModal({ call, onClose, onStarted }) {
+function RunRecipePickerModal({ call = null, email = null, onClose, onStarted }) {
+  const isEmail = Boolean(email && !call);
   const recipes = useLoad(() => api.get('/api/recipes',{is_one_shot:false}), 'call-run-recipes');
   const [pickedRecipeId, setPickedRecipeId] = useState(null);
   const [StartRunModalComp, setStartRunModalComp] = useState(null);
@@ -459,6 +1048,26 @@ function RunRecipePickerModal({ call, onClose, onStarted }) {
 
   const initialInputs = useMemo(() => {
     const out = {};
+    if (isEmail) {
+      if (email?.contact_id) {
+        out.contact_id = email.contact_id;
+        out.contactId = email.contact_id;
+      }
+      if (email?.from_name) out.name = email.from_name;
+      if (email?.from_address) out.email = email.from_address;
+      if (email?.property_id) {
+        out.property_id = email.property_id;
+        out.propertyId = email.property_id;
+      }
+      if (email?.subject) out.subject = email.subject;
+      if (email?.attention_reason || email?.snippet) out.summary = email.attention_reason || email.snippet;
+      if (email?.id) {
+        out.email_id = email.id;
+        out.recordType = 'email';
+        out.recordId = email.id;
+      }
+      return out;
+    }
     if (call?.contact_id) {
       out.contact_id = call.contact_id;
       out.contactId = call.contact_id;
@@ -473,7 +1082,7 @@ function RunRecipePickerModal({ call, onClose, onStarted }) {
     if (call?.summary) out.summary = call.summary;
     if (call?.id) out.call_id = call.id;
     return out;
-  }, [call]);
+  }, [call, email, isEmail]);
 
   const pickRecipe = async (recipe) => {
     setLoadingModal(true);
@@ -510,7 +1119,7 @@ function RunRecipePickerModal({ call, onClose, onStarted }) {
   return (
     <Modal
       open
-      title="Run recipe from call"
+      title={isEmail ? 'Run recipe from email' : 'Run recipe from call'}
       onClose={onClose}
       footer={<Button onClick={onClose}>Close</Button>}
     >
@@ -554,7 +1163,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [taskModalOpen, setTaskModalOpen] = useState(false);
-  const [forwardModalOpen, setForwardModalOpen] = useState(false);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
   const [runModalOpen, setRunModalOpen] = useState(false);
   const markedReadRef = useRef(false);
 
@@ -590,23 +1199,6 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
     }
   };
 
-  const handleForward = () => {
-    runAction('forward', async () => {
-      try {
-        const res = await api.post(`/api/calls/${call.id}/forward`, {});
-        detail.reload();
-        onChanged?.();
-        setNotice(`Forwarded${res?.forwarded_to ? ` to ${res.forwarded_to}` : ''}.`);
-      } catch (e) {
-        if (/email|recipient|forward/i.test(e?.message || '')) {
-          setForwardModalOpen(true);
-        } else {
-          throw e;
-        }
-      }
-    });
-  };
-
   const [callback,setCallback]=useState(false);
   const handleCallback=()=>setCallback(true);
 
@@ -640,8 +1232,9 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
           call ? (
             <div className="flex w-full flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <Button size="sm" disabled={!!busyAction} onClick={handleForward}>
-                  {busyAction === 'forward' ? 'Forwarding…' : 'Forward to email'}
+                <Button size="sm" variant="accent" disabled={!!busyAction} onClick={() => setAiModalOpen(true)}>
+                  <SparkleGlyph />
+                  AI next step
                 </Button>
                 <Button size="sm" disabled={!!busyAction} onClick={() => setTaskModalOpen(true)}>
                   Create task
@@ -832,14 +1425,15 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
           }}
         />
       )}
-      {forwardModalOpen && call && (
-        <ForwardCallModal
-          call={call}
-          onClose={() => setForwardModalOpen(false)}
-          onForwarded={(res) => {
+      {aiModalOpen && call && (
+        <AiNextStepModal
+          kind="call"
+          item={call}
+          onClose={() => setAiModalOpen(false)}
+          onCompleted={(msg) => {
+            setNotice(msg);
             detail.reload();
             onChanged?.();
-            setNotice(`Forwarded${res?.forwarded_to ? ` to ${res.forwarded_to}` : ''}.`);
           }}
         />
       )}
@@ -858,14 +1452,18 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
 }
 
 /**
- * Calls card for Today view with Inbox / Archived toggle, urgent pinning,
- * transcript modal, task creation, forwarding, recipe launch and mock simulation.
+ * Merged Calls & Emails inbox for Today view (also works as calls-only when `emails` is omitted).
+ * Supports AI next-step automation, urgent pinning, transcript modal, task creation,
+ * recipe launch, mark done, archive, and mock simulation.
  */
-export function CallsInboxPanel({ onOpenRunModal }) {
-  const [view, setView] = useState('inbox');
+export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenRunModal }) {
+  const mergedMode = Array.isArray(emails);
+  const [view, setView] = useState(mergedMode ? 'all' : 'inbox');
+  const effectiveView = mergedMode ? view : (view === 'archived' ? 'archived' : 'inbox');
+  const isArchivedView = effectiveView === 'archived';
   const calls = useLoad(
-    () => api.get('/api/calls', { inbox: view === 'archived' ? 'archived' : 'new,read' }),
-    `calls-inbox-${view}`,
+    () => api.get('/api/calls', { inbox: isArchivedView ? 'archived' : 'new,read' }),
+    `calls-inbox-${isArchivedView ? 'archived' : 'active'}`,
   );
   const providers = useLoad(
     () => api.get('/api/settings/providers').catch(() => ({ calls: 'mock' })),
@@ -874,12 +1472,17 @@ export function CallsInboxPanel({ onOpenRunModal }) {
   const [simOpen, setSimOpen] = useState(false);
   const simRef = useRef(null);
   const [activeCall, setActiveCall] = useState(null);
-  const [taskCall, setTaskCall] = useState(null);
-  const [forwardCall, setForwardCall] = useState(null);
-  const [runCall, setRunCall] = useState(null);
+  const [taskTarget, setTaskTarget] = useState(null); // { kind: 'call'|'email', item }
+  const [aiTarget, setAiTarget] = useState(null); // { kind: 'call'|'email', item }
+  const [runTarget, setRunTarget] = useState(null); // { kind: 'call'|'email', item }
+  const [dismissedEmailIds, setDismissedEmailIds] = useState(() => new Set());
   const [busyKey, setBusyKey] = useState(null);
   const [error, setError] = useState(null);
   const [feedback, setFeedback] = useState(null);
+
+  useEffect(() => {
+    setDismissedEmailIds(new Set());
+  }, [emails]);
 
   useEffect(() => {
     if (!simOpen) return undefined;
@@ -899,16 +1502,52 @@ export function CallsInboxPanel({ onOpenRunModal }) {
 
   const isMock = (providers.data?.calls || 'mock') === 'mock';
 
-  const sortedCalls = useMemo(() => {
+  const openUrgentEmails = useMemo(() => {
+    if (!mergedMode) return [];
+    return (emails || []).filter(
+      (e) =>
+        e.needs_attention &&
+        !e.resolved &&
+        e.status !== 'done' &&
+        e.status !== 'ignored' &&
+        !dismissedEmailIds.has(e.id),
+    );
+  }, [mergedMode, emails, dismissedEmailIds]);
+
+  const activeCalls = useMemo(() => {
     const rows = [...(calls.data || [])];
-    if (view !== 'inbox') return rows;
+    if (isArchivedView) return rows;
     return rows.sort((a, b) => {
       const au = a.triage?.urgency === 'urgent' ? 0 : 1;
       const bu = b.triage?.urgency === 'urgent' ? 0 : 1;
       if (au !== bu) return au - bu;
       return String(b.started_at || '').localeCompare(String(a.started_at || ''));
     });
-  }, [calls.data, view]);
+  }, [calls.data, isArchivedView]);
+
+  const mergedItems = useMemo(() => {
+    if (effectiveView === 'archived' || effectiveView === 'calls' || effectiveView === 'inbox') {
+      return activeCalls.map((item) => ({ kind: 'call', item, urgent: item.triage?.urgency === 'urgent', ts: item.started_at || '' }));
+    }
+    if (effectiveView === 'emails') {
+      return [...openUrgentEmails]
+        .sort((a, b) => {
+          const au = a.attention_level === 'urgent' ? 0 : 1;
+          const bu = b.attention_level === 'urgent' ? 0 : 1;
+          if (au !== bu) return au - bu;
+          return String(b.received_at || '').localeCompare(String(a.received_at || ''));
+        })
+        .map((item) => ({ kind: 'email', item, urgent: item.attention_level === 'urgent', ts: item.received_at || '' }));
+    }
+    // 'all': combine active calls + urgent emails
+    return [
+      ...activeCalls.map((item) => ({ kind: 'call', item, urgent: item.triage?.urgency === 'urgent', ts: item.started_at || '' })),
+      ...openUrgentEmails.map((item) => ({ kind: 'email', item, urgent: item.attention_level === 'urgent', ts: item.received_at || '' })),
+    ].sort((a, b) => {
+      if (a.urgent !== b.urgent) return a.urgent ? -1 : 1;
+      return String(b.ts).localeCompare(String(a.ts));
+    });
+  }, [effectiveView, activeCalls, openUrgentEmails]);
 
   const simulateCall = async (scenario) => {
     setSimOpen(false);
@@ -917,7 +1556,7 @@ export function CallsInboxPanel({ onOpenRunModal }) {
     setFeedback(null);
     try {
       await api.post('/api/dev/mock/inbound-call', { scenario });
-      if (view !== 'inbox') setView('inbox');
+      if (isArchivedView || effectiveView === 'emails') setView(mergedMode ? 'all' : 'inbox');
       else calls.reload();
       setFeedback('Simulated inbound call added.');
     } catch (e) {
@@ -927,27 +1566,8 @@ export function CallsInboxPanel({ onOpenRunModal }) {
     }
   };
 
-  const forward = async (c) => {
-    setBusyKey(`forward:${c.id}`);
-    setError(null);
-    setFeedback(null);
-    try {
-      const res = await api.post(`/api/calls/${c.id}/forward`, {});
-      calls.reload();
-      setFeedback(`Forwarded call from ${c.contact_name || c.from_number || 'caller'}${res?.forwarded_to ? ` to ${res.forwarded_to}` : ''}.`);
-    } catch (e) {
-      if (/email|recipient|forward/i.test(e?.message || '')) {
-        setForwardCall(c);
-      } else {
-        setError(e);
-      }
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const [callback,setCallback]=useState(null);
-  const callBack=setCallback;
+  const [callback, setCallback] = useState(null);
+  const callBack = setCallback;
 
   const archiveCall = async (c) => {
     setBusyKey(`archive:${c.id}`);
@@ -963,35 +1583,81 @@ export function CallsInboxPanel({ onOpenRunModal }) {
     }
   };
 
-  const newCount = view === 'inbox' ? sortedCalls.filter((c) => c.inbox_state === 'new').length : 0;
+  const markEmailDone = async (e) => {
+    setBusyKey(`done:${e.id}`);
+    setError(null);
+    setFeedback(null);
+    try {
+      await api.patch(`/api/email/${encodeURIComponent(e.id)}`, {
+        status: 'done',
+        resolved: true,
+        needs_attention: false,
+      });
+      setDismissedEmailIds((prev) => new Set([...prev, e.id]));
+      setFeedback(`Marked email done: ${e.subject || '(no subject)'}`);
+      onEmailsChanged?.();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const newCallCount = !isArchivedView ? activeCalls.filter((c) => c.inbox_state === 'new').length : 0;
+  const urgentCount =
+    (!isArchivedView ? activeCalls.filter((c) => c.triage?.urgency === 'urgent').length : 0) +
+    openUrgentEmails.filter((e) => e.attention_level === 'urgent').length;
+
+  const filterOptions = mergedMode
+    ? [
+        { value: 'all', label: 'All' },
+        { value: 'calls', label: activeCalls.length && !isArchivedView ? `Calls (${activeCalls.length})` : 'Calls' },
+        { value: 'emails', label: openUrgentEmails.length ? `Emails (${openUrgentEmails.length})` : 'Emails' },
+        { value: 'archived', label: 'Archived' },
+      ]
+    : [
+        { value: 'inbox', label: 'Inbox' },
+        { value: 'archived', label: 'Archived' },
+      ];
 
   return (
     <>
       <Card
         title={
-          <span className="inline-flex items-center gap-1.5">
-            <span>Calls</span>
-            {newCount > 0 && (
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <span>{mergedMode ? 'Calls & Emails' : 'Calls'}</span>
+            {urgentCount > 0 && (
+              <Tag tone="solidDanger" className="tabular-nums">
+                {urgentCount} urgent
+              </Tag>
+            )}
+            {newCallCount > 0 && (
               <span className="rounded-full bg-lime px-2 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-ink">
-                {newCount} new
+                {newCallCount} new
               </span>
             )}
           </span>
         }
-        subtitle="Call transcripts, triage and follow-up actions"
+        subtitle={
+          mergedMode
+            ? 'Calls, urgent emails to answer and AI next-step automation'
+            : 'Call transcripts, triage and AI next-step automation'
+        }
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
             <Segmented
               size="sm"
-              label="Calls view"
-              value={view}
+              label={mergedMode ? 'Calls and emails filter' : 'Calls view'}
+              value={effectiveView}
               onChange={setView}
-              options={[
-                { value: 'inbox', label: 'Inbox' },
-                { value: 'archived', label: 'Archived' },
-              ]}
+              options={filterOptions}
             />
-            {isMock && (
+            {mergedMode && (
+              <a href="#/email" className="px-1 text-xs font-medium text-teal hover:underline">
+                All email →
+              </a>
+            )}
+            {isMock && effectiveView !== 'emails' && (
               <div ref={simRef} className="relative">
                 <Button
                   size="sm"
@@ -1029,17 +1695,112 @@ export function CallsInboxPanel({ onOpenRunModal }) {
           <ErrorNotice error={error || calls.error} onRetry={calls.reload} />
           {feedback && <Notice tone="success">{feedback}</Notice>}
 
-          {calls.loading && !calls.data ? (
+          {calls.loading && !calls.data && effectiveView !== 'emails' ? (
             <Loading />
-          ) : sortedCalls.length === 0 ? (
+          ) : mergedItems.length === 0 ? (
             <p className="py-1.5 text-[13px] text-muted">
-              {view === 'archived'
+              {isArchivedView
                 ? 'No archived calls.'
-                : 'No calls in the inbox. New inbound and outbound call summaries appear here.'}
+                : effectiveView === 'emails'
+                  ? 'No urgent emails needing a reply right now.'
+                  : mergedMode
+                    ? 'All caught up — no calls or urgent emails needing action.'
+                    : 'No calls in the inbox. New inbound and outbound call summaries appear here.'}
             </p>
           ) : (
             <div className="space-y-1.5">
-              {sortedCalls.map((c) => {
+              {mergedItems.map((entry) => {
+                if (entry.kind === 'email') {
+                  const e = entry.item;
+                  const isUrgent = e.attention_level === 'urgent';
+                  const sender = e.from_name || e.from_address || 'Unknown sender';
+                  const preview = e.attention_reason || e.snippet || '';
+                  return (
+                    <article
+                      key={`em-${e.id}`}
+                      className={cx(
+                        'rounded-xl border p-2.5 shadow-card transition hover:shadow-card-hover',
+                        isUrgent ? 'border-rose-300 bg-rose-50/60' : 'border-amber-200 bg-amber-50/40',
+                      )}
+                    >
+                      <div className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="flex min-w-0 flex-1 items-start gap-2">
+                          <EmailIcon urgent={isUrgent} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                              {e.status === 'new' && (
+                                <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-teal" title="Unread" />
+                              )}
+                              <a
+                                href={`#/email/${encodeURIComponent(e.id)}`}
+                                className="truncate text-[13px] font-semibold text-ink hover:text-teal hover:underline"
+                              >
+                                {e.subject || '(no subject)'}
+                              </a>
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted">
+                              <span className="font-medium text-ink/80">{sender}</span>
+                              <span>· {formatCallShortTime(e.received_at)}</span>
+                              {e.files > 0 && <span>· {e.files} file{e.files === 1 ? '' : 's'}</span>}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1">
+                          <Tag
+                            tone={isUrgent ? 'solidDanger' : 'warning'}
+                            className="text-[10px] uppercase tracking-wider"
+                          >
+                            {isUrgent ? 'Urgent' : 'Needs reply'}
+                          </Tag>
+                          <Tag tone="info" className="text-[10px] uppercase tracking-wider">
+                            {e.domain_type && e.domain_type !== 'other' ? e.domain_type : 'Email'}
+                          </Tag>
+                          {e.draft_status && (
+                            <Tag tone="accent" className="text-[10px] uppercase tracking-wider">
+                              Draft
+                            </Tag>
+                          )}
+                          {e.property_id && (
+                            <a
+                              href={`#/property/${encodeURIComponent(e.property_id)}`}
+                              className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                            >
+                              {e.property_name || 'Property'}
+                            </a>
+                          )}
+                        </div>
+                      </div>
+
+                      {preview && (
+                        <p className="mt-1.5 line-clamp-2 text-[13px] leading-snug text-ink/90 sm:line-clamp-1" title={preview}>
+                          {preview}
+                        </p>
+                      )}
+
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <Button size="sm" variant="primary" onClick={() => navigate(`/email/${encodeURIComponent(e.id)}`)}>
+                          Open
+                        </Button>
+                        <Button size="sm" variant="accent" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'email', item: e })}>
+                          <SparkleGlyph />
+                          AI next step
+                        </Button>
+                        <Button size="sm" disabled={!!busyKey} onClick={() => setTaskTarget({ kind: 'email', item: e })}>
+                          Task
+                        </Button>
+                        <Button size="sm" disabled={!!busyKey} onClick={() => setRunTarget({ kind: 'email', item: e })}>
+                          Run recipe
+                        </Button>
+                        <Button size="sm" variant="ghost" disabled={!!busyKey} onClick={() => markEmailDone(e)}>
+                          {busyKey === `done:${e.id}` ? 'Saving…' : 'Mark done'}
+                        </Button>
+                      </div>
+                    </article>
+                  );
+                }
+
+                const c = entry.item;
                 const urgency = c.triage?.urgency || 'normal';
                 const category = c.triage?.category || 'other';
                 const isUrgent = urgency === 'urgent';
@@ -1049,7 +1810,7 @@ export function CallsInboxPanel({ onOpenRunModal }) {
 
                 return (
                   <article
-                    key={c.id}
+                    key={`call-${c.id}`}
                     className={cx(
                       'rounded-xl border p-2.5 shadow-card transition hover:shadow-card-hover',
                       isUrgent
@@ -1109,11 +1870,6 @@ export function CallsInboxPanel({ onOpenRunModal }) {
                         >
                           {category}
                         </Tag>
-                        {c.forwarded_to && (
-                          <Tag tone="accent" title={`Forwarded to ${c.forwarded_to}`}>
-                            Forwarded
-                          </Tag>
-                        )}
                         {c.property_id && (
                           <a
                             href={`#/property/${encodeURIComponent(c.property_id)}`}
@@ -1139,14 +1895,15 @@ export function CallsInboxPanel({ onOpenRunModal }) {
                       </p>
                     )}
 
-                    <div className="mt-2 flex flex-wrap items-center gap-1">
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <Button size="sm" variant="primary" onClick={() => setActiveCall(c)}>
                         Transcript
                       </Button>
-                      <Button size="sm" disabled={!!busyKey} onClick={() => forward(c)}>
-                        {busyKey === `forward:${c.id}` ? 'Forwarding…' : 'Forward'}
+                      <Button size="sm" variant="accent" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'call', item: c })}>
+                        <SparkleGlyph />
+                        AI next step
                       </Button>
-                      <Button size="sm" disabled={!!busyKey} onClick={() => setTaskCall(c)}>
+                      <Button size="sm" disabled={!!busyKey} onClick={() => setTaskTarget({ kind: 'call', item: c })}>
                         Task
                       </Button>
                       <Button
@@ -1154,7 +1911,7 @@ export function CallsInboxPanel({ onOpenRunModal }) {
                         disabled={!!busyKey}
                         onClick={() => {
                           if (typeof onOpenRunModal === 'function') onOpenRunModal({ call: c });
-                          else setRunCall(c);
+                          else setRunTarget({ kind: 'call', item: c });
                         }}
                       >
                         Run recipe
@@ -1162,7 +1919,7 @@ export function CallsInboxPanel({ onOpenRunModal }) {
                       <Button size="sm" disabled={!!busyKey} onClick={() => callBack(c)}>
                         {busyKey === `callback:${c.id}` ? 'Calling…' : 'Call back'}
                       </Button>
-                      {view !== 'archived' && c.inbox_state !== 'archived' && (
+                      {!isArchivedView && c.inbox_state !== 'archived' && (
                         <Button size="sm" variant="ghost" disabled={!!busyKey} onClick={() => archiveCall(c)}>
                           {busyKey === `archive:${c.id}` ? 'Archiving…' : 'Archive'}
                         </Button>
@@ -1186,42 +1943,51 @@ export function CallsInboxPanel({ onOpenRunModal }) {
         />
       )}
 
-      {callback && <CallbackBuilder call={callback} close={()=>setCallback(null)}/>}
-      {taskCall && (
+      {aiTarget && (
+        <AiNextStepModal
+          kind={aiTarget.kind}
+          item={aiTarget.item}
+          onClose={() => setAiTarget(null)}
+          onCompleted={(msg) => {
+            setFeedback(msg);
+            if (aiTarget.kind === 'call') calls.reload();
+            else onEmailsChanged?.();
+          }}
+        />
+      )}
+
+      {callback && <CallbackBuilder call={callback} close={() => setCallback(null)} />}
+
+      {taskTarget && (
         <CreateTaskModal
-          call={taskCall}
-          onClose={() => setTaskCall(null)}
+          call={taskTarget.kind === 'call' ? taskTarget.item : null}
+          email={taskTarget.kind === 'email' ? taskTarget.item : null}
+          onClose={() => setTaskTarget(null)}
           onCreated={() => {
-            setFeedback('Task created from call.');
-            calls.reload();
+            setFeedback(`Task created from ${taskTarget.kind}.`);
+            if (taskTarget.kind === 'call') calls.reload();
+            else onEmailsChanged?.();
           }}
         />
       )}
 
-      {forwardCall && (
-        <ForwardCallModal
-          call={forwardCall}
-          onClose={() => setForwardCall(null)}
-          onForwarded={(res) => {
-            setFeedback(`Forwarded${res?.forwarded_to ? ` to ${res.forwarded_to}` : ''}.`);
-            calls.reload();
-          }}
-        />
-      )}
-
-      {runCall && (
+      {runTarget && (
         <RunRecipePickerModal
-          call={runCall}
-          onClose={() => setRunCall(null)}
+          call={runTarget.kind === 'call' ? runTarget.item : null}
+          email={runTarget.kind === 'email' ? runTarget.item : null}
+          onClose={() => setRunTarget(null)}
           onStarted={() => {
             setFeedback('Recipe run started.');
-            calls.reload();
+            if (runTarget.kind === 'call') calls.reload();
+            else onEmailsChanged?.();
           }}
         />
       )}
     </>
   );
 }
+
+export const CallsAndEmailsPanel = CallsInboxPanel;
 
 function CallbackBuilder({call,close}) {
   const [when,setWhen]=useState('');

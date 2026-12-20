@@ -356,44 +356,30 @@ function WeeklySummaryCard() {
   );
 }
 
-function UrgentAttentionBar({ emails, runs }) {
-  const urgentEmails = (emails || []).filter((e) => e.needs_attention && e.status !== 'done' && e.status !== 'ignored');
+function UrgentAttentionBar({ runs }) {
   const importantRuns = (runs || []).filter((r) => r.ai_review?.important || r.status === 'awaiting_approval');
-  const rows = [
-    ...urgentEmails.map((e) => ({
-      id: `em-${e.id}`,
-      badge: e.attention_level === 'urgent' ? 'Urgent' : 'Email',
-      tone: e.attention_level === 'urgent' ? 'solidDanger' : 'warning',
-      title: e.subject || '(no subject)',
-      sub: [e.from_name || e.from_address, e.property_name, e.attention_reason].filter(Boolean).join(' · '),
-      href: `#/email/${encodeURIComponent(e.id)}`,
-    })),
-    ...importantRuns.map((r) => ({
-      id: `run-${r.id}`,
-      badge: r.status === 'awaiting_approval' ? 'Decision' : 'Recipe',
-      tone: 'warning',
-      title: `${r.recipe_name || 'Recipe run'}${r.property_name ? ` · ${r.property_name}` : ''}`,
-      sub: r.ai_review?.summary || r.ai_review?.recommendation || 'Needs review',
-      href: `#/recipes/runs/${encodeURIComponent(r.id)}`,
-    })),
-  ];
+  const rows = importantRuns.map((r) => ({
+    id: `run-${r.id}`,
+    badge: r.status === 'awaiting_approval' ? 'Decision' : 'Recipe',
+    tone: 'warning',
+    title: `${r.recipe_name || 'Recipe run'}${r.property_name ? ` · ${r.property_name}` : ''}`,
+    sub: r.ai_review?.summary || r.ai_review?.recommendation || 'Needs review',
+    href: `#/recipes/runs/${encodeURIComponent(r.id)}`,
+  }));
   if (!rows.length) return null;
 
   return (
     <Card
       title={
         <span className="inline-flex items-center gap-1.5">
-          <span>Urgent attention</span>
-          <Tag tone={rows.some((r) => r.tone === 'solidDanger') ? 'solidDanger' : 'warning'} className="tabular-nums">
+          <span>Recipe attention</span>
+          <Tag tone="warning" className="tabular-nums">
             {rows.length}
           </Tag>
         </span>
       }
       actions={
-        <div className="flex items-center gap-2 text-xs font-medium">
-          <a href="#/email" className="text-teal hover:underline">Email →</a>
-          <a href="#/recipes/runs" className="text-teal hover:underline">Runs →</a>
-        </div>
+        <a href="#/recipes/runs" className="text-xs font-medium text-teal hover:underline">Runs →</a>
       }
     >
       <div className="divide-y divide-line/80">
@@ -416,7 +402,7 @@ function UrgentAttentionBar({ emails, runs }) {
       </div>
       {rows.length > 3 && (
         <div className="mt-1.5 border-t border-line pt-1.5 text-xs text-muted">
-          +{rows.length - 3} more — open <a href="#/email" className="font-medium text-teal hover:underline">Email</a> or <a href="#/recipes/runs" className="font-medium text-teal hover:underline">Recipe Runs</a> to clear them.
+          +{rows.length - 3} more — open <a href="#/recipes/runs" className="font-medium text-teal hover:underline">Recipe Runs</a> to clear them.
         </div>
       )}
     </Card>
@@ -671,8 +657,8 @@ function Dashboard() {
 
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-3">
-          {session.isOwner && <UrgentAttentionBar emails={attentionEmails} runs={runs} />}
-          {session.isOwner && <CallsInboxPanel />}
+          {session.isOwner && <UrgentAttentionBar runs={runs} />}
+          {session.isOwner && <CallsInboxPanel emails={attentionEmails} onEmailsChanged={data.reload} />}
         </div>
         <div className="min-w-0 space-y-3">
           <ComingUpCard items={items} viewings={session.isOwner ? viewings : []} />
