@@ -336,6 +336,12 @@ FreeAgent card on Finance › Profit and loss).
 - Email: `received_by` (own address in To/Cc from `email.ownAddresses` + `email_logging.ownAddresses`, else `mailbox`),
   `maintenance` flag from list `maintenance_words`; `GET /api/email` also filters by `contact_id`, `domain`, `property_id`;
   `POST /api/email/:id/maintenance {property_id?, name?}` starts a Maintenance project linked to the email (`data.emailId`).
+  `GET /api/email/capture-contact?email=` returns `{ email, domain, freeDomain, contact, company }` (what NectarOS has for
+  that address; `freeDomain` from setting `contact_capture.freeEmailDomains`). `POST /api/email/capture-contact
+  { contact: { name, email, phone, jobTitle, otherPhone, linkedin, notes }, company?: { name, website, phone, address } }`
+  adds or completes the contact and company (matched by website/email domain, then exact name; never by a personal
+  domain), links them and fills blank fields only. Used by the Chrome extension in Gmail (`extension/signature.js` reads
+  the signature). `POST /api/email/clip` no longer files a personal domain as the contact's company.
 - `approvals.status` can be `withdrawn` (`withdrawForEmail()` in `domain/email.js`).
 - Property Overview: letting agent field (`properties.letting_agent_id`) and an agent card listing emails from the
   agent's domain (or the contact only, for personal mail domains).

@@ -149,6 +149,9 @@ move a lead to an offer in two taps, and every agent conversation is on the cont
       longer deletes deals the server made after the browser's last read
 - [x] Chrome extension (`extension/`): save the Rightmove, Zoopla, OnTheMarket or agent listing you're
       looking at as a Lead deal, fields checked in a popup first; says if it's already saved
+- [x] Chrome extension in Gmail: pick a person in the open email, read their signature (phone, job
+      title, company, website, address), push them to Contacts and Companies (blank fields only),
+      no company for personal domains (Settings > Rules > Contacts from email), optionally save the email
 - [x] Rent comparables from to-let alert emails; rent estimate per sector and beds (Deals > Rents)
 - [x] Free data: EPC register (`EPC_API_KEY`), planning constraints, ONS rents (CSV import) on the
       property Area tab and the deal Evidence tab; Land Registry already in the deal finder

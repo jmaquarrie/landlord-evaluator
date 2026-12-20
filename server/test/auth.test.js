@@ -137,6 +137,8 @@ describe('per-entity access', () => {
       expect((await call(method,'/api/email/sync',undefined,who)).status).toBe(403);
     expect((await call('GET', '/api/email/settings', undefined, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/email/x/drafts/blank', {}, 'spouse')).status).toBe(403);
+    expect((await call('GET', '/api/email/capture-contact?email=a%40b.example', undefined, 'spouse')).status).toBe(403);
+    expect((await call('POST', '/api/email/capture-contact', { contact: { email: 'a@b.example' } }, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/field-definitions', { record_type: 'contact', key: 'x', label: 'X', type: 'text', starred: true }, 'spouse')).status).toBe(403);
     // Feedback is the owner's own list.
     expect((await call('POST', '/api/feedback', { page: '#/', body: 'x' }, 'spouse')).status).toBe(403);

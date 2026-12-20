@@ -97,27 +97,62 @@
     </form>
 
     <form id="gmail-form" class="hidden" autocomplete="off">
+      <div id="g-person-row" class="hidden">
+        <label for="g-person">Person in this email</label>
+        <select id="g-person"></select>
+      </div>
+      <h2>Contact <span id="g-contact-state" class="tag hidden"></span></h2>
       <div class="row">
         <div>
-          <label for="gmail-sender-name">Sender name</label>
-          <input id="gmail-sender-name">
+          <label for="g-name">Name</label>
+          <input id="g-name">
         </div>
         <div>
-          <label for="gmail-company">Company / domain</label>
-          <input id="gmail-company">
+          <label for="g-job">Job title</label>
+          <input id="g-job">
         </div>
       </div>
-      <label for="gmail-sender-email">Sender email</label>
-      <input id="gmail-sender-email" type="email" required>
-      <label for="gmail-subject">Subject</label>
-      <input id="gmail-subject">
-      <label for="gmail-body">Body snippet</label>
-      <textarea id="gmail-body" rows="5"></textarea>
-      <label style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer;color:var(--ink);font-size:12px;">
-        <input id="gmail-push-future" type="checkbox" style="width:auto;margin:0;">
-        <span>Push future emails direct to inbox</span>
-      </label>
-      <button type="submit" class="primary" id="gmail-save">Save to NectarOS</button>
+      <div class="row">
+        <div>
+          <label for="g-email">Email</label>
+          <input id="g-email" type="email" required>
+        </div>
+        <div>
+          <label for="g-phone">Phone</label>
+          <input id="g-phone" inputmode="tel">
+        </div>
+      </div>
+
+      <div id="g-company-off" class="hint hidden"></div>
+      <div id="g-company-box">
+        <h2>
+          <label class="check"><input id="g-company-on" type="checkbox" checked> Company</label>
+          <span id="g-company-state" class="tag hidden"></span>
+        </h2>
+        <div id="g-company-fields">
+          <div class="row">
+            <div>
+              <label for="g-co-name">Company name</label>
+              <input id="g-co-name">
+            </div>
+            <div>
+              <label for="g-co-phone">Office phone</label>
+              <input id="g-co-phone" inputmode="tel">
+            </div>
+          </div>
+          <label for="g-co-website">Website</label>
+          <input id="g-co-website">
+          <label for="g-co-address">Address</label>
+          <input id="g-co-address">
+        </div>
+      </div>
+
+      <label for="g-notes">Notes</label>
+      <textarea id="g-notes" rows="2" placeholder="Optional"></textarea>
+      <label class="check"><input id="g-save-email" type="checkbox" checked> Also save this email to their timeline</label>
+      <label class="check"><input id="gmail-push-future" type="checkbox"> Push future emails from them to the NectarOS inbox</label>
+      <button type="submit" class="primary" id="gmail-save">Push to NectarOS</button>
+      <div class="hint">Existing contacts and companies keep what they have: only blank fields are filled.</div>
     </form>
   </main>
   <script src="scrape.js"></script>

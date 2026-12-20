@@ -35,3 +35,11 @@ button { font: 600 13px/1 inherit; font-family: inherit; border: 0; border-radiu
 .muted { color: var(--muted); }
 .hidden { display: none !important; }
 .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+h2 { display: flex; align-items: center; gap: 6px; font: 600 12px/1.2 'Bricolage Grotesque', system-ui, sans-serif; margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
+#gmail-form h2:first-of-type { border-top: 0; padding-top: 0; margin-top: 4px; }
+h2 .check { margin: 0; font: inherit; color: var(--ink); }
+.check { display: flex; align-items: center; gap: 8px; margin-top: 10px; cursor: pointer; color: var(--ink); font-size: 12px; }
+.check input { width: auto; margin: 0; }
+.tag { font: 500 10px/1 Geist, system-ui, sans-serif; border-radius: 999px; padding: 3px 7px; background: var(--teal-soft); color: var(--teal); }
+.tag.new { background: var(--lime-soft); color: var(--ink); }
+.tag a { color: inherit; }

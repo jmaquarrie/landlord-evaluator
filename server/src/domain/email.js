@@ -19,6 +19,7 @@ import { setting } from './settings.js';
 import { audit } from './audit.js';
 import { addressesIn, logEmail, normalizeTags, parseEmailSearchQuery } from './emails.js';
 import { createApproval, decide } from './approvals.js';
+import { freeEmailDomains, isFreeDomain } from './contactCapture.js';
 import { indexAttachment } from './documents.js';
 import { createStatement, deleteStatement } from './statements.js';
 import { pdfToText } from './statementParser.js';
@@ -490,7 +491,9 @@ export async function clipEmail(db, body, { actor = 'extension' } = {}) {
   const senderEmail = addressesIn(body?.senderEmail || body?.from)[0];
   if (!senderEmail) throw badRequest('senderEmail must hold a valid email address');
   const senderName = clip(String(body?.senderName || body?.fromName || displayName(body?.from) || '').trim(), 200) || null;
-  const company = clip(String(body?.company || '').trim(), 160) || domainOf(senderEmail);
+  // A personal address (gmail.com...) has no company behind it, so don't file one.
+  const company = clip(String(body?.company || '').trim(), 160)
+    || (isFreeDomain(domainOf(senderEmail), await freeEmailDomains(db)) ? null : domainOf(senderEmail));
   const subject = clip(String(body?.subject || '').trim(), 500) || '(no subject)';
   const bodyText = clip(String(body?.bodyText ?? body?.snippet ?? body?.text ?? '').trim(), MAX_BODY) || '';
   const mailbox = addressesIn(body?.mailbox)[0] || null;

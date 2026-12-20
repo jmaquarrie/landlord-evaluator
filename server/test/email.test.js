@@ -228,6 +228,49 @@ describe('manual email sync',()=>{
  });
 });
 
+describe('Contact capture from Gmail', () => {
+  it('adds a business sender with their company, and links them', async () => {
+    const before = (await call('GET', '/api/email/capture-contact?email=Jane.Doe%40acme-lettings.example')).body;
+    expect(before).toMatchObject({ email: 'jane.doe@acme-lettings.example', domain: 'acme-lettings.example', freeDomain: false, contact: null, company: null });
+    const r = await call('POST', '/api/email/capture-contact', {
+      contact: { name: 'Jane Doe', email: 'jane.doe@acme-lettings.example', phone: '07700 900123', jobTitle: 'Lettings Manager' },
+      company: { name: 'Acme Lettings Ltd', phone: '0113 496 0000', address: '1 Sample Road, Leeds LS1 1AA' },
+    });
+    expect(r.status).toBe(201);
+    expect(r.body).toMatchObject({ contact_added: true, company_added: true, company_name: 'Acme Lettings Ltd', free_domain: false });
+    const company = (await call('GET', `/api/companies/${r.body.company_id}`)).body;
+    expect(company).toMatchObject({ name: 'Acme Lettings Ltd', website: 'https://acme-lettings.example', phone: '0113 496 0000' });
+    const contact = (await call('GET', `/api/contacts/${r.body.contact_id}`)).body;
+    expect(contact).toMatchObject({ name: 'Jane Doe', company: 'Acme Lettings Ltd', company_id: company.id, phone: '07700 900123' });
+    expect(contact.notes).toContain('Role: Lettings Manager');
+  });
+
+  it('reuses the company for a colleague on the same domain and never overwrites what is there', async () => {
+    const r = await call('POST', '/api/email/capture-contact', {
+      contact: { name: 'Sam Roe', email: 'sam@acme-lettings.example' },
+      company: { name: 'Acme', phone: '0000' },
+    });
+    expect(r.body).toMatchObject({ contact_added: true, company_added: false, company_name: 'Acme Lettings Ltd', company_updated: [] });
+    const again = await call('POST', '/api/email/capture-contact', {
+      contact: { name: 'Someone Else', email: 'jane.doe@acme-lettings.example', phone: '07000 000000', jobTitle: 'Lettings Manager' },
+    });
+    expect(again.status).toBe(200);
+    expect(again.body).toMatchObject({ contact_added: false, contact_updated: [] });
+    const looked = (await call('GET', '/api/email/capture-contact?email=jane.doe%40acme-lettings.example')).body;
+    expect(looked.contact).toMatchObject({ name: 'Jane Doe', phone: '07700 900123' });
+    expect(looked.company.name).toBe('Acme Lettings Ltd');
+  });
+
+  it('adds no company for a personal address and keeps gmail.com off the contact', async () => {
+    expect((await call('GET', '/api/email/capture-contact?email=bob%40gmail.com')).body).toMatchObject({ freeDomain: true, company: null });
+    const r = await call('POST', '/api/email/capture-contact', { contact: { name: 'Bob', email: 'bob@gmail.com' }, company: { website: 'https://gmail.com' } });
+    expect(r.body).toMatchObject({ contact_added: true, company_id: null, free_domain: true });
+    const clipped = await call('POST', '/api/email/clip', { senderEmail: 'carol@hotmail.co.uk', subject: 'Hello', bodyText: 'Hi' });
+    expect((await call('GET', `/api/contacts/${clipped.body.contact_id}`)).body.company).toBe(null);
+    expect((await call('POST', '/api/email/capture-contact', { contact: { email: 'not-an-address' } })).status).toBe(400);
+  });
+});
+
 describe('instant inbox',()=>{
   it('screens a personal inbox without storing misses or using AI, and reuses the followed contacts',async()=>{
     const before=asked.length;

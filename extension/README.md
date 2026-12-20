@@ -39,6 +39,24 @@ card in `chrome://extensions`. Settings are kept.
   by NectarOS, the same way as for alert emails.
 - **Open the deal** opens it in NectarOS so you can run the numbers.
 
+### In Gmail: contacts and companies
+
+![The popup in Gmail](screenshot-gmail.png)
+
+Open an email in Gmail and click the NectarOS button. The popup lists the people in the conversation
+(newest sender first, never you) and reads the chosen person's signature from their newest message:
+name, job title, phone (mobile first; an office number goes to the company), company name, website and
+address. Check the fields and click **Push to NectarOS**:
+
+- The **contact** is added, or, if that email address is already a contact, only their blank fields
+  are filled. A "New" or "In NectarOS" tag shows which before you push.
+- The **company** is added and linked to the contact. Colleagues on the same domain are linked to the
+  same company. Untick **Company** to skip it.
+- Personal addresses (gmail.com, hotmail.co.uk, btinternet.com…) get no company. The list is in
+  NectarOS under Settings > Rules > **Contacts from email**. "Add one anyway" lets you type one in.
+- **Also save this email to their timeline** logs the message on the contact (as before), and
+  **Push future emails** adds them to the addresses Hermes/n8n reads into the NectarOS inbox.
+
 It only works while Chrome can reach the server: on your home network, or over your VPN.
 
 ## Troubleshooting
@@ -55,7 +73,8 @@ It only works while Chrome can reach the server: on your home network, or over y
 ## How it works (for whoever maintains it)
 
 - Manifest V3, no build step, no background worker. Files: `popup.*` (the form), `options.*`
-  (address and sign-in), `settings.js` (storage and API calls), `scrape.js` (the reader).
+  (address and sign-in), `settings.js` (storage and API calls), `scrape.js` (the readers),
+  `signature.js` (contact and company from an email's text; tests in `test/signature.test.js`).
 - Permissions: `activeTab` + `scripting` (read the current tab only when you click the button),
   `storage`, `api.postcodes.io`, and the NectarOS address as an optional host permission asked for
   in Options. Settings live in `chrome.storage.local`, never synced.
@@ -76,8 +95,13 @@ It only works while Chrome can reach the server: on your home network, or over y
 - It sends `POST /api/intake/listings` with `via: 'extension'` and checks
   `GET /api/intake/listings/match` first (see `docs/ARCHITECTURE.md`). Deals are matched by portal +
   listing id, then link, then address + postcode.
+- **Gmail** (`scrapeGmail()`): each expanded message is `.adn`, its sender `.gD[email]`, recipients
+  `.g2[email]`, body `.a3s`, date `.g3[title]`, subject `h2.hP`; the signed-in address comes from the
+  tab title. The popup calls `GET /api/email/capture-contact` to see what's there and
+  `POST /api/email/capture-contact` (then `/api/email/clip` for the email) to save. The sample page
+  `test/gmail.html` copies Gmail's markup: if Gmail changes its class names, update both.
 - When a portal changes its page, fix its block in `scrape.js` and check on a live listing. The
-  end-to-end check runs the real popup against a local server and the two sample pages in `test/`:
+  end-to-end check runs the real popup against a local server and the sample pages in `test/` (two agent sites and a Gmail conversation):
 
   ```bash
   npm run server &               # in-memory API on :8787

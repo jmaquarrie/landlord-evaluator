@@ -269,72 +269,77 @@ function scrapeListing() {
 }
 
 function scrapeGmail() {
+  // Reads the open Gmail conversation: each expanded message (sender, recipients, date, text) and
+  // the signed-in account, so the popup can offer every other person in it as a contact.
+  // Self-contained (runs in the page). Gmail's class names: .adn = an expanded message,
+  // .gD = sender, .g2 = recipient, .a3s = body, h2.hP = subject, .g3 = date.
   const str = (v) => (v === null || v === undefined ? '' : String(v)).replace(/\s+/g, ' ').trim();
+  const EMAIL = /([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/i;
   const out = {
-    senderName: '',
-    senderEmail: '',
-    company: '',
-    subject: '',
-    bodyText: '',
-    messageId: null,
-    threadRef: null,
-    receivedAt: null,
-    url: location.href,
+    senderName: '', senderEmail: '', company: '', subject: '', bodyText: '',
+    messageId: null, threadRef: null, receivedAt: null, url: location.href,
+    account: '', messages: [], people: [],
   };
 
-  // Subject from Gmail thread header or fallback to document title
+  // The signed-in address: in the title ("Inbox - me@x.com - Gmail") or the account button.
+  out.account = (str(document.title).match(EMAIL)?.[1]
+    || str(document.querySelector('a[aria-label*="@"][href*="accounts.google.com"], a[aria-label*="Google Account"]')?.getAttribute('aria-label')).match(EMAIL)?.[1]
+    || '').toLowerCase();
+
   const h2 = document.querySelector('h2.hP, [data-thread-perm-id] h2, .ha h2');
   out.subject = str(h2?.innerText || h2?.textContent || '');
-  if (!out.subject) {
-    out.subject = str(document.title.replace(/\s*-\s*[^-]+@[^-]+-\s*Gmail$/i, ''));
-  }
 
-  // Prefer the last visible/expanded message in the thread
-  const msgs = [...document.querySelectorAll('[data-message-id], [data-legacy-message-id], .adn, .h7')];
-  const lastMsg = msgs.reverse().find((m) => m.offsetParent !== null) || document;
+  const person = (el) => {
+    const email = str(el.getAttribute('email') || el.getAttribute('data-hovercard-id') || '').toLowerCase();
+    if (!EMAIL.test(email)) return null;
+    let name = str(el.getAttribute('name') || el.innerText || el.textContent || '');
+    if (name.toLowerCase() === email) name = '';
+    return { name, email };
+  };
 
-  const senderEl =
-    lastMsg.querySelector('.gD[email]') ||
-    [...document.querySelectorAll('.gD[email]')].pop() ||
-    lastMsg.querySelector('[data-hovercard-id*="@"]');
-  if (senderEl) {
-    out.senderEmail = str(senderEl.getAttribute('email') || senderEl.getAttribute('data-hovercard-id') || '').toLowerCase();
-    out.senderName = str(senderEl.getAttribute('name') || senderEl.innerText || senderEl.textContent || '');
+  const nodes = [...document.querySelectorAll('.adn')].filter((m) => m.offsetParent !== null);
+  for (const m of nodes) {
+    const from = m.querySelector('.gD[email]') ? person(m.querySelector('.gD[email]')) : null;
+    if (!from) continue;
+    const to = [...m.querySelectorAll('.g2[email], .hb [email]')].map(person).filter(Boolean);
+    const bodyEl = m.querySelector('.a3s.aiL') || m.querySelector('.a3s');
+    const dateEl = m.querySelector('span.g3[title], .g3');
+    const rawDate = dateEl?.getAttribute('title') || dateEl?.getAttribute('aria-label') || '';
+    const idNode = m.querySelector('[data-legacy-message-id], [data-message-id]') || m.closest('[data-legacy-message-id], [data-message-id]');
+    out.messages.push({
+      from, to,
+      bodyText: (bodyEl?.innerText || bodyEl?.textContent || '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 6000),
+      receivedAt: rawDate && !Number.isNaN(Date.parse(rawDate)) ? new Date(rawDate).toISOString() : null,
+      messageId: idNode?.getAttribute('data-legacy-message-id') || idNode?.getAttribute('data-message-id') || null,
+    });
   }
-  if (!out.senderEmail) {
-    const go = lastMsg.querySelector('.go') || document.querySelector('.go');
-    const m = str(go?.innerText).match(/([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/i);
-    if (m) out.senderEmail = m[1].toLowerCase();
-  }
-  if (out.senderName && out.senderEmail && out.senderName.toLowerCase() === out.senderEmail) {
-    out.senderName = '';
-  }
+  // Collapsed messages still show their sender.
+  const seen = new Map();
+  const add = (p, role) => {
+    if (!p || p.email === out.account) return;
+    const was = seen.get(p.email);
+    if (!was) seen.set(p.email, { ...p, role });
+    else if (!was.name && p.name) was.name = p.name;
+  };
+  for (const m of [...out.messages].reverse()) add(m.from, 'from');
+  for (const el of document.querySelectorAll('[role="main"] .gD[email], [role="main"] .zF[email], [role="main"] .yP[email]')) add(person(el), 'from');
+  for (const m of out.messages) for (const p of m.to) add(p, 'to');
+  out.people = [...seen.values()];
 
-  const domain = out.senderEmail.split('@')[1] || '';
-  if (domain && !/^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|proton|protonmail)\./i.test(domain)) {
-    out.company = domain;
-  } else {
-    out.company = domain;
+  // The default: the newest message someone else sent.
+  const last = [...out.messages].reverse().find((m) => m.from.email !== out.account) || out.messages[out.messages.length - 1];
+  if (last) {
+    out.senderName = last.from.name;
+    out.senderEmail = last.from.email;
+    out.bodyText = last.bodyText.slice(0, 4000);
+    out.messageId = last.messageId;
+    out.receivedAt = last.receivedAt;
+  } else if (out.people[0]) {
+    out.senderName = out.people[0].name;
+    out.senderEmail = out.people[0].email;
   }
-
-  const bodyEl =
-    lastMsg.querySelector('.a3s.aiL') ||
-    lastMsg.querySelector('.a3s') ||
-    [...document.querySelectorAll('.a3s.aiL, .a3s')].pop();
-  if (bodyEl) {
-    out.bodyText = (bodyEl.innerText || bodyEl.textContent || '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
-  }
-
-  const msgNode = lastMsg.closest?.('[data-legacy-message-id], [data-message-id]') || document.querySelector('[data-legacy-message-id], [data-message-id]');
-  out.messageId = msgNode?.getAttribute('data-legacy-message-id') || msgNode?.getAttribute('data-message-id') || null;
   const threadNode = document.querySelector('[data-legacy-thread-id], [data-thread-perm-id]');
   out.threadRef = threadNode?.getAttribute('data-legacy-thread-id') || threadNode?.getAttribute('data-thread-perm-id') || (location.hash.split('/').pop() || null);
-  const dateEl = lastMsg.querySelector('span.g3[title], .g3');
-  const rawDate = dateEl?.getAttribute('title') || dateEl?.getAttribute('aria-label') || '';
-  if (rawDate && !Number.isNaN(Date.parse(rawDate))) {
-    out.receivedAt = new Date(rawDate).toISOString();
-  }
-
   return out;
 }
 

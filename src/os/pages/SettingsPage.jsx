@@ -500,7 +500,7 @@ function RulesSection() {
       setError(e);
     }
   };
-  const extra = Object.keys(settings.data || {}).filter((k) => !['compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue'].includes(k) && !THRESHOLDS[k]);
+  const extra = Object.keys(settings.data || {}).filter((k) => !['compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture'].includes(k) && !THRESHOLDS[k]);
   return (
     <>
       <ErrorNotice error={error || settings.error} />
@@ -523,6 +523,9 @@ function RulesSection() {
       <ListSettingCard key={`em${JSON.stringify(settings.data?.email_logging || {})}`} title="Emails on contact timelines" subtitle="Logged on known contacts only"
         value={settings.data?.email_logging || {}} canEdit={session.isOwner} onSave={(v) => save('email_logging', v)}
         lists={{ ownAddresses: 'Your own email addresses (so sent emails count as "out")', ignoreDomains: 'Never log emails from these domains' }} />
+      <ListSettingCard key={`cc${JSON.stringify(settings.data?.contact_capture || {})}`} title="Contacts from email" subtitle="Used by the Chrome extension in Gmail"
+        value={settings.data?.contact_capture || {}} canEdit={session.isOwner} onSave={(v) => save('contact_capture', v)}
+        lists={{ freeEmailDomains: 'Personal email providers (no company is added for these)' }} />
       {extra.map((key) => (
         <Card key={key} title={key} subtitle="Stored setting"><pre className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{JSON.stringify(settings.data[key], null, 2)}</pre></Card>
       ))}
