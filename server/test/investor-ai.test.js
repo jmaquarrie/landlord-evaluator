@@ -392,3 +392,71 @@ it('proposes changes from the current contact and property and rechecks the valu
  expect((await decide(change.review.split('=').at(-1),'approve')).result.path).toBe('#/property/home');
  expect((await request('GET','/api/properties/home')).letting_agent_id).toBe(c.id);
 });
+
+it('discovers supported records and creates a linked task only on human approval', async()=>{
+  const {types} = await tool('workspace_records',{});
+  expect(types).toContain('tasks');
+  for (const type of types) {
+    const schema = await tool('workspace_records',{type,query:'sample',limit:1});
+    expect(schema.create).toEqual(expect.arrayContaining(schema.required));
+    expect(schema.update).not.toContain('data');
+  }
+  const projects = await tool('workspace_records',{type:'projects',filters:{property_id:'home'},query:'Tiles'});
+  expect(projects.matches.map(x=>x.id)).toEqual(['works']);
+  const args={operation:'create',type:'tasks',fields:{name:'Check the roof',project_id:'works',priority:'high'}};
+  const proposal=await tool('propose_record_change',args);
+  const id=proposal.review.split('=').at(-1);
+  expect((await tool('propose_record_change',args)).review).toBe(proposal.review);
+  expect((await tasks()).some(t=>t.name==='Check the roof')).toBe(false);
+  await decide(id,'approve',{},403,automation);
+  await decide(id,'approve',{payload:{fields:{name:'Changed'}}},400);
+  const result=(await decide(id,'approve')).result;
+  expect(result.path).toBe('#/tasks/works/'+result.id);
+  expect((await tasks()).filter(t=>t.name==='Check the roof')).toHaveLength(1);
+  await decide(id,'approve',{},409);
+});
+
+it('rechecks approved edits, blocks arbitrary fields and preserves unedited project data',async()=>{
+  const lookup=async()=> (await tool('workspace_records',{type:'projects',id:'works'})).record;
+  const first=await lookup();
+  const args={operation:'update',type:'projects',id:first.id,revision:first.revision,fields:{description:'Review quote'}};
+  const proposal=await tool('propose_record_change',args);
+  const id=proposal.review.split('=').at(-1);
+  await request('PATCH','/api/projects/works',{data:{hideBudget:true}});
+  await decide(id,'approve',{},409);
+  await decide(id,'reject');
+  const revision=(await lookup()).revision;
+  const current=await tool('propose_record_change',{...args,revision});
+  await decide(current.review.split('=').at(-1),'approve');
+  expect((await request('GET','/api/projects/works')).data).toMatchObject({hideBudget:true,description:'Review quote'});
+  for (const fields of [{data:{baseline:{}}},{entity_id:'other'},{owner:'fake'}]) {
+    const r=await client.callTool({name:'propose_record_change',arguments:{...args,fields}});
+    expect(r.isError).toBe(true);
+  }
+  await request('POST','/api/agent/records',{type:'automation-rules'},400);
+  await request('POST','/api/approvals',{kind:'other',executor:'app',payload:{action:'record_change',type:'projects',
+    operation:'create',fields:{name:'Invalid',property_id:'home',entity_id:'other'}}},400);
+});
+
+it('discovers custom keys and merges the requested value without losing unrelated fields',async()=>{
+  await add('field-definitions',{record_type:'contact',key:'coverage',label:'Coverage',type:'text'});
+  await add('field-definitions',{record_type:'contact',key:'skill',label:'Skill',type:'text'});
+  const c=await add('contacts',{name:'Demo plumber',custom:{coverage:'Local',skill:'Plumbing'}});
+  const schema=await tool('workspace_records',{type:'contacts',id:c.id});
+  expect(schema.custom.map(x=>x.key)).toContain('coverage');
+  const args={type:'contacts',operation:'update',id:c.id,revision:schema.record.revision,fields:{custom:{coverage:'North'}}};
+  const proposal=await tool('propose_record_change',args);
+  const approved=await decide(proposal.review.split('=').at(-1),'approve');
+  expect(approved.payload.changes).toEqual([{field:'custom.coverage',from:'Local',to:'North'}]);
+  expect((await request('GET','/api/contacts/'+c.id)).custom).toMatchObject({coverage:'North',skill:'Plumbing'});
+});
+
+it('creates a complete lead and preserves its unrelated appraisal inputs on edit',async()=>{
+  const args={type:'deals',operation:'create',fields:{address:'42 Demo Avenue',askingPrice:90000}};
+  const proposal=await tool('propose_record_change',args);
+  const {result}=await decide(proposal.review.split('=').at(-1),'approve');
+  const {record}=await tool('workspace_records',{type:'deals',id:result.id});
+  const edit=await tool('propose_record_change',{type:'deals',operation:'update',id:result.id,revision:record.revision,fields:{notes:'Viewing requested'}});
+  await decide(edit.review.split('=').at(-1),'approve');
+  expect((await request('GET','/api/deals/'+result.id)).data).toMatchObject({notes:'Viewing requested',askingPrice:90000,stage:'Lead',offers:[]});
+});

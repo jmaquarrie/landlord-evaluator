@@ -1059,7 +1059,7 @@ function Shell() {
         </div>
       </main>
       {!fullBleed && <MobileBottomNav active={active} onOpenMore={() => setMenuOpen(true)} />}
-      {section !== 'chat' && section !== 'email' && section !== 'workflows' && <Suspense fallback={null}><ChatLauncher /></Suspense>}
+      {section !== 'chat' && !(section === 'email' && id) && <Suspense fallback={null}><ChatLauncher /></Suspense>}
       <Suspense fallback={null}><FeedbackTab route={route} mobileSlot={feedbackSlot} /></Suspense>
     </div>
   );

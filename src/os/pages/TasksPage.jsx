@@ -431,6 +431,7 @@ function TaskEditor({task,projects,rows,people,canWrite,isOwner,onOneShot,onClos
   return <Modal open wide title={task.id ? 'Task details' : form.parent_id ? 'New subtask' : 'New task'} onClose={close}
     footer={<>
       {task.id && canWrite && <Button className="mr-auto" variant="danger" disabled={busy} onClick={remove}>Delete</Button>}
+      {task.id && isOwner && <Button disabled={busy} onClick={()=>window.dispatchEvent(new CustomEvent('nectar:ask-task',{detail:task.id}))}>Ask Hermes</Button>}
       {task.id && isOwner && onOneShot && (
         <Button disabled={busy} onClick={() => { close(); onOneShot(); }}>
           + 1-shot recipe

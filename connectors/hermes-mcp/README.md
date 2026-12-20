@@ -76,6 +76,7 @@ persona file (`SOUL.md`) or skills, add the same rule there so scheduled Hermes 
 
 | Tool | What it does |
 |---|---|
+| `workspace_records`, `propose_record_change` | [Look up, create and edit supported records](../../docs/AI-RECORDS.md) across screens with owner approval |
 | `today` | Certificates due in 30 days or missing, follow-ups, approvals waiting, goals, new listings |
 | `list_properties`, `property` | Properties; one property with certificates, tenancies and loans |
 | `list_deals` | Deals, optionally one stage |

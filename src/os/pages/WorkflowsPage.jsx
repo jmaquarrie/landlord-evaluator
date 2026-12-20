@@ -163,7 +163,7 @@ function Editor() {
           Cookie error? <a className="text-teal underline" href={directUrl} target="_blank" rel="noreferrer">Open n8n</a> or <a className="text-teal underline" href="#/settings/workflows">set an HTTPS address</a>.
         </div>}
       {/* Tiny floating corner button for reload / proxy / troubleshooting */}
-      <div className="fixed bottom-3 right-3 z-30 flex flex-col items-end gap-2">
+      <div className="fixed bottom-3 right-3 lg:right-44 z-30 flex flex-col items-end gap-2">
         {(menuOpen || iframeFailed) && (
           <div className="w-80 rounded-lg border border-line bg-white p-3 text-xs shadow-lg space-y-2.5">
             <div className="flex items-center justify-between gap-2">

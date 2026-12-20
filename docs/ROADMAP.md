@@ -3,6 +3,7 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] [Cross-screen Hermes changes](AI-RECORDS.md). Look up supported records and custom fields, review changes on Today and apply approved edits through the existing domain rules.
 - [x] NectarOS 0.1.1 (F-132 through F-166). Add UAT, record-bound one-shots, contact email, project controls, 14-day file cleanup for lost and dropped deals and dashboards. Automate patch releases after merges.
 - [x] F-167. Provide an opt-in n8n cookie override for isolated local HTTP testing.
 - [ ] Verify the external n8n host uses HTTPS and test editor access in Safari.

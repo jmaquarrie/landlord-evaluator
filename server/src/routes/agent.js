@@ -11,6 +11,7 @@
 //   POST /api/documents/ask                { question }
 //   POST /api/documents/reindex            { all? } extract text from attachments not yet read
 import { timingSafeEqual } from 'node:crypto';
+import { inspectRecords } from '../domain/agentRecords.js';
 import { forbidden, requireOwner } from '../domain/access.js';
 import { badRequest } from '../domain/errors.js';
 import { combineNotifiers, complete, createApproval, decide, homeAssistantNotifier, listApprovals, webhookNotifier } from '../domain/approvals.js';
@@ -53,6 +54,11 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
   );
   await app.register(engagementRoutes,{db,runEngagement,notify:notifier,fetchImpl,env:env||process.env});
   await app.register(emailRoutes, { db, storage, notify: notifier, fetchImpl, ...(env ? { env } : {}), ...(statementAi !== undefined ? { statementAi } : {}) });
+
+  app.post('/api/agent/records', async req => {
+    requireOwner(accessOf(req));
+    return inspectRecords(db, req.body || {});
+  });
 
   app.post('/api/approvals', async (req, reply) => {
     requireOwner(accessOf(req));
