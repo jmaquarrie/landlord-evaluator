@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { sequenceRecipe } from '../../../src/lib/sequence.js';
 import { chatJson } from '../domain/ai.js';
 // Recipes, runs, calls & transcription inbox, settings, signed approvals, and public webhooks.
 import { timingSafeEqual } from 'node:crypto';
@@ -289,6 +291,46 @@ export default async function recipeRoutes(
   app.post('/api/recipes/seed-examples', async (req) => {
     requireOwner(accessOf(req));
     return ensureExampleRecipes(db);
+  });
+
+  app.post('/api/recipes/draft-sequence', async (req) => {
+    requireOwner(accessOf(req));
+    const input = z.object({
+      prompt: z.string().trim().min(1).max(4000),
+      fields: z.array(z.string().regex(/^(custom|record)_[\w-]+$/)).default([]),
+    }).safeParse(req.body);
+    if (!input.success) throw badRequest('Describe your sequence in up to 4,000 characters.');
+    if (!askAi?.url || !askAi?.model) throw badRequest('Set up Ask AI or add steps manually.');
+    const fields = new Set(['name', 'email', 'phone', ...input.data.fields]);
+    const draft = await chatJson({
+      db, ai: askAi, fetchImpl, job: 'recipe_draft', actor: actorOf(req),
+      system: `Draft a linear follow-up sequence for one recipient in UK English. Return only JSON
+        {"name":"short title","actions":[...]} using only these exact action shapes
+        {"type":"email.send","subject":"...","body":"complete editable email"},
+        {"type":"wait.duration","days":2}, {"type":"call.place","body":"concise AI caller brief"}.
+        Keep the requested order and whole-day delays. Use {{name}} for the recipient and relevant
+        {{field}} placeholders from the supplied field names. Preserve explicit tags. Never invent
+        facts, contact details or commitments. Never choose a destination. If the request requires
+        unsupported actions or conditions such as stopping on reply, return {"unsupported":true}.`,
+      user: JSON.stringify({prompt:input.data.prompt, fields:[...fields]}),
+    });
+    if (draft?.unsupported) throw badRequest('Try a sequence of emails, whole-day waits and calls. For conditions use the advanced builder.');
+    const text = z.string().trim().min(1);
+    const result = z.strictObject({
+      name: text,
+      actions: z.array(z.discriminatedUnion('type', [
+        z.strictObject({type:z.literal('email.send'), subject:text, body:text}),
+        z.strictObject({type:z.literal('call.place'), body:text}),
+        z.strictObject({type:z.literal('wait.duration'), days:z.number().int().positive()}),
+      ])).min(1),
+    }).safeParse(draft);
+    if (!result.success) throw badRequest('AI returned an incomplete sequence. Try again or add steps manually.');
+    const {name, actions} = result.data;
+    let recipe;
+    try { recipe = sequenceRecipe(name, actions); }
+    catch (err) { throw badRequest(err.message); }
+    if (recipe.inputs.some(f => !fields.has(f.key))) throw badRequest('AI used an unavailable field. Try again with a field from the list.');
+    return result.data;
   });
 
   app.post('/api/recipes/email-template', async (req) => {

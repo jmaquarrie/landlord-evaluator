@@ -7,12 +7,50 @@ import { readActions, sequenceFields, sequenceRecipe } from '../../lib/sequence.
 const labels = {'call.place':'AI call', 'email.send':'Email', 'wait.duration':'Wait'};
 const blank = type => ({type, days:1, topic:'', subject:'', body:''});
 
+const icons = {
+  'email.send': 'M3 5h18v14H3z M3 6l9 7 9-7',
+  'wait.duration': 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2',
+  'call.place': 'M6 3H3c0 10 8 18 18 18v-5l-5-2-2 2a17 17 0 0 1-6-6l2-2-2-5z',
+};
+
+export function TimelineStep({type, children}) {
+  const colour = type === 'email.send' ? 'bg-teal-soft text-teal' :
+    type === 'call.place' ? 'bg-lime-soft text-ink' : 'bg-paper text-muted';
+  return <li className="group relative flex items-start gap-2 pb-3 text-left last:pb-0">
+    <span className="absolute bottom-0 left-4 top-8 w-px bg-line group-last:hidden" />
+    <span className={'relative mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full ring-4 ring-white '+colour}>
+      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round"><path d={icons[type]}/></svg>
+    </span>
+    <div className="min-w-0 flex-1 rounded-lg border border-line bg-white text-sm">{children}</div>
+  </li>;
+}
+
 export default function SequenceBuilder({record, recipe, onClose, onSaved}) {
-  const [actions,setActions] = useState(() => recipe ? readActions(recipe) : [blank('email.send')]);
+  const [actions,setActions] = useState(() => recipe ? readActions(recipe) : []);
   const [name,setName] = useState(recipe?.name || '');
+  const [prompt,setPrompt] = useState('');
+  const [expanded,setExpanded] = useState(null);
+  const [previous,setPrevious] = useState(null);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState(null);
-  const fields = ['name','email','phone',...Object.keys(sequenceFields(record)).sort()];
+  const recordKeys = Object.keys(sequenceFields(record)).sort();
+  const fields = ['name','email','phone',...recordKeys];
+  const options = [{value:'', label:'Insert field…'}, ...fields.map(key => ({value:key,label:key.replace(/_/g,' ')}))];
+  function generate() {
+    request(async () => {
+      const draft = await api.post('/api/recipes/draft-sequence',{prompt, fields:recordKeys});
+      setPrevious(actions.length ? {name,actions} : null);
+      setName(draft.name);
+      setActions(draft.actions);
+      setExpanded(null);
+    });
+  }
+  function move(i, offset) {
+    const next = [...actions];
+    next.splice(i+offset,0,...next.splice(i,1));
+    setActions(next);
+    setExpanded(i+offset);
+  }
   const patch = (index, change) => setActions(list => list.map((a,i) => i === index ? {...a,...change} : a));
 
   async function request(fn) {
@@ -31,20 +69,47 @@ export default function SequenceBuilder({record, recipe, onClose, onSaved}) {
   return <Modal open title={recipe ? 'Edit sequence' : 'New sequence'} onClose={onClose}
     footer={<><Button onClick={onClose}>Cancel</Button>
       <Button variant="primary" disabled={busy || !actions.length} onClick={save}>{record ? 'Save and review' : 'Save sequence'}</Button></>}>
-    <fieldset disabled={busy} className="min-w-0 space-y-4">
-      <TextInput label="Sequence name (optional)" placeholder="Viewing follow-up" value={name} onChange={setName}/>
-      {actions.map((a,i) => {
-        const email = a.type === 'email.send';
-        const tagPicker = field => <Select aria-label={'Insert tag into ' + field} value=""
-          options={[{value:'',label:'Insert field…'}, ...fields.map(key => ({value:key,label:key.replace(/_/g,' ')}))]}
-          onChange={key => patch(i,{[field]: ((a[field] || '') + ' {{' + key + '}}').trimStart()})}/>;
-        return <section key={i} className="space-y-2 rounded-lg border border-line p-3">
-          <div className="flex items-center gap-3">
-            <span className="font-bold text-teal">{i+1}</span>
-            <Select aria-label="Action" value={a.type} options={Object.entries(labels).map(([value,label]) => ({value,label}))}
-              onChange={type => patch(i,blank(type))}/>
-            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setActions(actions.filter((_,j) => j!==i))}>Remove</Button>
-          </div>
+    <fieldset disabled={busy} className="min-w-0 space-y-4 text-left">
+      <section className="space-y-2 rounded-xl bg-teal-soft p-3">
+        <label htmlFor="sequence-prompt" className="flex items-center gap-2 text-sm font-semibold text-ink">
+          <span aria-hidden="true" className="text-lg text-teal">✦</span> Describe what you want to automate
+        </label>
+        <textarea id="sequence-prompt" rows={3} maxLength={4000} value={prompt}
+          onChange={e => setPrompt(e.target.value)}
+          placeholder="Email the sender to arrange a viewing, wait two days, then call to confirm a time."
+          className="block w-full resize-y rounded-lg border border-teal/20 bg-white p-2.5 text-sm text-ink focus:outline-teal"/>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Select aria-label="Insert field in prompt" value="" options={options}
+            onChange={key => setPrompt((prompt+' {{'+key+'}}').trimStart())}/>
+          <Button variant="primary" disabled={!prompt.trim() || busy} onClick={generate}>
+            {busy ? 'Working…' : actions.length ? 'Redraft sequence' : 'Draft sequence'}
+          </Button>
+        </div>
+      </section>
+      <ErrorNotice error={error}/>
+      {previous && <Button size="sm" onClick={() => {
+        setActions(previous.actions); setName(previous.name); setPrevious(null); setExpanded(null);
+      }}>Undo redraft</Button>}
+      {actions.length > 0 && <>
+        <input aria-label="Sequence name" placeholder="Sequence name (optional)" value={name}
+          onChange={e => setName(e.target.value)} className="w-full rounded border-b border-line py-1 font-display text-lg font-bold focus:outline-teal"/>
+        <ol>
+        {actions.map((a,i) => {
+          const email = a.type === 'email.send';
+          const wait = a.type === 'wait.duration';
+          const open = expanded === i;
+          const tagPicker = field => <Select aria-label={'Insert tag into ' + field} value="" options={options}
+            onChange={key => patch(i,{[field]: ((a[field] || '') + ' {{' + key + '}}').trimStart()})}/>;
+          return <TimelineStep type={a.type} key={i}>
+            <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : i)}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-paper">
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">{wait ? 'Wait '+a.days+' day'+(+a.days === 1 ? '' : 's') : labels[a.type]}</span>
+                {!wait && !open && <span className="block truncate text-muted">{(email ? a.subject : a.body) || 'Add details'}</span>}
+              </span>
+              <span className="text-xs font-medium text-teal">{open ? 'Done' : 'Edit'}</span>
+            </button>
+            {open && <div className="space-y-2 border-t border-line p-3">
           {a.type === 'wait.duration' ? <TextInput type="number" min="1" label="Days" value={a.days} onChange={days => patch(i,{days})}/> :
             <>
               {email && <>
@@ -60,12 +125,26 @@ export default function SequenceBuilder({record, recipe, onClose, onSaved}) {
                 value={a.body} onChange={body => patch(i,{body})}/>
               {tagPicker('body')}
             </>}
-        </section>;
-      })}
-      <div className="flex flex-wrap gap-2">{Object.entries(labels).map(([type,label]) =>
-        <Button key={type} size="sm" onClick={() => setActions([...actions,blank(type)])}>+ {label}</Button>)}</div>
-      <p className="text-xs text-muted">Choose the recipient at enrolment. Each call and email waits for your approval.</p>
-      <ErrorNotice error={error}/>
+              <div className="flex flex-wrap gap-1">
+                <Button size="sm" disabled={!i} onClick={() => move(i,-1)}>Move up</Button>
+                <Button size="sm" disabled={i === actions.length-1} onClick={() => move(i,1)}>Move down</Button>
+                <Button size="sm" variant="ghost" className="ml-auto" onClick={() => {
+                  setActions(actions.filter((_,j) => j!==i)); setExpanded(null);
+                }}>Remove</Button>
+              </div>
+            </div>}
+          </TimelineStep>;
+        })}
+        </ol>
+      </>}
+      <div className="space-y-2">
+        {!actions.length && <p className="text-xs text-muted">Or add a step yourself</p>}
+        <div className="flex flex-wrap gap-2">{Object.entries(labels).map(([type,label]) =>
+          <Button key={type} size="sm" onClick={() => {
+            setActions([...actions,blank(type)]); setExpanded(actions.length);
+          }}>+ {label}</Button>)}</div>
+      </div>
+      <p className="text-xs text-muted">You'll review the recipient and approve each email and call before it goes out.</p>
     </fieldset>
   </Modal>;
 }

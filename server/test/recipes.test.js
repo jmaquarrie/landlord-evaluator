@@ -609,15 +609,16 @@ describe('record sequences', () => {
     expect((await req('GET','/api/runs/'+live.id)).body.approvals).toHaveLength(0);
   });
 
-  it('drafts an editable template from the topic alone', async () => {
+  it('drafts email and sequence templates without sending record values or accepting arbitrary steps', async () => {
     const topic = 'Arrange a viewing at {{record_address}}';
     const template = {subject:'Viewing', body:'Hello {{name}}, can we view {{record_address}}?'};
+    let answer = template;
     let sent;
     const aiApp = await buildApp({db, attachmentsDir, runRecipes:false,
       agent:{askAi:{url:'https://sample.invalid',model:'sample'}},
       fetchImpl: async (_, opts) => {
         sent = JSON.parse(opts.body).messages.at(-1).content;
-        return Response.json({choices:[{message:{content:JSON.stringify(template)}}]});
+        return Response.json({choices:[{message:{content:JSON.stringify(answer)}}]});
       },
     });
     try {
@@ -625,6 +626,19 @@ describe('record sequences', () => {
         headers:{authorization:'Bearer '+ownerToken},payload:{topic,record:{address:'Sample address'}}});
       expect(response.json()).toEqual(template);
       expect(sent).toBe(topic);
+      const generate = () => aiApp.inject({method:'POST',url:'/api/recipes/draft-sequence',
+        headers:{authorization:'Bearer '+ownerToken},payload:{prompt:'Email, wait and call',
+          fields:['record_address'],record:{address:'Private address'}}});
+      answer = {name:'Viewing',actions:[{type:'email.send',...template},
+        {type:'wait.duration',days:2},{type:'call.place',body:'Ask for times'}]};
+      expect((await generate()).json()).toEqual(answer);
+      expect(sent).not.toContain('Private address');
+      expect(JSON.parse(sent).fields).toContain('record_address');
+      for (const action of [{type:'notify'}, {type:'wait.duration',days:-1},
+        {type:'call.place',body:'Ask {{custom_missing}}'}, {type:'call.place',body:'Ask',to:'other'}]) {
+        answer = {name:'Invalid', actions:[action]};
+        expect((await generate()).statusCode).toBe(400);
+      }
     } finally {
       await aiApp.close();
     }

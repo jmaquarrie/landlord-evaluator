@@ -1,4 +1,4 @@
-import SequenceBuilder from '../components/SequenceBuilder.jsx';
+import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
 import { isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -841,11 +841,14 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
 
             {simple && <>
               {problem && <Notice>{problem}</Notice>}
-              <ol className="space-y-2">{recipe.steps.filter(s => s.type !== 'approval.ask').map(({id,type,config},i) =>
-                <li key={id} className="rounded-lg border border-line p-3 text-sm">
-                  <strong>{i+1}. {type === 'wait.duration' ? summariseStep({type,config}, recipe.steps) : (type === 'call.place' ? 'Call ' : 'Email ') + preview(config.to)}</strong>
-                  <div className="whitespace-pre-wrap break-words">{preview(config.brief || [config.subject,config.body].filter(Boolean).join('\n\n'))}</div>
-                </li>)}</ol>
+              <ol>{recipe.steps.filter(s => s.type !== 'approval.ask').map(({id,type,config}) =>
+                <TimelineStep key={id} type={type}>
+                  <div className="break-words px-3 py-2">
+                    <strong>{type === 'wait.duration' ? summariseStep({type,config}, recipe.steps) : (type === 'call.place' ? 'Call ' : 'Email ') + preview(config.to)}</strong>
+                    {config.subject && <p className="my-1 font-medium text-teal">{preview(config.subject)}</p>}
+                    <div className="whitespace-pre-wrap text-muted">{preview(config.brief || config.body || '')}</div>
+                  </div>
+                </TimelineStep>)}</ol>
               <Notice>Each call and email needs approval. A dry run uses simulated providers.</Notice>
             </>}
             <details><summary className="cursor-pointer text-sm text-muted">Limits and simulation settings</summary>
@@ -2863,8 +2866,8 @@ export default function RecipesPage({ id, runId }) {
 
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="primary" onClick={() => setSequence({})}>+ New sequence</Button>
-                <Button disabled={busy} onClick={() => setDraftModalOpen(true)}>Draft with AI</Button>
                 <details><summary className="cursor-pointer text-sm">More options</summary>
+                  <Button disabled={busy} onClick={() => setDraftModalOpen(true)}>Draft advanced recipe with AI</Button>
                   <Button disabled={busy} onClick={seedExamples}>Start from example</Button>
                   <Button onClick={() => {setUnsavedDraft(blankRecipe()); navigate('/recipes/new');}}>Advanced builder</Button>
                 </details>
