@@ -1,3 +1,4 @@
+import { MonthsChart } from './Books.jsx';
 import { useState } from 'react';
 import { Button, Card, Notice, Tag, cx } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
@@ -391,7 +392,7 @@ function WeeklySummaryCard() {
 
   const s = summary.data;
   const item = s?.summary;
-  const m = item?.metrics || {};
+  const m = s?.metrics || item?.metrics || {};
   const hasCurrentWeek = s?.hasCurrentWeek;
 
   return (
@@ -426,28 +427,30 @@ function WeeklySummaryCard() {
             </Notice>
           )}
           <p className="whitespace-pre-wrap text-[13px] leading-snug text-ink/90">{item.summary}</p>
+
+        </div>
+      )}
           {(m.income != null || m.net != null || m.equity != null) && (
             <div className="grid grid-cols-2 gap-1.5 border-t border-line pt-2 sm:grid-cols-4">
-              <div className="min-w-0 rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+              <div className="min-w-0 rounded-lg border border-line/80 bg-white px-2.5 py-1.5">
                 <div className="truncate text-[10.5px] font-medium text-muted">Month income</div>
-                <div className="truncate text-[13px] font-bold tabular-nums text-ink">{money(m.income)}</div>
+                <div className="truncate font-display text-lg font-bold leading-tight tabular-nums text-ink">{money(m.income)}</div>
               </div>
-              <div className="min-w-0 rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+              <div className="min-w-0 rounded-lg border border-line/80 bg-white px-2.5 py-1.5">
                 <div className="truncate text-[10.5px] font-medium text-muted">Month costs</div>
-                <div className="truncate text-[13px] font-bold tabular-nums text-ink">{money(m.costs)}</div>
+                <div className="truncate font-display text-lg font-bold leading-tight tabular-nums text-ink">{money(m.costs)}</div>
               </div>
-              <div className="min-w-0 rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+              <div className="min-w-0 rounded-lg border border-line/80 bg-white px-2.5 py-1.5">
                 <div className="truncate text-[10.5px] font-medium text-muted">Month net</div>
-                <div className={cx('truncate text-[13px] font-bold tabular-nums', (m.net || 0) < 0 ? 'text-rose-700' : 'text-teal')}>{money(m.net)}</div>
+                <div className={cx('truncate font-display text-lg font-bold leading-tight tabular-nums', (m.net || 0) < 0 ? 'text-rose-700' : 'text-teal')}>{money(m.net)}</div>
               </div>
-              <div className="min-w-0 rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+              <div className="min-w-0 rounded-lg border border-line/80 bg-white px-2.5 py-1.5">
                 <div className="truncate text-[10.5px] font-medium text-muted">{scopeType === 'property' ? 'Property equity' : 'Portfolio equity'}</div>
-                <div className="truncate text-[13px] font-bold tabular-nums text-ink">{money(m.equity)}</div>
+                <div className="truncate font-display text-lg font-bold leading-tight tabular-nums text-ink">{money(m.equity)}</div>
               </div>
             </div>
           )}
-        </div>
-      )}
+      {!!s?.months?.length && <div className="mt-2"><MonthsChart months={s.months} height={175}/></div>}
     </Card>
   );
 }
@@ -710,10 +713,10 @@ function Dashboard() {
       {session.isOwner && <PendingApprovalsStrip onChanged={data.reload} />}
       {session.isOwner && <RecipeDecisionsCard runs={runs} />}
       <div className="grid grid-cols-2 gap-2 sm:gap-2.5 lg:grid-cols-4">
-        <Stat label="Needs attention" value={String(attentionTotal)} hint={overdue ? `${overdue} overdue` : urgentEmailCount ? `${urgentEmailCount} flagged email${urgentEmailCount === 1 ? '' : 's'}` : 'Nothing overdue'} />
-        <Stat label="Properties" value={String(properties.length)} hint={session.entity ? session.entity.name : `${session.entities.length} entities`} />
-        <Stat label="Live projects" value={String(live.length)} hint={live.some((x) => x.prog.behind) ? 'Some behind plan' : 'On plan'} />
-        <Stat label="Borrowing" value={`£${Math.round(loans.reduce((t, l) => t + (l.balance || 0), 0)).toLocaleString('en-GB')}`} hint={`${loans.length} loan${loans.length === 1 ? '' : 's'}`} />
+        <a className="rounded-xl hover:ring-2 hover:ring-teal" href={urgentEmailCount ? '#/email' : importantRunCount ? '#/recipes/runs' : '#/tasks'}><Stat label="Needs attention" value={String(attentionTotal)} hint={overdue ? `${overdue} overdue` : urgentEmailCount ? `${urgentEmailCount} flagged email${urgentEmailCount === 1 ? '' : 's'}` : 'Nothing overdue'} /></a>
+        <a className="rounded-xl hover:ring-2 hover:ring-teal" href="#/portfolio"><Stat label="Properties" value={String(properties.length)} hint={session.entity ? session.entity.name : `${session.entities.length} entities`} /></a>
+        <a className="rounded-xl hover:ring-2 hover:ring-teal" href="#/tasks"><Stat label="Live projects" value={String(live.length)} hint={live.some((x) => x.prog.behind) ? 'Some behind plan' : 'On plan'} /></a>
+        <a className="rounded-xl hover:ring-2 hover:ring-teal" href="#/finance/loans"><Stat label="Borrowing" value={`£${Math.round(loans.reduce((t, l) => t + (l.balance || 0), 0)).toLocaleString('en-GB')}`} hint={`${loans.length} loan${loans.length === 1 ? '' : 's'}`} /></a>
       </div>
       {session.isOwner && <AttentionUrgentCard emails={attentionEmails} runs={runs} />}
       {session.isOwner && (
@@ -761,6 +764,7 @@ function Dashboard() {
         </div>
         <div className="min-w-0 space-y-2 sm:space-y-2.5">
           {session.isOwner && <UpcomingViewingsCard viewings={viewings} />}
+          {session.isOwner && <ApprovalsCard onTaskCreated={data.reload} />}
           <Card title="Live projects" actions={<a href="#/projects" className="text-xs font-medium text-teal hover:underline">Board</a>}>
             {live.length === 0 ? <p className="text-[13px] text-muted">No projects running.</p> : (
               <div className="divide-y divide-line/80">
@@ -783,7 +787,6 @@ function Dashboard() {
           </Card>
           <SalesPipelineCard compact dealStageMeta={settings.deal_stage_meta || {}} />
           <DealPipeline compact />
-          {session.isOwner && <ApprovalsCard onTaskCreated={data.reload} />}
           {session.isOwner && <GoalsCard />}
         </div>
       </div>
@@ -832,7 +835,7 @@ function ResearchBrief() {
   if (!s.total && !s.newCount && !s.shortlisted) return <a className="block text-[13px] font-medium text-teal hover:underline" href="#/settings/research">Set up postcode searches with Hermes →</a>;
   return (
     <Card
-      title="Deal inbox"
+      title="Opportunities"
       subtitle={(s.schedulerEnabled === false ? 'Automatic searches are off' : s.scheduled + ' scheduled searches') + (s.running ? ' · ' + s.running + ' running' : '')}
       actions={<a href="#/settings/research" className="text-xs font-medium text-teal hover:underline">Manage searches</a>}
     >
@@ -861,7 +864,7 @@ function Digest() {
     >
       {r.items.length === 0 ? (
         <p className="text-[13px] text-muted">
-          No new or reduced deals. Check the <a className="text-teal hover:underline" href="#/deal-inbox">Deal inbox</a> for research matches.
+          No new or reduced deals. Check the <a className="text-teal hover:underline" href="#/deal-inbox">Opportunities</a> for research matches.
         </p>
       ) : (
         <ul className="divide-y divide-line/80">

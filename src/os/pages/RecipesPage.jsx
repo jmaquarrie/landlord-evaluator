@@ -1,3 +1,4 @@
+import { hashQuery } from '../../router.js';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -633,6 +634,7 @@ const ATTACH_RECORD_TYPES = [
   { value: 'project', label: 'Project' },
   { value: 'contact', label: 'Contact' },
   { value: 'task', label: 'Task' },
+  { value:'call', label:'Call' },
 ];
 
 const RECORD_ENDPOINT = {
@@ -641,11 +643,13 @@ const RECORD_ENDPOINT = {
   project: '/api/projects',
   contact: '/api/contacts',
   task: '/api/tasks',
+  call: '/api/calls',
 };
 
 function recordOptionLabel(type, r) {
   if (!r) return '';
   if (type === 'property') return [r.name, r.address, r.postcode].filter(Boolean).join(' · ') || r.id;
+  if (type === 'call') return r.contact_name || r.from_number || r.to_number || r.id;
   if (type === 'deal') return r.data?.address || r.data?.name || r.stage || r.id;
   if (type === 'contact') return [r.name, r.company, r.email || r.phone].filter(Boolean).join(' · ') || r.id;
   return r.name || r.title || r.id;
@@ -697,7 +701,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
   const recipesLoad = useLoad(() => api.get('/api/recipes'), 'start-run-recipes');
   const contactsLoad = useLoad(() => api.get('/api/contacts', { limit: 200 }).catch(() => []), 'start-run-contacts');
 
-  const recipes = useMemo(() => (recipesLoad.data || []).filter((r) => initialRecipeId || r.enabled || r.is_example), [recipesLoad.data, initialRecipeId]);
+  const recipes = useMemo(() => (recipesLoad.data || []).filter((r) => r.is_one_shot ? r.id===initialRecipeId : initialRecipeId || r.enabled || r.is_example), [recipesLoad.data, initialRecipeId]);
   const [selectedId, setSelectedId] = useState(initialRecipeId || '');
   useEffect(() => {
     if (initialRecipeId) setSelectedId(initialRecipeId);
@@ -1023,7 +1027,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
             options={recipes.map((r) => ({ value: r.id, label: `${r.name} (v${r.version})${!r.enabled ? ' [Sample · disabled]' : ''}` }))}
           />
         )}
-        {!record && recipe && (
+        {!record && recipe && !recipe.is_one_shot && (
           <div className="rounded-lg border border-line bg-paper/40 p-3">
             <RecordAttachmentField
               recordType={attachRecord.recordType}
@@ -1392,6 +1396,8 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onMove, onDuplica
     if (!copy.name && copy.label) copy.name = copy.label;
     return copy;
   });
+  const [drafting,setDrafting]=useState(false);
+  const [draftError,setDraftError]=useState(null);
   const activeFieldRef = useRef({ el: null, field: null, setter: null });
 
   const registerFocus = (field, setter) => (e) => {
@@ -1570,11 +1576,20 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onMove, onDuplica
             />
             <TextArea
               label="Body"
-              rows={4}
+              rows={10}
               value={cfg.body || ''}
               onFocus={registerFocus('body', (v) => setCfg('body', v))}
               onChange={(v) => setCfg('body', v)}
             />
+            <Button disabled={drafting || !(cfg.subject || cfg.body)} onClick={async()=>{
+              setDrafting(true);setDraftError(null);
+              try {
+                const draft=await api.post('/api/recipes/email-template',{topic:[cfg.subject,cfg.body].join('\n')});
+                setCfg('subject',draft.subject);setCfg('body',draft.body);
+              } catch(e){setDraftError(e);} finally{setDrafting(false);}
+            }}>{drafting?'Drafting…':'Draft email with AI'}</Button>
+            <ErrorNotice error={draftError}/>
+            {cfg.to==='{{item.email}}' && !cfg.forEach && <p className="text-xs text-muted">Uses each supplier from a single earlier search, or the attached contact when there is no search.</p>}
             <Toggle
               label="Commits to spend / booking (requires prior approval step)"
               checked={Boolean(cfg.commits)}
@@ -1899,7 +1914,7 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
         </div>
         <TextArea label="Description" rows={2} value={recipe.description || ''} onChange={(v) => update((r) => ({ ...r, description: v }))} />
 
-        <div className="rounded-xl border border-line bg-paper/40 p-3">
+        {!recipe.is_one_shot && <div className="rounded-xl border border-line bg-paper/40 p-3">
           <RecordAttachmentField
             label="Attach recipe to record (optional)"
             recordType={recipe.attached_record_type || null}
@@ -1910,7 +1925,7 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
               attached_record_id: recordId || null,
             }))}
           />
-        </div>
+        </div>}
 
         <div className="space-y-2.5 rounded-xl border border-line bg-paper/50 p-3">
           <div className="text-xs font-semibold text-ink">Trigger</div>
@@ -2216,6 +2231,7 @@ function stepRoutesForCard(step, allSteps) {
 
 function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const isNew = !recipeId || recipeId === 'new';
+  const [draftOpen,setDraftOpen]=useState(()=>isNew && hashQuery().draft==='ai');
   const load = useLoad(
     () => (isNew ? Promise.resolve(initialDraft || blankRecipe()) : api.get(`/api/recipes/${recipeId}`)),
     `${recipeId || 'new'}:${initialDraft ? 'draft' : 'std'}`,
@@ -2274,8 +2290,11 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     return () => { live = false; clearTimeout(t); };
   }, [recipe]);
 
-  const save = async () => {
+  const save = async (launch=false) => {
     if (!recipe) return null;
+    if(recipe.is_one_shot && (!recipe.attached_record_type || !recipe.attached_record_id)) {
+      setError(new Error('Choose one target before saving.'));return null;
+    }
     setBusy(true);
     setError(null);
     setSavedMsg('');
@@ -2286,7 +2305,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       setRecipe(saved);
       setDirty(false);
       setSavedMsg(`Saved v${saved.version}`);
-      onSaved?.(saved);
+      if(launch!==true) onSaved?.(saved);
       return saved;
     } catch (e) {
       setError(e);
@@ -2299,7 +2318,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const launchRunModal = async (dryRunMode) => {
     let targetId = recipe?.id;
     if (!targetId || dirty) {
-      const saved = await save();
+      const saved = await save(true);
       if (!saved?.id) return;
       targetId = saved.id;
     }
@@ -2467,6 +2486,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 
         <div className="flex flex-wrap items-center gap-2">
           <SafetyGatePill />
+          {isNew && !recipe.steps?.length && <Button size="sm" onClick={()=>setDraftOpen(true)}>Draft with AI</Button>}
           <Button size="sm" disabled={busy} onClick={() => launchRunModal(true)}>
             Dry Run
           </Button>
@@ -2523,6 +2543,10 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 
       <ErrorNotice error={error} />
 
+      {recipe.is_one_shot && <Card title="One shot" subtitle="Select a single target. You can test as often as you like before one live run.">
+        <RecordAttachmentField label="Target type" recordType={recipe.attached_record_type} recordId={recipe.attached_record_id}
+          onChange={({recordType,recordId})=>updateRecipe({attached_record_type:recordType,attached_record_id:recordId})}/>
+      </Card>}
       {/* 2-Column Builder + Safety Limits */}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Left Pane: Automation Recipe Builder */}
@@ -2830,6 +2854,12 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         />
       )}
 
+      {draftOpen && <DraftWithAiModal onClose={()=>setDraftOpen(false)} onDrafted={draft=>{
+        setDraftOpen(false);
+        updateRecipe(current=>({...current,...draft,id:current.id,is_one_shot:current.is_one_shot,
+          attached_record_id:current.attached_record_id,attached_record_type:current.attached_record_type,
+          trigger:current.is_one_shot ? {kind:'manual'} : draft.trigger || current.trigger}));
+      }}/>}
       {settingsOpen && (
         <RecipeSettingsModal recipe={recipe} onChange={updateRecipe} onClose={() => setSettingsOpen(false)} />
       )}
@@ -2844,7 +2874,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         <StartRunModal
           recipeId={runTarget.id}
           defaultDryRun={runTarget.defaultDryRun}
-          onClose={() => setRunTarget(null)}
+          onClose={() => {setRunTarget(null); if(isNew && recipe.id)onSaved(recipe);}}
           onStarted={(res) => {
             setRunTarget(null);
             const rid = res?.run?.id || res?.id;
@@ -3439,74 +3469,13 @@ function RunsListView() {
 
 function OneShotsView({ onOpenRun }) {
   const [includeHidden, setIncludeHidden] = useState(false);
-  const contactsLoad = useLoad(() => api.get('/api/contacts', { limit: 200 }).catch(() => []), 'oneshot-contacts');
-  const templatesLoad = useLoad(() => api.get('/api/recipes').catch(() => []), 'oneshot-templates');
   const oneShotsLoad = useLoad(
     () => api.get('/api/recipes', { is_one_shot: 'true', ...(includeHidden ? { include_hidden: 'true' } : {}) }),
     `oneshots:${includeHidden}`,
   );
 
-  const [selectedContactId, setSelectedContactId] = useState('');
-  const [contactName, setContactName] = useState('');
-  const [contactEmail, setContactEmail] = useState('');
-  const [contactPhone, setContactPhone] = useState('');
-  const [attachRecord, setAttachRecord] = useState({ recordType: null, recordId: null });
-  const [templateId, setTemplateId] = useState('');
-  const [channel, setChannel] = useState('email');
-  const [subject, setSubject] = useState('');
-  const [instructions, setInstructions] = useState('');
-  const [mockScenario, setMockScenario] = useState('booked');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-
-  const contacts = Array.isArray(contactsLoad.data) ? contactsLoad.data : [];
-  const templates = useMemo(
-    () => (templatesLoad.data || []).filter((r) => !r.is_one_shot),
-    [templatesLoad.data],
-  );
-  const oneShots = Array.isArray(oneShotsLoad.data) ? oneShotsLoad.data : [];
-
-  const handleSelectContact = (cid) => {
-    setSelectedContactId(cid);
-    const c = contacts.find((x) => x.id === cid);
-    if (c) {
-      setContactName(c.name || '');
-      setContactEmail(c.email || '');
-      setContactPhone(c.phone || '');
-    }
-  };
-
-  const launch = async (dryRun) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await api.post('/api/recipes/one-shot', {
-        name: contactName ? `One Shot · ${contactName}` : 'One Shot',
-        contact: {
-          id: selectedContactId || undefined,
-          name: contactName.trim() || undefined,
-          email: contactEmail.trim() || undefined,
-          phone: contactPhone.trim() || undefined,
-        },
-        templateId: templateId || undefined,
-        channel,
-        subject: subject.trim() || undefined,
-        instructions: instructions.trim() || undefined,
-        recordType: attachRecord.recordType || undefined,
-        recordId: attachRecord.recordId || undefined,
-        dryRun,
-        mockScenario: dryRun ? mockScenario : undefined,
-      });
-      await oneShotsLoad.reload();
-      const rid = res?.run?.id || res?.id;
-      if (rid) onOpenRun(rid);
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-
+  const [error,setError]=useState(null);
+  const oneShots=oneShotsLoad.data || [];
   const deleteOneShot = async (r) => {
     if (!(await confirmDialog({
       title: 'Delete one shot',
@@ -3525,92 +3494,9 @@ function OneShotsView({ onOpenRun }) {
 
   return (
     <div className="space-y-3">
-      <Card
-        title="Launch a One Shot"
-        subtitle="Send or run a single ad-hoc outreach or task without cluttering your saved recipes. Automatically archived after 90 days."
-      >
-        <div className="space-y-3">
-          <ErrorNotice error={error} />
-
-          <div className="grid gap-2.5 sm:grid-cols-4">
-            <Select
-              label="Existing contact (optional)"
-              value={selectedContactId}
-              onChange={handleSelectContact}
-              options={[
-                { value: '', label: 'Type contact below…' },
-                ...contacts.map((c) => ({ value: c.id, label: [c.name, c.email || c.phone].filter(Boolean).join(' · ') })),
-              ]}
-            />
-            <TextInput label="Contact name" placeholder="e.g. Sam Patel" value={contactName} onChange={setContactName} />
-            <TextInput label="Email" placeholder="sam@example.com" value={contactEmail} onChange={setContactEmail} />
-            <TextInput label="Phone" placeholder="+447..." value={contactPhone} onChange={setContactPhone} />
-          </div>
-
-          <div className="rounded-xl border border-line bg-paper/40 p-2.5">
-            <RecordAttachmentField
-              label="Link to record (optional)"
-              recordType={attachRecord.recordType}
-              recordId={attachRecord.recordId}
-              onChange={setAttachRecord}
-            />
-          </div>
-
-          <div className="grid gap-2.5 sm:grid-cols-3">
-            <Select
-              label="Start from recipe template (optional)"
-              value={templateId}
-              onChange={setTemplateId}
-              options={[
-                { value: '', label: 'Custom one-shot message / call' },
-                ...templates.map((t) => ({ value: t.id, label: t.name })),
-              ]}
-            />
-            <Select
-              label="Channel"
-              value={channel}
-              onChange={setChannel}
-              disabled={Boolean(templateId)}
-              options={[
-                { value: 'email', label: 'Send email' },
-                { value: 'call', label: 'AI phone call' },
-                { value: 'sms', label: 'Send SMS' },
-              ]}
-            />
-            <Select
-              label="Dry-run scenario"
-              value={mockScenario}
-              onChange={setMockScenario}
-              options={MOCK_SCENARIOS}
-            />
-          </div>
-
-          {!templateId && channel === 'email' && (
-            <TextInput label="Email subject" placeholder="Quick enquiry regarding property" value={subject} onChange={setSubject} />
-          )}
-
-          <TextArea
-            label={templateId ? 'Additional instructions / context (optional)' : 'Message or call brief'}
-            rows={3}
-            placeholder="Describe what you want sent or asked on this one-off run…"
-            value={instructions}
-            onChange={setInstructions}
-          />
-
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button size="sm" disabled={busy || (!contactEmail && !contactPhone && !contactName && !templateId)} onClick={() => launch(true)}>
-              Dry Run
-            </Button>
-            <button
-              type="button"
-              disabled={busy || (!contactEmail && !contactPhone && !contactName && !templateId)}
-              onClick={() => launch(false)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-ink bg-ink px-3 text-xs font-semibold text-lime shadow-card transition hover:bg-ink/90 disabled:opacity-50"
-            >
-              Launch One Shot
-            </button>
-          </div>
-        </div>
+      <Card title="One shots" subtitle="Build a recipe for one record and run it once.">
+        <Button variant="primary" onClick={()=>navigate('/recipes/new?once=new')}>New one shot</Button>
+        <ErrorNotice error={error}/>
       </Card>
 
       <Card
@@ -3647,6 +3533,7 @@ function OneShotsView({ onOpenRun }) {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {(!r.last_run || r.last_run.dry_run) && <Button size="sm" onClick={()=>navigate('/recipes/'+r.id)}>Open builder</Button>}
                   {r.last_run?.id && (
                     <Button size="sm" onClick={() => onOpenRun(r.last_run.id)}>View run</Button>
                   )}
@@ -3867,8 +3754,11 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
   const [hashState, setHashState] = useState(parseRecipesHash);
   const [search, setSearch] = useState('');
   const [quickRecipe, setQuickRecipe] = useState(null);
-  const [draftModalOpen, setDraftModalOpen] = useState(false);
-  const [unsavedDraft, setUnsavedDraft] = useState(null);
+  const [unsavedDraft, setUnsavedDraft] = useState(()=>{
+    const q=hashQuery();
+    return id==='new' && q.once ? {...blankRecipe(),is_one_shot:true,name:'One shot',
+      attached_record_type:q.once==='new'?null:q.once,attached_record_id:q.target || null} : null;
+  });
   const [runModal, setRunModal] = useState(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
@@ -4001,7 +3891,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
           subtitle="Build recipes, launch one-shots, and review automated runs."
           actions={
             <div className="flex flex-wrap items-center gap-1.5">
-              {!killEnabled && <SafetyGatePill />}
+              {!killEnabled && !isEditor && !resolvedRunId && <SafetyGatePill />}
               <button
                 type="button"
                 disabled={busy || !killSwitchLoad.data}
@@ -4122,7 +4012,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
               <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" variant="primary" onClick={() => setQuickRecipe({})}>+ New recipe</Button>
                 <Button size="sm" onClick={() => { setUnsavedDraft(blankRecipe()); navigate('/recipes/new'); }}>Visual builder</Button>
-                <Button size="sm" disabled={busy} onClick={() => setDraftModalOpen(true)}>Draft with AI</Button>
+                <Button size="sm" disabled={busy} onClick={() => navigate("/recipes/new?draft=ai")}>Draft with AI</Button>
                 <Button size="sm" variant="ghost" disabled={busy} onClick={seedExamples}>Seed sample recipes</Button>
               </div>
             </div>
@@ -4208,17 +4098,6 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
             onSaved={() => { setQuickRecipe(null); recipesLoad.reload(); }}
           />
         )}
-        {draftModalOpen && (
-          <DraftWithAiModal
-            onClose={() => setDraftModalOpen(false)}
-            onDrafted={(draft) => {
-              setDraftModalOpen(false);
-              setUnsavedDraft({ ...blankRecipe(), ...draft, id: null });
-              navigate('/recipes/new');
-            }}
-          />
-        )}
-
         {runModal && (
           <StartRunModal
             recipeId={runModal.recipeId}

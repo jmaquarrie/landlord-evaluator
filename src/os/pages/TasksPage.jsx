@@ -53,7 +53,7 @@ function Workspace({projectId,taskId}) {
   const propertiesLoad = useLoad(()=>loadAll('properties',{...entityFilter(session),sort:'name'}),'properties');
   const tasks = useLoad(()=>loadAll('tasks',projectId ? {project_id:projectId} : {}),'tasks');
   const contacts = useLoad(()=>loadAll('contacts',{sort:'name'}),'contacts');
-  const [view,setView] = useState('List');
+  const [view,setView] = useState(()=>sessionStorage.getItem('nectar:taskView') || 'List');
   const [search,setSearch] = useState('');
   const [status,setStatus] = useState('');
   const [owner,setOwner] = useState('');
@@ -62,8 +62,7 @@ function Workspace({projectId,taskId}) {
   const [collapsedProjects,setCollapsedProjects] = useState(new Set());
   const [editor,setEditor] = useState(null);
   const [creating,setCreating] = useState(null); // null or { property_id, entity_id }
-  const [oneShotTask,setOneShotTask] = useState(null);
-  const [recipeNotice,setRecipeNotice] = useState(null);
+  const setOneShotTask=task=>navigate('/recipes/new?once=task&target='+encodeURIComponent(task.id));
   const [error,setError] = useState(null);
   const [busy,setBusy] = useState(false);
   const [drag,setDrag] = useState(null);
@@ -170,11 +169,10 @@ function Workspace({projectId,taskId}) {
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight">Tasks</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight">Projects &amp; Tasks</h1>
         <p className="text-sm text-muted">{rows.filter(t=>!t.done_at).length} open · {rows.filter(t=>t.done_at).length} completed · {rows.filter(due).length} overdue</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <a href="#/projects" className="flex items-center gap-1.5 px-2 text-sm font-medium text-teal"><Icon name="Folder"/>Projects</a>
         {!!entities.length && <Button onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>+ New project</Button>}
         {!!writable.length && <Button variant="primary" onClick={()=>add()}>+ Add task</Button>}
       </div>
@@ -183,30 +181,11 @@ function Workspace({projectId,taskId}) {
       <select className={box+' mb-2 max-w-full font-semibold'} aria-label="Project" value={projectId||''} onChange={e=>navigate(path(e.target.value))}>
         <option value="">All projects</option>{all.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
-      <div className="flex gap-1">{['List','Board','Calendar'].map(v=><button key={v} onClick={()=>setView(v)} aria-pressed={view===v}
+      <div className="flex gap-1">{['List','Board','Calendar'].map(v=><button key={v} onClick={()=>{setView(v);sessionStorage.setItem('nectar:taskView',v);}} aria-pressed={view===v}
         className={cx('flex items-center gap-1.5 border-b-2 px-3 py-3 text-sm font-medium',view===v?'border-teal text-teal':'border-transparent text-muted hover:text-ink')}><Icon name={v}/>{v}</button>)}</div>
       {current && <a href={'#/project/'+current.id} className="ml-auto mb-2 text-sm text-teal">Project details</a>}
     </div>
     <ErrorNotice error={error || contacts.error || propertiesLoad.error}/>
-    {recipeNotice && (
-      <Notice tone="success">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>
-            1-shot recipe started for <strong>{recipeNotice.taskName}</strong>.
-          </span>
-          <div className="flex items-center gap-2">
-            {recipeNotice.runId && (
-              <a href={`#/recipes/runs/${encodeURIComponent(recipeNotice.runId)}`} className="font-semibold underline">
-                Open recipe run →
-              </a>
-            )}
-            <button type="button" onClick={() => setRecipeNotice(null)} className="text-xs underline">
-              Dismiss
-            </button>
-          </div>
-        </div>
-      </Notice>
-    )}
     {scope.length>0 && <div className="flex flex-wrap items-center gap-2">
       <input className={box+' flex-1 basis-48'} type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
       <select className={box} aria-label="Filter status" value={status} onChange={e=>setStatus(e.target.value)}>
@@ -299,16 +278,16 @@ function Workspace({projectId,taskId}) {
             <div className="space-y-2.5">
               {propCards.map(({ p, tasks: group, prog }) => {
                 const canWrite = session.canWrite(p.entity_id);
-                const isProjectCollapsed = !filtered && collapsedProjects.has(p.id);
+                const isProjectCollapsed = collapsedProjects.has(p.id);
                 return (
                   <section key={p.id} className="overflow-hidden rounded-xl border border-line bg-white shadow-card">
-                    <div className="flex flex-wrap items-center gap-2.5 border-b border-line px-3 py-2.5 sm:px-4">
+                    <div onClick={e=>{if(!e.target.closest('a,button')) toggleProjectCollapse(p.id);}} className="flex cursor-pointer flex-wrap items-center gap-2.5 border-b border-line px-3 py-2.5 sm:px-4">
                       <button
                         type="button"
                         aria-expanded={!isProjectCollapsed}
                         aria-label={`${isProjectCollapsed ? 'Expand' : 'Collapse'} project ${p.name}`}
                         onClick={() => toggleProjectCollapse(p.id)}
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs text-muted hover:bg-paper hover:text-ink"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-2xl text-muted hover:bg-paper hover:text-ink"
                       >
                         {isProjectCollapsed ? '▸' : '▾'}
                       </button>
@@ -409,20 +388,6 @@ function Workspace({projectId,taskId}) {
       onSave={async patch=>{if (Object.keys(patch).length) await save(edit,patch);close();}}
       onDelete={async()=>{await api.del('/api/tasks/'+edit.id);tasks.setData(list=>list.filter(t=>t.id!==edit.id));close();}}
       onComment={replace}/>}
-    {oneShotTask && (
-      <OneShotRecipeModal
-        task={oneShotTask}
-        project={byProject.get(oneShotTask.project_id)}
-        property={propById.get(byProject.get(oneShotTask.project_id)?.property_id)}
-        contacts={contacts.data || []}
-        onClose={() => setOneShotTask(null)}
-        onStarted={(res) => {
-          const runId = res?.run?.id || res?.id || null;
-          setRecipeNotice({ taskName: oneShotTask.name, runId });
-          setOneShotTask(null);
-        }}
-      />
-    )}
   </div>;
 }
 
@@ -540,218 +505,4 @@ function TaskEditor({task,projects,rows,people,canWrite,isOwner,onOneShot,onClos
       <ErrorNotice error={error}/>
     </div>
   </Modal>;
-}
-
-function OneShotRecipeModal({ task, project, property, contacts, onClose, onStarted }) {
-  const initialContact = contacts.find((c) => c.id === task.owner_contact_id) || null;
-  const [contactId, setContactId] = useState(initialContact?.id || '');
-  const [channel, setChannel] = useState(initialContact?.phone ? 'call.place' : 'email.send');
-  const [name, setName] = useState(initialContact?.name || task.data?.owner || '');
-  const [email, setEmail] = useState(initialContact?.email || '');
-  const [phone, setPhone] = useState(initialContact?.phone || '');
-  const [subject, setSubject] = useState(`${property ? `${property.name}: ` : ''}${task.name}`);
-  const [goal, setGoal] = useState(
-    `Following up on task "${task.name}"${project ? ` (${project.name})` : ''}${property ? ` at ${property.name}` : ''}. Please confirm status and next steps.`,
-  );
-  const [dryRun, setDryRun] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-
-  const pickContact = (id) => {
-    setContactId(id);
-    const c = contacts.find((x) => x.id === id);
-    if (c) {
-      setName(c.name || '');
-      setEmail(c.email || '');
-      setPhone(c.phone || '');
-    }
-  };
-
-  const validDestination =
-    channel === 'email.send' ? Boolean(email.trim()) : Boolean(phone.trim());
-  const canSubmit = !busy && Boolean(name.trim()) && Boolean(goal.trim()) && validDestination && (channel !== 'email.send' || Boolean(subject.trim()));
-
-  const submit = async (e) => {
-    e.preventDefault();
-    if (!canSubmit) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const actionStep =
-        channel === 'email.send'
-          ? {
-              id: 'action0',
-              type: 'email.send',
-              label: `Email ${name.trim()}`,
-              config: {
-                to: '{{inputs.email}}',
-                subject: subject.trim(),
-                body: goal.trim(),
-              },
-            }
-          : channel === 'sms.send'
-            ? {
-                id: 'action0',
-                type: 'sms.send',
-                label: `SMS ${name.trim()}`,
-                config: {
-                  to: '{{inputs.phone}}',
-                  body: goal.trim(),
-                },
-              }
-            : {
-                id: 'action0',
-                type: 'call.place',
-                label: `Call ${name.trim()}`,
-                config: {
-                  to: '{{inputs.phone}}',
-                  contactName: '{{inputs.name}}',
-                  purpose: task.name,
-                  goal: goal.trim(),
-                  brief: goal.trim(),
-                },
-              };
-
-      const steps = [
-        {
-          id: 'review0',
-          type: 'approval.ask',
-          label: `Approve 1-shot ${channel === 'email.send' ? 'email' : channel === 'sms.send' ? 'SMS' : 'call'}`,
-          config: {
-            title: `${channel === 'email.send' ? 'Email' : channel === 'sms.send' ? 'SMS' : 'Call'} ${name.trim()} — ${task.name}`,
-            summary: channel === 'email.send' ? `${subject.trim()}\n\n${goal.trim()}` : goal.trim(),
-            kind: 'recipe',
-            timeoutHours: 48,
-            options: [],
-          },
-          onSuccess: 'action0',
-        },
-        actionStep,
-      ];
-
-      const inputsList = [
-        { key: 'name', label: 'Contact name', type: 'text', required: true },
-        ...(channel === 'email.send'
-          ? [{ key: 'email', label: 'Email', type: 'text', required: true }]
-          : [{ key: 'phone', label: 'Phone', type: 'text', required: true }]),
-      ];
-
-      const recipePayload = {
-        name: `1-shot: ${task.name}`.slice(0, 120),
-        description: `Single-use recipe for task "${task.name}"`,
-        enabled: true,
-        is_one_shot: true,
-        attached_record_type: 'task',
-        attached_record_id: task.id,
-        trigger: { kind: 'manual', builder: 'one-shot' },
-        inputs: inputsList,
-        limits: {
-          mayCommit: false,
-          maxSpendGBP: 0,
-          maxCallsPerRun: 1,
-          maxCallMinutes: 6,
-          expiresAfterDays: 7,
-        },
-        steps,
-        tags: ['one-shot', 'task'],
-      };
-
-      const created = await api.post('/api/recipes', recipePayload);
-      const runPayload = {
-        inputs: {
-          recordType: 'task',
-          recordId: task.id,
-          taskId: task.id,
-          taskName: task.name,
-          projectId: project?.id || '',
-          propertyId: property?.id || '',
-          name: name.trim(),
-          email: email.trim(),
-          phone: phone.trim(),
-        },
-        dryRun,
-        record_type: 'task',
-        record_id: task.id,
-        one_shot: true,
-        ...(property?.id ? { propertyId: property.id } : {}),
-      };
-      const runRes = await api.post(`/api/recipes/${created.id}/runs`, runPayload);
-      onStarted(runRes);
-    } catch (err) {
-      setError(err);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal
-      open
-      title={`+ 1-shot recipe · ${task.name}`}
-      onClose={() => !busy && onClose()}
-      footer={
-        <>
-          <Button disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!canSubmit} onClick={submit}>
-            {busy ? 'Starting…' : dryRun ? 'Start dry run' : 'Create & run recipe'}
-          </Button>
-        </>
-      }
-    >
-      <form onSubmit={submit} className="space-y-3 text-left">
-        <ErrorNotice error={error} />
-        <p className="text-xs text-muted">
-          Create and run a single-use outreach recipe linked to this task. Outbound steps pause for your approval first.
-        </p>
-        <div>
-          <div className="mb-1 text-[11px] font-medium text-muted">Channel</div>
-          <Segmented
-            size="sm"
-            label="Channel"
-            value={channel}
-            onChange={setChannel}
-            options={[
-              { value: 'call.place', label: 'AI Call' },
-              { value: 'email.send', label: 'Email' },
-              { value: 'sms.send', label: 'SMS' },
-            ]}
-          />
-        </div>
-        {contacts.length > 0 && (
-          <Select
-            label="Prefill from saved contact (optional)"
-            value={contactId}
-            onChange={pickContact}
-            options={[
-              { value: '', label: 'Manual entry…' },
-              ...contacts.map((c) => ({
-                value: c.id,
-                label: `${c.name}${c.phone || c.email ? ` (${c.phone || c.email})` : ''}`,
-              })),
-            ]}
-          />
-        )}
-        <div className="grid gap-2.5 sm:grid-cols-3">
-          <TextInput label="Contact name *" value={name} onChange={setName} placeholder="Jane Smith" />
-          <TextInput label={`Email${channel === 'email.send' ? ' *' : ''}`} type="email" value={email} onChange={setEmail} placeholder="jane@example.com" />
-          <TextInput label={`Phone${channel !== 'email.send' ? ' *' : ''}`} value={phone} onChange={setPhone} placeholder="+447..." />
-        </div>
-        {channel === 'email.send' && (
-          <TextInput label="Email subject *" value={subject} onChange={setSubject} />
-        )}
-        <TextArea
-          rows={3}
-          label={channel === 'email.send' ? 'Email message *' : channel === 'sms.send' ? 'SMS text *' : 'Call goal & brief *'}
-          value={goal}
-          onChange={setGoal}
-        />
-        <Toggle
-          checked={dryRun}
-          onChange={setDryRun}
-          label="Simulate as dry run"
-          hint="Test the sequence without sending a live call, email, or SMS."
-        />
-      </form>
-    </Modal>
-  );
 }

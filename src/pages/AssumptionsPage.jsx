@@ -99,6 +99,7 @@ export default function AssumptionsPage() {
         </Button>
       </div>
 
+      <BuyBoxPage />
       <Card title="Buyer" subtitle="Drives stamp duty, tax and lender rental cover.">
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-4">

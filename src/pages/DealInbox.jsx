@@ -808,7 +808,7 @@ function Inbox({ item }) {
   return (
     <div className="space-y-4">
       <Card
-        title="Deal inbox"
+        title="Opportunities"
         subtitle="Review Hermes findings before adding a Lead. Check the listing for changes and missing details."
         actions={
           <>
@@ -976,7 +976,7 @@ function Inbox({ item }) {
 export default function DealInbox({ item }) {
   const session = useSession();
   return (
-    <RequireServer title="Deal inbox">
+    <RequireServer title="Opportunities">
       {session.isOwner ? <Inbox item={item} /> : <Notice>Only the owner can review new listings.</Notice>}
     </RequireServer>
   );

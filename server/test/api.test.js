@@ -280,3 +280,19 @@ describe('auth', () => {
     await locked.close();
   });
 });
+
+it('cleans only attachments for expired deals in opted-in closed stages', async()=>{
+  const now = Date.parse('2026-12-20T11:00:00Z');
+  const meta = {Lost:{closed:true,deleteFilesAfter14Days:true},Won:{closed:true}};
+  await db.query("INSERT INTO settings(key,value) VALUES('deal_stage_meta',$1) ON CONFLICT(key,effective_from) DO UPDATE SET value=excluded.value",[JSON.stringify(meta)]);
+  for (const [id,stage,days] of [['expired','Lost',15],['recent','Lost',13],['retained','Won',30]]) {
+    const data={decisions:[{to:stage,at:new Date(now-days*86400000).toISOString()}]};
+    await db.query('INSERT INTO deals(id,stage,data) VALUES($1,$2,$3)',[id,stage,JSON.stringify(data)]);
+    await db.query("INSERT INTO attachments(id,record_type,record_id,filename,storage_key) VALUES($1,'deal',$1,$1,$1)",[id]);
+  }
+  const {cleanClosedFiles}=await import('../src/domain/dealFiles.js');
+  const removed=[];
+  await cleanClosedFiles(db,{remove:file=>removed.push(file.id)},now);
+  expect(removed).toEqual(['expired']);
+  expect((await db.query("SELECT id FROM attachments WHERE id IN ('recent','retained')")).rows).toHaveLength(2);
+});

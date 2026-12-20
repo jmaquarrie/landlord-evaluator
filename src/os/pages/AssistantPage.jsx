@@ -113,7 +113,7 @@ export function ApprovalsCard({ onTaskCreated }) {
                 <p className="break-words">To {a.payload.to.join(', ')} via {a.executor}</p>
                 <TextInput label="Subject" maxLength={200} value={(edits[a.id]||a.payload).subject} onChange={subject=>patch(a,{subject})}/>
                 <TextArea label="Message" rows={6} value={(edits[a.id]||a.payload).body} onChange={body=>patch(a,{body})}/>
-                <a className="text-xs text-teal underline" href="#/engagement">Manage workflow</a>
+                <a className="text-xs text-teal underline" href="#/recipes">Manage workflow</a>
               </div>}
               {open === a.id && a.record_type!=='engagement' && !followUp(a) && (
                 <>

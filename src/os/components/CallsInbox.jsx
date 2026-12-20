@@ -446,7 +446,7 @@ function ForwardCallModal({ call, onClose, onForwarded }) {
 }
 
 function RunRecipePickerModal({ call, onClose, onStarted }) {
-  const recipes = useLoad(() => api.get('/api/recipes'), 'call-run-recipes');
+  const recipes = useLoad(() => api.get('/api/recipes',{is_one_shot:false}), 'call-run-recipes');
   const [pickedRecipeId, setPickedRecipeId] = useState(null);
   const [StartRunModalComp, setStartRunModalComp] = useState(null);
   const [loadingModal, setLoadingModal] = useState(false);
@@ -601,13 +601,8 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
     });
   };
 
-  const handleCallback = () => {
-    runAction('callback', async () => {
-      const res = await api.post(`/api/calls/${call.id}/callback`);
-      onChanged?.();
-      setNotice(res?.message || 'Callback triggered.');
-    });
-  };
+  const [callback,setCallback]=useState(false);
+  const handleCallback=()=>setCallback(true);
 
   const handleArchive = () => {
     runAction('archive', async () => {
@@ -820,6 +815,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
         </div>
       </Modal>
 
+      {callback && <CallbackBuilder call={call} close={()=>setCallback(false)}/>}
       {taskModalOpen && call && (
         <CreateTaskModal
           call={call}
@@ -944,20 +940,8 @@ export function CallsInboxPanel({ onOpenRunModal }) {
     }
   };
 
-  const callBack = async (c) => {
-    setBusyKey(`callback:${c.id}`);
-    setError(null);
-    setFeedback(null);
-    try {
-      const res = await api.post(`/api/calls/${c.id}/callback`);
-      calls.reload();
-      setFeedback(res?.message || `Callback initiated for ${c.contact_name || c.from_number || 'caller'}.`);
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusyKey(null);
-    }
-  };
+  const [callback,setCallback]=useState(null);
+  const callBack=setCallback;
 
   const archiveCall = async (c) => {
     setBusyKey(`archive:${c.id}`);
@@ -1196,6 +1180,7 @@ export function CallsInboxPanel({ onOpenRunModal }) {
         />
       )}
 
+      {callback && <CallbackBuilder call={callback} close={()=>setCallback(null)}/>}
       {taskCall && (
         <CreateTaskModal
           call={taskCall}
@@ -1230,4 +1215,45 @@ export function CallsInboxPanel({ onOpenRunModal }) {
       )}
     </>
   );
+}
+
+function CallbackBuilder({call,close}) {
+  const [when,setWhen]=useState('');
+  const [goal,setGoal]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState(null);
+  const phone=call.direction==='outbound'?call.to_number:call.from_number;
+  const name=call.contact_name || phone;
+  const build=async()=>{
+    setBusy(true);setError(null);
+    try{
+      const until=when ? new Date(when).toISOString() : null;
+      if(until && Date.parse(until)<=Date.now()) throw Error('Choose a future time.');
+      const draft=await api.post('/api/recipes/calls/draft-script',{
+        goal,contactName:name,propertyContext:call.property_name || ''});
+      const steps=[
+        {id:'review',type:'approval.ask',config:{title:'Call back '+name,summary:[when || 'Next permitted time',goal,draft.script].join('\n')},
+          next:{onSuccess:until?'schedule':'callback',onFailure:null,onExpired:null}},
+        ...(until?[{id:'schedule',type:'wait.duration',config:{until},next:'callback'}]:[]),
+        {id:'callback',type:'call.place',config:{to:phone,contactId:call.contact_id,contactName:name,brief:goal+'\n'+draft.script,gatherInfoOnly:true},next:null},
+      ];
+      const recipe=await api.post('/api/recipes',{name:'Call back '+name,description:goal,is_one_shot:true,
+        attached_record_type:'call',attached_record_id:call.id,trigger:{kind:'manual'},inputs:[],
+        limits:{maxCallsPerRun:1,mayCommit:false,maxSpendGBP:0},steps});
+      close();
+      navigate('/recipes/'+recipe.id);
+    }catch(e){setError(e);setBusy(false);}
+  };
+  return <Modal open onClose={close} title={'Plan a call to '+name} footer={<Button variant="primary" disabled={busy || !goal.trim() || !phone || call.contact_do_not_call} onClick={build}>{busy?'Preparing…':'Build one shot for review'}</Button>}>
+    <div className="space-y-3 text-sm">
+      <ErrorNotice error={error}/>
+      {(!phone || call.contact_do_not_call) && <Notice tone="danger">Check the phone number and do-not-call flag.</Notice>}
+      {call.summary && <p>{call.summary}</p>}
+      <label className="block">What should the assistant do?
+        <textarea className="mt-1 w-full rounded border border-line p-2" rows={4} value={goal} onChange={e=>setGoal(e.target.value)} placeholder="Ask whether Tuesday at 10 is still available and report back."/></label>
+      <label className="block">Earliest callback in your local time
+        <input className="mt-1 block rounded border border-line p-2" type="datetime-local" value={when} onChange={e=>setWhen(e.target.value)}/></label>
+      <p>Leave blank for the next permitted calling window. Review the script and start the run to request approval. The call still follows your calling hours and cannot commit to a booking.</p>
+    </div>
+  </Modal>;
 }

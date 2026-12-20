@@ -3,6 +3,8 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] NectarOS 0.1.1 (F-132 through F-166). Add UAT, record-bound one-shots, contact email, project controls, pipeline retention and dashboards. Automate patch releases after merges.
+- [ ] F-167. Verify the external n8n host uses HTTPS and test editor access in Safari.
 - [x] Follow conversations across senders using mailbox-scoped delivery receipts and reply headers. Flag automatic responses and delivery failures, suggest links to open maintenance jobs and keep sent-folder monitoring optional.
 - [x] Instant inbox. Screen new IMAP arrivals in the existing n8n intake, follow contacts and domains, check phrases and an optional alias, and update the open inbox without AI.
 - [x] Connect call outcomes, reply-aware sequences, property activity, date registers, approved bookings and maintenance proposals. See [setup and verification](AUTOMATIONS.md#17-instant-property-inbox).

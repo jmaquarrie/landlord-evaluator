@@ -18,7 +18,7 @@ export default function RecordRecipe({type, record}) {
     propertyId: type === 'property' ? record.id : record.property_id,
   };
   return <>
-    <Button size="sm" onClick={() => setOpen(true)}>Add recipe</Button>
+    <Button onClick={() => setOpen(true)}>Add recipe</Button>
     {open && <Suspense fallback="Loading recipes…"><Run key={record.id} record={record} recordType={type} initialInputs={initialInputs} onClose={() => setOpen(false)}/></Suspense>}
   </>;
 }

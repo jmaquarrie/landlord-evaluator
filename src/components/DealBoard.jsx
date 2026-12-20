@@ -74,6 +74,15 @@ export default function DealBoard({ rows }) {
   const stages = dealStages(settings);
   const [over, setOver] = useState(null);
   const [menu, setMenu] = useState(null);
+  const [folded,setFolded]=useState(()=>{
+    try {return new Set(JSON.parse(localStorage.getItem('nectaros:folded-stages') || '[]'));} catch {return new Set();}
+  });
+  const fold=stage=>{
+    const next=new Set(folded);
+    if(next.has(stage)) next.delete(stage); else next.add(stage);
+    setFolded(next);
+    try {localStorage.setItem('nectaros:folded-stages',JSON.stringify([...next]));} catch { /* private browsing */ }
+  };
   const [stageMeta, setStageMeta] = useState(() => readLocalStageMeta());
   const [editingCol, setEditingCol] = useState(null);
   const [colForm, setColForm] = useState({ completionPct: '', closed: false, won: false });
@@ -114,8 +123,9 @@ export default function DealBoard({ rows }) {
         existing.completionPct !== undefined && existing.completionPct !== null && existing.completionPct !== ''
           ? String(existing.completionPct)
           : '',
-      closed: Boolean(existing.closed),
-      won: Boolean(existing.won),
+      closed: existing.closed ?? ['Dropped','Refinanced'].includes(stage),
+      deleteFilesAfter14Days: Boolean(existing.deleteFilesAfter14Days),
+      won: existing.won ?? stage==='Refinanced',
     });
     setColError(null);
     setEditingCol(stage);
@@ -139,10 +149,14 @@ export default function DealBoard({ rows }) {
       const nextEntry = {
         ...(completionPct !== null ? { completionPct } : {}),
         closed: Boolean(colForm.closed),
+        deleteFilesAfter14Days: Boolean(colForm.closed && colForm.deleteFilesAfter14Days),
         won: Boolean(colForm.won),
       };
+      if(nextEntry.deleteFilesAfter14Days && !stageMeta[editingCol]?.deleteFilesAfter14Days &&
+        !(await confirmDialog({title:'Enable permanent file deletion?',message:'This includes existing deal attachments in '+editingCol+' after 14 days in the stage. NectarOS uploads will be deleted. Linked Drive originals stay in Drive.',
+          confirmLabel:'Enable deletion',cancelLabel:'Cancel',danger:true}))) return;
       const nextMeta = { ...stageMeta };
-      if (completionPct === null && !nextEntry.closed && !nextEntry.won) {
+      if (completionPct === null && !nextEntry.closed && !nextEntry.won && !['Dropped','Refinanced'].includes(editingCol)) {
         delete nextMeta[editingCol];
       } else {
         nextMeta[editingCol] = nextEntry;
@@ -215,10 +229,18 @@ export default function DealBoard({ rows }) {
     <div className="-mx-1 snap-x snap-mandatory overflow-x-auto pb-2" onClick={() => setMenu(null)}>
       <div className="flex min-w-max gap-2.5 px-1">
         {stages.map((stage, idx) => {
-          const cards = rows.filter((r) => (stages.includes(r.deal.stage) ? r.deal.stage : 'Lead') === stage);
+          const meta = {closed:['Dropped','Refinanced'].includes(stage), won:stage==='Refinanced', ...stageMeta?.[stage]};
+          const cards = rows.filter(({deal})=>{
+            if ((stages.includes(deal.stage) ? deal.stage : 'Lead')!==stage) return false;
+            const entered=deal.decisions?.findLast(d=>d.to===stage)?.at || deal.createdAt;
+            return !meta.closed || !(Date.parse(entered)<Date.now()-14*86400000);
+          });
+          if(folded.has(stage)) return <button key={stage} aria-expanded="false" onClick={()=>fold(stage)}
+            className="flex w-10 shrink-0 flex-col items-center gap-3 rounded-xl border border-line bg-white py-3 text-xs font-semibold">
+            <span>›</span><span className="[writing-mode:vertical-rl]">{stage} · {cards.length}</span>
+          </button>;
           const asking = cards.reduce((t, r) => t + (Number(r.deal.askingPrice) || 0), 0);
           const editable = !FIXED.includes(stage);
-          const meta = stageMeta?.[stage];
           const hasPct = meta?.completionPct !== undefined && meta?.completionPct !== null && meta?.completionPct !== '';
           const tint = COLUMN_TINTS[idx % COLUMN_TINTS.length];
           return (
@@ -234,6 +256,7 @@ export default function DealBoard({ rows }) {
               )}
             >
               <header className="relative flex items-start justify-between gap-1.5 border-b border-line/70 px-2.5 py-2">
+                <button aria-label={'Collapse '+stage} aria-expanded="true" onClick={()=>fold(stage)} className="px-1 text-lg leading-5">‹</button>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1">
                     <h3 className={cx('inline-flex max-w-full items-center truncate rounded-md px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
@@ -404,9 +427,14 @@ export default function DealBoard({ rows }) {
               />
               <span>
                 <span className="font-medium">Closed stage</span>
-                <span className="block text-xs text-muted">Mark deals in this column as closed / concluded.</span>
+                <span className="block text-xs text-muted">Hide cards after 14 days in this stage.</span>
               </span>
             </label>
+            {session.isOwner && colForm.closed && <label className="flex items-center gap-2 text-sm text-rose-800">
+              <input type="checkbox" checked={!!colForm.deleteFilesAfter14Days}
+                onChange={e=>setColForm(f=>({...f,deleteFilesAfter14Days:e.target.checked}))}/>
+              Permanently remove deal photos and files after 14 days in this stage
+            </label>}
             <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
               <input
                 type="checkbox"

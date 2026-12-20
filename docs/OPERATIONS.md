@@ -248,3 +248,25 @@ with the existing [per-file grant](https://developers.google.com/workspace/drive
 It works without the Picker key. To grant access to a new file, repair the key and use the Picker or upload
 a copy. Ask Docs lists linked documents even when they have no searchable text. Google-native files open
 in Drive, where the signed-in user also needs permission.
+
+## Versioning from 0.1.1
+
+The installation PR ships 0.1.1. Each subsequent PR merged into main
+increments the patch version in package.json and package-lock.json, e.g.
+0.1.2. For a larger release, apply the GitHub label `release:minor` (0.2.0)
+or `release:major` (1.0.0) before merging. Major takes priority.
+The Version merged PR workflow needs Actions enabled and permission to
+push to main. A rerun recognises its previous release commit. Deploy the
+release commit and restart the server to see the new version.
+
+## Closed deals and n8n
+
+A closed column hides deals after 14 days. Permanent attachment cleanup
+requires an owner to enable and confirm it on each column. It runs at startup
+and every 12 hours, including for previously closed deals. Back up attachments
+first. Linked Drive originals are retained.
+
+For F-167, configure the external n8n editor with HTTPS and use that URL in
+NectarOS. For isolated local testing only, see deploy/n8n-local.env.example.
+That setting belongs on n8n itself and requires restarting n8n. Disabling
+secure cookies exposes session cookies over HTTP and may still fail in Safari.

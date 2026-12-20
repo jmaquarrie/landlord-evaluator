@@ -152,6 +152,7 @@ function Dashboards() {
   const filter = entityFilter(session);
   const key = JSON.stringify(filter);
   const [year, setYear] = useState(taxYears()[0].value);
+  const [sales,setSales]=useState(false);
   const [customising, setCustomising] = useState(false);
   const allSettings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-cfg');
   const dashCfg = allSettings.data?.dashboards || {};
@@ -166,6 +167,11 @@ function Dashboards() {
     allSettings.reload();
   };
 
+  if (sales) return <>
+    <PageHeader title="Monthly sales" actions={<Button onClick={()=>setSales(false)}>Finance dashboard</Button>}/>
+    <MonthlySales meta={allSettings.data?.deal_stage_meta || {}}/>
+    <SalesPipelineCard dealStageMeta={allSettings.data?.deal_stage_meta || {}}/>
+  </>;
   if (books.loading || allSettings.loading) return <><PageHeader title="Dashboards" /><Loading /></>;
   const b = books.data;
   const h = worth.data?.household;
@@ -175,6 +181,7 @@ function Dashboards() {
     <>
       <PageHeader title="Dashboards" subtitle="Finance, rental cashflow and profit, together"
         actions={<>
+          <Button onClick={()=>setSales(true)}>Sales dashboard</Button>
           <Select value={year} onChange={setYear} aria-label="Tax year" options={taxYears()} />
           {session.isOwner && <Button onClick={() => setCustomising((c) => !c)} aria-expanded={customising}>{customising ? 'Done' : 'Customise'}</Button>}
         </>} />
@@ -301,4 +308,37 @@ function FreeAgentPnl({ connected, year }) {
       )}
     </Card>
   );
+}
+
+function MonthlySales({meta}) {
+  const {deals}=useStore();
+  const session=useSession();
+  const now=new Date();
+  const data=Array.from({length:12},(_,i)=>{
+    const date=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-11+i,1));
+    return {month:date.toISOString().slice(0,7),added:0,won:0,lost:0,value:0};
+  });
+  for (const d of deals) {
+    if(d.sample || (session.entity && d.buyerId!==session.entity.id)) continue;
+    const created=data.find(m=>d.createdAt?.startsWith(m.month));
+    if(created) created.added++;
+    const decisions=d.decisions?.length ? d.decisions : [{to:d.stage,at:d.createdAt}];
+    for(const row of data) {
+      const last=decisions.filter(x=>x.at?.startsWith(row.month)).at(-1);
+      if(!last)continue;
+      const stage=meta[last.to] || {};
+      if(stage.won ?? last.to==='Refinanced') { row.won++;row.value+=Number(d.purchasePrice || d.askingPrice || 0); }
+      else if(stage.closed ?? last.to==='Dropped') row.lost++;
+    }
+  }
+  return <Card title="Deal performance" subtitle="Last 12 months · Last stage change per deal each month. Won value uses purchase price or asking price.">
+    <div className="h-56"><ResponsiveContainer width="100%" height="100%"><BarChart data={data}>
+      <XAxis dataKey="month" tick={AXIS}/><YAxis allowDecimals={false}/><Tooltip/><Legend/>
+      <Bar dataKey="added" name="New" fill="#527ba5"/><Bar dataKey="won" name="Won" fill="#087963"/><Bar dataKey="lost" name="Lost" fill="#c65154"/>
+    </BarChart></ResponsiveContainer></div>
+    <div className="overflow-x-auto"><table className="w-full text-right text-sm"><thead><tr>{['Month','New','Won','Lost','Win rate','Won value'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead>
+    <tbody>{[...data].reverse().map(r=><tr className="border-t border-line" key={r.month}>
+      {[r.month,r.added,r.won,r.lost,r.won+r.lost ? Math.round(100*r.won/(r.won+r.lost))+'%' : '—',gbp(r.value)].map((v,i)=><td className="p-2" key={i}>{v}</td>)}
+    </tr>)}</tbody></table></div>
+  </Card>;
 }

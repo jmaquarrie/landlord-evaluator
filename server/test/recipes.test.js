@@ -951,3 +951,26 @@ it('prevents repeat dialling when Vapi accepts a request but the response is los
   await expect(place()).rejects.toThrow('uncertain');
   expect(attempts).toBe(1);
 });
+
+describe('One shot and supplier addressing',()=>{
+  it('uses each supplier when the email uses item.email without an explicit loop',async()=>{
+    const created=await req('POST','/api/recipes',{name:'Search plumbing services',steps:[
+      {id:'find',type:'research.find',config:{trade:'Plumbers',count:3}},
+      {id:'send',type:'email.send',config:{to:'{{item.email}}',subject:'Enquiry',body:'Hello {{item.name}}'}}
+    ]});
+    expect(created.status,JSON.stringify(created.body)).toBe(201);
+    const res=await req('POST','/api/recipes/'+created.body.id+'/dry-run',{});
+    expect(res.body.status,JSON.stringify(res.body).slice(-800)).toBe('completed');
+    expect(res.body.mockEmails).toHaveLength(3);
+    expect(new Set(res.body.mockEmails.map(m=>String(m.to_addresses))).size).toBe(3);
+  });
+  it('requires the bound target and allows only one live launch, including simultaneous attempts',async()=>{
+    const {body}=await req('POST','/api/recipes',{name:'Once only',is_one_shot:true,
+      attached_record_type:'contact',attached_record_id:ids.contact,
+      steps:[{id:'ping',type:'notify',config:{title:'Test',message:'Test'}}]});
+    const run=(extra={})=>req('POST','/api/recipes/'+body.id+'/runs',{tick:false,...extra});
+    expect((await run({recordId:'not-this-contact'})).status).toBe(400);
+    expect((await run({dryRun:true})).status).toBe(201);
+    expect((await Promise.all([run(),run()])).map(r=>r.status).sort()).toEqual([201,400]);
+  });
+});

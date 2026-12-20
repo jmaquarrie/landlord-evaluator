@@ -37,6 +37,7 @@ export function WorkflowSettings() {
     <Card title="n8n editor" subtitle="Open your existing n8n editor from Workflows">
       <div className="space-y-3">
         <ErrorNotice error={error || config.error} />
+        {value.startsWith('http://') && <Notice tone="warning">For Safari and remote access, serve n8n and NectarOS over HTTPS. Open the editor directly to sign in if Safari blocks embedded cookies. Secure cookies are configured on the n8n host.</Notice>}
         <TextInput
           label="Editor address"
           value={value}
@@ -157,6 +158,10 @@ function Editor() {
         />
       )}
 
+      {(!useProxy ? directUrl.startsWith('http://') : location.protocol==='http:') &&
+        <div className="absolute bottom-3 left-3 max-w-[60%] rounded-lg border border-line bg-white p-2 text-xs shadow">
+          Cookie error? <a className="text-teal underline" href={directUrl} target="_blank" rel="noreferrer">Open n8n</a> or <a className="text-teal underline" href="#/settings/workflows">set an HTTPS address</a>.
+        </div>}
       {/* Tiny floating corner button for reload / proxy / troubleshooting */}
       <div className="fixed bottom-3 right-3 z-30 flex flex-col items-end gap-2">
         {(menuOpen || iframeFailed) && (

@@ -257,7 +257,7 @@ function Workshop() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Agent Workshop"
+        title="Agents"
         subtitle="Set up specialists for Chat and deal research"
         actions={
           !editing && (
@@ -403,7 +403,7 @@ function Workshop() {
 export default function AgentWorkshop() {
   const session = useSession();
   return (
-    <RequireServer title="Agent Workshop">
+    <RequireServer title="Agents">
       {session.isOwner ? <Workshop /> : <Notice>Only the owner can manage agents.</Notice>}
     </RequireServer>
   );
