@@ -1706,23 +1706,102 @@ export async function runCustomReport(db, { objectType, config = {}, access = FU
   };
 }
 
-// ---------- Saved Custom Reports CRUD ----------
+// ---------- Saved Custom Reports & Custom Dashboards CRUD ----------
 
-export async function listCustomReports(db, { access = FULL_ACCESS, pinned = null } = {}) {
+async function attachReportDashboards(db, reports, access = FULL_ACCESS) {
+  if (!reports.length) return reports;
+  const ids = reports.map((r) => r.id);
+  const where = ['cdr.report_id = ANY($1::text[])'];
+  if (!access?.isOwner) where.push('d.owner_only = false');
+  const { rows } = await db.query(
+    `SELECT cdr.report_id, d.id, d.name
+       FROM custom_dashboard_reports cdr
+       JOIN custom_dashboards d ON d.id = cdr.dashboard_id
+      WHERE ${where.join(' AND ')}
+      ORDER BY d.is_default DESC, d.created_at ASC, d.id ASC`,
+    [ids],
+  );
+  const byReport = new Map();
+  for (const row of rows) {
+    if (!byReport.has(row.report_id)) byReport.set(row.report_id, []);
+    byReport.get(row.report_id).push({ id: row.id, name: row.name });
+  }
+  return reports.map((r) => ({ ...r, dashboards: byReport.get(r.id) || [] }));
+}
+
+async function syncReportDashboards(db, reportId, dashboardIds) {
+  const uniqueIds = [...new Set(
+    (Array.isArray(dashboardIds) ? dashboardIds : [])
+      .filter((x) => typeof x === 'string' && x.trim())
+      .map((x) => x.trim()),
+  )];
+
+  const { rows: existingMemberships } = await db.query(
+    'SELECT dashboard_id FROM custom_dashboard_reports WHERE report_id = $1',
+    [reportId],
+  );
+  const existingSet = new Set(existingMemberships.map((r) => r.dashboard_id));
+
+  let validIds = [];
+  if (uniqueIds.length) {
+    const { rows: found } = await db.query(
+      'SELECT id FROM custom_dashboards WHERE id = ANY($1::text[])',
+      [uniqueIds],
+    );
+    const foundSet = new Set(found.map((r) => r.id));
+    validIds = uniqueIds.filter((id) => foundSet.has(id));
+  }
+  const validSet = new Set(validIds);
+
+  const toRemove = [...existingSet].filter((id) => !validSet.has(id));
+  const toAdd = validIds.filter((id) => !existingSet.has(id));
+
+  if (toRemove.length) {
+    await db.query(
+      'DELETE FROM custom_dashboard_reports WHERE report_id = $1 AND dashboard_id = ANY($2::text[])',
+      [reportId, toRemove],
+    );
+  }
+  for (const dashId of toAdd) {
+    await db.query(
+      `INSERT INTO custom_dashboard_reports (dashboard_id, report_id, position, width)
+       VALUES ($1, $2, COALESCE((SELECT MAX(position) + 1 FROM custom_dashboard_reports WHERE dashboard_id = $1), 0), 1)
+       ON CONFLICT (dashboard_id, report_id) DO NOTHING`,
+      [dashId, reportId],
+    );
+  }
+  const touched = [...new Set([...toRemove, ...toAdd])];
+  if (touched.length) {
+    await db.query(
+      'UPDATE custom_dashboards SET updated_at = now() WHERE id = ANY($1::text[])',
+      [touched],
+    );
+  }
+  return validIds;
+}
+
+export async function listCustomReports(db, { access = FULL_ACCESS, pinned = null, dashboardId = null } = {}) {
   const where = [];
   const params = [];
   if (!access?.isOwner) where.push('owner_only = false');
   if (pinned === true) where.push('pinned_to_dashboard = true');
   else if (pinned === false) where.push('pinned_to_dashboard = false');
+  if (dashboardId === '__none__') {
+    where.push('NOT EXISTS (SELECT 1 FROM custom_dashboard_reports cdr WHERE cdr.report_id = custom_reports.id)');
+  } else if (dashboardId) {
+    params.push(String(dashboardId));
+    where.push(`EXISTS (SELECT 1 FROM custom_dashboard_reports cdr WHERE cdr.report_id = custom_reports.id AND cdr.dashboard_id = $${params.length})`);
+  }
   const { rows } = await db.query(
     `SELECT * FROM custom_reports ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
      ORDER BY pinned_to_dashboard DESC, dashboard_position ASC, updated_at DESC`,
     params,
   );
-  return rows.filter((r) => {
+  const filtered = rows.filter((r) => {
     const obj = REPORT_OBJECTS[r.object_type];
     return obj && canReadObject(obj, access);
   });
+  return attachReportDashboards(db, filtered, access);
 }
 
 export async function getCustomReport(db, id, { access = FULL_ACCESS } = {}) {
@@ -1733,7 +1812,8 @@ export async function getCustomReport(db, id, { access = FULL_ACCESS } = {}) {
   if (!obj || !canReadObject(obj, access) || (row.owner_only && !access?.isOwner)) {
     throw forbidden('You do not have access to this report');
   }
-  return row;
+  const [enriched] = await attachReportDashboards(db, [row], access);
+  return enriched;
 }
 
 export async function createCustomReport(db, body, { access = FULL_ACCESS } = {}) {
@@ -1744,7 +1824,10 @@ export async function createCustomReport(db, body, { access = FULL_ACCESS } = {}
   const { obj, byKey } = await resolveObjectFields(db, objectType, access);
   const config = normalizeConfig(obj, body?.config || {}, byKey);
   const description = body?.description ? String(body.description).trim().slice(0, 500) : null;
-  const pinned = Boolean(body?.pinned_to_dashboard);
+  const hasDashIds = Array.isArray(body?.dashboard_ids);
+  const pinned = body?.pinned_to_dashboard !== undefined
+    ? Boolean(body.pinned_to_dashboard)
+    : (hasDashIds ? body.dashboard_ids.length > 0 : false);
   const ownerOnly = obj.scope === 'owner' ? true : Boolean(body?.owner_only);
   const id = newId();
   const pos = Number.isFinite(Number(body?.dashboard_position)) ? Number(body.dashboard_position) : 0;
@@ -1754,7 +1837,15 @@ export async function createCustomReport(db, body, { access = FULL_ACCESS } = {}
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
     [id, name, description, objectType, JSON.stringify(config), pinned, pos, ownerOnly, access.actor || 'owner'],
   );
-  return rows[0];
+  if (hasDashIds) {
+    const validIds = await syncReportDashboards(db, id, body.dashboard_ids);
+    if (body?.pinned_to_dashboard === undefined && (validIds.length > 0) !== pinned) {
+      rows[0].pinned_to_dashboard = validIds.length > 0;
+      await db.query('UPDATE custom_reports SET pinned_to_dashboard = $2 WHERE id = $1', [id, rows[0].pinned_to_dashboard]);
+    }
+  }
+  const [enriched] = await attachReportDashboards(db, rows, access);
+  return enriched;
 }
 
 export async function updateCustomReport(db, id, body, { access = FULL_ACCESS } = {}) {
@@ -1767,7 +1858,14 @@ export async function updateCustomReport(db, id, body, { access = FULL_ACCESS } 
   if (!name) throw badRequest('Report name is required');
   const description = body?.description !== undefined ? (body.description ? String(body.description).trim().slice(0, 500) : null) : before.description;
   const config = body?.config !== undefined ? normalizeConfig(obj, body.config, byKey) : before.config;
-  const pinned = body?.pinned_to_dashboard !== undefined ? Boolean(body.pinned_to_dashboard) : before.pinned_to_dashboard;
+  const hasDashIds = Array.isArray(body?.dashboard_ids);
+  let validDashIds = null;
+  if (hasDashIds) {
+    validDashIds = await syncReportDashboards(db, id, body.dashboard_ids);
+  }
+  const pinned = body?.pinned_to_dashboard !== undefined
+    ? Boolean(body.pinned_to_dashboard)
+    : (hasDashIds ? validDashIds.length > 0 : before.pinned_to_dashboard);
   const pos = body?.dashboard_position !== undefined && Number.isFinite(Number(body.dashboard_position)) ? Number(body.dashboard_position) : before.dashboard_position;
   const ownerOnly = obj.scope === 'owner' ? true : (body?.owner_only !== undefined ? Boolean(body.owner_only) : before.owner_only);
 
@@ -1778,7 +1876,8 @@ export async function updateCustomReport(db, id, body, { access = FULL_ACCESS } 
      WHERE id = $1 RETURNING *`,
     [id, name, description, objectType, JSON.stringify(config), pinned, pos, ownerOnly],
   );
-  return rows[0];
+  const [enriched] = await attachReportDashboards(db, rows, access);
+  return enriched;
 }
 
 export async function duplicateCustomReport(db, id, { access = FULL_ACCESS } = {}) {
@@ -1804,3 +1903,281 @@ export async function deleteCustomReport(db, id, { access = FULL_ACCESS } = {}) 
   await db.query('DELETE FROM custom_reports WHERE id = $1', [id]);
   return { ok: true, id };
 }
+
+// ---------- Custom Dashboards CRUD & Layout ----------
+
+export async function listCustomDashboards(db, { access = FULL_ACCESS } = {}) {
+  const where = access?.isOwner ? '' : 'WHERE owner_only = false';
+  const { rows: dashboards } = await db.query(
+    `SELECT * FROM custom_dashboards ${where} ORDER BY is_default DESC, created_at ASC, id ASC`,
+  );
+  if (!dashboards.length) return [];
+
+  const dashIds = dashboards.map((d) => d.id);
+  const { rows: links } = await db.query(
+    `SELECT cdr.dashboard_id, cdr.report_id, r.object_type, r.owner_only
+       FROM custom_dashboard_reports cdr
+       JOIN custom_reports r ON r.id = cdr.report_id
+      WHERE cdr.dashboard_id = ANY($1::text[])
+      ORDER BY cdr.position ASC, cdr.added_at ASC`,
+    [dashIds],
+  );
+
+  const byDash = new Map();
+  for (const link of links) {
+    const obj = REPORT_OBJECTS[link.object_type];
+    if (!obj || !canReadObject(obj, access) || (link.owner_only && !access?.isOwner)) continue;
+    if (!byDash.has(link.dashboard_id)) byDash.set(link.dashboard_id, []);
+    byDash.get(link.dashboard_id).push(link.report_id);
+  }
+
+  return dashboards.map((d) => {
+    const reportIds = byDash.get(d.id) || [];
+    return { ...d, report_count: reportIds.length, report_ids: reportIds };
+  });
+}
+
+export async function getCustomDashboard(db, id, { access = FULL_ACCESS } = {}) {
+  const { rows } = await db.query('SELECT * FROM custom_dashboards WHERE id = $1', [id]);
+  const dashboard = rows[0];
+  if (!dashboard) throw notFound('Dashboard not found');
+  if (dashboard.owner_only && !access?.isOwner) {
+    throw forbidden('You do not have access to this dashboard');
+  }
+
+  const { rows: linked } = await db.query(
+    `SELECT r.*, cdr.position, cdr.width, cdr.added_at
+       FROM custom_dashboard_reports cdr
+       JOIN custom_reports r ON r.id = cdr.report_id
+      WHERE cdr.dashboard_id = $1
+      ORDER BY cdr.position ASC, cdr.added_at ASC`,
+    [id],
+  );
+  const reports = linked.filter((r) => {
+    const obj = REPORT_OBJECTS[r.object_type];
+    return obj && canReadObject(obj, access) && (!r.owner_only || access?.isOwner);
+  });
+
+  return {
+    ...dashboard,
+    report_count: reports.length,
+    report_ids: reports.map((r) => r.id),
+    reports,
+  };
+}
+
+export async function createCustomDashboard(db, body, { access = FULL_ACCESS } = {}) {
+  requireOwner(access);
+  const name = String(body?.name || '').trim().slice(0, 120);
+  if (!name) throw badRequest('Dashboard name is required');
+  const description = body?.description ? String(body.description).trim().slice(0, 500) : null;
+  const isDefault = Boolean(body?.is_default);
+  const ownerOnly = Boolean(body?.owner_only);
+  const id = newId();
+
+  const run = async (tx) => {
+    if (isDefault) {
+      await tx.query('UPDATE custom_dashboards SET is_default = false WHERE is_default = true');
+    }
+    await tx.query(
+      `INSERT INTO custom_dashboards (id, name, description, is_default, owner_only, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [id, name, description, isDefault, ownerOnly, access.actor || 'owner'],
+    );
+    if (Array.isArray(body?.report_ids) && body.report_ids.length) {
+      const uniqueIds = [...new Set(body.report_ids.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()))];
+      if (uniqueIds.length) {
+        const { rows: found } = await tx.query('SELECT id FROM custom_reports WHERE id = ANY($1::text[])', [uniqueIds]);
+        const validSet = new Set(found.map((r) => r.id));
+        const ordered = uniqueIds.filter((rid) => validSet.has(rid));
+        for (let i = 0; i < ordered.length; i += 1) {
+          await tx.query(
+            `INSERT INTO custom_dashboard_reports (dashboard_id, report_id, position, width)
+             VALUES ($1, $2, $3, 1)
+             ON CONFLICT (dashboard_id, report_id) DO NOTHING`,
+            [id, ordered[i], i],
+          );
+        }
+      }
+    }
+  };
+  if (typeof db.transaction === 'function') await db.transaction(run);
+  else await run(db);
+
+  return getCustomDashboard(db, id, { access });
+}
+
+export async function updateCustomDashboard(db, id, body, { access = FULL_ACCESS } = {}) {
+  requireOwner(access);
+  const before = await getCustomDashboard(db, id, { access });
+  const name = body?.name !== undefined ? String(body.name || '').trim().slice(0, 120) : before.name;
+  if (!name) throw badRequest('Dashboard name is required');
+  const description = body?.description !== undefined
+    ? (body.description ? String(body.description).trim().slice(0, 500) : null)
+    : before.description;
+  const isDefault = body?.is_default !== undefined ? Boolean(body.is_default) : before.is_default;
+  const ownerOnly = body?.owner_only !== undefined ? Boolean(body.owner_only) : before.owner_only;
+
+  const run = async (tx) => {
+    if (isDefault) {
+      await tx.query('UPDATE custom_dashboards SET is_default = false WHERE is_default = true AND id <> $1', [id]);
+    }
+    await tx.query(
+      `UPDATE custom_dashboards
+          SET name = $2, description = $3, is_default = $4, owner_only = $5, updated_at = now()
+        WHERE id = $1`,
+      [id, name, description, isDefault, ownerOnly],
+    );
+  };
+  if (typeof db.transaction === 'function') await db.transaction(run);
+  else await run(db);
+
+  return getCustomDashboard(db, id, { access });
+}
+
+export async function duplicateCustomDashboard(db, id, { access = FULL_ACCESS } = {}) {
+  requireOwner(access);
+  const src = await getCustomDashboard(db, id, { access });
+  const newDashId = newId();
+  const copyName = `${src.name} (copy)`.slice(0, 120);
+
+  const run = async (tx) => {
+    await tx.query(
+      `INSERT INTO custom_dashboards (id, name, description, is_default, owner_only, created_by)
+       VALUES ($1, $2, $3, false, $4, $5)`,
+      [newDashId, copyName, src.description, src.owner_only, access.actor || 'owner'],
+    );
+    for (let i = 0; i < src.reports.length; i += 1) {
+      const r = src.reports[i];
+      await tx.query(
+        `INSERT INTO custom_dashboard_reports (dashboard_id, report_id, position, width)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (dashboard_id, report_id) DO NOTHING`,
+        [newDashId, r.id, r.position ?? i, Number(r.width) === 2 ? 2 : 1],
+      );
+    }
+  };
+  if (typeof db.transaction === 'function') await db.transaction(run);
+  else await run(db);
+
+  return getCustomDashboard(db, newDashId, { access });
+}
+
+export async function deleteCustomDashboard(db, id, { access = FULL_ACCESS } = {}) {
+  requireOwner(access);
+  const { rows } = await db.query('SELECT id FROM custom_dashboards WHERE id = $1', [id]);
+  if (!rows[0]) throw notFound('Dashboard not found');
+  await db.query('DELETE FROM custom_dashboards WHERE id = $1', [id]);
+  return { ok: true, id };
+}
+
+export async function addReportToDashboard(db, dashboardId, body, { access = FULL_ACCESS } = {}) {
+  requireOwner(access);
+  const { rows: dRows } = await db.query('SELECT id FROM custom_dashboards WHERE id = $1', [dashboardId]);
+  if (!dRows[0]) throw notFound('Dashboard not found');
+  const reportId = String(body?.report_id || '').trim();
+  if (!reportId) throw badRequest('report_id is required');
+  await getCustomReport(db, reportId, { access });
+  const width = Number(body?.width) === 2 ? 2 : 1;
+  const hasPos = body?.position !== undefined && Number.isFinite(Number(body.position));
+
+  if (hasPos) {
+    await db.query(
+      `INSERT INTO custom_dashboard_reports (dashboard_id, report_id, position, width)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (dashboard_id, report_id) DO UPDATE SET position = EXCLUDED.position, width = EXCLUDED.width`,
+      [dashboardId, reportId, Math.max(0, Math.round(Number(body.position))), width],
+    );
+  } else {
+    await db.query(
+      `INSERT INTO custom_dashboard_reports (dashboard_id, report_id, position, width)
+       VALUES ($1, $2, COALESCE((SELECT MAX(position) + 1 FROM custom_dashboard_reports WHERE dashboard_id = $1), 0), $3)
+       ON CONFLICT (dashboard_id, report_id) DO UPDATE SET width = EXCLUDED.width`,
+      [dashboardId, reportId, width],
+    );
+  }
+  await db.query('UPDATE custom_dashboards SET updated_at = now() WHERE id = $1', [dashboardId]);
+  return getCustomDashboard(db, dashboardId, { access });
+}
+
+export async function removeReportFromDashboard(db, dashboardId, reportId, { access = FULL_ACCESS } = {}) {
+  requireOwner(access);
+  const { rows: dRows } = await db.query('SELECT id FROM custom_dashboards WHERE id = $1', [dashboardId]);
+  if (!dRows[0]) throw notFound('Dashboard not found');
+  await db.query(
+    'DELETE FROM custom_dashboard_reports WHERE dashboard_id = $1 AND report_id = $2',
+    [dashboardId, reportId],
+  );
+  await db.query('UPDATE custom_dashboards SET updated_at = now() WHERE id = $1', [dashboardId]);
+  return getCustomDashboard(db, dashboardId, { access });
+}
+
+export async function updateDashboardLayout(db, dashboardId, body, { access = FULL_ACCESS } = {}) {
+  requireOwner(access);
+  const { rows: dRows } = await db.query('SELECT id FROM custom_dashboards WHERE id = $1', [dashboardId]);
+  if (!dRows[0]) throw notFound('Dashboard not found');
+
+  const run = async (tx) => {
+    if (Array.isArray(body?.items)) {
+      if (!body.items.length) throw badRequest('items cannot be empty');
+      for (let i = 0; i < body.items.length; i += 1) {
+        const item = body.items[i];
+        const rid = String(item?.report_id || '').trim();
+        if (!rid) continue;
+        const pos = Number.isFinite(Number(item?.position)) ? Math.max(0, Math.round(Number(item.position))) : i;
+        const width = Number(item?.width) === 2 ? 2 : 1;
+        await tx.query(
+          `UPDATE custom_dashboard_reports
+              SET position = $3, width = $4
+            WHERE dashboard_id = $1 AND report_id = $2`,
+          [dashboardId, rid, pos, width],
+        );
+      }
+    } else if (Array.isArray(body?.report_ids)) {
+      const uniqueIds = [...new Set(body.report_ids.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()))];
+      const { rows: existing } = await tx.query(
+        'SELECT report_id FROM custom_dashboard_reports WHERE dashboard_id = $1',
+        [dashboardId],
+      );
+      const existingSet = new Set(existing.map((r) => r.report_id));
+
+      let validIds = [];
+      if (uniqueIds.length) {
+        const { rows: found } = await tx.query(
+          'SELECT id FROM custom_reports WHERE id = ANY($1::text[])',
+          [uniqueIds],
+        );
+        const foundSet = new Set(found.map((r) => r.id));
+        validIds = uniqueIds.filter((rid) => foundSet.has(rid));
+      }
+      const validSet = new Set(validIds);
+
+      const toRemove = [...existingSet].filter((rid) => !validSet.has(rid));
+      if (toRemove.length) {
+        await tx.query(
+          'DELETE FROM custom_dashboard_reports WHERE dashboard_id = $1 AND report_id = ANY($2::text[])',
+          [dashboardId, toRemove],
+        );
+      }
+
+      const toAdd = validIds.filter((rid) => !existingSet.has(rid));
+      for (const rid of toAdd) {
+        await tx.query(
+          `INSERT INTO custom_dashboard_reports (dashboard_id, report_id, position, width)
+           VALUES ($1, $2, COALESCE((SELECT MAX(position) + 1 FROM custom_dashboard_reports WHERE dashboard_id = $1), 0), 1)
+           ON CONFLICT (dashboard_id, report_id) DO NOTHING`,
+          [dashboardId, rid],
+        );
+      }
+    } else {
+      throw badRequest('Provide items or report_ids to update dashboard layout');
+    }
+    await tx.query('UPDATE custom_dashboards SET updated_at = now() WHERE id = $1', [dashboardId]);
+  };
+
+  if (typeof db.transaction === 'function') await db.transaction(run);
+  else await run(db);
+
+  return getCustomDashboard(db, dashboardId, { access });
+}
+

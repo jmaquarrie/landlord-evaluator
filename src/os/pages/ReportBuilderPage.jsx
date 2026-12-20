@@ -9,8 +9,9 @@ import { apiBase, getServerConfig } from '../../state/sync.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
-import { navigate } from '../../router.js';
+import { hashQuery, navigate } from '../../router.js';
 import ReportChart, { formatReportValue } from '../components/ReportChart.jsx';
+import { AddToDashboardModal } from '../components/CustomDashboardModals.jsx';
 
 const CHART_OPTIONS = [
   { id: 'bar', label: 'Bar', icon: 'M4 18h16M6 18V9h3v9M11 18V5h3v13M16 18v-6h3v6' },
@@ -94,35 +95,53 @@ export default function ReportBuilderPage({ id }) {
 
 function ReportBuilderRouter({ id }) {
   const schemaLoad = useLoad(() => api.get('/api/report-builder/schema'), 'rb-schema');
+  const dashboardsLoad = useLoad(() => api.get('/api/report-builder/dashboards').catch(() => []), 'rb-dashboards');
   const [templateDraft, setTemplateDraft] = useState(null);
 
   if (schemaLoad.loading && !schemaLoad.data) return <><PageHeader title="Custom Reports" /><Loading /></>;
   if (schemaLoad.error) return <><PageHeader title="Custom Reports" /><ErrorNotice error={schemaLoad.error} onRetry={schemaLoad.reload} /></>;
 
   const schema = schemaLoad.data;
+  const dashboards = dashboardsLoad.data || [];
+  const reloadDashboards = () => dashboardsLoad.reload();
+
   if (id === 'new') {
+    const queryDashId = hashQuery().dashboard || '';
     return (
       <ReportStudio
-        key={templateDraft?.id || 'blank'}
+        key={`${templateDraft?.id || 'blank'}-${queryDashId}`}
         schema={schema}
+        dashboards={dashboards}
+        reloadDashboards={reloadDashboards}
         initialReport={templateDraft}
+        initialDashboardId={queryDashId || null}
         onClearDraft={() => setTemplateDraft(null)}
       />
     );
   }
   if (id) {
-    return <SavedReportEditor key={id} id={id} schema={schema} />;
+    return (
+      <SavedReportEditor
+        key={id}
+        id={id}
+        schema={schema}
+        dashboards={dashboards}
+        reloadDashboards={reloadDashboards}
+      />
+    );
   }
   return (
     <ReportsLibrary
       schema={schema}
+      dashboards={dashboards}
+      reloadDashboards={reloadDashboards}
       onUseTemplate={(tpl) => {
         setTemplateDraft({
           id: null,
           name: tpl.name,
           description: tpl.description || '',
           object_type: tpl.object_type,
-          pinned_to_dashboard: false,
+          dashboards: [],
           config: tpl.config,
         });
         navigate('/reports/new');
@@ -135,7 +154,7 @@ function ReportBuilderRouter({ id }) {
   );
 }
 
-function SavedReportEditor({ id, schema }) {
+function SavedReportEditor({ id, schema, dashboards, reloadDashboards }) {
   const load = useLoad(() => api.get(`/api/report-builder/reports/${encodeURIComponent(id)}`), `rb-rep-${id}`);
   if (load.loading && !load.data) return <><PageHeader title="Report" /><Loading /></>;
   if (load.error) {
@@ -146,17 +165,29 @@ function SavedReportEditor({ id, schema }) {
       </div>
     );
   }
-  return <ReportStudio schema={schema} initialReport={load.data} onSaved={() => load.reload()} />;
+  return (
+    <ReportStudio
+      schema={schema}
+      dashboards={dashboards}
+      reloadDashboards={reloadDashboards}
+      initialReport={load.data}
+      onSaved={() => {
+        load.reload();
+        reloadDashboards();
+      }}
+    />
+  );
 }
 
 // ================================================================= Library & Templates
 
-function ReportsLibrary({ schema, onUseTemplate, onStartBlank }) {
+function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, onStartBlank }) {
   const session = useSession();
   const reportsLoad = useLoad(() => api.get('/api/report-builder/reports'), 'rb-reports');
   const [search, setSearch] = useState('');
   const [objFilter, setObjFilter] = useState('');
-  const [pinnedOnly, setPinnedOnly] = useState(false);
+  const [dashFilter, setDashFilter] = useState('');
+  const [assignReport, setAssignReport] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [err, setErr] = useState(null);
 
@@ -166,15 +197,23 @@ function ReportsLibrary({ schema, onUseTemplate, onStartBlank }) {
     ...schema.objects.map((o) => ({ value: o.id, label: o.label, group: o.group })),
   ], [schema.objects]);
 
+  const dashboardFilterOptions = useMemo(() => [
+    { value: '', label: 'All dashboards' },
+    { value: '__none__', label: 'Not on a dashboard' },
+    ...(dashboards || []).map((d) => ({ value: d.id, label: d.name, group: 'Custom dashboards' })),
+  ], [dashboards]);
+
   const saved = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (reportsLoad.data || []).filter((r) => {
       if (objFilter && r.object_type !== objFilter) return false;
-      if (pinnedOnly && !r.pinned_to_dashboard) return false;
+      const memberIds = (r.dashboards || []).map((d) => d.id);
+      if (dashFilter === '__none__' && memberIds.length > 0) return false;
+      if (dashFilter && dashFilter !== '__none__' && !memberIds.includes(dashFilter)) return false;
       if (q && !`${r.name} ${r.description || ''} ${objById[r.object_type]?.label || ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [reportsLoad.data, search, objFilter, pinnedOnly, objById]);
+  }, [reportsLoad.data, search, objFilter, dashFilter, objById]);
 
   const templates = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -184,19 +223,6 @@ function ReportsLibrary({ schema, onUseTemplate, onStartBlank }) {
       return true;
     });
   }, [schema.templates, search, objFilter, objById]);
-
-  const togglePin = async (r) => {
-    setBusyId(r.id);
-    setErr(null);
-    try {
-      await api.patch(`/api/report-builder/reports/${encodeURIComponent(r.id)}`, { pinned_to_dashboard: !r.pinned_to_dashboard });
-      reportsLoad.reload();
-    } catch (e) {
-      setErr(e);
-    } finally {
-      setBusyId(null);
-    }
-  };
 
   const duplicate = async (r) => {
     setBusyId(r.id);
@@ -215,7 +241,7 @@ function ReportsLibrary({ schema, onUseTemplate, onStartBlank }) {
   const remove = async (r) => {
     const ok = await confirmDialog({
       title: `Delete "${r.name}"?`,
-      message: 'This permanently removes the saved report and unpins it from Dashboards.',
+      message: 'This permanently deletes the saved report and removes it from any custom dashboards.',
       confirmLabel: 'Delete report',
       tone: 'danger',
     });
@@ -225,6 +251,7 @@ function ReportsLibrary({ schema, onUseTemplate, onStartBlank }) {
     try {
       await api.del(`/api/report-builder/reports/${encodeURIComponent(r.id)}`);
       reportsLoad.reload();
+      reloadDashboards?.();
     } catch (e) {
       setErr(e);
     } finally {
@@ -262,17 +289,9 @@ function ReportsLibrary({ schema, onUseTemplate, onStartBlank }) {
         <div className="w-52">
           <Select value={objFilter} onChange={setObjFilter} aria-label="Filter by object type" options={objectOptions} />
         </div>
-        <button
-          type="button"
-          aria-pressed={pinnedOnly}
-          onClick={() => setPinnedOnly((p) => !p)}
-          className={cx(
-            'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition',
-            pinnedOnly ? 'border-teal bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink',
-          )}
-        >
-          Pinned to dashboard
-        </button>
+        <div className="w-52">
+          <Select value={dashFilter} onChange={setDashFilter} aria-label="Filter by dashboard" options={dashboardFilterOptions} />
+        </div>
       </div>
 
       <section className="space-y-2">
@@ -298,6 +317,7 @@ function ReportsLibrary({ schema, onUseTemplate, onStartBlank }) {
             {saved.map((r) => {
               const obj = objById[r.object_type];
               const cm = chartMeta(r.config?.chartType);
+              const memberDashboards = r.dashboards || [];
               return (
                 <div
                   key={r.id}
@@ -311,7 +331,6 @@ function ReportsLibrary({ schema, onUseTemplate, onStartBlank }) {
                       >
                         {r.name}
                       </a>
-                      {r.pinned_to_dashboard && <Tag tone="accent" className="shrink-0">Pinned</Tag>}
                     </div>
                     {r.description && <p className="mt-1 line-clamp-2 text-xs text-muted">{r.description}</p>}
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -320,14 +339,24 @@ function ReportsLibrary({ schema, onUseTemplate, onStartBlank }) {
                         <ChartIcon path={cm.icon} className="h-3 w-3" />
                         {cm.label}
                       </Tag>
+                      {memberDashboards.map((d) => (
+                        <a
+                          key={d.id}
+                          href={`#/dashboards/${encodeURIComponent(d.id)}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-medium text-teal hover:bg-teal/15"
+                        >
+                          {d.name}
+                        </a>
+                      ))}
                     </div>
                   </div>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-line/70 pt-2.5">
                     <Button size="sm" variant="primary" onClick={() => navigate(`/reports/${r.id}`)}>Open</Button>
                     {session.isOwner && (
                       <div className="flex items-center gap-1">
-                        <Button size="sm" variant="ghost" disabled={busyId === r.id} onClick={() => togglePin(r)}>
-                          {r.pinned_to_dashboard ? 'Unpin' : 'Pin'}
+                        <Button size="sm" variant="ghost" disabled={busyId === r.id} onClick={() => setAssignReport(r)}>
+                          {memberDashboards.length ? `Dashboards (${memberDashboards.length})` : 'Dashboards'}
                         </Button>
                         <Button size="sm" variant="ghost" disabled={busyId === r.id} onClick={() => duplicate(r)}>
                           Copy
@@ -373,13 +402,26 @@ function ReportsLibrary({ schema, onUseTemplate, onStartBlank }) {
           })}
         </div>
       </section>
+
+      <AddToDashboardModal
+        open={Boolean(assignReport)}
+        report={assignReport}
+        dashboards={dashboards}
+        isSaved
+        onClose={() => setAssignReport(null)}
+        onDashboardsReload={reloadDashboards}
+        onSaved={() => {
+          reportsLoad.reload();
+          reloadDashboards?.();
+        }}
+      />
     </div>
   );
 }
 
 // ================================================================= Report Builder Studio
 
-function ReportStudio({ schema, initialReport = null, onSaved = null, onClearDraft = null }) {
+function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initialReport = null, initialDashboardId = null, onSaved = null, onClearDraft = null }) {
   const session = useSession();
   const objById = useMemo(() => Object.fromEntries(schema.objects.map((o) => [o.id, o])), [schema.objects]);
   const defaultObjId = initialReport?.object_type && objById[initialReport.object_type]
@@ -389,7 +431,13 @@ function ReportStudio({ schema, initialReport = null, onSaved = null, onClearDra
   const [reportId, setReportId] = useState(initialReport?.id || null);
   const [name, setName] = useState(initialReport?.name || 'Untitled report');
   const [description, setDescription] = useState(initialReport?.description || '');
-  const [pinned, setPinned] = useState(Boolean(initialReport?.pinned_to_dashboard));
+  const [selectedDashboardIds, setSelectedDashboardIds] = useState(() => {
+    if (Array.isArray(initialReport?.dashboards) && initialReport.dashboards.length) {
+      return initialReport.dashboards.map((d) => d.id);
+    }
+    return initialDashboardId ? [initialDashboardId] : [];
+  });
+  const [dashModalOpen, setDashModalOpen] = useState(false);
   const [objectType, setObjectType] = useState(defaultObjId);
   const [config, setConfig] = useState(() => ({
     ...DEFAULT_CONFIG(objById[defaultObjId]),
@@ -550,22 +598,26 @@ function ReportStudio({ schema, initialReport = null, onSaved = null, onClearDra
           name: trimmed,
           description: description.trim() || null,
           object_type: objectType,
-          pinned_to_dashboard: pinned,
+          dashboard_ids: selectedDashboardIds,
+          pinned_to_dashboard: selectedDashboardIds.length > 0,
           config,
         });
         flash('Report saved');
+        await reloadDashboards?.();
         onSaved?.();
       } else {
         const created = await api.post('/api/report-builder/reports', {
           name: asNew ? `${trimmed} (copy)` : trimmed,
           description: description.trim() || null,
           object_type: objectType,
-          pinned_to_dashboard: asNew ? false : pinned,
+          dashboard_ids: asNew ? [] : selectedDashboardIds,
+          pinned_to_dashboard: asNew ? false : selectedDashboardIds.length > 0,
           config,
         });
         setReportId(created.id);
         setName(created.name);
-        if (asNew) setPinned(false);
+        if (asNew) setSelectedDashboardIds([]);
+        await reloadDashboards?.();
         onClearDraft?.();
         flash(asNew ? 'Saved as new report' : 'Report created');
         navigate(`/reports/${created.id}`);
@@ -606,6 +658,14 @@ function ReportStudio({ schema, initialReport = null, onSaved = null, onClearDra
           />
           <Tag tone="neutral">{activeObj?.label}</Tag>
           {session.entity && <Tag tone="accent">Scope: {session.entity.name}</Tag>}
+          {selectedDashboardIds.length > 0 && (
+            <a
+              href={`#/dashboards/${encodeURIComponent(selectedDashboardIds[0])}`}
+              className="text-xs font-medium text-teal hover:underline"
+            >
+              Open dashboard →
+            </a>
+          )}
           {toast && <Tag tone="success">{toast}</Tag>}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -617,20 +677,23 @@ function ReportStudio({ schema, initialReport = null, onSaved = null, onClearDra
             <>
               <button
                 type="button"
-                aria-pressed={pinned}
-                onClick={() => setPinned((p) => !p)}
+                onClick={() => setDashModalOpen(true)}
                 className={cx(
                   'inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-xs font-medium transition',
-                  pinned ? 'border-teal bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink',
+                  selectedDashboardIds.length > 0
+                    ? 'border-teal bg-teal-soft text-teal'
+                    : 'border-line bg-white text-muted hover:text-ink',
                 )}
               >
-                {pinned ? 'Pinned to Dashboard' : 'Pin to Dashboard'}
+                {selectedDashboardIds.length > 0
+                  ? `Dashboards (${selectedDashboardIds.length})`
+                  : 'Add to dashboard'}
               </button>
               {reportId && (
                 <Button size="sm" onClick={() => saveReport({ asNew: true })} disabled={saving}>Save copy</Button>
               )}
               <Button size="sm" variant="accent" onClick={() => saveReport()} disabled={saving}>
-                {saving ? 'Saving…' : reportId ? 'Save report' : 'Save report'}
+                {saving ? 'Saving…' : 'Save report'}
               </Button>
             </>
           )}
@@ -1153,6 +1216,22 @@ function ReportStudio({ schema, initialReport = null, onSaved = null, onClearDra
           )}
         </aside>
       </div>
+
+      <AddToDashboardModal
+        open={dashModalOpen}
+        report={reportId ? { id: reportId, name, dashboards: selectedDashboardIds.map((did) => ({ id: did })) } : null}
+        selectedIds={selectedDashboardIds}
+        dashboards={dashboards}
+        isSaved={Boolean(reportId)}
+        onClose={() => setDashModalOpen(false)}
+        onChangeIds={(ids) => setSelectedDashboardIds(ids)}
+        onDashboardsReload={reloadDashboards}
+        onSaved={() => {
+          flash('Dashboards updated');
+          reloadDashboards?.();
+          onSaved?.();
+        }}
+      />
     </div>
   );
 }
