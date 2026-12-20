@@ -53,12 +53,17 @@ export default async function reviewRoutes(app, { db, fetchImpl = fetch, env = p
 
   app.get('/api/review/weekly-summary', async (req) => {
     owner(req);
-    return latestWeeklySummary(db);
+    return latestWeeklySummary(db, {
+      scopeType: req.query?.scope_type || req.query?.scopeType || 'all',
+      scopeId: req.query?.scope_id || req.query?.scopeId || '',
+    });
   });
   app.post('/api/review/weekly-summary', async (req) => {
     owner(req);
     return generateWeeklySummary(db, {
       force: req.body?.force === true,
+      scopeType: req.body?.scope_type || req.body?.scopeType || req.query?.scope_type || 'all',
+      scopeId: req.body?.scope_id || req.body?.scopeId || req.query?.scope_id || '',
       env,
       fetchImpl,
       actor: actorOf(req),

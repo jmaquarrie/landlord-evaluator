@@ -82,7 +82,7 @@ export const RESOURCES = {
   properties: {
     scope: { col: 'entity_id' },
     table: 'properties',
-    columns: ['entity_id', 'name', 'address', 'postcode', 'uprn', 'nation', 'tenure', 'status', 'acquired_on', 'letting_agent_id', 'custom', 'purchase_price', 'purchase_costs', 'strategy', 'freeagent_ref'],
+    columns: ['entity_id', 'name', 'address', 'postcode', 'uprn', 'nation', 'tenure', 'status', 'acquired_on', 'letting_agent_id', 'custom', 'purchase_price', 'purchase_costs', 'strategy', 'freeagent_ref', 'calendar_target'],
     json: ['custom'],
     custom: 'property',
     required: ['entity_id', 'name'],
@@ -129,7 +129,7 @@ export const RESOURCES = {
   viewings: {
     scope: 'owner',
     table: 'viewings',
-    columns: ['deal_id', 'property_id', 'title', 'address', 'postcode', 'scheduled_for', 'status', 'checklist', 'notes', 'contact_id', 'company_id', 'custom'],
+    columns: ['deal_id', 'property_id', 'title', 'address', 'postcode', 'scheduled_for', 'end_at', 'event_type', 'calendar_target', 'external_event_id', 'source', 'status', 'checklist', 'notes', 'contact_id', 'company_id', 'custom'],
     json: ['checklist', 'custom'],
     required: ['title', 'scheduled_for'],
     search: ['title', 'address', 'postcode', 'notes'],

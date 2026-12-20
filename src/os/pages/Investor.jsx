@@ -296,7 +296,7 @@ export function Business({ compact = false }) {
             active={growthTab}
             onChange={setGrowthTab}
             tabs={[
-              { id: 'planner', label: 'Multi-year planner' },
+              { id: 'planner', label: 'Capital Planner' },
               { id: 'purchases', label: '12-month purchase plan' },
               { id: 'portfolio', label: 'Portfolio & delivery' },
             ]}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
 import { VIEWING_ANSWERS, viewingChecklist } from '../../lib/viewing.js';
 import { api, openAttachment, useLoad } from '../api.js';
@@ -20,6 +20,10 @@ const STATUS_TONE = {
   completed: 'success',
   cancelled: 'neutral',
 };
+const CALENDAR_OPTIONS = [
+  { value: 'work', label: 'Work calendar' },
+  { value: 'personal', label: 'Personal calendar' },
+];
 
 function monthGrid(ym) {
   const [y, m] = ym.split('-').map(Number);
@@ -108,12 +112,20 @@ function ChecklistPhotoThumb({ att, onDelete }) {
   );
 }
 
-function ScheduleModal({ dateIso, contacts, companies, onClose, onCreated }) {
+function ScheduleModal({ dateIso, contacts, companies, properties, outboundEnabled, onClose, onCreated }) {
   const { deals, mergeDeals } = useStore();
+  const [eventType, setEventType] = useState('viewing');
   const [mode, setMode] = useState(deals.length ? 'existing' : 'custom');
   const [dealId, setDealId] = useState(deals[0]?.id || '');
+  const [propertyId, setPropertyId] = useState('');
+  const [calendarTarget, setCalendarTarget] = useState(() => {
+    const d = deals[0];
+    const prop = d?.propertyId ? properties.find((p) => p.id === d.propertyId) : null;
+    return prop?.calendar_target === 'personal' ? 'personal' : 'work';
+  });
   const [date, setDate] = useState(dateIso || new Date().toISOString().slice(0, 10));
   const [time, setTime] = useState('10:00');
+  const [endTime, setEndTime] = useState('');
   const [title, setTitle] = useState('');
   const [address, setAddress] = useState('');
   const [postcode, setPostcode] = useState('');
@@ -128,70 +140,112 @@ function ScheduleModal({ dateIso, contacts, companies, onClose, onCreated }) {
 
   const selectedDeal = deals.find((d) => d.id === dealId);
 
+  const handlePropertyChange = (nextPropId) => {
+    setPropertyId(nextPropId);
+    const prop = properties.find((p) => p.id === nextPropId);
+    if (prop?.calendar_target === 'personal' || prop?.calendar_target === 'work') {
+      setCalendarTarget(prop.calendar_target);
+    }
+  };
+
+  const handleDealChange = (nextDealId) => {
+    setDealId(nextDealId);
+    const deal = deals.find((d) => d.id === nextDealId);
+    if (deal?.propertyId) {
+      handlePropertyChange(deal.propertyId);
+    }
+  };
+
   const save = async (e) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      let targetDealId = dealId || null;
+      let targetDealId = null;
+      let targetPropertyId = propertyId || null;
       let vTitle = title.trim();
       let vAddress = address.trim();
       let vPostcode = postcode.trim().toUpperCase();
 
-      if (mode === 'existing') {
-        if (!selectedDeal) throw new Error('Select a deal from your Deals board.');
-        targetDealId = selectedDeal.id;
-        vTitle = vTitle || selectedDeal.address || 'Property viewing';
-        vAddress = selectedDeal.address || '';
-        vPostcode = selectedDeal.postcode || '';
+      if (eventType === 'viewing') {
+        if (mode === 'existing') {
+          if (!selectedDeal) throw new Error('Select a deal from your Deals board.');
+          targetDealId = selectedDeal.id;
+          targetPropertyId = targetPropertyId || selectedDeal.propertyId || null;
+          vTitle = vTitle || selectedDeal.address || 'Property viewing';
+          vAddress = selectedDeal.address || '';
+          vPostcode = selectedDeal.postcode || '';
+        } else {
+          if (!vAddress) throw new Error('Enter the property address.');
+          const newDealId = uid();
+          const priceNum = Number(String(askingPrice).replace(/[^0-9.]/g, '')) || 0;
+          const bedsNum = Number(beds) || 3;
+          const rentNum = Number(String(rent).replace(/[^0-9.]/g, '')) || 0;
+          const fullDeal = {
+            id: newDealId,
+            createdAt: new Date().toISOString(),
+            stage: 'Viewed',
+            source: 'viewing',
+            address: vAddress,
+            postcode: vPostcode,
+            askingPrice: priceNum,
+            purchasePrice: priceNum,
+            refurbCost: 0,
+            arv: 0,
+            rent: rentNum,
+            beds: bedsNum,
+            propertyType: 'terraced',
+            signals: [],
+            offers: [],
+            refurbItems: [],
+            monthsToRefi: 6,
+            serviceCharge: 0,
+            nation: 'england',
+            tenure: 'freehold',
+            notes: '',
+          };
+          await api.post('/api/deals', { id: newDealId, stage: 'Viewed', data: fullDeal });
+          mergeDeals([fullDeal]);
+          targetDealId = newDealId;
+          vTitle = vTitle || vAddress;
+        }
       } else {
-        if (!vAddress) throw new Error('Enter the property address.');
-        const newDealId = uid();
-        const priceNum = Number(String(askingPrice).replace(/[^0-9.]/g, '')) || 0;
-        const bedsNum = Number(beds) || 3;
-        const rentNum = Number(String(rent).replace(/[^0-9.]/g, '')) || 0;
-        const fullDeal = {
-          id: newDealId,
-          createdAt: new Date().toISOString(),
-          stage: 'Viewed',
-          source: 'viewing',
-          address: vAddress,
-          postcode: vPostcode,
-          askingPrice: priceNum,
-          purchasePrice: priceNum,
-          refurbCost: 0,
-          arv: 0,
-          rent: rentNum,
-          beds: bedsNum,
-          propertyType: 'terraced',
-          signals: [],
-          offers: [],
-          refurbItems: [],
-          monthsToRefi: 6,
-          serviceCharge: 0,
-          nation: 'england',
-          tenure: 'freehold',
-          notes: '',
-        };
-        await api.post('/api/deals', { id: newDealId, stage: 'Viewed', data: fullDeal });
-        mergeDeals([fullDeal]);
-        targetDealId = newDealId;
-        vTitle = vTitle || vAddress;
+        if (!vTitle) throw new Error('Enter an event title.');
+        const prop = targetPropertyId ? properties.find((p) => p.id === targetPropertyId) : null;
+        if (!vAddress && prop?.address) vAddress = prop.address;
+        if (!vPostcode && prop?.postcode) vPostcode = prop.postcode;
       }
 
       const scheduledFor = new Date(`${date}T${time || '10:00'}:00`).toISOString();
+      let endAt = null;
+      if (endTime) {
+        const parsedEnd = new Date(`${date}T${endTime}:00`);
+        if (Number.isNaN(parsedEnd.getTime())) throw new Error('Enter a valid end time.');
+        if (parsedEnd.getTime() <= Date.parse(scheduledFor)) {
+          throw new Error('End time must be after the start time.');
+        }
+        endAt = parsedEnd.toISOString();
+      }
+
       const created = await api.post('/api/viewings', {
         deal_id: targetDealId,
+        property_id: targetPropertyId,
+        event_type: eventType,
+        calendar_target: calendarTarget,
         title: vTitle,
         address: vAddress || null,
         postcode: vPostcode || null,
         scheduled_for: scheduledFor,
+        end_at: endAt,
         status: 'scheduled',
         checklist: { answers: {} },
         notes: notes.trim() || null,
         contact_id: contactId || null,
         company_id: companyId || null,
       });
+      if (outboundEnabled) {
+        api.post('/api/calendar/sync-outbound', {}).catch(() => {});
+      }
       onCreated(created);
     } catch (err) {
       setError(err);
@@ -201,57 +255,101 @@ function ScheduleModal({ dateIso, contacts, companies, onClose, onCreated }) {
   };
 
   return (
-    <Modal open wide title="Schedule viewing" onClose={busy ? () => {} : onClose}>
+    <Modal open wide title={eventType === 'viewing' ? 'Schedule viewing' : 'Add calendar event'} onClose={busy ? () => {} : onClose}>
       <form onSubmit={save} className="space-y-4">
-        <div className="flex gap-2">
-          <Button
-            variant={mode === 'existing' ? 'primary' : 'secondary'}
-            size="sm"
-            onClick={() => setMode('existing')}
-            disabled={!deals.length}
-          >
-            Existing deal ({deals.length})
-          </Button>
-          <Button
-            variant={mode === 'custom' ? 'primary' : 'secondary'}
-            size="sm"
-            onClick={() => setMode('custom')}
-          >
-            New property (creates deal)
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Segmented
+            label="Calendar item type"
+            value={eventType}
+            onChange={setEventType}
+            options={[
+              { value: 'viewing', label: 'Property viewing' },
+              { value: 'event', label: 'Generic event' },
+            ]}
+          />
+          <Select
+            aria-label="Calendar target"
+            value={calendarTarget}
+            onChange={setCalendarTarget}
+            options={CALENDAR_OPTIONS}
+            className="min-w-[170px]"
+          />
         </div>
 
-        {mode === 'existing' ? (
-          <Select
-            label="Property from Deals board"
-            value={dealId}
-            onChange={setDealId}
-            options={deals.map((d) => ({
-              value: d.id,
-              label: [d.address, d.postcode, d.stage].filter(Boolean).join(' · '),
-            }))}
-          />
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 rounded-lg bg-paper p-3">
-            <TextInput label="Address *" required value={address} onChange={setAddress} placeholder="12 Sample Street" />
-            <TextInput label="Postcode" value={postcode} onChange={(v) => setPostcode(v.toUpperCase())} placeholder="FY6 9AT" />
-            <TextInput label="Asking price (£)" inputMode="decimal" value={askingPrice} onChange={setAskingPrice} placeholder="125000" />
-            <div className="grid grid-cols-2 gap-2">
-              <TextInput label="Beds" inputMode="numeric" value={beds} onChange={setBeds} placeholder="3" />
-              <TextInput label="Est. rent (£/mo)" inputMode="decimal" value={rent} onChange={setRent} placeholder="850" />
+        {eventType === 'viewing' ? (
+          <>
+            <div className="flex gap-2">
+              <Button
+                variant={mode === 'existing' ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => setMode('existing')}
+                disabled={!deals.length}
+              >
+                Existing deal ({deals.length})
+              </Button>
+              <Button
+                variant={mode === 'custom' ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => setMode('custom')}
+              >
+                New property (creates deal)
+              </Button>
             </div>
+
+            {mode === 'existing' ? (
+              <Select
+                label="Property from Deals board"
+                value={dealId}
+                onChange={handleDealChange}
+                options={deals.map((d) => ({
+                  value: d.id,
+                  label: [d.address, d.postcode, d.stage].filter(Boolean).join(' · '),
+                }))}
+              />
+            ) : (
+              <div className="grid gap-3 rounded-lg bg-paper p-3 sm:grid-cols-2">
+                <TextInput label="Address *" required value={address} onChange={setAddress} placeholder="12 Sample Street" />
+                <TextInput label="Postcode" value={postcode} onChange={(v) => setPostcode(v.toUpperCase())} placeholder="FY6 9AT" />
+                <TextInput label="Asking price (£)" inputMode="decimal" value={askingPrice} onChange={setAskingPrice} placeholder="125000" />
+                <div className="grid grid-cols-2 gap-2">
+                  <TextInput label="Beds" inputMode="numeric" value={beds} onChange={setBeds} placeholder="3" />
+                  <TextInput label="Est. rent (£/mo)" inputMode="decimal" value={rent} onChange={setRent} placeholder="850" />
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="grid gap-3 rounded-lg bg-paper p-3 sm:grid-cols-2">
+            <TextInput
+              label="Event title *"
+              required
+              value={title}
+              onChange={setTitle}
+              placeholder="Boiler service / Solicitor call / Inspection"
+              className="sm:col-span-2"
+            />
+            <Select
+              label="Property (optional — sets default calendar)"
+              value={propertyId}
+              onChange={handlePropertyChange}
+              options={[{ value: '', label: 'None' }, ...properties.map((p) => ({ value: p.id, label: [p.name, p.postcode].filter(Boolean).join(' · ') }))]}
+            />
+            <TextInput label="Location / address (optional)" value={address} onChange={setAddress} placeholder="Property or meeting link" />
           </div>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-4">
           <TextInput label="Date *" type="date" required value={date} onChange={setDate} />
-          <TextInput label="Time *" type="time" required value={time} onChange={setTime} />
-          <TextInput
-            label="Title (optional)"
-            value={title}
-            onChange={setTitle}
-            placeholder={mode === 'existing' ? selectedDeal?.address || 'Viewing' : address || 'Viewing'}
-          />
+          <TextInput label="Start time *" type="time" required value={time} onChange={setTime} />
+          <TextInput label="End time (optional)" type="time" value={endTime} onChange={setEndTime} />
+          {eventType === 'viewing' && (
+            <TextInput
+              label="Title (optional)"
+              value={title}
+              onChange={setTitle}
+              placeholder={mode === 'existing' ? selectedDeal?.address || 'Viewing' : address || 'Viewing'}
+            />
+          )}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -269,12 +367,12 @@ function ScheduleModal({ dateIso, contacts, companies, onClose, onCreated }) {
           />
         </div>
 
-        <TextArea label="Notes" rows={2} value={notes} onChange={setNotes} placeholder="Access instructions, agent contact, questions to ask..." />
+        <TextArea label="Notes" rows={2} value={notes} onChange={setNotes} placeholder="Access instructions, agenda, agent contact..." />
         <ErrorNotice error={error} />
         <div className="flex justify-end gap-2 border-t border-line pt-3">
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={busy}>
-            {busy ? 'Scheduling…' : 'Schedule viewing'}
+            {busy ? 'Saving…' : eventType === 'viewing' ? 'Schedule viewing' : 'Save event'}
           </Button>
         </div>
       </form>
@@ -282,11 +380,13 @@ function ScheduleModal({ dateIso, contacts, companies, onClose, onCreated }) {
   );
 }
 
-function ViewingDetailModal({ viewing, contacts, companies, projects, onClose, onUpdated, onDeleted }) {
+function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEnabled, onClose, onUpdated, onDeleted }) {
   const { deals, settings, updateDeal } = useStore();
   const list = viewingChecklist(settings);
   const sections = [...new Set(list.map((q) => q.section || 'Checks'))];
   const linkedDeal = deals.find((d) => d.id === viewing.deal_id);
+  const isEvent = viewing.event_type === 'event';
+  const isIcal = String(viewing.source || '').startsWith('ical:');
 
   const initialAnswers = useMemo(() => {
     const vAns = viewing.checklist?.answers || (viewing.checklist && !viewing.checklist.answers ? viewing.checklist : {}) || {};
@@ -297,6 +397,7 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, onClose, o
   const [answers, setAnswers] = useState(initialAnswers);
   const [notes, setNotes] = useState(viewing.notes ?? linkedDeal?.viewing?.notes ?? '');
   const [status, setStatus] = useState(viewing.status || 'scheduled');
+  const [calendarTarget, setCalendarTarget] = useState(viewing.calendar_target || 'work');
   const [contactId, setContactId] = useState(viewing.contact_id || '');
   const [companyId, setCompanyId] = useState(viewing.company_id || '');
   const [saving, setSaving] = useState(false);
@@ -329,6 +430,9 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, onClose, o
             notes: nextNotes,
           },
         });
+      }
+      if (outboundEnabled && !isIcal) {
+        api.post('/api/calendar/sync-outbound', {}).catch(() => {});
       }
       onUpdated(updated);
     } catch (e) {
@@ -427,8 +531,8 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, onClose, o
 
   const removeViewing = async () => {
     if (!(await confirmDialog({
-      title: 'Delete viewing',
-      message: `Delete viewing "${viewing.title}"?`,
+      title: isEvent ? 'Delete event' : 'Delete viewing',
+      message: `Delete ${isEvent ? 'event' : 'viewing'} "${viewing.title}"?`,
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
@@ -436,6 +540,9 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, onClose, o
     setSaving(true);
     try {
       await api.del(`/api/viewings/${viewing.id}`);
+      if (outboundEnabled && !isIcal) {
+        api.post('/api/calendar/sync-outbound', {}).catch(() => {});
+      }
       onDeleted(viewing.id);
     } catch (e) {
       setError(e);
@@ -449,12 +556,96 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, onClose, o
   );
   const allAtts = attachments.data || [];
 
+  const checklistBody = (
+    <div className="space-y-3">
+      {sections.map((section) => (
+        <div key={section} className="rounded-lg border border-line p-3">
+          <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{section}</div>
+          <ul className="divide-y divide-line">
+            {list
+              .filter((q) => (q.section || 'Checks') === section)
+              .map((q) => {
+                const a = answers[q.key] || {};
+                const itemPhotos = allAtts.filter((att) => att.tags?.includes(`checklist:${q.key}`));
+                return (
+                  <li key={q.key} className="py-2.5 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-ink">{q.label}</span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <div role="radiogroup" aria-label={q.label} className="flex gap-1">
+                          {VIEWING_ANSWERS.map((o) => (
+                            <button
+                              key={o.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={a.value === o.value}
+                              onClick={() => setAnswer(q.key, { value: a.value === o.value ? null : o.value })}
+                              className={cx(
+                                'rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition',
+                                a.value === o.value ? ANSWER_STYLE[o.value] : 'bg-white text-ink ring-line hover:ring-ink/40',
+                              )}
+                            >
+                              {o.label}
+                            </button>
+                          ))}
+                        </div>
+                        <label className="cursor-pointer rounded-md border border-line bg-paper px-2 py-1 text-xs font-medium text-teal hover:bg-teal-soft">
+                          {uploadingKey === q.key ? 'Uploading…' : '+ Photo'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            className="hidden"
+                            disabled={uploadingKey === q.key}
+                            onChange={(e) => {
+                              uploadChecklistPhoto(q.key, e.target.files);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                    {(a.value === 'issue' || a.value === 'unknown' || a.note) && (
+                      <div className="mt-2 flex gap-2">
+                        <input
+                          aria-label={`Note on ${q.label}`}
+                          placeholder="What did you see?"
+                          value={a.note || ''}
+                          onChange={(e) => setAnswer(q.key, { note: e.target.value })}
+                          onBlur={() => syncToServerAndDeal({ checklist: { answers } }, answers, notes)}
+                          className="h-8 flex-1 rounded-md border border-line bg-white px-2.5 text-xs"
+                        />
+                      </div>
+                    )}
+                    {itemPhotos.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {itemPhotos.map((att) => (
+                          <ChecklistPhotoThumb key={att.id} att={att} onDelete={deletePhoto} />
+                        ))}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+
   return (
     <Modal open wide title={viewing.title} onClose={onClose}>
-      <div className="space-y-4 max-h-[80vh] overflow-y-auto pr-1">
+      <div className="max-h-[80vh] space-y-4 overflow-y-auto pr-1">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-paper p-3 text-sm">
           <div>
-            <div className="font-medium text-ink">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Tag tone={isEvent ? 'info' : 'accent'}>{isEvent ? 'Event' : 'Viewing'}</Tag>
+              {viewing.calendar_target && (
+                <Tag tone="neutral" className="capitalize">{viewing.calendar_target}</Tag>
+              )}
+              {isIcal && <Tag tone="purple">Synced iCal</Tag>}
+            </div>
+            <div className="mt-1 font-medium text-ink">
               {new Date(viewing.scheduled_for).toLocaleString('en-GB', {
                 weekday: 'short',
                 day: 'numeric',
@@ -463,6 +654,7 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, onClose, o
                 hour: '2-digit',
                 minute: '2-digit',
               })}
+              {viewing.end_at && ` – ${new Date(viewing.end_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`}
             </div>
             {(viewing.address || viewing.postcode) && (
               <div className="text-xs text-muted">{[viewing.address, viewing.postcode].filter(Boolean).join(' · ')}</div>
@@ -474,8 +666,22 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, onClose, o
                 Open deal →
               </a>
             )}
+            {viewing.property_id && (
+              <a href={`#/property/${viewing.property_id}`} className="text-xs font-medium text-teal underline">
+                Open property →
+              </a>
+            )}
             <Select
-              aria-label="Viewing status"
+              aria-label="Calendar target"
+              value={calendarTarget}
+              onChange={(nextTarget) => {
+                setCalendarTarget(nextTarget);
+                syncToServerAndDeal({ calendar_target: nextTarget });
+              }}
+              options={CALENDAR_OPTIONS}
+            />
+            <Select
+              aria-label="Item status"
               value={status}
               onChange={(nextStatus) => {
                 setStatus(nextStatus);
@@ -515,15 +721,15 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, onClose, o
 
         <div className="space-y-2">
           <TextArea
-            label="Viewing notes"
+            label={isEvent ? 'Event notes' : 'Viewing notes'}
             rows={3}
             value={notes}
             onChange={setNotes}
-            placeholder="First impressions, what the agent said, vendor motivation..."
+            placeholder="First impressions, agenda, agent contact..."
           />
           <div className="flex items-center justify-between">
             <span className="text-xs text-muted">
-              {linkedDeal ? 'Checklist & notes sync with the linked deal.' : 'Saved to this viewing.'}
+              {linkedDeal ? 'Checklist & notes sync with the linked deal.' : `Saved to this ${isEvent ? 'event' : 'viewing'}.`}
             </span>
             <Button
               size="sm"
@@ -531,85 +737,23 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, onClose, o
               disabled={saving}
               onClick={() => syncToServerAndDeal({ notes, checklist: { answers } }, answers, notes)}
             >
-              {saving ? 'Saving…' : 'Save notes & checklist'}
+              {saving ? 'Saving…' : isEvent ? 'Save notes' : 'Save notes & checklist'}
             </Button>
           </div>
         </div>
 
         <div className="space-y-3 border-t border-line pt-3">
-          <h3 className="text-sm font-semibold text-ink">Viewing checklist</h3>
-          {sections.map((section) => (
-            <div key={section} className="rounded-lg border border-line p-3">
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{section}</div>
-              <ul className="divide-y divide-line">
-                {list
-                  .filter((q) => (q.section || 'Checks') === section)
-                  .map((q) => {
-                    const a = answers[q.key] || {};
-                    const itemPhotos = allAtts.filter((att) => att.tags?.includes(`checklist:${q.key}`));
-                    return (
-                      <li key={q.key} className="py-2.5 first:pt-0 last:pb-0">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-sm font-medium text-ink">{q.label}</span>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <div role="radiogroup" aria-label={q.label} className="flex gap-1">
-                              {VIEWING_ANSWERS.map((o) => (
-                                <button
-                                  key={o.value}
-                                  type="button"
-                                  role="radio"
-                                  aria-checked={a.value === o.value}
-                                  onClick={() => setAnswer(q.key, { value: a.value === o.value ? null : o.value })}
-                                  className={cx(
-                                    'rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition',
-                                    a.value === o.value ? ANSWER_STYLE[o.value] : 'bg-white text-ink ring-line hover:ring-ink/40',
-                                  )}
-                                >
-                                  {o.label}
-                                </button>
-                              ))}
-                            </div>
-                            <label className="cursor-pointer rounded-md border border-line bg-paper px-2 py-1 text-xs font-medium text-teal hover:bg-teal-soft">
-                              {uploadingKey === q.key ? 'Uploading…' : '+ Photo'}
-                              <input
-                                type="file"
-                                accept="image/*"
-                                multiple
-                                className="hidden"
-                                disabled={uploadingKey === q.key}
-                                onChange={(e) => {
-                                  uploadChecklistPhoto(q.key, e.target.files);
-                                  e.target.value = '';
-                                }}
-                              />
-                            </label>
-                          </div>
-                        </div>
-                        {(a.value === 'issue' || a.value === 'unknown' || a.note) && (
-                          <div className="mt-2 flex gap-2">
-                            <input
-                              aria-label={`Note on ${q.label}`}
-                              placeholder="What did you see?"
-                              value={a.note || ''}
-                              onChange={(e) => setAnswer(q.key, { note: e.target.value })}
-                              onBlur={() => syncToServerAndDeal({ checklist: { answers } }, answers, notes)}
-                              className="h-8 flex-1 rounded-md border border-line bg-white px-2.5 text-xs"
-                            />
-                          </div>
-                        )}
-                        {itemPhotos.length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-2">
-                            {itemPhotos.map((att) => (
-                              <ChecklistPhotoThumb key={att.id} att={att} onDelete={deletePhoto} />
-                            ))}
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-              </ul>
-            </div>
-          ))}
+          {isEvent ? (
+            <details>
+              <summary className="cursor-pointer text-sm font-semibold text-ink">Property checklist (optional)</summary>
+              <div className="mt-2">{checklistBody}</div>
+            </details>
+          ) : (
+            <>
+              <h3 className="text-sm font-semibold text-ink">Viewing checklist</h3>
+              {checklistBody}
+            </>
+          )}
         </div>
 
         <div className="space-y-3 border-t border-line pt-3">
@@ -626,7 +770,7 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, onClose, o
               label="Project (optional)"
               value={taskProjectId}
               onChange={setTaskProjectId}
-              options={[{ value: '', label: 'Viewing action only' }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
+              options={[{ value: '', label: 'Calendar action only' }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
             />
             <Button type="submit" variant="primary" disabled={taskBusy || !taskName.trim()}>
               {taskBusy ? 'Adding…' : 'Add task'}
@@ -663,7 +807,7 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, onClose, o
 
         <div className="flex items-center justify-between border-t border-line pt-3">
           <Button variant="danger" size="sm" disabled={saving} onClick={removeViewing}>
-            Delete viewing
+            {isEvent ? 'Delete event' : 'Delete viewing'}
           </Button>
           <Button onClick={onClose}>Close</Button>
         </div>
@@ -672,26 +816,182 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, onClose, o
   );
 }
 
-function Viewings() {
+function CalendarSyncModal({ settings, onClose, onSynced }) {
+  const inbound = settings?.calendar_inbound_sync || {};
+  const outbound = settings?.calendar_sync || {};
+  const [enabled, setEnabled] = useState(Boolean(inbound.enabled));
+  const [personalUrl, setPersonalUrl] = useState(inbound.personalCalendarUrl || '');
+  const [workUrl, setWorkUrl] = useState(inbound.workCalendarUrl || '');
+  const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [pushing, setPushing] = useState(false);
+  const [statusMsg, setStatusMsg] = useState(null);
+  const [error, setError] = useState(null);
+
+  const saveConfig = async (overrideEnabled = enabled) => {
+    const value = {
+      ...inbound,
+      enabled: Boolean(overrideEnabled),
+      personalCalendarUrl: personalUrl.trim(),
+      workCalendarUrl: workUrl.trim(),
+    };
+    await api.put('/api/config/settings/calendar_inbound_sync', { value });
+    return value;
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      await saveConfig();
+      setStatusMsg('Inbound calendar sync settings saved.');
+      onSynced();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSyncInbound = async () => {
+    setSyncing(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      const nextEnabled = enabled || Boolean(personalUrl.trim() || workUrl.trim());
+      if (nextEnabled && !enabled) setEnabled(true);
+      await saveConfig(nextEnabled);
+      const res = await api.post('/api/calendar/sync-inbound', {});
+      if (res?.skipped === 'disabled') {
+        setStatusMsg('Inbound sync is disabled. Enable it above and try again.');
+      } else {
+        setStatusMsg(`Synced ${res?.synced || 0} event${res?.synced === 1 ? '' : 's'} (Personal: ${res?.personal || 0}, Work: ${res?.work || 0}).`);
+      }
+      onSynced();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handlePushOutbound = async () => {
+    setPushing(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      const res = await api.post('/api/calendar/sync-outbound', {});
+      if (res?.skipped) {
+        setStatusMsg(res.reason || 'Outbound sync is disabled in Settings › Calendar.');
+      } else {
+        setStatusMsg(`Pushed ${res?.viewings || 0} viewings/events and ${res?.tasks || 0} tasks (HTTP ${res?.status || 200}).`);
+      }
+    } catch (e) {
+      setError(e);
+    } finally {
+      setPushing(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      wide
+      title="Calendar sync settings"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Close</Button>
+          <Button onClick={handleSave} disabled={saving || syncing}>
+            {saving ? 'Saving…' : 'Save settings'}
+          </Button>
+          <Button variant="primary" onClick={handleSyncInbound} disabled={saving || syncing}>
+            {syncing ? 'Syncing…' : 'Sync calendars now'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <ErrorNotice error={error} />
+        {statusMsg && <Notice tone="success">{statusMsg}</Notice>}
+
+        <div className="space-y-3 rounded-lg border border-line bg-paper/50 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-ink">Inbound iCal / ICS feeds</h3>
+              <p className="text-xs text-muted">Import upcoming events from your Personal and Work calendars into NectarOS.</p>
+            </div>
+            <Toggle label="Enabled" checked={enabled} onChange={setEnabled} />
+          </div>
+          <TextInput
+            label="Personal calendar iCal / ICS URL"
+            placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
+            value={personalUrl}
+            onChange={setPersonalUrl}
+          />
+          <TextInput
+            label="Work calendar iCal / ICS URL"
+            placeholder="https://outlook.office365.com/owa/calendar/.../reachcalendar.ics"
+            value={workUrl}
+            onChange={setWorkUrl}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-white p-3">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <span>Outbound webhook sync</span>
+              <Tag tone={outbound.enabled ? 'success' : 'neutral'}>{outbound.enabled ? 'Enabled' : 'Off'}</Tag>
+            </div>
+            <p className="mt-0.5 text-xs text-muted">
+              {outbound.webhookUrl ? `Target: ${outbound.webhookUrl}` : 'Configure outbound n8n webhook in Settings › Calendar.'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <a href="#/settings/calendar" onClick={onClose} className="text-xs font-medium text-teal hover:underline">
+              Settings →
+            </a>
+            <Button size="sm" disabled={pushing || !outbound.enabled} onClick={handlePushOutbound}>
+              {pushing ? 'Pushing…' : 'Push outbound'}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function CalendarView({ initialId = null }) {
   const session = useSession();
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [scheduleDate, setScheduleDate] = useState(null);
-  const [activeId, setActiveId] = useState(null);
+  const [activeId, setActiveId] = useState(initialId || null);
+  const [syncOpen, setSyncOpen] = useState(false);
+
+  useEffect(() => {
+    if (initialId) setActiveId(initialId);
+  }, [initialId]);
 
   const data = useLoad(async () => {
-    const [viewings, contacts, companies, projects] = await Promise.all([
+    const [viewings, contacts, companies, projects, properties, settings] = await Promise.all([
       api.get('/api/viewings', { limit: 500, sort: 'scheduled_for', dir: 'asc' }),
       api.get('/api/contacts', { limit: 5000, sort: 'name' }).catch(() => []),
       api.get('/api/companies', { limit: 5000, sort: 'name' }).catch(() => []),
       api.get('/api/projects', { limit: 500 }).catch(() => []),
+      api.get('/api/properties', { limit: 5000, sort: 'name' }).catch(() => []),
+      api.get('/api/config/settings').catch(() => ({})),
     ]);
-    return { viewings, contacts, companies, projects };
-  }, 'viewings-page');
+    return { viewings, contacts, companies, projects, properties, settings };
+  }, 'calendar-page');
 
   const viewings = data.data?.viewings || [];
   const contacts = data.data?.contacts || [];
   const companies = data.data?.companies || [];
   const projects = data.data?.projects || [];
+  const properties = data.data?.properties || [];
+  const serverSettings = data.data?.settings || {};
+  const outboundEnabled = Boolean(serverSettings?.calendar_sync?.enabled);
   const activeViewing = viewings.find((v) => v.id === activeId) || null;
   const cells = useMemo(() => monthGrid(month), [month]);
 
@@ -708,18 +1008,23 @@ function Viewings() {
 
   const todayIso = new Date().toISOString().slice(0, 10);
 
-  if (!session.isOwner) return <Notice>Only the owner can manage viewings.</Notice>;
+  if (!session.isOwner) return <Notice>Only the owner can manage calendar events.</Notice>;
 
   return (
     <div className="space-y-4">
       <PageHeader
         eyebrow="Acquire"
-        title="Viewings"
-        subtitle="Schedule viewings, complete property checklists and track follow-ups."
+        title="Calendar"
+        subtitle="Schedule property viewings and events, complete checklists and sync personal & work calendars."
         actions={
-          <Button variant="primary" onClick={() => setScheduleDate(todayIso)}>
-            + Schedule viewing
-          </Button>
+          <>
+            <Button onClick={() => setSyncOpen(true)}>
+              Calendar sync
+            </Button>
+            <Button variant="primary" onClick={() => setScheduleDate(todayIso)}>
+              + Add to calendar
+            </Button>
+          </>
         }
       />
 
@@ -788,29 +1093,35 @@ function Viewings() {
                         {list.length > 0 && <span className="text-[10px] text-muted">{list.length}</span>}
                       </div>
                       <div className="space-y-1">
-                        {list.map((v) => (
-                          <button
-                            key={v.id}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActiveId(v.id);
-                            }}
-                            className={cx(
-                              'block w-full truncate rounded border px-1.5 py-1 text-left text-xs transition',
-                              v.status === 'cancelled'
-                                ? 'border-line bg-paper text-muted line-through'
-                                : v.status === 'completed'
-                                  ? 'border-teal/30 bg-teal-soft text-teal'
-                                  : 'border-line bg-white text-ink hover:border-teal',
-                            )}
-                          >
-                            <span className="font-semibold tabular-nums">
-                              {new Date(v.scheduled_for).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
-                            </span>{' '}
-                            {v.title}
-                          </button>
-                        ))}
+                        {list.map((v) => {
+                          const isEvent = v.event_type === 'event';
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveId(v.id);
+                              }}
+                              className={cx(
+                                'block w-full truncate rounded border px-1.5 py-1 text-left text-xs transition',
+                                v.status === 'cancelled'
+                                  ? 'border-line bg-paper text-muted line-through'
+                                  : v.status === 'completed'
+                                    ? 'border-teal/30 bg-teal-soft text-teal'
+                                    : isEvent
+                                      ? 'border-sky-200 bg-sky-50/70 text-ink hover:border-teal'
+                                      : 'border-line bg-white text-ink hover:border-teal',
+                              )}
+                            >
+                              <span className="font-semibold tabular-nums">
+                                {new Date(v.scheduled_for).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                              </span>{' '}
+                              {v.calendar_target === 'personal' && <span className="text-[10px] font-semibold text-indigo-700">[P] </span>}
+                              {v.title}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   );
@@ -822,33 +1133,42 @@ function Viewings() {
       </Card>
 
       {viewings.length > 0 && (
-        <Card title="Upcoming & recent viewings">
+        <Card title="Upcoming & recent calendar items">
           <div className="divide-y divide-line">
-            {viewings.slice(0, 12).map((v) => (
-              <div
-                key={v.id}
-                className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0 text-sm"
-              >
-                <button
-                  type="button"
-                  onClick={() => setActiveId(v.id)}
-                  className="text-left font-medium text-teal hover:underline"
+            {viewings.slice(0, 15).map((v) => {
+              const isEvent = v.event_type === 'event';
+              return (
+                <div
+                  key={v.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0"
                 >
-                  {v.title}
-                </button>
-                <div className="flex items-center gap-2 text-xs text-muted">
-                  <span>
-                    {new Date(v.scheduled_for).toLocaleString('en-GB', {
-                      day: 'numeric',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </span>
-                  <Tag tone={STATUS_TONE[v.status] || 'neutral'}>{v.status}</Tag>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveId(v.id)}
+                      className="text-left font-medium text-teal hover:underline"
+                    >
+                      {v.title}
+                    </button>
+                    <Tag tone={isEvent ? 'info' : 'accent'}>{isEvent ? 'Event' : 'Viewing'}</Tag>
+                    {v.calendar_target && (
+                      <Tag tone="neutral" className="capitalize">{v.calendar_target}</Tag>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-muted">
+                    <span>
+                      {new Date(v.scheduled_for).toLocaleString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                    <Tag tone={STATUS_TONE[v.status] || 'neutral'}>{v.status}</Tag>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Card>
       )}
@@ -858,6 +1178,8 @@ function Viewings() {
           dateIso={scheduleDate}
           contacts={contacts}
           companies={companies}
+          properties={properties}
+          outboundEnabled={outboundEnabled}
           onClose={() => setScheduleDate(null)}
           onCreated={(created) => {
             setScheduleDate(null);
@@ -874,6 +1196,7 @@ function Viewings() {
           contacts={contacts}
           companies={companies}
           projects={projects}
+          outboundEnabled={outboundEnabled}
           onClose={() => setActiveId(null)}
           onUpdated={() => data.reload()}
           onDeleted={() => {
@@ -882,14 +1205,23 @@ function Viewings() {
           }}
         />
       )}
+
+      {syncOpen && (
+        <CalendarSyncModal
+          settings={serverSettings}
+          onClose={() => setSyncOpen(false)}
+          onSynced={() => data.reload()}
+        />
+      )}
     </div>
   );
 }
 
-export default function ViewingsPage() {
+export default function ViewingsPage({ id }) {
   return (
-    <RequireServer title="Viewings">
-      <Viewings />
+    <RequireServer title="Calendar">
+      <CalendarView initialId={id} />
     </RequireServer>
   );
 }
+

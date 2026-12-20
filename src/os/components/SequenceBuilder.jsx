@@ -25,7 +25,7 @@ export function TimelineStep({type, children}) {
   </li>;
 }
 
-export default function SequenceBuilder({record, recipe, onClose, onSaved}) {
+export default function SequenceBuilder({record, recordType, recipe, onClose, onSaved}) {
   const [actions,setActions] = useState(() => recipe ? readActions(recipe) : []);
   const [name,setName] = useState(recipe?.name || '');
   const [prompt,setPrompt] = useState('');
@@ -73,20 +73,27 @@ export default function SequenceBuilder({record, recipe, onClose, onSaved}) {
         if (draft.inputs.some(f=>!fields.includes(f.key))) throw Error('Replace unavailable tags with fields from the date register.');
         draft.trigger = {...draft.trigger,kind:'relativeDate',source,offsetDays:-daysBefore,contactId:contactId || null};
       }
+      if (record?.id && recordType) {
+        draft.attached_record_type = recordType;
+        draft.attached_record_id = record.id;
+      } else if (recipe?.attached_record_type) {
+        draft.attached_record_type = recipe.attached_record_type;
+        draft.attached_record_id = recipe.attached_record_id;
+      }
       const saved = recipe ? await api.put('/api/recipes/' + recipe.id, {...draft, limits:recipe.limits})
         : await api.post('/api/recipes', draft);
       onSaved(saved);
     });
   }
-  return <Modal open title={recipe ? 'Edit sequence' : 'New sequence'} onClose={onClose}
+  return <Modal open title={recipe ? 'Edit recipe' : 'New recipe'} onClose={onClose}
     footer={<><Button onClick={onClose}>Cancel</Button>
-      <Button variant="primary" disabled={busy || !actions.length} onClick={save}>{record ? 'Save and review' : 'Save sequence'}</Button></>}>
+      <Button variant="primary" disabled={busy || !actions.length} onClick={save}>{record ? 'Save and review' : 'Save recipe'}</Button></>}>
     <fieldset disabled={busy} className="min-w-0 space-y-4 text-left">
       <section className="space-y-2 rounded-xl bg-teal-soft p-3">
-        <label htmlFor="sequence-prompt" className="flex items-center gap-2 text-sm font-semibold text-ink">
+        <label htmlFor="recipe-prompt" className="flex items-center gap-2 text-sm font-semibold text-ink">
           <span aria-hidden="true" className="text-lg text-teal">✦</span> Describe what you want to automate
         </label>
-        <textarea id="sequence-prompt" rows={3} maxLength={4000} value={prompt}
+        <textarea id="recipe-prompt" rows={3} maxLength={4000} value={prompt}
           onChange={e => setPrompt(e.target.value)}
           placeholder="Email the sender to arrange a viewing, wait two days, then call to confirm a time."
           className="block w-full resize-y rounded-lg border border-teal/20 bg-white p-2.5 text-sm text-ink focus:outline-teal"/>
@@ -94,7 +101,7 @@ export default function SequenceBuilder({record, recipe, onClose, onSaved}) {
           <Select aria-label="Insert field in prompt" value="" options={options}
             onChange={key => setPrompt((prompt+' {{'+key+'}}').trimStart())}/>
           <Button variant="primary" disabled={!prompt.trim() || busy} onClick={generate}>
-            {busy ? 'Working…' : actions.length ? 'Redraft sequence' : 'Draft sequence'}
+            {busy ? 'Working…' : actions.length ? 'Redraft recipe' : 'Draft recipe'}
           </Button>
         </div>
       </section>
@@ -103,7 +110,7 @@ export default function SequenceBuilder({record, recipe, onClose, onSaved}) {
         setActions(previous.actions); setName(previous.name); setPrevious(null); setExpanded(null);
       }}>Undo redraft</Button>}
       {actions.length > 0 && <>
-        <input aria-label="Sequence name" placeholder="Sequence name (optional)" value={name}
+        <input aria-label="Recipe name" placeholder="Recipe name (optional)" value={name}
           onChange={e => setName(e.target.value)} className="w-full rounded border-b border-line py-1 font-display text-lg font-bold focus:outline-teal"/>
         {!record && <details open={!!source} className="rounded-lg border border-line p-3 text-sm">
           <summary className="cursor-pointer font-medium">{source ? 'Start automatically · '+registerDates[source] : 'Start manually · Set an automatic start'}</summary>
@@ -140,7 +147,7 @@ export default function SequenceBuilder({record, recipe, onClose, onSaved}) {
               <TextInput type="number" min="1" label="Days" value={a.days} onChange={days => patch(i,{days})}/>
               {actions[i-1]?.type === 'email.send' && <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={!!a.stopOnReply} onChange={e=>patch(i,{stopOnReply:e.target.checked})}/>
-                End the sequence if they reply during this wait
+                End the recipe if they reply during this wait
               </label>}
             </> :
             <>

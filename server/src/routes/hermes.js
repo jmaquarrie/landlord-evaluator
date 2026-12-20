@@ -46,6 +46,16 @@ function validHttpUrl(raw) {
   }
 }
 
+function isLocalOrPrivateHost(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return false;
+  if (h === 'localhost' || h === '::1' || h.endsWith('.local') || h.endsWith('.lan') || h.endsWith('.internal')) return true;
+  const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return false;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+}
+
 function proxyRequest(targetUrl, method, headers, bodyBuf) {
   return new Promise((resolve, reject) => {
     const mod = targetUrl.protocol === 'https:' ? https : http;
@@ -54,7 +64,8 @@ function proxyRequest(targetUrl, method, headers, bodyBuf) {
       {
         method,
         headers,
-        rejectUnauthorized: false, // Allow self-signed LAN certificates for local n8n (F-80)
+        // Allow self-signed TLS certificates ONLY when n8n_url points to a local/RFC1918 host (F-80, F-118)
+        rejectUnauthorized: !isLocalOrPrivateHost(targetUrl.hostname),
         timeout: 30000,
       },
       (res) => {
@@ -292,11 +303,62 @@ export default async function hermesRoutes(app, { db, fetchImpl = fetch, env = p
     });
   });
 
-  // ---- F-80: Built-in reverse proxy for n8n iframe (strips framing blocks, accepts self-signed LAN TLS) ----
+  const n8nCookieString = (req, value, maxAge) => {
+    const isHttps = req.protocol === 'https' || req.headers['x-forwarded-proto'] === 'https';
+    return [
+      `nectar_n8n_session=${encodeURIComponent(value)}`,
+      'Path=/api/hermes/n8n-proxy',
+      'HttpOnly',
+      'SameSite=Lax',
+      `Max-Age=${maxAge}`,
+      ...(isHttps ? ['Secure'] : []),
+    ].join('; ');
+  };
+
+  app.post('/api/hermes/n8n-proxy/session', async (req, reply) => {
+    owner(req);
+    if (accessOf(req).automation) throw forbidden('Sign in as the owner to open the workflow editor.');
+    const bearer = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null;
+    if (!bearer) return { ok: true, cookie: false };
+    reply.header('set-cookie', n8nCookieString(req, bearer, 3600));
+    return { ok: true, cookie: true };
+  });
+
+  app.delete('/api/hermes/n8n-proxy/session', async (req, reply) => {
+    owner(req);
+    reply.header('set-cookie', n8nCookieString(req, '', 0));
+    return { ok: true };
+  });
+
+  const rewriteProxyHtml = (html) => {
+    let out = String(html || '');
+    const proxyBase = '/api/hermes/n8n-proxy/';
+    if (/<base\s+href=["'][^"']*["'][^>]*>/i.test(out)) {
+      out = out.replace(/<base\s+href=["']\/["']([^>]*)>/i, `<base href="${proxyBase}"$1>`);
+    } else if (/<head[^>]*>/i.test(out)) {
+      out = out.replace(/<head([^>]*)>/i, `<head$1><base href="${proxyBase}">`);
+    }
+    out = out.replace(/\b(href|src|action)=(["'])\/(?!\/|api\/hermes\/n8n-proxy\/)/gi, `$1=$2${proxyBase}`);
+    return out;
+  };
+
+  // ---- F-80 / F-118: Built-in reverse proxy for n8n iframe (strips framing blocks, accepts self-signed LAN TLS) ----
   const handleN8nProxy = async (req, reply) => {
     owner(req);
     const wf = (await setting(db, 'workflows')) || {};
-    const configured = workflowUrl(wf.url) || DEFAULT_N8N_URL;
+    const rawUrl = String(wf.url ?? wf.n8n_url ?? env?.N8N_URL ?? '').trim();
+    if (!rawUrl) {
+      const msg = 'n8n editor URL is not configured. Open Settings > Workflows to set your n8n address.';
+      if (String(req.headers.accept || '').includes('text/html')) {
+        reply.code(400).type('text/html; charset=utf-8');
+        return `<!doctype html><html lang="en"><body style="font-family:system-ui,sans-serif;padding:2rem;color:#0f172a"><h2>n8n not configured</h2><p>${msg}</p></body></html>`;
+      }
+      throw badRequest(msg);
+    }
+    const configured = workflowUrl(rawUrl);
+    if (!configured) {
+      throw badRequest('Configured n8n URL in Settings > Workflows is invalid. Use http:// or https:// without credentials or query parameters.');
+    }
     const base = new URL(configured);
     const suffix = String(req.params['*'] || '').replace(/^\/+/, '');
     const qsIdx = req.url.indexOf('?');
@@ -309,6 +371,15 @@ export default async function hermesRoutes(app, { db, fetchImpl = fetch, env = p
     delete fwdHeaders.connection;
     delete fwdHeaders['content-length'];
     delete fwdHeaders['accept-encoding'];
+    if (fwdHeaders.cookie) {
+      const kept = String(fwdHeaders.cookie)
+        .split(';')
+        .map((p) => p.trim())
+        .filter((p) => p && !p.startsWith('nectar_n8n_session='))
+        .join('; ');
+      if (kept) fwdHeaders.cookie = kept;
+      else delete fwdHeaders.cookie;
+    }
     fwdHeaders.host = target.host;
 
     let bodyBuf = null;
@@ -328,22 +399,39 @@ export default async function hermesRoutes(app, { db, fetchImpl = fetch, env = p
     }
 
     reply.code(upstream.status);
+    let contentType = '';
     for (const [k, v] of Object.entries(upstream.headers)) {
       const key = k.toLowerCase();
       if (['x-frame-options', 'content-security-policy', 'content-security-policy-report-only', 'transfer-encoding', 'content-length', 'connection'].includes(key)) {
         continue;
       }
-      if (key === 'location' && typeof v === 'string') {
-        if (v.startsWith(base.origin)) {
-          reply.header(k, '/api/hermes/n8n-proxy' + v.slice(base.origin.length));
-        } else if (v.startsWith('/')) {
-          reply.header(k, '/api/hermes/n8n-proxy' + v);
+      if (key === 'content-type') contentType = String(Array.isArray(v) ? v[0] : v || '').toLowerCase();
+      if (key === 'location') {
+        const loc = String(Array.isArray(v) ? v[0] : v || '');
+        if (loc.startsWith(base.origin)) {
+          reply.header(k, '/api/hermes/n8n-proxy' + loc.slice(base.origin.length));
+        } else if (loc.startsWith('/')) {
+          reply.header(k, '/api/hermes/n8n-proxy' + loc);
+        } else if (!/^https?:\/\//i.test(loc)) {
+          reply.header(k, '/api/hermes/n8n-proxy/' + loc.replace(/^\.?\//, ''));
         } else {
-          reply.header(k, v);
+          reply.header(k, loc);
         }
         continue;
       }
+      if (key === 'set-cookie') {
+        const list = (Array.isArray(v) ? v : [v]).map((c) =>
+          String(c)
+            .replace(/;\s*Domain=[^;]*/gi, '')
+            .replace(/;\s*Path=\/([^;]*)/gi, '; Path=/api/hermes/n8n-proxy/$1'),
+        );
+        reply.header(k, list);
+        continue;
+      }
       reply.header(k, v);
+    }
+    if (contentType.includes('text/html') && upstream.body?.length) {
+      return reply.send(rewriteProxyHtml(upstream.body.toString('utf8')));
     }
     return reply.send(upstream.body);
   };

@@ -1,16 +1,48 @@
 // Deals as a Kanban board, ClickUp 3.0 style: one column per stage, drag a card to move it.
 // Stages are the owner's own (Settings › Rules › Deal stages, or edited here): Lead first and
 // Dropped last are fixed, the ones between can be added, renamed, reordered and removed.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { dealStages } from '../lib/defaults.js';
 import { gbpK } from '../lib/format.js';
 import { navigate } from '../router.js';
+import { api, serverConfigured } from '../os/api.js';
+import { useSession } from '../os/session.jsx';
 import { confirmDialog } from '../os/ConfirmDialog.jsx';
+import { ErrorNotice } from '../os/components.jsx';
 import SignalTags from './SignalTags.jsx';
-import { Tag, cx } from './ui.jsx';
+import { Button, Modal, Tag, TextInput, cx } from './ui.jsx';
 
 const FIXED = ['Lead', 'Dropped'];
+const META_STORAGE_KEY = 'nectaros:deal_stage_meta';
+
+const COLUMN_TINTS = [
+  'bg-slate-50/80 border-slate-200/80',
+  'bg-indigo-50/50 border-indigo-200/70',
+  'bg-sky-50/50 border-sky-200/70',
+  'bg-amber-50/50 border-amber-200/70',
+  'bg-emerald-50/50 border-emerald-200/70',
+  'bg-teal-50/50 border-teal-200/70',
+  'bg-rose-50/50 border-rose-200/70',
+];
+
+function readLocalStageMeta() {
+  try {
+    const raw = localStorage.getItem(META_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalStageMeta(meta) {
+  try {
+    localStorage.setItem(META_STORAGE_KEY, JSON.stringify(meta));
+  } catch {
+    // Private browsing may limit storage.
+  }
+}
 
 function stageBadgeClass(stage) {
   const s = String(stage || '').toLowerCase();
@@ -37,10 +69,92 @@ function stageBadgeClass(stage) {
 
 export default function DealBoard({ rows }) {
   const { settings, setSettings, updateDeal, deals } = useStore();
+  const session = useSession();
+  const hasServer = serverConfigured();
   const stages = dealStages(settings);
   const [over, setOver] = useState(null);
   const [menu, setMenu] = useState(null);
+  const [stageMeta, setStageMeta] = useState(() => readLocalStageMeta());
+  const [editingCol, setEditingCol] = useState(null);
+  const [colForm, setColForm] = useState({ completionPct: '', closed: false, won: false });
+  const [savingCol, setSavingCol] = useState(false);
+  const [colError, setColError] = useState(null);
   const middle = stages.slice(1, -1);
+
+  useEffect(() => {
+    if (!hasServer || session.status !== 'ready') return undefined;
+    let live = true;
+    api.get('/api/config/settings')
+      .then((all) => {
+        if (!live) return;
+        const remote = all?.deal_stage_meta;
+        if (remote && typeof remote === 'object' && !Array.isArray(remote)) {
+          setStageMeta(remote);
+          writeLocalStageMeta(remote);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [hasServer, session.status]);
+
+  const persistStageMeta = async (nextMeta) => {
+    setStageMeta(nextMeta);
+    writeLocalStageMeta(nextMeta);
+    if (hasServer && session.status === 'ready' && session.isOwner) {
+      await api.put('/api/config/settings/deal_stage_meta', { value: nextMeta });
+    }
+  };
+
+  const openColumnSettings = (stage) => {
+    const existing = stageMeta?.[stage] || {};
+    setColForm({
+      completionPct:
+        existing.completionPct !== undefined && existing.completionPct !== null && existing.completionPct !== ''
+          ? String(existing.completionPct)
+          : '',
+      closed: Boolean(existing.closed),
+      won: Boolean(existing.won),
+    });
+    setColError(null);
+    setEditingCol(stage);
+  };
+
+  const saveColumnSettings = async (e) => {
+    e.preventDefault();
+    if (!editingCol) return;
+    setSavingCol(true);
+    setColError(null);
+    try {
+      const pctText = String(colForm.completionPct).trim();
+      let completionPct = null;
+      if (pctText !== '') {
+        const n = Number(pctText);
+        if (!Number.isFinite(n) || n < 0 || n > 100) {
+          throw new Error('Completion % must be between 0 and 100.');
+        }
+        completionPct = Math.round(n);
+      }
+      const nextEntry = {
+        ...(completionPct !== null ? { completionPct } : {}),
+        closed: Boolean(colForm.closed),
+        won: Boolean(colForm.won),
+      };
+      const nextMeta = { ...stageMeta };
+      if (completionPct === null && !nextEntry.closed && !nextEntry.won) {
+        delete nextMeta[editingCol];
+      } else {
+        nextMeta[editingCol] = nextEntry;
+      }
+      await persistStageMeta(nextMeta);
+      setEditingCol(null);
+    } catch (err) {
+      setColError(err);
+    } finally {
+      setSavingCol(false);
+    }
+  };
 
   const saveMiddle = (next) => setSettings({ stages: next.map((s) => s.trim()).filter(Boolean) });
   const addStage = () => {
@@ -52,9 +166,15 @@ export default function DealBoard({ rows }) {
   const rename = (s) => {
     const name = window.prompt(`Rename "${s}" to`, s);
     if (!name?.trim() || name.trim() === s) return;
-    if (stages.includes(name.trim())) return window.alert('There is already a stage with that name.');
-    saveMiddle(middle.map((x) => (x === s ? name.trim() : x)));
-    for (const d of deals.filter((x) => x.stage === s)) updateDeal(d.id, { stage: name.trim() });
+    const nextName = name.trim();
+    if (stages.includes(nextName)) return window.alert('There is already a stage with that name.');
+    saveMiddle(middle.map((x) => (x === s ? nextName : x)));
+    for (const d of deals.filter((x) => x.stage === s)) updateDeal(d.id, { stage: nextName });
+    if (stageMeta[s]) {
+      const nextMeta = { ...stageMeta, [nextName]: stageMeta[s] };
+      delete nextMeta[s];
+      persistStageMeta(nextMeta).catch(() => {});
+    }
   };
   const remove = async (s) => {
     const inIt = deals.filter((x) => x.stage === s);
@@ -69,6 +189,11 @@ export default function DealBoard({ rows }) {
     }))) return;
     for (const d of inIt) updateDeal(d.id, { stage: to });
     saveMiddle(middle.filter((x) => x !== s));
+    if (stageMeta[s]) {
+      const nextMeta = { ...stageMeta };
+      delete nextMeta[s];
+      persistStageMeta(nextMeta).catch(() => {});
+    }
   };
   const move = (s, dir) => {
     const i = middle.indexOf(s);
@@ -89,10 +214,13 @@ export default function DealBoard({ rows }) {
   return (
     <div className="-mx-1 snap-x snap-mandatory overflow-x-auto pb-2" onClick={() => setMenu(null)}>
       <div className="flex min-w-max gap-2.5 px-1">
-        {stages.map((stage) => {
+        {stages.map((stage, idx) => {
           const cards = rows.filter((r) => (stages.includes(r.deal.stage) ? r.deal.stage : 'Lead') === stage);
           const asking = cards.reduce((t, r) => t + (Number(r.deal.askingPrice) || 0), 0);
           const editable = !FIXED.includes(stage);
+          const meta = stageMeta?.[stage];
+          const hasPct = meta?.completionPct !== undefined && meta?.completionPct !== null && meta?.completionPct !== '';
+          const tint = COLUMN_TINTS[idx % COLUMN_TINTS.length];
           return (
             <section
               key={stage}
@@ -101,38 +229,59 @@ export default function DealBoard({ rows }) {
               onDragLeave={() => setOver((o) => (o === stage ? null : o))}
               onDrop={(e) => drop(e, stage)}
               className={cx(
-                'flex w-[252px] shrink-0 snap-start flex-col rounded-xl border bg-paper/75 transition-colors',
-                over === stage ? 'border-teal bg-teal-soft/40' : 'border-line',
+                'flex w-[252px] shrink-0 snap-start flex-col rounded-xl border transition-colors',
+                over === stage ? 'border-teal bg-teal-soft/50 ring-1 ring-teal/30' : tint,
               )}
             >
-              <header className="relative flex items-start justify-between gap-1.5 border-b border-line/80 px-2.5 py-2">
+              <header className="relative flex items-start justify-between gap-1.5 border-b border-line/70 px-2.5 py-2">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1">
                     <h3 className={cx('inline-flex max-w-full items-center truncate rounded-md px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
                       {stage}
                     </h3>
-                    <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full border border-line bg-white px-1.5 text-[11px] font-semibold tabular-nums text-muted">
+                    <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full border border-line bg-white/90 px-1.5 text-[11px] font-semibold tabular-nums text-muted">
                       {cards.length}
                     </span>
+                    {hasPct && (
+                      <span
+                        title={`${meta.completionPct}% completion`}
+                        className="inline-flex h-5 shrink-0 items-center rounded-full border border-line bg-white/90 px-1.5 text-[10px] font-semibold tabular-nums text-ink"
+                      >
+                        {meta.completionPct}%
+                      </span>
+                    )}
+                    {meta?.won && (
+                      <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-emerald-100 px-1.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-500/25">
+                        Won
+                      </span>
+                    )}
+                    {meta?.closed && (
+                      <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-slate-200/80 px-1.5 text-[10px] font-semibold text-slate-700">
+                        Closed
+                      </span>
+                    )}
                   </div>
                   <div className="mt-1 text-[11px] font-medium tabular-nums text-muted">{asking ? `${gbpK(asking)} asking` : '\u00a0'}</div>
                 </div>
-                {editable && (
-                  <button
-                    type="button"
-                    aria-label={`Stage options for ${stage}`}
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-white hover:text-ink"
-                    onClick={(e) => { e.stopPropagation(); setMenu(menu === stage ? null : stage); }}
-                  >
-                    ⋯
-                  </button>
-                )}
+                <button
+                  type="button"
+                  aria-label={`Stage options for ${stage}`}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-white/80 hover:text-ink"
+                  onClick={(e) => { e.stopPropagation(); setMenu(menu === stage ? null : stage); }}
+                >
+                  ⋯
+                </button>
                 {menu === stage && (
-                  <div role="menu" className="absolute right-2 top-8 z-20 w-40 rounded-xl border border-line bg-white py-1 text-[13px] shadow-float" onClick={(e) => e.stopPropagation()}>
-                    <MenuItem onClick={() => { setMenu(null); rename(stage); }}>Rename</MenuItem>
-                    <MenuItem disabled={middle.indexOf(stage) === 0} onClick={() => { setMenu(null); move(stage, -1); }}>Move left</MenuItem>
-                    <MenuItem disabled={middle.indexOf(stage) === middle.length - 1} onClick={() => { setMenu(null); move(stage, 1); }}>Move right</MenuItem>
-                    <MenuItem danger onClick={() => { setMenu(null); remove(stage); }}>Remove stage</MenuItem>
+                  <div role="menu" className="absolute right-2 top-8 z-20 w-44 rounded-xl border border-line bg-white py-1 text-[13px] shadow-float" onClick={(e) => e.stopPropagation()}>
+                    <MenuItem onClick={() => { setMenu(null); openColumnSettings(stage); }}>Column settings</MenuItem>
+                    {editable && (
+                      <>
+                        <MenuItem onClick={() => { setMenu(null); rename(stage); }}>Rename</MenuItem>
+                        <MenuItem disabled={middle.indexOf(stage) === 0} onClick={() => { setMenu(null); move(stage, -1); }}>Move left</MenuItem>
+                        <MenuItem disabled={middle.indexOf(stage) === middle.length - 1} onClick={() => { setMenu(null); move(stage, 1); }}>Move right</MenuItem>
+                        <MenuItem danger onClick={() => { setMenu(null); remove(stage); }}>Remove stage</MenuItem>
+                      </>
+                    )}
                   </div>
                 )}
               </header>
@@ -218,6 +367,61 @@ export default function DealBoard({ rows }) {
           + Add stage
         </button>
       </div>
+
+      {editingCol && (
+        <Modal
+          open
+          title={`Column settings · ${editingCol}`}
+          onClose={() => !savingCol && setEditingCol(null)}
+          footer={
+            <>
+              <Button disabled={savingCol} onClick={() => setEditingCol(null)}>Cancel</Button>
+              <Button variant="primary" disabled={savingCol} onClick={saveColumnSettings}>
+                {savingCol ? 'Saving…' : 'Save settings'}
+              </Button>
+            </>
+          }
+        >
+          <form onSubmit={saveColumnSettings} className="space-y-3 text-left">
+            <ErrorNotice error={colError} />
+            <TextInput
+              label="% completion (0–100)"
+              type="number"
+              min={0}
+              max={100}
+              step={1}
+              placeholder="e.g. 50"
+              hint="Optional progress percentage displayed on this column."
+              value={colForm.completionPct}
+              onChange={(v) => setColForm((f) => ({ ...f, completionPct: v }))}
+            />
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-teal"
+                checked={colForm.closed}
+                onChange={(e) => setColForm((f) => ({ ...f, closed: e.target.checked }))}
+              />
+              <span>
+                <span className="font-medium">Closed stage</span>
+                <span className="block text-xs text-muted">Mark deals in this column as closed / concluded.</span>
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-teal"
+                checked={colForm.won}
+                onChange={(e) => setColForm((f) => ({ ...f, won: e.target.checked }))}
+              />
+              <span>
+                <span className="font-medium">Won stage</span>
+                <span className="block text-xs text-muted">Mark deals reaching this stage as won.</span>
+              </span>
+            </label>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

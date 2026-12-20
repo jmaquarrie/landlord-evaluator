@@ -1,11 +1,9 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
-import { api, useLoad } from '../os/api.js';
-import { useSession, entityFilter } from '../os/session.jsx';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
-import { gbpK, pct } from '../lib/format.js';
-import { dealStages, inactiveFrom, isInactiveDeal, milestoneStage } from '../lib/defaults.js';
-import { Button, Card, EmptyState, Segmented, Select, Stat, Tag, Toggle, cx } from '../components/ui.jsx';
+import { gbpK } from '../lib/format.js';
+import { dealStages, inactiveFrom, isInactiveDeal } from '../lib/defaults.js';
+import { Button, Card, EmptyState, Segmented, Select, Tag, Toggle, cx } from '../components/ui.jsx';
 import DealBoard from '../components/DealBoard.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import AddDealModal from '../components/AddDealModal.jsx';
@@ -40,10 +38,6 @@ function useFilter(key, initial, persist = false) {
 
 export default function InboxPage() {
   const { deals, assumptions, buyBox, settings } = useStore();
-  const session = useSession();
-  const connected = session.status === 'ready' && session.isOwner;
-  const capital = useLoad(() => connected ? api.get('/api/reports/capital-plan', entityFilter(session)) : Promise.resolve(null),
-    connected ? session.entityId : 'off');
   const [adding, setAdding] = useState(false);
   const [onlyPassing, setOnlyPassing] = useFilter('passing',false);
   const [stage, setStage] = useFilter('stage','active');
@@ -71,13 +65,6 @@ export default function InboxPage() {
     });
 
   const passing = rows.filter((r) => r.a.passes && !isInactiveDeal(r.deal, settings)).length;
-  const live = rows.filter((r) => [milestoneStage(settings, 'accepted'), milestoneStage(settings, 'completion')].includes(r.deal.stage));
-  const committed = live.reduce((s, r) => s + r.a.brr.cashIn, 0);
-  const available = settings.cashPot - committed;
-  const candidates = rows.filter((r) => r.a.passes && (!connected || (!r.deal.sample && !r.deal.projectId && !r.deal.propertyId && r.deal.stage !== 'Dropped')));
-  const avgCashIn = candidates.length ? candidates.reduce((s, r) => s + r.a.brr.cashIn, 0) / candidates.length : 0;
-  const avgRecycled = candidates.length ? candidates.reduce((s, r) => s + r.a.brr.recycledPct, 0) / candidates.length : 0;
-
   const activeCount = rows.filter((r) => !isInactiveDeal(r.deal, settings)).length;
 
   return (
@@ -109,45 +96,16 @@ export default function InboxPage() {
         </div>
       </div>
 
-      {map ? (
+      {map && (
         <Suspense fallback={<p className="text-sm text-muted">Loading map…</p>}>
           <DealMap stage={mapStage} setStage={setMapStage} rows={visible} settings={settings} onlyPassing={onlyPassing} setOnlyPassing={setOnlyPassing} />
         </Suspense>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-            {connected ? (
-              <>
-                <Stat
-                  dark
-                  label="Available today"
-                  value={capital.data?.totals.availableToday == null ? (capital.loading ? 'Loading…' : 'Unknown') : gbpK(capital.data.totals.availableToday)}
-                  hint={session.entity?.name || 'Across buyers, held separately'}
-                />
-                <Stat label="Project commitments" value={capital.data ? gbpK(capital.data.totals.committed) : '—'} hint="Included in available cash" />
-              </>
-            ) : (
-              <>
-                <Stat dark label="Assumed cash pot" value={gbpK(available)} hint={committed ? `${gbpK(committed)} tied up in live deals` : 'Set on the Assumptions page'} />
-                <Stat label="Estimated buying capacity" value={avgCashIn ? (Math.max(0, available) / avgCashIn).toFixed(1) : '—'} hint={avgCashIn ? `Avg ${gbpK(avgCashIn)} cash in per deal` : 'No deals pass yet'} />
-              </>
-            )}
-            <Stat label="Avg capital recycled" value={candidates.length ? pct(avgRecycled, 0) : '—'} hint="Across deals that pass" />
-            <Stat label="Live deals" value={live.length} hint="Accepted or in refurb" />
-          </div>
-
-          {connected && (
-            <a className="inline-block text-xs font-medium text-teal hover:underline" href="#/growth">
-              Compare purchases and check cash by buyer →
-            </a>
-          )}
-        </>
       )}
 
       {board && (
         <div className="space-y-1.5">
           <div className="flex items-center justify-end px-0.5">
-            <span className="text-[11px] text-muted">Drag a card to change its stage · ⋯ on a column to rename, move or remove it</span>
+            <span className="text-[11px] text-muted">Drag a card to change its stage · ⋯ on a column to rename, move, configure or remove it</span>
           </div>
           <DealBoard rows={visible} />
         </div>

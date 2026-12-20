@@ -1,8 +1,8 @@
 import RecordRecipe from '../components/RecordRecipe.jsx';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, Modal, Notice, Row, Select, Stat, Tabs, Tag, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Segmented, Select, Stat, Tabs, Tag, TextInput, cx } from '../../components/ui.jsx';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
@@ -30,6 +30,7 @@ const TABS = [
   { id: 'insurance', label: 'Insurance' },
   { id: 'money', label: 'Money' },
   { id: 'invoices', label: 'Invoices' },
+  { id: 'emails', label: 'Emails' },
   { id: 'area', label: 'Area' },
   { id: 'sell', label: 'Sell or hold' },
   { id: 'documents', label: 'Documents' },
@@ -61,7 +62,7 @@ function Property({ id, tab }) {
       />
       {p.postcode && <div className="-mt-2 mb-4"><AreaFlags postcode={p.postcode} /></div>}
       <div className="mb-5">
-        <Tabs tabs={session.isOwner?TABS:TABS.filter(t=>t.id!=='activity')} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
+        <Tabs tabs={session.isOwner ? TABS : TABS.filter((t) => t.id !== 'activity' && t.id !== 'emails')} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
       </div>
       {session.isOwner && tab !== 'money' && <Journey p={p} activity={tab==='activity'}/>}
       {tab === 'activity' && <PropertyLogCard propertyId={p.id} />}
@@ -95,6 +96,7 @@ function Property({ id, tab }) {
       )}
       {tab === 'money' && <Money p={p} />}
       {tab === 'invoices' && <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />}
+      {tab === 'emails' && (session.isOwner ? <PropertyEmails p={p} /> : <Notice>Only owners can view linked emails.</Notice>)}
       {tab === 'area' && <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />}
       {tab === 'sell' && (session.isOwner ? <SellOrHold p={p} /> : <Notice>Only owners can see sell or hold figures.</Notice>)}
       {tab === 'documents' && <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />}
@@ -209,6 +211,7 @@ function Overview({ p, canWrite, reload }) {
           <Row label="Purchase price" value={money(p.purchase_price)} />
           <Row label="UPRN" value={p.uprn || '—'} />
           <Row label="Letting agent" value={agent.data ? <a className="text-teal underline" href={`#/contact/${agent.data.id}`}>{agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
+          <Row label="Calendar" value={p.calendar_target === 'personal' ? 'Personal' : p.calendar_target === 'work' ? 'Work' : 'Default'} />
           {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
         </Card>
         <PropertyPhotos p={p} canWrite={canWrite} />
@@ -230,6 +233,143 @@ function Overview({ p, canWrite, reload }) {
       {editing && <EditPropertyModal p={p} defs={defs.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload(); }} />}
       {transferring && <TransferModal p={p} onClose={() => setTransferring(false)} onSaved={() => { setTransferring(false); reload(); history.reload(); }} />}
     </div>
+  );
+}
+
+function PropertyEmails({ p }) {
+  const emails = useLoad(() => api.get('/api/email', { property_id: p.id, limit: 200 }), `prop-emails-${p.id}`);
+  const [filter, setFilter] = useState('all');
+  const [q, setQ] = useState('');
+  const [expanded, setExpanded] = useState({});
+  const [bodies, setBodies] = useState({});
+
+  const rows = useMemo(() => {
+    const list = emails.data || [];
+    const term = q.trim().toLowerCase();
+    return list.filter((e) => {
+      if (filter === 'in' && e.direction === 'out') return false;
+      if (filter === 'out' && e.direction !== 'out') return false;
+      if (filter === 'attention' && !(e.needs_attention && !e.resolved)) return false;
+      if (term) {
+        const hay = [
+          e.subject,
+          e.from_name,
+          e.from_address,
+          ...(e.to_addresses || []),
+          e.snippet,
+          ...(e.tags || []),
+        ].filter(Boolean).join(' ').toLowerCase();
+        if (!hay.includes(term)) return false;
+      }
+      return true;
+    });
+  }, [emails.data, filter, q]);
+
+  const toggleExpand = async (e) => {
+    const next = !expanded[e.id];
+    setExpanded((prev) => ({ ...prev, [e.id]: next }));
+    if (next && !bodies[e.id]) {
+      try {
+        const detail = await api.get(`/api/email/${e.id}`);
+        setBodies((prev) => ({ ...prev, [e.id]: detail?.email?.body_text ?? e.snippet ?? '' }));
+      } catch {
+        setBodies((prev) => ({ ...prev, [e.id]: e.snippet ?? '' }));
+      }
+    }
+  };
+
+  return (
+    <Card
+      padded={false}
+      title="Emails"
+      subtitle={`Linked to ${p.name}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-ink">Linked emails</h2>
+          <p className="text-xs text-muted">Mail associated with {p.name}</p>
+        </div>
+        <a href="#/email" className="text-xs font-medium text-teal hover:underline">
+          Open Email →
+        </a>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
+        <input
+          type="search"
+          value={q}
+          onChange={(ev) => setQ(ev.target.value)}
+          placeholder="Search property emails"
+          aria-label="Search property emails"
+          className="h-8 min-w-[180px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] focus:border-teal focus:bg-white focus:outline-none"
+        />
+        <Segmented
+          size="sm"
+          label="Email filter"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'in', label: 'Received' },
+            { value: 'out', label: 'Sent' },
+            { value: 'attention', label: 'Needs attention' },
+          ]}
+        />
+      </div>
+      <div className="px-3 sm:px-4"><ErrorNotice error={emails.error} onRetry={emails.reload} /></div>
+      {emails.loading ? (
+        <Loading />
+      ) : rows.length === 0 ? (
+        <p className="p-4 text-center text-sm text-muted">
+          {(emails.data || []).length ? 'No emails match these filters.' : 'No emails linked to this property yet.'}
+        </p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {rows.map((e) => {
+            const isOpen = !!expanded[e.id];
+            const attentionActive = Boolean(e.needs_attention && !e.resolved);
+            const urgent = attentionActive && e.attention_level === 'urgent';
+            return (
+              <li key={e.id} className={cx('px-3 py-2.5 sm:px-4', urgent ? 'border-l-4 border-l-rose-500 bg-rose-50/30' : attentionActive ? 'border-l-4 border-l-amber-400 bg-amber-50/20' : '')}>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <button type="button" onClick={() => toggleExpand(e)} aria-expanded={isOpen} className="min-w-0 flex-1 text-left">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate text-sm font-medium text-ink">{e.subject || '(no subject)'}</span>
+                      <Tag tone={e.direction === 'out' ? 'accent' : 'neutral'}>{e.direction === 'out' ? 'Sent' : 'Received'}</Tag>
+                      {attentionActive && (
+                        <Tag tone={urgent ? 'danger' : 'warning'} title={e.attention_reason || ''}>
+                          {urgent ? 'Urgent' : 'Needs attention'}
+                        </Tag>
+                      )}
+                      {e.status === 'done' && <Tag tone="success">Done</Tag>}
+                      {e.files > 0 && <Tag>{e.files} file{e.files === 1 ? '' : 's'}</Tag>}
+                    </div>
+                    <div className="mt-0.5 truncate text-xs text-muted">
+                      {e.direction === 'out' ? `To ${(e.to_addresses || []).join(', ')}` : (e.from_name || e.from_address)}
+                      {' · '}{emailWhen(e.received_at)}
+                    </div>
+                  </button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button size="sm" variant="ghost" onClick={() => toggleExpand(e)}>
+                      {isOpen ? 'Hide' : 'Preview'}
+                    </Button>
+                    <a href={`#/email/${e.id}`} className="text-xs font-medium text-teal hover:underline">
+                      Open →
+                    </a>
+                  </div>
+                </div>
+                {isOpen && (
+                  <div className="mt-2 rounded-lg border border-line bg-paper p-2.5 text-xs text-ink">
+                    <p className="whitespace-pre-wrap break-words leading-relaxed">
+                      {bodies[e.id] ?? e.snippet ?? '(no message text)'}
+                    </p>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
   );
 }
 
@@ -694,13 +834,13 @@ function AgentCard({ p, agent, canWrite, onSet }) {
 }
 
 function EditPropertyModal({ p, defs, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', custom: p.custom || {} });
+  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', custom: p.custom || {} });
   const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name', limit: 500 }), 'agents');
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const save = async () => {
     try {
-      await api.patch(`/api/properties/${p.id}`, { ...form, letting_agent_id: form.letting_agent_id || null, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
+      await api.patch(`/api/properties/${p.id}`, { ...form, letting_agent_id: form.letting_agent_id || null, calendar_target: form.calendar_target || null, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
       onSaved();
     } catch (e) {
       setError(e);
@@ -722,6 +862,17 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
           <TextInput label="UPRN" value={form.uprn} onChange={(v) => set({ uprn: v })} />
           <Select label="Letting agent" hint={agents.data?.length ? null : 'Add a contact with type Letting agent first'} value={form.letting_agent_id} onChange={(v) => set({ letting_agent_id: v })}
             options={[{ value: '', label: 'None' }, ...(agents.data || []).map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name }))]} />
+          <Select
+            label="Calendar"
+            hint="Target calendar for viewings and events"
+            value={form.calendar_target}
+            onChange={(v) => set({ calendar_target: v })}
+            options={[
+              { value: '', label: 'Default' },
+              { value: 'personal', label: 'Personal' },
+              { value: 'work', label: 'Work' },
+            ]}
+          />
           <TextInput label="Purchase price (£)" inputMode="decimal" value={form.purchase_price} onChange={(v) => set({ purchase_price: v.replace(/[^0-9.]/g, '') })} />
           <TextInput label="Buying costs (£)" hint="Stamp duty, legal, survey" inputMode="decimal" value={form.purchase_costs} onChange={(v) => set({ purchase_costs: v.replace(/[^0-9.]/g, '') })} />
         </div>

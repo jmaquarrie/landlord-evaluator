@@ -4,6 +4,7 @@ import { sequenceProblem } from '../../../../src/lib/sequence.js';
 // signed approval tokens, inbound event matching, forEach fan-out, and dry-run runner.
 
 import { createHash, randomBytes } from 'node:crypto';
+import { chatJson } from '../ai.js';
 import { complete, createApproval, decide } from '../approvals.js';
 import { badRequest, conflict, HttpError, notFound } from '../errors.js';
 import { newId } from '../ids.js';
@@ -20,6 +21,7 @@ import {
   writeRecipeAudit,
 } from './safety.js';
 import {
+  canonicalStepType,
   DEFAULT_LIMITS,
   evaluateCondition,
   getByPath,
@@ -52,7 +54,17 @@ function parseDurationMs(spec, defaultMs = 86400000) {
 
 // --- Recipe CRUD ---
 
-export async function listRecipes(db, { enabled = null, isExample = null } = {}) {
+export async function listRecipes(
+  db,
+  {
+    enabled = null,
+    isExample = null,
+    attachedRecordType = null,
+    attachedRecordId = null,
+    includeHidden = false,
+    isOneShot = null,
+  } = {},
+) {
   const where = [];
   const params = [];
   if (enabled !== null && enabled !== undefined) {
@@ -62,6 +74,21 @@ export async function listRecipes(db, { enabled = null, isExample = null } = {})
   if (isExample !== null && isExample !== undefined) {
     params.push(Boolean(isExample));
     where.push(`is_example = $${params.length}`);
+  }
+  if (isOneShot !== null && isOneShot !== undefined) {
+    params.push(Boolean(isOneShot));
+    where.push(`is_one_shot = $${params.length}`);
+  }
+  if (attachedRecordType) {
+    params.push(String(attachedRecordType));
+    where.push(`attached_record_type = $${params.length}`);
+  }
+  if (attachedRecordId) {
+    params.push(String(attachedRecordId));
+    where.push(`attached_record_id = $${params.length}`);
+  }
+  if (!includeHidden) {
+    where.push(`NOT (is_one_shot = true AND hidden_after IS NOT NULL AND hidden_after < now())`);
   }
   const { rows } = await db.query(
     `SELECT * FROM recipes ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY is_example DESC, name ASC`,
@@ -88,10 +115,15 @@ export async function createRecipe(db, body, { actor = 'owner' } = {}) {
   const slug = body.slug || null;
   const globalLimits = (await setting(db, 'recipe_limits')) || {};
   const limits = tightenLimits(body.limits || {}, {}, globalLimits);
+  const isOneShot = Boolean(body.is_one_shot ?? body.isOneShot);
+  const attachedRecordType = body.attached_record_type ?? body.attachedRecordType ?? null;
+  const attachedRecordId = body.attached_record_id ?? body.attachedRecordId ?? null;
+  const hiddenAfter = body.hidden_after ?? body.hiddenAfter ?? (isOneShot ? new Date(Date.now() + 90 * 86400000).toISOString() : null);
+  const expiresAt = body.expires_at ?? body.expiresAt ?? null;
 
   const { rows } = await db.query(
-    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, trigger, inputs, limits, steps, tags)
-     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11)
+    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags)
+     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
      RETURNING *`,
     [
       id,
@@ -100,6 +132,11 @@ export async function createRecipe(db, body, { actor = 'owner' } = {}) {
       String(body.description || ''),
       body.enabled !== false,
       Boolean(body.is_example),
+      isOneShot,
+      attachedRecordType,
+      attachedRecordId,
+      hiddenAfter,
+      expiresAt,
       JSON.stringify(body.trigger || { kind: 'manual' }),
       JSON.stringify(body.inputs || []),
       JSON.stringify(limits),
@@ -134,11 +171,25 @@ export async function updateRecipe(db, id, body, { actor = 'owner' } = {}) {
   }
   const globalLimits = (await setting(db, 'recipe_limits')) || {};
   const limits = tightenLimits(next.limits || {}, {}, globalLimits);
+  const isOneShot = Boolean(next.is_one_shot ?? next.isOneShot);
+  const attachedRecordType = next.attached_record_type !== undefined
+    ? next.attached_record_type
+    : (next.attachedRecordType !== undefined ? next.attachedRecordType : before.attached_record_type);
+  const attachedRecordId = next.attached_record_id !== undefined
+    ? next.attached_record_id
+    : (next.attachedRecordId !== undefined ? next.attachedRecordId : before.attached_record_id);
+  const hiddenAfter = next.hidden_after !== undefined
+    ? next.hidden_after
+    : (next.hiddenAfter !== undefined ? next.hiddenAfter : before.hidden_after);
+  const expiresAt = next.expires_at !== undefined
+    ? next.expires_at
+    : (next.expiresAt !== undefined ? next.expiresAt : before.expires_at);
 
   const { rows } = await db.query(
     `UPDATE recipes SET
        slug = $2, name = $3, description = $4, version = $5, enabled = $6,
-       trigger = $7, inputs = $8, limits = $9, steps = $10, tags = $11, updated_at = now()
+       is_one_shot = $7, attached_record_type = $8, attached_record_id = $9, hidden_after = $10, expires_at = $11,
+       trigger = $12, inputs = $13, limits = $14, steps = $15, tags = $16, updated_at = now()
      WHERE id = $1 RETURNING *`,
     [
       before.id,
@@ -147,6 +198,11 @@ export async function updateRecipe(db, id, body, { actor = 'owner' } = {}) {
       String(next.description || ''),
       next.version,
       next.enabled !== false,
+      isOneShot,
+      attachedRecordType || null,
+      attachedRecordId || null,
+      hiddenAfter || null,
+      expiresAt || null,
       JSON.stringify(next.trigger || { kind: 'manual' }),
       JSON.stringify(next.inputs || []),
       JSON.stringify(limits),
@@ -192,20 +248,150 @@ function applyInputDefaults(recipeInputs, provided) {
   return out;
 }
 
+async function hydrateRecordContext(db, recordType, recordId) {
+  if (!db || !recordType || !recordId) return null;
+  const type = String(recordType).toLowerCase();
+  try {
+    if (type === 'contact') {
+      const row = (await db.query('SELECT * FROM contacts WHERE id = $1 AND deleted_at IS NULL', [recordId])).rows[0];
+      if (!row) return null;
+      return {
+        recordType: 'contact',
+        recordId: row.id,
+        record: row,
+        fields: {
+          contactId: row.id,
+          name: row.name || '',
+          email: row.email || '',
+          phone: row.phone || '',
+          company: row.company || '',
+          notes: row.notes ?? row.custom?.notes ?? '',
+          contact: { id: row.id, name: row.name, email: row.email, phone: row.phone, company: row.company },
+        },
+      };
+    }
+    if (type === 'property') {
+      const row = (await db.query('SELECT * FROM properties WHERE id = $1', [recordId])).rows[0];
+      if (!row) return null;
+      return {
+        recordType: 'property',
+        recordId: row.id,
+        propertyId: row.id,
+        record: row,
+        fields: {
+          propertyId: row.id,
+          name: row.name || '',
+          address: row.address || row.name || '',
+          postcode: row.postcode || '',
+        },
+      };
+    }
+    if (type === 'deal') {
+      const row = (await db.query('SELECT * FROM deals WHERE id = $1', [recordId])).rows[0];
+      if (!row) return null;
+      const d = row.data || {};
+      return {
+        recordType: 'deal',
+        recordId: row.id,
+        propertyId: row.property_id || null,
+        record: row,
+        fields: {
+          dealId: row.id,
+          address: d.address || d.name || row.custom?.address || '',
+          price: d.price ?? d.askingPrice ?? d.purchasePrice ?? null,
+          stage: row.stage || '',
+          ...(row.property_id ? { propertyId: row.property_id } : {}),
+        },
+      };
+    }
+    if (type === 'project') {
+      const row = (await db.query('SELECT * FROM projects WHERE id = $1', [recordId])).rows[0];
+      if (!row) return null;
+      return {
+        recordType: 'project',
+        recordId: row.id,
+        propertyId: row.property_id || null,
+        record: row,
+        fields: {
+          projectId: row.id,
+          name: row.name || '',
+          stage: row.stage || '',
+          property_id: row.property_id || '',
+          ...(row.property_id ? { propertyId: row.property_id } : {}),
+        },
+      };
+    }
+    if (type === 'task') {
+      const row = (await db.query('SELECT * FROM tasks WHERE id = $1', [recordId])).rows[0];
+      if (!row) return null;
+      let projPropId = null;
+      if (row.project_id) {
+        const proj = (await db.query('SELECT property_id FROM projects WHERE id = $1', [row.project_id])).rows[0];
+        projPropId = proj?.property_id || null;
+      }
+      return {
+        recordType: 'task',
+        recordId: row.id,
+        propertyId: projPropId,
+        record: row,
+        fields: {
+          taskId: row.id,
+          name: row.name || '',
+          description: row.description || row.data?.description || '',
+          project_id: row.project_id || '',
+          ...(projPropId ? { propertyId: projPropId } : {}),
+        },
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export async function startRun(
   db,
   recipeId,
-  { inputs = {}, limits = {}, dryRun = false, mockScenario = null, propertyId = null, actor = 'owner', now = new Date() } = {},
+  {
+    inputs = {},
+    limits = {},
+    dryRun = false,
+    mockScenario = null,
+    propertyId = null,
+    recordType = null,
+    record_type = null,
+    recordId = null,
+    record_id = null,
+    oneShot = false,
+    one_shot = false,
+    actor = 'owner',
+    now = new Date(),
+  } = {},
 ) {
   const recipe = await getRecipe(db, recipeId);
   const globalLimits = (await setting(db, 'recipe_limits')) || {};
   const finalLimits = tightenLimits(recipe.limits || {}, limits || {}, globalLimits);
   const ownerName = await resolveOwnerName(db, { recipe_limits: globalLimits });
 
-  const resolvedInputs = applyInputDefaults(recipe.inputs, inputs);
+  const resolvedRecordType = recordType || record_type || inputs?.recordType || inputs?.record_type || recipe.attached_record_type || null;
+  const resolvedRecordId = recordId || record_id || inputs?.recordId || inputs?.record_id || recipe.attached_record_id || null;
+  const hydrated = await hydrateRecordContext(db, resolvedRecordType, resolvedRecordId);
+
+  const mergedInputs = { ...(inputs && typeof inputs === 'object' ? inputs : {}) };
+  if (hydrated?.fields) {
+    for (const [k, v] of Object.entries(hydrated.fields)) {
+      if ((mergedInputs[k] === undefined || mergedInputs[k] === '') && v !== undefined && v !== null && v !== '') {
+        mergedInputs[k] = v;
+      }
+    }
+    if (resolvedRecordType && !mergedInputs.recordType) mergedInputs.recordType = resolvedRecordType;
+    if (resolvedRecordId && !mergedInputs.recordId) mergedInputs.recordId = resolvedRecordId;
+  }
+
+  const resolvedInputs = applyInputDefaults(recipe.inputs, mergedInputs);
   const problem = sequenceProblem(recipe, resolvedInputs);
   if (problem) throw badRequest(problem);
-  const targetPropertyId = propertyId || resolvedInputs.propertyId || null;
+  const targetPropertyId = propertyId || resolvedInputs.propertyId || hydrated?.propertyId || (resolvedRecordType === 'property' ? resolvedRecordId : null) || null;
   let propertyRow = null;
   if (targetPropertyId) {
     propertyRow = (await db.query('SELECT * FROM properties WHERE id = $1', [targetPropertyId])).rows[0] || null;
@@ -215,9 +401,11 @@ export async function startRun(
   const expiresAt = new Date(now.getTime() + expiresDays * 86400000).toISOString();
   const firstStep = Array.isArray(recipe.steps) ? recipe.steps[0] : null;
   const runId = newId();
+  const isOneShotRun = Boolean(oneShot || one_shot || recipe.is_one_shot);
   const context = {
     inputs: resolvedInputs,
     property: propertyRow,
+    record: hydrated?.record || null,
     owner: { name: ownerName },
     josh: { name: ownerName },
     run: { id: runId, dryRun: Boolean(dryRun), limits: finalLimits },
@@ -226,8 +414,8 @@ export async function startRun(
 
   const { rows } = await db.query(
     `INSERT INTO recipe_runs
-       (id, recipe_id, recipe_version, dry_run, mock_scenario, inputs, limits, status, current_step_id, context, property_id, expires_at, started_at, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 'running', $8, $9, $10, $11, $12, $13)
+       (id, recipe_id, recipe_version, dry_run, mock_scenario, inputs, limits, status, current_step_id, context, property_id, record_type, record_id, one_shot, expires_at, started_at, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'running', $8, $9, $10, $11, $12, $13, $14, $15, $16)
      RETURNING *`,
     [
       runId,
@@ -240,6 +428,9 @@ export async function startRun(
       firstStep?.id || null,
       JSON.stringify(context),
       propertyRow?.id || null,
+      resolvedRecordType || null,
+      resolvedRecordId || null,
+      isOneShotRun,
       expiresAt,
       now.toISOString(),
       actor,
@@ -264,7 +455,16 @@ export async function startRun(
     runId: run.id,
     actor,
     type: 'run.started',
-    detail: { recipeId: recipe.id, recipeSlug: recipe.slug, version: recipe.version, dryRun: Boolean(dryRun), mockScenario },
+    detail: {
+      recipeId: recipe.id,
+      recipeSlug: recipe.slug,
+      version: recipe.version,
+      dryRun: Boolean(dryRun),
+      mockScenario,
+      recordType: resolvedRecordType || null,
+      recordId: resolvedRecordId || null,
+      oneShot: isOneShotRun,
+    },
   });
 
   return run;
@@ -284,7 +484,10 @@ export async function listRuns(db, { status = null, recipeId = null, recordType 
   }
   if (recordType && recordId) {
     params.push(recordType, recordId);
-    where.push(`r.inputs->>'recordType' = $${params.length-1} AND r.inputs->>'recordId' = $${params.length}`);
+    where.push(`((r.record_type = $${params.length - 1} AND r.record_id = $${params.length}) OR (r.inputs->>'recordType' = $${params.length - 1} AND r.inputs->>'recordId' = $${params.length}))`);
+  } else if (recordType) {
+    params.push(recordType);
+    where.push(`(r.record_type = $${params.length} OR r.inputs->>'recordType' = $${params.length})`);
   }
   const cap = Math.min(200, Math.max(1, Number(limit) || 50));
   const { rows } = await db.query(
@@ -909,7 +1112,176 @@ async function triggerPostCallApproval(db, run, sr, output, reasons, { providers
   });
 }
 
-// --- Step Execution (all 12 step types) ---
+async function executeIfAction(db, run, sr, rule, ctx, { providers, now }) {
+  const action = rule?.action || 'custom';
+  const note = rule?.note || rule?.condition || '';
+  const summaryHint = Object.values(ctx?.steps || {})
+    .map((s) => s?.output?.summary)
+    .filter(Boolean)
+    .slice(-1)[0] || '';
+
+  if (action === 'update_calendar_viewing') {
+    const startAt = ctx?.inputs?.startAt
+      || Object.values(ctx?.steps || {}).map((s) => s?.output?.startAt).filter(Boolean).slice(-1)[0]
+      || new Date(now.getTime() + 48 * 3600000).toISOString();
+    const title = note || `Viewing: ${ctx?.property?.name || ctx?.inputs?.address || ctx?.inputs?.name || 'Property viewing'}`;
+    const eventId = newId();
+    await db.query(
+      `INSERT INTO recipe_calendar_events (id, run_id, property_id, calendar, title, start_at, tentative)
+       VALUES ($1, $2, $3, 'work', $4, $5, true)`,
+      [eventId, run.id, run.property_id || null, title, startAt],
+    );
+    let viewingId = null;
+    try {
+      viewingId = newId();
+      await db.query(
+        `INSERT INTO viewings (id, deal_id, property_id, title, address, scheduled_for, status, event_type, source, notes, contact_id)
+         VALUES ($1, $2, $3, $4, $5, $6, 'scheduled', 'viewing', 'nectaros', $7, $8)`,
+        [
+          viewingId,
+          run.record_type === 'deal' ? run.record_id : (ctx?.inputs?.dealId || null),
+          run.property_id || null,
+          title,
+          ctx?.property?.address || ctx?.inputs?.address || null,
+          startAt,
+          summaryHint || note || null,
+          run.record_type === 'contact' ? run.record_id : (ctx?.inputs?.contactId || null),
+        ],
+      );
+    } catch {
+      viewingId = null;
+    }
+    await writeRecipeAudit(db, {
+      runId: run.id,
+      stepRunId: sr.id,
+      actor: 'ai',
+      type: 'if.calendar_viewing',
+      detail: { eventId, viewingId, title, startAt },
+    });
+    return { action, eventId, viewingId, title, startAt };
+  }
+
+  if (action === 'attach_invoice_to_property') {
+    const text = note || summaryHint || 'Invoice received during recipe run.';
+    let logEntryId = null;
+    if (run.property_id) {
+      logEntryId = newId();
+      await db.query(
+        `INSERT INTO property_log_entries (id, property_id, run_id, entry_type, text, created_by)
+         VALUES ($1, $2, $3, 'invoice', $4, 'ai')`,
+        [logEntryId, run.property_id, run.id, text],
+      );
+    }
+    await providers.notify.push({
+      title: 'Invoice received',
+      message: text,
+      priority: 'default',
+      runId: run.id,
+      stepRunId: sr.id,
+    });
+    await writeRecipeAudit(db, {
+      runId: run.id,
+      stepRunId: sr.id,
+      actor: 'ai',
+      type: 'if.invoice_attached',
+      detail: { logEntryId, propertyId: run.property_id || null, text },
+    });
+    return { action, logEntryId, propertyId: run.property_id || null, text };
+  }
+
+  if (action === 'notify_owner') {
+    const title = note || 'Recipe condition matched';
+    const message = summaryHint || note || `Condition matched in step ${sr.step_id}.`;
+    await providers.notify.push({
+      title,
+      message,
+      priority: 'high',
+      runId: run.id,
+      stepRunId: sr.id,
+    });
+    await writeRecipeAudit(db, {
+      runId: run.id,
+      stepRunId: sr.id,
+      actor: 'ai',
+      type: 'if.owner_notified',
+      detail: { title, message },
+    });
+    return { action, title, message };
+  }
+
+  if (action === 'draft_reply_to_drafts') {
+    const recipientEmail = ctx?.inputs?.email || ctx?.inputs?.contact?.email || ctx?.inputs?.agentEmail || '';
+    const recipientName = ctx?.inputs?.name || ctx?.inputs?.contact?.name || ctx?.inputs?.agentName || '';
+    const fallbackBody = `Hello${recipientName ? ` ${recipientName}` : ''},\n\nThank you for your reply${summaryHint ? ` (${summaryHint})` : ''}. ${note || 'I will review the details and get back to you shortly.'}\n\nKind regards,\n${ctx?.owner?.name || 'Property Owner'}`;
+    let draftSubject = `Re: ${ctx?.inputs?.subject || ctx?.inputs?.job || 'Follow-up'}`;
+    let draftBody = fallbackBody;
+    try {
+      const llmDraft = await providers.llm.decide({
+        prompt: `Write a short polite UK English email reply draft (keys: subject, body). Context note: ${note || 'Respond to latest update'}.`,
+        context: { inputs: ctx?.inputs, summaryHint },
+      });
+      if (llmDraft?.body && typeof llmDraft.body === 'string' && llmDraft.body.trim()) {
+        draftBody = llmDraft.body.trim();
+      }
+      if (llmDraft?.subject && typeof llmDraft.subject === 'string' && llmDraft.subject.trim()) {
+        draftSubject = llmDraft.subject.trim();
+      }
+    } catch {
+      // keep fallback
+    }
+
+    let emailId = ctx?.inputs?.emailId || null;
+    if (!emailId && recipientEmail) {
+      const found = (await db.query(
+        'SELECT id FROM emails WHERE lower(from_address) = lower($1) ORDER BY received_at DESC LIMIT 1',
+        [recipientEmail],
+      )).rows[0];
+      emailId = found?.id || null;
+    }
+    if (!emailId) {
+      emailId = newId();
+      await db.query(
+        `INSERT INTO emails (id, message_id, direction, from_address, from_name, to_addresses, subject, body_text, property_id, status)
+         VALUES ($1, $2, 'in', $3, $4, $5, $6, $7, $8, 'read')`,
+        [
+          emailId,
+          `<recipe-if-${emailId}@nectaros.local>`,
+          recipientEmail || 'contact@sample.local',
+          recipientName || null,
+          [],
+          draftSubject,
+          summaryHint || note || 'Recipe condition trigger',
+          run.property_id || null,
+        ],
+      );
+    }
+    const draftId = newId();
+    await db.query(
+      `INSERT INTO email_drafts (id, email_id, to_addresses, subject, body, source, status, ai_body)
+       VALUES ($1, $2, $3, $4, $5, 'ai', 'draft', $5)`,
+      [draftId, emailId, recipientEmail ? [recipientEmail] : [], draftSubject, draftBody],
+    );
+    await writeRecipeAudit(db, {
+      runId: run.id,
+      stepRunId: sr.id,
+      actor: 'ai',
+      type: 'if.draft_saved',
+      detail: { draftId, emailId, to: recipientEmail, subject: draftSubject },
+    });
+    return { action, draftId, emailId, subject: draftSubject, body: draftBody };
+  }
+
+  await writeRecipeAudit(db, {
+    runId: run.id,
+    stepRunId: sr.id,
+    actor: 'ai',
+    type: 'if.rule_matched',
+    detail: { action, condition: rule?.condition || rule?.label || '', note },
+  });
+  return { action, note };
+}
+
+// --- Step Execution (all step types) ---
 
 async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
   const ctx = {
@@ -920,10 +1292,11 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     now: now.toISOString(),
   };
 
-  // Fan-out if config.forEach is defined on a root step run
+  // Fan-out if config.forEach (or step.forEach) is defined on a root step run
   const rawConfig = step.config || {};
-  if (rawConfig.forEach && sr.item_index === null) {
-    const rawItems = resolveTemplates(rawConfig.forEach, ctx);
+  const forEachExpr = rawConfig.forEach || step.forEach;
+  if (forEachExpr && sr.item_index === null) {
+    const rawItems = resolveTemplates(forEachExpr, ctx);
     const items = Array.isArray(rawItems) ? rawItems : (rawItems ? [rawItems] : []);
     if (!items.length) {
       return { status: 'succeeded', output: { items: [], threads: [], count: 0 } };
@@ -949,7 +1322,9 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     [sr.id, JSON.stringify(cfg)],
   );
 
-  switch (step.type) {
+  const stepType = canonicalStepType(step.type);
+
+  switch (stepType) {
     case 'research.find': {
       const count = Math.max(1, Math.min(20, Number(cfg.count) || 3));
       const trade = String(cfg.trade || '').trim();
@@ -995,7 +1370,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
 
     case 'email.send':
     case 'sms.send': {
-      let channel = step.type === 'sms.send' ? 'sms' : 'email';
+      let channel = stepType === 'sms.send' ? 'sms' : 'email';
       if (cfg.channel === 'auto') {
         const contactObj = cfg.contact && typeof cfg.contact === 'object'
           ? cfg.contact
@@ -1161,7 +1536,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         to: toPhone,
         contactName: cfg.contactName || sr.item_value?.name || gate.contact?.name,
         disclosure,
-        brief: cfg.brief || cfg.goal || '',
+        brief: cfg.brief || cfg.goal || cfg.purpose || '',
         limits: run.limits,
         ownerName: providers.ownerName,
         scenario: cfg.scenario || run.mock_scenario || 'quote_given',
@@ -1230,7 +1605,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     }
 
     case 'wait.event': {
-      const eventKind = cfg.kind || 'email.reply';
+      const eventKind = cfg.kind || (cfg.eventKind === 'email_reply' ? 'email.reply' : cfg.eventKind) || 'email.reply';
       const timeoutMs = cfg.timeout
         ? parseDurationMs(cfg.timeout)
         : (Number(cfg.timeoutDays) ? Number(cfg.timeoutDays) * 86400000 : Number(cfg.timeoutHours || 24) * 3600000);
@@ -1273,20 +1648,96 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       };
     }
 
+    case 'if': {
+      const rules = Array.isArray(rawConfig.rules) ? rawConfig.rules : [];
+      const actionsTaken = [];
+      const matchedRules = [];
+      let routeTarget = undefined;
+
+      const exprMatched = new Set();
+      const plainRules = [];
+      rules.forEach((rule, idx) => {
+        if (rule.when) {
+          if (evaluateCondition(rule.when, ctx)) exprMatched.add(idx);
+        } else if (rule.condition || rule.if || rule.label) {
+          plainRules.push({ idx, rule });
+        }
+      });
+
+      const aiMatched = new Set();
+      if (plainRules.length && providers.llm?.evaluateIfRules) {
+        const evalRes = await providers.llm.evaluateIfRules({
+          rules: plainRules.map((p) => p.rule),
+          context: ctx,
+          prompt: cfg.prompt || step.name || '',
+        });
+        for (const subIdx of evalRes.matchedIndices || []) {
+          const origIdx = plainRules[subIdx]?.idx;
+          if (origIdx !== undefined) aiMatched.add(origIdx);
+        }
+      }
+
+      for (let idx = 0; idx < rules.length; idx += 1) {
+        if (!exprMatched.has(idx) && !aiMatched.has(idx)) continue;
+        const rule = rules[idx];
+        matchedRules.push(rule.condition || rule.when || rule.label || `rule_${idx}`);
+        if (rule.action && rule.action !== 'custom') {
+          actionsTaken.push(await executeIfAction(db, run, sr, rule, ctx, { providers, now }));
+        }
+        const target = rule.goto ?? rule.next ?? rule.target;
+        if (routeTarget === undefined && target) {
+          routeTarget = target;
+        }
+      }
+
+      if (routeTarget === undefined && !matchedRules.length) {
+        const elseTarget = rawConfig.else !== undefined ? rawConfig.else : (rawConfig.defaultNext !== undefined ? rawConfig.defaultNext : step.next);
+        if (elseTarget !== undefined && elseTarget !== '') routeTarget = elseTarget;
+      }
+
+      return {
+        status: 'succeeded',
+        output: {
+          matched: matchedRules.length > 0,
+          matchedRules,
+          actionsTaken,
+          goto: routeTarget ?? null,
+        },
+        ...(routeTarget !== undefined ? { overrideNextStepId: routeTarget } : {}),
+      };
+    }
+
     case 'branch': {
       const rules = Array.isArray(rawConfig.rules) ? rawConfig.rules : [];
+      const plainRules = rules.filter((r) => !r.when && (r.condition || r.if));
+      let aiEval = null;
+      if (plainRules.length && providers.llm?.evaluateIfRules) {
+        aiEval = await providers.llm.evaluateIfRules({
+          rules: plainRules,
+          context: ctx,
+          prompt: step.name || '',
+        });
+      }
+      const aiMatchedSet = new Set((aiEval?.matchedIndices || []).map((i) => plainRules[i]));
+
       for (const rule of rules) {
+        const isPlain = !rule.when && (rule.condition || rule.if);
         const cond = rule.when ?? rule.if ?? rule.condition;
-        if (evaluateCondition(cond, ctx)) {
+        const hit = isPlain ? aiMatchedSet.has(rule) : evaluateCondition(cond, ctx);
+        if (hit) {
+          const actionsTaken = [];
+          if (rule.action && rule.action !== 'custom') {
+            actionsTaken.push(await executeIfAction(db, run, sr, rule, ctx, { providers, now }));
+          }
           const target = rule.goto ?? rule.next ?? rule.target ?? null;
           return {
             status: 'succeeded',
-            output: { matched: cond, goto: target },
+            output: { matched: cond, goto: target, actionsTaken },
             overrideNextStepId: target,
           };
         }
       }
-      const elseTarget = rawConfig.else !== undefined ? rawConfig.else : step.next;
+      const elseTarget = rawConfig.else !== undefined ? rawConfig.else : (rawConfig.defaultNext !== undefined ? rawConfig.defaultNext : step.next);
       return {
         status: 'succeeded',
         output: { matched: 'else', goto: elseTarget ?? null },
@@ -1297,7 +1748,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     case 'approval.ask': {
       const title = cfg.title || step.name || 'Approval required';
       const summary = cfg.summary || '';
-      const expiresInHours = Number(cfg.expiresInHours || 24);
+      const expiresInHours = Number(cfg.expiresInHours || cfg.timeoutHours || 24);
       let options = null;
       if (rawConfig.choicesFrom) {
         const resolvedOpts = getByPath(ctx, rawConfig.choicesFrom);
@@ -1367,19 +1818,42 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         options: cfg.options || null,
         schema: cfg.schema || null,
       });
+      const rules = Array.isArray(rawConfig.rules) ? rawConfig.rules : [];
+      const actionsTaken = [];
+      const matchedRules = [];
+      if (rules.length && providers.llm?.evaluateIfRules) {
+        const evalRes = await providers.llm.evaluateIfRules({
+          rules,
+          context: { ...ctx, steps: { ...(ctx.steps || {}), [step.id]: { output: result } } },
+          prompt: cfg.prompt || step.name || '',
+        });
+        for (const idx of evalRes.matchedIndices || []) {
+          const rule = rules[idx];
+          if (!rule) continue;
+          matchedRules.push(rule.condition || rule.label || `rule_${idx}`);
+          if (rule.action && rule.action !== 'custom') {
+            actionsTaken.push(await executeIfAction(db, run, sr, rule, ctx, { providers, now }));
+          }
+        }
+      }
       await writeRecipeAudit(db, {
         runId: run.id,
         stepRunId: sr.id,
         actor: 'ai',
         type: 'ai.decided',
-        detail: { stepId: sr.step_id, summary: result?.summary || null },
+        detail: { stepId: sr.step_id, summary: result?.summary || null, matchedRules },
       });
-      return { status: 'succeeded', output: result };
+      return {
+        status: 'succeeded',
+        output: rules.length ? { ...result, matchedRules, actionsTaken } : result,
+      };
     }
 
     case 'calendar.add': {
       const calendar = cfg.calendar === 'work' ? 'work' : 'personal';
-      const tentative = cfg.tentative !== false;
+      const tentative = step.type === 'calendar.confirm' || step.type === 'calendar.book'
+        ? false
+        : cfg.tentative !== false;
       const startAt = cfg.startAt && Number.isFinite(Date.parse(String(cfg.startAt)))
         ? new Date(cfg.startAt).toISOString()
         : null;
@@ -1439,13 +1913,14 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     case 'log': {
       const text = cfg.text || step.name || 'Workflow logged';
       const entryType = cfg.entryType || 'note';
+      const targetPropId = cfg.propertyId || run.property_id || null;
       let logEntryId = null;
-      if (run.property_id) {
+      if (targetPropId) {
         logEntryId = newId();
         await db.query(
           `INSERT INTO property_log_entries (id, property_id, run_id, entry_type, text, created_by)
            VALUES ($1, $2, $3, $4, $5, 'engine')`,
-          [logEntryId, run.property_id, run.id, entryType, text],
+          [logEntryId, targetPropId, run.id, entryType, text],
         );
       }
       await writeRecipeAudit(db, {
@@ -1453,7 +1928,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         stepRunId: sr.id,
         actor: 'engine',
         type: 'property.logged',
-        detail: { logEntryId, propertyId: run.property_id, entryType, text },
+        detail: { logEntryId, propertyId: targetPropId, entryType, text },
       });
       return { status: 'succeeded', output: { logged: true, logEntryId, text } };
     }
@@ -1595,9 +2070,113 @@ async function checkTriggers(db, { now = new Date() } = {}) {
   return triggered;
 }
 
+async function aiStageReview(db, { run, recipe, step, stepRun, output, askAi = null, fetchImpl = fetch, now = new Date() }) {
+  try {
+    if (run?.inputs?.enableAiReview === false || recipe?.limits?.enableAiReview === false) return null;
+    const defaults = (await setting(db, 'agent_defaults')) || {};
+    const agent = defaults.recipes || defaults.research || defaults.chat || '';
+    const checkedAt = now.toISOString();
+
+    let review = null;
+    if ((!run.dry_run || run?.inputs?.enableAiReview === true) && askAi?.url && askAi?.model) {
+      try {
+        const aiRes = await chatJson({
+          db,
+          ai: askAi,
+          fetchImpl,
+          job: 'recipe_stage_review',
+          actor: 'ai-review',
+          signal: AbortSignal.timeout(5000),
+          system: 'Review the completed recipe stage and return strict JSON: {"summary":string,"recommendedAction":string,"needsApproval":boolean,"important":boolean}. Set needsApproval=true only if human intervention or spend/legal commitment is genuinely required.',
+          user: JSON.stringify({
+            recipeName: recipe?.name,
+            stepId: step?.id,
+            stepType: step?.type,
+            stepName: step?.name,
+            output,
+          }),
+        });
+        if (aiRes && typeof aiRes === 'object') {
+          review = {
+            summary: String(aiRes.summary || `Stage "${step?.name || step?.id}" completed.`),
+            recommendedAction: String(aiRes.recommendedAction || 'continue'),
+            needsApproval: Boolean(aiRes.needsApproval),
+            important: Boolean(aiRes.important),
+            checkedAt,
+            agent: agent || 'built-in',
+            stepId: step?.id || stepRun?.step_id,
+          };
+        }
+      } catch {
+        review = null;
+      }
+    }
+
+    if (!review) {
+      const important = Boolean(output?.overBudget || output?.needsOwner || output?.doNotCall || output?.error);
+      review = {
+        summary: output?.summary
+          ? String(output.summary)
+          : `Completed ${step?.name || step?.label || step?.id} (${step?.type}).`,
+        recommendedAction: important ? 'review_output' : 'continue',
+        needsApproval: false,
+        important,
+        checkedAt,
+        agent: agent || 'built-in',
+        stepId: step?.id || stepRun?.step_id,
+      };
+    }
+
+    await db.query('UPDATE recipe_runs SET ai_review = $2, updated_at = $3 WHERE id = $1', [
+      run.id,
+      JSON.stringify(review),
+      checkedAt,
+    ]);
+
+    if (review.needsApproval || review.important) {
+      await writeRecipeAudit(db, {
+        runId: run.id,
+        stepRunId: stepRun?.id || null,
+        actor: 'ai-review',
+        type: 'ai.stage_review',
+        detail: review,
+      });
+    }
+
+    if (review.needsApproval) {
+      const latest = (await db.query('SELECT status FROM recipe_runs WHERE id = $1', [run.id])).rows[0];
+      if (latest && ['running', 'waiting'].includes(latest.status)) {
+        await createApproval(
+          db,
+          {
+            kind: 'recipe',
+            title: `AI review: ${step?.name || step?.id || 'Stage needs decision'}`,
+            summary: review.summary,
+            payload: { runId: run.id, stepRunId: stepRun?.id, stepId: step?.id, review },
+            record_type: 'recipe_run',
+            record_id: run.id,
+            executor: 'nectaros',
+            expiresInHours: 24,
+            dedupe_key: `ai-review:${run.id}:${stepRun?.id || step?.id}`,
+          },
+          { actor: 'ai-review' },
+        );
+        await db.query(`UPDATE recipe_runs SET status = 'awaiting_approval', updated_at = $2 WHERE id = $1`, [
+          run.id,
+          checkedAt,
+        ]);
+      }
+    }
+
+    return review;
+  } catch {
+    return null;
+  }
+}
+
 export async function tickScheduler(
   db,
-  { providers = null, notify = null, now = new Date(), baseUrl = '', logger = null, onlyRunId = null, maxSteps = 50, checkCronTriggers = true } = {},
+  { providers = null, notify = null, askAi = null, fetchImpl = fetch, now = new Date(), baseUrl = '', logger = null, onlyRunId = null, maxSteps = 50, checkCronTriggers = true } = {},
 ) {
   const nowIso = (now instanceof Date ? now : new Date(now)).toISOString();
   const stats = { expiredRuns: 0, expiredApprovals: 0, triggeredRuns: 0, processedSteps: 0 };
@@ -1738,7 +2317,7 @@ export async function tickScheduler(
       const step = steps.find((s) => s.id === leased.step_id);
       if (!step) throw new Error(`Step "${leased.step_id}" not found in recipe snapshot`);
 
-      const stepProviders = (providers && Boolean(providers.dryRun) === run.dry_run) ? providers : await createProviders({ db, dryRun: run.dry_run, webhookBaseUrl: baseUrl });
+      const stepProviders = (providers && Boolean(providers.dryRun) === run.dry_run) ? providers : await createProviders({ db, askAi, fetchImpl, dryRun: run.dry_run, webhookBaseUrl: baseUrl });
       if (notify && stepProviders.notify?.name === 'mock') {
         // Keep mock notify, callers can inspect audit events
       }
@@ -1789,6 +2368,16 @@ export async function tickScheduler(
           : resolveNextStepId(step, 'onSuccess', steps);
         const nextStep = nextId ? steps.find((s) => s.id === nextId) : null;
         await enqueueStep(db, run, nextStep, { now: new Date(nowIso) });
+        await aiStageReview(db, {
+          run,
+          recipe,
+          step,
+          stepRun: leased,
+          output: outcome.output || {},
+          askAi,
+          fetchImpl,
+          now: new Date(nowIso),
+        });
       }
     } catch (err) {
       if (err?.code === 'kill_switch') {
@@ -1865,6 +2454,14 @@ export async function runDryRun(
     limits = {},
     mockScenario = 'quote_given',
     propertyId = null,
+    recordType = null,
+    record_type = null,
+    recordId = null,
+    record_id = null,
+    oneShot = false,
+    one_shot = false,
+    askAi = null,
+    fetchImpl = fetch,
     actor = 'owner',
     now = new Date(),
     baseUrl = '',
@@ -1878,16 +2475,24 @@ export async function runDryRun(
     dryRun: true,
     mockScenario,
     propertyId,
+    recordType,
+    record_type,
+    recordId,
+    record_id,
+    oneShot,
+    one_shot,
     actor,
     now,
   });
 
-  const providers = await createProviders({ db, dryRun: true, webhookBaseUrl: baseUrl });
+  const providers = await createProviders({ db, askAi, fetchImpl, dryRun: true, webhookBaseUrl: baseUrl });
   let simNow = now instanceof Date ? new Date(now.getTime()) : new Date(now);
 
   for (let cycle = 0; cycle < maxCycles; cycle += 1) {
     const res = await tickScheduler(db, {
       providers,
+      askAi,
+      fetchImpl,
       onlyRunId: run.id,
       now: simNow,
       baseUrl,

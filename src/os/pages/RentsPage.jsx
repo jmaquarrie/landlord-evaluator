@@ -26,6 +26,39 @@ export default function RentsPage() {
   );
 }
 
+function parsePostcodePrefix(input) {
+  const raw = String(input || '').toUpperCase().trim().replace(/\s+/g, ' ');
+  const compact = raw.replace(/[^A-Z0-9]/g, '');
+  if (!compact) return null;
+  const full = /^([A-Z]{1,2}\d[A-Z\d]?)(\d)([A-Z]{2})$/.exec(compact);
+  if (full) return { kind: 'full', normalized: `${full[1]} ${full[2]}${full[3]}`, outcode: full[1], sectorDigit: full[2], area: /^[A-Z]{1,2}/.exec(full[1])[0] };
+  const sec = /^([A-Z]{1,2}\d[A-Z\d]?)\s+(\d)$/.exec(raw) || /^([A-Z]{1,2}\d[A-Z\d]?)(\d)$/.exec(compact);
+  if (sec) return { kind: 'sector', normalized: `${sec[1]} ${sec[2]}`, outcode: sec[1], sectorDigit: sec[2], area: /^[A-Z]{1,2}/.exec(sec[1])[0] };
+  const dist = /^([A-Z]{1,2}\d[A-Z\d]?)$/.exec(compact);
+  if (dist) return { kind: 'district', normalized: dist[1], outcode: dist[1], area: /^[A-Z]{1,2}/.exec(dist[1])[0] };
+  const area = /^([A-Z]{1,2})$/.exec(compact);
+  if (area) return { kind: 'area', normalized: area[1], outcode: null, area: area[1] };
+  return null;
+}
+
+function matchesPrefix(postcode, parsed) {
+  if (!parsed) return false;
+  const compact = String(postcode || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!compact) return false;
+  if (parsed.kind === 'full') return compact === parsed.normalized.replace(/\s+/g, '');
+  if (parsed.kind === 'sector') return new RegExp(`^${parsed.outcode}${parsed.sectorDigit}(?:[A-Z]{0,2})?$`).test(compact);
+  if (parsed.kind === 'district') return new RegExp(`^${parsed.outcode}(?:\\d[A-Z]{0,2})?$`).test(compact);
+  if (parsed.kind === 'area') return new RegExp(`^${parsed.area}(?:\\d|$)`).test(compact);
+  return false;
+}
+
+function medianOf(nums) {
+  if (!nums.length) return null;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return Math.round(sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2);
+}
+
 function Rents() {
   const [q, setQ] = useState({ postcode: '', beds: '', propertyType: '' });
   const [est, setEst] = useState(null);
@@ -34,16 +67,63 @@ function Rents() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   const look = async () => {
-    if (!q.postcode) return;
+    if (!q.postcode.trim()) return;
+    const parsed = parsePostcodePrefix(q.postcode);
+    if (!parsed) {
+      setEst({ error: 'Enter a UK postcode, sector (FY3 7), district (FY3), or area (FY).' });
+      return;
+    }
     try {
-      setEst(await api.get('/api/rent-estimate', { postcode: q.postcode, beds: q.beds }));
+      const [comps, props, tenancies] = await Promise.all([
+        api.get('/api/rent-comparables', { limit: 5000 }).catch(() => []),
+        api.get('/api/properties', { limit: 1000 }).catch(() => []),
+        api.get('/api/tenancies', { status: 'current', limit: 1000 }).catch(() => []),
+      ]);
+      const bedsFilter = q.beds === '' ? null : Number(q.beds);
+      const ptFilter = q.propertyType || '';
+      const matchedComps = (comps || []).filter(
+        (c) =>
+          matchesPrefix(c.postcode, parsed) &&
+          (bedsFilter === null || Number(c.beds) === bedsFilter) &&
+          (!ptFilter || String(c.property_type || '').toLowerCase() === ptFilter),
+      );
+      const matchedProps = (props || []).filter((p) => matchesPrefix(p.postcode, parsed));
+      const matchedPropIds = new Set(matchedProps.map((p) => p.id));
+      const propRents = (tenancies || [])
+        .filter((t) => matchedPropIds.has(t.property_id) && Number(t.rent) > 0)
+        .map((t) => {
+          const amt = Number(t.rent);
+          if (t.rent_frequency === 'weekly') return Math.round((amt * 52) / 12);
+          if (t.rent_frequency === 'fortnightly') return Math.round((amt * 26) / 12);
+          if (t.rent_frequency === 'annual' || t.rent_frequency === 'yearly') return Math.round(amt / 12);
+          return Math.round(amt);
+        });
+      const rents = matchedComps.map((c) => Number(c.rent_monthly)).filter((n) => n > 0).sort((a, b) => a - b);
+      const sectors = [...new Set(matchedComps.map((c) => c.sector).filter(Boolean))].sort();
+      if (parsed.kind === 'full' && !q.propertyType) {
+        const serverEst = await api.get('/api/rent-estimate', { postcode: parsed.normalized, beds: q.beds }).catch(() => null);
+        if (serverEst && (serverEst.median || !rents.length)) {
+          setEst({ ...serverEst, sectors, matchingProperties: matchedProps.length, portfolioMedian: medianOf(propRents) });
+          return;
+        }
+      }
+      setEst({
+        sector: parsed.normalized,
+        count: rents.length,
+        median: medianOf(rents),
+        low: rents[0] ?? null,
+        high: rents[rents.length - 1] ?? null,
+        sectors,
+        matchingProperties: matchedProps.length,
+        portfolioMedian: medianOf(propRents),
+      });
     } catch (e) {
       setEst({ error: e.message });
     }
   };
 
   const lookupPublic = async () => {
-    if (!q.postcode) return;
+    if (!q.postcode.trim()) return;
     setBusy(true);
     setPub(null);
     try {
@@ -66,14 +146,14 @@ function Rents() {
     <div className="space-y-3 sm:space-y-4">
       <Card
         title="Rent estimate & public ONS/VOA lookup"
-        subtitle="Check comparables on file or look up free public UK rental benchmarks (postcodes.io + ONS/VOA) and save them to comparables."
+        subtitle="Search by postcode area (FY), district (FY3), sector (FY3 7), or full postcode (FY3 7AA)."
       >
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs text-muted">
-            Postcode
+            Postcode or prefix
             <input
-              className="mt-1 block h-9 w-36 rounded-lg border border-line bg-white px-2 text-sm text-ink uppercase"
-              placeholder="FY6 9AT"
+              className="mt-1 block h-9 w-48 rounded-lg border border-line bg-white px-2 text-sm text-ink uppercase"
+              placeholder="FY3, FY3 7, or FY3 7AA"
               value={q.postcode}
               onChange={(e) => setQ({ ...q, postcode: e.target.value })}
             />
@@ -112,16 +192,26 @@ function Rents() {
         </div>
 
         {est && !est.error && (
-          <p className="mt-3 text-sm">
+          <div className="mt-3 space-y-1 text-sm">
             {est.median ? (
-              <>
+              <p>
                 Saved comparables median: <strong className="text-lg">{money(est.median)}</strong> a month from{' '}
-                {est.count} rents in {est.sector} ({money(est.low)} to {money(est.high)})
-              </>
+                {est.count} rent{est.count === 1 ? '' : 's'} matching {est.sector} ({money(est.low)} to {money(est.high)})
+              </p>
             ) : (
-              `Only ${est.count || 0} rents on file for ${est.sector || 'that postcode'}; not enough for a comparable median yet.`
+              <p className="text-muted">
+                {est.count || 0} saved comparable{est.count === 1 ? '' : 's'} matching {est.sector || 'that prefix'}.
+              </p>
             )}
-          </p>
+            {(est.sectors?.length > 1 || est.matchingProperties > 0) && (
+              <p className="text-xs text-muted">
+                {est.sectors?.length > 1 && `Sectors included: ${est.sectors.join(', ')}`}
+                {est.sectors?.length > 1 && est.matchingProperties > 0 && ' · '}
+                {est.matchingProperties > 0 &&
+                  `${est.matchingProperties} portfolio ${est.matchingProperties === 1 ? 'property' : 'properties'}${est.portfolioMedian ? ` (current rent median ${money(est.portfolioMedian)}/mo)` : ''}`}
+              </p>
+            )}
+          </div>
         )}
         {est?.error && <p className="mt-2 text-sm text-rose-700">{est.error}</p>}
 
@@ -131,14 +221,23 @@ function Rents() {
               <strong className="text-lg text-ink tabular-nums">{money(pub.estimatedRent)}/mo</strong>
               <Tag tone="warning">Public ONS/VOA benchmark estimate</Tag>
               <Tag tone="success">Saved to comparables</Tag>
+              {pub.queryKind && pub.queryKind !== 'full' && (
+                <Tag tone="info">Aggregated {pub.queryKind}: {pub.postcode}</Tag>
+              )}
             </div>
             <p className="mt-1 text-xs text-muted">
-              Area: {[pub.location?.district, pub.location?.region, pub.location?.country].filter(Boolean).join(', ')} ·{' '}
+              Area: {[pub.location?.district, pub.location?.region, pub.location?.country].filter(Boolean).join(', ') || pub.postcode} ·{' '}
               {pub.benchmarkSource} ({pub.period}).{' '}
               <a className="text-teal underline" href={pub.referenceUrl} target="_blank" rel="noreferrer">
                 ONS bulletin ↗
               </a>
             </p>
+            {pub.comparablesSummary?.count > 0 && (
+              <p className="mt-1 text-xs text-ink/80">
+                Local comparables in {pub.postcode}: {pub.comparablesSummary.count} matching · median {money(pub.comparablesSummary.median)}/mo
+                ({money(pub.comparablesSummary.low)}–{money(pub.comparablesSummary.high)}).
+              </p>
+            )}
           </div>
         )}
         {pub?.error && <p className="mt-2 text-sm text-rose-700">{pub.error}</p>}

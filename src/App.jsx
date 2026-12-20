@@ -47,6 +47,7 @@ const FeedbackTab = lazy(() => import('./os/Feedback.jsx'));
 const OutreachPage = lazy(() => import('./os/pages/OutreachPage.jsx'));
 const OutreachLetters = lazy(() => import('./os/pages/OutreachPage.jsx').then((m) => ({ default: m.OutreachLetters })));
 const RecipesPage = lazy(() => import('./os/pages/RecipesPage.jsx'));
+const CallPage = lazy(() => import('./os/pages/CallPage.jsx'));
 
 const icon = (d) => (
   <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -58,9 +59,10 @@ const NAV = [
   { id: 'growth', label: 'Capital & growth', href: '#/growth', icon: icon(<path d="M2 18l7-7 4 4 9-10M14 5h8v8" />) },
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M3 12h4l3-8 4 16 3-8h4" />) },
   { id: 'dashboards', label: 'Dashboards', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
+  { id: 'deal-inbox', label: 'Inbox', href: '#/deal-inbox', icon: icon(<><path d="M3 12h4l2 3h6l2-3h4" /><path d="M5.4 5h13.2a2 2 0 0 1 2 1.7L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l1.4-5.3A2 2 0 0 1 5.4 5Z" /></>) },
   { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
-  { id: 'viewings', label: 'Viewings', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>) },
-  { id: 'projects', label: 'Tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
+  { id: 'viewings', label: 'Calendar', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>) },
+  { id: 'projects', label: 'Projects & Tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'portfolio', label: 'Portfolio', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
   { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>) },
   { id: 'companies', label: 'Companies', href: '#/companies', icon: icon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" /></>) },
@@ -72,23 +74,25 @@ const NAV = [
   { id: 'workshop', label: 'Agent Workshop', href: '#/workshop', icon: icon(<><path d="M12 2v4m-7 4H2m20 0h-3M9 12h.1m5.9 0h.1M9 16h6"/><rect x="5" y="6" width="14" height="14" rx="4"/></>) },
   { id: 'workflows', label: 'Workflows', href: '#/workflows', icon: icon(<><rect x="3" y="3" width="6" height="6" rx="1"/><path d="M6 9v9h9m-3-3 3 3-3 3"/><rect x="15" y="15" width="6" height="6" rx="1"/></>) },
   { id: 'recipes', label: 'Recipes', href: '#/recipes', icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
+  { id: 'call', label: 'Call', href: '#/call', icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
-const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes'].includes(id);
+const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call'].includes(id);
 
 const GROUPS = [
   { label: null, ids: ['today', 'dashboards'] },
-  { label: 'Acquire', ids: ['deals', 'viewings'] },
+  { label: 'Acquire', ids: ['deal-inbox', 'deals', 'viewings'] },
   { label: 'Deliver', ids: ['projects'] },
   { label: 'Manage', ids: ['portfolio'] },
+  { label: 'Sales', ids: ['workflows', 'recipes', 'engagement', 'call'] },
   { label: 'Finance', ids: ['finance', 'growth'] },
-  { label: 'Relationships', ids: ['contacts', 'companies', 'email', 'engagement'] },
-  { label: 'Assistant', ids: ['chat', 'ask', 'recipes', 'workshop', 'workflows'] },
+  { label: 'Relationships', ids: ['contacts', 'companies', 'email'] },
+  { label: 'Assistant', ids: ['chat', 'ask', 'workshop'] },
 ];
 
 const SECTION_NAV = {
-  'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', deal: 'deals', deals: 'deals', 'deal-inbox': 'deals', viewings: 'viewings', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
+  'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', calendar: 'viewings', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects', tasks: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
@@ -101,19 +105,24 @@ const BREADCRUMB_LABELS = {
   dashboards: ['Home', 'Dashboards'],
   deals: ['Acquire', 'Deals'],
   deal: ['Acquire', 'Deal'],
-  'deal-inbox': ['Acquire', 'Deal inbox'],
-  viewings: ['Acquire', 'Viewings'],
+  'deal-inbox': ['Acquire', 'Inbox'],
+  viewings: ['Acquire', 'Calendar'],
+  calendar: ['Acquire', 'Calendar'],
   'buy-box': ['Acquire', 'Buy box'],
   areas: ['Acquire', 'Area finder'],
   rents: ['Acquire', 'Rents'],
   outreach: ['Acquire', 'Outreach'],
   assumptions: ['Acquire', 'Assumptions'],
-  tasks: ['Deliver', 'Tasks'],
+  tasks: ['Deliver', 'Projects & Tasks'],
   projects: ['Deliver', 'Projects'],
   project: ['Deliver', 'Project'],
   portfolio: ['Manage', 'Portfolio'],
   property: ['Manage', 'Property'],
   entity: ['Manage', 'Entity'],
+  workflows: ['Sales', 'Workflows'],
+  recipes: ['Sales', 'Recipes'],
+  engagement: ['Sales', 'Engagement'],
+  call: ['Sales', 'Call'],
   finance: ['Finance', 'Overview'],
   statement: ['Finance', 'Statement'],
   growth: ['Finance', 'Capital & growth'],
@@ -122,12 +131,9 @@ const BREADCRUMB_LABELS = {
   companies: ['Relationships', 'Companies'],
   company: ['Relationships', 'Company'],
   email: ['Relationships', 'Email'],
-  engagement: ['Relationships', 'Engagement'],
   chat: ['Assistant', 'Chat'],
   ask: ['Assistant', 'Ask Docs'],
-  recipes: ['Assistant', 'Recipes'],
   workshop: ['Assistant', 'Agent Workshop'],
-  workflows: ['Assistant', 'Workflows'],
   settings: ['System', 'Settings'],
 };
 
@@ -832,7 +838,7 @@ function MobileBottomNav({ active, onOpenMore }) {
     <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 backdrop-blur lg:hidden pb-safe no-print">
       <div className="grid grid-cols-5">
         {tabs.map((t) => {
-          const isActive = active === t.id || (t.id === 'contacts' && active === 'companies') || (t.id === 'deals' && active === 'viewings');
+          const isActive = active === t.id || (t.id === 'contacts' && active === 'companies') || (t.id === 'deals' && (active === 'viewings' || active === 'deal-inbox'));
           return (
             <a
               key={t.id}
@@ -871,8 +877,8 @@ function DealsSubnav({ section }) {
   const summary = useResearchSummary(session.isOwner && section !== 'deal-inbox');
   const items = [
     { id: 'deals', label: 'Pipeline', href: '#/deals' },
-    ...(session.isOwner || section === 'deal-inbox' ? [{ id: 'deal-inbox', label: 'Deal inbox', href: '#/deal-inbox' }] : []),
-    { id: 'viewings', label: 'Viewings', href: '#/viewings' },
+    ...(session.isOwner || section === 'deal-inbox' ? [{ id: 'deal-inbox', label: 'Inbox', href: '#/deal-inbox' }] : []),
+    { id: 'viewings', label: 'Calendar', href: '#/viewings' },
     { id: 'buy-box', label: 'Buy box', href: '#/buy-box' },
     { id: 'areas', label: 'Area finder', href: '#/areas' },
     { id: 'rents', label: 'Rents', href: '#/rents' },
@@ -884,15 +890,18 @@ function DealsSubnav({ section }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
         <h1 className="hidden pb-1.5 font-display text-base font-bold tracking-tight text-ink sm:block">Deals</h1>
         <nav aria-label="Deals" className="no-scrollbar flex flex-1 gap-0.5 overflow-x-auto">
-          {items.map((i) => (
-            <a key={i.id} href={i.href} aria-current={section === i.id ? 'page' : undefined}
-              className={cx('-mb-px flex items-center gap-1 whitespace-nowrap border-b-2 px-2 py-1.5 text-[12.5px] font-semibold transition', section === i.id ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink')}>
+          {items.map((i) => {
+            const isTabActive = section === i.id || (i.id === 'viewings' && section === 'calendar');
+            return (
+            <a key={i.id} href={i.href} aria-current={isTabActive ? 'page' : undefined}
+              className={cx('-mb-px flex items-center gap-1 whitespace-nowrap border-b-2 px-2 py-1.5 text-[12.5px] font-semibold transition', isTabActive ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink')}>
               {i.label}
               {i.id === 'deal-inbox' && summary.data?.newCount > 0 && (
                 <span className="rounded-full bg-lime px-1.5 py-0.5 text-[10px] font-bold leading-none text-ink">{summary.data.newCount}</span>
               )}
             </a>
-          ))}
+            );
+          })}
         </nav>
       </div>
     </div>
@@ -955,11 +964,15 @@ function Shell() {
     case 'deal': page = <DealPage key={id} id={id} tab={tab} />; break;
     case 'workshop': page=<AgentWorkshop/>; break;
     case 'workflows': page = <WorkflowsPage />; break;
-    case 'recipes': page = <RecipesPage id={id} runId={id === 'runs' ? tab : undefined} />; break;
+    case 'recipes': page = <RecipesPage id={id} tab={id === 'runs' ? 'runs' : undefined} initialTab={id === 'runs' ? 'runs' : undefined} runId={id === 'runs' ? tab : undefined} />; break;
+    case 'call': page = <CallPage id={id} />; break;
     case 'buy-box': page = <BuyBoxPage />; break;
     case 'deals': page = <InboxPage />; break;
     case 'deal-inbox': page = <DealInbox item={id} />; break;
-    case 'viewings': page = <ViewingsPage id={id} />; break;
+    case 'viewings':
+    case 'calendar':
+      page = <ViewingsPage id={id} />;
+      break;
     case 'areas': page = <AreasPage />; break;
     case 'rents': page = <RentsPage />; break;
     case 'outreach': page = <OutreachPage id={id} />; break;
@@ -986,7 +999,7 @@ function Shell() {
     default: page = <TodayPage />;
   }
   const active = SECTION_NAV[section] ?? 'today';
-  const dealArea = ['deal', 'deals', 'buy-box', 'deal-inbox', 'viewings', 'areas', 'rents', 'outreach', 'assumptions'].includes(section);
+  const dealArea = ['deal', 'deals', 'buy-box', 'deal-inbox', 'viewings', 'calendar', 'areas', 'rents', 'outreach', 'assumptions'].includes(section);
   const canSwitchWorkspace = session.status === 'ready' && session.entities.length > 0;
   const fullBleed = section === 'workflows';
 

@@ -2,6 +2,8 @@
 // triage rule evaluation, inbox actions, DNC enforcement, and retention purge.
 
 import { FULL_ACCESS } from '../access.js';
+import { chatJson } from '../ai.js';
+import { audit } from '../audit.js';
 import { badRequest, notFound } from '../errors.js';
 import { newId } from '../ids.js';
 import { createRecord, ownerOn } from '../records.js';
@@ -516,5 +518,266 @@ export async function purgeExpiredRecordings(db, now = new Date()) {
   return {
     clearedRecordings: cleared.rows.length,
     purgedArchived: purged.rows.length,
+  };
+}
+
+export async function draftCallScript(
+  db,
+  { goal = '', contactName = '', company = '', propertyContext = '' } = {},
+  { askAi = null, fetchImpl = fetch, actor = 'owner' } = {},
+) {
+  const cleanGoal = String(goal || '').trim() || 'Follow up on property enquiry and check availability';
+  const ownerName = await resolveOwnerName(db);
+  const disclosure = buildDisclosure(ownerName);
+
+  const fallbackScript = [
+    `Hello${contactName ? ` ${contactName}` : ''}${company ? ` (${company})` : ''}.`,
+    `I'm calling regarding: ${cleanGoal}${propertyContext ? ` for ${propertyContext}` : ''}.`,
+    'Could you share your availability and any relevant pricing or next steps?',
+    `I'll pass the details back to ${ownerName} so they can confirm directly.`,
+  ].join(' ');
+
+  const fallback = {
+    script: fallbackScript,
+    disclosure,
+    suggestedGuardrails: {
+      maxMinutes: 6,
+      maxSpend: 250,
+      mayCommit: false,
+    },
+  };
+
+  if (!askAi?.url || !askAi?.model) return fallback;
+
+  try {
+    const aiRes = await chatJson({
+      db,
+      ai: askAi,
+      fetchImpl,
+      job: 'call_draft_script',
+      actor,
+      system: 'Draft a concise, polite UK English phone call script for an AI property assistant. Return strict JSON: {"script":string,"suggestedGuardrails":{"maxMinutes":number,"maxSpend":number,"mayCommit":boolean}}. Never request card/bank details or omit AI disclosure.',
+      user: JSON.stringify({ goal: cleanGoal, contactName, company, propertyContext, ownerName }),
+    });
+    if (aiRes && typeof aiRes.script === 'string' && aiRes.script.trim()) {
+      return {
+        script: aiRes.script.trim(),
+        disclosure,
+        suggestedGuardrails: {
+          maxMinutes: Number(aiRes.suggestedGuardrails?.maxMinutes) || 6,
+          maxSpend: Number(aiRes.suggestedGuardrails?.maxSpend) ?? 250,
+          mayCommit: Boolean(aiRes.suggestedGuardrails?.mayCommit),
+        },
+      };
+    }
+  } catch {
+    // Fall back deterministically when AI is unavailable
+  }
+  return fallback;
+}
+
+export async function placeOneShotCall(
+  db,
+  body = {},
+  { providers, actor = 'owner', now = new Date() } = {},
+) {
+  const {
+    contactId = null,
+    newContact = null,
+    propertyId = null,
+    dealId = null,
+    goal = '',
+    script = '',
+    guardrails = {},
+    scheduledFor = null,
+    retries = 0,
+    retryIntervalMins = 30,
+    mockScenario = null,
+  } = body || {};
+
+  let contact = null;
+  if (contactId) {
+    contact = (await db.query('SELECT * FROM contacts WHERE id = $1 AND deleted_at IS NULL', [contactId])).rows[0] || null;
+    if (!contact) throw notFound(`Contact ${contactId} not found`);
+  } else if (newContact && (newContact.name || newContact.phone)) {
+    const norm = normalizePhone(newContact.phone);
+    if (!norm) throw badRequest('Phone number is required for new contact');
+    const existing = await findContactByPhone(db, norm);
+    if (existing) {
+      contact = existing;
+    } else {
+      const id = newId();
+      const { rows } = await db.query(
+        `INSERT INTO contacts (id, name, phone, email, company, kind)
+         VALUES ($1, $2, $3, $4, $5, 'other') RETURNING *`,
+        [
+          id,
+          String(newContact.name || newContact.phone).trim(),
+          norm,
+          newContact.email ? String(newContact.email).trim() : null,
+          newContact.company ? String(newContact.company).trim() : null,
+        ],
+      );
+      contact = rows[0];
+      await audit(db, {
+        actor,
+        action: 'create',
+        recordType: 'contacts',
+        recordId: contact.id,
+        after: contact,
+      });
+    }
+  }
+
+  const phone = normalizePhone(contact?.phone || body.phone || newContact?.phone);
+  if (!phone) throw badRequest('A valid phone number or contact with a phone number is required');
+
+  const maxMinutes = Number(guardrails?.maxMinutes || 6);
+  const maxSpend = guardrails?.maxSpend !== undefined && guardrails?.maxSpend !== null && guardrails?.maxSpend !== ''
+    ? Number(guardrails.maxSpend)
+    : null;
+  const mayCommit = Boolean(guardrails?.mayCommit);
+  const autoBookCalendar = Boolean(guardrails?.autoBookCalendar);
+  const limits = {
+    maxCallMinutes: maxMinutes,
+    ...(maxSpend != null && Number.isFinite(maxSpend) ? { maxSpendGBP: maxSpend } : {}),
+    mayCommit,
+  };
+
+  const isMock = Boolean(providers?.dryRun || providers?.calls?.name === 'mock');
+  const gate = await checkSafetyGate(db, {
+    run: { id: null, dry_run: isMock, inputs: { to: phone, contactId: contact?.id || null }, limits },
+    step: { config: { brief: script || goal, goal } },
+    action: 'call.place',
+    recipient: phone,
+    contact,
+    now,
+    dryRun: isMock,
+  });
+  if (!gate.allowed) {
+    throw badRequest(gate.reason, { code: gate.code, deferUntil: gate.deferUntil || null });
+  }
+
+  const ownerName = await resolveOwnerName(db);
+  const disclosure = buildDisclosure(ownerName);
+  const brief = [goal, script].filter(Boolean).join('\n\n') || 'Follow up on property enquiry.';
+  const scenario = mockScenario || (autoBookCalendar || mayCommit ? 'booked' : 'quote_given');
+
+  const providerResult = await providers.calls.placeCall({
+    to: phone,
+    contactName: contact?.name || newContact?.name || undefined,
+    disclosure,
+    brief,
+    limits,
+    ownerName,
+    scenario,
+    idempotencyKey: `one-shot-call:${contact?.id || phone}:${now.toISOString().slice(0, 16)}:${newId().slice(0, 6)}`,
+  });
+
+  let callRecord = null;
+  if (providerResult.immediateResult) {
+    callRecord = await processCallEvent(
+      db,
+      {
+        ...providerResult.immediateResult,
+        contactId: contact?.id || gate.contact?.id || null,
+        propertyId: propertyId || null,
+      },
+      { providers, now },
+    );
+  } else {
+    const { rows } = await db.query(
+      `INSERT INTO call_records (id, direction, provider, provider_call_id, to_number, contact_id, property_id, started_at, status, summary)
+       VALUES ($1, 'outbound', $2, $3, $4, $5, $6, $7, 'completed', $8)
+       ON CONFLICT (provider, provider_call_id) DO UPDATE SET updated_at = now()
+       RETURNING *`,
+      [
+        newId(),
+        providerResult.provider || 'vapi',
+        providerResult.providerCallId,
+        phone,
+        contact?.id || null,
+        propertyId || null,
+        now.toISOString(),
+        `Outbound one-shot call queued (${goal || 'Call'}).`,
+      ],
+    );
+    callRecord = rows[0];
+  }
+
+  const actionsTaken = [];
+  const transcriptText = transcriptToText(callRecord?.transcript);
+  const combinedText = `${callRecord?.summary || ''} ${transcriptText}`.toLowerCase();
+  const agreedViewing = Boolean(
+    callRecord?.extracted?.booked
+    || /\b(pencil you in|booked|viewing|meeting|appointment|confirmed slot|thursday|tuesday)\b/i.test(combinedText),
+  );
+
+  if ((autoBookCalendar || mayCommit) && agreedViewing) {
+    const startAt = callRecord?.extracted?.startAt
+      || scheduledFor
+      || new Date(now.getTime() + 48 * 3600000).toISOString();
+    const title = `Viewing / Meeting: ${contact?.name || phone}${goal ? ` — ${goal.slice(0, 50)}` : ''}`;
+    const calId = newId();
+    await db.query(
+      `INSERT INTO recipe_calendar_events (id, run_id, property_id, calendar, title, start_at, tentative)
+       VALUES ($1, NULL, $2, 'work', $3, $4, $5)`,
+      [calId, propertyId || null, title, startAt, !mayCommit],
+    );
+    let viewingId = null;
+    try {
+      viewingId = newId();
+      await db.query(
+        `INSERT INTO viewings (id, deal_id, property_id, title, scheduled_for, status, event_type, source, notes, contact_id)
+         VALUES ($1, $2, $3, $4, $5, 'scheduled', 'viewing', 'nectaros', $6, $7)`,
+        [
+          viewingId,
+          dealId || null,
+          propertyId || null,
+          title,
+          startAt,
+          callRecord?.summary || goal || null,
+          contact?.id || null,
+        ],
+      );
+    } catch {
+      viewingId = null;
+    }
+    const act = {
+      type: 'calendar_viewing_booked',
+      calendarEventId: calId,
+      viewingId,
+      title,
+      startAt,
+      tentative: !mayCommit,
+    };
+    actionsTaken.push(act);
+    await writeRecipeAudit(db, {
+      actor,
+      type: 'call.one_shot_calendar_booked',
+      detail: { callId: callRecord?.id, ...act },
+    });
+  }
+
+  await writeRecipeAudit(db, {
+    actor,
+    type: 'call.one_shot_placed',
+    detail: {
+      callId: callRecord?.id || null,
+      providerCallId: providerResult.providerCallId,
+      contactId: contact?.id || null,
+      propertyId: propertyId || null,
+      dealId: dealId || null,
+      retries: Number(retries) || 0,
+      retryIntervalMins: Number(retryIntervalMins) || 30,
+      actionsTaken,
+    },
+  });
+
+  return {
+    call: callRecord,
+    providerResult,
+    contact,
+    actionsTaken,
   };
 }

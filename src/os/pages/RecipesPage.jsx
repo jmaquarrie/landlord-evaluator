@@ -121,118 +121,150 @@ export const STEP_CATEGORIES = [
 
 export const STEP_TYPES = [
   {
+    type: 'research.find',
+    category: 'records',
+    label: 'Find contacts / suppliers',
+    pill: 'research.find',
+    description: 'Find matching local tradespeople or contacts.',
+    icon: stepSvg(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>),
+    defaultConfig: { trade: 'roofer', query: '{{inputs.trade}} {{inputs.location}}', count: 3 },
+  },
+  {
     type: 'email.send',
     category: 'communicate',
     label: 'Send email',
+    pill: 'email.send',
     description: 'Send an email via Hermes or mock mail.',
     icon: stepSvg(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>),
-    defaultConfig: { account: 'personal', to: '{{item.email}}', subject: '', body: '' },
+    defaultConfig: { account: 'personal', to: '{{item.email}}', subject: '', body: '', commits: false },
   },
   {
     type: 'sms.send',
     category: 'communicate',
     label: 'Send SMS',
+    pill: 'sms.send',
     description: 'Send a text message via Twilio or mock SMS.',
     icon: stepSvg(<path d="M4 5h16v11H8l-4 4V5Z" />),
     defaultConfig: { to: '{{item.phone}}', body: '' },
   },
   {
-    type: 'call.outbound',
+    type: 'call.place',
     category: 'communicate',
     label: 'Place AI phone call',
+    pill: 'Vapi · Auto-disclosure',
     description: 'Call a contact with mandatory AI disclosure and structured extraction.',
     icon: stepSvg(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />),
-    defaultConfig: { to: '{{item.phone}}', contactName: '{{item.name}}', purpose: '', goal: '', maxMinutes: 6 },
+    defaultConfig: { to: '{{item.phone}}', contactName: '{{item.name}}', brief: '', gatherInfoOnly: true },
   },
   {
     type: 'notify',
     category: 'communicate',
     label: 'Push notification',
+    pill: 'notify',
     description: 'Send a summary alert to the owner via ntfy.',
     icon: stepSvg(<><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></>),
     defaultConfig: { title: '', message: '', priority: 'default' },
   },
   {
-    type: 'wait.delay',
+    type: 'wait.duration',
     category: 'flow',
     label: 'Wait / delay',
+    pill: 'wait.duration',
     description: 'Pause execution for a number of minutes, hours, or days.',
     icon: stepSvg(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>),
-    defaultConfig: { hours: 24 },
+    defaultConfig: { days: 1 },
   },
   {
     type: 'wait.event',
     category: 'flow',
     label: 'Wait for reply or event',
+    pill: 'wait.event',
     description: 'Pause until an email reply, SMS reply, or call finishes, with a timeout route.',
     icon: stepSvg(<><path d="M12 6v6l4 2" /><path d="M21 12a9 9 0 1 1-3-6.7" /><path d="M21 3v5h-5" /></>),
-    defaultConfig: { eventKind: 'email_reply', timeoutHours: 48 },
+    defaultConfig: { kind: 'email.reply', timeout: '2d' },
+  },
+  {
+    type: 'if',
+    category: 'flow',
+    label: 'If condition (AI)',
+    pill: 'If · AI',
+    description: 'Evaluate plain-English conditions with AI and trigger calendar, property, draft, or notification actions.',
+    icon: stepSvg(<><path d="M12 3l2.2 5.3L20 10l-5.3 2.2L12 18l-2.2-5.3L4 10l5.3-2.2L12 3Z" /></>),
+    defaultConfig: { rules: [{ condition: 'contact agrees to a viewing', action: 'update_calendar_viewing', note: '' }], else: '' },
   },
   {
     type: 'branch',
     category: 'flow',
     label: 'Branch / condition',
+    pill: 'branch',
     description: 'Route to different steps based on previous outputs or inputs.',
     icon: stepSvg(<><circle cx="6" cy="6" r="2" /><circle cx="18" cy="6" r="2" /><circle cx="18" cy="18" r="2" /><path d="M8 6h8M6 8v4a4 4 0 0 0 4 4h6" /></>),
-    defaultConfig: { rules: [{ label: 'Matches condition', field: '', op: 'equals', value: '', next: '' }], defaultNext: '' },
+    defaultConfig: { rules: [{ label: 'Matches condition', when: '', goto: '' }], else: '' },
   },
   {
     type: 'approval.ask',
     category: 'human',
     label: 'Ask owner approval',
+    pill: '1-tap push link',
     description: 'Pause and ask the owner to approve, reject, or pick an option.',
-    icon: stepSvg(<><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>),
-    defaultConfig: { title: 'Approve next action', summary: '', kind: 'other', timeoutHours: 48, options: [] },
+    icon: stepSvg(<><path d="M12 2.5 4.5 5.5v4.5c0 4.1 3 7.7 7.5 9 4.5-1.3 7.5-4.9 7.5-9V5.5L12 2.5Z" /><path d="m9 12 2 2 4-4" /></>),
+    defaultConfig: { title: 'Approve next action', summary: '', expiresInHours: 48, options: [] },
   },
   {
-    type: 'calendar.tentative',
+    type: 'calendar.add',
     category: 'human',
-    label: 'Create tentative calendar hold',
-    description: 'Hold a tentative slot on personal or work calendar pending confirmation.',
+    label: 'Add calendar event',
+    pill: 'calendar.add',
+    description: 'Hold a tentative slot or confirm a booking on personal or work calendar.',
     icon: stepSvg(<><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></>),
-    defaultConfig: { calendar: 'personal', title: '', startAt: '', endAt: '' },
+    defaultConfig: { calendar: 'work', title: '', startAt: '', endAt: '', tentative: true },
   },
   {
-    type: 'calendar.confirm',
-    category: 'human',
-    label: 'Confirm calendar booking',
-    description: 'Mark a tentative calendar hold as confirmed (should follow approval).',
-    icon: stepSvg(<><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18M9 15l2 2 4-4" /></>),
-    defaultConfig: { eventId: '', confirmationRef: '' },
-  },
-  {
-    type: 'property.log',
+    type: 'log',
     category: 'records',
     label: 'Log to property file',
+    pill: 'log',
     description: 'Write a note, quote, or outcome to the property timeline.',
     icon: stepSvg(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>),
-    defaultConfig: { propertyId: '{{inputs.property}}', entryType: 'note', text: '' },
+    defaultConfig: { entryType: 'note', text: '' },
   },
   {
-    type: 'ai.extract',
+    type: 'ai.decide',
     category: 'records',
-    label: 'AI extract / summarise',
-    description: 'Use NectarOS AI to compare quotes, extract fields, or draft a summary.',
+    label: 'AI decide / compare',
+    pill: 'ai.decide',
+    description: 'Use NectarOS AI to compare quotes, extract fields, or evaluate rules.',
     icon: stepSvg(<path d="M12 3l2.2 5.3L20 10l-5.3 2.2L12 18l-2.2-5.3L4 10l5.3-2.2L12 3Z" />),
-    defaultConfig: { prompt: '', input: '' },
+    defaultConfig: { prompt: '', rules: [] },
   },
 ];
 
+const CANONICAL_STEP_MAP = {
+  email: 'email.send',
+  sms: 'sms.send',
+  call: 'call.place',
+  'call.outbound': 'call.place',
+  'wait.delay': 'wait.duration',
+  wait: 'wait.duration',
+  'calendar.hold': 'calendar.add',
+  'calendar.tentative': 'calendar.add',
+  'calendar.book': 'calendar.add',
+  'calendar.confirm': 'calendar.add',
+  'property.log': 'log',
+  'ai.extract': 'ai.decide',
+};
+
+function canonicalType(type) {
+  return CANONICAL_STEP_MAP[type] || type;
+}
+
 function stepMeta(type) {
-  const normalized = {
-    email: 'email.send',
-    sms: 'sms.send',
-    call: 'call.outbound',
-    'call.place': 'call.outbound',
-    'wait.duration': 'wait.delay',
-    wait: 'wait.delay',
-    'calendar.hold': 'calendar.tentative',
-    'calendar.book': 'calendar.confirm',
-  }[type] || type;
+  const normalized = canonicalType(type);
   return STEP_TYPES.find((s) => s.type === normalized) || {
     type,
     category: 'records',
     label: type || 'Custom step',
+    pill: type || 'custom',
     description: 'Custom recipe step',
     icon: stepSvg(<circle cx="12" cy="12" r="4" />),
     defaultConfig: {},
@@ -240,57 +272,64 @@ function stepMeta(type) {
 }
 
 function stepTheme(type) {
-  const t = String(type || '');
+  const t = canonicalType(String(type || ''));
   if (t.startsWith('research')) {
     return {
-      iconBox: 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-500/20',
+      iconBox: 'bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-500/20',
+      badge: 'bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-500/20',
       tagTone: 'purple',
     };
   }
-  if (t === 'email.send' || t === 'email' || t === 'sms.send' || t === 'sms' || t === 'notify') {
+  if (t === 'email.send' || t === 'sms.send' || t === 'notify') {
     return {
-      iconBox: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-500/20',
+      iconBox: 'bg-sky-50 text-sky-600 ring-1 ring-inset ring-sky-500/20',
+      badge: 'bg-sky-50 text-sky-600 ring-1 ring-inset ring-sky-500/20',
       tagTone: 'info',
     };
   }
-  if (t.startsWith('wait')) {
+  if (t.startsWith('wait') || t === 'branch' || t === 'if') {
     return {
-      iconBox: 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-500/20',
+      iconBox: 'bg-amber-50 text-amber-600 ring-1 ring-inset ring-amber-500/20',
+      badge: 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-500/20',
       tagTone: 'warning',
     };
   }
-  if (t === 'call.place' || t === 'call.outbound' || t === 'call') {
+  if (t === 'call.place') {
     return {
-      iconBox: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20',
+      iconBox: 'bg-emerald-50 text-emerald-600 ring-1 ring-inset ring-emerald-600/20',
+      badge: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20',
       tagTone: 'success',
     };
   }
-  if (t === 'ai.decide' || t === 'ai.extract' || t === 'branch') {
+  if (t === 'ai.decide') {
     return {
-      iconBox: 'bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-500/20',
+      iconBox: 'bg-violet-50 text-violet-600 ring-1 ring-inset ring-violet-500/20',
+      badge: 'bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-500/20',
       tagTone: 'purple',
     };
   }
   if (t === 'approval.ask') {
     return {
-      iconBox: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20',
+      iconBox: 'bg-rose-50 text-rose-600 ring-1 ring-inset ring-rose-500/20',
+      badge: 'bg-rose-50 text-rose-600 ring-1 ring-inset ring-rose-500/20',
       tagTone: 'danger',
     };
   }
   return {
     iconBox: 'bg-teal-soft text-teal ring-1 ring-inset ring-teal/20',
+    badge: 'bg-teal-soft text-teal ring-1 ring-inset ring-teal/20',
     tagTone: 'accent',
   };
 }
 
-function SafetyGatePill({ className }) {
+function SafetyGatePill({ className, label = 'Safety Gate Active' }) {
   return (
-    <span className={cx('inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-medium text-teal ring-1 ring-inset ring-teal/20', className)}>
-      <svg viewBox="0 0 20 20" className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <span className={cx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-[11.5px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20', className)}>
+      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M10 2.5 4 5v4.5c0 3.7 2.5 6.8 6 8 3.5-1.2 6-4.3 6-8V5l-6-2.5Z" />
         <path d="m7.5 10 1.7 1.7 3.3-3.4" />
       </svg>
-      Safety gate active
+      {label}
     </span>
   );
 }
@@ -298,17 +337,17 @@ function SafetyGatePill({ className }) {
 function StepConnector({ onInsert, top = true, bottom = true, label = 'Insert step' }) {
   return (
     <div className="flex flex-col items-center">
-      {top && <span className="h-2.5 w-px bg-line" aria-hidden="true" />}
+      {top && <span className="h-3 w-px bg-line" aria-hidden="true" />}
       <button
         type="button"
         onClick={onInsert}
         title={label}
         aria-label={label}
-        className="flex h-8 w-8 items-center justify-center rounded-full border border-line bg-white text-sm font-semibold leading-none text-muted shadow-card transition hover:border-teal hover:bg-teal-soft hover:text-teal sm:h-6 sm:w-6"
+        className="flex h-6 w-6 items-center justify-center rounded-full border border-line bg-white text-xs font-semibold leading-none text-muted shadow-sm transition hover:border-teal hover:bg-teal-soft hover:text-teal"
       >
         +
       </button>
-      {bottom && <span className="h-2.5 w-px bg-line" aria-hidden="true" />}
+      {bottom && <span className="h-3 w-px bg-line" aria-hidden="true" />}
     </div>
   );
 }
@@ -329,72 +368,102 @@ function summariseTrigger(trigger) {
 function stepRefLabel(id, steps) {
   if (!id) return null;
   const found = (steps || []).find((s) => s.id === id);
-  return found ? `${found.label || found.id} (${found.id})` : `${id} (missing)`;
+  return found ? (found.name || found.label || found.id) : `${id}`;
 }
 
 function summariseStep(step, allSteps) {
   const cfg = step.config || {};
-  const loop = step.forEach ? ` for each item in ${step.forEach}` : '';
-  switch (step.type) {
+  const t = canonicalType(step.type);
+  const forEachExpr = cfg.forEach || step.forEach;
+  const loop = forEachExpr ? ` · Loop: ${forEachExpr}` : '';
+  switch (t) {
+    case 'research.find':
+      return `Count: ${cfg.count || 3} · Trade: ${cfg.trade || 'contacts'} · Extract business & contact info`;
     case 'email.send':
-    case 'email':
-      return `Email ${cfg.to || 'recipient'}${loop}${cfg.subject ? ` — "${cfg.subject}"` : ''}`;
+      return `${cfg.subject ? `Subject: "${cfg.subject}" · ` : ''}To: ${cfg.to || 'recipient'}${loop}`;
     case 'sms.send':
-    case 'sms':
-      return `Send SMS to ${cfg.to || 'recipient'}${loop}`;
+      return `SMS to ${cfg.to || 'recipient'}${loop}`;
     case 'call.place':
-    case 'call.outbound':
-    case 'call':
-      return `Call ${cfg.contactName || cfg.to || 'contact'}${loop}${cfg.purpose ? ` about "${cfg.purpose}"` : ''}`;
+      return `Call ${cfg.contactName || cfg.to || 'contact'}${cfg.brief || cfg.goal || cfg.purpose ? ` · ${String(cfg.brief || cfg.goal || cfg.purpose).slice(0, 70)}` : ''}`;
     case 'notify':
       return `Notify owner: ${cfg.title || cfg.message || 'push alert'}`;
-    case 'wait.duration':
-    case 'wait.delay':
-    case 'wait': {
+    case 'wait.duration': {
       const mins = Number(cfg.minutes || 0);
       const hrs = Number(cfg.hours || 0);
       const days = Number(cfg.days || 0);
+      if (cfg.until) return `Wait until promised date${cfg.offsetDays ? ` + ${cfg.offsetDays}d` : ''}`;
       if (days) return `Wait ${days} day${days === 1 ? '' : 's'}`;
       if (hrs) return `Wait ${hrs} hour${hrs === 1 ? '' : 's'}`;
       if (mins) return `Wait ${mins} minute${mins === 1 ? '' : 's'}`;
       return 'Wait before continuing';
     }
     case 'wait.event': {
-      const dur = cfg.timeoutDays
-        ? `${cfg.timeoutDays} day${cfg.timeoutDays === 1 ? '' : 's'}`
-        : cfg.timeoutHours
-          ? `${cfg.timeoutHours} hours`
-          : `${cfg.timeoutMinutes || 60} mins`;
-      const kind = (cfg.eventKind || 'reply').replace(/_/g, ' ');
-      const next = step.onSuccess || step.next ? `then go to ${stepRefLabel(step.onSuccess || step.next, allSteps)}` : 'then continue';
-      return `Wait up to ${dur} for ${kind}, ${next}`;
+      const dur = cfg.timeout
+        ? cfg.timeout
+        : cfg.timeoutDays
+          ? `${cfg.timeoutDays} day${cfg.timeoutDays === 1 ? '' : 's'}`
+          : cfg.timeoutHours
+            ? `${cfg.timeoutHours} hours`
+            : `${cfg.timeoutMinutes || 60} mins`;
+      const kind = (cfg.kind || cfg.eventKind || 'email reply').replace(/[._]/g, ' ');
+      return `Condition: Wait up to ${dur} for ${kind}`;
+    }
+    case 'if': {
+      const count = (cfg.rules || []).length;
+      const firstCond = cfg.rules?.[0]?.condition || cfg.rules?.[0]?.when;
+      return firstCond
+        ? `If ${firstCond}${count > 1 ? ` (+${count - 1} more)` : ''}`
+        : `Evaluate ${count} AI condition rule${count === 1 ? '' : 's'}`;
     }
     case 'branch': {
       const count = (cfg.rules || []).length;
       return `Check ${count} branch rule${count === 1 ? '' : 's'} and route accordingly`;
     }
     case 'approval.ask':
-      return `Ask owner to approve: "${cfg.title || step.label || 'next step'}"`;
-    case 'calendar.tentative':
-    case 'calendar.hold':
-      return `Hold tentative ${cfg.calendar || 'personal'} calendar slot${cfg.title ? ` for "${cfg.title}"` : ''}`;
-    case 'calendar.confirm':
-    case 'calendar.book':
-      return 'Confirm calendar booking';
-    case 'property.log':
-      return `Log ${cfg.entryType || 'note'} to property file`;
-    case 'ai.extract':
-      return `AI extract / summarise${cfg.prompt ? `: "${String(cfg.prompt).slice(0, 60)}"` : ''}`;
+      return `Notify owner via SMS/Push with 1-tap approval link: "${cfg.title || step.name || step.label || 'Approve'}"`;
+    case 'calendar.add':
+      return `${cfg.tentative === false || step.type === 'calendar.confirm' ? 'Confirm' : 'Tentative'} ${cfg.calendar || 'work'} calendar${cfg.title ? `: "${cfg.title}"` : ''}`;
+    case 'log':
+      return `Log ${cfg.entryType || 'note'} to property file${cfg.text ? `: "${String(cfg.text).slice(0, 60)}"` : ''}`;
+    case 'ai.decide':
+      return `AI Evaluation · ${cfg.prompt ? String(cfg.prompt).slice(0, 75) : 'Compare, extract & summarise'}`;
     default:
-      return step.label || step.type;
+      return step.name || step.label || step.type;
   }
 }
 
 function isCommitStep(step) {
   if (!step) return false;
+  const t = canonicalType(step.type);
   if (step.type === 'calendar.confirm' || step.type === 'calendar.book') return true;
+  if (t === 'calendar.add' && (step.config?.tentative === false || step.config?.confirmed === true)) return true;
   if (step.requiresCommit || step.config?.commits) return true;
   return false;
+}
+
+function stepTargetIds(step) {
+  const cfg = step?.config || {};
+  const targets = [];
+  if (typeof step.next === 'string' && step.next) targets.push(step.next);
+  if (step.next && typeof step.next === 'object') {
+    for (const k of ['onSuccess', 'onFailure', 'onTimeout', 'onExpired', 'else', 'default']) {
+      if (typeof step.next[k] === 'string' && step.next[k]) targets.push(step.next[k]);
+    }
+  }
+  if (step.onSuccess) targets.push(step.onSuccess);
+  if (step.onTimeout) targets.push(step.onTimeout);
+  if (step.onExpired) targets.push(step.onExpired);
+  if (step.onRejected) targets.push(step.onRejected);
+  const t = canonicalType(step.type);
+  if (t === 'branch' || t === 'if') {
+    for (const r of cfg.rules || []) {
+      const gt = r.goto || r.next || r.target;
+      if (gt) targets.push(gt);
+    }
+    if (cfg.else) targets.push(cfg.else);
+    if (cfg.defaultNext) targets.push(cfg.defaultNext);
+  }
+  return targets;
 }
 
 function validateRecipeLocally(recipe) {
@@ -428,63 +497,46 @@ function validateRecipeLocally(recipe) {
       if (idx === -1) continue;
       reachable.add(curId);
       const s = steps[idx];
-      const targets = [];
-      if (s.next) targets.push(s.next);
-      if (s.onSuccess) targets.push(s.onSuccess);
-      if (s.onTimeout) targets.push(s.onTimeout);
-      if (s.onExpired) targets.push(s.onExpired);
-      if (s.onRejected) targets.push(s.onRejected);
-      if (s.type === 'branch') {
-        for (const r of s.config?.rules || []) if (r.next) targets.push(r.next);
-        if (s.config?.defaultNext) targets.push(s.config.defaultNext);
-      }
-      // Sequential fallthrough if no explicit routing stops it
-      if (!s.next && !s.onSuccess && s.type !== 'branch' && idx + 1 < steps.length) {
+      const targets = stepTargetIds(s);
+      const t = canonicalType(s.type);
+      if (targets.length === 0 && t !== 'branch' && idx + 1 < steps.length && s.next !== null && s.config?.end !== true) {
         targets.push(steps[idx + 1].id);
       }
-      for (const t of targets) {
-        if (!ids.has(t)) {
-          errors.push({ stepId: s.id, message: `Step "${s.label || s.id}" routes to missing step "${t}".` });
-        } else if (!reachable.has(t)) {
-          queue.push(t);
+      if ((t === 'if' || t === 'branch') && !s.config?.else && !s.config?.defaultNext && !s.next && idx + 1 < steps.length) {
+        targets.push(steps[idx + 1].id);
+      }
+      for (const target of targets) {
+        if (!ids.has(target)) {
+          errors.push({ stepId: s.id, message: `Step "${s.name || s.label || s.id}" routes to missing step "${target}".` });
+        } else if (!reachable.has(target)) {
+          queue.push(target);
         }
       }
     }
   }
 
   for (const s of steps) {
+    const t = canonicalType(s.type);
     if (s.id && !reachable.has(s.id)) {
-      warnings.push({ stepId: s.id, message: `Step "${s.label || s.id}" (${s.id}) is unreachable from the start.` });
+      warnings.push({ stepId: s.id, message: `Step "${s.name || s.label || s.id}" (${s.id}) is unreachable from the start.` });
     }
-    if (s.type === 'wait.event') {
+    if (t === 'wait.event') {
       const cfg = s.config || {};
-      if (!cfg.timeoutMinutes && !cfg.timeoutHours && !cfg.timeoutDays) {
-        errors.push({ stepId: s.id, message: `Wait step "${s.label || s.id}" must set a timeout.` });
+      if (!cfg.timeout && !cfg.timeoutMinutes && !cfg.timeoutHours && !cfg.timeoutDays) {
+        errors.push({ stepId: s.id, message: `Wait step "${s.name || s.label || s.id}" must set a timeout.` });
       }
     }
-    if (s.type === 'wait.delay') {
+    if (t === 'wait.duration') {
       const cfg = s.config || {};
       if (!cfg.minutes && !cfg.hours && !cfg.days && !cfg.until) {
-        warnings.push({ stepId: s.id, message: `Delay step "${s.label || s.id}" has no duration set.` });
-      }
-    }
-    if (s.type === 'branch') {
-      const rules = s.config?.rules || [];
-      for (const r of rules) {
-        if (r.next && !ids.has(r.next)) {
-          errors.push({ stepId: s.id, message: `Branch rule "${r.label || r.value}" points to missing step "${r.next}".` });
-        }
-      }
-      if (s.config?.defaultNext && !ids.has(s.config.defaultNext)) {
-        errors.push({ stepId: s.id, message: `Branch default route points to missing step "${s.config.defaultNext}".` });
+        warnings.push({ stepId: s.id, message: `Delay step "${s.name || s.label || s.id}" has no duration set.` });
       }
     }
     if (s.config?.bypassSafety || s.config?.skipDisclosure || s.config?.ignoreDoNotCall) {
-      errors.push({ stepId: s.id, message: `Safety bypass flags are forbidden on "${s.label || s.id}".` });
+      errors.push({ stepId: s.id, message: `Safety bypass flags are forbidden on "${s.name || s.label || s.id}".` });
     }
   }
 
-  // Check unguarded commits: commit step without any preceding approval.ask
   let unguardedCommitStepId = null;
   for (let i = 0; i < steps.length; i++) {
     if (isCommitStep(steps[i])) {
@@ -494,7 +546,7 @@ function validateRecipeLocally(recipe) {
         warnings.push({
           stepId: steps[i].id,
           code: 'unguarded_commit',
-          message: `Commit step "${steps[i].label || steps[i].id}" has no preceding approval step.`,
+          message: `Commit step "${steps[i].name || steps[i].label || steps[i].id}" has no preceding approval step.`,
         });
         break;
       }
@@ -522,21 +574,22 @@ function autoFixInsertApproval(recipe, targetStepId) {
   const approvalStep = {
     id: approvalId,
     type: 'approval.ask',
-    label: target ? `Approve: ${target.label || target.id}` : 'Owner approval',
+    name: target ? `Approve: ${target.name || target.label || target.id}` : 'Owner approval',
     config: {
-      title: target ? `Approve ${target.label || target.id}` : 'Approve booking / commitment',
+      title: target ? `Approve ${target.name || target.label || target.id}` : 'Approve booking / commitment',
       summary: 'Review details before confirming.',
-      kind: 'other',
-      timeoutHours: 48,
+      expiresInHours: 48,
       options: [],
     },
-    ...(target ? { onSuccess: target.id } : {}),
+    ...(target ? { next: { onSuccess: target.id, onFailure: null, onExpired: null } } : {}),
   };
 
-  // Rewire explicit references pointing directly to targetStepId so they route through approval
   if (target) {
     for (const s of steps) {
       if (s.next === target.id) s.next = approvalId;
+      if (s.next && typeof s.next === 'object') {
+        if (s.next.onSuccess === target.id) s.next.onSuccess = approvalId;
+      }
       if (s.onSuccess === target.id) s.onSuccess = approvalId;
     }
   }
@@ -553,10 +606,13 @@ function blankRecipe() {
     version: 1,
     enabled: true,
     is_example: false,
+    is_one_shot: false,
+    attached_record_type: null,
+    attached_record_id: null,
     trigger: { kind: 'manual' },
     inputs: [],
     limits: {
-      maxSpendGBP: 0,
+      maxSpendGBP: 450,
       mayCommit: false,
       maxCallsPerRun: 5,
       maxCallMinutes: 8,
@@ -568,22 +624,87 @@ function blankRecipe() {
   };
 }
 
+// ================================================================= RecordAttachmentField
+
+const ATTACH_RECORD_TYPES = [
+  { value: '', label: 'None (general)' },
+  { value: 'property', label: 'Property' },
+  { value: 'deal', label: 'Deal' },
+  { value: 'project', label: 'Project' },
+  { value: 'contact', label: 'Contact' },
+  { value: 'task', label: 'Task' },
+];
+
+const RECORD_ENDPOINT = {
+  property: '/api/properties',
+  deal: '/api/deals',
+  project: '/api/projects',
+  contact: '/api/contacts',
+  task: '/api/tasks',
+};
+
+function recordOptionLabel(type, r) {
+  if (!r) return '';
+  if (type === 'property') return [r.name, r.address, r.postcode].filter(Boolean).join(' · ') || r.id;
+  if (type === 'deal') return r.data?.address || r.data?.name || r.stage || r.id;
+  if (type === 'contact') return [r.name, r.company, r.email || r.phone].filter(Boolean).join(' · ') || r.id;
+  return r.name || r.title || r.id;
+}
+
+function RecordAttachmentField({ recordType, recordId, onChange, label = 'Attach to record (optional)' }) {
+  const endpoint = recordType ? RECORD_ENDPOINT[recordType] : null;
+  const load = useLoad(
+    () => (endpoint ? api.get(endpoint, { limit: 200 }).catch(() => []) : Promise.resolve([])),
+    `attach-records:${recordType || 'none'}`,
+  );
+  const rows = Array.isArray(load.data) ? load.data : [];
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      <Select
+        label={label}
+        value={recordType || ''}
+        onChange={(nextType) => onChange({ recordType: nextType || null, recordId: null })}
+        options={ATTACH_RECORD_TYPES}
+      />
+      {recordType ? (
+        <Select
+          label="Record"
+          value={recordId || ''}
+          onChange={(nextId) => onChange({ recordType, recordId: nextId || null })}
+          options={[
+            { value: '', label: load.loading ? 'Loading…' : `Select ${recordType}…` },
+            ...rows.map((r) => ({ value: r.id, label: recordOptionLabel(recordType, r) })),
+          ]}
+        />
+      ) : (
+        <div className="flex items-end pb-1 text-xs text-muted">
+          Optional: link runs to a property, deal, project, contact, or task.
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ================================================================= StartRunModal
 
-export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, record, onClose, onStarted }) {
+export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, record, recordType: propRecordType = null, defaultDryRun = false, onClose, onStarted }) {
+  const resolvedInitialRecordType = propRecordType || initialInputs.recordType || null;
+  const resolvedInitialRecordId = record?.id || initialInputs.recordId || null;
   const history = useLoad(() => record ? api.get('/api/runs', {
-    recordType: initialInputs.recordType, recordId: record.id, limit: 5,
+    recordType: resolvedInitialRecordType, recordId: record.id, limit: 5,
   }) : Promise.resolve([]), record?.id);
   const [building, setBuilding] = useState(false);
   const recipesLoad = useLoad(() => api.get('/api/recipes'), 'start-run-recipes');
   const contactsLoad = useLoad(() => api.get('/api/contacts', { limit: 200 }).catch(() => []), 'start-run-contacts');
 
-
-  const recipes = useMemo(() => (recipesLoad.data || []).filter(r => initialRecipeId || r.enabled), [recipesLoad.data, initialRecipeId]);
+  const recipes = useMemo(() => (recipesLoad.data || []).filter((r) => initialRecipeId || r.enabled || r.is_example), [recipesLoad.data, initialRecipeId]);
   const [selectedId, setSelectedId] = useState(initialRecipeId || '');
   useEffect(() => {
     if (initialRecipeId) setSelectedId(initialRecipeId);
-    else if (!selectedId && recipes.length) setSelectedId(recipes[0].id);
+    else if (!selectedId && recipes.length) {
+      const firstEnabled = recipes.find((r) => r.enabled) || recipes[0];
+      setSelectedId(firstEnabled.id);
+    }
   }, [initialRecipeId, recipes, selectedId]);
 
   const recipe = useMemo(() => recipes.find((r) => r.id === selectedId) || null, [recipes, selectedId]);
@@ -593,6 +714,10 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
   const [editingRecipient, setEditingRecipient] = useState(false);
   const [inputs, setInputs] = useState(() => ({ ...initialInputs }));
   const [limits, setLimits] = useState({});
+  const [attachRecord, setAttachRecord] = useState(() => ({
+    recordType: resolvedInitialRecordType,
+    recordId: resolvedInitialRecordId,
+  }));
   const [mockScenario, setMockScenario] = useState('booked');
   const [manualContact, setManualContact] = useState({ name: '', email: '', phone: '' });
   const [contactFilter, setContactFilter] = useState('');
@@ -602,6 +727,12 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
   useEffect(() => {
     if (!recipe) return;
     setEditingRecipient(false);
+    if (!resolvedInitialRecordType && !resolvedInitialRecordId && recipe.attached_record_type) {
+      setAttachRecord({
+        recordType: recipe.attached_record_type,
+        recordId: recipe.attached_record_id || null,
+      });
+    }
     const nextInputs = { ...initialInputs };
     const linked = contactsLoad.data?.find(c => c.id === initialInputs.contactId);
     const fields = sequenceFields(record || linked);
@@ -650,13 +781,14 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
 
   const resolvedPropertyId = useMemo(() => {
     if (initialInputs.propertyId) return initialInputs.propertyId;
+    if (attachRecord.recordType === 'property' && attachRecord.recordId) return attachRecord.recordId;
     const propInput = (recipe?.inputs || []).find((i) => i.type === 'property');
     if (propInput && inputs[propInput.key]) {
       const val = inputs[propInput.key];
       return typeof val === 'object' ? val.id : val;
     }
     return undefined;
-  }, [initialInputs.propertyId, recipe, inputs]);
+  }, [initialInputs.propertyId, attachRecord, recipe, inputs]);
 
   const submit = async (dryRun) => {
     if (!recipe) return;
@@ -672,9 +804,15 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
         ...(limits.expiresAfterDays !== '' ? { expiresAfterDays: rl.expiresAfterDays !== undefined ? Math.min(rl.expiresAfterDays, Number(limits.expiresAfterDays)) : Number(limits.expiresAfterDays) } : {}),
       };
       const path = dryRun ? `/api/recipes/${recipe.id}/dry-run` : `/api/recipes/${recipe.id}/runs`;
-      const payload = dryRun
-        ? { inputs, limits: tightenedLimits, mockScenario, ...(resolvedPropertyId ? { propertyId: resolvedPropertyId } : {}) }
-        : { inputs, limits: tightenedLimits, dryRun: false, ...(resolvedPropertyId ? { propertyId: resolvedPropertyId } : {}) };
+      const payload = {
+        inputs,
+        limits: tightenedLimits,
+        ...(dryRun ? { mockScenario } : { dryRun: false }),
+        ...(resolvedPropertyId ? { propertyId: resolvedPropertyId } : {}),
+        ...(attachRecord.recordType && attachRecord.recordId
+          ? { record_type: attachRecord.recordType, record_id: attachRecord.recordId }
+          : {}),
+      };
       const res = await api.post(path, payload);
       const createdRunId = res?.run?.id || res?.id;
       if (onStarted) {
@@ -839,7 +977,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
     );
   };
 
-  if (building) return <SequenceBuilder record={record} onClose={() => setBuilding(false)} onSaved={saved => {
+  if (building) return <SequenceBuilder record={record} recordType={resolvedInitialRecordType} onClose={() => setBuilding(false)} onSaved={saved => {
     recipesLoad.setData(list => [...(list || []),saved]);
     setSelectedId(saved.id);
     setBuilding(false);
@@ -847,7 +985,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
   const simple = isSequence(recipe);
   const problem = sequenceProblem(recipe, inputs);
   const showFields = !simple || editingRecipient || !!problem;
-  const preview = value => value.replace(/\{\{inputs\.([\w-]+)\}\}/g, (_,key) => inputs[key] || '['+key+']');
+  const preview = value => String(value || '').replace(/\{\{inputs\.([\w-]+)\}\}/g, (_,key) => inputs[key] || '['+key+']');
   const firstTwo = (recipe?.steps || []).slice(0, 2);
 
   return (
@@ -859,11 +997,11 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="secondary" onClick={() => submit(true)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
-            {busy ? 'Running…' : 'Dry run'}
+          <Button variant={defaultDryRun ? 'primary' : 'secondary'} onClick={() => submit(true)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
+            {busy ? 'Running…' : 'Dry Run'}
           </Button>
-          <Button variant="primary" onClick={() => submit(false)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
-            {busy ? 'Starting…' : 'Start live run'}
+          <Button variant={defaultDryRun ? 'secondary' : 'primary'} onClick={() => submit(false)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
+            {busy ? 'Starting…' : 'Start Run'}
           </Button>
         </>
       }
@@ -876,19 +1014,29 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
             {run.recipe_name} · {run.dry_run ? 'Test · ' : ''}{run.status}
           </a>)}
         </details>}
-        {record && <Button variant="accent" onClick={() => setBuilding(true)} disabled={recipesLoad.loading}>+ New sequence</Button>}
+        {record && <Button variant="accent" onClick={() => setBuilding(true)} disabled={recipesLoad.loading}>+ New recipe</Button>}
         {!initialRecipeId && recipes.length > 0 && (
           <Select
             label="Recipe"
             value={selectedId}
             onChange={setSelectedId}
-            options={recipes.map((r) => ({ value: r.id, label: `${r.name} (v${r.version})` }))}
+            options={recipes.map((r) => ({ value: r.id, label: `${r.name} (v${r.version})${!r.enabled ? ' [Sample · disabled]' : ''}` }))}
           />
+        )}
+        {!record && recipe && (
+          <div className="rounded-lg border border-line bg-paper/40 p-3">
+            <RecordAttachmentField
+              recordType={attachRecord.recordType}
+              recordId={attachRecord.recordId}
+              onChange={setAttachRecord}
+              label="Attach run to record (optional)"
+            />
+          </div>
         )}
         {recipesLoad.loading && !recipe ? (
           <Loading />
         ) : !recipe ? (
-          <Notice>No enabled recipes found.</Notice>
+          <Notice>No recipes found.</Notice>
         ) : (
           <>
             {simple && !showFields && <div className="flex flex-wrap items-center justify-between gap-2">
@@ -920,7 +1068,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
               <ol>{recipe.steps.filter(s => s.type !== 'approval.ask').map(({id,type,config}) =>
                 <TimelineStep key={id} type={type}>
                   <div className="break-words px-3 py-2">
-                    <strong>{type === 'wait.event' ? 'Stop on reply within '+config.timeoutDays+' day(s)' : type === 'wait.duration' ? summariseStep({type,config}, recipe.steps) : (type === 'call.place' ? 'Call ' : 'Email ') + preview(config.to)}</strong>
+                    <strong>{type === 'wait.event' ? 'Stop on reply within '+(config.timeoutDays || config.timeout || '2')+' day(s)' : type === 'wait.duration' ? summariseStep({type,config}, recipe.steps) : (type === 'call.place' ? 'Call ' : 'Email ') + preview(config.to)}</strong>
                     {config.subject && <p className="my-1 font-medium text-teal">{preview(config.subject)}</p>}
                     <div className="whitespace-pre-wrap text-muted">{preview(config.brief || config.body || '')}</div>
                   </div>
@@ -1130,8 +1278,120 @@ function StepPickerModal({ onPick, onClose }) {
 
 // ================================================================= Step Config Modal / Drawer
 
-function StepConfigModal({ step, allSteps, inputsList, onSave, onClose }) {
-  const [form, setForm] = useState(() => JSON.parse(JSON.stringify(step)));
+const IF_PRESETS = [
+  { label: 'Agrees to viewing → Calendar', condition: 'contact agrees to a viewing', action: 'update_calendar_viewing', note: 'Book tentative viewing' },
+  { label: 'Sends invoice → Attach to property', condition: 'contact sends an invoice', action: 'attach_invoice_to_property', note: 'Invoice received' },
+  { label: 'Price agreed → Notify', condition: 'price agreed within budget', action: 'notify_owner', note: 'Price agreed within budget' },
+  { label: 'Disagrees → Save draft reply', condition: 'contact disagrees or declines', action: 'draft_reply_to_drafts', note: 'Draft polite follow-up reply' },
+];
+
+const IF_ACTIONS = [
+  { value: 'update_calendar_viewing', label: 'Update calendar viewing' },
+  { value: 'attach_invoice_to_property', label: 'Attach invoice to property' },
+  { value: 'notify_owner', label: 'Notify owner' },
+  { value: 'draft_reply_to_drafts', label: 'Save draft reply to Drafts' },
+  { value: 'custom', label: 'Route to step / custom' },
+];
+
+function IfRulesEditor({ rules = [], onChange, otherStepOptions }) {
+  const list = Array.isArray(rules) ? rules : [];
+  const addPreset = (p) => {
+    onChange([...list, { condition: p.condition, action: p.action, note: p.note, goto: '' }]);
+  };
+  return (
+    <div className="space-y-3 rounded-lg border border-line p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-ink">AI-powered If conditions</span>
+        <Button size="sm" onClick={() => onChange([...list, { condition: '', action: 'notify_owner', note: '', goto: '' }])}>
+          + Add condition
+        </Button>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {IF_PRESETS.map((p) => (
+          <button
+            key={p.label}
+            type="button"
+            onClick={() => addPreset(p)}
+            className="rounded-full border border-teal/25 bg-teal-soft/50 px-2.5 py-1 text-[11px] font-medium text-teal hover:bg-teal-soft"
+          >
+            + {p.label}
+          </button>
+        ))}
+      </div>
+      {list.length === 0 ? (
+        <p className="text-xs text-muted">No If conditions yet. Click a preset pill above or add your own plain-English condition.</p>
+      ) : (
+        <div className="space-y-2">
+          {list.map((r, i) => (
+            <div key={i} className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Rule {i + 1}</span>
+                <button
+                  type="button"
+                  className="text-xs font-medium text-rose-700 hover:underline"
+                  onClick={() => onChange(list.filter((_, j) => j !== i))}
+                >
+                  Remove
+                </button>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <TextInput
+                  label="If (plain English)"
+                  placeholder="e.g. contact agrees to a viewing"
+                  value={r.condition ?? r.when ?? r.if ?? ''}
+                  onChange={(v) => {
+                    const next = [...list];
+                    next[i] = { ...r, condition: v, when: undefined };
+                    onChange(next);
+                  }}
+                />
+                <Select
+                  label="Then action"
+                  value={r.action || 'custom'}
+                  onChange={(v) => {
+                    const next = [...list];
+                    next[i] = { ...r, action: v };
+                    onChange(next);
+                  }}
+                  options={IF_ACTIONS}
+                />
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <TextInput
+                  label="Note / title (optional)"
+                  placeholder="e.g. Viewing confirmed with agent"
+                  value={r.note || ''}
+                  onChange={(v) => {
+                    const next = [...list];
+                    next[i] = { ...r, note: v };
+                    onChange(next);
+                  }}
+                />
+                <Select
+                  label="And go to step (optional)"
+                  value={r.goto || r.next || ''}
+                  onChange={(v) => {
+                    const next = [...list];
+                    next[i] = { ...r, goto: v || '', next: undefined };
+                    onChange(next);
+                  }}
+                  options={otherStepOptions}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StepConfigModal({ step, allSteps, inputsList, onSave, onMove, onDuplicate, onDelete, onClose }) {
+  const [form, setForm] = useState(() => {
+    const copy = JSON.parse(JSON.stringify(step));
+    if (!copy.name && copy.label) copy.name = copy.label;
+    return copy;
+  });
   const activeFieldRef = useRef({ el: null, field: null, setter: null });
 
   const registerFocus = (field, setter) => (e) => {
@@ -1155,9 +1415,8 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onClose }) {
       });
       return;
     }
-    // Fallback: copy to clipboard or append to main body/message/text field
     const cfg = form.config || {};
-    const fallbackKey = ['body', 'message', 'text', 'purpose', 'prompt', 'summary', 'subject', 'title'].find((k) => k in cfg);
+    const fallbackKey = ['body', 'message', 'text', 'brief', 'goal', 'prompt', 'summary', 'subject', 'title'].find((k) => k in cfg);
     if (fallbackKey) {
       setCfg(fallbackKey, `${cfg[fallbackKey] || ''}${token}`);
     } else {
@@ -1172,8 +1431,8 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onClose }) {
   const currentIdx = allSteps.findIndex((s) => s.id === step.id);
   const earlierSteps = currentIdx > 0 ? allSteps.slice(0, currentIdx) : [];
   const otherStepOptions = [
-    { value: '', label: 'Next step in sequence (or end)' },
-    ...allSteps.filter((s) => s.id !== form.id).map((s) => ({ value: s.id, label: `${s.label || s.id} (${s.id})` })),
+    { value: '', label: 'Next step in recipe (or end)' },
+    ...allSteps.filter((s) => s.id !== form.id).map((s) => ({ value: s.id, label: `${s.name || s.label || s.id} (${s.id})` })),
   ];
 
   const chips = [
@@ -1190,45 +1449,59 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onClose }) {
   ];
 
   const cfg = form.config || {};
+  const canon = canonicalType(form.type);
   const meta = stepMeta(form.type);
+  const nextObj = form.next && typeof form.next === 'object' ? form.next : null;
 
   return (
     <Modal
       open
       wide
-      title={`Configure step: ${meta.label}`}
+      title={`Edit step: ${form.name || form.label || meta.label}`}
       onClose={onClose}
       footer={
-        <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button
-            variant="primary"
-            disabled={!String(form.id || '').trim()}
-            onClick={() => onSave(form)}
-          >
-            Save step
-          </Button>
-        </>
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {onMove && (
+              <>
+                <Button size="sm" disabled={currentIdx <= 0} onClick={() => onMove(-1)}>Move up</Button>
+                <Button size="sm" disabled={currentIdx >= allSteps.length - 1} onClick={() => onMove(1)}>Move down</Button>
+              </>
+            )}
+            {onDuplicate && <Button size="sm" onClick={() => onDuplicate()}>Duplicate</Button>}
+            {onDelete && <Button size="sm" variant="danger" onClick={() => onDelete()}>Delete step</Button>}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button onClick={onClose}>Cancel</Button>
+            <Button
+              variant="primary"
+              disabled={!String(form.id || '').trim()}
+              onClick={() => onSave(form)}
+            >
+              Save step
+            </Button>
+          </div>
+        </div>
       }
     >
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <TextInput
-            label="Step ID"
-            value={form.id}
-            onChange={(v) => setForm({ ...form, id: v.replace(/\s+/g, '_') })}
-          />
-          <TextInput
-            label="Label"
+            label="Step title"
             placeholder={meta.label}
-            value={form.label || ''}
-            onChange={(v) => setForm({ ...form, label: v })}
+            value={form.name ?? form.label ?? ''}
+            onChange={(v) => setForm({ ...form, name: v, label: v })}
           />
           <Select
             label="Step type"
-            value={form.type}
+            value={canon}
             onChange={(v) => setForm({ ...form, type: v, config: { ...(stepMeta(v).defaultConfig || {}), ...(form.config || {}) } })}
             options={STEP_TYPES.map((t) => ({ value: t.type, label: t.label }))}
+          />
+          <TextInput
+            label="Step ID"
+            value={form.id}
+            onChange={(v) => setForm({ ...form, id: v.replace(/\s+/g, '_') })}
           />
         </div>
 
@@ -1252,22 +1525,35 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onClose }) {
         </div>
 
         <TextInput
-          label="Repeat for each item (optional)"
-          placeholder="e.g. {{inputs.contacts}}"
-          value={form.forEach || ''}
-          onFocus={registerFocus('forEach', (v) => setForm((f) => ({ ...f, forEach: v })))}
-          onChange={(v) => setForm({ ...form, forEach: v })}
+          label="Repeat for each item (forEach, optional)"
+          placeholder="e.g. {{steps.find.output.items}}"
+          value={cfg.forEach ?? form.forEach ?? ''}
+          onFocus={registerFocus('forEach', (v) => setCfg('forEach', v))}
+          onChange={(v) => setForm((f) => ({ ...f, forEach: undefined, config: { ...(f.config || {}), forEach: v || undefined } }))}
         />
 
-        {/* Type-specific configuration */}
-        {(form.type === 'email.send' || form.type === 'email') && (
+        {canon === 'research.find' && (
+          <div className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-3">
+            <TextInput label="Trade / category" value={cfg.trade || ''} onFocus={registerFocus('trade', (v) => setCfg('trade', v))} onChange={(v) => setCfg('trade', v)} />
+            <TextInput label="Search query" value={cfg.query || ''} onFocus={registerFocus('query', (v) => setCfg('query', v))} onChange={(v) => setCfg('query', v)} />
+            <TextInput label="Count" type="number" min="1" max="20" value={cfg.count ?? 3} onChange={(v) => setCfg('count', Number(v) || 3)} />
+          </div>
+        )}
+
+        {canon === 'email.send' && (
           <div className="space-y-3 rounded-lg border border-line p-3">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
               <Select
                 label="Mail account"
                 value={cfg.account || 'personal'}
                 onChange={(v) => setCfg('account', v)}
                 options={[{ value: 'personal', label: 'Personal' }, { value: 'work', label: 'Work' }]}
+              />
+              <Select
+                label="Channel"
+                value={cfg.channel || 'email'}
+                onChange={(v) => setCfg('channel', v)}
+                options={[{ value: 'email', label: 'Email' }, { value: 'auto', label: 'Auto (email / call)' }]}
               />
               <TextInput
                 label="To"
@@ -1289,10 +1575,15 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onClose }) {
               onFocus={registerFocus('body', (v) => setCfg('body', v))}
               onChange={(v) => setCfg('body', v)}
             />
+            <Toggle
+              label="Commits to spend / booking (requires prior approval step)"
+              checked={Boolean(cfg.commits)}
+              onChange={(v) => setCfg('commits', v)}
+            />
           </div>
         )}
 
-        {(form.type === 'sms.send' || form.type === 'sms') && (
+        {canon === 'sms.send' && (
           <div className="space-y-3 rounded-lg border border-line p-3">
             <TextInput
               label="To phone number"
@@ -1310,10 +1601,10 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onClose }) {
           </div>
         )}
 
-        {(form.type === 'call.outbound' || form.type === 'call') && (
+        {canon === 'call.place' && (
           <div className="space-y-3 rounded-lg border border-line p-3">
             <Notice tone="neutral">
-              Mandatory AI disclosure is always prepended automatically before the purpose/script.
+              Mandatory AI disclosure is always prepended automatically before the brief/script.
             </Notice>
             <div className="grid gap-3 sm:grid-cols-3">
               <TextInput
@@ -1336,23 +1627,22 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onClose }) {
                 onChange={(v) => setCfg('maxMinutes', v === '' ? '' : Number(v))}
               />
             </div>
-            <TextInput
-              label="Call purpose"
-              value={cfg.purpose || ''}
-              onFocus={registerFocus('purpose', (v) => setCfg('purpose', v))}
-              onChange={(v) => setCfg('purpose', v)}
-            />
             <TextArea
-              label="Goal / questions to ask"
+              label="Call brief / script & questions to ask"
               rows={3}
-              value={cfg.goal || ''}
-              onFocus={registerFocus('goal', (v) => setCfg('goal', v))}
-              onChange={(v) => setCfg('goal', v)}
+              value={cfg.brief ?? cfg.goal ?? cfg.purpose ?? ''}
+              onFocus={registerFocus('brief', (v) => setCfg('brief', v))}
+              onChange={(v) => setCfg('brief', v)}
+            />
+            <Toggle
+              label="Gather info only (do not commit on call)"
+              checked={cfg.gatherInfoOnly !== false}
+              onChange={(v) => setCfg('gatherInfoOnly', v)}
             />
           </div>
         )}
 
-        {form.type === 'notify' && (
+        {canon === 'notify' && (
           <div className="space-y-3 rounded-lg border border-line p-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <TextInput
@@ -1383,7 +1673,7 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onClose }) {
           </div>
         )}
 
-        {(form.type === 'wait.delay' || form.type === 'wait') && (
+        {canon === 'wait.duration' && (
           <div className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-3">
             <TextInput
               label="Days"
@@ -1409,98 +1699,63 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onClose }) {
           </div>
         )}
 
-        {form.type === 'wait.event' && (
+        {canon === 'wait.event' && (
           <div className="space-y-3 rounded-lg border border-line p-3">
             <div className="grid gap-3 sm:grid-cols-3">
               <Select
                 label="Event to wait for"
-                value={cfg.eventKind || 'email_reply'}
-                onChange={(v) => setCfg('eventKind', v)}
+                value={cfg.kind || cfg.eventKind || 'email.reply'}
+                onChange={(v) => setCfg('kind', v)}
                 options={[
-                  { value: 'email_reply', label: 'Email reply' },
-                  { value: 'sms_reply', label: 'SMS reply' },
-                  { value: 'call_completed', label: 'Call completed' },
-                  { value: 'webhook', label: 'External webhook' },
+                  { value: 'email.reply', label: 'Email reply' },
+                  { value: 'sms.inbound', label: 'SMS reply' },
+                  { value: 'call.completed', label: 'Call completed' },
                 ]}
               />
               <TextInput
-                label="Timeout (hours)"
-                type="number"
-                min="1"
-                value={cfg.timeoutHours ?? 48}
-                onChange={(v) => setCfg('timeoutHours', v === '' ? '' : Number(v))}
+                label="Timeout (e.g. 2d, 48h)"
+                value={cfg.timeout || (cfg.timeoutDays ? `${cfg.timeoutDays}d` : cfg.timeoutHours ? `${cfg.timeoutHours}h` : '2d')}
+                onChange={(v) => setCfg('timeout', v)}
               />
               <TextInput
-                label="Match key (optional)"
-                placeholder="e.g. threadId"
-                value={cfg.matchKey || ''}
-                onFocus={registerFocus('matchKey', (v) => setCfg('matchKey', v))}
-                onChange={(v) => setCfg('matchKey', v)}
+                label="Match threads from step ID"
+                placeholder="e.g. sendEmails"
+                value={cfg.matchThreadsFrom || ''}
+                onChange={(v) => setCfg('matchThreadsFrom', v)}
               />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Select label="On event received (onSuccess)" value={form.onSuccess || ''} onChange={(v) => setForm({ ...form, onSuccess: v || undefined })} options={otherStepOptions} />
-              <Select label="On timeout (onTimeout)" value={form.onTimeout || ''} onChange={(v) => setForm({ ...form, onTimeout: v || undefined })} options={otherStepOptions} />
+              <Select
+                label="Route A · On event received (onSuccess)"
+                value={nextObj?.onSuccess || form.onSuccess || ''}
+                onChange={(v) => setForm({ ...form, next: { ...(nextObj || {}), onSuccess: v || undefined } })}
+                options={otherStepOptions}
+              />
+              <Select
+                label="Route B · On timeout (onTimeout)"
+                value={nextObj?.onTimeout || form.onTimeout || ''}
+                onChange={(v) => setForm({ ...form, next: { ...(nextObj || {}), onTimeout: v || undefined } })}
+                options={otherStepOptions}
+              />
             </div>
           </div>
         )}
 
-        {form.type === 'branch' && (
-          <div className="space-y-3 rounded-lg border border-line p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-ink">Branch rules (first match wins)</span>
-              <Button
-                size="sm"
-                onClick={() => setCfg('rules', [...(cfg.rules || []), { label: '', field: '', op: 'equals', value: '', next: '' }])}
-              >
-                + Add rule
-              </Button>
-            </div>
-            {(cfg.rules || []).map((r, i) => (
-              <div key={i} className="grid gap-2 rounded border border-line bg-paper/40 p-2 sm:grid-cols-5">
-                <input placeholder="Label" value={r.label || ''} onChange={(e) => {
-                  const next = [...(cfg.rules || [])];
-                  next[i] = { ...r, label: e.target.value };
-                  setCfg('rules', next);
-                }} className="h-8 rounded border border-line bg-white px-2 text-xs" />
-                <input placeholder="Field e.g. {{steps.call.output.outcome}}" value={r.field || ''} onChange={(e) => {
-                  const next = [...(cfg.rules || [])];
-                  next[i] = { ...r, field: e.target.value };
-                  setCfg('rules', next);
-                }} className="h-8 rounded border border-line bg-white px-2 text-xs" />
-                <select value={r.op || 'equals'} onChange={(e) => {
-                  const next = [...(cfg.rules || [])];
-                  next[i] = { ...r, op: e.target.value };
-                  setCfg('rules', next);
-                }} className="h-8 rounded border border-line bg-white px-2 text-xs">
-                  <option value="equals">equals</option>
-                  <option value="contains">contains</option>
-                  <option value="gt">&gt;</option>
-                  <option value="lt">&lt;</option>
-                  <option value="exists">exists</option>
-                </select>
-                <input placeholder="Value" value={r.value ?? ''} onChange={(e) => {
-                  const next = [...(cfg.rules || [])];
-                  next[i] = { ...r, value: e.target.value };
-                  setCfg('rules', next);
-                }} className="h-8 rounded border border-line bg-white px-2 text-xs" />
-                <div className="flex gap-1">
-                  <select value={r.next || ''} onChange={(e) => {
-                    const next = [...(cfg.rules || [])];
-                    next[i] = { ...r, next: e.target.value };
-                    setCfg('rules', next);
-                  }} className="h-8 min-w-0 flex-1 rounded border border-line bg-white px-2 text-xs">
-                    {otherStepOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
-                  <button type="button" className="px-1.5 text-muted hover:text-rose-700" aria-label="Remove rule" onClick={() => setCfg('rules', (cfg.rules || []).filter((_, j) => j !== i))}>×</button>
-                </div>
-              </div>
-            ))}
-            <Select label="Default / fallback route" value={cfg.defaultNext || ''} onChange={(v) => setCfg('defaultNext', v)} options={otherStepOptions} />
+        {canon === 'if' && (
+          <div className="space-y-3">
+            <IfRulesEditor rules={cfg.rules || []} onChange={(rules) => setCfg('rules', rules)} otherStepOptions={otherStepOptions} />
+            <Select label="Otherwise (Route B fallback step)" value={cfg.else ?? cfg.defaultNext ?? ''} onChange={(v) => setCfg('else', v || '')} options={otherStepOptions} />
           </div>
         )}
 
-        {form.type === 'approval.ask' && (
+        {canon === 'branch' && (
+          <div className="space-y-3">
+            <IfRulesEditor rules={cfg.rules || []} onChange={(rules) => setCfg('rules', rules)} otherStepOptions={otherStepOptions} />
+            <Select label="Otherwise (Route B fallback step)" value={cfg.else ?? cfg.defaultNext ?? ''} onChange={(v) => setCfg('else', v || '')} options={otherStepOptions} />
+          </div>
+        )}
+
+        {canon === 'approval.ask' && (
           <div className="space-y-3 rounded-lg border border-line p-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <TextInput
@@ -1513,8 +1768,8 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onClose }) {
                 label="Expires after (hours)"
                 type="number"
                 min="1"
-                value={cfg.timeoutHours ?? 48}
-                onChange={(v) => setCfg('timeoutHours', v === '' ? '' : Number(v))}
+                value={cfg.expiresInHours ?? cfg.timeoutHours ?? 48}
+                onChange={(v) => setCfg('expiresInHours', v === '' ? '' : Number(v))}
               />
             </div>
             <TextArea
@@ -1530,20 +1785,29 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onClose }) {
               value={Array.isArray(cfg.options) ? cfg.options.map((o) => (typeof o === 'string' ? o : o.label || o.key)).join(', ') : ''}
               onChange={(v) => setCfg('options', v.split(',').map((x) => x.trim()).filter(Boolean))}
             />
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Select label="On approved (onSuccess)" value={form.onSuccess || ''} onChange={(v) => setForm({ ...form, onSuccess: v || undefined })} options={otherStepOptions} />
-              <Select label="On rejected" value={form.onRejected || ''} onChange={(v) => setForm({ ...form, onRejected: v || undefined })} options={otherStepOptions} />
-              <Select label="On expired (onExpired)" value={form.onExpired || ''} onChange={(v) => setForm({ ...form, onExpired: v || undefined })} options={otherStepOptions} />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Select
+                label="On approved (onSuccess)"
+                value={nextObj?.onSuccess || form.onSuccess || ''}
+                onChange={(v) => setForm({ ...form, next: { ...(nextObj || {}), onSuccess: v || undefined } })}
+                options={otherStepOptions}
+              />
+              <Select
+                label="On rejected / expired"
+                value={nextObj?.onFailure || form.onRejected || ''}
+                onChange={(v) => setForm({ ...form, next: { ...(nextObj || {}), onFailure: v || undefined, onExpired: v || undefined } })}
+                options={otherStepOptions}
+              />
             </div>
           </div>
         )}
 
-        {(form.type === 'calendar.tentative' || form.type === 'calendar.hold') && (
+        {canon === 'calendar.add' && (
           <div className="space-y-3 rounded-lg border border-line p-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <Select
                 label="Calendar"
-                value={cfg.calendar || 'personal'}
+                value={cfg.calendar || 'work'}
                 onChange={(v) => setCfg('calendar', v)}
                 options={[{ value: 'personal', label: 'Personal' }, { value: 'work', label: 'Work' }]}
               />
@@ -1558,57 +1822,397 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onClose }) {
               <TextInput label="Start time" value={cfg.startAt || ''} onFocus={registerFocus('startAt', (v) => setCfg('startAt', v))} onChange={(v) => setCfg('startAt', v)} />
               <TextInput label="End time" value={cfg.endAt || ''} onFocus={registerFocus('endAt', (v) => setCfg('endAt', v))} onChange={(v) => setCfg('endAt', v)} />
             </div>
+            <Toggle
+              label="Tentative hold (requires confirmation before syncing)"
+              checked={cfg.tentative !== false}
+              onChange={(v) => setCfg('tentative', v)}
+            />
           </div>
         )}
 
-        {(form.type === 'calendar.confirm' || form.type === 'calendar.book') && (
-          <div className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-2">
-            <TextInput label="Calendar event ID" value={cfg.eventId || ''} onFocus={registerFocus('eventId', (v) => setCfg('eventId', v))} onChange={(v) => setCfg('eventId', v)} />
-            <TextInput label="Confirmation reference" value={cfg.confirmationRef || ''} onFocus={registerFocus('confirmationRef', (v) => setCfg('confirmationRef', v))} onChange={(v) => setCfg('confirmationRef', v)} />
-          </div>
-        )}
-
-        {form.type === 'property.log' && (
+        {canon === 'log' && (
           <div className="space-y-3 rounded-lg border border-line p-3">
             <div className="grid gap-3 sm:grid-cols-2">
-              <TextInput label="Property ID" value={cfg.propertyId || ''} onFocus={registerFocus('propertyId', (v) => setCfg('propertyId', v))} onChange={(v) => setCfg('propertyId', v)} />
+              <TextInput label="Property ID (optional)" value={cfg.propertyId || ''} onFocus={registerFocus('propertyId', (v) => setCfg('propertyId', v))} onChange={(v) => setCfg('propertyId', v)} />
               <TextInput label="Entry type" value={cfg.entryType || 'note'} onChange={(v) => setCfg('entryType', v)} />
             </div>
             <TextArea label="Log text" rows={3} value={cfg.text || ''} onFocus={registerFocus('text', (v) => setCfg('text', v))} onChange={(v) => setCfg('text', v)} />
           </div>
         )}
 
-        {form.type === 'ai.extract' && (
-          <div className="space-y-3 rounded-lg border border-line p-3">
-            <TextArea label="AI prompt / instructions" rows={3} value={cfg.prompt || ''} onFocus={registerFocus('prompt', (v) => setCfg('prompt', v))} onChange={(v) => setCfg('prompt', v)} />
-            <TextArea label="Input data template" rows={2} value={cfg.input || ''} onFocus={registerFocus('input', (v) => setCfg('input', v))} onChange={(v) => setCfg('input', v)} />
+        {canon === 'ai.decide' && (
+          <div className="space-y-3">
+            <div className="space-y-3 rounded-lg border border-line p-3">
+              <TextArea label="AI prompt / evaluation instructions" rows={3} value={cfg.prompt || ''} onFocus={registerFocus('prompt', (v) => setCfg('prompt', v))} onChange={(v) => setCfg('prompt', v)} />
+            </div>
+            <IfRulesEditor rules={cfg.rules || []} onChange={(rules) => setCfg('rules', rules)} otherStepOptions={otherStepOptions} />
           </div>
         )}
 
-        {/* Generic routing & retry */}
-        <div className="grid gap-3 rounded-lg border border-line bg-paper/30 p-3 sm:grid-cols-3">
-          <Select label="Next step" value={form.next || ''} onChange={(v) => setForm({ ...form, next: v || undefined })} options={otherStepOptions} />
-          <TextInput
-            label="Retry attempts"
-            type="number"
-            min="1"
-            value={form.retry?.maxAttempts ?? 1}
-            onChange={(v) => setForm({ ...form, retry: { ...(form.retry || {}), maxAttempts: Number(v) || 1 } })}
+        {!nextObj && canon !== 'branch' && canon !== 'if' && (
+          <Select
+            label="Next step (leave blank for next in list)"
+            value={typeof form.next === 'string' ? form.next : ''}
+            onChange={(v) => setForm({ ...form, next: v || undefined })}
+            options={otherStepOptions}
           />
-          <TextInput
-            label="Retry backoff (mins)"
-            type="number"
-            min="0"
-            value={form.retry?.backoffMinutes ?? 15}
-            onChange={(v) => setForm({ ...form, retry: { ...(form.retry || {}), backoffMinutes: Number(v) || 0 } })}
-          />
-        </div>
+        )}
       </div>
     </Modal>
   );
 }
 
 // ================================================================= Recipe Editor View
+
+function LockedRulesModal({ onClose }) {
+  return (
+    <Modal open wide title="Locked platform safety rules" onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+      <p className="mb-3 text-xs text-muted">
+        Mandatory safety guards enforced on every recipe run. These cannot be weakened or bypassed by any recipe configuration.
+      </p>
+      <ul className="space-y-1.5 text-xs">
+        {LOCKED_SAFETY_RULES.map((rule, i) => (
+          <li key={rule.id} className="flex items-start gap-2 rounded-lg border border-line bg-paper/60 px-3 py-2">
+            <span aria-hidden="true" className="mt-0.5 text-emerald-600">✓</span>
+            <div className="min-w-0">
+              <div className="font-semibold text-ink">{i + 1}. {rule.title}</div>
+              <div className="text-muted">{rule.detail}</div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Modal>
+  );
+}
+
+function RecipeSettingsModal({ recipe, onChange, onClose }) {
+  const trigger = recipe.trigger || { kind: 'manual' };
+  const update = (fn) => onChange(fn);
+  return (
+    <Modal open wide title="Recipe details, trigger & record link" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+      <div className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextInput label="Recipe name" value={recipe.name || ''} onChange={(v) => update((r) => ({ ...r, name: v }))} />
+          <div className="flex items-end pb-1">
+            <Toggle label="Recipe enabled" checked={recipe.enabled !== false} onChange={(v) => update((r) => ({ ...r, enabled: v }))} />
+          </div>
+        </div>
+        <TextArea label="Description" rows={2} value={recipe.description || ''} onChange={(v) => update((r) => ({ ...r, description: v }))} />
+
+        <div className="rounded-xl border border-line bg-paper/40 p-3">
+          <RecordAttachmentField
+            label="Attach recipe to record (optional)"
+            recordType={recipe.attached_record_type || null}
+            recordId={recipe.attached_record_id || null}
+            onChange={({ recordType, recordId }) => update((r) => ({
+              ...r,
+              attached_record_type: recordType || null,
+              attached_record_id: recordId || null,
+            }))}
+          />
+        </div>
+
+        <div className="space-y-2.5 rounded-xl border border-line bg-paper/50 p-3">
+          <div className="text-xs font-semibold text-ink">Trigger</div>
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            <Select
+              label="Trigger type"
+              value={trigger.kind || 'manual'}
+              onChange={(kind) => update((r) => ({ ...r, trigger: { kind } }))}
+              options={[
+                { value: 'manual', label: 'Manual start' },
+                { value: 'schedule', label: 'Schedule (cron)' },
+                { value: 'relativeDate', label: 'Relative to property/tenancy date' },
+                { value: 'inboundCall', label: 'Inbound call' },
+                { value: 'inboundEmail', label: 'Inbound email' },
+              ]}
+            />
+            {trigger.kind === 'schedule' && (
+              <TextInput
+                label="Cron expression"
+                placeholder="0 9 * * 1"
+                hint="e.g. 0 9 * * 1 (Mondays 09:00 Europe/London)"
+                value={trigger.cron || ''}
+                onChange={(cron) => update((r) => ({ ...r, trigger: { ...trigger, cron } }))}
+              />
+            )}
+            {trigger.kind === 'relativeDate' && (
+              <>
+                <TextInput
+                  label="Date field"
+                  placeholder="gas_safety_due"
+                  value={trigger.field || ''}
+                  onChange={(field) => update((r) => ({ ...r, trigger: { ...trigger, field } }))}
+                />
+                <TextInput
+                  label="Offset days"
+                  type="number"
+                  hint="-30 = 30 days before"
+                  value={trigger.offsetDays ?? -30}
+                  onChange={(v) => update((r) => ({ ...r, trigger: { ...trigger, offsetDays: Number(v) || 0 } }))}
+                />
+              </>
+            )}
+            {trigger.kind === 'inboundCall' && (
+              <TextInput
+                label="Match intent / number"
+                placeholder="guest_enquiry or cottageNumber"
+                value={trigger.match?.intent || ''}
+                onChange={(intent) => update((r) => ({ ...r, trigger: { ...trigger, match: { ...(trigger.match || {}), intent } } }))}
+              />
+            )}
+            {trigger.kind === 'inboundEmail' && (
+              <TextInput
+                label="Subject contains"
+                placeholder="e.g. Viewing request"
+                value={trigger.match?.subjectContains || ''}
+                onChange={(subjectContains) => update((r) => ({ ...r, trigger: { ...trigger, match: { ...(trigger.match || {}), subjectContains } } }))}
+              />
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-2 rounded-xl border border-line p-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-ink">Inputs</div>
+              <div className="text-[11px] text-muted">Fields prompted when someone starts this recipe</div>
+            </div>
+            <Button
+              size="sm"
+              onClick={() => update((r) => ({
+                ...r,
+                inputs: [...(r.inputs || []), { key: `input_${(r.inputs || []).length + 1}`, label: 'New input', type: 'text', required: false }],
+              }))}
+            >
+              + Add input
+            </Button>
+          </div>
+          {(recipe.inputs || []).length === 0 ? (
+            <p className="text-xs text-muted">No inputs defined yet. Add inputs for properties, contacts, budgets, or timeslots.</p>
+          ) : (
+            <div className="space-y-2">
+              {recipe.inputs.map((inp, idx) => (
+                <div key={idx} className="grid items-end gap-2 rounded-xl border border-line bg-paper/40 p-2.5 sm:grid-cols-12">
+                  <TextInput
+                    className="sm:col-span-3"
+                    label="Key"
+                    value={inp.key}
+                    onChange={(key) => update((r) => {
+                      const next = [...r.inputs];
+                      next[idx] = { ...inp, key: key.replace(/[^a-zA-Z0-9_]/g, '') };
+                      return { ...r, inputs: next };
+                    })}
+                  />
+                  <TextInput
+                    className="sm:col-span-4"
+                    label="Label"
+                    value={inp.label}
+                    onChange={(label) => update((r) => {
+                      const next = [...r.inputs];
+                      next[idx] = { ...inp, label };
+                      return { ...r, inputs: next };
+                    })}
+                  />
+                  <Select
+                    className="sm:col-span-3"
+                    label="Type"
+                    value={inp.type || 'text'}
+                    onChange={(type) => update((r) => {
+                      const next = [...r.inputs];
+                      next[idx] = { ...inp, type };
+                      return { ...r, inputs: next };
+                    })}
+                    options={INPUT_TYPES}
+                  />
+                  <div className="flex items-center justify-between gap-2 pb-0.5 sm:col-span-2">
+                    <label className="flex min-h-[32px] cursor-pointer items-center gap-1.5 text-xs text-ink sm:min-h-0">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(inp.required)}
+                        onChange={(e) => update((r) => {
+                          const next = [...r.inputs];
+                          next[idx] = { ...inp, required: e.target.checked };
+                          return { ...r, inputs: next };
+                        })}
+                        className="h-4 w-4 accent-teal"
+                      />
+                      Req
+                    </label>
+                    <button
+                      type="button"
+                      aria-label={`Remove input ${inp.label}`}
+                      className="min-h-[32px] rounded-md px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 sm:min-h-0"
+                      onClick={() => update((r) => ({ ...r, inputs: r.inputs.filter((_, j) => j !== idx) }))}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function RecipeLimitsModal({ recipe, onChange, onClose }) {
+  const limits = recipe.limits || {};
+  const callHours = limits.callHours || { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] };
+  const update = (fn) => onChange(fn);
+  return (
+    <Modal open title="Budget & schedule guards" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+      <div className="space-y-3">
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <TextInput
+            label="Max spend (£ / run)"
+            type="number"
+            min="0"
+            value={limits.maxSpendGBP ?? 0}
+            onChange={(v) => update((r) => ({ ...r, limits: { ...(r.limits || {}), maxSpendGBP: Number(v) || 0 } }))}
+          />
+          <TextInput
+            label="Max calls per run"
+            type="number"
+            min="0"
+            value={limits.maxCallsPerRun ?? 5}
+            onChange={(v) => update((r) => ({ ...r, limits: { ...(r.limits || {}), maxCallsPerRun: Number(v) || 0 } }))}
+          />
+          <TextInput
+            label="Max call minutes"
+            type="number"
+            min="1"
+            value={limits.maxCallMinutes ?? 8}
+            onChange={(v) => update((r) => ({ ...r, limits: { ...(r.limits || {}), maxCallMinutes: Number(v) || 1 } }))}
+          />
+          <TextInput
+            label="Expires after (days)"
+            type="number"
+            min="1"
+            value={limits.expiresAfterDays ?? 14}
+            onChange={(v) => update((r) => ({ ...r, limits: { ...(r.limits || {}), expiresAfterDays: Number(v) || 1 } }))}
+          />
+        </div>
+        <Toggle
+          label="May commit (book slots or accept quotes after approval)"
+          checked={Boolean(limits.mayCommit)}
+          onChange={(mayCommit) => update((r) => ({ ...r, limits: { ...(r.limits || {}), mayCommit } }))}
+        />
+        <div className="space-y-2 rounded-xl border border-line bg-paper/50 p-2.5">
+          <div className="text-xs font-semibold text-ink">Allowed calling hours (Europe/London)</div>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <TextInput
+              label="Start"
+              type="time"
+              value={callHours.start || '09:00'}
+              onChange={(start) => update((r) => ({ ...r, limits: { ...(r.limits || {}), callHours: { ...callHours, start } } }))}
+            />
+            <TextInput
+              label="End"
+              type="time"
+              value={callHours.end || '18:00'}
+              onChange={(end) => update((r) => ({ ...r, limits: { ...(r.limits || {}), callHours: { ...callHours, end } } }))}
+            />
+          </div>
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {WEEKDAYS.map((d) => {
+              const on = (callHours.days || []).includes(d.value);
+              return (
+                <button
+                  key={d.value}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    const cur = callHours.days || [];
+                    const nextDays = on ? cur.filter((x) => x !== d.value) : [...cur, d.value];
+                    update((r) => ({ ...r, limits: { ...(r.limits || {}), callHours: { ...callHours, days: nextDays } } }));
+                  }}
+                  className={cx('min-h-[30px] rounded-md border px-2.5 py-1 text-xs font-medium transition sm:min-h-0', on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink')}
+                >
+                  {d.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function estimateRecipeCost(steps) {
+  let total = 0;
+  for (const s of steps || []) {
+    const t = canonicalType(s.type);
+    const mult = (s.forEach || s.config?.forEach) ? 3 : 1;
+    if (t === 'call.place') total += 1.2 * mult;
+    else if (t === 'sms.send') total += 0.08 * mult;
+    else if (t === 'research.find') total += 0.15;
+    else if (t === 'ai.decide' || t === 'if') total += 0.1;
+    else if (t === 'email.send') total += 0.02 * mult;
+  }
+  return Math.max(0.1, Number(total.toFixed(2)));
+}
+
+function stepRoutesForCard(step, allSteps) {
+  const cfg = step?.config || {};
+  const t = canonicalType(step?.type);
+  const nextObj = step?.next && typeof step.next === 'object' ? step.next : null;
+  const routes = [];
+  if (t === 'wait.event') {
+    const ok = nextObj?.onSuccess || step.onSuccess;
+    const to = nextObj?.onTimeout || step.onTimeout;
+    routes.push({
+      badge: 'Route A',
+      tone: 'emerald',
+      text: `Reply received → ${ok ? stepRefLabel(ok, allSteps) : 'Next step'}`,
+    });
+    routes.push({
+      badge: 'Route B',
+      tone: 'amber',
+      text: `No reply → ${to ? stepRefLabel(to, allSteps) : 'End'}`,
+    });
+  } else if (t === 'if' || t === 'branch') {
+    const rules = Array.isArray(cfg.rules) ? cfg.rules : [];
+    rules.forEach((r, idx) => {
+      const cond = r.condition || r.label || (r.field ? `${r.field} ${r.op || '=='} ${r.value ?? ''}` : r.when) || `Rule ${idx + 1}`;
+      const target = r.goto || r.next || r.target;
+      const actLabel = r.action ? r.action.replace(/_/g, ' ') : null;
+      const dest = target ? stepRefLabel(target, allSteps) : (actLabel || 'Next step');
+      routes.push({
+        badge: `Route ${String.fromCharCode(65 + idx)}`,
+        tone: idx === 0 ? 'emerald' : 'amber',
+        text: `${cond} → ${dest}`,
+      });
+    });
+    const fallback = cfg.else || cfg.defaultNext || nextObj?.else || nextObj?.default;
+    if (fallback || rules.length <= 1) {
+      routes.push({
+        badge: `Route ${String.fromCharCode(65 + Math.max(1, rules.length))}`,
+        tone: 'amber',
+        text: `Otherwise → ${fallback ? stepRefLabel(fallback, allSteps) : 'Next step'}`,
+      });
+    }
+  } else if (t === 'approval.ask') {
+    const ok = nextObj?.onSuccess || step.onSuccess;
+    const fail = nextObj?.onFailure || nextObj?.onExpired || step.onRejected || step.onExpired;
+    if (ok || fail) {
+      routes.push({
+        badge: 'Route A',
+        tone: 'emerald',
+        text: `Approved → ${ok ? stepRefLabel(ok, allSteps) : 'Continue'}`,
+      });
+      routes.push({
+        badge: 'Route B',
+        tone: 'amber',
+        text: `Declined → ${fail ? stepRefLabel(fail, allSteps) : 'Stop'}`,
+      });
+    }
+  }
+  return routes;
+}
 
 function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const isNew = !recipeId || recipeId === 'new';
@@ -1626,6 +2230,10 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const [pickerIndex, setPickerIndex] = useState(null);
   const [editingStepIdx, setEditingStepIdx] = useState(null);
   const [runTarget, setRunTarget] = useState(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [limitsOpen, setLimitsOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
 
   useEffect(() => {
     if (load.data) {
@@ -1635,15 +2243,11 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   }, [load.data, initialDraft, isNew]);
 
   const updateRecipe = (fn) => {
-    setRecipe((prev) => {
-      const next = typeof fn === 'function' ? fn(prev) : { ...prev, ...fn };
-      return next;
-    });
+    setRecipe((prev) => (typeof fn === 'function' ? fn(prev) : { ...prev, ...fn }));
     setDirty(true);
     setSavedMsg('');
   };
 
-  // Live validation (server if saved, local fallback if unsaved or offline)
   useEffect(() => {
     if (!recipe) return undefined;
     const local = validateRecipeLocally(recipe);
@@ -1692,6 +2296,16 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     }
   };
 
+  const launchRunModal = async (dryRunMode) => {
+    let targetId = recipe?.id;
+    if (!targetId || dirty) {
+      const saved = await save();
+      if (!saved?.id) return;
+      targetId = saved.id;
+    }
+    setRunTarget({ id: targetId, defaultDryRun: dryRunMode });
+  };
+
   const insertStepAt = (idx, stepDef) => {
     const existingIds = new Set((recipe.steps || []).map((s) => s.id));
     const base = stepDef.type.split('.')[0];
@@ -1700,6 +2314,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     const newStep = {
       id: `${base}_${n}`,
       type: stepDef.type,
+      name: stepDef.label,
       label: stepDef.label,
       config: JSON.parse(JSON.stringify(stepDef.defaultConfig || {})),
     };
@@ -1722,16 +2337,90 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     });
   };
 
+  const duplicateStep = (idx) => {
+    const src = recipe.steps?.[idx];
+    if (!src) return;
+    const existingIds = new Set((recipe.steps || []).map((s) => s.id));
+    let n = 2;
+    while (existingIds.has(`${src.id}_copy${n}`)) n += 1;
+    const copy = JSON.parse(JSON.stringify(src));
+    copy.id = `${src.id}_copy${n}`;
+    copy.name = `${src.name || src.label || src.id} (copy)`;
+    copy.label = copy.name;
+    updateRecipe((prev) => {
+      const steps = [...(prev.steps || [])];
+      steps.splice(idx + 1, 0, copy);
+      return { ...prev, steps };
+    });
+    setEditingStepIdx(idx + 1);
+  };
+
   const deleteStep = async (idx) => {
     const s = recipe.steps[idx];
     if (!(await confirmDialog({
       title: 'Delete step',
-      message: `Remove step "${s.label || s.id}"?`,
+      message: `Remove step "${s.name || s.label || s.id}"?`,
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
     }))) return;
     updateRecipe((prev) => ({ ...prev, steps: prev.steps.filter((_, j) => j !== idx) }));
+  };
+
+  const duplicateWholeRecipe = async () => {
+    setMenuOpen(false);
+    setBusy(true);
+    setError(null);
+    try {
+      const copy = {
+        ...recipe,
+        id: undefined,
+        slug: recipe.slug ? `${recipe.slug}-copy-${Date.now().toString(36)}` : undefined,
+        name: `${recipe.name} (copy)`,
+        is_example: false,
+      };
+      const created = await api.post('/api/recipes', copy);
+      if (created?.id) navigate(`/recipes/${created.id}`);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exportRecipeJson = () => {
+    setMenuOpen(false);
+    const blob = new Blob([JSON.stringify(recipe, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${recipe.slug || recipe.id || 'recipe'}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const deleteWholeRecipe = async () => {
+    setMenuOpen(false);
+    if (!recipe?.id) {
+      navigate('/recipes');
+      return;
+    }
+    if (!(await confirmDialog({
+      title: 'Delete recipe',
+      message: `Delete "${recipe.name}"? Existing run histories remain in the audit log.`,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      danger: true,
+    }))) return;
+    setBusy(true);
+    try {
+      await api.del(`/api/recipes/${recipe.id}`);
+      navigate('/recipes');
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (load.loading && !recipe) return <Loading />;
@@ -1742,453 +2431,369 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const trigger = recipe.trigger || { kind: 'manual' };
   const limits = recipe.limits || {};
   const callHours = limits.callHours || { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] };
+  const estCost = estimateRecipeCost(steps);
+  const maxSpend = Number(limits.maxSpendGBP || 0);
+  const estPct = maxSpend > 0 ? Math.min(100, Math.max(8, Math.round((estCost / maxSpend) * 100))) : 18;
+  const errCount = validation?.errors?.length || 0;
+  const warnCount = validation?.warnings?.length || 0;
+  const safetyScore = Math.max(50, 100 - errCount * 20 - warnCount * 10);
 
   return (
-    <div className="space-y-2.5 pb-20 sm:space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <a href="#/recipes" className="inline-flex items-center gap-1 text-xs font-medium text-teal hover:underline">← Back to recipes</a>
+    <div className="space-y-3 pb-20">
+      {/* Mockup Top Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-line bg-white px-4 py-2.5 shadow-card">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <a href="#/recipes" className="text-xs font-medium text-muted hover:text-teal">Recipes</a>
+          <span className="text-xs text-muted">/</span>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            title="Edit recipe name, trigger & attached record"
+            className="truncate font-display text-sm font-bold text-ink hover:text-teal sm:text-base"
+          >
+            {recipe.name || 'Untitled Recipe'} <span className="font-normal text-muted">(v{recipe.version || 1})</span>
+          </button>
+          <span className={cx(
+            'rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset',
+            dirty
+              ? 'bg-amber-50 text-amber-800 ring-amber-500/20'
+              : recipe.enabled !== false
+                ? 'bg-paper text-ink ring-line'
+                : 'bg-paper text-muted ring-line',
+          )}>
+            {dirty ? `Draft v${recipe.version || 1}` : recipe.enabled !== false ? 'Active' : 'Disabled'}
+          </span>
+        </div>
+
         <div className="flex flex-wrap items-center gap-2">
           <SafetyGatePill />
-          <Tag tone="accent">v{recipe.version || 1}{!recipe.id ? ' (unsaved)' : ''}</Tag>
-          {savedMsg && <Tag tone="success">{savedMsg}</Tag>}
-          <Toggle label="Enabled" checked={recipe.enabled !== false} onChange={(v) => updateRecipe((r) => ({ ...r, enabled: v }))} />
+          <Button size="sm" disabled={busy} onClick={() => launchRunModal(true)}>
+            Dry Run
+          </Button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => launchRunModal(false)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-ink bg-ink px-3 text-xs font-semibold text-lime shadow-card transition hover:bg-ink/90 disabled:opacity-50"
+          >
+            <svg viewBox="0 0 16 16" className="h-3 w-3 fill-current" aria-hidden="true">
+              <path d="M4 2.8v10.4L13 8 4 2.8Z" />
+            </svg>
+            Start Run
+          </button>
+          <Button size="sm" disabled={busy || !recipe.name?.trim()} onClick={save}>
+            {busy ? 'Saving…' : savedMsg && !dirty ? savedMsg : dirty ? 'Save*' : 'Save'}
+          </Button>
+
+          <div className="relative">
+            <button
+              type="button"
+              aria-label="More recipe actions"
+              onClick={() => setMenuOpen((o) => !o)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-sm font-bold text-ink shadow-card hover:bg-paper"
+            >
+              ⋯
+            </button>
+            {menuOpen && (
+              <div className="absolute right-0 z-30 mt-1.5 w-56 rounded-xl border border-line bg-white p-1.5 shadow-float">
+                <button type="button" onClick={() => { setMenuOpen(false); setSettingsOpen(true); }} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
+                  Details, trigger &amp; record
+                </button>
+                <button type="button" onClick={() => { setMenuOpen(false); setLimitsOpen(true); }} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
+                  Budget &amp; schedule limits
+                </button>
+                <button type="button" onClick={() => { setMenuOpen(false); updateRecipe((r) => ({ ...r, enabled: r.enabled === false })); }} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
+                  {recipe.enabled !== false ? 'Disable recipe' : 'Enable recipe'}
+                </button>
+                <button type="button" onClick={duplicateWholeRecipe} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
+                  Duplicate
+                </button>
+                <button type="button" onClick={exportRecipeJson} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
+                  Export JSON
+                </button>
+                <div className="my-1 border-t border-line" />
+                <button type="button" onClick={deleteWholeRecipe} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-rose-700 hover:bg-rose-50">
+                  Delete recipe
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
       <ErrorNotice error={error} />
 
-      {/* Live Validation Bar */}
-      {validation && (
-        <div className={cx(
-          'rounded-xl border px-3 py-2 text-xs shadow-card',
-          validation.errors.length > 0
-            ? 'border-rose-200 bg-rose-50 text-rose-800'
-            : validation.warnings.length > 0
-              ? 'border-amber-200 bg-amber-50 text-amber-900'
-              : 'border-teal/20 bg-teal-soft text-teal',
-        )}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold">
-              {validation.errors.length > 0
-                ? `${validation.errors.length} validation error${validation.errors.length === 1 ? '' : 's'}`
-                : validation.warnings.length > 0
-                  ? `${validation.warnings.length} safety warning${validation.warnings.length === 1 ? '' : 's'}`
-                  : 'Recipe checks passed'}
-            </span>
-            {validation.unguardedCommitStepId && (
-              <Button
-                size="sm"
-                variant="accent"
-                onClick={() => updateRecipe((r) => autoFixInsertApproval(r, validation.unguardedCommitStepId))}
+      {/* 2-Column Builder + Safety Limits */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        {/* Left Pane: Automation Recipe Builder */}
+        <div className="rounded-2xl border border-line bg-white p-4 shadow-card sm:p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-sm font-bold text-ink sm:text-[15px]">Automation Recipe Builder</h2>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="inline-flex items-center gap-1 rounded-full border border-line bg-paper/70 px-2.5 py-0.5 text-[11px] font-medium text-muted hover:border-teal hover:text-ink"
               >
-                Auto-fix: insert approval
-              </Button>
-            )}
-          </div>
-          {(validation.errors.length > 0 || validation.warnings.length > 0) && (
-            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs">
-              {validation.errors.map((e, i) => <li key={`e-${i}`}>{e.message}</li>)}
-              {validation.warnings.map((w, i) => <li key={`w-${i}`}>{w.message}</li>)}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {/* Recipe details & Trigger */}
-      <Card title="Recipe details & trigger">
-        <div className="space-y-2.5">
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            <TextInput label="Recipe name" value={recipe.name} onChange={(v) => updateRecipe((r) => ({ ...r, name: v }))} />
-            <TextInput
-              label="Tags (comma separated)"
-              placeholder="maintenance, quotes, compliance"
-              value={(recipe.tags || []).join(', ')}
-              onChange={(v) => updateRecipe((r) => ({ ...r, tags: v.split(',').map((x) => x.trim()).filter(Boolean) }))}
-            />
-          </div>
-          <TextArea label="Description" rows={2} value={recipe.description || ''} onChange={(v) => updateRecipe((r) => ({ ...r, description: v }))} />
-
-          <div className="space-y-2.5 rounded-xl border border-line bg-paper/50 p-2.5">
-            <div className="grid gap-2.5 sm:grid-cols-3">
-              <Select
-                label="Trigger"
-                value={trigger.kind || 'manual'}
-                onChange={(kind) => updateRecipe((r) => ({ ...r, trigger: { kind } }))}
-                options={[
-                  { value: 'manual', label: 'Manual start' },
-                  { value: 'schedule', label: 'Schedule (cron)' },
-                  { value: 'relativeDate', label: 'Relative to property/tenancy date' },
-                  { value: 'inboundCall', label: 'Inbound call' },
-                  { value: 'inboundEmail', label: 'Inbound email' },
-                ]}
-              />
-              {trigger.kind === 'schedule' && (
-                <TextInput
-                  label="Cron expression"
-                  placeholder="0 9 * * 1"
-                  hint="e.g. 0 9 * * 1 (Mondays 09:00 Europe/London)"
-                  value={trigger.cron || ''}
-                  onChange={(cron) => updateRecipe((r) => ({ ...r, trigger: { ...trigger, cron } }))}
-                />
+                {summariseTrigger(trigger)}
+              </button>
+              {recipe.attached_record_type && (
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  className="inline-flex items-center gap-1 rounded-full border border-teal/20 bg-teal-soft px-2.5 py-0.5 text-[11px] font-medium text-teal"
+                >
+                  Linked: {recipe.attached_record_type}
+                </button>
               )}
-              {trigger.kind === 'relativeDate' && (
-                <>
-                  <TextInput
-                    label="Date field"
-                    placeholder="gas_safety_due"
-                    value={trigger.field || ''}
-                    onChange={(field) => updateRecipe((r) => ({ ...r, trigger: { ...trigger, field } }))}
-                  />
-                  <TextInput
-                    label="Offset days"
-                    type="number"
-                    hint="-30 = 30 days before"
-                    value={trigger.offsetDays ?? -30}
-                    onChange={(v) => updateRecipe((r) => ({ ...r, trigger: { ...trigger, offsetDays: Number(v) || 0 } }))}
-                  />
-                </>
-              )}
-              {trigger.kind === 'inboundCall' && (
-                <TextInput
-                  label="Match intent / number"
-                  placeholder="guest_enquiry or cottageNumber"
-                  value={trigger.match?.intent || ''}
-                  onChange={(intent) => updateRecipe((r) => ({ ...r, trigger: { ...trigger, match: { ...(trigger.match || {}), intent } } }))}
-                />
-              )}
-              {trigger.kind === 'inboundEmail' && (
-                <TextInput
-                  label="Subject contains"
-                  placeholder="e.g. Viewing request"
-                  value={trigger.match?.subjectContains || ''}
-                  onChange={(subjectContains) => updateRecipe((r) => ({ ...r, trigger: { ...trigger, match: { ...(trigger.match || {}), subjectContains } } }))}
-                />
-              )}
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-0.5 text-[11px] font-medium text-muted hover:border-teal hover:text-ink"
+              >
+                {(recipe.inputs || []).length} input{(recipe.inputs || []).length === 1 ? '' : 's'}
+              </button>
             </div>
           </div>
-        </div>
-      </Card>
 
-      {/* Inputs panel */}
-      <Card
-        title="Inputs"
-        subtitle="Fields prompted when someone starts this recipe"
-        actions={
-          <Button
-            size="sm"
-            onClick={() => updateRecipe((r) => ({
-              ...r,
-              inputs: [...(r.inputs || []), { key: `input_${(r.inputs || []).length + 1}`, label: 'New input', type: 'text', required: false }],
-            }))}
-          >
-            + Add input
-          </Button>
-        }
-      >
-        {(recipe.inputs || []).length === 0 ? (
-          <p className="text-xs text-muted">No inputs defined yet. Add inputs for properties, contacts, budgets, or timeslots.</p>
-        ) : (
-          <div className="space-y-2">
-            {recipe.inputs.map((inp, idx) => (
-              <div key={idx} className="grid items-end gap-2 rounded-xl border border-line bg-paper/40 p-2.5 sm:grid-cols-12">
-                <TextInput
-                  className="sm:col-span-3"
-                  label="Key"
-                  value={inp.key}
-                  onChange={(key) => updateRecipe((r) => {
-                    const next = [...r.inputs];
-                    next[idx] = { ...inp, key: key.replace(/[^a-zA-Z0-9_]/g, '') };
-                    return { ...r, inputs: next };
-                  })}
-                />
-                <TextInput
-                  className="sm:col-span-4"
-                  label="Label"
-                  value={inp.label}
-                  onChange={(label) => updateRecipe((r) => {
-                    const next = [...r.inputs];
-                    next[idx] = { ...inp, label };
-                    return { ...r, inputs: next };
-                  })}
-                />
-                <Select
-                  className="sm:col-span-3"
-                  label="Type"
-                  value={inp.type || 'text'}
-                  onChange={(type) => updateRecipe((r) => {
-                    const next = [...r.inputs];
-                    next[idx] = { ...inp, type };
-                    return { ...r, inputs: next };
-                  })}
-                  options={INPUT_TYPES}
-                />
-                <div className="flex items-center justify-between gap-2 pb-0.5 sm:col-span-2">
-                  <label className="flex min-h-[32px] cursor-pointer items-center gap-1.5 text-xs text-ink sm:min-h-0">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(inp.required)}
-                      onChange={(e) => updateRecipe((r) => {
-                        const next = [...r.inputs];
-                        next[idx] = { ...inp, required: e.target.checked };
-                        return { ...r, inputs: next };
-                      })}
-                      className="h-4 w-4 accent-teal"
-                    />
-                    Required
-                  </label>
-                  <button
-                    type="button"
-                    aria-label={`Remove input ${inp.label}`}
-                    className="min-h-[32px] rounded-md px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 sm:min-h-0"
-                    onClick={() => updateRecipe((r) => ({ ...r, inputs: r.inputs.filter((_, j) => j !== idx) }))}
+          {validation && (errCount > 0 || warnCount > 0) && (
+            <div className={cx(
+              'mb-3 rounded-xl border px-3 py-2 text-xs',
+              errCount > 0 ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-amber-200 bg-amber-50 text-amber-900',
+            )}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold">
+                  {errCount > 0 ? `${errCount} validation error${errCount === 1 ? '' : 's'}` : `${warnCount} safety warning${warnCount === 1 ? '' : 's'}`}
+                </span>
+                {validation.unguardedCommitStepId && (
+                  <Button
+                    size="sm"
+                    variant="accent"
+                    onClick={() => updateRecipe((r) => autoFixInsertApproval(r, validation.unguardedCommitStepId))}
                   >
-                    Remove
-                  </button>
-                </div>
+                    Auto-fix: insert approval
+                  </Button>
+                )}
               </div>
-            ))}
-          </div>
-        )}
-      </Card>
-
-      {/* Vertical step list */}
-      <Card
-        title="Automation flow"
-        subtitle={`${steps.length} step${steps.length === 1 ? '' : 's'} · runs top-to-bottom`}
-        actions={
-          <Button size="sm" onClick={() => setPickerIndex(steps.length)}>+ Add step</Button>
-        }
-      >
-        <div className="rounded-xl bg-paper/55 px-2.5 py-3 sm:px-4">
-          {steps.length === 0 ? (
-            <div className="flex flex-col items-center gap-1.5 py-3 text-center">
-              <StepConnector top={false} bottom={false} onInsert={() => setPickerIndex(0)} label="Add first step" />
-              <span className="text-xs text-muted">Click + to add your first automation step</span>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {validation.errors.map((e, i) => <li key={`e-${i}`}>{e.message}</li>)}
+                {validation.warnings.map((w, i) => <li key={`w-${i}`}>{w.message}</li>)}
+              </ul>
             </div>
-          ) : (
-            <div className="flex flex-col">
-              <StepConnector top={false} bottom onInsert={() => setPickerIndex(0)} label="Insert step at start" />
-              {steps.map((s, idx) => {
-                const meta = stepMeta(s.type);
-                const theme = stepTheme(s.type);
-                const hasBranchRoutes = s.type === 'branch' || s.type === 'wait.event' || s.type === 'approval.ask';
-                return (
-                  <div key={`${s.id}-${idx}`} className="flex flex-col">
-                    <div className="rounded-xl border border-line bg-white p-2.5 shadow-card transition hover:border-ink/20 sm:p-3">
-                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                          <span className={cx('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>
+          )}
+
+          <div className="rounded-xl bg-paper/45 p-3 sm:p-4">
+            {steps.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 py-8 text-center">
+                <StepConnector top={false} bottom={false} onInsert={() => setPickerIndex(0)} label="Add first step" />
+                <span className="text-xs text-muted">Click + to add your first recipe step</span>
+              </div>
+            ) : (
+              <div className="flex flex-col">
+                {steps.map((s, idx) => {
+                  const meta = stepMeta(s.type);
+                  const theme = stepTheme(s.type);
+                  const routes = stepRoutesForCard(s, steps);
+                  const isLoop = Boolean(s.forEach || s.config?.forEach);
+                  return (
+                    <div key={`${s.id}-${idx}`} className="flex flex-col">
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setEditingStepIdx(idx)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setEditingStepIdx(idx);
+                          }
+                        }}
+                        className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3 shadow-card transition hover:border-teal/50 focus:outline-none focus:ring-2 focus:ring-teal-soft cursor-pointer"
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <span className={cx('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>
                             {meta.icon}
                           </span>
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded bg-paper px-1 text-[10.5px] font-bold tabular-nums text-muted">
-                                {idx + 1}
+                              <span className="text-[13.5px] font-semibold leading-snug text-ink group-hover:text-teal">
+                                {s.name || s.label || meta.label}
                               </span>
-                              <span className="text-[13px] font-semibold leading-snug text-ink">{s.label || meta.label}</span>
-                              <Tag tone={theme.tagTone} className="px-1.5 py-0 text-[10.5px]">{meta.label}</Tag>
-                              <code className="rounded bg-paper px-1.5 py-0.5 text-[10.5px] text-muted">{s.id}</code>
-                              {s.forEach && <Tag tone="accent" className="px-1.5 py-0 text-[10.5px]">Loop: {s.forEach}</Tag>}
+                              <span className="rounded-md border border-line bg-paper/70 px-1.5 py-0.5 text-[10.5px] font-medium text-muted">
+                                {meta.pill || meta.label}
+                              </span>
+                              {isLoop && (
+                                <span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10.5px] font-medium text-sky-700">
+                                  forEach
+                                </span>
+                              )}
                             </div>
-                            <p className="mt-1 text-xs leading-snug text-muted">{summariseStep(s, steps)}</p>
+                            <p className="mt-0.5 truncate text-xs text-muted">{summariseStep(s, steps)}</p>
                           </div>
                         </div>
-                        <div className="flex flex-wrap items-center justify-end gap-1 border-t border-line/70 pt-2 sm:border-t-0 sm:pt-0">
-                          <Button size="sm" variant="ghost" aria-label="Move up" disabled={idx === 0} onClick={() => moveStep(idx, -1)}>↑</Button>
-                          <Button size="sm" variant="ghost" aria-label="Move down" disabled={idx === steps.length - 1} onClick={() => moveStep(idx, 1)}>↓</Button>
-                          <Button size="sm" onClick={() => setEditingStepIdx(idx)}>Configure</Button>
-                          <Button size="sm" variant="danger" onClick={() => deleteStep(idx)}>Delete</Button>
-                        </div>
+
+                        <span className={cx('flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums', theme.badge)}>
+                          {idx + 1}
+                        </span>
                       </div>
 
-                      {/* Crisp indented route pills */}
-                      {(hasBranchRoutes || s.next) && (
-                        <div className="mt-2 ml-3 flex flex-wrap gap-1.5 border-l-2 border-line pl-2.5 sm:ml-10">
-                          {s.next && (
-                            <span className="inline-flex items-center gap-1 rounded-md border border-line bg-paper/80 px-2 py-0.5 text-[11px] text-ink">
-                              <span className="font-semibold text-muted">Next →</span>
-                              <span>{stepRefLabel(s.next, steps)}</span>
-                            </span>
-                          )}
-                          {s.onSuccess && (
-                            <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/20 bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-800">
-                              <span className="font-semibold">onSuccess →</span>
-                              <span>{stepRefLabel(s.onSuccess, steps)}</span>
-                            </span>
-                          )}
-                          {s.onTimeout && (
-                            <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-50 px-2 py-0.5 text-[11px] text-amber-900">
-                              <span className="font-semibold">onTimeout →</span>
-                              <span>{stepRefLabel(s.onTimeout, steps)}</span>
-                            </span>
-                          )}
-                          {s.onExpired && (
-                            <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-50 px-2 py-0.5 text-[11px] text-amber-900">
-                              <span className="font-semibold">onExpired →</span>
-                              <span>{stepRefLabel(s.onExpired, steps)}</span>
-                            </span>
-                          )}
-                          {s.onRejected && (
-                            <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/20 bg-rose-50 px-2 py-0.5 text-[11px] text-rose-800">
-                              <span className="font-semibold">onRejected →</span>
-                              <span>{stepRefLabel(s.onRejected, steps)}</span>
-                            </span>
-                          )}
-                          {s.type === 'branch' && (s.config?.rules || []).map((r, ri) => (
-                            <span key={ri} className="inline-flex items-center gap-1 rounded-md border border-indigo-500/20 bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-800">
-                              <span className="font-semibold">Rule ({r.label || `${r.field} ${r.op} ${r.value}`}) →</span>
-                              <span>{stepRefLabel(r.next, steps) || '—'}</span>
-                            </span>
+                      {routes.length > 0 && (
+                        <div className="ml-5 mt-1.5 flex flex-wrap gap-2 pl-4 relative before:absolute before:left-0 before:top-0 before:h-4 before:w-3 before:rounded-bl-lg before:border-b-2 before:border-l-2 before:border-line sm:ml-7">
+                          {routes.map((rt, ri) => (
+                            <div
+                              key={ri}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-2.5 py-1.5 text-[11.5px] shadow-sm"
+                            >
+                              <span className={cx(
+                                'rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold text-white',
+                                rt.tone === 'emerald' ? 'bg-emerald-600' : 'bg-amber-500',
+                              )}>
+                                {rt.badge}
+                              </span>
+                              <span className="font-medium text-ink">{rt.text}</span>
+                            </div>
                           ))}
-                          {s.type === 'branch' && s.config?.defaultNext && (
-                            <span className="inline-flex items-center gap-1 rounded-md border border-line bg-paper/80 px-2 py-0.5 text-[11px] text-ink">
-                              <span className="font-semibold text-muted">Default →</span>
-                              <span>{stepRefLabel(s.config.defaultNext, steps)}</span>
-                            </span>
-                          )}
                         </div>
                       )}
+
+                      {idx < steps.length - 1 && (
+                        <StepConnector
+                          top
+                          bottom
+                          onInsert={() => setPickerIndex(idx + 1)}
+                          label={`Insert step after ${s.name || s.label || s.id}`}
+                        />
+                      )}
                     </div>
-
-                    <StepConnector
-                      top
-                      bottom={idx < steps.length - 1}
-                      onInsert={() => setPickerIndex(idx + 1)}
-                      label={`Insert step after ${s.label || s.id}`}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </Card>
-
-      {/* Limits & Locked Safety Rules */}
-      <div className="grid gap-2.5 lg:grid-cols-2">
-        <Card title="Recipe limits" subtitle="Default safety bounds (can only be tightened per run)">
-          <div className="space-y-2.5">
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              <TextInput
-                label="Max spend (£)"
-                type="number"
-                min="0"
-                value={limits.maxSpendGBP ?? 0}
-                onChange={(v) => updateRecipe((r) => ({ ...r, limits: { ...(r.limits || {}), maxSpendGBP: Number(v) || 0 } }))}
-              />
-              <TextInput
-                label="Max calls per run"
-                type="number"
-                min="0"
-                value={limits.maxCallsPerRun ?? 5}
-                onChange={(v) => updateRecipe((r) => ({ ...r, limits: { ...(r.limits || {}), maxCallsPerRun: Number(v) || 0 } }))}
-              />
-              <TextInput
-                label="Max call minutes"
-                type="number"
-                min="1"
-                value={limits.maxCallMinutes ?? 8}
-                onChange={(v) => updateRecipe((r) => ({ ...r, limits: { ...(r.limits || {}), maxCallMinutes: Number(v) || 1 } }))}
-              />
-              <TextInput
-                label="Expires after (days)"
-                type="number"
-                min="1"
-                value={limits.expiresAfterDays ?? 14}
-                onChange={(v) => updateRecipe((r) => ({ ...r, limits: { ...(r.limits || {}), expiresAfterDays: Number(v) || 1 } }))}
-              />
-            </div>
-            <Toggle
-              label="May commit (book slots or accept quotes after approval)"
-              checked={Boolean(limits.mayCommit)}
-              onChange={(mayCommit) => updateRecipe((r) => ({ ...r, limits: { ...(r.limits || {}), mayCommit } }))}
-            />
-            <div className="space-y-2 rounded-xl border border-line bg-paper/50 p-2.5">
-              <div className="text-xs font-semibold text-ink">Allowed calling hours (Europe/London)</div>
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                <TextInput
-                  label="Start"
-                  type="time"
-                  value={callHours.start || '09:00'}
-                  onChange={(start) => updateRecipe((r) => ({ ...r, limits: { ...(r.limits || {}), callHours: { ...callHours, start } } }))}
-                />
-                <TextInput
-                  label="End"
-                  type="time"
-                  value={callHours.end || '18:00'}
-                  onChange={(end) => updateRecipe((r) => ({ ...r, limits: { ...(r.limits || {}), callHours: { ...callHours, end } } }))}
-                />
-              </div>
-              <div className="flex flex-wrap gap-1.5 pt-0.5">
-                {WEEKDAYS.map((d) => {
-                  const on = (callHours.days || []).includes(d.value);
-                  return (
-                    <button
-                      key={d.value}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => {
-                        const cur = callHours.days || [];
-                        const nextDays = on ? cur.filter((x) => x !== d.value) : [...cur, d.value];
-                        updateRecipe((r) => ({ ...r, limits: { ...(r.limits || {}), callHours: { ...callHours, days: nextDays } } }));
-                      }}
-                      className={cx('min-h-[30px] rounded-md border px-2.5 py-1 text-xs font-medium transition sm:min-h-0', on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink')}
-                    >
-                      {d.label}
-                    </button>
                   );
                 })}
               </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setPickerIndex(steps.length)}
+              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line bg-white/80 py-2.5 text-xs font-semibold text-muted transition hover:border-teal hover:bg-white hover:text-teal"
+            >
+              + Add Step
+            </button>
+          </div>
+        </div>
+
+        {/* Right Pane: Safety Limits & Live Run Timeline */}
+        <div className="space-y-3 rounded-2xl border border-line bg-white p-4 shadow-card">
+          <h3 className="font-display text-sm font-bold text-ink sm:text-[15px]">Safety Limits &amp; Live Run Timeline</h3>
+
+          {/* Locked Safety Rules */}
+          <div className="space-y-2.5 rounded-xl border border-line bg-paper/30 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                <span className="text-emerald-600" aria-hidden="true">🛡</span>
+                Locked Safety Rules
+              </div>
+              <button type="button" onClick={() => setRulesOpen(true)} className="text-[11px] font-medium text-teal hover:underline">
+                All {LOCKED_SAFETY_RULES.length} rules
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                'AI Disclosure',
+                'No Payments / Card Holds',
+                'Do-Not-Call Registry Check',
+                'Instant Kill Switch',
+                'Full Audio & Text Audit',
+              ].map((pill) => (
+                <span
+                  key={pill}
+                  className="inline-flex items-center gap-1 rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-ink"
+                >
+                  <span className="text-emerald-600" aria-hidden="true">✓</span>
+                  {pill}
+                </span>
+              ))}
             </div>
           </div>
-        </Card>
 
-        <Card
-          title="Locked safety rules"
-          subtitle="Mandatory platform guards — cannot be disabled by any recipe"
-          actions={<SafetyGatePill />}
-        >
-          <ul className="space-y-1.5 text-xs">
-            {LOCKED_SAFETY_RULES.map((rule, i) => (
-              <li key={rule.id} className="flex items-start gap-2 rounded-lg bg-paper/70 px-2.5 py-1.5">
-                <span aria-hidden="true" className="mt-0.5 text-teal">🔒</span>
-                <div className="min-w-0">
-                  <div className="font-semibold text-ink">{i + 1}. {rule.title}</div>
-                  <div className="text-muted">{rule.detail}</div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      </div>
+          {/* Budget & Schedule Guards */}
+          <div className="space-y-2.5 rounded-xl border border-line bg-paper/30 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                <span className="text-teal" aria-hidden="true">📅</span>
+                Budget &amp; Schedule Guards
+              </div>
+              <button type="button" onClick={() => setLimitsOpen(true)} className="text-[11px] font-medium text-teal hover:underline">
+                Edit
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <span className="rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-ink">
+                Max £{maxSpend} / run
+              </span>
+              <span className="rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-ink">
+                {callHours.start || '09:00'}–{callHours.end || '18:00'} UK only
+              </span>
+              <span className="rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-muted">
+                {limits.mayCommit ? 'Commit enabled (gated)' : 'Info only'}
+              </span>
+            </div>
+            <div className="space-y-1 pt-0.5">
+              <div className="flex items-center justify-between text-[11.5px]">
+                <span className="text-muted">Estimated run cost:</span>
+                <span className="font-semibold tabular-nums text-ink">£{estCost.toFixed(2)}</span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-paper">
+                <div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${estPct}%` }} />
+              </div>
+            </div>
+          </div>
 
-      {/* Sticky footer */}
-      <div className="sticky bottom-2 z-20 flex flex-col gap-2 rounded-xl border border-line bg-white/95 px-3 py-2 shadow-float backdrop-blur sm:flex-row sm:items-center sm:justify-between">
-        <div className="text-xs font-medium text-muted">
-          {dirty ? 'Unsaved changes' : recipe.id ? `Saved as v${recipe.version}` : 'Draft not yet saved'}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy || !recipe.id || dirty}
-            title={dirty ? 'Save changes first before running' : undefined}
-            onClick={() => setRunTarget({ id: recipe.id })}
-          >
-            Dry run
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy || !recipe.id || dirty}
-            title={dirty ? 'Save changes first before running' : undefined}
-            onClick={() => setRunTarget({ id: recipe.id })}
-          >
-            Start run
-          </Button>
-          <Button size="sm" variant="primary" disabled={busy || !recipe.name?.trim()} onClick={save}>
-            {busy ? 'Saving…' : recipe.id ? 'Save new version' : 'Save recipe'}
-          </Button>
+          {/* Live Run Timeline (Preview) */}
+          <div className="space-y-2.5 rounded-xl border border-line bg-paper/30 p-3.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <span className="text-teal" aria-hidden="true">🕒</span>
+              Live Run Timeline (Preview)
+            </div>
+            <div className="space-y-2.5">
+              <div className="flex items-start gap-2.5 text-[11.5px]">
+                <span className="w-11 shrink-0 tabular-nums text-muted">09:00</span>
+                <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-600" aria-hidden="true" />
+                <span className="text-ink">Triggered: {summariseTrigger(trigger)}</span>
+              </div>
+              {steps.slice(0, 6).map((s, idx) => {
+                const t = canonicalType(s.type);
+                const dotColor = t.startsWith('wait') || t === 'if' || t === 'branch' || t === 'approval.ask'
+                  ? 'bg-amber-500'
+                  : idx <= 1
+                    ? 'bg-emerald-600'
+                    : 'bg-line';
+                return (
+                  <div key={`${s.id}-pv-${idx}`} className="flex items-start gap-2.5 text-[11.5px]">
+                    <span className="w-11 shrink-0 tabular-nums text-muted">09:0{Math.min(9, idx + 1)}</span>
+                    <span className={cx('mt-1 h-2 w-2 shrink-0 rounded-full', dotColor)} aria-hidden="true" />
+                    <span className="min-w-0 truncate text-ink">
+                      Step {idx + 1}: {s.name || s.label || stepMeta(s.type).label}
+                    </span>
+                  </div>
+                );
+              })}
+              {steps.length > 6 && (
+                <div className="pl-[62px] text-[11px] text-muted">+{steps.length - 6} more step{steps.length - 6 === 1 ? '' : 's'}</div>
+              )}
+            </div>
+          </div>
+
+          {/* Bottom Safety Score Pill */}
+          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3.5 py-2.5 shadow-sm">
+            <span
+              className={cx(
+                'h-5 w-5 shrink-0 rounded-full border-[3px]',
+                safetyScore >= 90 ? 'border-emerald-500' : 'border-amber-500',
+              )}
+              aria-hidden="true"
+            />
+            <span className="text-xs font-semibold text-ink">
+              Safety Score: {safetyScore}% Guarded
+            </span>
+          </div>
         </div>
       </div>
 
@@ -2202,6 +2807,18 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           allSteps={steps}
           inputsList={recipe.inputs || []}
           onClose={() => setEditingStepIdx(null)}
+          onMove={(dir) => {
+            const nextIdx = editingStepIdx + dir;
+            if (nextIdx < 0 || nextIdx >= steps.length) return;
+            moveStep(editingStepIdx, dir);
+            setEditingStepIdx(nextIdx);
+          }}
+          onDuplicate={() => duplicateStep(editingStepIdx)}
+          onDelete={() => {
+            const idx = editingStepIdx;
+            setEditingStepIdx(null);
+            deleteStep(idx);
+          }}
           onSave={(updated) => {
             updateRecipe((r) => {
               const next = [...(r.steps || [])];
@@ -2213,9 +2830,20 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         />
       )}
 
+      {settingsOpen && (
+        <RecipeSettingsModal recipe={recipe} onChange={updateRecipe} onClose={() => setSettingsOpen(false)} />
+      )}
+
+      {limitsOpen && (
+        <RecipeLimitsModal recipe={recipe} onChange={updateRecipe} onClose={() => setLimitsOpen(false)} />
+      )}
+
+      {rulesOpen && <LockedRulesModal onClose={() => setRulesOpen(false)} />}
+
       {runTarget && (
         <StartRunModal
           recipeId={runTarget.id}
+          defaultDryRun={runTarget.defaultDryRun}
           onClose={() => setRunTarget(null)}
           onStarted={(res) => {
             setRunTarget(null);
@@ -2227,6 +2855,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     </div>
   );
 }
+
 
 // ================================================================= Run Timeline View
 
@@ -2358,6 +2987,10 @@ function RunTimelineView({ runId }) {
               <Tag tone={RUN_STATUS_TONES[run?.status] || 'neutral'}>{run?.status}</Tag>
               <Tag>v{run?.recipe_version}</Tag>
               {run?.dry_run && <Tag tone="warning">Dry run{run.mock_scenario ? ` · ${run.mock_scenario}` : ''}</Tag>}
+              {run?.one_shot && <Tag tone="accent">One Shot</Tag>}
+              {run?.record_type && run?.record_id && (
+                <Tag tone="info">{run.record_type}: {run.record_id}</Tag>
+              )}
               <SafetyGatePill />
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
@@ -2407,6 +3040,28 @@ function RunTimelineView({ runId }) {
           </p>
         )}
       </Card>
+
+      {/* F-126 AI Stage Review */}
+      {run?.ai_review && (
+        <Card
+          title="AI Stage Review"
+          subtitle={run.ai_review.checkedAt ? `Last checked ${formatLondonTime(run.ai_review.checkedAt)}` : undefined}
+          actions={
+            <div className="flex flex-wrap items-center gap-1.5">
+              {run.ai_review.agent && <Tag>{run.ai_review.agent}</Tag>}
+              {run.ai_review.needsApproval && <Tag tone="warning">Needs approval</Tag>}
+              {run.ai_review.important && <Tag tone="accent">Important</Tag>}
+            </div>
+          }
+        >
+          <div className="space-y-1 text-xs sm:text-[13px]">
+            {run.ai_review.summary && <p className="text-ink">{run.ai_review.summary}</p>}
+            {run.ai_review.recommendedAction && (
+              <p className="text-muted"><span className="font-semibold text-ink">Recommended next:</span> {run.ai_review.recommendedAction}</p>
+            )}
+          </div>
+        </Card>
+      )}
 
       {/* Inline Pending Approvals */}
       {approvals.length > 0 && (
@@ -2703,9 +3358,12 @@ function RunTimelineView({ runId }) {
 
 function RunsListView() {
   const [statusFilter, setStatusFilter] = useState('');
-  const runsLoad = useLoad(() => api.get('/api/runs', statusFilter ? { status: statusFilter } : undefined), `runs:${statusFilter}`);
+  const runsLoad = useLoad(
+    () => api.get('/api/recipes/runs', statusFilter ? { status: statusFilter } : undefined),
+    `runs:${statusFilter}`,
+  );
 
-  const rows = runsLoad.data || [];
+  const rows = Array.isArray(runsLoad.data) ? runsLoad.data : runsLoad.data?.runs || [];
 
   return (
     <div className="space-y-2.5 sm:space-y-3">
@@ -2751,10 +3409,12 @@ function RunsListView() {
                 key: 'recipe',
                 label: 'Recipe',
                 render: (r) => (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-medium text-ink">{r.recipe_name || r.recipe_id}</span>
                     <Tag>v{r.recipe_version}</Tag>
                     {r.dry_run && <Tag tone="warning">Dry run</Tag>}
+                    {r.one_shot && <Tag tone="accent">One Shot</Tag>}
+                    {r.record_type && <Tag tone="info">{r.record_type}</Tag>}
                   </div>
                 ),
               },
@@ -2775,33 +3435,468 @@ function RunsListView() {
   );
 }
 
+// ================================================================= One Shots View (F-130)
+
+function OneShotsView({ onOpenRun }) {
+  const [includeHidden, setIncludeHidden] = useState(false);
+  const contactsLoad = useLoad(() => api.get('/api/contacts', { limit: 200 }).catch(() => []), 'oneshot-contacts');
+  const templatesLoad = useLoad(() => api.get('/api/recipes').catch(() => []), 'oneshot-templates');
+  const oneShotsLoad = useLoad(
+    () => api.get('/api/recipes', { is_one_shot: 'true', ...(includeHidden ? { include_hidden: 'true' } : {}) }),
+    `oneshots:${includeHidden}`,
+  );
+
+  const [selectedContactId, setSelectedContactId] = useState('');
+  const [contactName, setContactName] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [attachRecord, setAttachRecord] = useState({ recordType: null, recordId: null });
+  const [templateId, setTemplateId] = useState('');
+  const [channel, setChannel] = useState('email');
+  const [subject, setSubject] = useState('');
+  const [instructions, setInstructions] = useState('');
+  const [mockScenario, setMockScenario] = useState('booked');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const contacts = Array.isArray(contactsLoad.data) ? contactsLoad.data : [];
+  const templates = useMemo(
+    () => (templatesLoad.data || []).filter((r) => !r.is_one_shot),
+    [templatesLoad.data],
+  );
+  const oneShots = Array.isArray(oneShotsLoad.data) ? oneShotsLoad.data : [];
+
+  const handleSelectContact = (cid) => {
+    setSelectedContactId(cid);
+    const c = contacts.find((x) => x.id === cid);
+    if (c) {
+      setContactName(c.name || '');
+      setContactEmail(c.email || '');
+      setContactPhone(c.phone || '');
+    }
+  };
+
+  const launch = async (dryRun) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.post('/api/recipes/one-shot', {
+        name: contactName ? `One Shot · ${contactName}` : 'One Shot',
+        contact: {
+          id: selectedContactId || undefined,
+          name: contactName.trim() || undefined,
+          email: contactEmail.trim() || undefined,
+          phone: contactPhone.trim() || undefined,
+        },
+        templateId: templateId || undefined,
+        channel,
+        subject: subject.trim() || undefined,
+        instructions: instructions.trim() || undefined,
+        recordType: attachRecord.recordType || undefined,
+        recordId: attachRecord.recordId || undefined,
+        dryRun,
+        mockScenario: dryRun ? mockScenario : undefined,
+      });
+      await oneShotsLoad.reload();
+      const rid = res?.run?.id || res?.id;
+      if (rid) onOpenRun(rid);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteOneShot = async (r) => {
+    if (!(await confirmDialog({
+      title: 'Delete one shot',
+      message: `Remove "${r.name}"?`,
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      danger: true,
+    }))) return;
+    try {
+      await api.del(`/api/recipes/${r.id}`);
+      await oneShotsLoad.reload();
+    } catch (e) {
+      setError(e);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <Card
+        title="Launch a One Shot"
+        subtitle="Send or run a single ad-hoc outreach or task without cluttering your saved recipes. Automatically archived after 90 days."
+      >
+        <div className="space-y-3">
+          <ErrorNotice error={error} />
+
+          <div className="grid gap-2.5 sm:grid-cols-4">
+            <Select
+              label="Existing contact (optional)"
+              value={selectedContactId}
+              onChange={handleSelectContact}
+              options={[
+                { value: '', label: 'Type contact below…' },
+                ...contacts.map((c) => ({ value: c.id, label: [c.name, c.email || c.phone].filter(Boolean).join(' · ') })),
+              ]}
+            />
+            <TextInput label="Contact name" placeholder="e.g. Sam Patel" value={contactName} onChange={setContactName} />
+            <TextInput label="Email" placeholder="sam@example.com" value={contactEmail} onChange={setContactEmail} />
+            <TextInput label="Phone" placeholder="+447..." value={contactPhone} onChange={setContactPhone} />
+          </div>
+
+          <div className="rounded-xl border border-line bg-paper/40 p-2.5">
+            <RecordAttachmentField
+              label="Link to record (optional)"
+              recordType={attachRecord.recordType}
+              recordId={attachRecord.recordId}
+              onChange={setAttachRecord}
+            />
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            <Select
+              label="Start from recipe template (optional)"
+              value={templateId}
+              onChange={setTemplateId}
+              options={[
+                { value: '', label: 'Custom one-shot message / call' },
+                ...templates.map((t) => ({ value: t.id, label: t.name })),
+              ]}
+            />
+            <Select
+              label="Channel"
+              value={channel}
+              onChange={setChannel}
+              disabled={Boolean(templateId)}
+              options={[
+                { value: 'email', label: 'Send email' },
+                { value: 'call', label: 'AI phone call' },
+                { value: 'sms', label: 'Send SMS' },
+              ]}
+            />
+            <Select
+              label="Dry-run scenario"
+              value={mockScenario}
+              onChange={setMockScenario}
+              options={MOCK_SCENARIOS}
+            />
+          </div>
+
+          {!templateId && channel === 'email' && (
+            <TextInput label="Email subject" placeholder="Quick enquiry regarding property" value={subject} onChange={setSubject} />
+          )}
+
+          <TextArea
+            label={templateId ? 'Additional instructions / context (optional)' : 'Message or call brief'}
+            rows={3}
+            placeholder="Describe what you want sent or asked on this one-off run…"
+            value={instructions}
+            onChange={setInstructions}
+          />
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button size="sm" disabled={busy || (!contactEmail && !contactPhone && !contactName && !templateId)} onClick={() => launch(true)}>
+              Dry Run
+            </Button>
+            <button
+              type="button"
+              disabled={busy || (!contactEmail && !contactPhone && !contactName && !templateId)}
+              onClick={() => launch(false)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-ink bg-ink px-3 text-xs font-semibold text-lime shadow-card transition hover:bg-ink/90 disabled:opacity-50"
+            >
+              Launch One Shot
+            </button>
+          </div>
+        </div>
+      </Card>
+
+      <Card
+        title="Recent One Shots"
+        subtitle="Hidden automatically 90 days after launch"
+        actions={
+          <Toggle label="Show archived (>90 days)" checked={includeHidden} onChange={setIncludeHidden} />
+        }
+      >
+        <ErrorNotice error={oneShotsLoad.error} onRetry={oneShotsLoad.reload} />
+        {oneShotsLoad.loading ? (
+          <Loading />
+        ) : oneShots.length === 0 ? (
+          <EmptyState
+            title="No active one shots"
+            body="Launch a one-shot outreach above — it stays here for 90 days without cluttering My recipes."
+          />
+        ) : (
+          <div className="divide-y divide-line">
+            {oneShots.map((r) => (
+              <div key={r.id} className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <a href={`#/recipes/${r.id}`} className="text-[13.5px] font-semibold text-ink hover:text-teal">{r.name}</a>
+                    <Tag tone="accent">One Shot</Tag>
+                    {r.attached_record_type && <Tag tone="info">{r.attached_record_type}</Tag>}
+                    {r.last_run?.status && (
+                      <Tag tone={RUN_STATUS_TONES[r.last_run.status] || 'neutral'}>Last run: {r.last_run.status}</Tag>
+                    )}
+                  </div>
+                  <div className="text-xs text-muted">
+                    {r.description || `${(r.steps || []).length} step${(r.steps || []).length === 1 ? '' : 's'}`}
+                    {r.hidden_after && ` · Auto-hides ${formatLondonTime(r.hidden_after)}`}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {r.last_run?.id && (
+                    <Button size="sm" onClick={() => onOpenRun(r.last_run.id)}>View run</Button>
+                  )}
+                  <Button size="sm" variant="danger" onClick={() => deleteOneShot(r)}>Delete</Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+// ================================================================= Automations (as Recipes) View (F-108)
+
+function mapRuleTriggerToRecipeTrigger(rule) {
+  const raw = String(rule?.trigger || rule?.event || '').toLowerCase();
+  if (raw.includes('email')) return { kind: 'inboundEmail', match: {} };
+  if (raw.includes('call')) return { kind: 'inboundCall', match: {} };
+  if (raw.includes('schedule') || raw.includes('cron') || raw.includes('daily') || raw.includes('weekly')) {
+    return { kind: 'schedule', cron: '0 9 * * 1' };
+  }
+  return { kind: 'manual' };
+}
+
+function AutomationsAsRecipesView({ onConverted }) {
+  const rulesLoad = useLoad(() => api.get('/api/automation-rules', { sort: 'name' }), 'automations-rules');
+  const [busyId, setBusyId] = useState(null);
+  const [error, setError] = useState(null);
+
+  const rules = Array.isArray(rulesLoad.data) ? rulesLoad.data : rulesLoad.data?.rules || [];
+
+  const toggleRule = async (rule, patch) => {
+    setBusyId(rule.id);
+    setError(null);
+    try {
+      const updated = await api.patch(`/api/automation-rules/${rule.id}`, patch);
+      rulesLoad.setData((prev) => (Array.isArray(prev) ? prev.map((r) => (r.id === rule.id ? { ...r, ...updated, ...patch } : r)) : prev));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const convertToRecipe = async (rule) => {
+    setBusyId(rule.id);
+    setError(null);
+    try {
+      const steps = [];
+      if (rule.needs_approval) {
+        steps.push({
+          id: 'approve_1',
+          type: 'approval.ask',
+          name: `Approve: ${rule.name}`,
+          label: `Approve: ${rule.name}`,
+          config: { title: rule.name, summary: rule.description || rule.action || 'Approve automated action', expiresInHours: 48 },
+        });
+      }
+      steps.push({
+        id: 'notify_1',
+        type: 'notify',
+        name: rule.name || 'Automation action',
+        label: rule.name || 'Automation action',
+        config: {
+          title: rule.name || 'Automation triggered',
+          message: rule.description || rule.action || 'Converted from automation rule',
+          priority: 'default',
+        },
+      });
+      const created = await api.post('/api/recipes', {
+        name: rule.name || 'Converted automation',
+        description: rule.description || `Converted from automation rule (${rule.trigger || 'manual'})`,
+        trigger: mapRuleTriggerToRecipeTrigger(rule),
+        steps,
+        enabled: Boolean(rule.enabled),
+      });
+      if (created?.id) onConverted(created);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <Notice tone="info">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Automations and Recipes are unified here. New automations are created as recipes so they inherit full safety gates, approvals, and live run timelines.
+          </span>
+          <Button size="sm" variant="primary" onClick={() => navigate('/recipes/new')}>+ New automation recipe</Button>
+        </div>
+      </Notice>
+
+      <ErrorNotice error={error || rulesLoad.error} onRetry={rulesLoad.reload} />
+
+      <Card title="Automations (as recipes)" subtitle="Toggle legacy automation rules or convert any rule into an editable visual recipe">
+        {rulesLoad.loading ? (
+          <Loading />
+        ) : rules.length === 0 ? (
+          <EmptyState
+            title="No legacy automation rules"
+            body="Create a new automation directly as a recipe from the Recipes tab."
+          />
+        ) : (
+          <div className="divide-y divide-line">
+            {rules.map((rule) => (
+              <div key={rule.id} className="flex flex-col gap-2.5 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[13.5px] font-semibold text-ink">{rule.name}</span>
+                    {rule.trigger && <Tag>{rule.trigger}</Tag>}
+                    {rule.needs_approval && <Tag tone="warning">Asks approval</Tag>}
+                  </div>
+                  {rule.description && <p className="text-xs text-muted">{rule.description}</p>}
+                  {rule.action && <p className="text-[11.5px] text-muted">Action: {rule.action}</p>}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Toggle
+                    label="Enabled"
+                    disabled={busyId === rule.id}
+                    checked={Boolean(rule.enabled)}
+                    onChange={(enabled) => toggleRule(rule, { enabled })}
+                  />
+                  <Toggle
+                    label="Ask first"
+                    disabled={busyId === rule.id}
+                    checked={Boolean(rule.needs_approval)}
+                    onChange={(needs_approval) => toggleRule(rule, { needs_approval })}
+                  />
+                  <Button size="sm" variant="accent" disabled={busyId === rule.id} onClick={() => convertToRecipe(rule)}>
+                    Convert to recipe
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+// ================================================================= Recipe List Card
+
+function RecipeListCard({ r, busy, onEdit, onToggle, onRun, onDuplicate, onDelete }) {
+  return (
+    <Card>
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <a
+              href={`#/recipes/${r.id}`}
+              onClick={isSequence(r) ? (e) => { e.preventDefault(); onEdit(r); } : undefined}
+              className="font-display text-[15px] font-semibold text-ink hover:text-teal"
+            >
+              {r.name}
+            </a>
+            <Tag>v{r.version}</Tag>
+            {r.is_example && <Tag tone="accent">Sample</Tag>}
+            {r.attached_record_type && <Tag tone="info">Linked: {r.attached_record_type}</Tag>}
+            {r.last_run?.status && (
+              <Tag tone={RUN_STATUS_TONES[r.last_run.status] || 'neutral'}>
+                Last run: {r.last_run.status}
+              </Tag>
+            )}
+          </div>
+          {r.description && <p className="text-xs leading-snug text-muted sm:text-[13px]">{r.description}</p>}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted">
+            {isSequence(r) ? (
+              <span>{r.steps.filter((s) => s.type !== 'approval.ask').map((s) => stepMeta(s.type).label).join(' → ')}</span>
+            ) : (
+              <>
+                <span>{summariseTrigger(r.trigger)}</span>
+                <span>{(r.steps || []).length} step{(r.steps || []).length === 1 ? '' : 's'}</span>
+              </>
+            )}
+            {r.updated_at && <span>Updated {formatLondonTime(r.updated_at)}</span>}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-line/70 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
+          <Toggle label="Enabled" checked={r.enabled !== false} onChange={() => onToggle(r)} />
+          <Button size="sm" onClick={() => onEdit(r)}>Edit</Button>
+          <Button size="sm" variant="accent" onClick={() => onRun(r)}>Review and run</Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => onDuplicate(r)}>
+            {r.is_example ? 'Copy to My recipes' : 'Duplicate'}
+          </Button>
+          <Button size="sm" variant="danger" onClick={() => onDelete(r)}>Delete</Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 // ================================================================= Main RecipesPage
 
-export default function RecipesPage({ id, runId }) {
+function parseRecipesHash() {
+  if (typeof window === 'undefined') return {};
+  const raw = (window.location.hash || '').replace(/^#\/?/, '');
+  const parts = raw.split('?')[0].split('/').filter(Boolean);
+  if (parts[0] !== 'recipes') return {};
+  if (parts[1] === 'runs') {
+    return { sub: 'runs', runId: parts[2] || null };
+  }
+  if (parts[1] === 'one-shots') return { sub: 'one-shots', runId: null };
+  if (parts[1] === 'automations') return { sub: 'automations', runId: null };
+  if (parts[1]) return { sub: 'editor', recipeId: parts[1], runId: null };
+  return { sub: 'recipes', runId: null };
+}
+
+export default function RecipesPage({ id, tab, initialTab, runId }) {
   const session = useSession();
+  const [hashState, setHashState] = useState(parseRecipesHash);
   const [search, setSearch] = useState('');
-  const [tagFilter, setTagFilter] = useState('');
-  const [sequence, setSequence] = useState(null);
+  const [quickRecipe, setQuickRecipe] = useState(null);
   const [draftModalOpen, setDraftModalOpen] = useState(false);
   const [unsavedDraft, setUnsavedDraft] = useState(null);
   const [runModal, setRunModal] = useState(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
 
-  const showLibrary = session.status === 'ready' && session.isOwner && !id && !runId;
+  useEffect(() => {
+    const onHash = () => setHashState(parseRecipesHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const resolvedRunId = runId || hashState.runId || null;
+  const effectiveId = id ?? hashState.recipeId ?? null;
+  const activeTabProp = tab || initialTab || null;
+
+  const isRunsTab = !resolvedRunId && (effectiveId === 'runs' || hashState.sub === 'runs' || activeTabProp === 'runs');
+  const isOneShotsTab = !resolvedRunId && (effectiveId === 'one-shots' || hashState.sub === 'one-shots' || activeTabProp === 'one-shots');
+  const isAutomationsTab = !resolvedRunId && (effectiveId === 'automations' || hashState.sub === 'automations' || activeTabProp === 'automations');
+  const isEditor = !resolvedRunId && Boolean(effectiveId && !['runs', 'one-shots', 'automations'].includes(effectiveId));
+  const showLibrary = session.status === 'ready' && session.isOwner && !resolvedRunId && !isEditor && !isRunsTab && !isOneShotsTab && !isAutomationsTab;
+
   const recipesLoad = useLoad(
-    () => showLibrary ? api.get('/api/recipes') : Promise.resolve([]),
+    () => (showLibrary ? api.get('/api/recipes') : Promise.resolve([])),
     `recipes:${showLibrary}`,
   );
   const killSwitchLoad = useLoad(
     () => (session.status === 'ready' ? api.get('/api/settings/kill-switch') : Promise.resolve({ enabled: false })),
     `kill-switch:${session.status}`,
   );
-
-  // Support both <RecipesPage id="runs" runId="123" /> and direct runId prop
-  const resolvedRunId = runId || null;
-  const isRunsTab = id === 'runs' && !resolvedRunId;
-  const isEditor = Boolean(id && id !== 'runs');
 
   const toggleKillSwitch = async () => {
     setBusy(true);
@@ -2853,6 +3948,7 @@ export default function RecipesPage({ id, runId }) {
         slug: r.slug ? `${r.slug}-copy-${Date.now().toString(36)}` : undefined,
         name: `${r.name} (copy)`,
         is_example: false,
+        enabled: true,
       };
       const created = await api.post('/api/recipes', copy);
       await recipesLoad.reload();
@@ -2882,20 +3978,18 @@ export default function RecipesPage({ id, runId }) {
   };
 
   const allRecipes = recipesLoad.data || [];
-  const allTags = useMemo(() => {
-    const s = new Set();
-    for (const r of allRecipes) for (const t of r.tags || []) s.add(t);
-    return [...s].sort();
-  }, [allRecipes]);
 
   const filteredRecipes = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allRecipes.filter((r) => {
-      if (tagFilter && !(r.tags || []).includes(tagFilter)) return false;
+      if (r.is_one_shot) return false;
       if (!q) return true;
-      return [r.name, r.description, ...(r.tags || [])].some((x) => String(x || '').toLowerCase().includes(q));
+      return [r.name, r.description, r.attached_record_type].some((x) => String(x || '').toLowerCase().includes(q));
     });
-  }, [allRecipes, search, tagFilter]);
+  }, [allRecipes, search]);
+
+  const myRecipes = useMemo(() => filteredRecipes.filter((r) => !r.is_example), [filteredRecipes]);
+  const sampleRecipes = useMemo(() => filteredRecipes.filter((r) => r.is_example), [filteredRecipes]);
 
   const killEnabled = Boolean(killSwitchLoad.data?.enabled);
 
@@ -2904,7 +3998,7 @@ export default function RecipesPage({ id, runId }) {
       <div className="space-y-2.5 sm:space-y-3">
         <PageHeader
           title="Recipes"
-          subtitle="Build sequences and review their progress."
+          subtitle="Build recipes, launch one-shots, and review automated runs."
           actions={
             <div className="flex flex-wrap items-center gap-1.5">
               {!killEnabled && <SafetyGatePill />}
@@ -2949,16 +4043,36 @@ export default function RecipesPage({ id, runId }) {
 
         {/* Sub-nav Tabs when at list level */}
         {!resolvedRunId && !isEditor && (
-          <nav aria-label="Recipes sections" className="-mb-px flex gap-0.5 border-b border-line">
+          <nav aria-label="Recipes sections" className="-mb-px flex flex-wrap gap-0.5 border-b border-line">
             <a
               href="#/recipes"
-              aria-current={!isRunsTab ? 'page' : undefined}
+              aria-current={showLibrary ? 'page' : undefined}
               className={cx(
                 'border-b-2 px-2.5 py-1.5 text-[13px] font-semibold transition',
-                !isRunsTab ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
+                showLibrary ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
               )}
             >
               Recipes
+            </a>
+            <a
+              href="#/recipes/one-shots"
+              aria-current={isOneShotsTab ? 'page' : undefined}
+              className={cx(
+                'border-b-2 px-2.5 py-1.5 text-[13px] font-semibold transition',
+                isOneShotsTab ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
+              )}
+            >
+              One Shots
+            </a>
+            <a
+              href="#/recipes/automations"
+              aria-current={isAutomationsTab ? 'page' : undefined}
+              className={cx(
+                'border-b-2 px-2.5 py-1.5 text-[13px] font-semibold transition',
+                isAutomationsTab ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
+              )}
+            >
+              Automations
             </a>
             <a
               href="#/recipes/runs"
@@ -2978,59 +4092,38 @@ export default function RecipesPage({ id, runId }) {
           <RunTimelineView runId={resolvedRunId} />
         ) : isEditor ? (
           <RecipeEditorView
-            key={`${id}:${unsavedDraft ? 'draft' : 'saved'}`}
-            recipeId={id}
-            initialDraft={id === 'new' ? unsavedDraft : null}
+            key={`${effectiveId}:${unsavedDraft ? 'draft' : 'saved'}`}
+            recipeId={effectiveId}
+            initialDraft={effectiveId === 'new' ? unsavedDraft : null}
             onSaved={(saved) => {
               setUnsavedDraft(null);
-              if (id === 'new' && saved?.id) navigate(`/recipes/${saved.id}`);
+              if (effectiveId === 'new' && saved?.id) navigate(`/recipes/${saved.id}`);
             }}
             onOpenRun={(rid) => navigate(`/recipes/runs/${rid}`)}
           />
+        ) : isOneShotsTab ? (
+          <OneShotsView onOpenRun={(rid) => navigate(`/recipes/runs/${rid}`)} />
+        ) : isAutomationsTab ? (
+          <AutomationsAsRecipesView onConverted={(created) => navigate(`/recipes/${created.id}`)} />
         ) : isRunsTab ? (
           <RunsListView />
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-4">
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-              <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
-                <input
-                  type="search"
-                  aria-label="Search recipes"
-                  placeholder="Search recipes by name or tag…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[13px] placeholder:text-muted/70 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft sm:h-8 sm:max-w-xs"
-                />
-                {allTags.length > 0 && (
-                  <div className="no-scrollbar flex items-center gap-1 overflow-x-auto pb-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setTagFilter('')}
-                      className={cx('min-h-[30px] shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium transition sm:min-h-0', !tagFilter ? 'border-ink bg-ink text-white shadow-card' : 'border-line bg-white text-muted hover:text-ink')}
-                    >
-                      All
-                    </button>
-                    {allTags.map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => setTagFilter(tagFilter === t ? '' : t)}
-                        className={cx('min-h-[30px] shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium transition sm:min-h-0', tagFilter === t ? 'border-ink bg-ink text-white shadow-card' : 'border-line bg-white text-muted hover:text-ink')}
-                      >
-                        {t}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <input
+                type="search"
+                aria-label="Search recipes"
+                placeholder="Search recipes by name or description…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[13px] placeholder:text-muted/70 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft sm:h-8 sm:max-w-xs"
+              />
 
               <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="primary" onClick={() => setSequence({})}>+ New sequence</Button>
-                <details><summary className="cursor-pointer text-sm">More options</summary>
-                  <Button size="sm" disabled={busy} onClick={() => setDraftModalOpen(true)}>Draft advanced recipe with AI</Button>
-                  <Button size="sm" disabled={busy} onClick={seedExamples}>Start from example</Button>
-                  <Button size="sm" onClick={() => {setUnsavedDraft(blankRecipe()); navigate('/recipes/new');}}>Advanced builder</Button>
-                </details>
+                <Button size="sm" variant="primary" onClick={() => setQuickRecipe({})}>+ New recipe</Button>
+                <Button size="sm" onClick={() => { setUnsavedDraft(blankRecipe()); navigate('/recipes/new'); }}>Visual builder</Button>
+                <Button size="sm" disabled={busy} onClick={() => setDraftModalOpen(true)}>Draft with AI</Button>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={seedExamples}>Seed sample recipes</Button>
               </div>
             </div>
 
@@ -3043,56 +4136,78 @@ export default function RecipesPage({ id, runId }) {
                 title={allRecipes.length === 0 ? 'No recipes yet' : 'No matching recipes'}
                 body={
                   allRecipes.length === 0
-                    ? 'Create a sequence of emails, AI calls and waits. You can also start from a contact or incoming email.'
-                    : 'Try clearing your search or tag filter.'
+                    ? 'Create a recipe of emails, AI calls, conditions, and waits — or seed sample recipes to explore.'
+                    : 'Try clearing your search.'
                 }
               />
             ) : (
-              <div className="grid gap-2">
-                {filteredRecipes.map((r) => (
-                  <Card key={r.id}>
-                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <a href={`#/recipes/${r.id}`} onClick={isSequence(r) ? e => {e.preventDefault(); setSequence(r);} : undefined} className="font-display text-[15px] font-semibold text-ink hover:text-teal">
-                            {r.name}
-                          </a>
-                          <Tag>v{r.version}</Tag>
-                          {r.is_example && <Tag tone="accent">Example</Tag>}
-                          {r.last_run?.status && (
-                            <Tag tone={RUN_STATUS_TONES[r.last_run.status] || 'neutral'}>
-                              Last run: {r.last_run.status}
-                            </Tag>
-                          )}
-                          {(r.tags || []).map((t) => <Tag key={t}>{t}</Tag>)}
-                        </div>
-                        {r.description && <p className="text-xs leading-snug text-muted sm:text-[13px]">{r.description}</p>}
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted">
-                          {isSequence(r) ? <span>{r.steps.filter(s => s.type !== 'approval.ask').map(s => stepMeta(s.type).label).join(' → ')}</span> : <>
-                          <span>{summariseTrigger(r.trigger)}</span>
-                          <span>{(r.steps || []).length} step{(r.steps || []).length === 1 ? '' : 's'}</span></>}
-                          {r.updated_at && <span>Updated {formatLondonTime(r.updated_at)}</span>}
-                        </div>
-                      </div>
+              <div className="space-y-5">
+                {/* F-119: My recipes */}
+                <section className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-sm font-bold text-ink">My recipes ({myRecipes.length})</h2>
+                  </div>
+                  {myRecipes.length === 0 ? (
+                    <Card>
+                      <p className="text-xs text-muted">
+                        No custom recipes yet. Click <strong>+ New recipe</strong>, open the <strong>Visual builder</strong>, or copy a sample recipe below.
+                      </p>
+                    </Card>
+                  ) : (
+                    <div className="grid gap-2">
+                      {myRecipes.map((r) => (
+                        <RecipeListCard
+                          key={r.id}
+                          r={r}
+                          busy={busy}
+                          onEdit={(item) => (isSequence(item) ? setQuickRecipe(item) : navigate(`/recipes/${item.id}`))}
+                          onToggle={toggleEnabled}
+                          onRun={(item) => setRunModal({ recipeId: item.id })}
+                          onDuplicate={duplicateRecipe}
+                          onDelete={deleteRecipe}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </section>
 
-                      <div className="flex flex-wrap items-center gap-1.5 border-t border-line/70 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
-                        <Toggle label="Enabled" checked={r.enabled !== false} onChange={() => toggleEnabled(r)} />
-                        <Button size="sm" onClick={() => isSequence(r) ? setSequence(r) : navigate(`/recipes/${r.id}`)}>Edit</Button>
-                        <Button size="sm" variant="accent" disabled={!r.enabled} onClick={() => setRunModal({ recipeId: r.id })}>Review and run</Button>
-
-                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => duplicateRecipe(r)}>Duplicate</Button>
-                        <Button size="sm" variant="danger" onClick={() => deleteRecipe(r)}>Delete</Button>
+                {/* F-119: Sample recipes (disabled by default) */}
+                {sampleRecipes.length > 0 && (
+                  <section className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h2 className="font-display text-sm font-bold text-ink">Sample recipes ({sampleRecipes.length})</h2>
+                        <p className="text-xs text-muted">Disabled by default. Enable a sample or copy it to My recipes to customise.</p>
                       </div>
                     </div>
-                  </Card>
-                ))}
+                    <div className="grid gap-2">
+                      {sampleRecipes.map((r) => (
+                        <RecipeListCard
+                          key={r.id}
+                          r={r}
+                          busy={busy}
+                          onEdit={(item) => (isSequence(item) ? setQuickRecipe(item) : navigate(`/recipes/${item.id}`))}
+                          onToggle={toggleEnabled}
+                          onRun={(item) => setRunModal({ recipeId: item.id })}
+                          onDuplicate={duplicateRecipe}
+                          onDelete={deleteRecipe}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
               </div>
             )}
           </div>
         )}
 
-        {sequence && <SequenceBuilder recipe={sequence.id ? sequence : null} onClose={() => setSequence(null)}
-          onSaved={() => {setSequence(null); recipesLoad.reload();}}/>}
+        {quickRecipe && (
+          <SequenceBuilder
+            recipe={quickRecipe.id ? quickRecipe : null}
+            onClose={() => setQuickRecipe(null)}
+            onSaved={() => { setQuickRecipe(null); recipesLoad.reload(); }}
+          />
+        )}
         {draftModalOpen && (
           <DraftWithAiModal
             onClose={() => setDraftModalOpen(false)}
@@ -3119,3 +4234,4 @@ export default function RecipesPage({ id, runId }) {
     </RequireServer>
   );
 }
+

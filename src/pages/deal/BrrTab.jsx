@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react';
-import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { calcBrr, holdYear, maxOffer, stressTests } from '../../lib/finance/deal.js';
+import { useEffect, useMemo, useState } from 'react';
+import { Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { calcBrr, maxOffer, modelOfferPoints, stressTests } from '../../lib/finance/deal.js';
 import { purchaseTaxName } from '../../lib/finance/tax.js';
 import { lenderFlags } from '../../lib/signals.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
-import { Button, Card, Notice, NumberInput, Row, Tag, verdictTone } from '../../components/ui.jsx';
+import { Button, Card, Notice, NumberInput, Row, Segmented, Tag, cx, verdictTone } from '../../components/ui.jsx';
 import RefurbEstimator from '../../components/RefurbEstimator.jsx';
 import { useStore } from '../../state/store.jsx';
+import { api, serverConfigured } from '../../os/api.js';
 
 const OFFER_OFFSETS = [
   { delta: -0.2, label: '−20%' },
@@ -21,26 +22,56 @@ export default function BrrTab({ deal, a, update, buyBox }) {
   const { settings } = useStore();
   const [showEstimator, setShowEstimator] = useState(false);
   const [customOffer, setCustomOffer] = useState('');
+  const [serverBrrTargets, setServerBrrTargets] = useState(null);
+  const hasServer = serverConfigured();
+
+  useEffect(() => {
+    if (!hasServer) return undefined;
+    let live = true;
+    api.get('/api/config/settings')
+      .then((all) => {
+        if (live && all?.brr_targets) setServerBrrTargets(all.brr_targets);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [hasServer]);
+
   const A = a.A;
-  const isDirectInput = deal.monthsToRefi !== undefined && deal.monthsToRefi !== null && deal.monthsToRefi !== '' && Number(deal.monthsToRefi) === 0;
+  const isDirectLegacy =
+    deal.purchaseMode == null &&
+    deal.monthsToRefi !== undefined &&
+    deal.monthsToRefi !== null &&
+    deal.monthsToRefi !== '' &&
+    Number(deal.monthsToRefi) === 0;
+  const purchaseMode = deal.purchaseMode === 'mortgage' || isDirectLegacy ? 'mortgage' : 'refinance';
+  const hasExplicitMonths =
+    deal.monthsToRefi !== undefined &&
+    deal.monthsToRefi !== null &&
+    deal.monthsToRefi !== '' &&
+    Number.isFinite(Number(deal.monthsToRefi));
+  const effectiveMonths =
+    purchaseMode === 'mortgage' ? 0 : hasExplicitMonths ? Math.max(0, Number(deal.monthsToRefi)) : a.inputs.monthsToRefi;
+
   const effectiveInputs = useMemo(
-    () => (isDirectInput ? { ...a.inputs, monthsToRefi: 0 } : a.inputs),
-    [a.inputs, isDirectInput],
+    () => ({ ...a.inputs, purchaseMode, monthsToRefi: effectiveMonths }),
+    [a.inputs, purchaseMode, effectiveMonths],
   );
-  const b = useMemo(
-    () => (effectiveInputs.monthsToRefi === 0 ? calcBrr(effectiveInputs, A) : a.brr),
-    [effectiveInputs, A, a.brr],
+  const b = useMemo(() => calcBrr(effectiveInputs, A), [effectiveInputs, A]);
+  const effMaxOffer = useMemo(() => maxOffer(effectiveInputs, A, buyBox.maxLeftIn), [effectiveInputs, A, buyBox.maxLeftIn]);
+  const needsAppraisal = Boolean(
+    deal.research && a.missing.some((k) => !(k === 'monthsToRefi' && (purchaseMode === 'mortgage' || effectiveMonths === 0))),
   );
-  const effMaxOffer = useMemo(
-    () => (effectiveInputs.monthsToRefi === 0 ? maxOffer(effectiveInputs, A, buyBox.maxLeftIn) : a.maxOffer),
-    [effectiveInputs, A, buyBox.maxLeftIn, a.maxOffer],
-  );
-  const needsAppraisal = Boolean(deal.research && a.missing.some((k) => !(k === 'monthsToRefi' && isDirectInput)));
   const stress = useMemo(() => stressTests(effectiveInputs, A, buyBox.maxLeftIn), [effectiveInputs, A, buyBox.maxLeftIn]);
   const flags = lenderFlags({ ...deal, ...effectiveInputs }).filter(
     (f) => !(b.directMortgage && f.startsWith('Under 6 months')),
   );
   const ev = deal.evidence;
+
+  const rawTargetIrr = serverBrrTargets?.targetIrr ?? settings.brrTargets?.targetIrr ?? 0.20;
+  const targetIrr = Number.isFinite(Number(rawTargetIrr)) && Number(rawTargetIrr) > 0 ? Number(rawTargetIrr) : 0.20;
+  const targetIrrPct = Math.round(targetIrr * 1000) / 10;
 
   const baseOfferPrice = Number(deal.askingPrice) || Number(deal.purchasePrice) || 0;
   const offerRows = useMemo(() => {
@@ -54,38 +85,36 @@ export default function BrrTab({ deal, a, update, buyBox }) {
     if (Number.isFinite(customNum) && customNum > 0) {
       points.push({ key: 'custom', label: 'Custom', offerPrice: Math.round(customNum), isCustom: true });
     }
-    return points.map((pt) => {
-      const simInputs = { ...effectiveInputs, purchasePrice: pt.offerPrice };
-      const simBrr = calcBrr(simInputs, A);
-      const simY1 = holdYear({
-        monthlyRent: simInputs.rent,
-        loan: simBrr.refiLoan,
-        balance: simBrr.refiLoan,
-        rate: A.refi.rate,
-        A,
-        serviceCharge: simInputs.serviceCharge,
-      });
-      const monthly = simY1.net / 12;
-      const roi = simBrr.moneyLeftIn > 0 ? (simY1.net / simBrr.moneyLeftIn) * 100 : null;
-      const grossYield = pt.offerPrice > 0 ? (simInputs.rent * 12) / pt.offerPrice : 0;
-      return {
-        ...pt,
-        stampDuty: simBrr.stampDuty,
-        moneyLeftIn: Math.round(simBrr.moneyLeftIn),
-        monthly: Math.round(monthly),
-        roiPct: roi != null ? Math.round(roi * 10) / 10 : null,
-        netYearly: simY1.net,
-        grossYield,
-        isCurrent: Math.round(Number(deal.purchasePrice) || 0) === pt.offerPrice,
-      };
-    });
-  }, [baseOfferPrice, needsAppraisal, deal.askingPrice, deal.purchasePrice, customOffer, effectiveInputs, A]);
+    return modelOfferPoints(effectiveInputs, A, points, { holdYears: 10, targetIrr }).map((row) => ({
+      ...row,
+      isCurrent: Math.round(Number(deal.purchasePrice) || 0) === row.offerPrice,
+    }));
+  }, [baseOfferPrice, needsAppraisal, deal.askingPrice, deal.purchasePrice, customOffer, effectiveInputs, A, targetIrr]);
 
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <Card title="Deal inputs" subtitle="Change any figure and everything updates.">
           <div className="grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <div className="mb-1 text-[11px] font-medium text-muted">Purchase financing mode</div>
+              <Segmented
+                size="sm"
+                label="Purchase financing mode"
+                value={purchaseMode}
+                onChange={(mode) => {
+                  if (mode === 'mortgage') {
+                    update({ purchaseMode: 'mortgage', monthsToRefi: 0 });
+                  } else {
+                    update({ purchaseMode: 'refinance', monthsToRefi: deal.monthsToRefi > 0 ? deal.monthsToRefi : 6 });
+                  }
+                }}
+                options={[
+                  { value: 'mortgage', label: 'Buy with mortgage directly' },
+                  { value: 'refinance', label: 'Bridge / cash, then refinance later' },
+                ]}
+              />
+            </div>
             <NumberInput
               label="Purchase price"
               kind="money"
@@ -121,21 +150,23 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                 ? `${a.strategyIncome.strategy === 'hmo' ? 'HMO' : 'SA'} income ${gbp(a.inputs.rent)}/mo is used (Strategy tab); lender counts ${gbp(b.refiRent)}/mo`
                 : deal.estimated?.rent ? 'Estimated — check local asking rents' : undefined}
             />
-            <NumberInput
-              label="Months to refinance"
-              value={deal.monthsToRefi}
-              onChange={(v) => update({ monthsToRefi: v })}
-              min={0}
-              max={24}
-              suffix="mo"
-              hint={b.directMortgage ? 'Direct mortgage (no refinance)' : 'Use 0 for a direct mortgage (no bridge)'}
-            />
+            {purchaseMode === 'refinance' && (
+              <NumberInput
+                label="Months to refinance"
+                value={deal.monthsToRefi}
+                onChange={(v) => update({ monthsToRefi: v })}
+                min={0}
+                max={24}
+                suffix="mo"
+                hint={effectiveMonths === 0 ? '0 months bridge (immediate refinance)' : 'Length of bridge / refurb before refinance'}
+              />
+            )}
             {deal.tenure === 'leasehold' ? (
               <NumberInput label="Service charge and ground rent" kind="money" suffix="/mo" value={deal.serviceCharge} onChange={(v) => update({ serviceCharge: v })} />
             ) : (
-              <div className="rounded-lg bg-paper px-3 py-2 text-xs text-muted">
+              <div className={cx('rounded-lg bg-paper px-3 py-2 text-xs text-muted', purchaseMode === 'mortgage' && 'sm:col-span-2')}>
                 {b.directMortgage
-                  ? `Direct mortgage (no refinance) · ${pct(A.refi.ltv, 0)} LTV at ${pct(A.refi.rate, 1)} from day 1.`
+                  ? `Direct mortgage from day 1 · ${pct(A.refi.ltv, 0)} LTV at ${pct(A.refi.rate, 1)}${A.refi.productFeePct ? ` · ${pct(A.refi.productFeePct, 1)} arrangement fee` : ''} · no bridge or refinance fees.`
                   : `Bridging ${pct(A.bridging.ltv, 0)} at ${pct(A.bridging.monthlyRate, 2)}/mo · refinance ${pct(A.refi.ltv, 0)} LTV at ${pct(A.refi.rate, 1)}.`}{' '}
                 <a href="#/assumptions" className="font-medium text-teal hover:underline">
                   Change
@@ -164,7 +195,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
             <li><a href="#/rents">Compare asking rents →</a></li>
             <li><a href={'#/deal/'+deal.id+'/viewing'}>Plan a viewing →</a></li>
           </ul>
-        </Card> : <Card title="Cash waterfall" subtitle={`${A.buyer.type === 'company' ? 'Limited company' : 'Personal'} purchase · ${b.directMortgage ? 'Direct mortgage (no refinance)' : `${b.months}-month refurb`}`}>
+        </Card> : <Card title="Cash waterfall" subtitle={`${A.buyer.type === 'company' ? 'Limited company' : 'Personal'} purchase · ${b.directMortgage ? 'Direct mortgage (day 1)' : `${b.months}-month refurb`}`}>
           {b.directMortgage ? (
             <>
               <Row
@@ -176,6 +207,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               <Row label={purchaseTaxName(A.buyer.nation)} value={gbp(b.stampDuty)} hint={A.buyer.type === 'company' || A.buyer.ownsOtherHome ? 'incl. surcharge' : undefined} />
               <Row label="Legals, survey and fees" value={gbp(b.purchaseFees)} />
               {b.works > 0 && <Row label="Refurb with contingency" value={gbp(b.works)} />}
+              {b.mortgageFee > 0 && <Row label={`Mortgage arrangement fee (${pct(A.refi.productFeePct, 1)})`} value={gbp(b.mortgageFee)} />}
               <Row label="Total cash in" value={gbp(b.cashIn)} strong />
               <Row label="Money left in" value={gbp(b.moneyLeftIn)} strong tone={b.moneyLeftIn <= buyBox.maxLeftIn ? 'success' : 'danger'} />
             </>
@@ -262,21 +294,26 @@ export default function BrrTab({ deal, a, update, buyBox }) {
       {!needsAppraisal && offerRows.length > 0 && (
         <Card
           title="Price offer modelling report"
-          subtitle={`Compare offer prices around ${deal.askingPrice ? `asking (${gbp(deal.askingPrice)})` : gbp(baseOfferPrice)} · ${b.directMortgage ? 'Direct mortgage (no refinance)' : `${b.months}-month BRR`}`}
+          subtitle={`Compare offer prices around ${deal.askingPrice ? `asking (${gbp(deal.askingPrice)})` : gbp(baseOfferPrice)} · ${b.directMortgage ? 'Direct mortgage (day 1)' : `${b.months}-month BRR`} · Target IRR ≥ ${targetIrrPct}%`}
           actions={
-            <div className="w-44">
-              <NumberInput
-                label="Custom offer"
-                kind="money"
-                value={customOffer === '' ? undefined : Number(customOffer)}
-                onChange={(v) => setCustomOffer(v ? String(v) : '')}
-              />
+            <div className="flex flex-wrap items-end gap-2">
+              <Tag tone="accent" title="Configured in Settings › Rules and thresholds">
+                Target IRR {targetIrrPct}%
+              </Tag>
+              <div className="w-44">
+                <NumberInput
+                  label="Custom offer"
+                  kind="money"
+                  value={customOffer === '' ? undefined : Number(customOffer)}
+                  onChange={(v) => setCustomOffer(v ? String(v) : '')}
+                />
+              </div>
             </div>
           }
         >
           <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[540px] text-sm">
+              <table className="w-full min-w-[600px] text-sm">
                 <thead>
                   <tr className="text-left text-xs text-muted">
                     <th className="pb-2 font-medium">Offer</th>
@@ -285,6 +322,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                     <th className="pb-2 text-right font-medium">Cash left in</th>
                     <th className="pb-2 text-right font-medium">Cashflow</th>
                     <th className="pb-2 text-right font-medium">ROI %</th>
+                    <th className="pb-2 text-right font-medium" title="10-year annualised IRR on equity left in, including net sale proceeds at year 10">10y IRR</th>
                     <th className="pb-2 text-right font-medium">Yield %</th>
                     <th className="pb-2 text-right font-medium" />
                   </tr>
@@ -310,6 +348,18 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                       <td className="py-2 text-right tabular-nums">
                         {r.roiPct != null ? `${r.roiPct.toFixed(1)}%` : r.netYearly > 0 ? 'Infinite' : '—'}
                       </td>
+                      <td
+                        className={cx(
+                          'py-2 text-right tabular-nums',
+                          r.irrInfinite || r.meetsTargetIrr
+                            ? 'font-medium text-teal'
+                            : r.irrPct != null
+                              ? 'text-rose-700'
+                              : 'text-muted',
+                        )}
+                      >
+                        {r.irrInfinite ? 'Infinite' : r.irrPct != null ? `${r.irrPct.toFixed(1)}%` : '—'}
+                      </td>
                       <td className="py-2 text-right tabular-nums">{pct(r.grossYield, 1)}</td>
                       <td className="py-2 text-right">
                         {!r.isCurrent && (
@@ -325,7 +375,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
             </div>
 
             <div className="min-w-0">
-              <div className="mb-1 text-xs font-medium text-muted">Offer price vs Cash left in &amp; ROI / Cashflow</div>
+              <div className="mb-1 text-xs font-medium text-muted">Offer price vs Cash left in, ROI &amp; 10y IRR</div>
               <div style={{ height: 240 }}>
                 <ResponsiveContainer>
                   <ComposedChart data={offerRows} margin={{ top: 8, right: 8, bottom: 0, left: 4 }}>
@@ -342,8 +392,16 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                       labelFormatter={(v) => `Offer price: ${gbp(v)}`}
                     />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
+                    <ReferenceLine
+                      yAxisId="right"
+                      y={targetIrrPct}
+                      stroke="#D97706"
+                      strokeDasharray="3 3"
+                      label={{ value: `Target ${targetIrrPct}%`, position: 'insideTopRight', fill: '#B45309', fontSize: 10 }}
+                    />
                     <Bar yAxisId="left" isAnimationActive={false} dataKey="moneyLeftIn" name="Cash left in" fill="#18221D" radius={[3, 3, 0, 0]} />
                     <Line yAxisId="right" isAnimationActive={false} type="monotone" dataKey="roiPct" name="ROI %" stroke="#0B7A5E" strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
+                    <Line yAxisId="right" isAnimationActive={false} type="monotone" dataKey="irrPct" name="10y IRR %" stroke="#0F766E" strokeDasharray="4 3" strokeWidth={2} dot={{ r: 3 }} connectNulls />
                     <Line yAxisId="left" isAnimationActive={false} type="monotone" dataKey="monthly" name="Monthly cashflow" stroke="#84cc16" strokeWidth={2} dot={{ r: 2.5 }} />
                   </ComposedChart>
                 </ResponsiveContainer>

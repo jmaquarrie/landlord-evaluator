@@ -14,6 +14,7 @@ import { dealStages, isInactiveDeal, milestoneStage } from '../../lib/defaults.j
 
 import { useResearchSummary } from '../research.js';
 import { useDealReport } from './Investor.jsx';
+import { SalesPipelineCard } from './DashboardsPage.jsx';
 import { CallsInboxPanel, PendingApprovalsStrip } from '../components/CallsInbox.jsx';
 function greeting() {
   const h = new Date().getHours();
@@ -56,6 +57,7 @@ function TodayBriefing() {
   const filter = entityFilter(session);
   const result = useDealReport('/api/investor', filter);
   const nw = useLoad(() => api.get('/api/reports/net-worth', filter), `today-nw-${JSON.stringify(filter)}`);
+  const books = useLoad(() => api.get('/api/reports/books', filter).catch(() => null), `today-books-${JSON.stringify(filter)}`);
   const { deals, settings } = useStore();
   if (result.loading) return null;
   if (result.error) return <ErrorNotice error={result.error} onRetry={result.reload} />;
@@ -66,8 +68,37 @@ function TodayBriefing() {
     .filter((d) => !d.missing.length && d.checks.every((c) => c.pass))
     .sort((a, b) => b.score - a.score);
 
-  const knownForecasts = forecasts.filter((f) => (f.available ?? f.knownHeadroom) != null);
-  const totalAvailable = knownForecasts.reduce((sum, f) => sum + (f.available ?? f.knownHeadroom), 0);
+  const bankAccounts = books.data?.bank || [];
+  const bankByEntity = new Map();
+  for (const acc of bankAccounts) {
+    if (acc.current_balance == null) continue;
+    bankByEntity.set(acc.entity_id, (bankByEntity.get(acc.entity_id) || 0) + Number(acc.current_balance));
+  }
+
+  const enrichedForecasts = forecasts.map((f) => {
+    const entity = session.entityById?.[f.entity_id];
+    const bankCash = f.cashKnown
+      ? Number(f.startCash)
+      : bankByEntity.has(f.entity_id)
+        ? bankByEntity.get(f.entity_id)
+        : entity?.cash_balance != null
+          ? Number(entity.cash_balance)
+          : null;
+    const reserve = Number(f.reserveTarget) || 0;
+    const committed = Number(f.committed) || 0;
+    const reservedTotal = reserve + committed;
+    const avail = f.available ?? f.knownHeadroom;
+    return { ...f, bankCash, reserve, committed, reservedTotal, avail };
+  });
+
+  const knownBankRows = enrichedForecasts.filter((f) => f.bankCash != null);
+  const totalBankCash = knownBankRows.reduce((sum, f) => sum + f.bankCash, 0);
+  const totalReserve = enrichedForecasts.reduce((sum, f) => sum + f.reserve, 0);
+  const totalCommitted = enrichedForecasts.reduce((sum, f) => sum + f.committed, 0);
+  const totalReservedAndCommitted = totalReserve + totalCommitted;
+
+  const knownForecasts = enrichedForecasts.filter((f) => f.avail != null);
+  const totalAvailable = knownForecasts.reduce((sum, f) => sum + f.avail, 0);
   const hasUnpriced = forecasts.some((f) => f.available == null && f.knownHeadroom != null);
 
   const propRows = (nw.data?.entities || []).flatMap((e) =>
@@ -91,44 +122,84 @@ function TodayBriefing() {
   const hasAlerts = rentAlerts.length > 0 || over.length > 0 || acceptedDeals.length > 0 || opportunities.length > 0 || droppedRevisit.length > 0;
 
   return (
-    <Card title="Business briefing" subtitle="Cash available after reserves and net worth by property">
+    <Card title="Business briefing" subtitle="Reconciled bank cash, reserves, commitments and property net worth">
       <div className="space-y-2">
         <div className="rounded-xl border border-line bg-paper/70 px-3 py-2.5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Cash available</div>
-              {!forecasts.length ? (
-                <p className="mt-0.5 text-[13px] text-muted">Add an owning entity in Portfolio to track cash available.</p>
-              ) : knownForecasts.length > 0 ? (
-                <div className={cx('mt-0.5 font-display text-2xl font-bold leading-tight tracking-tight tabular-nums', totalAvailable < 0 ? 'text-rose-700' : 'text-ink')}>
-                  {money(totalAvailable)}
-                  {hasUnpriced && <span className="ml-1.5 text-xs font-medium text-muted">(before unpriced)</span>}
-                </div>
-              ) : (
-                <div className="mt-0.5 font-display text-xl font-bold leading-tight text-muted">Unknown</div>
-              )}
+              <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Cash position</div>
             </div>
-            {knownForecasts.length > 0 && (
-              <Tag tone={totalAvailable < 0 ? 'danger' : 'accent'} className="tabular-nums">
+            {forecasts.length > 0 && (
+              <Tag tone={knownForecasts.length > 0 && totalAvailable < 0 ? 'danger' : 'accent'} className="tabular-nums">
                 {forecasts.length} {forecasts.length === 1 ? 'entity' : 'entities'}
               </Tag>
             )}
           </div>
-          {forecasts.length > 0 && (
-            <div className="mt-2 divide-y divide-line/80 border-t border-line/80 pt-1">
-              {forecasts.map((f) => {
-                const avail = f.available ?? f.knownHeadroom;
-                return (
-                  <div key={f.entity_id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 py-1 text-[13px]">
-                    <a href={'#/entity/' + f.entity_id} className={briefLink}>
-                      {f.name}
-                    </a>
-                    <strong className={cx('tabular-nums', avail != null && avail < 0 ? 'text-rose-700' : 'text-ink')}>
-                      {cash(avail)} available{f.available == null && f.knownHeadroom != null ? ' (before unpriced)' : ''}
-                    </strong>
+
+          {!forecasts.length ? (
+            <p className="mt-1 text-[13px] text-muted">Add an owning entity in Portfolio to track cash available.</p>
+          ) : (
+            <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <a
+                href="#/finance/bank"
+                title="Matches Finance bank balance (FreeAgent accounts or saved entity balance)"
+                className="rounded-lg border border-line/80 bg-white px-2.5 py-1.5 transition hover:border-teal"
+              >
+                <div className="text-[10.5px] font-medium text-muted">Cash in bank</div>
+                <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">
+                  {knownBankRows.length > 0 ? money(totalBankCash) : 'Unknown'}
+                </div>
+                <div className="truncate text-[10.5px] text-muted">Matches Finance →</div>
+              </a>
+              <div
+                title={`Entity reserves (${money(totalReserve)}) + active project commitments (${money(totalCommitted)})`}
+                className="rounded-lg border border-line/80 bg-white px-2.5 py-1.5"
+              >
+                <div className="text-[10.5px] font-medium text-muted">Committed &amp; reserved</div>
+                <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">
+                  {money(totalReservedAndCommitted)}
+                </div>
+                <div className="truncate text-[10.5px] text-muted">
+                  {money(totalReserve)} res · {money(totalCommitted)} proj
+                </div>
+              </div>
+              <div
+                title="Cash in bank minus entity reserves and active project commitments"
+                className="rounded-lg border border-line/80 bg-white px-2.5 py-1.5"
+              >
+                <div className="text-[10.5px] font-medium text-muted">Available after reserves</div>
+                {knownForecasts.length > 0 ? (
+                  <div className={cx('font-display text-lg font-bold leading-tight tabular-nums', totalAvailable < 0 ? 'text-rose-700' : 'text-teal')}>
+                    {money(totalAvailable)}
                   </div>
-                );
-              })}
+                ) : (
+                  <div className="font-display text-lg font-bold leading-tight text-muted">Unknown</div>
+                )}
+                <div className="truncate text-[10.5px] text-muted">
+                  {hasUnpriced ? 'Before unpriced projects' : 'Bank − reserves − projects'}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {enrichedForecasts.length > 0 && (
+            <div className="mt-2 divide-y divide-line/80 border-t border-line/80 pt-1">
+              {enrichedForecasts.map((f) => (
+                <div key={f.entity_id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 py-1 text-[12.5px]">
+                  <a href={'#/entity/' + f.entity_id} className={briefLink}>
+                    {f.name}
+                  </a>
+                  <span className="flex flex-wrap items-center gap-x-2 tabular-nums text-muted">
+                    <span>Bank {cash(f.bankCash)}</span>
+                    <span>·</span>
+                    <span>Res/Proj {money(f.reservedTotal)}</span>
+                    <span>·</span>
+                    <strong className={cx(f.avail != null && f.avail < 0 ? 'text-rose-700' : 'text-ink')}>
+                      {cash(f.avail)} avail{f.available == null && f.knownHeadroom != null ? ' (excl. unpriced)' : ''}
+                    </strong>
+                  </span>
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -289,7 +360,15 @@ function TodayBriefing() {
 }
 
 function WeeklySummaryCard() {
-  const summary = useLoad(() => api.get('/api/review/weekly-summary'), 'weekly-summary');
+  const session = useSession();
+  const scopeType = session.property ? 'property' : session.entity ? 'entity' : 'all';
+  const scopeId = session.property ? session.property.id : session.entity ? session.entity.id : '';
+  const scopeLabel = session.property ? session.property.name : session.entity ? session.entity.name : 'All entities';
+
+  const summary = useLoad(
+    () => api.get('/api/review/weekly-summary', { scope_type: scopeType, scope_id: scopeId }),
+    `weekly-summary-${scopeType}-${scopeId}`,
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState(null);
 
@@ -297,7 +376,11 @@ function WeeklySummaryCard() {
     setRefreshing(true);
     setRefreshError(null);
     try {
-      const res = await api.post('/api/review/weekly-summary', { force });
+      const res = await api.post('/api/review/weekly-summary', {
+        force,
+        scope_type: scopeType,
+        scope_id: scopeId,
+      });
       summary.setData((prev) => ({ ...(prev || {}), ...res }));
     } catch (e) {
       setRefreshError(e);
@@ -317,6 +400,7 @@ function WeeklySummaryCard() {
         <span className="inline-flex items-center gap-1.5">
           <SparkleIcon />
           <span>Monthly performance summary</span>
+          <Tag tone="neutral">{scopeLabel}</Tag>
         </span>
       }
       subtitle={item ? `Week ${item.week_key} · ${new Date(item.generated_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Generated weekly on Friday at 6pm'}
@@ -331,7 +415,7 @@ function WeeklySummaryCard() {
         <Loading />
       ) : !item ? (
         <div className="space-y-1.5 text-[13px] text-muted">
-          <p>No weekly performance summary has been generated yet. Automatic summaries run every Friday at 6pm.</p>
+          <p>No weekly performance summary has been generated yet for <strong>{scopeLabel}</strong>. Automatic summaries run every Friday at 6pm.</p>
           <p className="text-xs">Click <strong>Generate summary</strong> above to create one now using your current monthly figures.</p>
         </div>
       ) : (
@@ -357,7 +441,7 @@ function WeeklySummaryCard() {
                 <div className={cx('truncate text-[13px] font-bold tabular-nums', (m.net || 0) < 0 ? 'text-rose-700' : 'text-teal')}>{money(m.net)}</div>
               </div>
               <div className="min-w-0 rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-                <div className="truncate text-[10.5px] font-medium text-muted">Portfolio equity</div>
+                <div className="truncate text-[10.5px] font-medium text-muted">{scopeType === 'property' ? 'Property equity' : 'Portfolio equity'}</div>
                 <div className="truncate text-[13px] font-bold tabular-nums text-ink">{money(m.equity)}</div>
               </div>
             </div>
@@ -368,12 +452,191 @@ function WeeklySummaryCard() {
   );
 }
 
+function RecipeDecisionsCard({ runs }) {
+  const decisionRuns = (runs || []).filter(
+    (r) => r.status === 'awaiting_approval' || r.ai_review?.recommendation,
+  );
+  if (!decisionRuns.length) return null;
+  return (
+    <section
+      aria-label="Recipe decisions"
+      className="rounded-xl border border-amber-300/80 bg-amber-50/60 p-2.5 shadow-card sm:p-3"
+    >
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+          <h2 className="text-[13px] font-semibold text-ink sm:text-sm">Needs your decision · Recipes</h2>
+          <Tag tone="warning" className="tabular-nums">{decisionRuns.length}</Tag>
+        </div>
+        <a href="#/recipes/runs" className="text-xs font-medium text-teal hover:underline">All runs →</a>
+      </div>
+      <div className="space-y-1.5">
+        {decisionRuns.slice(0, 6).map((r) => (
+          <a
+            key={r.id}
+            href={`#/recipes/runs/${encodeURIComponent(r.id)}`}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/90 bg-white px-2.5 py-2 transition hover:border-teal"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="truncate text-[13px] font-semibold text-ink">
+                  {r.recipe_name || 'Recipe run'}
+                  {r.property_name ? ` · ${r.property_name}` : ''}
+                </span>
+                <Tag tone={r.status === 'awaiting_approval' ? 'warning' : 'accent'}>
+                  {r.status === 'awaiting_approval' ? 'Awaiting approval' : 'AI reviewed'}
+                </Tag>
+              </div>
+              {(r.ai_review?.recommendation || r.ai_review?.summary) && (
+                <p className="mt-0.5 truncate text-xs text-muted">
+                  {r.ai_review.recommendation || r.ai_review.summary}
+                </p>
+              )}
+            </div>
+            <span className="shrink-0 text-xs font-medium text-teal">Review →</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function AttentionUrgentCard({ emails, runs }) {
+  const urgentEmails = (emails || []).filter((e) => e.needs_attention && e.status !== 'done' && e.status !== 'ignored');
+  const importantRuns = (runs || []).filter((r) => r.ai_review?.important);
+  if (!urgentEmails.length && !importantRuns.length) return null;
+  const total = urgentEmails.length + importantRuns.length;
+
+  return (
+    <Card
+      title={
+        <span className="inline-flex items-center gap-1.5">
+          <span>Needs your attention</span>
+          <Tag tone={urgentEmails.some((e) => e.attention_level === 'urgent') ? 'solidDanger' : 'warning'} className="tabular-nums">
+            {total}
+          </Tag>
+        </span>
+      }
+      subtitle="Urgent emails and important AI-reviewed recipe updates"
+      actions={<a href="#/email" className="text-xs font-medium text-teal hover:underline">Email inbox →</a>}
+    >
+      <div className="divide-y divide-line/80">
+        {urgentEmails.slice(0, 8).map((e) => (
+          <a
+            key={`em-${e.id}`}
+            href={`#/email/${encodeURIComponent(e.id)}`}
+            className="group -mx-1 flex items-start justify-between gap-2.5 rounded-lg px-1 py-1.5 transition hover:bg-paper/70"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Tag tone={e.attention_level === 'urgent' ? 'solidDanger' : 'warning'}>
+                  {e.attention_level === 'urgent' ? 'Urgent' : 'Attention'}
+                </Tag>
+                <span className="truncate text-[13px] font-medium text-ink group-hover:text-teal">
+                  {e.subject || '(no subject)'}
+                </span>
+              </div>
+              <div className="mt-0.5 truncate text-xs text-muted">
+                {[e.from_name || e.from_address, e.property_name, e.attention_reason].filter(Boolean).join(' · ')}
+              </div>
+            </div>
+            <span className="shrink-0 text-xs font-medium text-teal">Open →</span>
+          </a>
+        ))}
+        {importantRuns.slice(0, 6).map((r) => (
+          <a
+            key={`run-${r.id}`}
+            href={`#/recipes/runs/${encodeURIComponent(r.id)}`}
+            className="group -mx-1 flex items-start justify-between gap-2.5 rounded-lg px-1 py-1.5 transition hover:bg-paper/70"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Tag tone="warning">Important</Tag>
+                <span className="truncate text-[13px] font-medium text-ink group-hover:text-teal">
+                  {r.recipe_name || 'Recipe run'}
+                  {r.property_name ? ` · ${r.property_name}` : ''}
+                </span>
+              </div>
+              {(r.ai_review?.summary || r.ai_review?.reason || r.ai_review?.recommendation) && (
+                <div className="mt-0.5 truncate text-xs text-muted">
+                  {r.ai_review.summary || r.ai_review.reason || r.ai_review.recommendation}
+                </div>
+              )}
+            </div>
+            <span className="shrink-0 text-xs font-medium text-teal">Open →</span>
+          </a>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function UpcomingViewingsCard({ viewings }) {
+  const nowMs = Date.now();
+  const weekMs = nowMs + 7 * 86400000;
+  const upcoming = (viewings || [])
+    .filter((v) => {
+      if (v.status === 'cancelled') return false;
+      const ts = Date.parse(v.scheduled_for);
+      return Number.isFinite(ts) && ts >= nowMs && ts <= weekMs;
+    })
+    .sort((a, b) => Date.parse(a.scheduled_for) - Date.parse(b.scheduled_for));
+
+  return (
+    <Card
+      title="Upcoming viewings"
+      subtitle="Next 7 days"
+      actions={<a href="#/viewings" className="text-xs font-medium text-teal hover:underline">Calendar →</a>}
+    >
+      {upcoming.length === 0 ? (
+        <p className="text-[13px] text-muted">Nothing scheduled in the next 7 days.</p>
+      ) : (
+        <ul className="divide-y divide-line/80">
+          {upcoming.slice(0, 8).map((v) => {
+            const isEvent = v.event_type === 'event';
+            return (
+              <li key={v.id}>
+                <a
+                  href={`#/viewings/${encodeURIComponent(v.id)}`}
+                  className="group -mx-1 flex items-start justify-between gap-2 rounded-lg px-1 py-1.5 transition hover:bg-paper/70"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate text-[13px] font-medium text-ink group-hover:text-teal">{v.title}</span>
+                      <Tag tone={isEvent ? 'info' : 'accent'} className="py-0 text-[10px]">
+                        {isEvent ? 'Event' : 'Viewing'}
+                      </Tag>
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-muted">
+                      {new Date(v.scheduled_for).toLocaleString('en-GB', {
+                        weekday: 'short',
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                      {v.address ? ` · ${v.address}` : ''}
+                    </div>
+                  </div>
+                  {v.calendar_target && (
+                    <Tag tone="neutral" className="shrink-0 capitalize">{v.calendar_target}</Tag>
+                  )}
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 function Dashboard() {
   const session = useSession();
   const [showAll, setShowAll] = useState(false);
   const filter = { ...entityFilter(session), property_id: session.property?.id };
   const data = useLoad(async () => {
-    const [properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps] = await Promise.all([
+    const [properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps, runs, attentionEmails, viewings] = await Promise.all([
       api.get('/api/properties', { ...entityFilter(session), limit: 5000 }).then((rows) => session.property ? rows.filter((p) => p.id === session.property.id) : rows),
       api.get('/api/compliance', { limit: 5000 }),
       api.get('/api/loans', filter),
@@ -384,12 +647,15 @@ function Dashboard() {
       api.get('/api/tenancies', { limit: 5000 }),
       session.isOwner ? api.get('/api/freeagent/reconciliation').catch(() => []) : [],
       filter.entity_id ? [] : api.get('/api/follow-ups', { within: 3 }).catch(() => []),
+      session.isOwner ? api.get('/api/runs', { limit: 40 }).catch(() => []) : [],
+      session.isOwner ? api.get('/api/email', { needs_attention: 'true', limit: 30 }).catch(() => []) : [],
+      session.isOwner ? api.get('/api/viewings', { limit: 200, sort: 'scheduled_for', dir: 'asc' }).catch(() => []) : [],
     ]);
-    return { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps };
+    return { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps, runs, attentionEmails, viewings };
   }, JSON.stringify(filter));
   if (data.loading && !data.data) return <Loading />;
   if (data.error) return <ErrorNotice error={data.error} onRetry={data.reload} />;
-  const { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps } = data.data;
+  const { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps, runs, attentionEmails, viewings } = data.data;
   const propIds = new Map(properties.map(p => [p.id, p.name]));
   const projIds = new Map(projects.map(p => [p.id, p.name]));
   const tasksByProject = new Map(projects.map(p => [p.id, []]));
@@ -435,16 +701,21 @@ function Dashboard() {
 
   const live = projects.map((p) => ({ p, prog: projectProgress(tasksByProject.get(p.id)) })).filter((x) => x.prog.done < x.prog.total);
   const overdue = items.filter((i) => i.when && daysUntil(i.when) < 0).length;
+  const urgentEmailCount = (attentionEmails || []).filter((e) => e.needs_attention && e.status !== 'done' && e.status !== 'ignored').length;
+  const importantRunCount = (runs || []).filter((r) => r.ai_review?.important).length;
+  const attentionTotal = items.length + urgentEmailCount + importantRunCount;
 
   return (
     <div className="space-y-2 sm:space-y-2.5">
       {session.isOwner && <PendingApprovalsStrip onChanged={data.reload} />}
+      {session.isOwner && <RecipeDecisionsCard runs={runs} />}
       <div className="grid grid-cols-2 gap-2 sm:gap-2.5 lg:grid-cols-4">
-        <Stat dark label="Needs attention" value={String(items.length)} hint={overdue ? `${overdue} overdue` : 'Nothing overdue'} />
+        <Stat label="Needs attention" value={String(attentionTotal)} hint={overdue ? `${overdue} overdue` : urgentEmailCount ? `${urgentEmailCount} flagged email${urgentEmailCount === 1 ? '' : 's'}` : 'Nothing overdue'} />
         <Stat label="Properties" value={String(properties.length)} hint={session.entity ? session.entity.name : `${session.entities.length} entities`} />
         <Stat label="Live projects" value={String(live.length)} hint={live.some((x) => x.prog.behind) ? 'Some behind plan' : 'On plan'} />
         <Stat label="Borrowing" value={`£${Math.round(loans.reduce((t, l) => t + (l.balance || 0), 0)).toLocaleString('en-GB')}`} hint={`${loans.length} loan${loans.length === 1 ? '' : 's'}`} />
       </div>
+      {session.isOwner && <AttentionUrgentCard emails={attentionEmails} runs={runs} />}
       {session.isOwner && (
         <div className="grid items-start gap-2 sm:gap-2.5 lg:grid-cols-2">
           <TodayBriefing key={session.entityId} />
@@ -489,6 +760,7 @@ function Dashboard() {
           {session.isOwner && <Digest />}
         </div>
         <div className="min-w-0 space-y-2 sm:space-y-2.5">
+          {session.isOwner && <UpcomingViewingsCard viewings={viewings} />}
           <Card title="Live projects" actions={<a href="#/projects" className="text-xs font-medium text-teal hover:underline">Board</a>}>
             {live.length === 0 ? <p className="text-[13px] text-muted">No projects running.</p> : (
               <div className="divide-y divide-line/80">
@@ -509,6 +781,7 @@ function Dashboard() {
               </div>
             )}
           </Card>
+          <SalesPipelineCard compact dealStageMeta={settings.deal_stage_meta || {}} />
           <DealPipeline compact />
           {session.isOwner && <ApprovalsCard onTaskCreated={data.reload} />}
           {session.isOwner && <GoalsCard />}

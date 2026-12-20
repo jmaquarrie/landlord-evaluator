@@ -24,6 +24,83 @@ export const normalisePostcode = (pc) => {
   return /^[A-Z]{1,2}[0-9][A-Z0-9]?[0-9][A-Z]{2}$/.test(t) ? `${t.slice(0, -3)} ${t.slice(-3)}` : null;
 };
 
+/**
+ * Parse a full postcode (FY3 7AA), sector (FY3 7), district/outcode (FY3), or area (FY).
+ * Returns null if the input does not resemble a UK postcode or prefix.
+ */
+export function parsePostcodeQuery(input) {
+  const raw = String(input || '').toUpperCase().trim().replace(/\s+/g, ' ');
+  const compact = raw.replace(/[^A-Z0-9]/g, '');
+  if (!compact) return null;
+  const full = /^([A-Z]{1,2}\d[A-Z\d]?)(\d)([A-Z]{2})$/.exec(compact);
+  if (full) {
+    const area = /^[A-Z]{1,2}/.exec(full[1])[0];
+    return {
+      kind: 'full',
+      normalized: `${full[1]} ${full[2]}${full[3]}`,
+      sector: `${full[1]} ${full[2]}`,
+      sectorDigit: full[2],
+      outcode: full[1],
+      area,
+    };
+  }
+  const sectorSpaced = /^([A-Z]{1,2}\d[A-Z\d]?)\s+(\d)$/.exec(raw);
+  const sectorCompact = /^([A-Z]{1,2}\d[A-Z\d]?)(\d)$/.exec(compact);
+  const sec = sectorSpaced || sectorCompact;
+  if (sec) {
+    const area = /^[A-Z]{1,2}/.exec(sec[1])[0];
+    return {
+      kind: 'sector',
+      normalized: `${sec[1]} ${sec[2]}`,
+      sector: `${sec[1]} ${sec[2]}`,
+      sectorDigit: sec[2],
+      outcode: sec[1],
+      area,
+    };
+  }
+  const district = /^([A-Z]{1,2}\d[A-Z\d]?)$/.exec(compact);
+  if (district) {
+    const area = /^[A-Z]{1,2}/.exec(district[1])[0];
+    return {
+      kind: 'district',
+      normalized: district[1],
+      sector: null,
+      sectorDigit: null,
+      outcode: district[1],
+      area,
+    };
+  }
+  const areaMatch = /^([A-Z]{1,2})$/.exec(compact);
+  if (areaMatch) {
+    return {
+      kind: 'area',
+      normalized: areaMatch[1],
+      sector: null,
+      sectorDigit: null,
+      outcode: null,
+      area: areaMatch[1],
+    };
+  }
+  return null;
+}
+
+export function matchesPostcodePrefix(postcode, parsed) {
+  if (!parsed) return false;
+  const compact = String(postcode || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!compact) return false;
+  if (parsed.kind === 'full') return compact === parsed.normalized.replace(/\s+/g, '');
+  if (parsed.kind === 'sector') {
+    return new RegExp(`^${parsed.outcode}${parsed.sectorDigit}(?:[A-Z]{0,2})?$`).test(compact);
+  }
+  if (parsed.kind === 'district') {
+    return new RegExp(`^${parsed.outcode}(?:\\d[A-Z]{0,2})?$`).test(compact);
+  }
+  if (parsed.kind === 'area') {
+    return new RegExp(`^${parsed.area}(?:\\d|$)`).test(compact);
+  }
+  return false;
+}
+
 async function cached(db, key, source, maxDays, load) {
   const row = (await db.query('SELECT data, fetched_at FROM area_lookups WHERE key = $1', [key])).rows[0];
   if (row && Date.now() - new Date(row.fetched_at).getTime() < maxDays * 86400000) return { ...row.data, cached: true };
@@ -308,20 +385,150 @@ const ONS_TYPE_RATIO = {
   bungalow: 1406 / 1411,
 };
 
+async function locatePrefix(db, parsed, { fetchImpl = fetch } = {}) {
+  if (parsed.kind === 'full') return locate(db, parsed.normalized, { fetchImpl });
+  return cached(db, `pc-prefix:${parsed.kind}:${parsed.normalized}`, 'postcodes.io', 90, async () => {
+    const districts = new Set();
+    const districtCodes = new Set();
+    const regions = new Set();
+    const countries = new Set();
+    let lat = null;
+    let lon = null;
+
+    if (parsed.outcode) {
+      try {
+        const res = await fetchImpl(`https://api.postcodes.io/outcodes/${encodeURIComponent(parsed.outcode)}`, {
+          headers: { accept: 'application/json', 'user-agent': UA },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (res.ok) {
+          const r = (await res.json()).result;
+          if (r) {
+            lat = r.latitude ?? lat;
+            lon = r.longitude ?? lon;
+            for (const d of Array.isArray(r.admin_district) ? r.admin_district : [r.admin_district]) {
+              if (d) districts.add(d);
+            }
+            for (const c of Array.isArray(r.country) ? r.country : [r.country]) {
+              if (c) countries.add(c);
+            }
+          }
+        }
+      } catch {
+        // Fallback to postcode prefix search below
+      }
+    }
+
+    try {
+      const qVal = parsed.kind === 'sector' ? parsed.normalized : parsed.outcode || parsed.area;
+      const res = await fetchImpl(`https://api.postcodes.io/postcodes?q=${encodeURIComponent(qVal)}&limit=25`, {
+        headers: { accept: 'application/json', 'user-agent': UA },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (res.ok) {
+        const list = (await res.json()).result;
+        if (Array.isArray(list)) {
+          const matched = list.filter((r) => matchesPostcodePrefix(r.postcode, parsed));
+          const pool = matched.length ? matched : list;
+          for (const r of pool) {
+            if (lat == null && r.latitude != null) lat = r.latitude;
+            if (lon == null && r.longitude != null) lon = r.longitude;
+            if (r.admin_district) districts.add(r.admin_district);
+            if (r.codes?.admin_district) districtCodes.add(r.codes.admin_district);
+            if (r.region) regions.add(r.region);
+            if (r.country) countries.add(r.country);
+          }
+        }
+      }
+    } catch {
+      // Rely on outcode data if available
+    }
+
+    const found = districts.size > 0 || regions.size > 0 || countries.size > 0 || (lat != null && lon != null);
+    return {
+      postcode: parsed.normalized,
+      found,
+      lat,
+      lon,
+      district: [...districts][0] || null,
+      districts: [...districts],
+      districtCode: [...districtCodes][0] || null,
+      districtCodes: [...districtCodes],
+      region: [...regions][0] || null,
+      regions: [...regions],
+      country: [...countries][0] || null,
+      countries: [...countries],
+    };
+  });
+}
+
+function medianOf(nums) {
+  if (!nums.length) return null;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return Math.round(sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2);
+}
+
 export async function rentLookup(db, { postcode, beds = null, propertyType = null }, { fetchImpl = fetch, actor = 'owner' } = {}) {
-  const pc = normalisePostcode(postcode);
-  if (!pc) throw badRequest('That postcode does not look right');
-  const loc = await locate(db, pc, { fetchImpl });
-  if (!loc?.found) throw badRequest('Postcode not found on postcodes.io');
+  const parsed = parsePostcodeQuery(postcode);
+  if (!parsed) throw badRequest('Enter a UK postcode, sector (e.g. FY3 7), district (FY3), or area (FY)');
+  const loc = await locatePrefix(db, parsed, { fetchImpl });
 
   const bedsInt = beds != null && beds !== '' && Number.isFinite(Number(beds)) ? Math.max(0, Math.round(Number(beds))) : null;
   const pt = propertyType ? String(propertyType).trim().toLowerCase() : null;
 
+  // Aggregate existing saved rent comparables and portfolio properties matching this postcode/prefix
+  const likePrefix = `${parsed.normalized.replace(/\s+/g, '')}%`;
+  const compRows = (await db.query(
+    `SELECT id, postcode, sector, beds, property_type, rent_monthly
+       FROM rent_comparables
+      WHERE upper(replace(coalesce(postcode, ''), ' ', '')) LIKE $1`,
+    [likePrefix],
+  )).rows.filter((r) => matchesPostcodePrefix(r.postcode, parsed) && (bedsInt === null || Number(r.beds) === bedsInt) && (!pt || String(r.property_type || '').toLowerCase() === pt));
+
+  const propRows = (await db.query(
+    `SELECT p.id, p.name, p.postcode, t.rent, t.rent_frequency
+       FROM properties p
+       LEFT JOIN tenancies t ON t.property_id = p.id AND t.status = 'current'
+      WHERE upper(replace(coalesce(p.postcode, ''), ' ', '')) LIKE $1`,
+    [likePrefix],
+  )).rows.filter((r) => matchesPostcodePrefix(r.postcode, parsed));
+
+  const compRents = compRows.map((r) => Number(r.rent_monthly)).filter((n) => n > 0).sort((a, b) => a - b);
+  const propRents = propRows
+    .map((r) => {
+      const amt = Number(r.rent);
+      if (!(amt > 0)) return 0;
+      if (r.rent_frequency === 'weekly') return Math.round((amt * 52) / 12);
+      if (r.rent_frequency === 'fortnightly') return Math.round((amt * 26) / 12);
+      if (r.rent_frequency === 'annual' || r.rent_frequency === 'yearly') return Math.round(amt / 12);
+      return Math.round(amt);
+    })
+    .filter((n) => n > 0);
+  const uniquePropIds = new Set(propRows.map((r) => r.id));
+
   // Prefer imported ONS local authority dataset when available in area_rents
-  const localOns =
-    (await onsRent(db, { code: loc.districtCode, beds: bedsInt })) ||
-    (await onsRent(db, { name: loc.district, beds: bedsInt })) ||
-    (loc.region ? await onsRent(db, { name: loc.region, beds: bedsInt }) : null);
+  let localOns = null;
+  const candidateCodes = loc?.districtCodes?.length ? loc.districtCodes : loc?.districtCode ? [loc.districtCode] : [];
+  const candidateDistricts = loc?.districts?.length ? loc.districts : loc?.district ? [loc.district] : [];
+  const candidateRegions = loc?.regions?.length ? loc.regions : loc?.region ? [loc.region] : [];
+
+  for (const code of candidateCodes) {
+    localOns = await onsRent(db, { code, beds: bedsInt });
+    if (localOns) break;
+  }
+  if (!localOns) {
+    for (const name of candidateDistricts) {
+      localOns = await onsRent(db, { name, beds: bedsInt });
+      if (localOns) break;
+    }
+  }
+  if (!localOns) {
+    for (const name of candidateRegions) {
+      localOns = await onsRent(db, { name, beds: bedsInt });
+      if (localOns) break;
+    }
+  }
 
   let estimatedRent;
   let benchmarkSource;
@@ -338,24 +545,40 @@ export async function rentLookup(db, { postcode, beds = null, propertyType = nul
       : 'ONS local authority dataset (scaled by ONS bedroom ratio)';
     period = String(picked.month || '').slice(0, 7) || ONS_PIPR_PERIOD;
     areaLabel = localOns.area;
-  } else {
-    const regionRent = ONS_REGION_RENTS[loc.region] ?? ONS_COUNTRY_RENTS[loc.country] ?? ONS_COUNTRY_RENTS.UK;
+  } else if (loc?.found) {
+    const regionPool = candidateRegions
+      .map((r) => ONS_REGION_RENTS[r])
+      .filter((v) => Number.isFinite(v));
+    const regionRent = regionPool.length
+      ? regionPool.reduce((s, v) => s + v, 0) / regionPool.length
+      : ONS_COUNTRY_RENTS[loc.country] ?? ONS_COUNTRY_RENTS.UK;
     const bedFactor = bedsInt != null ? (ONS_BED_RATIO[Math.min(4, bedsInt)] ?? 1) : 1;
     const typeFactor = pt && ONS_TYPE_RATIO[pt] ? (bedsInt != null ? 1 : ONS_TYPE_RATIO[pt]) : 1;
     estimatedRent = Math.round(regionRent * bedFactor * typeFactor);
     benchmarkSource = 'ONS/VOA Private Rental Market Statistics (Oct 2026 regional benchmark)';
     period = ONS_PIPR_PERIOD;
-    areaLabel = loc.region || loc.country || 'UK';
+    areaLabel = candidateRegions.join(', ') || loc.country || 'UK';
+  } else if (compRents.length || propRents.length) {
+    const combined = [...compRents, ...propRents];
+    estimatedRent = medianOf(combined);
+    benchmarkSource = 'Aggregated saved comparables & portfolio rents';
+    period = today().slice(0, 7);
+    areaLabel = parsed.normalized;
+  } else {
+    throw badRequest('Postcode or area prefix not found on postcodes.io');
   }
 
-  const sector = postcodeSector(pc);
-  const key = `ons-voa:${loc.districtCode || areaLabel.toLowerCase().replace(/\s+/g, '-')}:${bedsInt ?? 'all'}:${pt || 'any'}`;
-  const address = `ONS/VOA benchmark · ${[loc.district, areaLabel].filter(Boolean).join(', ')}`;
+  const sector = parsed.sector || parsed.normalized;
+  const keyScope = loc?.districtCode || areaLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const key = `ons-voa:${parsed.kind}:${parsed.normalized.replace(/\s+/g, '')}:${keyScope}:${bedsInt ?? 'all'}:${pt || 'any'}`;
+  const locSummary = [candidateDistricts.join(', ') || loc?.district, areaLabel].filter(Boolean).join(', ');
+  const address = `ONS/VOA benchmark · ${locSummary || parsed.normalized}`;
   const notes = [
     `Public ONS/VOA benchmark estimate (${period}, not a live asking rent listing).`,
-    `Location: ${[loc.district, loc.region, loc.country].filter(Boolean).join(', ')}.`,
+    `Query: ${parsed.normalized} (${parsed.kind}).`,
+    loc?.found ? `Location: ${[candidateDistricts.join(', '), candidateRegions.join(', '), loc.country].filter(Boolean).join(', ')}.` : null,
     `Source: ${benchmarkSource}.`,
-  ].join(' ');
+  ].filter(Boolean).join(' ');
 
   const { rows } = await db.query(
     `INSERT INTO rent_comparables (id, source, listing_key, url, address, postcode, sector, beds, property_type, rent_monthly, seen_on, let_agreed, notes)
@@ -366,7 +589,7 @@ export async function rentLookup(db, { postcode, beds = null, propertyType = nul
        notes = EXCLUDED.notes,
        updated_at = now()
      RETURNING *`,
-    [newId(), key, ONS_PIPR_URL, address.slice(0, 200), pc, sector, bedsInt, pt, estimatedRent, today(), notes],
+    [newId(), key, ONS_PIPR_URL, address.slice(0, 200), parsed.normalized, sector, bedsInt, pt, estimatedRent, today(), notes],
   );
   const savedComparable = rows[0];
   await audit(db, {
@@ -374,17 +597,19 @@ export async function rentLookup(db, { postcode, beds = null, propertyType = nul
     action: 'upsert',
     recordType: 'rent-comparables',
     recordId: savedComparable.id,
-    after: { postcode: pc, rent_monthly: estimatedRent, benchmark: true },
+    after: { postcode: parsed.normalized, queryKind: parsed.kind, rent_monthly: estimatedRent, benchmark: true },
   });
 
   return {
-    postcode: pc,
+    postcode: parsed.normalized,
+    queryKind: parsed.kind,
     sector,
     location: {
-      district: loc.district || null,
-      districtCode: loc.districtCode || null,
-      region: loc.region || null,
-      country: loc.country || null,
+      district: candidateDistricts.join(', ') || loc?.district || null,
+      districts: candidateDistricts,
+      districtCode: loc?.districtCode || null,
+      region: candidateRegions.join(', ') || loc?.region || null,
+      country: loc?.country || null,
     },
     beds: bedsInt,
     propertyType: pt,
@@ -393,6 +618,14 @@ export async function rentLookup(db, { postcode, beds = null, propertyType = nul
     benchmarkSource,
     period,
     referenceUrl: ONS_PIPR_URL,
+    comparablesSummary: {
+      count: compRents.length,
+      median: medianOf(compRents),
+      low: compRents[0] ?? null,
+      high: compRents[compRents.length - 1] ?? null,
+      matchingProperties: uniquePropIds.size,
+      portfolioRentMedian: medianOf(propRents),
+    },
     savedComparable,
   };
 }

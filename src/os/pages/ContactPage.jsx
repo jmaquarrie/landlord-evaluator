@@ -1,5 +1,5 @@
 import RecordRecipe from '../components/RecordRecipe.jsx';
-import { useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Button, Card, Modal, Notice, Row, Select, Tag, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -50,6 +50,123 @@ function InboxFollow({id}) {
   </div>;
 }
 
+const StartRunModal = lazy(() => import('./RecipesPage.jsx').then((m) => ({ default: m.StartRunModal })));
+
+const RUN_TONE = {
+  running: 'accent',
+  waiting: 'warning',
+  awaiting_approval: 'warning',
+  paused: 'neutral',
+  completed: 'success',
+  failed: 'danger',
+  cancelled: 'neutral',
+  expired: 'danger',
+};
+
+function ActiveRecipesCard({ contact, companyLabel }) {
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [selectedRecipeId, setSelectedRecipeId] = useState(null);
+
+  const recipesData = useLoad(async () => {
+    const runsPromise = api.get('/api/recipes/runs', { record_type: 'contact', record_id: contact.id })
+      .catch(() => api.get('/api/runs', { recordType: 'contact', recordId: contact.id, limit: 20 }))
+      .catch(() => []);
+    const attachedPromise = api.get('/api/recipes', { attached_record_type: 'contact', attached_record_id: contact.id })
+      .catch(() => []);
+    const [runsRaw, attachedRaw] = await Promise.all([runsPromise, attachedPromise]);
+    const runs = (Array.isArray(runsRaw) ? runsRaw : []).filter(
+      (r) => r.record_id === contact.id || r.inputs?.recordId === contact.id || r.inputs?.contactId === contact.id,
+    );
+    const attached = (Array.isArray(attachedRaw) ? attachedRaw : []).filter(
+      (r) => r.attached_record_type === 'contact' && r.attached_record_id === contact.id,
+    );
+    return { runs, attached };
+  }, `contact-recipes:${contact.id}`);
+
+  const runs = recipesData.data?.runs || [];
+  const attached = recipesData.data?.attached || [];
+  const prefilledRecord = { ...contact, company: companyLabel || contact.company || '' };
+  const initialInputs = {
+    recordType: 'contact',
+    recordId: contact.id,
+    contactId: contact.id,
+    name: contact.name || '',
+    email: contact.email || '',
+    phone: contact.phone || '',
+    company: companyLabel || contact.company || '',
+    notes: contact.notes || '',
+  };
+
+  return (
+    <>
+      <Card
+        title="Active recipes"
+        subtitle="Automations linked to this contact"
+        actions={!contact.deleted_at && (
+          <Button size="sm" onClick={() => { setSelectedRecipeId(null); setAttachOpen(true); }}>
+            + Attach recipe
+          </Button>
+        )}
+      >
+        {recipesData.loading ? (
+          <Loading />
+        ) : runs.length === 0 && attached.length === 0 ? (
+          <p className="text-sm text-muted">No recipes attached to this contact yet.</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {attached.map((r) => (
+              <li key={`tpl:${r.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0">
+                <div className="min-w-0">
+                  <a href={`#/recipes/${encodeURIComponent(r.id)}`} className="block truncate font-medium text-teal hover:underline">
+                    {r.name}
+                  </a>
+                  <span className="text-xs text-muted">{r.is_one_shot ? 'One-shot' : 'Attached recipe'}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Tag tone={r.enabled ? 'accent' : 'neutral'}>{r.enabled ? 'Attached' : 'Paused'}</Tag>
+                  {!contact.deleted_at && (
+                    <Button size="sm" variant="ghost" onClick={() => { setSelectedRecipeId(r.id); setAttachOpen(true); }}>
+                      Run
+                    </Button>
+                  )}
+                </div>
+              </li>
+            ))}
+            {runs.map((run) => (
+              <li key={run.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0">
+                <div className="min-w-0">
+                  <a href={`#/recipes/runs/${encodeURIComponent(run.id)}`} className="block truncate font-medium text-teal hover:underline">
+                    {run.recipe_name || run.recipe_slug || 'Recipe run'}
+                  </a>
+                  <span className="text-xs text-muted">
+                    {run.dry_run ? 'Dry run · ' : ''}
+                    {run.started_at ? dayMonth(run.started_at.slice(0, 10)) : 'Pending'}
+                  </span>
+                </div>
+                <Tag tone={RUN_TONE[run.status] || 'neutral'}>
+                  {String(run.status || 'running').replace(/_/g, ' ')}
+                </Tag>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      {attachOpen && (
+        <Suspense fallback={<Card><Loading /></Card>}>
+          <StartRunModal
+            key={`${contact.id}:${selectedRecipeId || 'pick'}`}
+            recipeId={selectedRecipeId || undefined}
+            record={prefilledRecord}
+            initialInputs={initialInputs}
+            onClose={() => { setAttachOpen(false); setSelectedRecipeId(null); }}
+            onStarted={() => { setAttachOpen(false); setSelectedRecipeId(null); recipesData.reload(); }}
+          />
+        </Suspense>
+      )}
+    </>
+  );
+}
+
 function Contact({ id }) {
   const session = useSession();
   const contact = useLoad(() => api.get(`/api/contacts/${id}`), id);
@@ -69,6 +186,16 @@ function Contact({ id }) {
   const [allFields, setAllFields] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const [companyToast, setCompanyToast] = useState('');
+  useEffect(() => {
+    try {
+      const msg = sessionStorage.getItem('nectaros:contact-toast');
+      if (msg) {
+        sessionStorage.removeItem('nectaros:contact-toast');
+        setCompanyToast(msg);
+      }
+    } catch { /* ignore */ }
+  }, [id]);
   const canWrite = session.isOwner || session.me?.write?.length > 0;
 
   if (contact.loading) return <Loading />;
@@ -127,6 +254,16 @@ function Contact({ id }) {
         )}
       </div>
       <ErrorNotice error={err} />
+      {companyToast && (
+        <div className="mb-3">
+          <Notice tone="success">
+            <div className="flex items-center justify-between gap-2">
+              <span>{companyToast}</span>
+              <button type="button" onClick={() => setCompanyToast('')} aria-label="Dismiss" className="text-xs font-semibold opacity-70 hover:opacity-100">✕</button>
+            </div>
+          </Notice>
+        </div>
+      )}
       {c.deleted_at && (
         <div className="mb-4"><Notice tone="warning">
           This contact was deleted on {dayMonth(c.deleted_at.slice(0, 10))} and is in the archive.
@@ -208,6 +345,7 @@ function Contact({ id }) {
               </ul>
             )}
           </Card>
+          {session.isOwner && <ActiveRecipesCard contact={c} companyLabel={companyLabel} />}
           <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Attachments" />
           {session.isOwner && (
             <Card title="Change history">
@@ -221,7 +359,21 @@ function Contact({ id }) {
           )}
         </div>
       </div>
-      {editing && <ContactModal contact={c} lists={lists.data} defs={(defs.data || []).filter((d) => !d.archived)} companies={legacyCompany && companies.data ? companies.data : undefined} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); contact.reload(); }} />}
+      {editing && (
+        <ContactModal
+          contact={c}
+          lists={lists.data}
+          defs={(defs.data || []).filter((d) => !d.archived)}
+          companies={legacyCompany && companies.data ? companies.data : undefined}
+          onClose={() => setEditing(false)}
+          onSaved={(_saved, meta) => {
+            setEditing(false);
+            if (meta?.createdCompany) setCompanyToast(`Created company '${meta.createdCompany.name}'`);
+            contact.reload();
+            companies.reload();
+          }}
+        />
+      )}
       {allFields && <AllFieldsModal contact={c} canWrite={canWrite} onClose={() => { setAllFields(false); defs.reload(); }} onSaved={() => { contact.reload(); defs.reload(); }} />}
       {linking && <LinkModal contactId={c.id} onClose={() => setLinking(false)} onSaved={() => { setLinking(false); links.reload(); }} />}
     </>

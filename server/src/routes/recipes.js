@@ -14,11 +14,13 @@ import {
   archiveCall,
   callbackFromCall,
   createTaskFromCall,
+  draftCallScript,
   forwardCall,
   getCall,
   listCalls,
   markCallRead,
   normalizePhone,
+  placeOneShotCall,
   processCallEvent,
   purgeExpiredRecordings,
 } from '../domain/recipes/calls.js';
@@ -275,9 +277,14 @@ export default async function recipeRoutes(
 
   app.get('/api/recipes', async (req) => {
     requireOwner(accessOf(req));
+    const isOneShotParam = req.query.is_one_shot ?? req.query.isOneShot;
     return listRecipes(db, {
       enabled: req.query.enabled !== undefined ? req.query.enabled === 'true' : null,
       isExample: req.query.isExample !== undefined ? req.query.isExample === 'true' : null,
+      isOneShot: isOneShotParam !== undefined ? isOneShotParam === 'true' : null,
+      attachedRecordType: req.query.attached_record_type || req.query.attachedRecordType || null,
+      attachedRecordId: req.query.attached_record_id || req.query.attachedRecordId || null,
+      includeHidden: req.query.include_hidden === 'true' || req.query.includeHidden === 'true',
     });
   });
 
@@ -291,6 +298,190 @@ export default async function recipeRoutes(
   app.post('/api/recipes/seed-examples', async (req) => {
     requireOwner(accessOf(req));
     return ensureExampleRecipes(db);
+  });
+
+  // F-100: Alias /api/recipes/runs before /api/recipes/:id so 'runs' is never treated as a recipe ID.
+  app.get('/api/recipes/runs', async (req) => {
+    requireOwner(accessOf(req));
+    return listRuns(db, {
+      status: req.query.status,
+      recipeId: req.query.recipeId || req.query.recipe_id,
+      recordType: req.query.recordType || req.query.record_type,
+      recordId: req.query.recordId || req.query.record_id,
+      limit: req.query.limit,
+    });
+  });
+
+  app.get('/api/recipes/runs/:id', async (req) => {
+    requireOwner(accessOf(req));
+    return formatRunResponse(await getRun(db, req.params.id));
+  });
+
+  // F-108: Alias for /api/config/automation-rules -> automation_rules
+  app.get('/api/config/automation-rules', async (req) => {
+    requireOwner(accessOf(req));
+    return (await db.query('SELECT * FROM automation_rules ORDER BY name ASC')).rows;
+  });
+
+  // F-130: One-shot recipe launcher (auto-hidden after 90 days)
+  app.post('/api/recipes/one-shot', async (req, reply) => {
+    requireOwner(accessOf(req));
+    const body = req.body || {};
+    const contactInput = body.contact || {
+      name: body.contactName || body.name || '',
+      email: body.contactEmail || body.email || '',
+      phone: body.contactPhone || body.phone || '',
+      company: body.company || '',
+    };
+    const recordType = body.record_type || body.recordType || null;
+    const recordId = body.record_id || body.recordId || null;
+    const dryRun = Boolean(body.dryRun ?? body.dry_run);
+
+    let recipe = null;
+    if (body.templateId || body.recipeId) {
+      const base = await getRecipe(db, body.templateId || body.recipeId);
+      recipe = await createRecipe(
+        db,
+        {
+          name: body.name || `One shot: ${base.name}${contactInput.name ? ` (${contactInput.name})` : ''}`,
+          description: body.instructions || base.description || 'One-shot run',
+          is_one_shot: true,
+          attached_record_type: recordType,
+          attached_record_id: recordId,
+          trigger: { kind: 'manual' },
+          inputs: base.inputs || [],
+          limits: base.limits || {},
+          steps: base.steps || [],
+          tags: ['one-shot'],
+          enabled: true,
+        },
+        { actor: actorOf(req) },
+      );
+    } else {
+      const channel = body.channel || (contactInput.email ? 'email' : 'call');
+      const subject = body.subject || body.name || 'Quick follow-up';
+      const instructions = body.instructions || body.body || body.message || 'Following up on our enquiry.';
+      let steps = Array.isArray(body.steps) && body.steps.length ? body.steps : null;
+      if (!steps) {
+        if (channel === 'call') {
+          steps = [
+            {
+              id: 'one_shot_call',
+              type: 'call.place',
+              name: `Call ${contactInput.name || contactInput.phone || 'contact'}`,
+              config: {
+                to: '{{inputs.phone}}',
+                contactName: '{{inputs.name}}',
+                brief: instructions,
+                gatherInfoOnly: true,
+              },
+              next: null,
+            },
+          ];
+        } else {
+          steps = [
+            {
+              id: 'one_shot_email',
+              type: 'email.send',
+              name: `Email ${contactInput.name || contactInput.email || 'contact'}`,
+              config: {
+                channel: channel === 'auto' ? 'auto' : 'email',
+                to: '{{inputs.email}}',
+                phone: '{{inputs.phone}}',
+                subject,
+                body: instructions,
+                commits: false,
+              },
+              next: null,
+            },
+          ];
+        }
+      }
+      recipe = await createRecipe(
+        db,
+        {
+          name: body.name || `One shot: ${contactInput.name || contactInput.email || contactInput.phone || subject}`,
+          description: instructions,
+          is_one_shot: true,
+          attached_record_type: recordType,
+          attached_record_id: recordId,
+          trigger: { kind: 'manual' },
+          inputs: [
+            { key: 'name', label: 'Name', type: 'text', required: false },
+            { key: 'email', label: 'Email', type: 'text', required: false },
+            { key: 'phone', label: 'Phone', type: 'text', required: false },
+          ],
+          limits: body.limits || { maxCallsPerRun: 2, maxCallMinutes: 8, mayCommit: false, expiresAfterDays: 14 },
+          steps,
+          tags: ['one-shot'],
+          enabled: true,
+        },
+        { actor: actorOf(req) },
+      );
+    }
+
+    const inputs = {
+      ...(body.inputs || {}),
+      ...(contactInput.name ? { name: contactInput.name } : {}),
+      ...(contactInput.email ? { email: contactInput.email } : {}),
+      ...(contactInput.phone ? { phone: contactInput.phone } : {}),
+      ...(contactInput.name || contactInput.email || contactInput.phone ? { contact: contactInput } : {}),
+    };
+
+    const fullRun = dryRun
+      ? await runDryRun(db, recipe.id, {
+          inputs,
+          recordType,
+          recordId,
+          oneShot: true,
+          mockScenario: body.mockScenario || 'quote_given',
+          providers: await providersFor(true, req),
+          askAi,
+          fetchImpl,
+          actor: actorOf(req),
+          baseUrl: baseUrlOf(req),
+        })
+      : await (async () => {
+          const run = await startRun(db, recipe.id, {
+            inputs,
+            recordType,
+            recordId,
+            oneShot: true,
+            dryRun: false,
+            actor: actorOf(req),
+          });
+          if (body.tick !== false) {
+            await tickScheduler(db, {
+              onlyRunId: run.id,
+              providers: await providersFor(false, req),
+              notify,
+              askAi,
+              fetchImpl,
+              baseUrl: baseUrlOf(req),
+              checkCronTriggers: false,
+            });
+          }
+          return getRun(db, run.id);
+        })();
+
+    reply.code(201);
+    return { recipe, run: formatRunResponse(fullRun) };
+  });
+
+  // F-113: Standalone CallPage endpoints (draft script & one-shot call)
+  app.post('/api/recipes/calls/draft-script', async (req) => {
+    requireOwner(accessOf(req));
+    return draftCallScript(db, req.body || {}, { askAi, fetchImpl, actor: actorOf(req) });
+  });
+
+  app.post('/api/recipes/calls/one-shot', async (req, reply) => {
+    requireOwner(accessOf(req));
+    const result = await placeOneShotCall(db, req.body || {}, {
+      providers: await providersFor(false, req),
+      actor: actorOf(req),
+    });
+    reply.code(201);
+    return result;
   });
 
   app.post('/api/recipes/draft-sequence', async (req) => {
@@ -401,6 +592,11 @@ export default async function recipeRoutes(
     return updateRecipe(db, req.params.id, req.body || {}, { actor: actorOf(req) });
   });
 
+  app.patch('/api/recipes/:id', async (req) => {
+    requireOwner(accessOf(req));
+    return updateRecipe(db, req.params.id, req.body || {}, { actor: actorOf(req) });
+  });
+
   app.delete('/api/recipes/:id', async (req) => {
     requireOwner(accessOf(req));
     return deleteRecipe(db, req.params.id, { actor: actorOf(req) });
@@ -429,8 +625,11 @@ export default async function recipeRoutes(
     });
     if (body.tick !== false) {
       await tickScheduler(db, {
-        onlyRunId: run.id, providers: await providersFor(Boolean(run.dry_run), req),
+        onlyRunId: run.id,
+        providers: await providersFor(Boolean(run.dry_run), req),
         notify,
+        askAi,
+        fetchImpl,
         baseUrl: baseUrlOf(req),
         checkCronTriggers: false,
       });
@@ -444,6 +643,8 @@ export default async function recipeRoutes(
     const res = await runDryRun(db, req.params.id, {
       ...(req.body || {}),
       providers: await providersFor(true, req),
+      askAi,
+      fetchImpl,
       actor: actorOf(req),
       baseUrl: baseUrlOf(req),
     });
@@ -457,9 +658,9 @@ export default async function recipeRoutes(
     requireOwner(accessOf(req));
     return listRuns(db, {
       status: req.query.status,
-      recipeId: req.query.recipeId,
-      recordType: req.query.recordType,
-      recordId: req.query.recordId,
+      recipeId: req.query.recipeId || req.query.recipe_id,
+      recordType: req.query.recordType || req.query.record_type,
+      recordId: req.query.recordId || req.query.record_id,
       limit: req.query.limit,
     });
   });
@@ -526,8 +727,11 @@ export default async function recipeRoutes(
         ? new Date(req.body.now)
         : new Date();
     await tickScheduler(db, {
-      onlyRunId: run.id, providers: await providersFor(Boolean(run.dry_run), req),
+      onlyRunId: run.id,
+      providers: await providersFor(Boolean(run.dry_run), req),
       notify,
+      askAi,
+      fetchImpl,
       now,
       baseUrl: baseUrlOf(req),
       checkCronTriggers: false,

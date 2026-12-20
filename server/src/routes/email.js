@@ -21,9 +21,9 @@ import { forbidden } from '../domain/access.js';
 import { aiConfig } from '../domain/statements.js';
 import { askAgent } from '../domain/hermes.js';
 import {
-  contactInbox, clipEmail, confirmInvoiceFromEmail, createDraft, emailSettings, extractInvoiceFromEmail, extractStatementFromEmail,
-  getEmail, ingestEmail, ingestN8nEmail, listEmails, listEmailTags, maintenanceFromEmail, sendingAddresses, rejectDraft,
-  saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
+  classifyEmailAttention, classifyPendingAttention, contactInbox, clipEmail, confirmInvoiceFromEmail, createDraft, discardDraft, emailCounts,
+  emailSettings, extractInvoiceFromEmail, extractStatementFromEmail, getEmail, ingestEmail, ingestN8nEmail, listEmails, listEmailTags,
+  maintenanceFromEmail, sendingAddresses, rejectDraft, saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
 } from '../domain/email.js';
 import { accessOf, actorOf } from './records.js';
 import { captureContact, lookupCapture } from '../domain/contactCapture.js';
@@ -103,7 +103,9 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
     status: req.query.status || null, type: req.query.type || null, q: req.query.q || null, limit: req.query.limit,
     contactId: req.query.contact_id || null, domain: req.query.domain || null, propertyId: req.query.property_id || null,
     tag: req.query.tag || null, hasAttachment: req.query.hasAttachment ?? req.query.has_attachment ?? null, from: req.query.from || null,
+    needsAttention: req.query.needs_attention ?? req.query.needsAttention ?? null,
   }));
+  app.get('/api/email/counts', async () => emailCounts(db));
   app.get('/api/email/tags', async () => listEmailTags(db));
   app.get('/api/email/settings', async () => {
     const s = await emailSettings(db);
@@ -112,7 +114,14 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
       includeSent: own.length > 0, ownAddresses: own };
   });
   app.get('/api/email/senders', async () => sendersByDomain(db));
+  app.post('/api/email/classify-attention', async (req) => classifyPendingAttention(db, {
+    limit: req.body?.limit, force: req.body?.force === true, ai: statementAi, env, fetchImpl, actor: actorOf(req),
+  }));
   app.get('/api/email/:id', async (req) => getEmail(db, req.params.id));
+  app.post('/api/email/:id/classify-attention', async (req) => {
+    const classification = await classifyEmailAttention(db, req.params.id, { ai: statementAi, env, fetchImpl, persist: true, actor: actorOf(req), resolveAi: true });
+    return { ...(await getEmail(db, req.params.id)), classification };
+  });
   app.post('/api/email/:id/maintenance', async (req, reply) => {
     reply.code(201);
     return db.transaction(tx => maintenanceFromEmail(tx, req.params.id, req.body || {}, { access: accessOf(req) }));
@@ -149,6 +158,7 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
     return createDraft(db, req.params.id, { body: '', source: 'owner' }, { actor: actorOf(req) });
   });
   app.patch('/api/email/drafts/:id', async (req) => saveDraft(db, req.params.id, req.body || {}, { actor: actorOf(req) }));
+  app.delete('/api/email/drafts/:id', async (req) => discardDraft(db, req.params.id, { actor: actorOf(req) }));
   app.post('/api/email/drafts/:id/send', async (req) => {
     // Pressing Send is the owner's approval, so the automation token can't do it.
     if (accessOf(req).automation) throw forbidden('Sending needs a person');

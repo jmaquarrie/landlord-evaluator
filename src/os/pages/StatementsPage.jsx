@@ -273,12 +273,12 @@ function Statement({ id }) {
         </Card>
 
         {editable && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-ink px-3 sm:px-4 py-4 text-white">
-            <span className="text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-3 sm:px-4 py-3 text-ink shadow-card">
+            <span className="text-sm font-medium text-ink">
               {errors.length ? `${errors.length} thing${errors.length === 1 ? '' : 's'} to fix before posting.` : `Ready to post ${lines.filter((l) => !l.skip).length} lines to the ledger.`}
             </span>
             <span className="flex flex-wrap gap-2">
-              <Button size="sm" variant="ghost" className="text-white hover:bg-white/10" disabled={busy} onClick={() => saveStatement({ status: 'rejected' })}>Reject</Button>
+              <Button size="sm" variant="danger" disabled={busy} onClick={() => saveStatement({ status: 'rejected' })}>Reject</Button>
               {errors.length > 0 && errors.every((p) => p.code === 'total_mismatch') && (
                 <Button size="sm" variant="secondary" disabled={busy} onClick={async () => {
                   if (!(await confirmDialog({
@@ -291,7 +291,7 @@ function Statement({ id }) {
                   post(true);
                 }}>Post anyway</Button>
               )}
-              <Button size="sm" variant="accent" disabled={busy || errors.length > 0} onClick={() => post(false)}>Post to ledger</Button>
+              <Button size="sm" variant="primary" disabled={busy || errors.length > 0} onClick={() => post(false)}>Post to ledger</Button>
             </span>
           </div>
         )}

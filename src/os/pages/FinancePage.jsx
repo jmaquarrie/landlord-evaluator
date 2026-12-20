@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, Notice, Segmented, Select, Stat, Tag, cx } from '../../components/ui.jsx';
-import { navigate } from '../../router.js';
+import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
@@ -16,7 +16,7 @@ import { CapitalPlanner } from './LendingPage.jsx';
 import { Goals } from './PlanningPage.jsx';
 import { Incorporation } from './ReviewPage.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
-import { CategoryList, KpiTile, MonthsChart, PropertyTable, SyncBar, Transactions, gbp, taxYears, useBooks } from './Books.jsx';
+import { COSTS, CategoryList, INCOME, KpiTile, PropertyTable, SyncBar, Transactions, gbp, taxYears, useBooks } from './Books.jsx';
 
 const MAIN_TABS = [
   { id: 'overview', label: 'Overview' },
@@ -111,11 +111,197 @@ function OtherReportsDropdown({ activeTab, onSelect }) {
   );
 }
 
+function monthRange(ym) {
+  const [y, m] = String(ym || '').split('-').map(Number);
+  if (!y || !m) return null;
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return {
+    from: `${ym}-01`,
+    to: `${ym}-${String(lastDay).padStart(2, '0')}`,
+  };
+}
+
+function formatFilterPeriod(from, to) {
+  if (from && to && from.slice(0, 7) === to.slice(0, 7)) {
+    const d = new Date(`${from.slice(0, 7)}-01T00:00:00Z`);
+    if (!Number.isNaN(d.getTime())) {
+      return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    }
+  }
+  return [from && dayMonth(from), to && dayMonth(to)].filter(Boolean).join(' – ');
+}
+
+function ClickableMonthsChart({ months, onSelectMonth }) {
+  const [hoverIdx, setHoverIdx] = useState(null);
+  const data = useMemo(
+    () => (months || []).map((m) => ({
+      ...m,
+      label: new Date(`${m.month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }),
+    })),
+    [months],
+  );
+  const trigger = (ym) => {
+    if (ym && onSelectMonth) onSelectMonth(ym);
+  };
+  return (
+    <div className="h-48 cursor-pointer sm:h-[260px]" role="img" aria-label="Money in and out by month (click a month to open transactions)">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart
+          data={data}
+          barGap={2}
+          barCategoryGap="18%"
+          margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+          onMouseMove={(state) => {
+            if (typeof state?.activeTooltipIndex === 'number') setHoverIdx(state.activeTooltipIndex);
+          }}
+          onMouseLeave={() => setHoverIdx(null)}
+          onClick={(state) => {
+            const ym = state?.activePayload?.[0]?.payload?.month;
+            if (ym) trigger(ym);
+          }}
+        >
+          <CartesianGrid stroke="#E7E5DD" vertical={false} />
+          <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#5B6660' }} axisLine={{ stroke: '#E7E5DD' }} tickLine={false} />
+          <YAxis tickFormatter={(v) => gbp(v)} tick={{ fontSize: 12, fill: '#5B6660' }} axisLine={false} tickLine={false} width={72} />
+          <Tooltip
+            formatter={(v, n) => [gbp2(v), n]}
+            labelFormatter={(label, payload) => {
+              const ym = payload?.[0]?.payload?.month;
+              return ym ? `${monYear(ym)} (click to view transactions)` : label;
+            }}
+            cursor={{ fill: '#EAE8DF' }}
+            contentStyle={{ borderRadius: 8, borderColor: '#E7E5DD', fontSize: 12 }}
+          />
+          <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: '#0F1A16' }} />
+          <Bar
+            dataKey="income"
+            name="Money in"
+            fill={INCOME}
+            radius={[4, 4, 0, 0]}
+            isAnimationActive={false}
+            cursor="pointer"
+            onClick={(bar) => trigger(bar?.month || bar?.payload?.month)}
+          >
+            {data.map((entry, idx) => (
+              <Cell
+                key={entry.month}
+                fill={INCOME}
+                fillOpacity={hoverIdx === null || hoverIdx === idx ? 1 : 0.6}
+                className="cursor-pointer"
+              />
+            ))}
+          </Bar>
+          <Bar
+            dataKey="costs"
+            name="Costs"
+            fill={COSTS}
+            radius={[4, 4, 0, 0]}
+            isAnimationActive={false}
+            cursor="pointer"
+            onClick={(bar) => trigger(bar?.month || bar?.payload?.month)}
+          >
+            {data.map((entry, idx) => (
+              <Cell
+                key={entry.month}
+                fill={COSTS}
+                fillOpacity={hoverIdx === null || hoverIdx === idx ? 1 : 0.6}
+                className="cursor-pointer"
+              />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+function MonthBankTransactions({ filter, from, to, onClear }) {
+  const [status, setStatus] = useState('');
+  const [q, setQ] = useState('');
+  const [term, setTerm] = useState('');
+  useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t); }, [q]);
+  const key = `${JSON.stringify(filter)}-${from}-${to}-${status}-${term}`;
+  const lines = useLoad(
+    () => api.get('/api/reports/bank-lines', { ...filter, from, to, status: status || undefined, q: term || undefined, limit: 5000 }),
+    `bank-month-${key}`,
+  );
+  const rows = lines.data || [];
+  const inSum = rows.filter((r) => Number(r.amount) > 0).reduce((t, r) => t + Number(r.amount), 0);
+  const outSum = rows.filter((r) => Number(r.amount) < 0).reduce((t, r) => t - Number(r.amount), 0);
+  const label = formatFilterPeriod(from, to);
+
+  return (
+    <Card padded={false}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Tag tone="accent">Filtered: {label}</Tag>
+          <span className="text-xs text-muted">{from} to {to}</span>
+        </div>
+        <Button size="sm" variant="ghost" onClick={onClear}>Clear</Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search description or category"
+          aria-label="Search filtered transactions"
+          className="h-8 min-w-[200px] flex-1 rounded-lg border border-line bg-white px-2.5 text-sm focus:border-teal focus:outline-none"
+        />
+        <Select
+          value={status}
+          onChange={setStatus}
+          aria-label="Status"
+          options={[
+            { value: '', label: 'All lines' },
+            { value: 'explained', label: 'Explained' },
+            { value: 'unexplained', label: 'To explain in FreeAgent' },
+          ]}
+        />
+      </div>
+      <div className="px-3 sm:px-4"><ErrorNotice error={lines.error} onRetry={lines.reload} /></div>
+      {lines.loading ? <Loading /> : (
+        <Table
+          rows={rows}
+          empty={<p className="p-6 text-center text-sm text-muted">No bank transactions in FreeAgent for {label}.</p>}
+          columns={[
+            { key: 'dated_on', label: 'Date', render: (t) => <span className="whitespace-nowrap">{dayMonth(t.dated_on)}</span> },
+            { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div className="min-w-[180px]"><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
+            { key: 'category', label: 'Category', render: (t) => t.category || <span className="text-muted">—</span> },
+            { key: 'entity', label: 'Entity', render: (t) => <EntityChip id={t.entity_id} /> },
+            {
+              key: 'status',
+              label: 'In FreeAgent',
+              render: (t) => (Number(t.unexplained_amount) ? (
+                <a href={t.subdomain ? `https://${t.subdomain}.freeagent.com/bank_accounts` : 'https://login.freeagent.com'} target="_blank" rel="noreferrer"><Tag tone="warning">To explain ↗</Tag></a>
+              ) : <Tag tone="success">Explained</Tag>),
+            },
+            { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', Number(t.amount) < 0 ? 'text-ink' : 'text-teal')}>{gbp2(t.amount)}</span> },
+          ]}
+        />
+      )}
+      <div className="flex flex-wrap justify-between gap-2 border-t border-line px-3 py-2 text-xs text-muted sm:px-4">
+        <span>{rows.length} lines · in {gbp2(inSum)} · out {gbp2(outSum)}</span>
+        <span>Showing {label}</span>
+      </div>
+    </Card>
+  );
+}
+
 function Finance({ tab }) {
   const session = useSession();
   const filter = entityFilter(session);
   const key = JSON.stringify(filter);
   const [overviewYear, setOverviewYear] = useState(taxYears()[0].value);
+  const [hash, setHash] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''));
+  useEffect(() => {
+    const onHash = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const query = useMemo(() => hashQuery(), [hash]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filterFrom = /^\d{4}-\d{2}-\d{2}$/.test(query.from || '') ? query.from : null;
+  const filterTo = /^\d{4}-\d{2}-\d{2}$/.test(query.to || '') ? query.to : null;
   const props = useLoad(() => api.get('/api/properties', { ...filter, sort: 'name' }), key);
   const single = session.entity && session.canWrite(session.entity.id);
   const propertyField = {
@@ -174,10 +360,21 @@ function Finance({ tab }) {
       </div>
 
       {tab === 'overview' && <FinanceOverview filter={filter} year={overviewYear} />}
-      {tab === 'transactions' && <Transactions filter={filter} />}
+      {tab === 'transactions' && (
+        filterFrom && filterTo
+          ? <MonthBankTransactions filter={filter} from={filterFrom} to={filterTo} onClear={() => navigate('/finance/transactions')} />
+          : <Transactions filter={filter} />
+      )}
       {tab === 'statements' && <StatementsList />}
       {tab === 'invoices' && <InvoicesPanel key={filter.entity_id || 'all'} entityId={filter.entity_id || null} />}
-      {tab === 'bank' && <BankReconciliation />}
+      {tab === 'bank' && (
+        <div className="space-y-4">
+          {filterFrom && filterTo && (
+            <MonthBankTransactions filter={filter} from={filterFrom} to={filterTo} onClear={() => navigate('/finance/bank')} />
+          )}
+          <BankReconciliation />
+        </div>
+      )}
       {tab === 'pnl' && <ProfitAndLoss filter={filter} />}
       {tab === 'balance-sheet' && <BalanceSheet filter={filter} />}
       {tab === 'cashflow' && <Cashflow filter={filter} />}
@@ -231,8 +428,14 @@ function FinanceOverview({ filter, year }) {
       {b.unexplained.count > 0 && (
         <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then Fetch now.</Notice>
       )}
-      <Card title="Money in and out by month" subtitle={`${b.label} tax year`}>
-        <MonthsChart months={b.months} />
+      <Card title="Money in and out by month" subtitle={`${b.label} tax year · Click any month to view transactions`}>
+        <ClickableMonthsChart
+          months={b.months}
+          onSelectMonth={(ym) => {
+            const range = monthRange(ym);
+            if (range) navigate(`/finance/bank?from=${range.from}&to=${range.to}`);
+          }}
+        />
       </Card>
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
         <Card padded={false} className="lg:col-span-2">

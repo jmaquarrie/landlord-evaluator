@@ -43,14 +43,41 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
   app.get('/api/projects/:id/budget', async (req) => {
     const access = accessOf(req);
     const project = await getRecord(db, 'projects', req.params.id, { access });
+    let propertyId = project.property_id || null;
+    if (!propertyId && project.deal_id) {
+      const dealRow = (await db.query("SELECT property_id, data->>'propertyId' AS data_property_id FROM deals WHERE id = $1", [project.deal_id])).rows[0];
+      const resolved = dealRow?.property_id || dealRow?.data_property_id || null;
+      if (resolved) {
+        const owned = (await db.query('SELECT id FROM properties WHERE id = $1 AND entity_id = $2', [resolved, project.entity_id])).rows[0];
+        if (owned) {
+          propertyId = owned.id;
+          await db.query('UPDATE projects SET property_id = $2, updated_at = now() WHERE id = $1 AND property_id IS NULL', [project.id, propertyId]);
+        }
+      }
+    }
     const budget = (await db.query('SELECT * FROM project_budget_lines WHERE project_id = $1 ORDER BY position, created_at', [project.id])).rows;
     const ledger = (await db.query('SELECT * FROM ledger_lines WHERE project_id = $1 ORDER BY date', [project.id])).rows
       .filter((l) => access.isOwner || access.read.has(l.entity_id));
-    const actual = booksLines(ledger,await booksEntities(db));
-    const available = access.isOwner && project.property_id ? (await db.query(
+    const actual = booksLines(ledger, await booksEntities(db));
+    const property = propertyId
+      ? (await db.query('SELECT id, name, freeagent_ref FROM properties WHERE id = $1', [propertyId])).rows[0] || null
+      : null;
+    const freeagentConnected = Boolean(
+      (await db.query('SELECT 1 FROM freeagent_connections WHERE entity_id = $1 LIMIT 1', [project.entity_id])).rows[0],
+    );
+    const available = access.isOwner && propertyId ? (await db.query(
       "SELECT id,date,description,amount,category FROM ledger_lines WHERE entity_id=$1 AND property_id=$2 AND source='freeagent' AND project_id IS NULL ORDER BY date DESC",
-      [project.entity_id,project.property_id])).rows : [];
-    return { project_id: project.id, budget, ledger:actual, available, ...budgetVsActual(budget, actual, (await setting(db, 'project_budget')) || {}) };
+      [project.entity_id, propertyId])).rows : [];
+    return {
+      project_id: project.id,
+      property_id: propertyId,
+      property,
+      freeagentConnected,
+      budget,
+      ledger: actual,
+      available,
+      ...budgetVsActual(budget, actual, (await setting(db, 'project_budget')) || {}),
+    };
   });
   app.get('/api/companies-house/config', async () => ({ available: Boolean(companiesHouseKey) }));
 
