@@ -12,6 +12,8 @@ import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, TableHeader } from '../components.jsx';
 import { COSTS, CategoryList, INCOME, KpiTile, MonthsChart, PropertyTable, SyncBar, gbp, taxYears, useBooks } from './Books.jsx';
+import ReportChart from '../components/ReportChart.jsx';
+import { navigate } from '../../router.js';
 
 const WIDGETS = [
   { id: 'kpis', label: 'Headline figures' },
@@ -182,6 +184,7 @@ function Dashboards() {
     <>
       <PageHeader title="Dashboards" subtitle="Finance, rental cashflow and profit, together"
         actions={<>
+          <Button onClick={() => navigate('/reports')}>Custom reports</Button>
           <Button onClick={()=>setSales(true)}>Sales dashboard</Button>
           <Select value={year} onChange={setYear} aria-label="Tax year" options={taxYears()} />
           {session.isOwner && <Button onClick={() => setCustomising((c) => !c)} aria-expanded={customising}>{customising ? 'Done' : 'Customise'}</Button>}
@@ -213,6 +216,7 @@ function Dashboards() {
           {on('unexplained') && b.unexplained.count > 0 && (
             <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp(b.unexplained.total, 2)}) still to explain in FreeAgent. They join these figures once explained and fetched.</Notice>
           )}
+          <PinnedCustomReportsSection />
           {(on('sales_pipeline') || !dashCfg.widgets) && (
             <SalesPipelineCard dealStageMeta={allSettings.data?.deal_stage_meta || {}} />
           )}
@@ -230,7 +234,7 @@ function Dashboards() {
             )}
             {on('costs_by_category') && <Card title="Biggest costs" subtitle="By FreeAgent category"><CategoryList rows={b.categories} /></Card>}
           </div>
-          <p className="text-xs text-muted">More: <a className="underline" href="#/finance/transactions">Transactions</a> · <a className="underline" href="#/finance/cashflow">Cashflow stress test</a> · <a className="underline" href="#/finance/networth">Net worth</a> · <a className="underline" href="#/finance/goals">Goals</a></p>
+          <p className="text-xs text-muted">More: <a className="underline" href="#/reports">Custom report builder</a> · <a className="underline" href="#/finance/transactions">Transactions</a> · <a className="underline" href="#/finance/cashflow">Cashflow stress test</a> · <a className="underline" href="#/finance/networth">Net worth</a> · <a className="underline" href="#/finance/goals">Goals</a></p>
         </div>
       )}
     </>
@@ -342,4 +346,86 @@ function MonthlySales({meta}) {
       {[r.month,r.added,r.won,r.lost,r.won+r.lost ? Math.round(100*r.won/(r.won+r.lost))+'%' : '—',gbp(r.value)].map((v,i)=><td className="p-2" key={i}>{v}</td>)}
     </tr>)}</tbody></table></div>
   </Card>;
+}
+
+function PinnedCustomReportsSection() {
+  const session = useSession();
+  const pinnedLoad = useLoad(() => api.get('/api/report-builder/reports', { pinned: 'true' }).catch(() => []), 'dash-pinned-reports');
+  const items = pinnedLoad.data || [];
+
+  if (!items.length && !session.isOwner) return null;
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+          Custom reports{items.length ? ` (${items.length})` : ''}
+        </div>
+        <div className="flex items-center gap-2">
+          <a href="#/reports" className="text-xs font-medium text-teal hover:underline">Manage reports →</a>
+          {session.isOwner && (
+            <Button size="sm" variant="accent" onClick={() => navigate('/reports/new')}>+ Build report</Button>
+          )}
+        </div>
+      </div>
+      {items.length > 0 ? (
+        <div className="grid gap-3 xl:grid-cols-2">
+          {items.map((rep) => (
+            <PinnedReportTile
+              key={rep.id}
+              report={rep}
+              onUnpin={session.isOwner ? async () => {
+                await api.patch(`/api/report-builder/reports/${encodeURIComponent(rep.id)}`, { pinned_to_dashboard: false });
+                pinnedLoad.reload();
+              } : null}
+            />
+          ))}
+        </div>
+      ) : (
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-2 py-0.5">
+            <p className="text-xs text-muted">
+              Pin any report from the <a href="#/reports" className="font-medium text-teal hover:underline">Custom Report Builder</a> to track Deals, Properties, Tasks, Compliance, Loans, or Contacts live on this dashboard.
+            </p>
+            {session.isOwner && (
+              <Button size="sm" onClick={() => navigate('/reports')}>Browse templates</Button>
+            )}
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function PinnedReportTile({ report, onUnpin }) {
+  const session = useSession();
+  const entityId = session.entity?.id || null;
+  const runLoad = useLoad(
+    () => api.post(`/api/report-builder/reports/${encodeURIComponent(report.id)}/run`, { entity_id: entityId }),
+    `dash-rep-${report.id}-${entityId || 'all'}`,
+  );
+  const result = runLoad.data?.result;
+
+  return (
+    <Card
+      title={report.name}
+      subtitle={result ? `${result.objectLabel} · ${(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} records` : report.description || undefined}
+      actions={(
+        <>
+          <a href={`#/reports/${report.id}`} className="text-xs font-medium text-teal hover:underline">Edit</a>
+          {onUnpin && (
+            <button type="button" onClick={onUnpin} className="text-xs text-muted hover:text-ink">Unpin</button>
+          )}
+        </>
+      )}
+    >
+      {runLoad.loading && !result ? (
+        <Loading />
+      ) : runLoad.error ? (
+        <ErrorNotice error={runLoad.error} onRetry={runLoad.reload} />
+      ) : (
+        <ReportChart result={result} height={220} compact />
+      )}
+    </Card>
+  );
 }
