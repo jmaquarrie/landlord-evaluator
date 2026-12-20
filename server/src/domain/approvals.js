@@ -17,6 +17,19 @@ export async function expireOld(db) {
 
 export async function createApproval(db, body, { actor = 'automation', notify = null } = {}) {
   const cfg = (await setting(db, 'approvals')) || {};
+  if (body.payload?.action==='record_change') {
+    const {approval,reused} = await db.transaction(async tx=>{
+      const proposal = await prepareChange(tx,body);
+      // Serialise retries with identical targets, including creates without an ID.
+      const key = [proposal.payload.type,proposal.record_id || '',proposal.payload.operation].join('/');
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))',[key]);
+      const pending = (await tx.query(`SELECT * FROM approvals WHERE status='pending'
+        AND (expires_at IS NULL OR expires_at>now()) AND payload=$1::jsonb
+        AND record_id IS NOT DISTINCT FROM $2 LIMIT 1`,[JSON.stringify(proposal.payload),proposal.record_id || null])).rows[0];
+      return pending ? {approval:pending,reused:true} : {approval:await insertApproval(tx,proposal,actor,cfg)};
+    });
+    return reused ? approval : notifyApproval(db,approval,notify,cfg);
+  }
   const a = pageChange(body) ? await db.transaction(async tx=>insertApproval(tx,await prepareChange(tx,body),actor,cfg)) : isFollowUp(body)
     ? await db.transaction(async tx => insertApproval(tx, await prepareFollowUp(tx,body), actor,cfg))
     : await insertApproval(db,body,actor,cfg);
@@ -95,6 +108,8 @@ export async function decide(db, id, { decision, note = null, payload = undefine
     return db.transaction(async tx=>saveDecision(tx,before,status,actor,note,await reviewEngagement(tx,before,nextPayload),decision));
   }
   if (status==='approved' && pageChange(before)) {
+    if (before.payload.action==='record_change' && (payload!==undefined || choice!==undefined))
+      throw badRequest('Reject and request a fresh change to edit the proposal.');
     return db.transaction(async tx=>{
       await saveDecision(tx,before,status,actor,note,before,decision);
       const result=await applyChange(tx,before,actor);

@@ -1,3 +1,5 @@
+import {activityTypes} from '../../lib/activityTypes.js';
+import {ActivityButton} from '../components/Activity.jsx';
 import { hashQuery } from '../../router.js';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
@@ -223,9 +225,9 @@ export const STEP_TYPES = [
   {
     type: 'log',
     category: 'records',
-    label: 'Log to property file',
+    label: 'Log to record',
     pill: 'log',
-    description: 'Write a note, quote, or outcome to the property timeline.',
+    description: 'Save a note or call outcome on the attached record.',
     icon: stepSvg(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>),
     defaultConfig: { entryType: 'note', text: '' },
   },
@@ -425,7 +427,7 @@ function summariseStep(step, allSteps) {
     case 'calendar.add':
       return `${cfg.tentative === false || step.type === 'calendar.confirm' ? 'Confirm' : 'Tentative'} ${cfg.calendar || 'work'} calendar${cfg.title ? `: "${cfg.title}"` : ''}`;
     case 'log':
-      return `Log ${cfg.entryType || 'note'} to property file${cfg.text ? `: "${String(cfg.text).slice(0, 60)}"` : ''}`;
+      return `Log ${cfg.entryType || 'note'} to the record${cfg.text ? `: "${String(cfg.text).slice(0, 60)}"` : ''}`;
     case 'ai.decide':
       return `AI Evaluation · ${cfg.prompt ? String(cfg.prompt).slice(0, 75) : 'Compare, extract & summarise'}`;
     default:
@@ -628,23 +630,9 @@ function blankRecipe() {
 // ================================================================= RecordAttachmentField
 
 const ATTACH_RECORD_TYPES = [
-  { value: '', label: 'None (general)' },
-  { value: 'property', label: 'Property' },
-  { value: 'deal', label: 'Deal' },
-  { value: 'project', label: 'Project' },
-  { value: 'contact', label: 'Contact' },
-  { value: 'task', label: 'Task' },
-  { value:'call', label:'Call' },
+  {value:'',label:'None (general)'},
+  ...Object.keys(activityTypes).map(value=>({value,label:value[0].toUpperCase()+value.slice(1).replaceAll('-',' ')})),
 ];
-
-const RECORD_ENDPOINT = {
-  property: '/api/properties',
-  deal: '/api/deals',
-  project: '/api/projects',
-  contact: '/api/contacts',
-  task: '/api/tasks',
-  call: '/api/calls',
-};
 
 function recordOptionLabel(type, r) {
   if (!r) return '';
@@ -652,13 +640,15 @@ function recordOptionLabel(type, r) {
   if (type === 'call') return r.contact_name || r.from_number || r.to_number || r.id;
   if (type === 'deal') return r.data?.address || r.data?.name || r.stage || r.id;
   if (type === 'contact') return [r.name, r.company, r.email || r.phone].filter(Boolean).join(' · ') || r.id;
-  return r.name || r.title || r.id;
+  return [r.name || r.title || r.subject || r.address || r.label || r.lender || r.insurer || r.rule_key || r.category ||
+    r.summary || r.body || r.description || r.tenants?.join(', ') || r.valued_on || r.id,
+    r.postcode || r.due_on || r.start_on || r.date].filter(Boolean).join(' · ').slice(0,140);
 }
 
 function RecordAttachmentField({ recordType, recordId, onChange, label = 'Attach to record (optional)' }) {
-  const endpoint = recordType ? RECORD_ENDPOINT[recordType] : null;
+  const endpoint = Object.hasOwn(activityTypes,recordType) ? '/api/'+(recordType==='email'?'email':activityTypes[recordType]) : null;
   const load = useLoad(
-    () => (endpoint ? api.get(endpoint, { limit: 200 }).catch(() => []) : Promise.resolve([])),
+    () => (endpoint ? api.get(endpoint, { limit: 200 }) : Promise.resolve([])),
     `attach-records:${recordType || 'none'}`,
   );
   const rows = Array.isArray(load.data) ? load.data : [];
@@ -682,9 +672,11 @@ function RecordAttachmentField({ recordType, recordId, onChange, label = 'Attach
         />
       ) : (
         <div className="flex items-end pb-1 text-xs text-muted">
-          Optional: link runs to a property, deal, project, contact, or task.
+          Choose a record to keep calls and recipe updates together.
         </div>
       )}
+      <ErrorNotice error={load.error}/>
+      <ActivityButton type={recordType} id={recordId} label="Review calls and activity"/>
     </div>
   );
 }
@@ -722,6 +714,10 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
     recordType: resolvedInitialRecordType,
     recordId: resolvedInitialRecordId,
   }));
+  const wantsSummary = isSequence(recipe) && recipe.inputs?.some(f=>f.key==='record_last_call');
+  const callTarget = wantsSummary && attachRecord.recordId && attachRecord.recordType
+    ? {type:attachRecord.recordType,id:attachRecord.recordId} : null;
+  const lastCall = useLoad(()=>callTarget ? api.post('/api/agent/activity/last-call',callTarget) : Promise.resolve(null),JSON.stringify(callTarget));
   const [mockScenario, setMockScenario] = useState('booked');
   const [manualContact, setManualContact] = useState({ name: '', email: '', phone: '' });
   const [contactFilter, setContactFilter] = useState('');
@@ -740,6 +736,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
     const nextInputs = { ...initialInputs };
     const linked = contactsLoad.data?.find(c => c.id === initialInputs.contactId);
     const fields = sequenceFields(record || linked);
+    if (wantsSummary) fields.record_last_call=lastCall.data?.summary || '';
     if (isSequence(recipe)) {
       nextInputs.name ||= initialInputs.contact_name || linked?.name || '';
       nextInputs.phone ||= linked?.phone || '';
@@ -769,6 +766,9 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
     });
   }, [recipe?.id, contactsLoad.loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(()=>{
+    if (wantsSummary) setInputs(current=>({...current,record_last_call:lastCall.data?.summary || ''}));
+  },[wantsSummary,lastCall.data,attachRecord.recordId,attachRecord.recordType]);
   const contacts = contactsLoad.data || [];
   const properties = propsLoad.data || [];
 
@@ -1011,14 +1011,15 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
       }
     >
       <div className="space-y-4">
-        <ErrorNotice error={error || recipesLoad.error || propsLoad.error || history.error} />
+        <ErrorNotice error={error || recipesLoad.error || propsLoad.error || history.error || lastCall.error} />
         {history.data?.length > 0 && <details>
           <summary className="cursor-pointer text-sm">Recent runs on this record</summary>
           {history.data.map(run => <a key={run.id} className="block text-sm text-teal" href={'#/recipes/runs/'+run.id}>
             {run.recipe_name} · {run.dry_run ? 'Test · ' : ''}{run.status}
           </a>)}
         </details>}
-        {record && <Button variant="accent" onClick={() => setBuilding(true)} disabled={recipesLoad.loading}>+ New recipe</Button>}
+        {(record || recipe?.is_one_shot) && <ActivityButton type={attachRecord.recordType} id={attachRecord.recordId} label="Review calls and activity"/>}
+        {record && <Button variant="accent"  onClick={() => setBuilding(true)} disabled={recipesLoad.loading}>+ New recipe</Button>}
         {!initialRecipeId && recipes.length > 0 && (
           <Select
             label="Recipe"
@@ -1443,6 +1444,10 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onMove, onDuplica
 
   const chips = [
     ...(inputsList || []).map((i) => ({ label: `inputs.${i.key}`, token: `{{inputs.${i.key}}}` })),
+    { label:'Record name',token:'{{record.name}}' },
+    { label:'Last call summary',token:'{{lastCall.summary}}' },
+    { label:'Last call actions',token:'{{lastCall.actionItems}}' },
+    { label:'Last call date',token:'{{lastCall.at}}' },
     { label: 'property.address', token: '{{property.address}}' },
     { label: 'item.name', token: '{{item.name}}' },
     { label: 'item.email', token: '{{item.email}}' },
@@ -1619,7 +1624,7 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onMove, onDuplica
         {canon === 'call.place' && (
           <div className="space-y-3 rounded-lg border border-line p-3">
             <Notice tone="neutral">
-              Mandatory AI disclosure is always prepended automatically before the brief/script.
+              The AI identifies itself. The call outcome is logged automatically. Only insert prior call details you want shared with the recipient.
             </Notice>
             <div className="grid gap-3 sm:grid-cols-3">
               <TextInput
@@ -1851,7 +1856,8 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onMove, onDuplica
               <TextInput label="Property ID (optional)" value={cfg.propertyId || ''} onFocus={registerFocus('propertyId', (v) => setCfg('propertyId', v))} onChange={(v) => setCfg('propertyId', v)} />
               <TextInput label="Entry type" value={cfg.entryType || 'note'} onChange={(v) => setCfg('entryType', v)} />
             </div>
-            <TextArea label="Log text" rows={3} value={cfg.text || ''} onFocus={registerFocus('text', (v) => setCfg('text', v))} onChange={(v) => setCfg('text', v)} />
+            <p className="text-xs text-muted">Saved to the attached record on live runs. Use an earlier call step’s output to log its summary.</p>
+            <TextArea label="Log text"  rows={3} value={cfg.text || ''} onFocus={registerFocus('text', (v) => setCfg('text', v))} onChange={(v) => setCfg('text', v)} />
           </div>
         )}
 
@@ -2486,6 +2492,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 
         <div className="flex flex-wrap items-center gap-2">
           <SafetyGatePill />
+          {recipe.id && <ActivityButton type="recipe" id={recipe.id}/>}
           {isNew && !recipe.steps?.length && <Button size="sm" onClick={()=>setDraftOpen(true)}>Draft with AI</Button>}
           <Button size="sm" disabled={busy} onClick={() => launchRunModal(true)}>
             Dry Run
@@ -3022,6 +3029,7 @@ function RunTimelineView({ runId }) {
                 <Tag tone="info">{run.record_type}: {run.record_id}</Tag>
               )}
               <SafetyGatePill />
+              <ActivityButton type="recipe_run" id={run?.id}/>
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
               <span>Started: {formatLondonTime(run?.started_at)}</span>

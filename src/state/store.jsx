@@ -1,3 +1,4 @@
+import {newDeal} from '../lib/newDeal.js';
 // App state: deals, assumptions, buy box and settings. Saved in this browser's
 // localStorage, and also synced to the server when one is set (see sync.js).
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -247,20 +248,7 @@ export function StoreProvider({ children }) {
   );
 
   const addDeal = useCallback((deal) => {
-    const full = {
-      id: uid(),
-      createdAt: new Date().toISOString(),
-      stage: 'Lead',
-      signals: [],
-      offers: [],
-      notes: '',
-      monthsToRefi: 6,
-      serviceCharge: 0,
-      refurbItems: [],
-      nation: 'england',
-      tenure: 'freehold',
-      ...deal,
-    };
+    const full = newDeal(uid(), deal);
     dispatch({ type: 'addDeal', deal: full });
     return full.id;
   }, []);

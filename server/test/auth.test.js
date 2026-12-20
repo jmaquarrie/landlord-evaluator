@@ -129,7 +129,7 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/freeagent/invoices', { property_id: ids.houseA, items: [] }, 'spouse')).status).toBe(403);
     expect((await call('GET', `/api/freeagent/pnl?entity_id=${ids.company}`, null, 'spouse')).status).toBe(403);
     expect((await call('PATCH','/api/email/x',{following:true},'spouse')).status).toBe(403);
-    for (const path of ['/api/email/compose','/api/recipes/project-description','/api/recipes/email-template','/api/feedback/complete']) {
+    for (const path of ['/api/agent/activity/last-call','/api/agent/activity','/api/agent/activity/note','/api/agent/records','/api/email/compose','/api/recipes/project-description','/api/recipes/email-template','/api/feedback/complete']) {
       expect((await call('POST',path,{},'spouse')).status).toBe(403);
     }
     expect((await call('GET','/api/email/changes',null,'spouse')).status).toBe(403);

@@ -1,3 +1,4 @@
+import {ActivityButton} from '../components/Activity.jsx';
 import { useState } from 'react';
 import { Button, Modal, Select, TextArea, TextInput } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
@@ -38,7 +39,7 @@ export default function SequenceBuilder({record, recordType, recipe, onClose, on
   const [contactId,setContactId] = useState(recipe?.trigger?.contactId || '');
   const contacts = useLoad(()=>source ? api.get('/api/contacts',{limit:2000,sort:'name'}) : Promise.resolve([]),source);
   const needsContact = ['loan','insurance'].includes(source);
-  const recordKeys = source ? ['record_address','record_due','record_item'] : Object.keys(sequenceFields(record)).sort();
+  const recordKeys = source ? ['record_address','record_due','record_item'] : [...Object.keys(sequenceFields(record)).sort(),...(record?.id ? ['record_last_call'] : [])];
   const fields = ['name','email','phone',...recordKeys];
   const options = [{value:'', label:'Insert field…'}, ...fields.map(key => ({value:key,label:key.replace(/_/g,' ')}))];
   function generate() {
@@ -89,6 +90,7 @@ export default function SequenceBuilder({record, recordType, recipe, onClose, on
     footer={<><Button onClick={onClose}>Cancel</Button>
       <Button variant="primary" disabled={busy || !actions.length} onClick={save}>{record ? 'Save and review' : 'Save recipe'}</Button></>}>
     <fieldset disabled={busy} className="min-w-0 space-y-4 text-left">
+      <ActivityButton type={recordType || recipe?.attached_record_type} id={record?.id || recipe?.attached_record_id} label="Review calls and activity"/>
       <section className="space-y-2 rounded-xl bg-teal-soft p-3">
         <label htmlFor="recipe-prompt" className="flex items-center gap-2 text-sm font-semibold text-ink">
           <span aria-hidden="true" className="text-lg text-teal">✦</span> Describe what you want to automate

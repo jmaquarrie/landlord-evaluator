@@ -1,3 +1,4 @@
+import {ActivityList} from '../components/Activity.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -182,7 +183,7 @@ function Contact({ id }) {
   const defs = useFieldDefs('contact');
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
   const links = useLoad(() => api.get('/api/record-links', { contact_id: id }), id);
-  const history = useLoad(() => (session.isOwner ? api.get('/api/audit', { record_type: 'contacts', record_id: id, limit: 20 }) : Promise.resolve([])), id);
+
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
   const [allFields, setAllFields] = useState(false);
@@ -353,13 +354,8 @@ function Contact({ id }) {
           {session.isOwner && <ActiveRecipesCard contact={c} companyLabel={companyLabel} />}
           <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Attachments" />
           {session.isOwner && (
-            <Card title="Change history">
-              {(history.data || []).map((h) => (
-                <div key={h.id} className="flex justify-between gap-2 border-t border-line py-2 text-sm first:border-t-0">
-                  <span>{{ create: 'Added', update: 'Updated', archive: 'Deleted', restore: 'Restored' }[h.action] || h.action} by {h.actor}</span>
-                  <span className="text-muted">{new Date(h.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
-                </div>
-              ))}
+            <Card title="Activity">
+              <ActivityList key={id} type="contact" id={id}/>
             </Card>
           )}
         </div>

@@ -1,12 +1,14 @@
+import {prepareRecordChange} from './agentRecords.js';
 import { badRequest, conflict } from './errors.js';
 import { FULL_ACCESS } from './access.js';
 import { updateRecord } from './records.js';
 
-export const pageChange = (a) => a?.payload?.action === 'page_change';
+export const pageChange = (a) => ['page_change','record_change'].includes(a?.payload?.action);
 
 // No general-purpose patch tool. Derive the title, old value, record identity
 // and allowed column here so approval never relies on a model-written summary.
 export async function prepareChange(tx, a) {
+  if (a.payload.action==='record_change') return prepareRecordChange(tx,a);
   const { value, change } = a.payload;
   if (a.executor !== 'app' || a.kind !== 'other' || !a.record_id || typeof value !== 'string')
     throw badRequest('Choose a supported page change.');
@@ -53,6 +55,7 @@ export async function prepareChange(tx, a) {
 }
 
 export async function applyChange(tx, before, actor) {
+  if (before.payload.action==='record_change') return prepareRecordChange(tx,before,true,actor);
   const checked = await prepareChange(tx, before);
   if (
     checked.entity_id !== before.entity_id ||

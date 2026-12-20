@@ -974,3 +974,68 @@ describe('One shot and supplier addressing',()=>{
     expect((await Promise.all([run(),run()])).map(r=>r.status).sort()).toEqual([201,400]);
   });
 });
+
+it('tracks queued calls through the real report, ignores retries and keeps the original links',async()=>{
+  const {queueCall,processCallEvent}=await import('../src/domain/recipes/calls.js');
+  const now=new Date();
+  const info={provider:'vapi',providerCallId:'queued-demo'};
+  const queued=await queueCall(db,info,{phone:'+447700900123',contactId:ids.contact,propertyId:ids.property,now});
+  expect(queued.status).toBe('queued');
+  const report={...info,direction:'outbound',summary:'Visit on Friday',durationSec:45,actionItems:['Check access']};
+  const saved=await processCallEvent(db,report);
+  expect(saved).toMatchObject({id:queued.id,status:'completed',duration_sec:45,contact_id:ids.contact,property_id:ids.property});
+  expect((await processCallEvent(db,report)).duplicate).toBe(true);
+  for(const [type,id] of [['contact',ids.contact],['property',ids.property]]) {
+    const activity=await req('POST','/api/agent/activity',{type,id});
+    expect(activity.status,JSON.stringify(activity.body).slice(0,160)).toBe(200);
+    const entries=activity.body.filter(e=>e.kind==='call' && e.id===queued.id);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].summary).toBe('Visit on Friday');
+    expect(entries[0]).not.toHaveProperty('transcript');
+  }
+});
+
+it('records one-shot and reusable recipe setup and outcomes without showing dry runs',async()=>{
+  const company=(await req('POST','/api/companies',{name:'Demo Services'})).body;
+  const target={type:'company',id:company.id};
+  for(const once of [true,false]){
+    const recipe=await req('POST','/api/recipes',{name:once?'Once':'Reusable',is_one_shot:once,
+      attached_record_type:target.type,attached_record_id:target.id,
+      steps:[{id:'note',type:'log',config:{text:'Reviewed {{record.name}}'}}]});
+    expect(recipe.status,JSON.stringify(recipe.body)).toBe(201);
+    const url='/api/recipes/'+recipe.body.id;
+    expect((await req('POST',url+'/dry-run',{})).status).toBe(201);
+    const live=await req('POST',url+'/runs',{tick:true});
+    expect(live.status,JSON.stringify(live.body).slice(0,180)).toBe(201);
+  }
+  const events=(await req('POST','/api/agent/activity',target)).body;
+  expect(events.filter(e=>e.kind==='recipe.created').map(e=>e.one_shot).sort()).toEqual([false,true]);
+  expect(events.filter(e=>e.kind==='run')).toHaveLength(2);
+  expect(events.filter(e=>e.text==='Reviewed Demo Services')).toHaveLength(2);
+});
+
+it('uses only explicitly selected prior call information in linked recipe tags',async()=>{
+  const {processCallEvent}=await import('../src/domain/recipes/calls.js');
+  const contact=(await req('POST','/api/contacts',{name:'Sample inspector',phone:'+447700900201'})).body;
+  await processCallEvent(db,{provider:'vapi',providerCallId:'previous-report',contactId:contact.id,
+    fromNumber:contact.phone,summary:'Return on Monday',actionItems:['Check keys']});
+  const target={type:'contact',id:contact.id};
+  expect((await req('POST','/api/agent/activity/last-call',target)).body).toEqual({summary:'Return on Monday'});
+  const recipe=(await req('POST','/api/recipes',{name:'Check history',
+    attached_record_type:'contact',attached_record_id:contact.id,
+    steps:[{id:'log',type:'log',config:{text:'Reminder {{lastCall.summary}}'}}]})).body;
+  const result=await req('POST','/api/recipes/'+recipe.id+'/runs',{tick:true});
+  expect(result.body.status).toBe('completed');
+  const events=(await req('POST','/api/agent/activity',target)).body;
+  expect(events.some(x=>x.text==='Reminder Return on Monday')).toBe(true);
+  const activity=(await req('POST','/api/agent/activity',{type:'recipe',id:recipe.id})).body;
+  expect(activity.some(x=>x.kind==='recipe.created')).toBe(true);
+  expect(activity.some(x=>x.kind==='run')).toBe(true);
+});
+
+it('does not treat numbers or addresses in call history as authorised recipients',async()=>{
+  const recipient='unverified@example.test';
+  const gate=await checkSafetyGate(null,{action:'email.send',recipient,
+    run:{inputs:{record_last_call:recipient},context:{lastCall:{summary:recipient},record:{action_items:[recipient]}}}});
+  expect(gate.code).toBe('unnamed_recipient');
+});

@@ -3,6 +3,7 @@
 // Server: server/src/routes/agent.js.
 import { useEffect, useRef, useState } from 'react';
 import { Library } from './DocumentLibrary.jsx';
+import { useStore } from '../../state/store.jsx';
 import { hashQuery } from '../../router.js';
 import { Button, Card, Notice, Tag, TextInput, TextArea, cx } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
@@ -16,6 +17,19 @@ const gbp2 = (n) => `£${Number(n || 0).toFixed(2)}`;
 /** What an approved item will do, in plain words (emails show to, subject and body). */
 function PayloadView({ payload }) {
   if (!payload || !Object.keys(payload).length) return null;
+  if (payload.action==='record_change' && Array.isArray(payload.changes)) {
+    const show = v => v==null ? '—' : typeof v==='string' ? v : JSON.stringify(v);
+    return <div className="mt-2 space-y-2 rounded-lg bg-paper p-3 text-sm">
+      {Object.entries(payload.references || {}).map(([key,ref])=>
+        <p key={key}>{key.replace(/_id$/,'').replaceAll('_',' ')} · <strong>{ref.name}</strong></p>)}
+      {payload.changes.map(({field,from,to})=><div key={field} className="whitespace-pre-wrap">
+        <span className="block text-xs font-medium text-muted">{field.replaceAll('_',' ')}</span>
+        {payload.operation==='update' && <><del className="text-muted">{show(from)}</del> → </>}
+        <strong>{show(to)}</strong>
+      </div>)}
+      {payload.path && <a className="block text-teal underline" href={payload.path}>Open current record</a>}
+    </div>;
+  }
   if (payload.to || payload.subject || payload.body) {
     return (
       <div className="mt-2 rounded-lg border border-line bg-paper p-3 text-sm">
@@ -32,6 +46,8 @@ function PayloadView({ payload }) {
 export function ApprovalsCard({ onTaskCreated }) {
   const session = useSession();
   const selected = hashQuery().approval;
+  const {syncNow} = useStore();
+  const change = a => a.payload?.action==='record_change';
   const list = useLoad(() => api.get('/api/approvals', { status: 'pending', limit: 100 }), 'approvals');
   const [open, setOpen] = useState(selected);
   const [edits, setEdits] = useState({});
@@ -63,6 +79,11 @@ export function ApprovalsCard({ onTaskCreated }) {
       const result = await api.post(`/api/approvals/${a.id}/decide`, { decision, ...(decision === 'approve' && payload ? { payload } : {}) });
       list.reload();
       if (result.status === 'failed') setError(new Error(result.result?.error || 'The approved action failed. Check approval history.'));
+      if (result.status==='done' && change(a)) {
+        setCreated(result);
+        onTaskCreated?.();
+        if (result.result.type==='deals') await syncNow();
+      }
       if (result.status === 'done' && followUp(a) && result.result?.task_id) {
         setCreated(result);
         onTaskCreated?.();
@@ -78,7 +99,10 @@ export function ApprovalsCard({ onTaskCreated }) {
     <Card title="Waiting for your approval" subtitle="Nothing happens until you approve"
       actions={<a href="#/settings/assistant" className="text-sm text-teal underline">History</a>}>
       <ErrorNotice error={error || list.error} onRetry={list.reload} />
-      {created && <p role="status" className="mb-3 rounded-lg bg-teal-soft p-3 text-sm">
+      {created && change(created) && <p role="status" className="mb-3 rounded-lg bg-teal-soft p-3 text-sm">
+        Saved. <a href={created.result.path} className="font-semibold text-teal underline">{created.title} →</a>
+      </p>}
+      {created && !change(created) && <p role="status" className="mb-3 rounded-lg bg-teal-soft p-3 text-sm">
         Task added. <a href={'#/project/'+created.record_id+'?task='+encodeURIComponent(created.result.task_id)} className="font-semibold text-teal underline">
           Open {created.payload.name} →
         </a>
@@ -90,10 +114,11 @@ export function ApprovalsCard({ onTaskCreated }) {
               <button type="button" className="block w-full text-left" onClick={() => setOpen(open === a.id ? null : a.id)} aria-expanded={open === a.id}>
                 <div className="flex items-start justify-between gap-2">
                   <span className="min-w-0 text-sm font-medium">{edits[a.id]?.name ?? a.title}</span>
-                  <Tag>{KIND_LABEL[a.kind] || a.kind}</Tag>
+                  <Tag>{change(a) ? 'Record change' : KIND_LABEL[a.kind] || a.kind}</Tag>
                 </div>
                 <div className="text-xs text-muted">From {a.requested_by} · {when(a.created_at)}</div>
                 {a.record_type==='engagement' && <div className="text-xs text-teal underline">{open===a.id?'Hide draft':'Review and edit email'}</div>}
+                {change(a) && <div className="text-xs text-teal underline">{open===a.id?'Hide changes':'Review changes'}</div>}
                 {followUp(a) && <div className="mt-1 text-xs text-muted">
                   {[session.entityById[a.entity_id]?.name,a.summary?.split(' · ')[0],(edits[a.id]||a.payload).due_on || 'No due date'].filter(Boolean).join(' · ')}
                   <span className="ml-1 text-teal underline">{open===a.id?'Hide details':'Review and edit'}</span>
@@ -117,7 +142,7 @@ export function ApprovalsCard({ onTaskCreated }) {
               </div>}
               {open === a.id && a.record_type!=='engagement' && !followUp(a) && (
                 <>
-                  {a.summary && <p className="mt-2 whitespace-pre-wrap text-sm">{a.summary}</p>}
+                  {!change(a) && a.summary && <p className="mt-2 whitespace-pre-wrap text-sm">{a.summary}</p>}
                   <PayloadView payload={a.payload} />
                 </>
               )}
@@ -129,7 +154,7 @@ export function ApprovalsCard({ onTaskCreated }) {
                 </select>
               )}
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="primary" disabled={!!busy || (a.record_type==='engagement'&&open!==a.id) || (followUp(a) && !(edits[a.id]||a.payload).name?.trim()) || (needsProperty(a) && !picked[a.id])} onClick={() => act(a, 'approve')}>{a.payload?.action === 'send_email' ? 'Send' : 'Approve'}</Button>
+                <Button size="sm" variant="primary" disabled={!!busy || ((change(a)||a.record_type==='engagement')&&open!==a.id) || (followUp(a) && !(edits[a.id]||a.payload).name?.trim()) || (needsProperty(a) && !picked[a.id])} onClick={() => act(a, 'approve')}>{a.payload?.action === 'send_email' ? 'Send' : 'Approve'}</Button>
                 <Button size="sm" disabled={!!busy} onClick={() => act(a, 'reject')}>Reject</Button>
                 {a.record_type === 'project' && <a className="text-xs text-teal underline" href={'#/project/'+a.record_id}>Open project</a>}
                 {a.record_type === 'email' && a.record_id && <a href={`#/email/${a.record_id}`} className="text-xs text-teal underline">{a.payload?.action === 'send_email' ? 'Edit in Email' : 'Open email'}</a>}
