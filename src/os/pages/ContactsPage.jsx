@@ -1,7 +1,7 @@
 // CRM table, HubSpot style: choose columns (custom fields included), sort, filter by trade,
 // star the core team, save views, act on many rows at once.
 import { useMemo, useState } from 'react';
-import { Button, Card, Modal, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -46,10 +46,10 @@ function loadViews() {
   }
 }
 
-export default function ContactsPage() {
+export default function ContactsPage({ initialTab = 'contacts' }) {
   return (
-    <RequireServer title="Contacts">
-      <Contacts />
+    <RequireServer title={initialTab === 'companies' ? 'Companies' : 'Contacts'}>
+      <Contacts initialTab={initialTab} />
     </RequireServer>
   );
 }
@@ -70,7 +70,12 @@ export function companyHref(company) {
   return `#/company/${encodeURIComponent(company.id)}`;
 }
 
-function Contacts() {
+function defaultLayout() {
+  return typeof window !== 'undefined' && window.innerWidth < 640 ? 'cards' : 'table';
+}
+
+function Contacts({ initialTab = 'contacts' }) {
+  const isCompanies = initialTab === 'companies';
   const session = useSession();
   const contacts = useLoad(() => api.get('/api/contacts', { limit: 5000 }), 'contacts');
   const companies = useLoad(() => api.get('/api/companies', { sort: 'name', limit: 5000 }), 'companies');
@@ -86,6 +91,8 @@ function Contacts() {
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState(null);
   const [showArchive, setShowArchive] = useState(false);
+  const [contactLayout, setContactLayout] = useState(defaultLayout);
+  const [companyLayout, setCompanyLayout] = useState(defaultLayout);
   const [companyQ, setCompanyQ] = useState('');
   const [companySort, setCompanySort] = useState({ key: 'name', dir: 'asc' });
   const [editingCompany, setEditingCompany] = useState(null);
@@ -334,265 +341,650 @@ function Contacts() {
 
   const companyUrl = (w) => (/^https?:\/\//i.test(w) ? w : `https://${w}`);
 
+  const companiesCard = (
+    <Card padded={false}>
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-2.5 py-2">
+        <input
+          type="search"
+          value={companyQ}
+          onChange={(e) => setCompanyQ(e.target.value)}
+          placeholder="Search companies"
+          aria-label="Search companies"
+          className="h-8 min-w-[160px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] focus:border-teal focus:bg-white focus:outline-none"
+        />
+        <Segmented
+          size="sm"
+          label="Companies layout"
+          value={companyLayout}
+          onChange={setCompanyLayout}
+          options={[
+            { value: 'table', label: 'Table' },
+            { value: 'cards', label: 'Cards' },
+          ]}
+        />
+      </div>
+      <div className="px-2.5"><ErrorNotice error={companyError || companies.error} /></div>
+      {companies.loading ? (
+        <Loading />
+      ) : companyLayout === 'cards' ? (
+        companyRows.length === 0 ? (
+          <p className="p-4 text-center text-[13px] text-muted">
+            {companyList.length ? 'No companies match.' : 'No companies yet. Add agencies, brokers, solicitors and contractors.'}
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-1.5 p-2 sm:grid-cols-2 lg:grid-cols-3">
+            {companyRows.map((co) => {
+              const count = contactCountByCompany.get(co.id) || 0;
+              return (
+                <article
+                  key={co.id}
+                  onContextMenu={(e) => companyMenu(e, co)}
+                  className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-2.5 shadow-card transition hover:border-teal/40 hover:shadow-card-hover"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <a href={companyHref(co)} className="flex min-w-0 items-center gap-2 text-left font-semibold text-ink hover:text-teal hover:underline">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[11px] font-bold text-teal">{initials(co.name)}</span>
+                      <span className="truncate text-[13px]">{co.name}</span>
+                    </a>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <a
+                        href={companyHref(co)}
+                        className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-semibold tabular-nums text-teal ring-1 ring-inset ring-line hover:bg-teal-soft"
+                        title="Attached contacts"
+                      >
+                        {count}
+                      </a>
+                      <button
+                        type="button"
+                        aria-label={`Actions for ${co.name}`}
+                        onClick={(e) => { e.stopPropagation(); companyMenu(e, co); }}
+                        className="flex h-6 w-6 items-center justify-center rounded-md text-muted hover:bg-paper hover:text-ink"
+                      >
+                        ⋯
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    {co.kind && (
+                      <span className={cx('rounded-full px-2 py-0.5 text-[11px] font-medium', KIND_TONE[co.kind] || 'bg-paper text-ink/80')}>
+                        {co.kind}
+                      </span>
+                    )}
+                    {co.tags?.map((t) => (
+                      <span key={t} className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-medium text-ink/80">
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                  {(co.email || co.phone || co.website) && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
+                      {co.phone && <a href={`tel:${co.phone}`} className="truncate text-teal hover:underline">{co.phone}</a>}
+                      {co.email && <a href={`mailto:${co.email}`} className="truncate text-teal hover:underline">{co.email}</a>}
+                      {co.website && (
+                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="truncate text-teal hover:underline">
+                          {co.website.replace(/^https?:\/\//i, '')}
+                        </a>
+                      )}
+                    </div>
+                  )}
+                  {canWrite && (
+                    <div className="mt-auto flex items-center justify-end gap-1 border-t border-line/60 pt-1.5">
+                      <Button size="sm" variant="ghost" onClick={() => setEditingCompany(co)}>Edit</Button>
+                      <Button size="sm" variant="ghost" className="text-rose-700 hover:bg-rose-50" onClick={() => deleteCompany(co)}>Delete</Button>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-[13px]">
+            <thead>
+              <tr className="border-b border-line bg-paper/70 text-left text-[10.5px] font-semibold uppercase tracking-wide text-muted">
+                {[
+                  ['name', 'Name'],
+                  ['kind', 'Type'],
+                  ['contacts', 'Contacts'],
+                  ['email', 'Email'],
+                  ['phone', 'Phone'],
+                  ['website', 'Website'],
+                  ['tags', 'Tags'],
+                ].map(([key, label]) => (
+                  <th
+                    key={key}
+                    scope="col"
+                    className="whitespace-nowrap px-2.5 py-1.5 font-semibold"
+                    aria-sort={companySort.key === key ? (companySort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                  >
+                    <button type="button" onClick={() => sortCompaniesBy(key)} className="inline-flex items-center gap-1 hover:text-ink">
+                      {label}
+                      {companySort.key === key && <span aria-hidden="true">{companySort.dir === 'asc' ? '↑' : '↓'}</span>}
+                    </button>
+                  </th>
+                ))}
+                {canWrite && <th scope="col" className="whitespace-nowrap px-2.5 py-1.5 text-right font-semibold">Actions</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {companyRows.map((co) => {
+                const count = contactCountByCompany.get(co.id) || 0;
+                return (
+                  <tr key={co.id} onContextMenu={(e) => companyMenu(e, co)} className="border-b border-line/80 last:border-0 hover:bg-paper/50">
+                    <td className="whitespace-nowrap px-2.5 py-1.5">
+                      <a href={companyHref(co)} className="flex items-center gap-2 text-left font-medium text-ink hover:text-teal hover:underline">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[10px] font-bold text-teal">{initials(co.name)}</span>
+                        {co.name}
+                      </a>
+                    </td>
+                    <td className="whitespace-nowrap px-2.5 py-1.5">
+                      {co.kind ? (
+                        <span className={cx('rounded-full px-2 py-0.5 text-[11px] font-medium', KIND_TONE[co.kind] || 'bg-paper text-ink/80')}>{co.kind}</span>
+                      ) : '—'}
+                    </td>
+                    <td className="whitespace-nowrap px-2.5 py-1.5 tabular-nums">
+                      <a href={companyHref(co)} className="font-medium text-teal hover:underline">
+                        {count}
+                      </a>
+                    </td>
+                    <td className="whitespace-nowrap px-2.5 py-1.5">
+                      {co.email ? <a href={`mailto:${co.email}`} className="text-teal hover:underline">{co.email}</a> : '—'}
+                    </td>
+                    <td className="whitespace-nowrap px-2.5 py-1.5">
+                      {co.phone ? <a href={`tel:${co.phone}`} className="text-teal hover:underline">{co.phone}</a> : '—'}
+                    </td>
+                    <td className="whitespace-nowrap px-2.5 py-1.5">
+                      {co.website ? (
+                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="text-teal hover:underline">
+                          {co.website.replace(/^https?:\/\//i, '')}
+                        </a>
+                      ) : '—'}
+                    </td>
+                    <td className="whitespace-nowrap px-2.5 py-1.5">
+                      {co.tags?.length ? (
+                        <span className="flex flex-wrap gap-1">
+                          {co.tags.map((t) => <span key={t} className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-medium text-ink/80">{t}</span>)}
+                        </span>
+                      ) : '—'}
+                    </td>
+                    {canWrite && (
+                      <td className="whitespace-nowrap px-2.5 py-1.5 text-right">
+                        <span className="inline-flex items-center gap-1">
+                          <Button size="sm" variant="ghost" onClick={() => setEditingCompany(co)}>Edit</Button>
+                          <Button size="sm" variant="ghost" className="text-rose-700 hover:bg-rose-50" onClick={() => deleteCompany(co)}>Delete</Button>
+                        </span>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {companyRows.length === 0 && (
+            <p className="p-4 text-center text-[13px] text-muted">
+              {companyList.length ? 'No companies match.' : 'No companies yet. Add agencies, brokers, solicitors and contractors.'}
+            </p>
+          )}
+        </div>
+      )}
+      <div className="flex justify-between border-t border-line px-2.5 py-1.5 text-[11px] text-muted">
+        <span className="tabular-nums">{companyRows.length} companies</span>
+        <span className="hidden sm:inline">Click a company to view attached contacts and notes</span>
+      </div>
+    </Card>
+  );
+
+  if (isCompanies) {
+    return (
+      <>
+        <PageHeader
+          title="Companies"
+          subtitle="Agencies, firms, lenders and contractors"
+          actions={
+            canWrite && (
+              <Button size="sm" variant="primary" onClick={() => setEditingCompany({})}>
+                Create company
+              </Button>
+            )
+          }
+        />
+        {companiesCard}
+        {menu.element}
+        {editingCompany && (
+          <CompanyModal
+            company={editingCompany.id ? editingCompany : null}
+            lists={lists.data}
+            defs={customCompanyDefs}
+            onClose={() => setEditingCompany(null)}
+            onSaved={() => { setEditingCompany(null); companies.reload(); contacts.reload(); }}
+          />
+        )}
+      </>
+    );
+  }
+
   return (
     <>
-      <PageHeader title="Contacts" subtitle="Everyone you work with" switcher={false}
-        actions={<>
-          <Button onClick={() => setShowArchive((a) => !a)} aria-pressed={showArchive}>{showArchive ? '← All contacts' : 'Archive'}</Button>
-          {canWrite && !showArchive && <Button variant="primary" onClick={() => setEditing({})}>Create contact</Button>}
-        </>} />
-      {showArchive ? <ArchivedContacts canWrite={canWrite} onChanged={contacts.reload} /> : <>
-
-      <div className="no-scrollbar mb-2 flex items-center gap-0.5 overflow-x-auto border-b border-line">
-        {[...PRESET_VIEWS, ...savedViews].map((v) => {
-          const on = view.name === v.name;
-          const saved = savedViews.some((s) => s.name === v.name);
-          return (
-            <span key={v.name} className="inline-flex shrink-0 items-center">
-              <button type="button" onClick={() => applyView(v)} aria-pressed={on}
-                className={cx('-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium', on ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink')}>
-                {v.name} {!saved && <span className="text-xs text-muted">{viewCount(v)}</span>}
-              </button>
-              {saved && on && <button type="button" onClick={() => deleteView(v.name)} className="ml-1 text-xs text-muted underline">delete</button>}
-            </span>
-          );
-        })}
-        <button type="button" onClick={saveView} className="shrink-0 whitespace-nowrap px-2.5 py-2 text-sm font-medium text-teal hover:text-ink">+ Save view</button>
-      </div>
-
-      <div className="no-scrollbar mb-2 flex items-center gap-1 overflow-x-auto sm:mb-3 sm:flex-wrap">
-        <span className="mr-1 shrink-0 text-xs font-medium text-muted">Trade</span>
-        {trades.map((t) => (
-          <button key={t} type="button" aria-pressed={trade === t} onClick={() => setTrade(trade === t ? null : t)}
-            className={cx('shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium', trade === t ? 'border-orange-700 bg-orange-700 text-white' : 'border-orange-100 bg-orange-50 text-orange-800')}>
-            {t} <span className="opacity-70">{tradeCount(t)}</span>
-          </button>
-        ))}
-        {session.isOwner && <a href="#/settings/lists" className="ml-1 shrink-0 whitespace-nowrap text-xs font-medium text-teal underline">Edit</a>}
-      </div>
-
-      <Card padded={false}>
-        <div className="flex items-center gap-2 p-2 sm:p-3">
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search contacts"
-            aria-label="Search contacts" className="h-8 min-w-0 flex-1 rounded-md border border-line bg-paper/60 px-2.5 text-sm focus:border-teal focus:outline-none" />
-          <Button onClick={() => setPicker((p) => !p)} aria-expanded={picker}>{picker ? 'Done' : '+ Column'}</Button>
-        </div>
-        {picker && (
-          <div className="border-t border-line bg-paper/40 px-4 py-3">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-semibold">Columns</span>
-              {session.isOwner && <a href="#/settings/fields" className="text-sm font-medium text-teal underline">+ Create custom field</a>}
-            </div>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {allColumns.map((c) => (
-                <label key={c.key} className="inline-flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={view.columns.includes(c.key)} onChange={() => toggleColumn(c.key)} className="h-4 w-4 accent-teal" />
-                  {c.label}
-                  {c.def && <span className="rounded bg-violet-50 px-1.5 text-[10px] font-semibold text-violet-700">custom</span>}
-                </label>
-              ))}
-            </div>
-          </div>
-        )}
-        {selected.size > 0 && canWrite && (
-          <div className="flex flex-wrap items-center gap-2 bg-ink px-4 py-2.5">
-            <span className="mr-2 text-sm font-semibold text-lime">{selected.size} selected</span>
-            <Button size="sm" variant="accent" onClick={() => patchMany(() => ({ core_team: true }))}>Add to core team</Button>
-            <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/20" onClick={() => patchMany(() => ({ core_team: false }))}>Remove from core team</Button>
-            <select aria-label="Tag trade" className="h-8 rounded-lg border-0 bg-white/10 px-2 text-xs text-white" value=""
-              onChange={(e) => { const t = e.target.value; if (t) patchMany((c) => (c.trades?.includes(t) ? null : { trades: [...(c.trades || []), t] })); }}>
-              <option value="">Tag trade…</option>
-              {trades.map((t) => <option key={t} value={t} className="text-ink">{t}</option>)}
-            </select>
-            <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/20"
-              onClick={() => { const t = window.prompt('Tag to add'); if (t) patchMany((c) => (c.tags?.includes(t) ? null : { tags: [...(c.tags || []), t] })); }}>Add tag</Button>
-            <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/20" onClick={exportCsv}>Export CSV</Button>
-            <Button size="sm" variant="danger" onClick={() => archive([...selected])}>Delete</Button>
-          </div>
-        )}
-        <div className="px-4"><ErrorNotice error={error || contacts.error} /></div>
-        {contacts.loading ? <Loading /> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-y border-line bg-paper/60 text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
-                  <th className="w-8 px-3 py-2">
-                    <input type="checkbox" aria-label="Select all" checked={allSelected} className="h-4 w-4 accent-teal"
-                      onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)))} />
-                  </th>
-                  <th className="w-8" aria-label="Core team" />
-                  {['name', ...visibleCols].map((k) => (
-                    <th key={k} scope="col" className="whitespace-nowrap px-3 py-2 font-medium" aria-sort={view.sort === k ? (view.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
-                      <button type="button" onClick={() => sortBy(k)} className="inline-flex items-center gap-1 hover:text-ink">
-                        {k === 'name' ? 'Name' : allColumns.find((c) => c.key === k)?.label}
-                        {view.sort === k && <span aria-hidden="true">{view.dir === 'asc' ? '↑' : '↓'}</span>}
-                      </button>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((c) => (
-                  <tr key={c.id} onContextMenu={(e) => rowMenu(e, c)} className={cx('border-b border-line last:border-0 hover:bg-paper/40', selected.has(c.id) && 'bg-teal-soft/40')}>
-                    <td className="px-3 py-2">
-                      <input type="checkbox" aria-label={`Select ${c.name}`} checked={selected.has(c.id)} className="h-4 w-4 accent-teal"
-                        onChange={() => setSelected((s) => { const n = new Set(s); n.has(c.id) ? n.delete(c.id) : n.add(c.id); return n; })} />
-                    </td>
-                    <td>
-                      <button type="button" disabled={!canWrite} onClick={() => toggleStar(c)} aria-label={c.core_team ? `Remove ${c.name} from core team` : `Add ${c.name} to core team`}
-                        className={cx('text-lg leading-none', c.core_team ? 'text-ink' : 'text-muted/50 hover:text-muted')}>
-                        {c.core_team ? '★' : '☆'}
-                      </button>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2">
-                      <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => navigate(`/contact/${c.id}`)} className="flex items-center gap-2.5 text-left font-medium text-ink hover:underline">
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[11px] font-bold text-teal">{initials(c.name)}</span>
-                          {c.name}
-                        </button>
-                        {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}
-                      </div>
-                    </td>
-                    {visibleCols.map((k) => <td key={k} className="whitespace-nowrap px-3 py-2">{renderCell(c, k)}</td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {rows.length === 0 && <p className="p-4 text-center text-sm text-muted">{contacts.data?.length ? 'No contacts match.' : 'No contacts yet. Add your agents, broker, solicitor and trades.'}</p>}
-          </div>
-        )}
-        <div className="flex justify-between border-t border-line px-3 py-2 text-xs text-muted">
-          <span>{rows.length} contacts</span>
-          <span className="hidden sm:inline">Click a column name to sort · right-click a row for actions</span>
-        </div>
-      </Card>
-
-      <section className="mt-6 space-y-3" aria-label="Companies">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2 className="font-display text-lg font-bold tracking-tight text-ink sm:text-xl">Companies</h2>
-            <p className="text-sm text-muted">Agencies, firms, lenders and contractors</p>
-          </div>
-          {canWrite && (
-            <Button variant="primary" onClick={() => setEditingCompany({})}>
-              Create company
+      <PageHeader
+        title="Contacts"
+        subtitle="Everyone you work with"
+        actions={
+          <>
+            <Button size="sm" onClick={() => setShowArchive((a) => !a)} aria-pressed={showArchive}>
+              {showArchive ? '← All contacts' : 'Archive'}
             </Button>
-          )}
-        </div>
-        <Card padded={false}>
-          <div className="flex items-center gap-2 p-2 sm:p-3">
-            <input
-              type="search"
-              value={companyQ}
-              onChange={(e) => setCompanyQ(e.target.value)}
-              placeholder="Search companies"
-              aria-label="Search companies"
-              className="h-8 min-w-0 flex-1 rounded-md border border-line bg-paper/60 px-2.5 text-sm focus:border-teal focus:outline-none"
-            />
+            {canWrite && !showArchive && (
+              <Button size="sm" variant="primary" onClick={() => setEditing({})}>
+                Create contact
+              </Button>
+            )}
+          </>
+        }
+      />
+      {showArchive ? (
+        <ArchivedContacts canWrite={canWrite} onChanged={contacts.reload} />
+      ) : (
+        <>
+          <div className="no-scrollbar mb-1.5 flex items-center gap-0.5 overflow-x-auto border-b border-line">
+            {[...PRESET_VIEWS, ...savedViews].map((v) => {
+              const on = view.name === v.name;
+              const saved = savedViews.some((s) => s.name === v.name);
+              return (
+                <span key={v.name} className="inline-flex shrink-0 items-center">
+                  <button
+                    type="button"
+                    onClick={() => applyView(v)}
+                    aria-pressed={on}
+                    className={cx(
+                      '-mb-px whitespace-nowrap border-b-2 px-2.5 py-1.5 text-[13px] font-medium transition',
+                      on ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
+                    )}
+                  >
+                    {v.name} {!saved && <span className="text-[11px] tabular-nums text-muted">{viewCount(v)}</span>}
+                  </button>
+                  {saved && on && (
+                    <button type="button" onClick={() => deleteView(v.name)} className="ml-1 text-xs text-muted underline">
+                      delete
+                    </button>
+                  )}
+                </span>
+              );
+            })}
+            <button type="button" onClick={saveView} className="shrink-0 whitespace-nowrap px-2.5 py-1.5 text-[13px] font-medium text-teal hover:text-ink">
+              + Save view
+            </button>
           </div>
-          <div className="px-4"><ErrorNotice error={companyError || companies.error} /></div>
-          {companies.loading ? <Loading /> : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-y border-line bg-paper/60 text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
-                    {[
-                      ['name', 'Name'],
-                      ['kind', 'Type'],
-                      ['contacts', 'Contacts'],
-                      ['email', 'Email'],
-                      ['phone', 'Phone'],
-                      ['website', 'Website'],
-                      ['tags', 'Tags'],
-                    ].map(([key, label]) => (
-                      <th
-                        key={key}
-                        scope="col"
-                        className="whitespace-nowrap px-3 py-2 font-medium"
-                        aria-sort={companySort.key === key ? (companySort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
-                      >
-                        <button type="button" onClick={() => sortCompaniesBy(key)} className="inline-flex items-center gap-1 hover:text-ink">
-                          {label}
-                          {companySort.key === key && <span aria-hidden="true">{companySort.dir === 'asc' ? '↑' : '↓'}</span>}
-                        </button>
-                      </th>
-                    ))}
-                    {canWrite && <th scope="col" className="whitespace-nowrap px-3 py-2 text-right font-medium">Actions</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {companyRows.map((co) => {
-                    const count = contactCountByCompany.get(co.id) || 0;
+
+          <div className="no-scrollbar mb-2 flex items-center gap-1 overflow-x-auto sm:flex-wrap">
+            <span className="mr-1 shrink-0 text-xs font-medium text-muted">Trade</span>
+            {trades.map((t) => (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={trade === t}
+                onClick={() => setTrade(trade === t ? null : t)}
+                className={cx(
+                  'shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium',
+                  trade === t ? 'border-orange-700 bg-orange-700 text-white' : 'border-orange-100 bg-orange-50 text-orange-800',
+                )}
+              >
+                {t} <span className="opacity-70">{tradeCount(t)}</span>
+              </button>
+            ))}
+            {session.isOwner && (
+              <a href="#/settings/lists" className="ml-1 shrink-0 whitespace-nowrap text-xs font-medium text-teal underline">
+                Edit
+              </a>
+            )}
+          </div>
+
+          <Card padded={false}>
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2.5 py-2">
+              <input
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search contacts"
+                aria-label="Search contacts"
+                className="h-8 min-w-[160px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] focus:border-teal focus:bg-white focus:outline-none"
+              />
+              <Segmented
+                size="sm"
+                label="Contacts layout"
+                value={contactLayout}
+                onChange={setContactLayout}
+                options={[
+                  { value: 'table', label: 'Table' },
+                  { value: 'cards', label: 'Cards' },
+                ]}
+              />
+              <Button size="sm" onClick={() => setPicker((p) => !p)} aria-expanded={picker}>
+                {picker ? 'Done' : '+ Column'}
+              </Button>
+            </div>
+            {picker && (
+              <div className="border-b border-line bg-paper/40 px-3 py-2.5">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-muted">Columns</span>
+                  {session.isOwner && (
+                    <a href="#/settings/fields" className="text-xs font-medium text-teal underline">
+                      + Create custom field
+                    </a>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                  {allColumns.map((c) => (
+                    <label key={c.key} className="inline-flex items-center gap-1.5 text-[13px]">
+                      <input type="checkbox" checked={view.columns.includes(c.key)} onChange={() => toggleColumn(c.key)} className="h-4 w-4 accent-teal" />
+                      {c.label}
+                      {c.def && <span className="rounded bg-violet-50 px-1.5 text-[10px] font-semibold text-violet-700">custom</span>}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+            {selected.size > 0 && canWrite && (
+              <div className="flex flex-wrap items-center gap-2 bg-ink px-3 py-2">
+                <span className="mr-1 text-xs font-semibold text-lime">{selected.size} selected</span>
+                <Button size="sm" variant="accent" onClick={() => patchMany(() => ({ core_team: true }))}>
+                  Add to core team
+                </Button>
+                <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/20" onClick={() => patchMany(() => ({ core_team: false }))}>
+                  Remove from core team
+                </Button>
+                <select
+                  aria-label="Tag trade"
+                  className="h-7 rounded-lg border-0 bg-white/10 px-2 text-xs text-white"
+                  value=""
+                  onChange={(e) => {
+                    const t = e.target.value;
+                    if (t) patchMany((c) => (c.trades?.includes(t) ? null : { trades: [...(c.trades || []), t] }));
+                  }}
+                >
+                  <option value="">Tag trade…</option>
+                  {trades.map((t) => (
+                    <option key={t} value={t} className="text-ink">
+                      {t}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  size="sm"
+                  className="border-white/10 bg-white/10 text-white hover:bg-white/20"
+                  onClick={() => {
+                    const t = window.prompt('Tag to add');
+                    if (t) patchMany((c) => (c.tags?.includes(t) ? null : { tags: [...(c.tags || []), t] }));
+                  }}
+                >
+                  Add tag
+                </Button>
+                <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/20" onClick={exportCsv}>
+                  Export CSV
+                </Button>
+                <Button size="sm" variant="danger" onClick={() => archive([...selected])}>
+                  Delete
+                </Button>
+              </div>
+            )}
+            <div className="px-2.5">
+              <ErrorNotice error={error || contacts.error} />
+            </div>
+            {contacts.loading ? (
+              <Loading />
+            ) : contactLayout === 'cards' ? (
+              rows.length === 0 ? (
+                <p className="p-4 text-center text-[13px] text-muted">
+                  {contacts.data?.length ? 'No contacts match.' : 'No contacts yet. Add your agents, broker, solicitor and trades.'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-1.5 p-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {rows.map((c) => {
+                    const co = resolveCompany(c, companyList);
+                    const companyLabel = co?.name || c.company;
                     return (
-                      <tr key={co.id} onContextMenu={(e) => companyMenu(e, co)} className="border-b border-line last:border-0 hover:bg-paper/40">
-                        <td className="whitespace-nowrap px-3 py-2">
-                          <a href={companyHref(co)} className="flex items-center gap-2.5 text-left font-medium text-ink hover:underline">
-                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[11px] font-bold text-teal">{initials(co.name)}</span>
-                            {co.name}
-                          </a>
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2">
-                          {co.kind ? (
-                            <span className={cx('rounded-full px-2.5 py-0.5 text-xs font-medium', KIND_TONE[co.kind] || 'bg-paper text-ink/80')}>{co.kind}</span>
-                          ) : '—'}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2 tabular-nums">
-                          <a href={companyHref(co)} className="font-medium text-teal hover:underline">
-                            {count}
-                          </a>
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2">
-                          {co.email ? <a href={`mailto:${co.email}`} className="text-teal hover:underline">{co.email}</a> : '—'}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2">
-                          {co.phone ? <a href={`tel:${co.phone}`} className="text-teal hover:underline">{co.phone}</a> : '—'}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2">
-                          {co.website ? (
-                            <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="text-teal hover:underline">
-                              {co.website.replace(/^https?:\/\//i, '')}
-                            </a>
-                          ) : '—'}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2">
-                          {co.tags?.length ? (
-                            <span className="flex flex-wrap gap-1">
-                              {co.tags.map((t) => <span key={t} className="rounded-full bg-paper px-2 py-0.5 text-xs font-medium text-ink/80">{t}</span>)}
-                            </span>
-                          ) : '—'}
-                        </td>
-                        {canWrite && (
-                          <td className="whitespace-nowrap px-3 py-2 text-right">
-                            <span className="inline-flex items-center gap-1">
-                              <Button size="sm" variant="ghost" onClick={() => setEditingCompany(co)}>Edit</Button>
-                              <Button size="sm" variant="ghost" className="text-rose-700 hover:bg-rose-50" onClick={() => deleteCompany(co)}>Delete</Button>
-                            </span>
-                          </td>
+                      <article
+                        key={c.id}
+                        onContextMenu={(e) => rowMenu(e, c)}
+                        className={cx(
+                          'flex flex-col gap-1.5 rounded-xl border p-2.5 shadow-card transition hover:border-teal/40 hover:shadow-card-hover',
+                          selected.has(c.id) ? 'border-teal/50 bg-teal-soft/30' : 'border-line bg-white',
                         )}
-                      </tr>
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${c.name}`}
+                              checked={selected.has(c.id)}
+                              className="h-4 w-4 shrink-0 accent-teal"
+                              onChange={() =>
+                                setSelected((s) => {
+                                  const n = new Set(s);
+                                  n.has(c.id) ? n.delete(c.id) : n.add(c.id);
+                                  return n;
+                                })
+                              }
+                            />
+                            <button
+                              type="button"
+                              disabled={!canWrite}
+                              onClick={() => toggleStar(c)}
+                              aria-label={c.core_team ? `Remove ${c.name} from core team` : `Add ${c.name} to core team`}
+                              className={cx('shrink-0 text-base leading-none', c.core_team ? 'text-ink' : 'text-muted/50 hover:text-muted')}
+                            >
+                              {c.core_team ? '★' : '☆'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/contact/${c.id}`)}
+                              className="flex min-w-0 items-center gap-2 text-left font-semibold text-ink hover:text-teal hover:underline"
+                            >
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[11px] font-bold text-teal">
+                                {initials(c.name)}
+                              </span>
+                              <span className="truncate text-[13px]">{c.name}</span>
+                            </button>
+                            {c.do_not_call && (
+                              <Tag tone="danger" title="Do not call (hard block)">
+                                DNC
+                              </Tag>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`Actions for ${c.name}`}
+                            onClick={(e) => { e.stopPropagation(); rowMenu(e, c); }}
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted hover:bg-paper hover:text-ink"
+                          >
+                            ⋯
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          {c.kind && (
+                            <span className={cx('rounded-full px-2 py-0.5 text-[11px] font-medium', KIND_TONE[c.kind] || 'bg-paper text-ink/80')}>
+                              {c.kind}
+                            </span>
+                          )}
+                          {companyLabel && (
+                            co?.id ? (
+                              <a href={companyHref(co)} className="truncate font-medium text-teal hover:underline">
+                                {companyLabel}
+                              </a>
+                            ) : (
+                              <span className="truncate text-muted">{companyLabel}</span>
+                            )
+                          )}
+                        </div>
+                        {(c.phone || c.email) && (
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
+                            {c.phone && <a href={`tel:${c.phone}`} className="truncate text-teal hover:underline">{c.phone}</a>}
+                            {c.email && <a href={`mailto:${c.email}`} className="truncate text-teal hover:underline">{c.email}</a>}
+                          </div>
+                        )}
+                        {(c.trades?.length > 0 || c.tags?.length > 0) && (
+                          <div className="flex flex-wrap gap-1">
+                            {(c.trades || []).map((t) => (
+                              <span key={t} className="rounded-full bg-orange-50 px-2 py-0.5 text-[10.5px] font-medium text-orange-800">
+                                {t}
+                              </span>
+                            ))}
+                            {(c.tags || []).map((t) => (
+                              <span key={t} className="rounded-full bg-paper px-2 py-0.5 text-[10.5px] font-medium text-ink/80">
+                                {t}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </article>
                     );
                   })}
-                </tbody>
-              </table>
-              {companyRows.length === 0 && (
-                <p className="p-4 text-center text-sm text-muted">
-                  {companyList.length ? 'No companies match.' : 'No companies yet. Add agencies, brokers, solicitors and contractors.'}
-                </p>
+                </div>
+              )
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13px]">
+                  <thead>
+                    <tr className="border-b border-line bg-paper/70 text-left text-[10.5px] font-semibold uppercase tracking-wide text-muted">
+                      <th className="w-8 px-2.5 py-1.5">
+                        <input
+                          type="checkbox"
+                          aria-label="Select all"
+                          checked={allSelected}
+                          className="h-4 w-4 accent-teal"
+                          onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)))}
+                        />
+                      </th>
+                      <th className="w-7 px-1 py-1.5" aria-label="Core team" />
+                      {['name', ...visibleCols].map((k) => (
+                        <th
+                          key={k}
+                          scope="col"
+                          className="whitespace-nowrap px-2.5 py-1.5 font-semibold"
+                          aria-sort={view.sort === k ? (view.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                        >
+                          <button type="button" onClick={() => sortBy(k)} className="inline-flex items-center gap-1 hover:text-ink">
+                            {k === 'name' ? 'Name' : allColumns.find((c) => c.key === k)?.label}
+                            {view.sort === k && <span aria-hidden="true">{view.dir === 'asc' ? '↑' : '↓'}</span>}
+                          </button>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((c) => (
+                      <tr
+                        key={c.id}
+                        onContextMenu={(e) => rowMenu(e, c)}
+                        className={cx('border-b border-line/80 last:border-0 hover:bg-paper/50', selected.has(c.id) && 'bg-teal-soft/40')}
+                      >
+                        <td className="px-2.5 py-1.5">
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${c.name}`}
+                            checked={selected.has(c.id)}
+                            className="h-4 w-4 accent-teal"
+                            onChange={() =>
+                              setSelected((s) => {
+                                const n = new Set(s);
+                                n.has(c.id) ? n.delete(c.id) : n.add(c.id);
+                                return n;
+                              })
+                            }
+                          />
+                        </td>
+                        <td className="px-1 py-1.5">
+                          <button
+                            type="button"
+                            disabled={!canWrite}
+                            onClick={() => toggleStar(c)}
+                            aria-label={c.core_team ? `Remove ${c.name} from core team` : `Add ${c.name} to core team`}
+                            className={cx('text-base leading-none', c.core_team ? 'text-ink' : 'text-muted/50 hover:text-muted')}
+                          >
+                            {c.core_team ? '★' : '☆'}
+                          </button>
+                        </td>
+                        <td className="whitespace-nowrap px-2.5 py-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <button type="button" onClick={() => navigate(`/contact/${c.id}`)} className="flex items-center gap-2 text-left font-medium text-ink hover:text-teal hover:underline">
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[10px] font-bold text-teal">
+                                {initials(c.name)}
+                              </span>
+                              {c.name}
+                            </button>
+                            {c.do_not_call && (
+                              <Tag tone="danger" title="Do not call (hard block)">
+                                DNC
+                              </Tag>
+                            )}
+                          </div>
+                        </td>
+                        {visibleCols.map((k) => (
+                          <td key={k} className="whitespace-nowrap px-2.5 py-1.5">
+                            {renderCell(c, k)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {rows.length === 0 && (
+                  <p className="p-4 text-center text-[13px] text-muted">
+                    {contacts.data?.length ? 'No contacts match.' : 'No contacts yet. Add your agents, broker, solicitor and trades.'}
+                  </p>
+                )}
+              </div>
+            )}
+            <div className="flex justify-between border-t border-line px-2.5 py-1.5 text-[11px] text-muted">
+              <span className="tabular-nums">{rows.length} contacts</span>
+              <span className="hidden sm:inline">Click a column name to sort · right-click a row for actions</span>
+            </div>
+          </Card>
+
+          <section className="mt-4 space-y-2" aria-label="Companies">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="font-display text-base font-bold tracking-tight text-ink sm:text-lg">Companies</h2>
+                <p className="text-xs text-muted">Agencies, firms, lenders and contractors</p>
+              </div>
+              {canWrite && (
+                <Button size="sm" variant="primary" onClick={() => setEditingCompany({})}>
+                  Create company
+                </Button>
               )}
             </div>
-          )}
-          <div className="flex justify-between border-t border-line px-3 py-2 text-xs text-muted">
-            <span>{companyRows.length} companies</span>
-            <span className="hidden sm:inline">Click a company to view attached contacts and notes</span>
-          </div>
-        </Card>
-      </section>
-      </>}
+            {companiesCard}
+          </section>
+        </>
+      )}
       {menu.element}
-      {editing && <ContactModal contact={editing.id ? editing : null} lists={lists.data} defs={customDefs} companies={companyList}
-        onClose={() => setEditing(null)} onSaved={(c) => { setEditing(null); contacts.reload(); if (!editing.id) navigate(`/contact/${c.id}`); }} />}
-      {editingCompany && <CompanyModal company={editingCompany.id ? editingCompany : null} lists={lists.data} defs={customCompanyDefs}
-        onClose={() => setEditingCompany(null)} onSaved={() => { setEditingCompany(null); companies.reload(); contacts.reload(); }} />}
+      {editing && (
+        <ContactModal
+          contact={editing.id ? editing : null}
+          lists={lists.data}
+          defs={customDefs}
+          companies={companyList}
+          onClose={() => setEditing(null)}
+          onSaved={(c) => {
+            setEditing(null);
+            contacts.reload();
+            if (!editing.id) navigate(`/contact/${c.id}`);
+          }}
+        />
+      )}
+      {editingCompany && (
+        <CompanyModal
+          company={editingCompany.id ? editingCompany : null}
+          lists={lists.data}
+          defs={customCompanyDefs}
+          onClose={() => setEditingCompany(null)}
+          onSaved={() => {
+            setEditingCompany(null);
+            companies.reload();
+            contacts.reload();
+          }}
+        />
+      )}
     </>
   );
 }
@@ -610,41 +1002,53 @@ function ArchivedContacts({ canWrite, onChanged }) {
   const goesOn = (c) => new Date(Date.parse(c.deleted_at) + days * 86400000).toISOString().slice(0, 10);
   return (
     <Card padded={false}>
-      <div className="border-b border-line px-3 sm:px-4 py-4">
-        <h2 className="text-[15px] font-semibold">Archive</h2>
-        <p className="text-sm text-muted">Deleted contacts stay here for {days} days, then go for good.</p>
+      <div className="border-b border-line px-3 py-2.5">
+        <h2 className="text-[14px] font-semibold">Archive</h2>
+        <p className="text-xs text-muted">Deleted contacts stay here for {days} days, then go for good.</p>
       </div>
-      <div className="px-4"><ErrorNotice error={error || list.error} /></div>
-      {list.loading ? <Loading /> : (list.data || []).length === 0 ? <p className="p-4 text-center text-sm text-muted">The archive is empty.</p> : (
-        <table className="w-full text-sm">
-          <thead><tr className="border-b border-line bg-paper/60 text-left text-xs text-muted"><th className="px-4 py-2.5 font-medium">Name</th><th className="px-3 py-2.5 font-medium">Deleted</th><th className="px-3 py-2.5 font-medium">Removed for good</th><th /></tr></thead>
-          <tbody>
-            {list.data.map((c) => (
-              <tr key={c.id} className="border-b border-line last:border-0">
-                <td className="px-3 py-2"><div className="font-medium">{c.name}</div><div className="text-xs text-muted">{[c.kind, c.company].filter(Boolean).join(' · ')}</div></td>
-                <td className="whitespace-nowrap px-3 py-2">{dayMonth(c.deleted_at.slice(0, 10))}</td>
-                <td className="whitespace-nowrap px-3 py-2">{dayMonth(goesOn(c))}</td>
-                <td className="px-4 py-2.5 text-right">
-                  {canWrite && (
-                    <span className="flex justify-end gap-2">
-                      <Button size="sm" onClick={() => run(() => api.post(`/api/contacts/${c.id}/restore`))}>Restore</Button>
-                      <Button size="sm" variant="danger" onClick={async () => {
-                        if (!(await confirmDialog({
-                          title: 'Delete permanently',
-                          message: `Delete ${c.name} for good? This can't be undone.`,
-                          confirmLabel: 'Delete',
-                          cancelLabel: 'Cancel',
-                          danger: true,
-                        }))) return;
-                        run(() => api.del(`/api/contacts/${c.id}?permanent=true`));
-                      }}>Delete for good</Button>
-                    </span>
-                  )}
-                </td>
+      <div className="px-2.5"><ErrorNotice error={error || list.error} /></div>
+      {list.loading ? <Loading /> : (list.data || []).length === 0 ? <p className="p-4 text-center text-[13px] text-muted">The archive is empty.</p> : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-[13px]">
+            <thead>
+              <tr className="border-b border-line bg-paper/70 text-left text-[10.5px] font-semibold uppercase tracking-wide text-muted">
+                <th className="px-2.5 py-1.5 font-semibold">Name</th>
+                <th className="px-2.5 py-1.5 font-semibold">Deleted</th>
+                <th className="px-2.5 py-1.5 font-semibold">Removed for good</th>
+                <th className="px-2.5 py-1.5" />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {list.data.map((c) => (
+                <tr key={c.id} className="border-b border-line/80 last:border-0 hover:bg-paper/50">
+                  <td className="px-2.5 py-1.5">
+                    <div className="font-medium">{c.name}</div>
+                    <div className="text-xs text-muted">{[c.kind, c.company].filter(Boolean).join(' · ')}</div>
+                  </td>
+                  <td className="whitespace-nowrap px-2.5 py-1.5">{dayMonth(c.deleted_at.slice(0, 10))}</td>
+                  <td className="whitespace-nowrap px-2.5 py-1.5">{dayMonth(goesOn(c))}</td>
+                  <td className="px-2.5 py-1.5 text-right">
+                    {canWrite && (
+                      <span className="flex justify-end gap-1.5">
+                        <Button size="sm" onClick={() => run(() => api.post(`/api/contacts/${c.id}/restore`))}>Restore</Button>
+                        <Button size="sm" variant="danger" onClick={async () => {
+                          if (!(await confirmDialog({
+                            title: 'Delete permanently',
+                            message: `Delete ${c.name} for good? This can't be undone.`,
+                            confirmLabel: 'Delete',
+                            cancelLabel: 'Cancel',
+                            danger: true,
+                          }))) return;
+                          run(() => api.del(`/api/contacts/${c.id}?permanent=true`));
+                        }}>Delete for good</Button>
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Card>
   );

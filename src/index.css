@@ -2,6 +2,13 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --surface-canvas: #f6f7f9;
+  --surface-card: #ffffff;
+  --surface-sidebar: #11161c;
+  --border-subtle: #e5e8ee;
+}
+
 html,
 body {
   overflow-x: hidden;
@@ -11,10 +18,52 @@ body {
 
 html {
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 body {
-  @apply bg-paper text-ink font-sans;
+  @apply bg-paper text-ink font-sans text-[13.5px] leading-snug;
+}
+
+/* Crisp compact scrollbars on desktop */
+@media (min-width: 1024px) {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(93, 103, 115, 0.28);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(93, 103, 115, 0.45);
+  }
+}
+
+/* Safe area helper for mobile bottom nav bar */
+.pb-safe {
+  padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+}
+
+.main-mobile-pad {
+  padding-bottom: calc(4.25rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 1024px) {
+  .main-mobile-pad {
+    padding-bottom: 1.25rem;
+  }
+}
+
+/* Subtle touch feedback on mobile buttons/links */
+@media (max-width: 1023px) {
+  button:active,
+  a:active {
+    opacity: 0.85;
+  }
 }
 
 @media print {
@@ -52,4 +101,9 @@ body {
 /* Grid children may shrink below their content, so long text truncates instead of widening the page. */
 .grid > * {
   min-width: 0;
+}
+
+/* Crisp tabular numerals for money, scores and dates */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }

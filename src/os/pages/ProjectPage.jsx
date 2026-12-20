@@ -21,6 +21,13 @@ export default function ProjectPage({ id }) {
   );
 }
 
+function initials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
 function Project({ id }) {
   const session = useSession();
   const { syncNow } = useStore();
@@ -55,6 +62,7 @@ function Project({ id }) {
   const canWrite = session.canWrite(p.entity_id);
   const list = tasks.data || [];
   const prog = projectProgress(list);
+  const overallPct = prog.total ? Math.round((prog.done / prog.total) * 100) : 0;
   const original=p.data?.baseline?.brr;
   const monthlyCarry=original?.months?(original.bridgeInterest+original.holding)/original.months:null;
   const stageNames = [...new Set([...(template.data?.body?.stages?.map(s=>s.name)||[]),...list.map(t=>t.stage)])];
@@ -81,48 +89,61 @@ function Project({ id }) {
 
   return (
     <>
-      <a href="#/projects" className="text-sm text-muted hover:text-ink">← Projects</a>
+      <a href="#/projects" className="mb-1 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-ink">← Projects</a>
       <PageHeader
         title={p.name}
         subtitle={`Started ${dayMonth(p.data?.startOn)}${template.data ? ` · template "${template.data.name}" v${template.data.version}` : ''}`}
         switcher={false}
-        actions={p.entity_id && <EntityChip id={p.entity_id} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Tag tone={overallPct === 100 && prog.total > 0 ? 'solidSuccess' : overallPct > 0 ? 'accent' : 'neutral'} className="tabular-nums">
+              {overallPct}% complete · {prog.done}/{prog.total}
+            </Tag>
+            {p.entity_id && <EntityChip id={p.entity_id} />}
+          </div>
+        }
       />
-      <div className="mb-4 flex flex-wrap gap-4 text-sm text-teal">
-        {p.deal_id && <a href={'#/deal/'+p.deal_id}>Original deal ↗</a>}
+      <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-teal">
+        {p.deal_id && <a className="font-medium hover:underline" href={'#/deal/'+p.deal_id}>Original deal ↗</a>}
         {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion →</a>}
-        {p.property_id && <a href={'#/property/'+p.property_id}>Property ↗</a>}
-        {p.data?.emailId && <a href={'#/email/'+p.data.emailId}>Source email ↗</a>}
+        {p.property_id && <a className="font-medium hover:underline" href={'#/property/'+p.property_id}>Property ↗</a>}
+        {p.data?.emailId && <a className="font-medium hover:underline" href={'#/email/'+p.data.emailId}>Source email ↗</a>}
         {p.data?.baseline && <span className="text-muted">Appraisal saved {p.data.baseline.on} · {money(p.data.baseline.brr.cashIn)} required · {p.data.baseline.monthly == null ? 'Rent or valuation missing' : money(p.data.baseline.monthly)+'/mo estimated'}</span>}
       </div>
-      {prog.next && <Card className="mb-4" title={'Next · '+prog.next.name} subtitle={[prog.next.stage,prog.next.due_on,contactName(prog.next.owner_contact_id)||prog.next.data?.owner].filter(Boolean).join(' · ')}>
-        {p.property_id && <div className="flex flex-wrap gap-4 text-sm text-teal">
-          <a href={'#/property/'+p.property_id+'/compliance'}>Check certificates</a>
-          <a href={'#/property/'+p.property_id+'/tenancy'}>Record tenancy</a>
-          <a href={'#/lender-pack?entity='+p.entity_id}>Lender pack</a>
-          <a href={'#/property/'+p.property_id+'/loans'}>Record refinance</a>
-        </div>}
-      </Card>}
-      {stageNames.length > 0 && <Card className="mb-5">
-        <ol className="grid gap-3 overflow-x-auto" style={{ gridTemplateColumns: `repeat(${Math.max(stageNames.length, 1)}, minmax(96px, 1fr))` }}>
-          {stageNames.map((s, i) => {
-            const st = stageState(s);
-            return (
-              <li key={s}>
-                <div className={cx('h-1.5 rounded-full', st === 'Done' ? 'bg-teal' : st === 'In progress' ? 'bg-teal/60' : 'bg-line')} />
-                <div className="mt-2 text-xs font-semibold text-ink">{i + 1}. {s}</div>
-                <div className={cx('text-xs', st === 'Next' ? 'text-muted' : 'text-teal')}>{st}</div>
-              </li>
-            );
-          })}
-        </ol>
-      </Card>}
+      {prog.next && (
+        <Card className="mb-2.5" title={'Next · '+prog.next.name} subtitle={[prog.next.stage,prog.next.due_on,contactName(prog.next.owner_contact_id)||prog.next.data?.owner].filter(Boolean).join(' · ')}>
+          {p.property_id && (
+            <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs font-medium text-teal">
+              <a className="hover:underline" href={'#/property/'+p.property_id+'/compliance'}>Check certificates</a>
+              <a className="hover:underline" href={'#/property/'+p.property_id+'/tenancy'}>Record tenancy</a>
+              <a className="hover:underline" href={'#/lender-pack?entity='+p.entity_id}>Lender pack</a>
+              <a className="hover:underline" href={'#/property/'+p.property_id+'/loans'}>Record refinance</a>
+            </div>
+          )}
+        </Card>
+      )}
+      {stageNames.length > 0 && (
+        <section className="mb-2.5 rounded-xl border border-line bg-white p-2.5 shadow-card">
+          <ol className="no-scrollbar grid gap-2 overflow-x-auto" style={{ gridTemplateColumns: `repeat(${Math.max(stageNames.length, 1)}, minmax(92px, 1fr))` }}>
+            {stageNames.map((s, i) => {
+              const st = stageState(s);
+              return (
+                <li key={s} className="min-w-0">
+                  <div className={cx('h-1.5 rounded-full', st === 'Done' ? 'bg-emerald-600' : st === 'In progress' ? 'bg-teal' : 'bg-line')} />
+                  <div className="mt-1.5 truncate text-[11.5px] font-semibold leading-tight text-ink">{i + 1}. {s}</div>
+                  <div className={cx('text-[10.5px] font-medium', st === 'Done' ? 'text-emerald-700' : st === 'In progress' ? 'text-teal' : 'text-muted')}>{st}</div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
       {prog.behind > 0 && (
-        <div className="mb-5"><Notice tone="warning"><strong>{prog.behind} days behind plan.</strong> {prog.late} task{prog.late > 1 ? 's are' : ' is'} past due. {monthlyCarry>0&&!p.data?.review?.refinancedOn&&<>If this extends the bridge by the same period, the original finance and holding assumptions imply {money(monthlyCarry*prog.behind/30.44)} extra.</>}</Notice></div>
+        <div className="mb-2.5"><Notice tone="warning"><strong>{prog.behind} days behind plan.</strong> {prog.late} task{prog.late > 1 ? 's are' : ' is'} past due. {monthlyCarry>0&&!p.data?.review?.refinancedOn&&<>If this extends the bridge by the same period, the original finance and holding assumptions imply {money(monthlyCarry*prog.behind/30.44)} extra.</>}</Notice></div>
       )}
       <ErrorNotice error={error || tasks.error} />
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-3 sm:space-y-4">
+      <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-2.5">
           {stageNames.map((s) => {
             const ts = list.filter((t) => t.stage === s);
             if (!ts.length) return null;
@@ -130,40 +151,108 @@ function Project({ id }) {
             const pct = Math.round((doneCount / ts.length) * 100);
             const isCollapsed = !!collapsed[s];
             return (
-              <section key={s} className="rounded-lg border border-line bg-white p-3 sm:p-4">
+              <section key={s} className="overflow-hidden rounded-xl border border-line bg-white shadow-card">
                 <button
                   type="button"
                   onClick={() => toggleStage(s)}
                   aria-expanded={!isCollapsed}
                   className={cx(
-                    'flex w-full items-center justify-between gap-2 rounded-md text-left hover:opacity-80',
-                    !isCollapsed && 'mb-3',
+                    'flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition hover:bg-paper/60',
+                    !isCollapsed && 'border-b border-line bg-paper/35',
                   )}
                 >
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="w-3 shrink-0 text-xs text-muted" aria-hidden="true">
+                    <span className="w-3 shrink-0 text-[11px] text-muted" aria-hidden="true">
                       {isCollapsed ? '▸' : '▾'}
                     </span>
-                    <div className="min-w-0">
-                      <h2 className="truncate text-sm font-semibold text-ink">{s}</h2>
-                      <p className="text-xs text-muted">{doneCount} of {ts.length} done</p>
-                    </div>
+                    <h2 className="truncate text-[13px] font-semibold tracking-tight text-ink">{s}</h2>
+                    <span className="shrink-0 rounded-full bg-paper px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-muted ring-1 ring-inset ring-line">
+                      {doneCount}/{ts.length}
+                    </span>
                   </div>
-                  <Tag tone={pct === 100 ? 'success' : pct > 0 ? 'accent' : 'neutral'}>{pct}%</Tag>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <div className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-paper ring-1 ring-inset ring-line/70 sm:block">
+                      <div className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-teal')} style={{ width: `${pct}%` }} />
+                    </div>
+                    {pct === 100 ? (
+                      <Tag tone="solidSuccess" className="text-[10px] tracking-wide">100% COMPLETE</Tag>
+                    ) : (
+                      <Tag tone={pct > 0 ? 'accent' : 'neutral'} className="tabular-nums">{pct}%</Tag>
+                    )}
+                  </div>
                 </button>
                 {!isCollapsed && (
-                  <ul className="divide-y divide-line">
+                  <ul className="divide-y divide-line/80">
                     {ts.map((t) => {
                       const late = !t.done_at && t.due_on && daysUntil(t.due_on) < 0;
+                      const dueSoon = !t.done_at && !late && t.due_on && daysUntil(t.due_on) <= 3;
+                      const isNext = !t.done_at && prog.next?.id === t.id;
+                      const assignee = t.owner_contact_id ? contactName(t.owner_contact_id) : t.data?.owner;
                       return (
-                        <li key={t.id} ref={el=>{if(el && hashQuery().task===t.id)el.scrollIntoView({block:'center'});}} className={cx("flex items-center gap-3 py-2.5",hashQuery().task===t.id && "bg-teal-soft")}>
-                          <input type="checkbox" checked={!!t.done_at} disabled={!canWrite} onChange={() => toggle(t)} aria-label={`Done: ${t.name}`} className="h-5 w-5 accent-teal" />
-                          <button type="button" disabled={!canWrite} onClick={() => setEditingTask(t)} className="min-w-0 flex-1 text-left">
-                            <div className={cx('text-sm font-medium', t.done_at && 'text-muted line-through')}>{t.name}</div>
-                            {t.data?.evidence?.length > 0 && <div className="text-xs text-muted">Needs: {t.data.evidence.join(', ')}</div>}
+                        <li
+                          key={t.id}
+                          ref={el=>{if(el && hashQuery().task===t.id)el.scrollIntoView({block:'center'});}}
+                          className={cx(
+                            'flex items-center gap-2 px-3 py-1.5 transition hover:bg-paper/45',
+                            hashQuery().task===t.id && 'bg-teal-soft/50',
+                          )}
+                        >
+                          <label className="flex h-7 w-6 shrink-0 cursor-pointer items-center justify-center sm:h-5 sm:w-5">
+                            <input
+                              type="checkbox"
+                              checked={!!t.done_at}
+                              disabled={!canWrite}
+                              onChange={() => toggle(t)}
+                              aria-label={`Done: ${t.name}`}
+                              className="h-4 w-4 cursor-pointer rounded accent-teal"
+                            />
+                          </label>
+                          <button type="button" disabled={!canWrite} onClick={() => setEditingTask(t)} className="min-w-0 flex-1 py-0.5 text-left">
+                            <div className={cx('truncate text-[13px] font-medium leading-snug', t.done_at ? 'text-muted line-through' : 'text-ink')}>{t.name}</div>
+                            {t.data?.evidence?.length > 0 && <div className="truncate text-[11px] text-muted">Needs: {t.data.evidence.join(', ')}</div>}
                           </button>
-                          <span className="hidden text-xs text-muted sm:block">{t.owner_contact_id ? <a className="text-teal" href={"#/contact/"+t.owner_contact_id}>{contactName(t.owner_contact_id)}</a> : t.data?.owner}</span>
-                          <span className={cx('w-16 text-right text-xs tabular-nums', late ? 'font-semibold text-rose-700' : 'text-ink')}>{dayMonth(t.due_on)}</span>
+                          {t.done_at ? (
+                            <Tag tone="success" className="shrink-0 px-1.5 py-0 text-[10px] uppercase tracking-wide">DONE</Tag>
+                          ) : isNext && !late ? (
+                            <Tag tone="info" className="shrink-0 px-1.5 py-0 text-[10px] uppercase tracking-wide">IN PROGRESS</Tag>
+                          ) : (
+                            <Tag tone={late ? 'danger' : dueSoon ? 'warning' : 'neutral'} className="shrink-0 px-1.5 py-0 text-[10px] uppercase tracking-wide">DUE</Tag>
+                          )}
+                          {assignee && (
+                            t.owner_contact_id ? (
+                              <a
+                                href={'#/contact/'+t.owner_contact_id}
+                                title={assignee}
+                                className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-medium text-muted hover:text-teal"
+                              >
+                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[10px] font-bold text-teal ring-1 ring-teal/15">
+                                  {initials(assignee)}
+                                </span>
+                                <span className="hidden max-w-[110px] truncate md:inline">{assignee}</span>
+                              </a>
+                            ) : (
+                              <span title={assignee} className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] text-muted">
+                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-paper text-[10px] font-bold text-muted ring-1 ring-line">
+                                  {initials(assignee)}
+                                </span>
+                                <span className="hidden max-w-[110px] truncate md:inline">{assignee}</span>
+                              </span>
+                            )
+                          )}
+                          <span
+                            className={cx(
+                              'inline-flex w-[54px] shrink-0 items-center justify-center rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums',
+                              late
+                                ? 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20'
+                                : dueSoon
+                                  ? 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-500/20'
+                                  : t.done_at
+                                    ? 'bg-paper text-muted'
+                                    : 'bg-paper text-ink ring-1 ring-inset ring-line',
+                            )}
+                          >
+                            {dayMonth(t.due_on)}
+                          </span>
                         </li>
                       );
                     })}
@@ -173,19 +262,19 @@ function Project({ id }) {
             );
           })}
           {canWrite && (
-            <Button onClick={() => setEditingTask({ stage: prog.next?.stage || stageNames[0] })}>+ Add task</Button>
+            <Button size="sm" onClick={() => setEditingTask({ stage: prog.next?.stage || stageNames[0] })}>+ Add task</Button>
           )}
           <Budget changed={()=>refresh(v=>v+1)} p={p} canWrite={canWrite} />
           <ProjectReview key={revision} p={p} canWrite={canWrite} onSaved={project.reload} />
         </div>
-        <div className="space-y-3 sm:space-y-4">
+        <div className="space-y-2.5">
           <Card title="Key dates">
             <Row label="Started" value={dayMonth(p.data?.startOn)} />
             <Row label="Next task due" value={prog.next ? dayMonth(prog.next.due_on) : '—'} />
             <Row label="Planned finish" value={dayMonth(list.map((t) => t.due_on).filter(Boolean).sort().at(-1))} />
             <Row label="Tasks done" value={`${prog.done} of ${prog.total}`} />
           </Card>
-          <DriveFiles recordType="project" recordId={p.id} canWrite={canWrite} title="Photos and evidence" />
+          <DriveFiles recordType="project" recordId={p.id} canWrite={canWrite} title="Photos and evidence" compact />
         </div>
       </div>
       {editingTask && (
@@ -244,32 +333,32 @@ function Budget({ p, canWrite, changed }) {
     <>
       <Card title="Budget vs actual" subtitle={`Spent ${money(totals.actual)} of ${money(totals.budget)}${totals.contingency ? `, plus ${money(totals.contingency)} contingency` : ''}`}
         actions={isOwner && <Button size="sm" variant="primary" onClick={() => setAdding(!adding)}>{adding ? "Close payments" : "Allocate payments"}</Button>}>
-        {totals.overWithContingency && <div className="mb-3"><Notice tone="danger">Over budget, even after contingency, by {money(totals.actual - totals.budget - totals.contingency)}.</Notice></div>}
-        {!totals.overWithContingency && totals.overBudget && <div className="mb-3"><Notice tone="warning">Over the budget by {money(totals.actual - totals.budget)}, inside the contingency.</Notice></div>}
-        {rows.length === 0 ? <p className="text-sm text-muted">Set a budget below, then allocate payments from FreeAgent.</p> : (
-          <ul className="space-y-3">
+        {totals.overWithContingency && <div className="mb-2.5"><Notice tone="danger">Over budget, even after contingency, by {money(totals.actual - totals.budget - totals.contingency)}.</Notice></div>}
+        {!totals.overWithContingency && totals.overBudget && <div className="mb-2.5"><Notice tone="warning">Over the budget by {money(totals.actual - totals.budget)}, inside the contingency.</Notice></div>}
+        {rows.length === 0 ? <p className="text-xs text-muted">Set a budget below, then allocate payments from FreeAgent.</p> : (
+          <ul className="space-y-2.5">
             {rows.map((r) => (
               <li key={r.category}>
-                <div className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="font-medium">{r.category}{r.unbudgeted && <span className="ml-2 text-xs font-normal text-amber-700">not in budget</span>}</span>
+                <div className="flex items-baseline justify-between gap-2 text-[13px]">
+                  <span className="font-medium text-ink">{r.category}{r.unbudgeted && <span className="ml-2 text-[11px] font-normal text-amber-700">not in budget</span>}</span>
                   <span className="tabular-nums"><span className={r.over ? 'font-semibold text-rose-700' : ''}>{money(r.actual)}</span><span className="text-muted"> / {money(r.budget)}</span></span>
                 </div>
-                <div className="mt-1 h-2 rounded-full bg-line">
-                  <div className={cx('h-2 rounded-full', r.over ? 'bg-rose-600' : pct(r) > 85 ? 'bg-amber-500' : 'bg-teal')} style={{ width: `${pct(r)}%` }} />
+                <div className="mt-1 h-1.5 rounded-full bg-paper ring-1 ring-inset ring-line/60">
+                  <div className={cx('h-1.5 rounded-full', r.over ? 'bg-rose-600' : pct(r) > 85 ? 'bg-amber-500' : 'bg-teal')} style={{ width: `${pct(r)}%` }} />
                 </div>
-                <div className="mt-0.5 text-xs text-muted">{r.over ? `${money(-r.remaining)} over` : `${money(r.remaining)} left`}{r.lines ? ` · ${r.lines} payment${r.lines === 1 ? '' : 's'}` : ''}</div>
+                <div className="mt-0.5 text-[11px] text-muted">{r.over ? `${money(-r.remaining)} over` : `${money(r.remaining)} left`}{r.lines ? ` · ${r.lines} payment${r.lines === 1 ? '' : 's'}` : ''}</div>
               </li>
             ))}
           </ul>
         )}
         {ledger.length > 0 && (
-          <details className="mt-4 text-sm">
-            <summary className="cursor-pointer text-muted">Payments ({ledger.length})</summary>
-            <ul className="mt-2 divide-y divide-line">
+          <details className="mt-2.5 text-xs">
+            <summary className="cursor-pointer font-medium text-muted hover:text-ink">Payments ({ledger.length})</summary>
+            <ul className="mt-1.5 divide-y divide-line/80">
               {ledger.map((l) => (
-                <li key={l.id} className="flex justify-between gap-3 py-1.5">
-                  <span className="min-w-0 truncate">{dayMonth(l.date)} · {l.description || l.category}</span>
-                  <span className="tabular-nums">{money(-l.amount)}</span>
+                <li key={l.id} className="flex justify-between gap-2 py-1">
+                  <span className="min-w-0 truncate text-ink">{dayMonth(l.date)} · {l.description || l.category}</span>
+                  <span className="shrink-0 tabular-nums font-medium">{money(-l.amount)}</span>
                 </li>
               ))}
             </ul>
@@ -291,11 +380,12 @@ function Budget({ p, canWrite, changed }) {
         ]} />
       {adding && <Card title="Allocate FreeAgent payments" subtitle="Select only costs and refunds for this project. Amounts stay in FreeAgent.">
         <ErrorNotice error={problem} />
-        {!p.property_id && <p>Link a property before allocating payments.</p>}
-        {p.property_id && !payments.length && <p>No payments found. Check your property mapping and sync in <a href="#/settings/freeagent" className="text-teal underline">FreeAgent settings</a>.</p>}
-        {payments.map(l=><div key={l.id} className="flex items-center gap-3 border-b border-line py-2 text-sm">
-          <span className="flex-1">{l.date} · {l.description || l.category}</span>{money(l.amount)}
-          <Button disabled={busy} onClick={()=>allocate(l)}>{l.project_id ? 'Unlink' : l.amount > 0 ? 'Apply refund' : 'Allocate'}</Button>
+        {!p.property_id && <p className="text-xs text-muted">Link a property before allocating payments.</p>}
+        {p.property_id && !payments.length && <p className="text-xs text-muted">No payments found. Check your property mapping and sync in <a href="#/settings/freeagent" className="text-teal underline">FreeAgent settings</a>.</p>}
+        {payments.map(l=><div key={l.id} className="flex items-center gap-2 border-b border-line/80 py-1.5 text-xs last:border-b-0">
+          <span className="min-w-0 flex-1 truncate">{l.date} · {l.description || l.category}</span>
+          <span className="shrink-0 tabular-nums font-medium">{money(l.amount)}</span>
+          <Button size="sm" disabled={busy} onClick={()=>allocate(l)}>{l.project_id ? 'Unlink' : l.amount > 0 ? 'Apply refund' : 'Allocate'}</Button>
         </div>)}
       </Card>}
     </>

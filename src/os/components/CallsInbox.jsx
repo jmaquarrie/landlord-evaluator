@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Select, Tag, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -53,20 +53,20 @@ function formatAtSec(sec) {
 }
 
 const URGENCY_TONE = {
-  urgent: 'danger',
+  urgent: 'solidDanger',
   normal: 'neutral',
   low: 'neutral',
 };
 
-const CATEGORY_CLASS = {
-  booking: 'bg-teal-soft text-teal',
-  trade: 'bg-orange-50 text-orange-800',
-  agent: 'bg-sky-50 text-sky-800',
-  finance: 'bg-violet-50 text-violet-800',
-  legal: 'bg-rose-50 text-rose-700',
-  family: 'bg-lime-soft text-ink',
-  spam: 'bg-paper text-muted',
-  other: 'bg-paper text-ink/80',
+const CATEGORY_TONE = {
+  booking: 'info',
+  trade: 'warning',
+  agent: 'accent',
+  finance: 'purple',
+  legal: 'purple',
+  family: 'success',
+  spam: 'neutral',
+  other: 'neutral',
 };
 
 const MOCK_SCENARIOS = [
@@ -196,27 +196,28 @@ export function PendingApprovalsStrip({ onChanged }) {
   return (
     <section
       aria-label="Pending approvals"
-      className="rounded-lg border-2 border-amber-300 bg-amber-50/90 p-3 sm:p-4"
+      className="rounded-xl border border-amber-300/80 bg-amber-50/70 p-2.5 shadow-card sm:p-3"
     >
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex items-center gap-2">
-          <span className="inline-flex h-2.5 w-2.5 rounded-full bg-amber-600" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-ink">
-            Needs your decision ({items.length})
+          <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-amber-500 ring-2 ring-amber-200" aria-hidden="true" />
+          <h2 className="text-[13px] font-semibold text-ink sm:text-sm">
+            Needs your decision
           </h2>
+          <Tag tone="warning" className="tabular-nums">{items.length}</Tag>
         </div>
-        <a href="#/settings/assistant" className="text-xs font-medium text-teal underline">
+        <a href="#/settings/assistant" className="text-xs font-medium text-teal hover:underline">
           Approval history
         </a>
       </div>
 
       {error && (
-        <div className="mb-2.5">
+        <div className="mb-2">
           <ErrorNotice error={error} />
         </div>
       )}
 
-      <div className="space-y-2.5">
+      <div className="space-y-1.5">
         {items.map((a) => {
           const options = Array.isArray(a.payload?.options) && a.payload.options.length > 0 ? a.payload.options : null;
           const activeChoice = options ? (choices[a.id] ?? optionKey(options[0], 0)) : undefined;
@@ -226,33 +227,34 @@ export function PendingApprovalsStrip({ onChanged }) {
           return (
             <div
               key={a.id}
-              className="rounded-md border border-amber-200 bg-white px-3 py-2.5 shadow-sm"
+              className="rounded-lg border border-amber-200/90 bg-white px-2.5 py-2 shadow-card"
             >
-              <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold text-ink">{a.title}</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[13px] font-semibold leading-snug text-ink">{a.title}</span>
                     {a.kind && <Tag tone="warning">{a.kind}</Tag>}
                     {a.record_type === 'recipe_run' && a.record_id && (
                       <a
                         href={`#/recipes/runs/${encodeURIComponent(a.record_id)}`}
-                        className="text-xs font-medium text-teal underline"
+                        className="text-xs font-medium text-teal hover:underline"
                       >
                         View recipe run →
                       </a>
                     )}
                   </div>
-                  {question && <p className="mt-1 text-sm font-medium text-ink/90">{question}</p>}
+                  {question && <p className="mt-0.5 text-[13px] font-medium leading-snug text-ink/90">{question}</p>}
                   {a.summary && (
-                    <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-muted">
+                    <p className="mt-0.5 whitespace-pre-wrap text-xs leading-snug text-muted">
                       {a.summary}
                     </p>
                   )}
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                   <Button
                     size="sm"
                     variant="primary"
+                    className="rounded-full px-3"
                     disabled={!!busyId}
                     onClick={() => decide(a, 'approve')}
                   >
@@ -261,6 +263,7 @@ export function PendingApprovalsStrip({ onChanged }) {
                   <Button
                     size="sm"
                     variant="secondary"
+                    className="rounded-full px-3"
                     disabled={!!busyId}
                     onClick={() => decide(a, 'reject')}
                   >
@@ -273,7 +276,7 @@ export function PendingApprovalsStrip({ onChanged }) {
                 <div
                   role="radiogroup"
                   aria-label={`Options for ${a.title}`}
-                  className="mt-2.5 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3"
+                  className="mt-2 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3"
                 >
                   {options.map((opt, idx) => {
                     const key = optionKey(opt, idx);
@@ -284,8 +287,8 @@ export function PendingApprovalsStrip({ onChanged }) {
                       <label
                         key={key}
                         className={cx(
-                          'flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 text-xs transition',
-                          selected ? 'border-teal bg-teal-soft/40 text-ink' : 'border-line bg-paper/40 text-ink/80 hover:bg-paper',
+                          'flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition',
+                          selected ? 'border-teal bg-teal-soft/50 text-ink' : 'border-line bg-paper/50 text-ink/80 hover:bg-paper',
                         )}
                       >
                         <input
@@ -671,7 +674,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
           )
         }
       >
-        <div className="space-y-4">
+        <div className="space-y-3">
           <ErrorNotice error={error || detail.error} onRetry={detail.reload} />
           {notice && <Notice tone="success">{notice}</Notice>}
 
@@ -681,11 +684,11 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
             <p className="text-sm text-muted">Call not found.</p>
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-paper/50 p-3">
-                <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-line bg-paper/60 p-2.5">
+                <div className="flex min-w-0 items-center gap-2">
                   <DirectionIcon direction={call.direction} />
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold text-ink">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-semibold text-ink">
                       {call.contact_id ? (
                         <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="text-teal hover:underline" onClick={onClose}>
                           {callerTitle}
@@ -695,26 +698,30 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                       )}
                       {call.contact_company && <span className="font-normal text-muted">· {call.contact_company}</span>}
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
                       {call.from_number && <span>From {call.from_number}</span>}
                       {call.to_number && <span>→ {call.to_number}</span>}
                       <span>· {formatLondonDateTime(call.started_at)}</span>
-                      <span>· {formatDuration(call.duration_sec)}</span>
+                      <span className="inline-flex items-center rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-semibold leading-none tabular-nums text-ink/75 ring-1 ring-inset ring-line">
+                        {formatDuration(call.duration_sec)}
+                      </span>
                       {call.status && call.status !== 'completed' && <span>· {call.status.replace('_', ' ')}</span>}
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Tag tone={URGENCY_TONE[urgency] || 'neutral'}>{urgency}</Tag>
-                  <span className={cx('inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium', CATEGORY_CLASS[category] || CATEGORY_CLASS.other)}>
+                <div className="flex flex-wrap items-center gap-1">
+                  <Tag tone={URGENCY_TONE[urgency] || 'neutral'} className="text-[10px] uppercase tracking-wider">
+                    {urgency}
+                  </Tag>
+                  <Tag tone={CATEGORY_TONE[category] || 'neutral'} className="text-[10px] uppercase tracking-wider">
                     {category}
-                  </span>
+                  </Tag>
                   {call.forwarded_to && <Tag tone="accent" title={`Forwarded to ${call.forwarded_to}`}>Forwarded</Tag>}
                   {call.property_id && (
                     <a
                       href={`#/property/${encodeURIComponent(call.property_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-md border border-line bg-white px-2 py-0.5 text-xs font-medium text-teal hover:underline"
+                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
                     >
                       {call.property_name || 'Property'}
                     </a>
@@ -723,7 +730,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-md border border-teal/30 bg-teal-soft/50 px-2 py-0.5 text-xs font-medium text-teal hover:underline"
+                      className="inline-flex items-center rounded-full border border-teal/25 bg-teal-soft/60 px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
                     >
                       {call.run_recipe_name || 'Recipe run'} →
                     </a>
@@ -975,10 +982,10 @@ export function CallsInboxPanel({ onOpenRunModal }) {
     <>
       <Card
         title={
-          <span className="inline-flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5">
             <span>Calls</span>
             {newCount > 0 && (
-              <span className="rounded-full bg-lime px-2 py-0.5 text-xs font-semibold text-ink">
+              <span className="rounded-full bg-lime px-2 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-ink">
                 {newCount} new
               </span>
             )}
@@ -986,7 +993,7 @@ export function CallsInboxPanel({ onOpenRunModal }) {
         }
         subtitle="Call transcripts, triage and follow-up actions"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Segmented
               size="sm"
               label="Calls view"
@@ -1011,7 +1018,7 @@ export function CallsInboxPanel({ onOpenRunModal }) {
                 {simOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 top-full z-30 mt-1 min-w-[200px] rounded-lg border border-line bg-white py-1 text-sm shadow-lg"
+                    className="absolute right-0 top-full z-30 mt-1 min-w-[190px] rounded-xl border border-line bg-white py-1 text-[13px] shadow-float"
                   >
                     {MOCK_SCENARIOS.map((s) => (
                       <button
@@ -1031,20 +1038,20 @@ export function CallsInboxPanel({ onOpenRunModal }) {
           </div>
         }
       >
-        <div className="space-y-3">
+        <div className="space-y-2">
           <ErrorNotice error={error || calls.error} onRetry={calls.reload} />
           {feedback && <Notice tone="success">{feedback}</Notice>}
 
           {calls.loading && !calls.data ? (
             <Loading />
           ) : sortedCalls.length === 0 ? (
-            <p className="py-2 text-sm text-muted">
+            <p className="py-1.5 text-[13px] text-muted">
               {view === 'archived'
                 ? 'No archived calls.'
                 : 'No calls in the inbox. New inbound and outbound call summaries appear here.'}
             </p>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-1.5">
               {sortedCalls.map((c) => {
                 const urgency = c.triage?.urgency || 'normal';
                 const category = c.triage?.category || 'other';
@@ -1057,31 +1064,31 @@ export function CallsInboxPanel({ onOpenRunModal }) {
                   <article
                     key={c.id}
                     className={cx(
-                      'rounded-lg border p-3 transition',
+                      'rounded-xl border p-2.5 shadow-card transition hover:shadow-card-hover',
                       isUrgent
-                        ? 'border-rose-300 bg-rose-50/70'
+                        ? 'border-rose-300 bg-rose-50/60'
                         : isNew
-                          ? 'border-teal/30 bg-teal-soft/20'
+                          ? 'border-teal/35 bg-teal-soft/20'
                           : 'border-line bg-white',
                     )}
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="flex min-w-0 flex-1 items-start gap-2">
                         <DirectionIcon direction={c.direction} />
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                             {isNew && (
                               <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-teal" title="Unread" />
                             )}
                             {c.contact_id ? (
                               <a
                                 href={`#/contact/${encodeURIComponent(c.contact_id)}`}
-                                className="truncate text-sm font-semibold text-teal hover:underline"
+                                className="truncate text-[13px] font-semibold text-teal hover:underline"
                               >
                                 {displayName}
                               </a>
                             ) : (
-                              <span className="truncate text-sm font-semibold text-ink">{displayName}</span>
+                              <span className="truncate text-[13px] font-semibold text-ink">{displayName}</span>
                             )}
                             {c.contact_company && (
                               <span className="truncate text-xs text-muted">{c.contact_company}</span>
@@ -1090,9 +1097,11 @@ export function CallsInboxPanel({ onOpenRunModal }) {
                               <span className="text-xs tabular-nums text-muted">{phoneNumber}</span>
                             )}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted">
                             <span>{formatCallShortTime(c.started_at)}</span>
-                            <span>· {formatDuration(c.duration_sec)}</span>
+                            <span className="inline-flex items-center rounded-md bg-paper px-1.5 py-0.5 text-[10.5px] font-semibold leading-none tabular-nums text-ink/75 ring-1 ring-inset ring-line">
+                              {formatDuration(c.duration_sec)}
+                            </span>
                             {c.status && c.status !== 'completed' && (
                               <span>· {c.status.replace('_', ' ')}</span>
                             )}
@@ -1100,20 +1109,19 @@ export function CallsInboxPanel({ onOpenRunModal }) {
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {isUrgent ? (
-                          <Tag tone="danger">Urgent</Tag>
-                        ) : (
-                          <Tag tone={URGENCY_TONE[urgency] || 'neutral'}>{urgency}</Tag>
-                        )}
-                        <span
-                          className={cx(
-                            'inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium',
-                            CATEGORY_CLASS[category] || CATEGORY_CLASS.other,
-                          )}
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Tag
+                          tone={URGENCY_TONE[urgency] || 'neutral'}
+                          className="text-[10px] uppercase tracking-wider"
+                        >
+                          {urgency}
+                        </Tag>
+                        <Tag
+                          tone={CATEGORY_TONE[category] || 'neutral'}
+                          className="text-[10px] uppercase tracking-wider"
                         >
                           {category}
-                        </span>
+                        </Tag>
                         {c.forwarded_to && (
                           <Tag tone="accent" title={`Forwarded to ${c.forwarded_to}`}>
                             Forwarded
@@ -1122,7 +1130,7 @@ export function CallsInboxPanel({ onOpenRunModal }) {
                         {c.property_id && (
                           <a
                             href={`#/property/${encodeURIComponent(c.property_id)}`}
-                            className="inline-flex items-center rounded-md border border-line bg-white px-2 py-0.5 text-xs font-medium text-teal hover:underline"
+                            className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
                           >
                             {c.property_name || 'Property'}
                           </a>
@@ -1130,7 +1138,7 @@ export function CallsInboxPanel({ onOpenRunModal }) {
                         {c.run_id && (
                           <a
                             href={`#/recipes/runs/${encodeURIComponent(c.run_id)}`}
-                            className="inline-flex items-center rounded-md border border-teal/30 bg-teal-soft/50 px-2 py-0.5 text-xs font-medium text-teal hover:underline"
+                            className="inline-flex items-center rounded-full border border-teal/25 bg-teal-soft/60 px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
                           >
                             {c.run_recipe_name || 'Recipe run'}
                           </a>
@@ -1139,20 +1147,20 @@ export function CallsInboxPanel({ onOpenRunModal }) {
                     </div>
 
                     {c.summary && (
-                      <p className="mt-2 line-clamp-1 text-sm text-ink/90" title={c.summary}>
+                      <p className="mt-1.5 line-clamp-2 text-[13px] leading-snug text-ink/90 sm:line-clamp-1" title={c.summary}>
                         {c.summary}
                       </p>
                     )}
 
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    <div className="mt-2 flex flex-wrap items-center gap-1">
                       <Button size="sm" variant="primary" onClick={() => setActiveCall(c)}>
-                        Read transcript
+                        Transcript
                       </Button>
                       <Button size="sm" disabled={!!busyKey} onClick={() => forward(c)}>
-                        {busyKey === `forward:${c.id}` ? 'Forwarding…' : 'Forward to email'}
+                        {busyKey === `forward:${c.id}` ? 'Forwarding…' : 'Forward'}
                       </Button>
                       <Button size="sm" disabled={!!busyKey} onClick={() => setTaskCall(c)}>
-                        Create task
+                        Task
                       </Button>
                       <Button
                         size="sm"
@@ -1162,7 +1170,7 @@ export function CallsInboxPanel({ onOpenRunModal }) {
                           else setRunCall(c);
                         }}
                       >
-                        Run recipe…
+                        Run recipe
                       </Button>
                       <Button size="sm" disabled={!!busyKey} onClick={() => callBack(c)}>
                         {busyKey === `callback:${c.id}` ? 'Calling…' : 'Call back'}
