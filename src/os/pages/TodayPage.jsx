@@ -28,7 +28,7 @@ export default function TodayPage() {
     <>
       <PageHeader eyebrow={`${date}${session.entity ? ` · ${session.entity.name}` : ''}`} title={`${greeting()}${name ? `, ${name}` : ''}.`} />
       {session.status === 'ready' ? <Dashboard /> : (
-        <div className="space-y-4">
+        <div className="space-y-2.5">
           <DealPipeline />
           {session.status === 'loading' ? <Loading /> : <ConnectPanel />}
         </div>
@@ -39,7 +39,17 @@ export default function TodayPage() {
 
 const cash = (n) => (n == null ? 'Unknown' : money(n));
 const briefLink = 'font-medium text-teal hover:underline';
-const briefLine = 'flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-sm last:border-0';
+const briefLine = 'flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-md border-t border-line/80 px-1 py-1.5 text-[13px] first:border-t-0 -mx-1 transition hover:bg-paper/60';
+
+function SparkleIcon() {
+  return (
+    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-teal-soft text-teal" aria-hidden="true">
+      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor">
+        <path d="M10 2.25 11.75 7.5 17 9.25l-5.25 1.75L10 16.25 8.25 11 3 9.25 8.25 7.5 10 2.25ZM15.5 13.25l.75 2 2 .75-2 .75-.75 2-.75-2-2-.75 2-.75.75-2Z" />
+      </svg>
+    </span>
+  );
+}
 
 function TodayBriefing() {
   const session = useSession();
@@ -56,6 +66,10 @@ function TodayBriefing() {
     .filter((d) => !d.missing.length && d.checks.every((c) => c.pass))
     .sort((a, b) => b.score - a.score);
 
+  const knownForecasts = forecasts.filter((f) => (f.available ?? f.knownHeadroom) != null);
+  const totalAvailable = knownForecasts.reduce((sum, f) => sum + (f.available ?? f.knownHeadroom), 0);
+  const hasUnpriced = forecasts.some((f) => f.available == null && f.knownHeadroom != null);
+
   const propRows = (nw.data?.entities || []).flatMap((e) =>
     (e.properties || []).map((p) => ({ ...p, entityName: e.name, entityColor: e.color })),
   );
@@ -63,23 +77,62 @@ function TodayBriefing() {
   const maxAbsEquity = Math.max(1, ...knownProps.map((p) => Math.abs(p.equity)));
   const totalPropEquity = knownProps.reduce((sum, p) => sum + p.equity, 0);
 
+  const rentAlerts = health.filter((h) => h.rent != null && h.rent < h.target);
+  const acceptedDeals = result.data.deals.filter(
+    (d) =>
+      !d.projectId &&
+      !d.propertyId &&
+      d.stage !== 'Dropped' &&
+      d.stage === milestoneStage(settings, 'accepted'),
+  );
+  const droppedRevisit = deals.filter(
+    (d) => d.rejectedAtPrice && d.askingPrice > 0 && d.askingPrice < d.rejectedAtPrice && d.stage === 'Dropped',
+  );
+  const hasAlerts = rentAlerts.length > 0 || over.length > 0 || acceptedDeals.length > 0 || opportunities.length > 0 || droppedRevisit.length > 0;
+
   return (
     <Card title="Business briefing" subtitle="Cash available after reserves and net worth by property">
-      <div className="space-y-1">
-        <div className="text-xs font-semibold uppercase tracking-wide text-muted">Cash available</div>
-        {forecasts.map((f) => {
-          const avail = f.available ?? f.knownHeadroom;
-          return (
-            <div key={f.entity_id} className={briefLine}>
-              <a href={'#/entity/' + f.entity_id} className={briefLink}>
-                {f.name}
-              </a>
-              <strong className={cx('tabular-nums', avail != null && avail < 0 ? 'text-rose-700' : 'text-ink')}>
-                {cash(avail)} available{f.available == null && f.knownHeadroom != null ? ' (before unpriced)' : ''}
-              </strong>
+      <div className="space-y-2">
+        <div className="rounded-xl border border-line bg-paper/70 px-3 py-2.5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Cash available</div>
+              {!forecasts.length ? (
+                <p className="mt-0.5 text-[13px] text-muted">Add an owning entity in Portfolio to track cash available.</p>
+              ) : knownForecasts.length > 0 ? (
+                <div className={cx('mt-0.5 font-display text-2xl font-bold leading-tight tracking-tight tabular-nums', totalAvailable < 0 ? 'text-rose-700' : 'text-ink')}>
+                  {money(totalAvailable)}
+                  {hasUnpriced && <span className="ml-1.5 text-xs font-medium text-muted">(before unpriced)</span>}
+                </div>
+              ) : (
+                <div className="mt-0.5 font-display text-xl font-bold leading-tight text-muted">Unknown</div>
+              )}
             </div>
-          );
-        })}
+            {knownForecasts.length > 0 && (
+              <Tag tone={totalAvailable < 0 ? 'danger' : 'accent'} className="tabular-nums">
+                {forecasts.length} {forecasts.length === 1 ? 'entity' : 'entities'}
+              </Tag>
+            )}
+          </div>
+          {forecasts.length > 0 && (
+            <div className="mt-2 divide-y divide-line/80 border-t border-line/80 pt-1">
+              {forecasts.map((f) => {
+                const avail = f.available ?? f.knownHeadroom;
+                return (
+                  <div key={f.entity_id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 py-1 text-[13px]">
+                    <a href={'#/entity/' + f.entity_id} className={briefLink}>
+                      {f.name}
+                    </a>
+                    <strong className={cx('tabular-nums', avail != null && avail < 0 ? 'text-rose-700' : 'text-ink')}>
+                      {cash(avail)} available{f.available == null && f.knownHeadroom != null ? ' (before unpriced)' : ''}
+                    </strong>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
         {forecasts
           .filter((f) => f.incomplete.length > 0)
           .map((f) => (
@@ -87,14 +140,13 @@ function TodayBriefing() {
               Available cash is unknown. Check costs for {f.incomplete.join(', ')}.
             </Notice>
           ))}
-        {!forecasts.length && <p className="text-sm text-muted">Add an owning entity in Portfolio to track cash available.</p>}
       </div>
 
-      <div className="mt-4 border-t border-line pt-3">
-        <div className="mb-2 flex items-baseline justify-between gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wide text-muted">Net worth by property</span>
+      <div className="mt-2.5 border-t border-line pt-2.5">
+        <div className="mb-1.5 flex items-baseline justify-between gap-2">
+          <span className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Net worth by property</span>
           {knownProps.length > 0 && (
-            <span className="text-xs font-semibold tabular-nums text-ink">{money(totalPropEquity)} total equity</span>
+            <span className="text-xs font-semibold tabular-nums text-teal">{money(totalPropEquity)} total equity</span>
           )}
         </div>
         {nw.loading && !nw.data ? (
@@ -104,22 +156,22 @@ function TodayBriefing() {
         ) : propRows.length === 0 ? (
           <p className="text-xs text-muted">No properties on file yet.</p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="space-y-1.5">
             {propRows.map((p) => {
               const pct = p.equity != null ? Math.min(100, Math.round((Math.abs(p.equity) / maxAbsEquity) * 100)) : 0;
               return (
                 <li key={p.property_id}>
-                  <a href={`#/property/${p.property_id}/value`} className="block rounded-md px-1.5 py-1 hover:bg-paper/60">
-                    <div className="flex items-baseline justify-between gap-2 text-sm">
-                      <span className="min-w-0 truncate font-medium text-ink">{p.name}</span>
+                  <a href={`#/property/${p.property_id}/value`} className="group block rounded-lg px-1.5 py-1 transition hover:bg-paper/80">
+                    <div className="flex items-baseline justify-between gap-2 text-[13px]">
+                      <span className="min-w-0 truncate font-medium text-ink group-hover:text-teal">{p.name}</span>
                       <span className={cx('shrink-0 font-semibold tabular-nums', p.equity != null && p.equity < 0 ? 'text-rose-700' : 'text-ink')}>
                         {p.equity != null ? money(p.equity) : 'Unknown'}
                       </span>
                     </div>
                     <div className="mt-1 flex items-center gap-2">
-                      <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-paper">
+                      <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-paper ring-1 ring-inset ring-line/60">
                         <div
-                          className={cx('h-full rounded-full', p.equity != null && p.equity < 0 ? 'bg-rose-500' : 'bg-teal')}
+                          className={cx('h-full rounded-full transition-all', p.equity != null && p.equity < 0 ? 'bg-rose-500' : 'bg-gradient-to-r from-teal to-emerald-500')}
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -148,89 +200,89 @@ function TodayBriefing() {
           </span>
         </a>)}
       </div>}
-      {health
-        .filter((h) => h.rent != null && h.rent < h.target)
-        .map((h) => (
-          <a key={h.id} className={briefLine} href={'#/property/' + h.id + '/tenancy'}>
-            {h.name} · Agreed rent {cash(h.target - h.rent)}/mo below appraisal
-          </a>
-        ))}
-      {over.map((p) => (
-        <a key={p.id} className={briefLine} href={'#/project/' + p.id}>
-          {p.name}
-          <strong className="text-rose-700">{cash(p.spent - p.budget)} over budget</strong>
-        </a>
-      ))}
-      {result.data.deals
-        .filter(
-          (d) =>
-            !d.projectId &&
-            !d.propertyId &&
-            d.stage !== 'Dropped' &&
-            d.stage === milestoneStage(settings, 'accepted'),
-        )
-        .map((d) => (
-          <a
-            className={briefLine}
-            key={d.id}
-            href={
-              '#/deal/' +
-              d.id +
-              (d.needsAppraisal ? '/brr' : '?purchase=1' +
-                (session.entity ? '&buyer=' + encodeURIComponent(session.entity.id) : ''))
-            }
-          >
-            {d.address} · {d.needsAppraisal ? 'Finish appraisal' : 'Start purchase'} <span>Not yet reserved</span>
-          </a>
-        ))}
-      {opportunities.slice(0, 3).map((d) => (
-        <a className={briefLine} href={'#/deal/' + d.id} key={d.id}>
-          {d.address} · Meets buy box <span>{cash(d.monthly)}/mo estimated</span>
-        </a>
-      ))}
-      {deals
-        .filter(
-          (d) =>
-            d.rejectedAtPrice && d.askingPrice > 0 && d.askingPrice < d.rejectedAtPrice && d.stage === 'Dropped',
-        )
-        .map((d) => (
-          <a key={d.id} className={briefLine} href={'#/deal/' + d.id}>
-            Revisit {d.address} · down {cash(d.rejectedAtPrice - d.askingPrice)}
-          </a>
-        ))}
-      <details className="mt-3 text-sm">
-        <summary className="cursor-pointer font-semibold">
-          Last seven days · {week.reduce((n, w) => n + w.completed, 0)} tasks completed
+      {hasAlerts && (
+        <div className="mt-2.5 border-t border-line pt-1">
+          {rentAlerts.map((h) => (
+            <a key={h.id} className={briefLine} href={'#/property/' + h.id + '/tenancy'}>
+              <span className="min-w-0 truncate text-ink">{h.name}</span>
+              <span className="text-xs font-medium tabular-nums text-amber-700">Agreed rent {cash(h.target - h.rent)}/mo below appraisal</span>
+            </a>
+          ))}
+          {over.map((p) => (
+            <a key={p.id} className={briefLine} href={'#/project/' + p.id}>
+              <span className="min-w-0 truncate text-ink">{p.name}</span>
+              <strong className="text-xs font-semibold tabular-nums text-rose-700">{cash(p.spent - p.budget)} over budget</strong>
+            </a>
+          ))}
+          {acceptedDeals.map((d) => (
+            <a
+              className={briefLine}
+              key={d.id}
+              href={
+                '#/deal/' +
+                d.id +
+                (d.needsAppraisal ? '/brr' : '?purchase=1' +
+                  (session.entity ? '&buyer=' + encodeURIComponent(session.entity.id) : ''))
+              }
+            >
+              <span className="min-w-0 truncate text-ink">{d.address} · {d.needsAppraisal ? 'Finish appraisal' : 'Start purchase'}</span>
+              <Tag tone="info">Not yet reserved</Tag>
+            </a>
+          ))}
+          {opportunities.slice(0, 3).map((d) => (
+            <a className={briefLine} href={'#/deal/' + d.id} key={d.id}>
+              <span className="min-w-0 truncate text-ink">{d.address} · Meets buy box</span>
+              <span className="text-xs font-semibold tabular-nums text-teal">{cash(d.monthly)}/mo est.</span>
+            </a>
+          ))}
+          {droppedRevisit.map((d) => (
+            <a key={d.id} className={briefLine} href={'#/deal/' + d.id}>
+              <span className="min-w-0 truncate text-ink">Revisit {d.address}</span>
+              <span className="text-xs font-semibold tabular-nums text-teal">down {cash(d.rejectedAtPrice - d.askingPrice)}</span>
+            </a>
+          ))}
+        </div>
+      )}
+
+      <details className="mt-2 border-t border-line pt-2 text-[13px]">
+        <summary className="cursor-pointer font-semibold text-ink">
+          Last seven days · <span className="tabular-nums text-muted">{week.reduce((n, w) => n + w.completed, 0)} tasks completed</span>
         </summary>
-        {week.map((w) => (
-          <a key={w.id} className={briefLine} href={'#/project/' + w.id}>
-            {w.name}
-            <span>
-              {w.completed} complete · {w.overdue} overdue · {w.next || 'No due date'}
-            </span>
-          </a>
-        ))}
+        <div className="mt-1">
+          {week.map((w) => (
+            <a key={w.id} className={briefLine} href={'#/project/' + w.id}>
+              <span className="min-w-0 truncate font-medium text-ink">{w.name}</span>
+              <span className="text-xs tabular-nums text-muted">
+                {w.completed} done · {w.overdue} overdue · {w.next || 'No due date'}
+              </span>
+            </a>
+          ))}
+        </div>
       </details>
+
       <Insights entity_id={session.entity?.id} />
-      <details className="mt-3 text-sm">
-        <summary className="cursor-pointer font-semibold">
-          Waiting on others · {waiting.length} possible follow-ups
+
+      <details className="mt-2 border-t border-line pt-2 text-[13px]">
+        <summary className="cursor-pointer font-semibold text-ink">
+          Waiting on others · <span className="tabular-nums text-muted">{waiting.length} possible follow-ups</span>
         </summary>
-        <p className="mt-2 text-xs text-muted">
+        <p className="mt-1.5 text-xs text-muted">
           No later message recorded in the same mailbox and thread. Check for replies elsewhere.
           {' '}<a className={briefLink} href="#/settings/email">Follow-up delay · {followUpDays || 0} days</a>
         </p>
-        {waiting.map((e) => (
-          <a className={briefLine} key={e.id} href={'#/email/' + e.id}>
-            <span className="min-w-0 break-words">
-              <strong>{e.subject || 'Open email'}</strong>
-              <span className="block text-xs text-muted">
-                {[e.property_name, e.to_addresses.join(', '), e.days === 0 ? 'Sent today' : e.days + (e.days === 1 ? ' day ago' : ' days ago')].filter(Boolean).join(' · ')}
+        <div className="mt-1">
+          {waiting.map((e) => (
+            <a className={briefLine} key={e.id} href={'#/email/' + e.id}>
+              <span className="min-w-0 break-words">
+                <strong className="font-medium text-ink">{e.subject || 'Open email'}</strong>
+                <span className="block text-xs text-muted">
+                  {[e.property_name, e.to_addresses.join(', '), e.days === 0 ? 'Sent today' : e.days + (e.days === 1 ? ' day ago' : ' days ago')].filter(Boolean).join(' · ')}
+                </span>
               </span>
-            </span>
-            <span className={briefLink}>{e.has_draft ? 'Review draft' : 'Review thread'} →</span>
-          </a>
-        ))}
+              <span className={cx(briefLink, 'text-xs shrink-0')}>{e.has_draft ? 'Review draft' : 'Review thread'} →</span>
+            </a>
+          ))}
+        </div>
       </details>
     </Card>
   );
@@ -261,7 +313,12 @@ function WeeklySummaryCard() {
 
   return (
     <Card
-      title="Monthly performance summary"
+      title={
+        <span className="inline-flex items-center gap-1.5">
+          <SparkleIcon />
+          <span>Monthly performance summary</span>
+        </span>
+      }
       subtitle={item ? `Week ${item.week_key} · ${new Date(item.generated_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Generated weekly on Friday at 6pm'}
       actions={
         <Button size="sm" disabled={refreshing || summary.loading} onClick={() => refresh(Boolean(hasCurrentWeek))}>
@@ -273,35 +330,35 @@ function WeeklySummaryCard() {
       {summary.loading && !s ? (
         <Loading />
       ) : !item ? (
-        <div className="space-y-2 text-sm text-muted">
+        <div className="space-y-1.5 text-[13px] text-muted">
           <p>No weekly performance summary has been generated yet. Automatic summaries run every Friday at 6pm.</p>
           <p className="text-xs">Click <strong>Generate summary</strong> above to create one now using your current monthly figures.</p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {!hasCurrentWeek && (
             <Notice>
               Showing the previous week's summary ({item.week_key}). This week's summary runs Friday at 6pm, or click Refresh to generate it now.
             </Notice>
           )}
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">{item.summary}</p>
+          <p className="whitespace-pre-wrap text-[13px] leading-snug text-ink/90">{item.summary}</p>
           {(m.income != null || m.net != null || m.equity != null) && (
-            <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 sm:grid-cols-4">
-              <div className="rounded-md bg-paper/70 px-2.5 py-1.5">
-                <div className="text-[11px] text-muted">Month income</div>
-                <div className="text-sm font-semibold tabular-nums text-ink">{money(m.income)}</div>
+            <div className="grid grid-cols-2 gap-1.5 border-t border-line pt-2 sm:grid-cols-4">
+              <div className="min-w-0 rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+                <div className="truncate text-[10.5px] font-medium text-muted">Month income</div>
+                <div className="truncate text-[13px] font-bold tabular-nums text-ink">{money(m.income)}</div>
               </div>
-              <div className="rounded-md bg-paper/70 px-2.5 py-1.5">
-                <div className="text-[11px] text-muted">Month costs</div>
-                <div className="text-sm font-semibold tabular-nums text-ink">{money(m.costs)}</div>
+              <div className="min-w-0 rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+                <div className="truncate text-[10.5px] font-medium text-muted">Month costs</div>
+                <div className="truncate text-[13px] font-bold tabular-nums text-ink">{money(m.costs)}</div>
               </div>
-              <div className="rounded-md bg-paper/70 px-2.5 py-1.5">
-                <div className="text-[11px] text-muted">Month net</div>
-                <div className={cx('text-sm font-semibold tabular-nums', (m.net || 0) < 0 ? 'text-rose-700' : 'text-teal')}>{money(m.net)}</div>
+              <div className="min-w-0 rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+                <div className="truncate text-[10.5px] font-medium text-muted">Month net</div>
+                <div className={cx('truncate text-[13px] font-bold tabular-nums', (m.net || 0) < 0 ? 'text-rose-700' : 'text-teal')}>{money(m.net)}</div>
               </div>
-              <div className="rounded-md bg-paper/70 px-2.5 py-1.5">
-                <div className="text-[11px] text-muted">Portfolio equity</div>
-                <div className="text-sm font-semibold tabular-nums text-ink">{money(m.equity)}</div>
+              <div className="min-w-0 rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+                <div className="truncate text-[10.5px] font-medium text-muted">Portfolio equity</div>
+                <div className="truncate text-[13px] font-bold tabular-nums text-ink">{money(m.equity)}</div>
               </div>
             </div>
           )}
@@ -380,57 +437,77 @@ function Dashboard() {
   const overdue = items.filter((i) => i.when && daysUntil(i.when) < 0).length;
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-2 sm:space-y-2.5">
       {session.isOwner && <PendingApprovalsStrip onChanged={data.reload} />}
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-2.5 lg:grid-cols-4">
         <Stat dark label="Needs attention" value={String(items.length)} hint={overdue ? `${overdue} overdue` : 'Nothing overdue'} />
         <Stat label="Properties" value={String(properties.length)} hint={session.entity ? session.entity.name : `${session.entities.length} entities`} />
         <Stat label="Live projects" value={String(live.length)} hint={live.some((x) => x.prog.behind) ? 'Some behind plan' : 'On plan'} />
         <Stat label="Borrowing" value={`£${Math.round(loans.reduce((t, l) => t + (l.balance || 0), 0)).toLocaleString('en-GB')}`} hint={`${loans.length} loan${loans.length === 1 ? '' : 's'}`} />
       </div>
       {session.isOwner && (
-        <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-2">
+        <div className="grid items-start gap-2 sm:gap-2.5 lg:grid-cols-2">
           <TodayBriefing key={session.entityId} />
           <WeeklySummaryCard />
         </div>
       )}
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="space-y-3 sm:space-y-4">
+      <div className="grid gap-2 sm:gap-2.5 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-2 sm:space-y-2.5">
           {session.isOwner && <ResearchBrief />}
           {session.isOwner && <CallsInboxPanel />}
           <Card title="Coming up" subtitle="Everything due">
-            {items.length === 0 ? <p className="text-sm text-muted">Nothing due. Add compliance dates, loans and policies on each property to fill this in.</p> : (
-              <ul className="divide-y divide-line">
+            {items.length === 0 ? <p className="text-[13px] text-muted">Nothing due. Add compliance dates, loans and policies on each property to fill this in.</p> : (
+              <ul className="divide-y divide-line/80">
                 {items.slice(0, showAll ? undefined : 9).map((i) => (
                   <li key={i.id}>
-                    <a href={i.href} className="flex items-center justify-between gap-3 py-2 hover:bg-paper/40">
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">{i.title}</span>
-                        {i.detail && <span className="block truncate text-xs text-muted">{i.detail}</span>}
+                    <a href={i.href} className="group -mx-1 flex items-center justify-between gap-2.5 rounded-lg px-1 py-1.5 transition hover:bg-paper/70">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className={cx(
+                            'h-2 w-2 shrink-0 rounded-full',
+                            i.tone === 'danger' ? 'bg-rose-500' : i.tone === 'warning' ? 'bg-amber-500' : i.tone === 'accent' ? 'bg-teal' : 'bg-line',
+                          )}
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate text-[13px] font-medium text-ink group-hover:text-teal">{i.title}</span>
+                          {i.detail && <span className="block truncate text-[11px] text-muted">{i.detail}</span>}
+                        </span>
                       </span>
-                      <Tag tone={i.tone}>{i.when ? dueLabel(i.when) : 'missing'}</Tag>
+                      <Tag tone={i.tone} className="shrink-0 tabular-nums">{i.when ? dueLabel(i.when) : 'missing'}</Tag>
                     </a>
                   </li>
                 ))}
               </ul>
             )}
             {items.length > 9 && (
-              <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 text-sm font-medium text-teal underline">
+              <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-1.5 text-xs font-semibold text-teal hover:underline">
                 {showAll ? 'Show less' : `Show all (${items.length})`}
               </button>
             )}
           </Card>
           {session.isOwner && <Digest />}
         </div>
-        <div className="space-y-3 sm:space-y-4">
-          <Card title="Live projects" actions={<a href="#/projects" className="text-sm text-teal underline">Board</a>}>
-            {live.length === 0 ? <p className="text-sm text-muted">No projects running.</p> : live.map(({ p, prog }) => (
-              <a key={p.id} href={`#/project/${p.id}`} className="block border-t border-line py-2 first:border-t-0 first:pt-0">
-                <div className="flex justify-between gap-2 text-sm"><span className="font-medium">{p.name}</span><span className="text-muted">{prog.stage}</span></div>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-paper"><div className="h-full rounded-full bg-teal" style={{ width: `${(prog.done / prog.total) * 100}%` }} /></div>
-                <div className={`mt-1 text-xs ${prog.behind ? 'text-orange-700' : 'text-muted'}`}>{prog.behind ? `${prog.behind} days behind` : prog.next ? `Next: ${prog.next.name}, ${dayMonth(prog.next.due_on)}` : ''}</div>
-              </a>
-            ))}
+        <div className="min-w-0 space-y-2 sm:space-y-2.5">
+          <Card title="Live projects" actions={<a href="#/projects" className="text-xs font-medium text-teal hover:underline">Board</a>}>
+            {live.length === 0 ? <p className="text-[13px] text-muted">No projects running.</p> : (
+              <div className="divide-y divide-line/80">
+                {live.map(({ p, prog }) => (
+                  <a key={p.id} href={`#/project/${p.id}`} className="group -mx-1 block rounded-lg px-1 py-1.5 transition hover:bg-paper/70">
+                    <div className="flex items-center justify-between gap-2 text-[13px]">
+                      <span className="min-w-0 truncate font-medium text-ink group-hover:text-teal">{p.name}</span>
+                      <Tag tone={prog.behind ? 'warning' : 'neutral'} className="shrink-0">{prog.stage}</Tag>
+                    </div>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-paper ring-1 ring-inset ring-line/60">
+                      <div className="h-full rounded-full bg-gradient-to-r from-teal to-emerald-500" style={{ width: `${(prog.done / prog.total) * 100}%` }} />
+                    </div>
+                    <div className={cx('mt-1 text-[11px] tabular-nums', prog.behind ? 'font-medium text-amber-700' : 'text-muted')}>
+                      {prog.behind ? `${prog.behind} days behind` : prog.next ? `Next: ${prog.next.name}, ${dayMonth(prog.next.due_on)}` : ''}
+                    </div>
+                  </a>
+                ))}
+              </div>
+            )}
           </Card>
           <DealPipeline compact />
           {session.isOwner && <ApprovalsCard onTaskCreated={data.reload} />}
@@ -448,19 +525,24 @@ function DealPipeline({ compact }) {
   const count = (s) => deals.filter((d) => d.stage === s).length;
   const recent = [...deals].filter((d) => !isInactiveDeal(d, settings)).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, compact ? 3 : 5);
   return (
-    <Card title="Deal pipeline" actions={<a href="#/deals" className="text-sm text-teal underline">All deals</a>}>
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-3">
+    <Card title="Deal pipeline" actions={<a href="#/deals" className="text-xs font-medium text-teal hover:underline">All deals</a>}>
+      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 lg:grid-cols-3">
         {stages.map((s) => (
-          <div key={s} className="rounded-lg bg-paper/70 px-3 py-2">
-            <div className="truncate text-[11px] text-muted">{s}</div>
-            <div className="font-display text-xl font-bold">{count(s)}</div>
+          <div key={s} className="rounded-lg border border-line/70 bg-paper/70 px-2.5 py-1.5">
+            <div className="truncate text-[10.5px] font-medium text-muted">{s}</div>
+            <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">{count(s)}</div>
           </div>
         ))}
       </div>
       {recent.length > 0 && (
-        <ul className="mt-3 divide-y divide-line">
+        <ul className="mt-2 divide-y divide-line/80">
           {recent.map((d) => (
-            <li key={d.id}><a href={`#/deal/${d.id}`} className="flex justify-between gap-2 py-2 text-sm hover:underline"><span className="truncate">{d.address}</span><span className="text-muted">{d.stage}</span></a></li>
+            <li key={d.id}>
+              <a href={`#/deal/${d.id}`} className="group -mx-1 flex items-center justify-between gap-2 rounded-md px-1 py-1.5 text-[13px] transition hover:bg-paper/70">
+                <span className="min-w-0 truncate font-medium text-ink group-hover:text-teal">{d.address}</span>
+                <Tag tone="neutral" className="shrink-0">{d.stage}</Tag>
+              </a>
+            </li>
           ))}
         </ul>
       )}
@@ -472,17 +554,26 @@ function DealPipeline({ compact }) {
 function ResearchBrief() {
   const summary = useResearchSummary(true);
   const s = summary.data;
-  if (summary.error) return <ErrorNotice error={summary.error} onRetry={summary.reload}/>;
+  if (summary.error) return <ErrorNotice error={summary.error} onRetry={summary.reload} />;
   if (!s) return null;
-  if (!s.total && !s.newCount && !s.shortlisted) return <a className="block text-sm font-medium text-teal underline" href="#/settings/research">Set up postcode searches with Hermes →</a>;
-  return <Card title="Deal inbox" subtitle={(s.schedulerEnabled === false ? 'Automatic searches are off' : s.scheduled+' scheduled searches')+(s.running?' · '+s.running+' running':'')}
-    actions={<a href="#/settings/research" className="text-sm text-teal underline">Manage searches</a>}>
-    <div className="flex flex-wrap gap-4 text-sm font-medium text-teal underline">
-      <a href="#/deal-inbox">{s.newCount} new listings →</a>
-      <a href="#/deal-inbox?status=shortlisted">{s.shortlisted} shortlisted →</a>
-    </div>
-    {s.attention>0&&<a className="mt-2 block text-sm text-amber-800" href="#/settings/research">{s.attention} searches had failed or incomplete checks. Open run reports →</a>}
-  </Card>;
+  if (!s.total && !s.newCount && !s.shortlisted) return <a className="block text-[13px] font-medium text-teal hover:underline" href="#/settings/research">Set up postcode searches with Hermes →</a>;
+  return (
+    <Card
+      title="Deal inbox"
+      subtitle={(s.schedulerEnabled === false ? 'Automatic searches are off' : s.scheduled + ' scheduled searches') + (s.running ? ' · ' + s.running + ' running' : '')}
+      actions={<a href="#/settings/research" className="text-xs font-medium text-teal hover:underline">Manage searches</a>}
+    >
+      <div className="flex flex-wrap gap-3 text-[13px] font-medium text-teal">
+        <a href="#/deal-inbox" className="tabular-nums hover:underline">{s.newCount} new listings →</a>
+        <a href="#/deal-inbox?status=shortlisted" className="tabular-nums hover:underline">{s.shortlisted} shortlisted →</a>
+      </div>
+      {s.attention > 0 && (
+        <a className="mt-1.5 block text-xs font-medium text-amber-700 hover:underline" href="#/settings/research">
+          {s.attention} searches had failed or incomplete checks. Open run reports →
+        </a>
+      )}
+    </Card>
+  );
 }
 
 function Digest() {
@@ -490,22 +581,31 @@ function Digest() {
   if (d.loading || d.error) return null;
   const r = d.data;
   return (
-    <Card title="New listings" subtitle={`Since ${new Date(r.since).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}, scored against your buy box${r.hidden ? ` · ${r.hidden} under ${r.minScore} hidden` : ''}`}
-      actions={<a href="#/deals" className="text-sm text-teal underline">All deals</a>}>
-      {r.items.length === 0 ? <p className="text-sm text-muted">No new or reduced deals. Check the <a className="text-teal underline" href="#/deal-inbox">Deal inbox</a> for research matches.</p> : (
-        <ul className="divide-y divide-line">
+    <Card
+      title="New listings"
+      subtitle={`Since ${new Date(r.since).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}, scored against your buy box${r.hidden ? ` · ${r.hidden} under ${r.minScore} hidden` : ''}`}
+      actions={<a href="#/deals" className="text-xs font-medium text-teal hover:underline">All deals</a>}
+    >
+      {r.items.length === 0 ? (
+        <p className="text-[13px] text-muted">
+          No new or reduced deals. Check the <a className="text-teal hover:underline" href="#/deal-inbox">Deal inbox</a> for research matches.
+        </p>
+      ) : (
+        <ul className="divide-y divide-line/80">
           {r.items.map((i) => (
             <li key={i.id}>
-              <a href={`#/deal/${i.id}`} className="flex items-center gap-3 py-2 hover:bg-paper/40">
-                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${i.score >= 70 ? 'bg-lime text-ink' : i.score >= 50 ? 'bg-teal-soft text-teal' : 'bg-paper text-muted'}`}>{i.score ?? '—'}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{i.address}</span>
-                  <span className="block truncate text-xs text-muted">{i.mode === 'incomplete' ? 'Needs appraisal' : i.reasons.filter((x) => x.ok !== null).slice(0, 3).map((x) => x.text).join(' · ')}</span>
+              <a href={`#/deal/${i.id}`} className="group -mx-1 flex items-center gap-2.5 rounded-lg px-1 py-1.5 transition hover:bg-paper/70">
+                <span className={cx('flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums', i.score >= 70 ? 'bg-lime text-ink' : i.score >= 50 ? 'bg-teal-soft text-teal' : 'bg-paper text-muted')}>
+                  {i.score ?? '—'}
                 </span>
-                <span className="text-right text-sm tabular-nums">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium text-ink group-hover:text-teal">{i.address}</span>
+                  <span className="block truncate text-[11px] text-muted">{i.mode === 'incomplete' ? 'Needs appraisal' : i.reasons.filter((x) => x.ok !== null).slice(0, 3).map((x) => x.text).join(' · ')}</span>
+                </span>
+                <span className="shrink-0 text-right text-[13px] font-semibold tabular-nums text-ink">
                   {i.price ? '£' + i.price.toLocaleString('en-GB') : 'Price unknown'}
-                  {i.why === 'reduced' && <span className="block text-xs text-orange-700">was £{Number(i.was).toLocaleString('en-GB')}</span>}
-                  {i.why === 'new' && <span className="block text-xs text-muted">new</span>}
+                  {i.why === 'reduced' && <span className="block text-[11px] font-medium text-amber-700">was £{Number(i.was).toLocaleString('en-GB')}</span>}
+                  {i.why === 'new' && <span className="block text-[11px] font-normal text-muted">new</span>}
                 </span>
               </a>
             </li>

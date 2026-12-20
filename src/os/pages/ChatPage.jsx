@@ -660,7 +660,7 @@ function ContextChat() {
   return (
     <Fragment>
       {!open && (
-        <button type="button" onClick={() => {setReviewPlan(false);setOpen(true);}} className="fixed bottom-3 right-3 z-40 flex h-11 w-11 items-center justify-center gap-2 rounded-full bg-ink text-sm font-semibold text-white shadow-lg hover:bg-ink-soft sm:bottom-5 sm:right-5 sm:h-auto sm:w-auto sm:px-4 sm:py-2.5 no-print" aria-label="Ask Hermes">
+        <button type="button" onClick={() => {setReviewPlan(false);setOpen(true);}} className="fixed bottom-[4.75rem] right-3 z-40 flex h-11 w-11 items-center justify-center gap-2 rounded-full bg-ink text-sm font-semibold text-white shadow-float hover:bg-ink-soft lg:bottom-5 lg:right-5 lg:h-auto lg:w-auto lg:px-4 lg:py-2.5 no-print" aria-label="Ask Hermes">
           <svg viewBox="0 0 24 24" className="h-5 w-5 sm:hidden" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>
           <span className="hidden h-2 w-2 rounded-full bg-lime sm:block" aria-hidden="true" /><span className="hidden sm:inline">Ask Hermes</span>
         </button>

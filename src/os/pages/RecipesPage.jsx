@@ -239,6 +239,80 @@ function stepMeta(type) {
   };
 }
 
+function stepTheme(type) {
+  const t = String(type || '');
+  if (t.startsWith('research')) {
+    return {
+      iconBox: 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-500/20',
+      tagTone: 'purple',
+    };
+  }
+  if (t === 'email.send' || t === 'email' || t === 'sms.send' || t === 'sms' || t === 'notify') {
+    return {
+      iconBox: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-500/20',
+      tagTone: 'info',
+    };
+  }
+  if (t.startsWith('wait')) {
+    return {
+      iconBox: 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-500/20',
+      tagTone: 'warning',
+    };
+  }
+  if (t === 'call.place' || t === 'call.outbound' || t === 'call') {
+    return {
+      iconBox: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20',
+      tagTone: 'success',
+    };
+  }
+  if (t === 'ai.decide' || t === 'ai.extract' || t === 'branch') {
+    return {
+      iconBox: 'bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-500/20',
+      tagTone: 'purple',
+    };
+  }
+  if (t === 'approval.ask') {
+    return {
+      iconBox: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20',
+      tagTone: 'danger',
+    };
+  }
+  return {
+    iconBox: 'bg-teal-soft text-teal ring-1 ring-inset ring-teal/20',
+    tagTone: 'accent',
+  };
+}
+
+function SafetyGatePill({ className }) {
+  return (
+    <span className={cx('inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-medium text-teal ring-1 ring-inset ring-teal/20', className)}>
+      <svg viewBox="0 0 20 20" className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M10 2.5 4 5v4.5c0 3.7 2.5 6.8 6 8 3.5-1.2 6-4.3 6-8V5l-6-2.5Z" />
+        <path d="m7.5 10 1.7 1.7 3.3-3.4" />
+      </svg>
+      Safety gate active
+    </span>
+  );
+}
+
+function StepConnector({ onInsert, top = true, bottom = true, label = 'Insert step' }) {
+  return (
+    <div className="flex flex-col items-center">
+      {top && <span className="h-2.5 w-px bg-line" aria-hidden="true" />}
+      <button
+        type="button"
+        onClick={onInsert}
+        title={label}
+        aria-label={label}
+        className="flex h-8 w-8 items-center justify-center rounded-full border border-line bg-white text-sm font-semibold leading-none text-muted shadow-card transition hover:border-teal hover:bg-teal-soft hover:text-teal sm:h-6 sm:w-6"
+      >
+        +
+      </button>
+      {bottom && <span className="h-2.5 w-px bg-line" aria-hidden="true" />}
+    </div>
+  );
+}
+
 function summariseTrigger(trigger) {
   if (!trigger || !trigger.kind || trigger.kind === 'manual') return 'Manual start';
   if (trigger.kind === 'schedule') return `Schedule: ${trigger.cron || '0 9 * * 1'}`;
@@ -908,15 +982,16 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
 
             {!simple && firstTwo.length > 0 && (
               <div className="space-y-1.5">
-                <div className="text-xs font-semibold uppercase tracking-wide text-muted">Preview of first steps</div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">Preview of first steps</div>
                 <ol className="space-y-1.5">
                   {firstTwo.map((s, idx) => {
                     const meta = stepMeta(s.type);
+                    const theme = stepTheme(s.type);
                     return (
-                      <li key={s.id || idx} className="flex items-start gap-2 rounded-md border border-line bg-white px-3 py-2 text-xs">
-                        <span className="mt-0.5 text-teal">{meta.icon}</span>
+                      <li key={s.id || idx} className="flex items-start gap-2.5 rounded-xl border border-line bg-white px-2.5 py-2 text-xs shadow-card">
+                        <span className={cx('mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>{meta.icon}</span>
                         <div className="min-w-0">
-                          <div className="font-medium text-ink">{idx + 1}. {s.label || meta.label}</div>
+                          <div className="font-semibold text-ink">{idx + 1}. {s.label || meta.label}</div>
                           <div className="text-muted">{summariseStep(s, recipe.steps)}</div>
                         </div>
                       </li>
@@ -1023,25 +1098,28 @@ function DraftWithAiModal({ onClose, onDrafted }) {
 function StepPickerModal({ onPick, onClose }) {
   return (
     <Modal open wide title="Add step" onClose={onClose} footer={<Button onClick={onClose}>Cancel</Button>}>
-      <div className="space-y-4">
+      <div className="space-y-3.5">
         {STEP_CATEGORIES.map((cat) => (
-          <div key={cat.id} className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{cat.label}</h3>
+          <div key={cat.id} className="space-y-1.5">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted">{cat.label}</h3>
             <div className="grid gap-2 sm:grid-cols-2">
-              {STEP_TYPES.filter((s) => s.category === cat.id).map((s) => (
-                <button
-                  key={s.type}
-                  type="button"
-                  onClick={() => onPick(s)}
-                  className="flex items-start gap-2.5 rounded-lg border border-line bg-white p-3 text-left transition hover:border-teal hover:bg-teal-soft/20"
-                >
-                  <span className="mt-0.5 rounded-md bg-paper p-1.5 text-teal">{s.icon}</span>
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-ink">{s.label}</div>
-                    <div className="text-xs text-muted">{s.description}</div>
-                  </div>
-                </button>
-              ))}
+              {STEP_TYPES.filter((s) => s.category === cat.id).map((s) => {
+                const theme = stepTheme(s.type);
+                return (
+                  <button
+                    key={s.type}
+                    type="button"
+                    onClick={() => onPick(s)}
+                    className="flex min-h-[52px] items-start gap-2.5 rounded-xl border border-line bg-white p-2.5 text-left shadow-card transition hover:border-teal/50 hover:shadow-card-hover"
+                  >
+                    <span className={cx('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>{s.icon}</span>
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-semibold text-ink">{s.label}</div>
+                      <div className="text-xs leading-snug text-muted">{s.description}</div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         ))}
@@ -1666,10 +1744,11 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const callHours = limits.callHours || { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] };
 
   return (
-    <div className="space-y-4 pb-24">
+    <div className="space-y-2.5 pb-20 sm:space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <a href="#/recipes" className="text-sm font-medium text-teal hover:underline">← Back to recipes</a>
-        <div className="flex items-center gap-2">
+        <a href="#/recipes" className="inline-flex items-center gap-1 text-xs font-medium text-teal hover:underline">← Back to recipes</a>
+        <div className="flex flex-wrap items-center gap-2">
+          <SafetyGatePill />
           <Tag tone="accent">v{recipe.version || 1}{!recipe.id ? ' (unsaved)' : ''}</Tag>
           {savedMsg && <Tag tone="success">{savedMsg}</Tag>}
           <Toggle label="Enabled" checked={recipe.enabled !== false} onChange={(v) => updateRecipe((r) => ({ ...r, enabled: v }))} />
@@ -1681,7 +1760,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       {/* Live Validation Bar */}
       {validation && (
         <div className={cx(
-          'rounded-lg border px-3 py-2.5 text-sm',
+          'rounded-xl border px-3 py-2 text-xs shadow-card',
           validation.errors.length > 0
             ? 'border-rose-200 bg-rose-50 text-rose-800'
             : validation.warnings.length > 0
@@ -1707,7 +1786,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             )}
           </div>
           {(validation.errors.length > 0 || validation.warnings.length > 0) && (
-            <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-xs">
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs">
               {validation.errors.map((e, i) => <li key={`e-${i}`}>{e.message}</li>)}
               {validation.warnings.map((w, i) => <li key={`w-${i}`}>{w.message}</li>)}
             </ul>
@@ -1717,8 +1796,8 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 
       {/* Recipe details & Trigger */}
       <Card title="Recipe details & trigger">
-        <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-2.5">
+          <div className="grid gap-2.5 sm:grid-cols-2">
             <TextInput label="Recipe name" value={recipe.name} onChange={(v) => updateRecipe((r) => ({ ...r, name: v }))} />
             <TextInput
               label="Tags (comma separated)"
@@ -1729,8 +1808,8 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           </div>
           <TextArea label="Description" rows={2} value={recipe.description || ''} onChange={(v) => updateRecipe((r) => ({ ...r, description: v }))} />
 
-          <div className="rounded-lg border border-line bg-paper/40 p-3 space-y-3">
-            <div className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-2.5 rounded-xl border border-line bg-paper/50 p-2.5">
+            <div className="grid gap-2.5 sm:grid-cols-3">
               <Select
                 label="Trigger"
                 value={trigger.kind || 'manual'}
@@ -1807,11 +1886,11 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         }
       >
         {(recipe.inputs || []).length === 0 ? (
-          <p className="text-sm text-muted">No inputs defined yet. Add inputs for properties, contacts, budgets, or timeslots.</p>
+          <p className="text-xs text-muted">No inputs defined yet. Add inputs for properties, contacts, budgets, or timeslots.</p>
         ) : (
           <div className="space-y-2">
             {recipe.inputs.map((inp, idx) => (
-              <div key={idx} className="grid items-end gap-2 rounded-lg border border-line bg-paper/30 p-2.5 sm:grid-cols-12">
+              <div key={idx} className="grid items-end gap-2 rounded-xl border border-line bg-paper/40 p-2.5 sm:grid-cols-12">
                 <TextInput
                   className="sm:col-span-3"
                   label="Key"
@@ -1843,8 +1922,8 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                   })}
                   options={INPUT_TYPES}
                 />
-                <div className="flex items-center justify-between gap-2 sm:col-span-2 pb-1">
-                  <label className="flex items-center gap-1.5 text-xs text-ink">
+                <div className="flex items-center justify-between gap-2 pb-0.5 sm:col-span-2">
+                  <label className="flex min-h-[32px] cursor-pointer items-center gap-1.5 text-xs text-ink sm:min-h-0">
                     <input
                       type="checkbox"
                       checked={Boolean(inp.required)}
@@ -1853,14 +1932,14 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                         next[idx] = { ...inp, required: e.target.checked };
                         return { ...r, inputs: next };
                       })}
-                      className="accent-teal"
+                      className="h-4 w-4 accent-teal"
                     />
                     Required
                   </label>
                   <button
                     type="button"
                     aria-label={`Remove input ${inp.label}`}
-                    className="rounded px-2 py-1 text-xs text-rose-700 hover:bg-rose-50"
+                    className="min-h-[32px] rounded-md px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 sm:min-h-0"
                     onClick={() => updateRecipe((r) => ({ ...r, inputs: r.inputs.filter((_, j) => j !== idx) }))}
                   >
                     Remove
@@ -1873,87 +1952,123 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       </Card>
 
       {/* Vertical step list */}
-      <Card title="Steps" subtitle="Runs top-to-bottom on mobile and desktop">
-        <div className="space-y-2">
-          <div className="flex justify-center">
-            <Button size="sm" onClick={() => setPickerIndex(0)}>+ Add step</Button>
-          </div>
-
-          {steps.map((s, idx) => {
-            const meta = stepMeta(s.type);
-            const hasBranchRoutes = s.type === 'branch' || s.type === 'wait.event' || s.type === 'approval.ask';
-            return (
-              <div key={`${s.id}-${idx}`} className="space-y-2">
-                <div className="rounded-lg border border-line bg-white p-3 shadow-sm">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-teal-soft text-teal">
-                        {meta.icon}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-semibold text-muted">{idx + 1}.</span>
-                          <span className="text-sm font-semibold text-ink">{s.label || meta.label}</span>
-                          <Tag>{meta.label}</Tag>
-                          <code className="rounded bg-paper px-1.5 py-0.5 text-[11px] text-muted">{s.id}</code>
-                          {s.forEach && <Tag tone="accent">Loop: {s.forEach}</Tag>}
+      <Card
+        title="Automation flow"
+        subtitle={`${steps.length} step${steps.length === 1 ? '' : 's'} · runs top-to-bottom`}
+        actions={
+          <Button size="sm" onClick={() => setPickerIndex(steps.length)}>+ Add step</Button>
+        }
+      >
+        <div className="rounded-xl bg-paper/55 px-2.5 py-3 sm:px-4">
+          {steps.length === 0 ? (
+            <div className="flex flex-col items-center gap-1.5 py-3 text-center">
+              <StepConnector top={false} bottom={false} onInsert={() => setPickerIndex(0)} label="Add first step" />
+              <span className="text-xs text-muted">Click + to add your first automation step</span>
+            </div>
+          ) : (
+            <div className="flex flex-col">
+              <StepConnector top={false} bottom onInsert={() => setPickerIndex(0)} label="Insert step at start" />
+              {steps.map((s, idx) => {
+                const meta = stepMeta(s.type);
+                const theme = stepTheme(s.type);
+                const hasBranchRoutes = s.type === 'branch' || s.type === 'wait.event' || s.type === 'approval.ask';
+                return (
+                  <div key={`${s.id}-${idx}`} className="flex flex-col">
+                    <div className="rounded-xl border border-line bg-white p-2.5 shadow-card transition hover:border-ink/20 sm:p-3">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                          <span className={cx('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>
+                            {meta.icon}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded bg-paper px-1 text-[10.5px] font-bold tabular-nums text-muted">
+                                {idx + 1}
+                              </span>
+                              <span className="text-[13px] font-semibold leading-snug text-ink">{s.label || meta.label}</span>
+                              <Tag tone={theme.tagTone} className="px-1.5 py-0 text-[10.5px]">{meta.label}</Tag>
+                              <code className="rounded bg-paper px-1.5 py-0.5 text-[10.5px] text-muted">{s.id}</code>
+                              {s.forEach && <Tag tone="accent" className="px-1.5 py-0 text-[10.5px]">Loop: {s.forEach}</Tag>}
+                            </div>
+                            <p className="mt-1 text-xs leading-snug text-muted">{summariseStep(s, steps)}</p>
+                          </div>
                         </div>
-                        <p className="mt-1 text-sm text-muted">{summariseStep(s, steps)}</p>
+                        <div className="flex flex-wrap items-center justify-end gap-1 border-t border-line/70 pt-2 sm:border-t-0 sm:pt-0">
+                          <Button size="sm" variant="ghost" aria-label="Move up" disabled={idx === 0} onClick={() => moveStep(idx, -1)}>↑</Button>
+                          <Button size="sm" variant="ghost" aria-label="Move down" disabled={idx === steps.length - 1} onClick={() => moveStep(idx, 1)}>↓</Button>
+                          <Button size="sm" onClick={() => setEditingStepIdx(idx)}>Configure</Button>
+                          <Button size="sm" variant="danger" onClick={() => deleteStep(idx)}>Delete</Button>
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1">
-                      <Button size="sm" variant="ghost" aria-label="Move up" disabled={idx === 0} onClick={() => moveStep(idx, -1)}>↑</Button>
-                      <Button size="sm" variant="ghost" aria-label="Move down" disabled={idx === steps.length - 1} onClick={() => moveStep(idx, 1)}>↓</Button>
-                      <Button size="sm" onClick={() => setEditingStepIdx(idx)}>Configure</Button>
-                      <Button size="sm" variant="danger" onClick={() => deleteStep(idx)}>Delete</Button>
-                    </div>
-                  </div>
 
-                  {/* Indented route previews */}
-                  {(hasBranchRoutes || s.next) && (
-                    <div className="mt-2.5 ml-6 space-y-1 border-l-2 border-line pl-3 text-xs">
-                      {s.next && (
-                        <div><span className="font-medium text-muted">Next:</span> <span className="text-ink">{stepRefLabel(s.next, steps)}</span></div>
-                      )}
-                      {s.onSuccess && (
-                        <div><span className="font-medium text-teal">onSuccess:</span> <span className="text-ink">{stepRefLabel(s.onSuccess, steps)}</span></div>
-                      )}
-                      {s.onTimeout && (
-                        <div><span className="font-medium text-amber-700">onTimeout:</span> <span className="text-ink">{stepRefLabel(s.onTimeout, steps)}</span></div>
-                      )}
-                      {s.onExpired && (
-                        <div><span className="font-medium text-amber-700">onExpired:</span> <span className="text-ink">{stepRefLabel(s.onExpired, steps)}</span></div>
-                      )}
-                      {s.onRejected && (
-                        <div><span className="font-medium text-rose-700">onRejected:</span> <span className="text-ink">{stepRefLabel(s.onRejected, steps)}</span></div>
-                      )}
-                      {s.type === 'branch' && (s.config?.rules || []).map((r, ri) => (
-                        <div key={ri}>
-                          <span className="font-medium text-ink">Rule ({r.label || `${r.field} ${r.op} ${r.value}`}):</span>{' '}
-                          <span className="text-teal">{stepRefLabel(r.next, steps) || '—'}</span>
+                      {/* Crisp indented route pills */}
+                      {(hasBranchRoutes || s.next) && (
+                        <div className="mt-2 ml-3 flex flex-wrap gap-1.5 border-l-2 border-line pl-2.5 sm:ml-10">
+                          {s.next && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-line bg-paper/80 px-2 py-0.5 text-[11px] text-ink">
+                              <span className="font-semibold text-muted">Next →</span>
+                              <span>{stepRefLabel(s.next, steps)}</span>
+                            </span>
+                          )}
+                          {s.onSuccess && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/20 bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-800">
+                              <span className="font-semibold">onSuccess →</span>
+                              <span>{stepRefLabel(s.onSuccess, steps)}</span>
+                            </span>
+                          )}
+                          {s.onTimeout && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-50 px-2 py-0.5 text-[11px] text-amber-900">
+                              <span className="font-semibold">onTimeout →</span>
+                              <span>{stepRefLabel(s.onTimeout, steps)}</span>
+                            </span>
+                          )}
+                          {s.onExpired && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-50 px-2 py-0.5 text-[11px] text-amber-900">
+                              <span className="font-semibold">onExpired →</span>
+                              <span>{stepRefLabel(s.onExpired, steps)}</span>
+                            </span>
+                          )}
+                          {s.onRejected && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/20 bg-rose-50 px-2 py-0.5 text-[11px] text-rose-800">
+                              <span className="font-semibold">onRejected →</span>
+                              <span>{stepRefLabel(s.onRejected, steps)}</span>
+                            </span>
+                          )}
+                          {s.type === 'branch' && (s.config?.rules || []).map((r, ri) => (
+                            <span key={ri} className="inline-flex items-center gap-1 rounded-md border border-indigo-500/20 bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-800">
+                              <span className="font-semibold">Rule ({r.label || `${r.field} ${r.op} ${r.value}`}) →</span>
+                              <span>{stepRefLabel(r.next, steps) || '—'}</span>
+                            </span>
+                          ))}
+                          {s.type === 'branch' && s.config?.defaultNext && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-line bg-paper/80 px-2 py-0.5 text-[11px] text-ink">
+                              <span className="font-semibold text-muted">Default →</span>
+                              <span>{stepRefLabel(s.config.defaultNext, steps)}</span>
+                            </span>
+                          )}
                         </div>
-                      ))}
-                      {s.type === 'branch' && s.config?.defaultNext && (
-                        <div><span className="font-medium text-muted">Default:</span> <span className="text-ink">{stepRefLabel(s.config.defaultNext, steps)}</span></div>
                       )}
                     </div>
-                  )}
-                </div>
 
-                <div className="flex justify-center">
-                  <Button size="sm" onClick={() => setPickerIndex(idx + 1)}>+ Add step</Button>
-                </div>
-              </div>
-            );
-          })}
+                    <StepConnector
+                      top
+                      bottom={idx < steps.length - 1}
+                      onInsert={() => setPickerIndex(idx + 1)}
+                      label={`Insert step after ${s.label || s.id}`}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </Card>
 
       {/* Limits & Locked Safety Rules */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-2.5 lg:grid-cols-2">
         <Card title="Recipe limits" subtitle="Default safety bounds (can only be tightened per run)">
-          <div className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-2.5">
+            <div className="grid gap-2.5 sm:grid-cols-2">
               <TextInput
                 label="Max spend (£)"
                 type="number"
@@ -1988,9 +2103,9 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
               checked={Boolean(limits.mayCommit)}
               onChange={(mayCommit) => updateRecipe((r) => ({ ...r, limits: { ...(r.limits || {}), mayCommit } }))}
             />
-            <div className="rounded-lg border border-line bg-paper/40 p-3 space-y-2">
+            <div className="space-y-2 rounded-xl border border-line bg-paper/50 p-2.5">
               <div className="text-xs font-semibold text-ink">Allowed calling hours (Europe/London)</div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-2.5 sm:grid-cols-2">
                 <TextInput
                   label="Start"
                   type="time"
@@ -2004,7 +2119,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                   onChange={(end) => updateRecipe((r) => ({ ...r, limits: { ...(r.limits || {}), callHours: { ...callHours, end } } }))}
                 />
               </div>
-              <div className="flex flex-wrap gap-1.5 pt-1">
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
                 {WEEKDAYS.map((d) => {
                   const on = (callHours.days || []).includes(d.value);
                   return (
@@ -2017,7 +2132,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                         const nextDays = on ? cur.filter((x) => x !== d.value) : [...cur, d.value];
                         updateRecipe((r) => ({ ...r, limits: { ...(r.limits || {}), callHours: { ...callHours, days: nextDays } } }));
                       }}
-                      className={cx('rounded-md border px-2.5 py-1 text-xs font-medium', on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted')}
+                      className={cx('min-h-[30px] rounded-md border px-2.5 py-1 text-xs font-medium transition sm:min-h-0', on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink')}
                     >
                       {d.label}
                     </button>
@@ -2028,12 +2143,16 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           </div>
         </Card>
 
-        <Card title="Locked safety rules" subtitle="Mandatory platform guards — cannot be disabled by any recipe">
-          <ul className="space-y-2 text-xs">
+        <Card
+          title="Locked safety rules"
+          subtitle="Mandatory platform guards — cannot be disabled by any recipe"
+          actions={<SafetyGatePill />}
+        >
+          <ul className="space-y-1.5 text-xs">
             {LOCKED_SAFETY_RULES.map((rule, i) => (
-              <li key={rule.id} className="flex items-start gap-2 rounded-md bg-paper/60 px-2.5 py-1.5">
+              <li key={rule.id} className="flex items-start gap-2 rounded-lg bg-paper/70 px-2.5 py-1.5">
                 <span aria-hidden="true" className="mt-0.5 text-teal">🔒</span>
-                <div>
+                <div className="min-w-0">
                   <div className="font-semibold text-ink">{i + 1}. {rule.title}</div>
                   <div className="text-muted">{rule.detail}</div>
                 </div>
@@ -2044,12 +2163,13 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       </div>
 
       {/* Sticky footer */}
-      <div className="sticky bottom-2 z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-white/95 px-3 py-2.5 shadow-lg backdrop-blur">
-        <div className="text-xs text-muted">
+      <div className="sticky bottom-2 z-20 flex flex-col gap-2 rounded-xl border border-line bg-white/95 px-3 py-2 shadow-float backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+        <div className="text-xs font-medium text-muted">
           {dirty ? 'Unsaved changes' : recipe.id ? `Saved as v${recipe.version}` : 'Draft not yet saved'}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Button
+            size="sm"
             variant="secondary"
             disabled={busy || !recipe.id || dirty}
             title={dirty ? 'Save changes first before running' : undefined}
@@ -2058,6 +2178,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             Dry run
           </Button>
           <Button
+            size="sm"
             variant="secondary"
             disabled={busy || !recipe.id || dirty}
             title={dirty ? 'Save changes first before running' : undefined}
@@ -2065,7 +2186,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           >
             Start run
           </Button>
-          <Button variant="primary" disabled={busy || !recipe.name?.trim()} onClick={save}>
+          <Button size="sm" variant="primary" disabled={busy || !recipe.name?.trim()} onClick={save}>
             {busy ? 'Saving…' : recipe.id ? 'Save new version' : 'Save recipe'}
           </Button>
         </div>
@@ -2217,40 +2338,42 @@ function RunTimelineView({ runId }) {
   const nextWake = waitingStep?.wake_at || run?.wake_at;
   const activeStepRun = stepRuns.find((sr) => ['running', 'waiting', 'pending'].includes(sr.status));
   const isFinished = ['completed', 'failed', 'cancelled', 'expired'].includes(run?.status);
-  const stepName = (stepId) => recipe?.steps?.find((s) => s.id === stepId)?.label || stepId;
+  const stepDef = (stepId) => recipe?.steps?.find((s) => s.id === stepId);
+  const stepName = (stepId) => stepDef(stepId)?.label || stepId;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5 sm:space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <a href="#/recipes/runs" className="text-sm font-medium text-teal hover:underline">← Back to runs</a>
+        <a href="#/recipes/runs" className="inline-flex items-center gap-1 text-xs font-medium text-teal hover:underline">← Back to runs</a>
         <Button size="sm" onClick={load.reload} disabled={busy}>Refresh</Button>
       </div>
 
       <ErrorNotice error={error || load.error} />
 
       <Card>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-display text-lg font-bold text-ink">{recipe?.name || run?.recipe_id}</h2>
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h2 className="font-display text-base font-bold text-ink sm:text-lg">{recipe?.name || run?.recipe_id}</h2>
               <Tag tone={RUN_STATUS_TONES[run?.status] || 'neutral'}>{run?.status}</Tag>
               <Tag>v{run?.recipe_version}</Tag>
               {run?.dry_run && <Tag tone="warning">Dry run{run.mock_scenario ? ` · ${run.mock_scenario}` : ''}</Tag>}
+              <SafetyGatePill />
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
               <span>Started: {formatLondonTime(run?.started_at)}</span>
               {nextWake && !isFinished && <span className="font-medium text-ink">Next wake: {formatLondonTime(nextWake)}</span>}
               {run?.expires_at && <span>Expires: {formatLondonTime(run.expires_at)}</span>}
               {run?.property_id && (
-                <a href={`#/property/${run.property_id}`} className="text-teal underline">Open property →</a>
+                <a href={`#/property/${run.property_id}`} className="font-medium text-teal hover:underline">Open property →</a>
               )}
               {run?.recipe_id && (
-                <a href={`#/recipes/${run.recipe_id}`} className="text-teal underline">Edit recipe →</a>
+                <a href={`#/recipes/${run.recipe_id}`} className="font-medium text-teal hover:underline">Edit recipe →</a>
               )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {run?.status === 'paused' ? (
               <Button variant="primary" size="sm" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/resume`, {}))}>Resume</Button>
             ) : !isFinished && (
@@ -2279,7 +2402,7 @@ function RunTimelineView({ runId }) {
           </div>
         </div>
         {!isFinished && (
-          <p className="mt-2 text-xs text-muted">
+          <p className="mt-2 text-[11.5px] text-muted">
             Cancelling stops future steps. Messages or calls already sent cannot be unsent.
           </p>
         )}
@@ -2288,17 +2411,17 @@ function RunTimelineView({ runId }) {
       {/* Inline Pending Approvals */}
       {approvals.length > 0 && (
         <Card title="Approvals" subtitle="Action required before the recipe proceeds">
-          <div className="space-y-3">
+          <div className="space-y-2">
             {approvals.map((a) => {
               const options = a.payload?.options || a.payload?.choices || [];
               const pending = a.status === 'pending';
               return (
-                <div key={a.id} className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 space-y-2">
+                <div key={a.id} className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/70 p-2.5 sm:p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-semibold text-sm text-ink">{a.title}</div>
+                    <div className="text-[13px] font-semibold text-ink">{a.title}</div>
                     <Tag tone={a.status === 'pending' ? 'warning' : a.status === 'rejected' ? 'danger' : 'success'}>{a.status}</Tag>
                   </div>
-                  {a.summary && <p className="text-sm text-ink/90">{a.summary}</p>}
+                  {a.summary && <p className="text-xs leading-snug text-ink/90 sm:text-[13px]">{a.summary}</p>}
                   {pending && Array.isArray(options) && options.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {options.map((opt, idx) => {
@@ -2311,7 +2434,7 @@ function RunTimelineView({ runId }) {
                             type="button"
                             onClick={() => setPickedChoice((p) => ({ ...p, [a.id]: val }))}
                             className={cx(
-                              'rounded-md border px-2.5 py-1 text-xs font-medium',
+                              'min-h-[32px] rounded-lg border px-2.5 py-1 text-xs font-medium transition sm:min-h-0',
                               selected ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-teal',
                             )}
                           >
@@ -2322,7 +2445,7 @@ function RunTimelineView({ runId }) {
                     </div>
                   )}
                   {pending && (
-                    <div className="flex flex-wrap gap-2 pt-1">
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
                       <Button size="sm" variant="primary" disabled={busy} onClick={() => decideApproval(a, 'approve')}>
                         {pickedChoice[a.id] ? `Approve (${pickedChoice[a.id]})` : 'Approve'}
                       </Button>
@@ -2341,10 +2464,10 @@ function RunTimelineView({ runId }) {
       {/* Calendar Events */}
       {calendarEvents.length > 0 && (
         <Card title="Calendar events">
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {calendarEvents.map((ev) => (
-              <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper/40 px-3 py-2 text-sm">
-                <div>
+              <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-paper/50 px-2.5 py-2 text-xs sm:text-[13px]">
+                <div className="min-w-0">
                   <div className="font-medium text-ink">{ev.title}</div>
                   <div className="text-xs text-muted">
                     {ev.calendar} calendar · {ev.start_at ? formatLondonTime(ev.start_at) : 'Time required'}
@@ -2364,25 +2487,35 @@ function RunTimelineView({ runId }) {
       {/* Vertical Step Timeline */}
       <Card title="Step timeline" subtitle={`${stepRuns.length} step execution${stepRuns.length === 1 ? '' : 's'}`}>
         {stepRuns.length === 0 ? (
-          <p className="text-sm text-muted">No steps executed yet.</p>
+          <p className="text-xs text-muted">No steps executed yet.</p>
         ) : (
-          <div className="space-y-3">
+          <div className="relative space-y-2.5 pl-4 before:absolute before:bottom-4 before:left-[6px] before:top-4 before:w-px before:bg-line">
             {stepRuns.map((sr) => {
               const stepEmails = mockEmails.filter((m) => m.step_run_id === sr.id);
               const stepCalls = calls.filter((c) => c.step_run_id === sr.id);
+              const def = stepDef(sr.step_id);
+              const meta = def ? stepMeta(def.type) : null;
+              const theme = def ? stepTheme(def.type) : null;
+              const dotTone = sr.status === 'succeeded' ? 'bg-emerald-600 ring-emerald-100' : sr.status === 'failed' ? 'bg-rose-600 ring-rose-100' : sr.status === 'waiting' ? 'bg-amber-500 ring-amber-100' : sr.status === 'running' ? 'bg-teal ring-teal-soft' : 'bg-muted/50 ring-paper';
               return (
-                <div key={sr.id} className="rounded-lg border border-line bg-white p-3 space-y-2">
+                <div key={sr.id} className="relative space-y-2 rounded-xl border border-line bg-white p-2.5 shadow-card sm:p-3">
+                  <span className={cx('absolute -left-4 top-3.5 h-2.5 w-2.5 -translate-x-[0.5px] rounded-full ring-2', dotTone)} aria-hidden="true" />
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-sm text-ink">{stepName(sr.step_id)}</span>
-                      <code className="rounded bg-paper px-1.5 py-0.5 text-[11px] text-muted">{sr.step_id}</code>
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      {meta && theme && (
+                        <span className={cx('flex h-6 w-6 shrink-0 items-center justify-center rounded-md', theme.iconBox)}>
+                          {meta.icon}
+                        </span>
+                      )}
+                      <span className="text-[13px] font-semibold text-ink">{stepName(sr.step_id)}</span>
+                      <code className="rounded bg-paper px-1.5 py-0.5 text-[10.5px] text-muted">{sr.step_id}</code>
                       <Tag tone={STEP_STATUS_TONES[sr.status] || 'neutral'}>{sr.status}</Tag>
                       <Tag>Attempt #{sr.attempt || 1}</Tag>
                       {sr.item_index !== null && sr.item_index !== undefined && (
                         <Tag tone="accent">Item #{sr.item_index + 1}</Tag>
                       )}
                     </div>
-                    <span className="text-xs text-muted">
+                    <span className="text-[11.5px] tabular-nums text-muted">
                       {sr.finished_at ? formatLondonTime(sr.finished_at) : sr.started_at ? formatLondonTime(sr.started_at) : sr.wake_at ? `Wakes ${formatLondonTime(sr.wake_at)}` : ''}
                     </span>
                   </div>
@@ -2392,24 +2525,24 @@ function RunTimelineView({ runId }) {
                   {sr.resolved_config && (
                     <details className="text-xs">
                       <summary className="cursor-pointer font-medium text-muted hover:text-ink">Resolved config</summary>
-                      <pre className="mt-1 max-h-40 overflow-auto rounded bg-paper p-2 font-mono">{JSON.stringify(sr.resolved_config, null, 2)}</pre>
+                      <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-paper p-2 font-mono text-[11px]">{JSON.stringify(sr.resolved_config, null, 2)}</pre>
                     </details>
                   )}
 
                   {sr.output && (
                     <details className="text-xs" open>
                       <summary className="cursor-pointer font-medium text-muted hover:text-ink">Output</summary>
-                      <pre className="mt-1 max-h-48 overflow-auto rounded bg-paper p-2 font-mono">{JSON.stringify(sr.output, null, 2)}</pre>
+                      <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-paper p-2 font-mono text-[11px]">{JSON.stringify(sr.output, null, 2)}</pre>
                     </details>
                   )}
 
                   {/* Inline Mock Emails */}
                   {stepEmails.map((em) => (
-                    <div key={em.id} className="rounded-md border border-line bg-paper/50 p-2.5 text-xs space-y-1.5">
+                    <div key={em.id} className="space-y-1.5 rounded-lg border border-line bg-paper/55 p-2.5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
-                          <Tag tone={em.direction === 'in' ? 'accent' : 'neutral'}>{em.direction === 'in' ? 'Inbound email' : 'Mock outbound email'}</Tag>
-                          <span className="font-semibold text-ink">{em.subject}</span>
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <Tag tone={em.direction === 'in' ? 'accent' : 'info'}>{em.direction === 'in' ? 'Inbound email' : 'Mock outbound email'}</Tag>
+                          <span className="truncate font-semibold text-ink">{em.subject}</span>
                         </div>
                         {em.direction === 'out' && (
                           <Button
@@ -2427,19 +2560,19 @@ function RunTimelineView({ runId }) {
                           </Button>
                         )}
                       </div>
-                      <div className="text-muted">
+                      <div className="text-[11px] text-muted">
                         From: {em.from_address} → To: {(em.to_addresses || []).join(', ')} · Thread: <code>{em.thread_id}</code>
                       </div>
                       <p className="whitespace-pre-wrap text-ink">{em.body}</p>
                       {replyTarget?.id === em.id && (
-                        <form onSubmit={sendMockReply} className="mt-2 space-y-2 rounded border border-teal/30 bg-white p-2.5">
+                        <form onSubmit={sendMockReply} className="mt-2 space-y-2 rounded-lg border border-teal/30 bg-white p-2.5">
                           <div className="font-semibold text-teal">Simulate inbound email reply</div>
                           <div className="grid gap-2 sm:grid-cols-2">
                             <TextInput label="From" value={replyForm.from} onChange={(v) => setReplyForm({ ...replyForm, from: v })} />
                             <TextInput label="Subject" value={replyForm.subject} onChange={(v) => setReplyForm({ ...replyForm, subject: v })} />
                           </div>
                           <TextArea label="Reply body" rows={2} value={replyForm.body} onChange={(v) => setReplyForm({ ...replyForm, body: v })} />
-                          <div className="flex gap-2">
+                          <div className="flex flex-wrap gap-1.5">
                             <Button type="submit" size="sm" variant="primary" disabled={busy}>Send mock reply</Button>
                             <Button size="sm" onClick={() => setReplyTarget(null)}>Cancel</Button>
                           </div>
@@ -2452,15 +2585,15 @@ function RunTimelineView({ runId }) {
                   {stepCalls.map((c) => {
                     const isOpen = !!expandedCalls[c.id];
                     return (
-                      <div key={c.id} className="rounded-md border border-line bg-paper/50 p-2.5 text-xs space-y-1.5">
+                      <div key={c.id} className="space-y-1.5 rounded-lg border border-line bg-paper/55 p-2.5 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <Tag tone="accent">{c.direction} call</Tag>
+                            <Tag tone="success">{c.direction} call</Tag>
                             <Tag tone={c.status === 'completed' ? 'success' : 'warning'}>{c.status}</Tag>
                             <span className="font-medium text-ink">{c.from_number} → {c.to_number}</span>
-                            <span className="text-muted">({c.duration_sec}s)</span>
+                            <span className="tabular-nums text-muted">({c.duration_sec}s)</span>
                           </div>
-                          <div className="flex gap-1.5">
+                          <div className="flex flex-wrap gap-1.5">
                             <Button size="sm" onClick={() => setExpandedCalls((e) => ({ ...e, [c.id]: !e[c.id] }))}>
                               {isOpen ? 'Hide transcript' : 'Transcript & fields'}
                             </Button>
@@ -2473,13 +2606,13 @@ function RunTimelineView({ runId }) {
                             {c.extracted && (
                               <div>
                                 <div className="font-semibold text-muted">Extracted fields</div>
-                                <pre className="mt-1 overflow-auto rounded bg-white p-2 font-mono">{JSON.stringify(c.extracted, null, 2)}</pre>
+                                <pre className="mt-1 overflow-auto rounded-lg bg-white p-2 font-mono text-[11px]">{JSON.stringify(c.extracted, null, 2)}</pre>
                               </div>
                             )}
                             <div>
                               <div className="font-semibold text-muted">Transcript</div>
                               {Array.isArray(c.transcript) && c.transcript.length > 0 ? (
-                                <ul className="mt-1 space-y-1 rounded bg-white p-2">
+                                <ul className="mt-1 space-y-1 rounded-lg bg-white p-2">
                                   {c.transcript.map((turn, ti) => (
                                     <li key={ti}>
                                       <strong className="text-ink">{turn.role || turn.speaker || 'Speaker'}:</strong>{' '}
@@ -2508,13 +2641,13 @@ function RunTimelineView({ runId }) {
         <Card title="Email thread messages">
           <div className="space-y-2">
             {mockEmails.filter((m) => !stepRuns.some((sr) => sr.id === m.step_run_id)).map((em) => (
-              <div key={em.id} className="rounded-md border border-line bg-paper/40 p-2.5 text-xs space-y-1">
+              <div key={em.id} className="space-y-1 rounded-lg border border-line bg-paper/50 p-2.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <Tag tone={em.direction === 'in' ? 'accent' : 'neutral'}>{em.direction}</Tag>
+                    <Tag tone={em.direction === 'in' ? 'accent' : 'info'}>{em.direction}</Tag>
                     <strong>{em.subject}</strong>
                   </div>
-                  <span className="text-muted">{formatLondonTime(em.created_at)}</span>
+                  <span className="tabular-nums text-muted">{formatLondonTime(em.created_at)}</span>
                 </div>
                 <div className="text-muted">From {em.from_address} · Thread {em.thread_id}</div>
                 <p className="whitespace-pre-wrap text-ink">{em.body}</p>
@@ -2526,12 +2659,12 @@ function RunTimelineView({ runId }) {
 
       {propertyLog.length > 0 && (
         <Card title="Property log entries">
-          <ul className="divide-y divide-line text-sm">
+          <ul className="divide-y divide-line text-xs sm:text-[13px]">
             {propertyLog.map((entry) => (
-              <li key={entry.id} className="py-2 first:pt-0 last:pb-0">
+              <li key={entry.id} className="py-1.5 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                   <Tag>{entry.entry_type}</Tag>
-                  <span>{formatLondonTime(entry.created_at)}</span>
+                  <span className="tabular-nums">{formatLondonTime(entry.created_at)}</span>
                 </div>
                 <p className="mt-1 text-ink">{entry.text}</p>
               </li>
@@ -2542,12 +2675,12 @@ function RunTimelineView({ runId }) {
 
       {/* Audit log */}
       <Card padded={false}>
-        <div className="border-b border-line px-3 py-2.5 sm:px-4">
-          <h2 className="text-sm font-semibold text-ink">Audit log</h2>
+        <div className="border-b border-line px-3 py-2 sm:px-3.5">
+          <h2 className="text-[13px] font-semibold text-ink sm:text-sm">Audit log</h2>
         </div>
         <Table
           rows={auditEvents}
-          empty={<p className="px-4 py-4 text-sm text-muted">No audit events recorded yet.</p>}
+          empty={<p className="px-4 py-4 text-xs text-muted">No audit events recorded yet.</p>}
           columns={[
             { key: 'at', label: 'Time (London)', render: (e) => formatLondonTime(e.at) },
             { key: 'actor', label: 'Actor', render: (e) => <Tag>{e.actor}</Tag> },
@@ -2559,7 +2692,7 @@ function RunTimelineView({ runId }) {
 
       {callDetail && (
         <Modal open wide title="Call record" onClose={() => setCallDetail(null)} footer={<Button onClick={() => setCallDetail(null)}>Close</Button>}>
-          <pre className="max-h-96 overflow-auto rounded bg-paper p-3 font-mono text-xs">{JSON.stringify(callDetail, null, 2)}</pre>
+          <pre className="max-h-96 overflow-auto rounded-lg bg-paper p-3 font-mono text-xs">{JSON.stringify(callDetail, null, 2)}</pre>
         </Modal>
       )}
     </div>
@@ -2575,12 +2708,12 @@ function RunsListView() {
   const rows = runsLoad.data || [];
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-1.5">
+    <div className="space-y-2.5 sm:space-y-3">
+      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
         <button
           type="button"
           onClick={() => setStatusFilter('')}
-          className={cx('rounded-full border px-3 py-1 text-xs font-medium', !statusFilter ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink')}
+          className={cx('min-h-[30px] shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition sm:min-h-0', !statusFilter ? 'border-ink bg-ink text-white shadow-card' : 'border-line bg-white text-muted hover:text-ink')}
         >
           All
         </button>
@@ -2589,7 +2722,7 @@ function RunsListView() {
             key={s}
             type="button"
             onClick={() => setStatusFilter(s)}
-            className={cx('rounded-full border px-3 py-1 text-xs font-medium', statusFilter === s ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink')}
+            className={cx('min-h-[30px] shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition sm:min-h-0', statusFilter === s ? 'border-ink bg-ink text-white shadow-card' : 'border-line bg-white text-muted hover:text-ink')}
           >
             {s.replace(/_/g, ' ')}
           </button>
@@ -2606,7 +2739,7 @@ function RunsListView() {
             rows={rows}
             onRowClick={(r) => navigate(`/recipes/runs/${r.id}`)}
             empty={
-              <div className="p-6">
+              <div className="p-4">
                 <EmptyState
                   title="No recipe runs yet"
                   body="Start a dry run or live run from any recipe to follow its timeline here."
@@ -2618,7 +2751,7 @@ function RunsListView() {
                 key: 'recipe',
                 label: 'Recipe',
                 render: (r) => (
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <span className="font-medium text-ink">{r.recipe_name || r.recipe_id}</span>
                     <Tag>v{r.recipe_version}</Tag>
                     {r.dry_run && <Tag tone="warning">Dry run</Tag>}
@@ -2632,7 +2765,7 @@ function RunsListView() {
                 key: 'act',
                 label: '',
                 align: 'right',
-                render: (r) => <a href={`#/recipes/runs/${r.id}`} className="text-xs font-medium text-teal underline" onClick={(e) => e.stopPropagation()}>Open →</a>,
+                render: (r) => <a href={`#/recipes/runs/${r.id}`} className="text-xs font-medium text-teal hover:underline" onClick={(e) => e.stopPropagation()}>Open →</a>,
               },
             ]}
           />
@@ -2768,18 +2901,19 @@ export default function RecipesPage({ id, runId }) {
 
   return (
     <RequireServer title="Recipes">
-      <div className="space-y-4">
+      <div className="space-y-2.5 sm:space-y-3">
         <PageHeader
           title="Recipes"
           subtitle="Build sequences and review their progress."
           actions={
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {!killEnabled && <SafetyGatePill />}
               <button
                 type="button"
                 disabled={busy || !killSwitchLoad.data}
                 onClick={toggleKillSwitch}
                 className={cx(
-                  'inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition',
+                  'inline-flex h-8 min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold shadow-card transition sm:min-h-0',
                   killEnabled
                     ? 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100'
                     : 'border-line bg-white text-ink hover:bg-paper',
@@ -2790,7 +2924,7 @@ export default function RecipesPage({ id, runId }) {
               </button>
               <a
                 href="#/settings/recipes"
-                className="inline-flex h-8 items-center rounded-md border border-line bg-white px-3 text-sm font-medium text-teal hover:bg-paper"
+                className="inline-flex h-8 min-h-[34px] items-center rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-teal shadow-card hover:bg-paper sm:min-h-0"
               >
                 Settings →
               </a>
@@ -2815,12 +2949,12 @@ export default function RecipesPage({ id, runId }) {
 
         {/* Sub-nav Tabs when at list level */}
         {!resolvedRunId && !isEditor && (
-          <nav aria-label="Recipes sections" className="-mb-px flex gap-1 border-b border-line">
+          <nav aria-label="Recipes sections" className="-mb-px flex gap-0.5 border-b border-line">
             <a
               href="#/recipes"
               aria-current={!isRunsTab ? 'page' : undefined}
               className={cx(
-                'border-b-2 px-3 py-2 text-sm font-medium transition',
+                'border-b-2 px-2.5 py-1.5 text-[13px] font-semibold transition',
                 !isRunsTab ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
               )}
             >
@@ -2830,7 +2964,7 @@ export default function RecipesPage({ id, runId }) {
               href="#/recipes/runs"
               aria-current={isRunsTab ? 'page' : undefined}
               className={cx(
-                'border-b-2 px-3 py-2 text-sm font-medium transition',
+                'border-b-2 px-2.5 py-1.5 text-[13px] font-semibold transition',
                 isRunsTab ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
               )}
             >
@@ -2856,23 +2990,23 @@ export default function RecipesPage({ id, runId }) {
         ) : isRunsTab ? (
           <RunsListView />
         ) : (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
+          <div className="space-y-2.5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
                 <input
                   type="search"
                   aria-label="Search recipes"
                   placeholder="Search recipes by name or tag…"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="h-9 w-full max-w-xs rounded-md border border-line bg-white px-3 text-sm focus:border-teal focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[13px] placeholder:text-muted/70 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft sm:h-8 sm:max-w-xs"
                 />
                 {allTags.length > 0 && (
-                  <div className="flex flex-wrap gap-1">
+                  <div className="no-scrollbar flex items-center gap-1 overflow-x-auto pb-0.5">
                     <button
                       type="button"
                       onClick={() => setTagFilter('')}
-                      className={cx('rounded-full border px-2.5 py-1 text-xs', !tagFilter ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted')}
+                      className={cx('min-h-[30px] shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium transition sm:min-h-0', !tagFilter ? 'border-ink bg-ink text-white shadow-card' : 'border-line bg-white text-muted hover:text-ink')}
                     >
                       All
                     </button>
@@ -2881,7 +3015,7 @@ export default function RecipesPage({ id, runId }) {
                         key={t}
                         type="button"
                         onClick={() => setTagFilter(tagFilter === t ? '' : t)}
-                        className={cx('rounded-full border px-2.5 py-1 text-xs', tagFilter === t ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted')}
+                        className={cx('min-h-[30px] shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium transition sm:min-h-0', tagFilter === t ? 'border-ink bg-ink text-white shadow-card' : 'border-line bg-white text-muted hover:text-ink')}
                       >
                         {t}
                       </button>
@@ -2891,11 +3025,11 @@ export default function RecipesPage({ id, runId }) {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <Button variant="primary" onClick={() => setSequence({})}>+ New sequence</Button>
+                <Button size="sm" variant="primary" onClick={() => setSequence({})}>+ New sequence</Button>
                 <details><summary className="cursor-pointer text-sm">More options</summary>
-                  <Button disabled={busy} onClick={() => setDraftModalOpen(true)}>Draft advanced recipe with AI</Button>
-                  <Button disabled={busy} onClick={seedExamples}>Start from example</Button>
-                  <Button onClick={() => {setUnsavedDraft(blankRecipe()); navigate('/recipes/new');}}>Advanced builder</Button>
+                  <Button size="sm" disabled={busy} onClick={() => setDraftModalOpen(true)}>Draft advanced recipe with AI</Button>
+                  <Button size="sm" disabled={busy} onClick={seedExamples}>Start from example</Button>
+                  <Button size="sm" onClick={() => {setUnsavedDraft(blankRecipe()); navigate('/recipes/new');}}>Advanced builder</Button>
                 </details>
               </div>
             </div>
@@ -2914,13 +3048,13 @@ export default function RecipesPage({ id, runId }) {
                 }
               />
             ) : (
-              <div className="grid gap-3">
+              <div className="grid gap-2">
                 {filteredRecipes.map((r) => (
                   <Card key={r.id}>
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <a href={`#/recipes/${r.id}`} onClick={isSequence(r) ? e => {e.preventDefault(); setSequence(r);} : undefined} className="font-display text-base font-semibold text-ink hover:text-teal">
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <a href={`#/recipes/${r.id}`} onClick={isSequence(r) ? e => {e.preventDefault(); setSequence(r);} : undefined} className="font-display text-[15px] font-semibold text-ink hover:text-teal">
                             {r.name}
                           </a>
                           <Tag>v{r.version}</Tag>
@@ -2932,8 +3066,8 @@ export default function RecipesPage({ id, runId }) {
                           )}
                           {(r.tags || []).map((t) => <Tag key={t}>{t}</Tag>)}
                         </div>
-                        {r.description && <p className="text-sm text-muted">{r.description}</p>}
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                        {r.description && <p className="text-xs leading-snug text-muted sm:text-[13px]">{r.description}</p>}
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted">
                           {isSequence(r) ? <span>{r.steps.filter(s => s.type !== 'approval.ask').map(s => stepMeta(s.type).label).join(' → ')}</span> : <>
                           <span>{summariseTrigger(r.trigger)}</span>
                           <span>{(r.steps || []).length} step{(r.steps || []).length === 1 ? '' : 's'}</span></>}
@@ -2941,7 +3075,7 @@ export default function RecipesPage({ id, runId }) {
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 border-t border-line/70 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
                         <Toggle label="Enabled" checked={r.enabled !== false} onChange={() => toggleEnabled(r)} />
                         <Button size="sm" onClick={() => isSequence(r) ? setSequence(r) : navigate(`/recipes/${r.id}`)}>Edit</Button>
                         <Button size="sm" variant="accent" disabled={!r.enabled} onClick={() => setRunModal({ recipeId: r.id })}>Review and run</Button>
