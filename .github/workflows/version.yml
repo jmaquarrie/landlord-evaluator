@@ -1,0 +1,39 @@
+name: Version merged PR
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      # Only run code from the trusted default branch. Never check out a PR head.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Bump once per merge
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          MERGED: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -eu
+          # The installation PR already ships 0.1.1.
+          if ! git cat-file -e "$BASE:.github/workflows/version.yml" 2>/dev/null && git diff --name-only "$BASE" "$MERGED" | grep -qx '.github/workflows/version.yml'; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4 5 6; do
+            git fetch origin main
+            git switch --detach origin/main
+            if [ -n "$(git log -1 --format=%H --grep="^NectarOS release for PR #$PR$" origin/main -- package.json)" ]; then exit 0; fi
+            version=$(node scripts/bump-version.mjs)
+            git add package.json package-lock.json
+            git commit -m "Release v$version" -m "NectarOS release for PR #$PR"
+            if git push origin HEAD:main; then exit 0; fi
+            sleep "$((attempt * 2))"
+          done
+          exit 1
