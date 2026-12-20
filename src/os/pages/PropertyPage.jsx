@@ -1,3 +1,4 @@
+import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -56,7 +57,7 @@ function Property({ id, tab }) {
         title={p.name}
         subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label, p.strategy && p.strategy !== 'single_let' ? STRATEGIES.find((s) => s.value === p.strategy)?.label : null].filter(Boolean).join(' · ')}
         switcher={false}
-        actions={<EntityChip id={p.entity_id} />}
+        actions={<><RecordRecipe type="property" record={p}/>{<EntityChip id={p.entity_id} />}</>}
       />
       {p.postcode && <div className="-mt-2 mb-4"><AreaFlags postcode={p.postcode} /></div>}
       <div className="mb-5">

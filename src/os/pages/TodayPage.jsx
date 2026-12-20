@@ -303,7 +303,7 @@ function Dashboard() {
   const [showAll, setShowAll] = useState(false);
   const filter = { ...entityFilter(session), property_id: session.property?.id };
   const data = useLoad(async () => {
-    const [properties, compliance, loans, insurance, projects, tasks, settings, tenancies] = await Promise.all([
+    const [properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps] = await Promise.all([
       api.get('/api/properties', { ...entityFilter(session), limit: 5000 }).then((rows) => session.property ? rows.filter((p) => p.id === session.property.id) : rows),
       api.get('/api/compliance', { limit: 5000 }),
       api.get('/api/loans', filter),
@@ -312,24 +312,26 @@ function Dashboard() {
       api.get('/api/tasks', { limit: 5000 }),
       api.get('/api/config/settings'),
       api.get('/api/tenancies', { limit: 5000 }),
+      session.isOwner ? api.get('/api/freeagent/reconciliation').catch(() => []) : [],
+      filter.entity_id ? [] : api.get('/api/follow-ups', { within: 3 }).catch(() => []),
     ]);
-    const payments = session.isOwner ? await api.get('/api/freeagent/reconciliation').catch(() => []) : [];
-    const followUps = await api.get('/api/follow-ups', { within: 3 }).catch(() => []);
     return { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps };
   }, JSON.stringify(filter));
   if (data.loading && !data.data) return <Loading />;
   if (data.error) return <ErrorNotice error={data.error} onRetry={data.reload} />;
   const { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps } = data.data;
-  const propIds = new Set(properties.map((p) => p.id));
-  const projIds = new Set(projects.map((p) => p.id));
-  const propName = (id) => properties.find((p) => p.id === id)?.name ?? '';
+  const propIds = new Map(properties.map(p => [p.id, p.name]));
+  const projIds = new Map(projects.map(p => [p.id, p.name]));
+  const tasksByProject = new Map(projects.map(p => [p.id, []]));
+  for (const task of tasks) tasksByProject.get(task.project_id)?.push(task);
+  const propName = (id) => propIds.get(id) ?? '';
   const settingsRules = Object.fromEntries((settings.compliance_rules || []).map((r) => [r.key, r.label]));
 
   const items = [
     ...compliance.filter((c) => propIds.has(c.property_id) && c.status !== 'not_needed' && (c.status === 'missing' || (c.next_due && daysUntil(c.next_due) <= 60)))
       .map((c) => ({ id: `c${c.id}`, when: c.next_due, title: `${settingsRules[c.rule_key] || c.rule_key.replace(/_/g, ' ')} · ${propName(c.property_id)}`, detail: c.status === 'missing' ? 'Not on file' : c.status === 'requested' ? 'Requested from letting agent' : 'Certificate due', href: `#/property/${c.property_id}/compliance`, tone: c.status === 'missing' ? 'danger' : dueTone(c.next_due) })),
     ...tasks.filter((t) => projIds.has(t.project_id) && !t.done_at && t.due_on && daysUntil(t.due_on) <= 14)
-      .map((t) => ({ id: `t${t.id}`, when: t.due_on, title: t.name, detail: projects.find((p) => p.id === t.project_id)?.name, href: `#/project/${t.project_id}?task=${encodeURIComponent(t.id)}`, tone: dueTone(t.due_on, 3) })),
+      .map((t) => ({ id: `t${t.id}`, when: t.due_on, title: t.name, detail: projIds.get(t.project_id), href: `#/project/${t.project_id}?task=${encodeURIComponent(t.id)}`, tone: dueTone(t.due_on, 3) })),
     ...loans.filter((l) => l.fixed_until && daysUntil(l.fixed_until) <= 180)
       .map((l) => ({ id: `l${l.id}`, when: l.fixed_until, title: `Fixed rate ends · ${l.lender}`, detail: propName(l.property_id) || 'Review with your broker', href: l.property_id ? `#/property/${l.property_id}/loans` : '#/finance/loans', tone: dueTone(l.fixed_until, 60) })),
     ...loans.filter((l) => l.term_end && daysUntil(l.term_end) <= 180)
@@ -361,7 +363,7 @@ function Dashboard() {
     ...(filter.entity_id ? [] : followUps).map((f) => ({ id: `fu${f.contact_id}`, when: f.due, title: `Follow up · ${f.name}`, detail: [f.kind, f.company, f.lastContact ? `last contact ${dayMonth(f.lastContact)}` : null].filter(Boolean).join(' · '), href: `#/contact/${f.contact_id}`, tone: f.overdue ? 'warning' : 'neutral' })),
   ].sort((a, b) => (a.when || '0000').localeCompare(b.when || '0000'));
 
-  const live = projects.map((p) => ({ p, prog: projectProgress(tasks.filter((t) => t.project_id === p.id)) })).filter((x) => x.prog.done < x.prog.total);
+  const live = projects.map((p) => ({ p, prog: projectProgress(tasksByProject.get(p.id)) })).filter((x) => x.prog.done < x.prog.total);
   const overdue = items.filter((i) => i.when && daysUntil(i.when) < 0).length;
 
   return (

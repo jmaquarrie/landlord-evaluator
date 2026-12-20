@@ -92,6 +92,7 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
         });
         await tickScheduler(db, {
           providers: prov,
+          onlyRunId: wokenRun.id,
           notify: notifier,
           checkCronTriggers: false,
         }).catch(() => {});

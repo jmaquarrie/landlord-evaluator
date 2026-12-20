@@ -1,3 +1,4 @@
+import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery } from '../../router.js';
 import { useEffect, useState } from 'react';
@@ -86,7 +87,7 @@ function Project({ id }) {
         title={p.name}
         subtitle={`Started ${dayMonth(p.data?.startOn)}${template.data ? ` · template "${template.data.name}" v${template.data.version}` : ''}`}
         switcher={false}
-        actions={p.entity_id && <EntityChip id={p.entity_id} />}
+        actions={<><RecordRecipe type="project" record={p}/>{p.entity_id && <EntityChip id={p.entity_id} />}</>}
       />
       <div className="mb-4 flex flex-wrap gap-4 text-sm text-teal">
         {p.deal_id && <a href={'#/deal/'+p.deal_id}>Original deal ↗</a>}

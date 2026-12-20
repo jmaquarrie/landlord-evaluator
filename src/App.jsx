@@ -72,6 +72,8 @@ const NAV = [
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
+const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes'].includes(id);
+
 const GROUPS = [
   { label: null, ids: ['today', 'dashboards'] },
   { label: 'Acquire', ids: ['deals'] },
@@ -109,7 +111,7 @@ function Logo({ small }) {
       <span className={cx('flex items-center justify-center bg-lime text-ink', small ? 'h-7 w-7 rounded-md' : 'h-8 w-8 rounded-lg')}>
         <NectarMark />
       </span>
-      <span className={cx('font-display font-bold tracking-tight text-white', small ? 'text-lg' : 'text-xl')}>
+      <span className={cx('font-display font-bold tracking-tight text-white', small ? 'text-lg max-[360px]:hidden' : 'text-xl')}>
         Nectar<span className="text-lime">OS</span>
       </span>
     </a>
@@ -178,7 +180,7 @@ function Sidebar({ active, onNavigate }) {
       onClick={onNavigate}
       aria-current={active === n.id ? 'page' : undefined}
       className={cx(
-        'relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition',
+        'relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition lg:py-1',
         active === n.id ? 'bg-white/10 text-white before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-lime' : 'text-white/70 hover:bg-white/5 hover:text-white',
       )}
     >
@@ -190,7 +192,7 @@ function Sidebar({ active, onNavigate }) {
   return (
     <div className="flex h-full flex-col gap-4 bg-ink px-2.5 py-3">
       <div className="px-2"><Logo /></div>
-      <nav aria-label="Main" className="flex flex-col gap-3 overflow-y-auto">
+      <nav aria-label="Main" className="flex flex-col gap-1 overflow-y-auto overscroll-contain min-[900px]:gap-1.5">
         {GROUPS.map((g) => (
           <div key={g.label || 'top'} className="flex flex-col gap-0.5">
             {g.label && <button type="button" onClick={() => toggle(g.label)} aria-expanded={!collapsed[g.label]}
@@ -198,7 +200,7 @@ function Sidebar({ active, onNavigate }) {
               {g.label}
               <svg aria-hidden="true" viewBox="0 0 16 16" className={cx('h-3 w-3',collapsed[g.label] && '-rotate-90')}><path d="m3 6 5 5 5-5" stroke="currentColor" fill="none" strokeWidth="1.6"/></svg>
             </button>}
-            {!collapsed[g.label] && g.ids.filter((id) => !['workflows','workshop','engagement','recipes'].includes(id) || session.isOwner).map((id) => item(byId[id]))}
+            {!collapsed[g.label] && g.ids.filter((id) => canNavigate(id, session.isOwner)).map((id) => item(byId[id]))}
           </div>
         ))}
       </nav>
@@ -585,28 +587,43 @@ function RecordSearch({ autoFocus, onDone }) {
   const [open, setOpen] = useState(false);
   const [hits, setHits] = useState({ contacts: [], properties: [] });
   const box = useRef(null);
+  const [cursor, setCursor] = useState(-1);
+  const queryText = q.trim();
+  const term = queryText.toLowerCase();
+  const listId = autoFocus ? 'mobile-results' : 'desktop-results';
   useEffect(() => {
-    const term = q.trim();
-    if (term.length < 2 || session.status !== 'ready') { setHits({ contacts: [], properties: [] }); return undefined; }
-    let live=true;
+    setCursor(-1);
+    if (!open || term.length < 2 || session.status !== 'ready') {
+      setHits({ contacts: [], properties: [] });
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
     setHits({ contacts: [], properties: [], loading: true });
-    const t = setTimeout(() => {
-      Promise.all([
-        api.get('/api/contacts', { q: term, limit: 5 }).catch(() => []),
-        api.get('/api/properties', { q: term, limit: 5,...(session.entity?{entity_id:session.entity.id}:{}) }).catch(() => []),
-        api.get('/api/projects',{q:term,limit:5,...(session.entity?{entity_id:session.entity.id}:{})}).catch(()=>[]),
-        api.get('/api/tasks',{q:term,limit:5}).catch(()=>[]),
-        session.isOwner ? api.get('/api/investor/search',{q:term}).catch(()=>[]) : [],
-      ]).then(([contacts,properties,projects,tasks,more])=>live&&setHits({contacts,properties,projects,tasks,more}));
+    const timer = setTimeout(async () => {
+      const query = { q:queryText, limit:5 };
+      const scoped = session.entity ? {...query, entity_id:session.entity.id} : query;
+      const results = await Promise.allSettled([
+        api.get('/api/contacts', query, signal),
+        api.get('/api/properties', scoped, signal),
+        api.get('/api/projects', scoped, signal),
+        api.get('/api/tasks', query, signal),
+        session.isOwner ? api.get('/api/investor/search', {q:queryText}, signal) : [],
+      ]);
+      if (signal.aborted) return;
+      const [contacts,properties,projects,tasks,more] = results.map(r => r.value || []);
+      setHits({contacts,properties,projects,tasks,more,partial:results.some(r => r.status === 'rejected')});
     }, 200);
-    return () => {live=false;clearTimeout(t);};
-  }, [q, session.status,session.entityId,session.isOwner]);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [queryText, open, session.status, session.entityId, session.isOwner]);
+  useEffect(() => {
+    if (cursor >= 0) document.getElementById(listId+'-'+cursor)?.scrollIntoView({block:'nearest'});
+  }, [cursor,listId]);
   useEffect(() => {
     const close = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
     window.addEventListener('mousedown', close);
     return () => window.removeEventListener('mousedown', close);
   }, []);
-  const term = q.trim().toLowerCase();
   const dealHits = term.length >= 2 ? deals.filter((d) => [d.address, d.postcode].some((x) => x?.toLowerCase().includes(term))).slice(0, 5) : [];
   const go = (path, item) => {
     setPreview(null);
@@ -618,15 +635,34 @@ function RecordSearch({ autoFocus, onDone }) {
     else if (path.startsWith('file/')) openFile('/api/attachments/' + path);
     else navigate(path);
   };
+  const pages = term.length < 2 ? [] : NAV.filter(n => canNavigate(n.id, session.isOwner) && n.label.toLowerCase().includes(term))
+    .map(n => ({...n,title:n.label,path:n.href,page:true}));
   const groups = [
+    {label:'Pages',rows:pages},
+    { label: 'Deals', rows: dealHits.map((d) => ({ id: d.id, title: d.address, sub: [d.postcode, d.stage].filter(Boolean).join(' · '), path: `/deal/${d.id}` })) },
     {label:'Projects',rows:(hits.projects||[]).map(p=>({id:p.id,title:p.name,path:'/project/'+p.id}))},
     {label:'Tasks',rows:(hits.tasks||[]).map(t=>({id:t.id,title:t.name,sub:t.due_on,path:'/project/'+t.project_id+'?task='+encodeURIComponent(t.id)}))},
     {label:'Deal inbox',rows:(hits.more||[]).filter(r=>r.kind==='inbox')},
     {label:'Emails and documents',rows:(hits.more||[]).filter(r=>r.kind!=='inbox').map(r=>({...r,path:r.path||'file/'+r.id}))},
     { label: 'Contacts', rows: hits.contacts.map((c) => ({ id: c.id, title: c.name, sub: [c.kind, c.company].filter(Boolean).join(' · '), path: `/contact/${c.id}` })) },
     { label: 'Properties', rows: hits.properties.map((p) => ({ id: p.id, title: p.name, sub: p.postcode, path: `/property/${p.id}` })) },
-    { label: 'Deals', rows: dealHits.map((d) => ({ id: d.id, title: d.address, sub: [d.postcode, d.stage].filter(Boolean).join(' · '), path: `/deal/${d.id}` })) },
   ].filter((g) => g.rows.length);
+  const results = groups.flatMap(g => g.rows);
+  const positions = new Map(results.map((r,i) => [r,i]));
+  function handleKey(e) {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); setOpen(false); setQ(''); onDone?.(); }
+    if (e.key === 'Enter' && open) {
+      const choice = results[Math.max(0,cursor)];
+      if (choice) go(choice.path, choice);
+    }
+    if (['ArrowDown','ArrowUp'].includes(e.key) && results.length) {
+      e.preventDefault();
+      setOpen(true);
+      const delta = e.key === 'ArrowDown' ? 1 : -1;
+      setCursor((Math.max(cursor, delta === 1 ? -1 : 0) + delta + results.length) % results.length);
+    }
+  }
   return (
       <div ref={box} className="relative w-full max-w-md">
         {preview && <QuickView item={preview} close={()=>setPreview(null)} go={go}/>}
@@ -638,10 +674,11 @@ function RecordSearch({ autoFocus, onDone }) {
           />
         )}
         <div className="relative">
-          <input type="search" value={q} placeholder="Search records, emails and documents" aria-label="Search everything" autoFocus={autoFocus}
-            onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
-            onKeyDown={(e) => { if (e.key === 'Enter' && groups[0]) go(groups[0].rows[0].path); if (e.key === 'Escape') { setOpen(false); onDone?.(); } }}
-            className="h-8 w-full rounded-md border border-line bg-paper/60 pl-3 pr-9 text-sm placeholder:text-muted focus:border-teal focus:bg-white focus:outline-none [&::-webkit-search-cancel-button]:appearance-none" />
+          <input type="search" value={q} placeholder="Search pages, records and emails" aria-label="Search everything" autoFocus={autoFocus}
+            onClick={() => setOpen(true)} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+            onKeyDown={handleKey} aria-keyshortcuts="Control+k Meta+k"
+            className="h-9 w-full rounded-md border border-line bg-paper/60 pl-3 pr-9 text-sm placeholder:text-muted focus:border-teal focus:bg-white focus:outline-none lg:pr-24" />
+          {!q && <kbd className="pointer-events-none absolute right-10 top-2 hidden rounded border border-line bg-white px-1.5 text-xs text-muted lg:block">{/Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>}
           <button
             type="button"
             aria-label="Advanced search"
@@ -654,20 +691,23 @@ function RecordSearch({ autoFocus, onDone }) {
             </svg>
           </button>
         </div>
+        <span className="sr-only" role="status">{open && results[cursor]?.title}</span>
         {open && term.length >= 2 && (
-          <div className="absolute left-0 right-0 top-full mt-1 max-h-[420px] overflow-y-auto rounded-lg border border-line bg-white py-1 shadow-lg">
+          <div className="absolute left-0 right-0 top-full mt-1 max-h-[min(420px,55dvh)] overflow-y-auto overscroll-contain rounded-lg border border-line bg-white py-1 shadow-lg">
             {hits.loading && <p className="px-3 py-2 text-sm text-muted">Searching…</p>}
-            {!hits.loading && groups.length === 0 && <p className="px-3 py-2 text-sm text-muted">No matches. <button type="button" className="text-teal underline" onClick={() => go('/ask')}>Search inside documents</button></p>}
+            {hits.partial && <p role="status" className="px-3 py-2 text-xs text-amber-800">Some results could not be loaded.</p>}
+            {!hits.loading && !hits.partial && groups.length === 0 && <p className="px-3 py-2 text-sm text-muted">No matches. <button type="button" className="text-teal underline" onClick={() => go('/ask')}>Search inside documents</button></p>}
             {groups.map((g) => (
               <div key={g.label}>
                 <div className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted">{g.label}</div>
                 {g.rows.map((r) => (
                   <div key={r.path+r.id} className="flex items-center">
-                  <button type="button" onClick={() => go(r.path)} className="block w-full px-3 py-1.5 text-left hover:bg-paper">
+                  <button type="button" id={listId+'-'+positions.get(r)} onClick={() => go(r.path,r)}
+                    className={cx('min-w-0 flex-1 break-words px-3 py-2 text-left hover:bg-paper',results[cursor] === r && 'bg-teal-soft')}>
                     <div className="text-sm font-medium text-ink">{r.title}</div>
                     {r.sub && <div className="text-xs text-muted">{r.sub}</div>}
                   </button>
-                  {!r.path.startsWith('file/') && g.label!=='Tasks' && r.kind!=='inbox' && <button onClick={()=>{setOpen(false);setPreview(r);}} className="px-3 py-2 text-xs text-teal">Preview</button>}
+                  {!r.page && !r.path.startsWith('file/') && g.label!=='Tasks' && r.kind!=='inbox' && <button onClick={()=>{setOpen(false);setPreview(r);}} className="px-3 py-2 text-xs text-teal">Preview</button>}
                   </div>
                 ))}
               </div>
@@ -729,6 +769,22 @@ function Shell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const mobileHeaderRef = useRef(null);
+  const [feedbackSlot, setFeedbackSlot] = useState(null);
+  useEffect(() => {
+    const shortcut = e => {
+      if (e.key === 'Escape') setMenuOpen(false);
+      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k' || document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      setMenuOpen(false);
+      setWorkspaceOpen(false);
+      if (!window.matchMedia('(min-width:1024px)').matches) setSearchOpen(true);
+      const input = [...document.querySelectorAll('input[aria-label="Search everything"]')].find(el => el.offsetWidth);
+      input?.focus();
+      input?.select();
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, []);
   useEffect(() => {
     setMenuOpen(false);
     setSearchOpen(false);
@@ -760,7 +816,7 @@ function Shell() {
     case 'deal': page = <DealPage key={id} id={id} tab={tab} />; break;
     case 'workshop': page=<AgentWorkshop/>; break;
     case 'workflows': page = <WorkflowsPage />; break;
-    case 'recipes': page = <RecipesPage id={id === 'runs' ? undefined : id} runId={id === 'runs' ? tab : undefined} />; break;
+    case 'recipes': page = <RecipesPage id={id} runId={id === 'runs' ? tab : undefined} />; break;
     case 'buy-box': page = <BuyBoxPage />; break;
     case 'deals': page = <InboxPage />; break;
     case 'deal-inbox': page = <DealInbox item={id} />; break;
@@ -804,6 +860,7 @@ function Shell() {
           </button>
           <Logo small />
           <div className="ml-auto flex items-center gap-0.5">
+            <div ref={setFeedbackSlot} />
             {canSwitchWorkspace && (
               <button
                 type="button"
@@ -858,7 +915,7 @@ function Shell() {
         </div>
       </main>
       {section !== 'chat' && section !== 'email' && <Suspense fallback={null}><ChatLauncher /></Suspense>}
-      <Suspense fallback={null}><FeedbackTab route={route} /></Suspense>
+      <Suspense fallback={null}><FeedbackTab route={route} mobileSlot={feedbackSlot} /></Suspense>
     </div>
   );
 }
