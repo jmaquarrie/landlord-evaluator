@@ -308,9 +308,9 @@ function Ask() {
         {state?.r && (
           <>
             {state.r.answer && (
-              <div className="rounded-lg bg-ink p-3 sm:p-4 text-white">
-                <div className="text-xs font-medium text-white/70">Answer</div>
-                <p className="mt-1 whitespace-pre-wrap text-lg">{state.r.answer}</p>
+              <div className="rounded-xl border border-line bg-white p-3 sm:p-4 text-ink shadow-card">
+                <div className="text-xs font-semibold uppercase tracking-wide text-teal">Answer</div>
+                <p className="mt-1 whitespace-pre-wrap text-base leading-relaxed text-ink">{state.r.answer}</p>
               </div>
             )}
             {state.r.note && <Notice>{state.r.note}</Notice>}

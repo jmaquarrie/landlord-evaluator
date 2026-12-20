@@ -19,6 +19,6 @@ export default function RecordRecipe({type, record}) {
   };
   return <>
     <Button size="sm" onClick={() => setOpen(true)}>Add recipe</Button>
-    {open && <Suspense fallback="Loading recipes…"><Run key={record.id} record={record} initialInputs={initialInputs} onClose={() => setOpen(false)}/></Suspense>}
+    {open && <Suspense fallback="Loading recipes…"><Run key={record.id} record={record} recordType={type} initialInputs={initialInputs} onClose={() => setOpen(false)}/></Suspense>}
   </>;
 }

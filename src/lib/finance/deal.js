@@ -36,6 +36,84 @@ export function xirr(flows) {
   return (lo + hi) / 2;
 }
 
+/**
+ * Internal Rate of Return for regular annual cashflows [cf0, cf1, ..., cfN].
+ * Uses Newton-Raphson from multiple starting guesses with a bracketed bisection fallback.
+ * Returns null if there is no sign change or no valid root exists (> -1).
+ */
+export function computeIrr(cashflows) {
+  if (!Array.isArray(cashflows) || cashflows.length < 2) return null;
+  const cfs = cashflows.map(Number);
+  if (cfs.some((c) => !Number.isFinite(c))) return null;
+  const hasPos = cfs.some((c) => c > 0);
+  const hasNeg = cfs.some((c) => c < 0);
+  if (!hasPos || !hasNeg) return null;
+
+  const npv = (r) => {
+    let sum = 0;
+    for (let t = 0; t < cfs.length; t += 1) {
+      sum += cfs[t] / Math.pow(1 + r, t);
+    }
+    return sum;
+  };
+  const dNpv = (r) => {
+    let sum = 0;
+    for (let t = 1; t < cfs.length; t += 1) {
+      sum += (-t * cfs[t]) / Math.pow(1 + r, t + 1);
+    }
+    return sum;
+  };
+
+  for (const guess of [0.15, 0.05, 0.3, -0.05]) {
+    let r = guess;
+    for (let i = 0; i < 60; i += 1) {
+      const f = npv(r);
+      if (!Number.isFinite(f)) break;
+      if (Math.abs(f) < 1e-7 && r > -1) return r;
+      const df = dNpv(r);
+      if (!Number.isFinite(df) || Math.abs(df) < 1e-12) break;
+      const next = r - f / df;
+      if (!Number.isFinite(next) || next <= -0.9999 || next > 100) break;
+      if (Math.abs(next - r) < 1e-9 && Math.abs(npv(next)) < 1e-6) return next;
+      r = next;
+    }
+  }
+
+  // Bisection fallback over ordered grid points (checking positive rates first).
+  const grid = [-0.99, -0.9, -0.75, -0.5, -0.25, -0.1, -0.01, 0, 0.05, 0.1, 0.2, 0.35, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10];
+  const pairs = [];
+  for (let i = 0; i < grid.length - 1; i += 1) {
+    pairs.push([grid[i], grid[i + 1]]);
+  }
+  pairs.sort((a, b) => Math.abs((a[0] + a[1]) / 2 - 0.15) - Math.abs((b[0] + b[1]) / 2 - 0.15));
+
+  for (const [a, b] of pairs) {
+    let lo = a;
+    let hi = b;
+    let fLo = npv(lo);
+    const fHi = npv(hi);
+    if (!Number.isFinite(fLo) || !Number.isFinite(fHi)) continue;
+    if (Math.abs(fLo) < 1e-9) return lo;
+    if (Math.abs(fHi) < 1e-9) return hi;
+    if (fLo * fHi > 0) continue;
+    for (let i = 0; i < 100; i += 1) {
+      const mid = (lo + hi) / 2;
+      const fMid = npv(mid);
+      if (!Number.isFinite(fMid)) break;
+      if (Math.abs(fMid) < 1e-9 || hi - lo < 1e-9) return mid;
+      if (fLo * fMid <= 0) {
+        hi = mid;
+      } else {
+        lo = mid;
+        fLo = fMid;
+      }
+    }
+    return (lo + hi) / 2;
+  }
+
+  return null;
+}
+
 function isAdditional(A) {
   return A.buyer.type === 'company' || A.buyer.ownsOtherHome;
 }
@@ -57,14 +135,16 @@ export function requiredIcr(A) {
 
 /**
  * Buy, refurbish, refinance. `deal` needs purchasePrice, refurbCost, arv, rent
- * (monthly) and monthsToRefi. Returns every line of the cash waterfall.
+ * (monthly), monthsToRefi, and optional purchaseMode ('mortgage' | 'refinance').
+ * Returns every line of the cash waterfall.
  */
 export function calcBrr(deal, A) {
   const price = Math.max(0, Number(deal.purchasePrice) || 0);
+  const explicitMode = deal.purchaseMode === 'mortgage' || deal.purchaseMode === 'refinance' ? deal.purchaseMode : null;
   const rawMonths = deal.monthsToRefi;
   const hasMonths = rawMonths !== undefined && rawMonths !== null && rawMonths !== '' && Number.isFinite(Number(rawMonths));
-  const months = hasMonths ? Math.max(0, Number(rawMonths)) : 6;
-  const directMortgage = months === 0;
+  const months = explicitMode === 'mortgage' ? 0 : (hasMonths ? Math.max(0, Number(rawMonths)) : 6);
+  const directMortgage = explicitMode === 'mortgage' || (explicitMode === null && months === 0);
   const arv = Math.max(0, Number(deal.arv) || 0);
   const rent = Math.max(0, Number(deal.rent) || 0);
   // Rent the lender counts for the refinance: normally the rent, but an SA lender may count a
@@ -83,11 +163,13 @@ export function calcBrr(deal, A) {
     const refiLoan = Math.min(ltvLoan, icrLoan);
     const limitedBy = icrLoan < ltvLoan ? 'rent' : 'ltv';
     const deposit = price - refiLoan;
-    const cashIn = deposit + stampDuty + purchaseFees + works;
+    const mortgageFee = explicitMode === 'mortgage' ? refiLoan * (A.refi.productFeePct || 0) : 0;
+    const cashIn = deposit + stampDuty + purchaseFees + works + mortgageFee;
     const endValue = arv || price;
     return {
       price,
       months: 0,
+      purchaseMode: 'mortgage',
       directMortgage: true,
       arv,
       rent,
@@ -99,6 +181,7 @@ export function calcBrr(deal, A) {
       bridgeInterest: 0,
       works,
       holding: 0,
+      mortgageFee,
       cashIn,
       refiLoan,
       ltvLoan,
@@ -133,6 +216,7 @@ export function calcBrr(deal, A) {
   return {
     price,
     months,
+    purchaseMode: 'refinance',
     directMortgage: false,
     arv,
     rent,
@@ -144,6 +228,7 @@ export function calcBrr(deal, A) {
     bridgeInterest,
     works,
     holding,
+    mortgageFee: 0,
     cashIn,
     refiLoan,
     ltvLoan,
@@ -321,6 +406,66 @@ export function dealIrr(deal, A, exitYear = 10) {
   return xirr(flows);
 }
 
+/**
+ * 10-year (or `holdYears`) IRR for a BRR price offer point using regular annual cashflows:
+ *   CF[0] = -moneyLeftIn (net equity left in after refinance; equals -cashIn for day-1 mortgage)
+ *   CF[1..N-1] = annual after-tax net cashflow from `project`
+ *   CF[N] = final year net cashflow + net sale proceeds (`exitEquity`, after selling costs, loan payoff, and CGT/corp tax)
+ * Returns `{ irr, irrInfinite, cashflows, brr, rows }`. When `moneyLeftIn <= 0`, all cash is recycled at
+ * refinance so `irr` is `null` and `irrInfinite` is true when cumulative profit + exit equity is positive.
+ */
+export function brrOfferIrr(deal, A, { holdYears = 10 } = {}) {
+  const years = Math.max(1, Math.round(Number(holdYears) || 10));
+  const { brr, rows } = project(deal, A, { years });
+  if (!(brr.moneyLeftIn > 0)) {
+    const netGain = rows[years].exitEquity + rows[years].cumCash - brr.moneyLeftIn;
+    return { irr: null, irrInfinite: netGain > 0, cashflows: [], brr, rows };
+  }
+  const cashflows = [-brr.moneyLeftIn];
+  for (let y = 1; y < years; y += 1) {
+    cashflows.push(rows[y].cashflow);
+  }
+  cashflows.push(rows[years].cashflow + rows[years].exitEquity);
+  return {
+    irr: computeIrr(cashflows),
+    irrInfinite: false,
+    cashflows,
+    brr,
+    rows,
+  };
+}
+
+/**
+ * Model a list of offer price points `{ key, label, offerPrice, isCustom? }` for BRR Price Offer Modelling.
+ * Compares each offer's IRR against `targetIrr` (default 0.20 = 20%).
+ */
+export function modelOfferPoints(deal, A, points, { holdYears = 10, targetIrr = 0.20 } = {}) {
+  const target = Number.isFinite(Number(targetIrr)) ? Number(targetIrr) : 0.20;
+  return points.map((pt) => {
+    const simInputs = { ...deal, purchasePrice: pt.offerPrice };
+    const { irr, irrInfinite, brr, rows } = brrOfferIrr(simInputs, A, { holdYears });
+    const netYearly = rows[1]?.cashflow ?? 0;
+    const monthly = netYearly / 12;
+    const roi = brr.moneyLeftIn > 0 ? (netYearly / brr.moneyLeftIn) * 100 : null;
+    const grossYield = pt.offerPrice > 0 ? (simInputs.rent * 12) / pt.offerPrice : 0;
+    const irrPct = irr != null ? Math.round(irr * 1000) / 10 : null;
+    const meetsTargetIrr = irrInfinite || (irr != null && irr >= target);
+    return {
+      ...pt,
+      stampDuty: brr.stampDuty,
+      moneyLeftIn: Math.round(brr.moneyLeftIn),
+      monthly: Math.round(monthly),
+      roiPct: roi != null ? Math.round(roi * 10) / 10 : null,
+      irr,
+      irrPct,
+      irrInfinite,
+      meetsTargetIrr,
+      netYearly,
+      grossYield,
+    };
+  });
+}
+
 // ---------------------------------------------------------------- search tools
 
 /** Highest purchase price that keeps money left in at or under `target`. */
@@ -338,8 +483,19 @@ export function maxOffer(deal, A, target) {
 }
 
 export function stressTests(deal, A, target) {
-  const isDirect = deal.monthsToRefi !== undefined && deal.monthsToRefi !== null && deal.monthsToRefi !== '' && Number(deal.monthsToRefi) === 0;
-  const baseMonths = isDirect ? 0 : (Number(deal.monthsToRefi) || 6);
+  const isDirect =
+    deal.purchaseMode === 'mortgage' ||
+    (deal.purchaseMode !== 'refinance' &&
+      deal.monthsToRefi !== undefined &&
+      deal.monthsToRefi !== null &&
+      deal.monthsToRefi !== '' &&
+      Number(deal.monthsToRefi) === 0);
+  const hasExplicitMonths =
+    deal.monthsToRefi !== undefined &&
+    deal.monthsToRefi !== null &&
+    deal.monthsToRefi !== '' &&
+    Number.isFinite(Number(deal.monthsToRefi));
+  const baseMonths = isDirect ? 0 : hasExplicitMonths ? Math.max(0, Number(deal.monthsToRefi)) : 6;
   const scenarios = [
     { id: 'base', label: 'Base case', deal, A },
     { id: 'arv', label: 'ARV down-valued 10%', deal: { ...deal, arv: deal.arv * 0.9 }, A },

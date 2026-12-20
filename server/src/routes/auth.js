@@ -100,13 +100,26 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     return { token: await createSession(db, user.id), user: publicUser(user) };
   });
 
-  app.post('/api/auth/logout', async (req) => {
+  const clearN8nCookie = (req, reply) => {
+    const isHttps = req.protocol === 'https' || req.headers['x-forwarded-proto'] === 'https';
+    reply.header('set-cookie', [
+      'nectar_n8n_session=',
+      'Path=/api/hermes/n8n-proxy',
+      'HttpOnly',
+      'SameSite=Lax',
+      'Max-Age=0',
+      ...(isHttps ? ['Secure'] : []),
+    ].join('; '));
+  };
+
+  app.post('/api/auth/logout', async (req, reply) => {
     const token = req.headers.authorization?.replace(/^Bearer /, '');
     if (token) await endSession(db, token);
+    clearN8nCookie(req, reply);
     return { ok: true };
   });
 
-  app.post('/api/auth/switch', async (req) => {
+  app.post('/api/auth/switch', async (req, reply) => {
     const email = cleanEmail(req.body?.email);
     if (!checkLoginRate(email)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
     const user = (await db.query('SELECT * FROM users WHERE email = $1 AND NOT disabled', [email])).rows[0];
@@ -118,6 +131,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     const token = await createSession(db, user.id);
     const oldToken = req.headers.authorization?.replace(/^Bearer /, '');
     if (oldToken && req.user) await endSession(db, oldToken);
+    clearN8nCookie(req, reply);
     await audit(db, { actor: user.email, action: 'sign-in', recordType: 'users', recordId: user.id, after: { via: 'switch', from: req.user?.email || null } });
     return { token, user: publicUser(user) };
   });

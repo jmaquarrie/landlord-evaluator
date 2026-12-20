@@ -243,7 +243,17 @@ async function resolveSummaryAi(db, env = process.env) {
   return null;
 }
 
-async function monthlyPerformanceMetrics(db, { on = today() } = {}) {
+export function normalizeScope(scopeType, scopeId) {
+  const type = ['entity', 'property'].includes(String(scopeType || '').toLowerCase())
+    ? String(scopeType).toLowerCase()
+    : 'all';
+  const id = type === 'all' ? '' : String(scopeId || '').trim();
+  if (!id) return { scopeType: 'all', scopeId: '' };
+  return { scopeType: type, scopeId: id };
+}
+
+async function monthlyPerformanceMetrics(db, { on = today(), scopeType = 'all', scopeId = '' } = {}) {
+  const scope = normalizeScope(scopeType, scopeId);
   const month = on.slice(0, 7);
   const monthStart = `${month}-01`;
   const d = new Date(`${monthStart}T00:00:00Z`);
@@ -253,19 +263,81 @@ async function monthlyPerformanceMetrics(db, { on = today() } = {}) {
   prevEndDate.setUTCDate(0);
   const prevEnd = prevEndDate.toISOString().slice(0, 10);
 
-  const entityIds = (await db.query('SELECT id FROM entities WHERE archived_at IS NULL ORDER BY name')).rows.map((r) => r.id);
+  let entityIds = [];
+  let scopeName = 'All entities';
+  let propertyId = null;
+
+  if (scope.scopeType === 'entity') {
+    const ent = (await db.query('SELECT id, name FROM entities WHERE id = $1 AND archived_at IS NULL', [scope.scopeId])).rows[0];
+    if (!ent) throw badRequest('Entity not found');
+    entityIds = [ent.id];
+    scopeName = ent.name;
+  } else if (scope.scopeType === 'property') {
+    const prop = (await db.query('SELECT id, entity_id, name FROM properties WHERE id = $1', [scope.scopeId])).rows[0];
+    if (!prop) throw badRequest('Property not found');
+    propertyId = prop.id;
+    entityIds = prop.entity_id ? [prop.entity_id] : [];
+    scopeName = prop.name;
+  } else {
+    entityIds = (await db.query('SELECT id FROM entities WHERE archived_at IS NULL ORDER BY name')).rows.map((r) => r.id);
+  }
+
   const [curBooks, prevBooks, nw, renewals, overdueRow, complianceRow] = await Promise.all([
     booksReport(db, { from: monthStart, to: on, entityIds }),
     booksReport(db, { from: prevStart, to: prevEnd, entityIds }),
     netWorth(db, { at: on, entityIds }),
-    upcomingLoanRenewals(db, { entityIds, days: 180, on }),
-    db.query('SELECT count(*)::int AS n FROM tasks WHERE done_at IS NULL AND due_on < $1', [on]),
-    db.query("SELECT count(*)::int AS n FROM compliance_items WHERE status <> 'not_needed' AND (status = 'missing' OR next_due < $1)", [on]),
+    propertyId
+      ? upcomingLoanRenewals(db, { propertyId, days: 180, on })
+      : upcomingLoanRenewals(db, { entityIds, days: 180, on }),
+    propertyId
+      ? db.query('SELECT count(*)::int AS n FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.done_at IS NULL AND t.due_on < $1 AND p.property_id = $2', [on, propertyId])
+      : scope.scopeType === 'entity'
+        ? db.query('SELECT count(*)::int AS n FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.done_at IS NULL AND t.due_on < $1 AND p.entity_id = $2', [on, entityIds[0]])
+        : db.query('SELECT count(*)::int AS n FROM tasks WHERE done_at IS NULL AND due_on < $1', [on]),
+    propertyId
+      ? db.query("SELECT count(*)::int AS n FROM compliance_items WHERE property_id = $2 AND status <> 'not_needed' AND (status = 'missing' OR next_due < $1)", [on, propertyId])
+      : scope.scopeType === 'entity'
+        ? db.query("SELECT count(*)::int AS n FROM compliance_items c JOIN properties p ON p.id = c.property_id WHERE p.entity_id = $2 AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due < $1)", [on, entityIds[0]])
+        : db.query("SELECT count(*)::int AS n FROM compliance_items WHERE status <> 'not_needed' AND (status = 'missing' OR next_due < $1)", [on]),
   ]);
+
+  if (propertyId) {
+    const curProp = curBooks.properties.find((p) => p.property_id === propertyId) || { income: 0, costs: 0, net: 0, capital: 0 };
+    const prevProp = prevBooks.properties.find((p) => p.property_id === propertyId) || { income: 0, costs: 0, net: 0, capital: 0 };
+    const propNw = nw.entities.flatMap((e) => e.properties).find((p) => p.property_id === propertyId) || null;
+    return {
+      asOf: on,
+      month,
+      scopeType: scope.scopeType,
+      scopeId: scope.scopeId,
+      scopeName,
+      income: curProp.income,
+      costs: curProp.costs,
+      net: curProp.net,
+      capital: curProp.capital,
+      prevMonth: prevStart.slice(0, 7),
+      prevIncome: prevProp.income,
+      prevCosts: prevProp.costs,
+      prevNet: prevProp.net,
+      properties: propNw ? 1 : 0,
+      portfolioValue: propNw?.value ?? 0,
+      debt: propNw?.debt ?? 0,
+      cash: null,
+      equity: propNw?.equity ?? 0,
+      ltv: propNw?.ltv ?? null,
+      loanRenewalsNext180Days: renewals.length,
+      overdueTasks: overdueRow.rows[0]?.n || 0,
+      complianceIssues: complianceRow.rows[0]?.n || 0,
+      unexplainedBankLines: curBooks.unexplained.count,
+    };
+  }
 
   return {
     asOf: on,
     month,
+    scopeType: scope.scopeType,
+    scopeId: scope.scopeId,
+    scopeName,
     income: curBooks.totals.income,
     costs: curBooks.totals.costs,
     net: curBooks.totals.net,
@@ -287,30 +359,46 @@ async function monthlyPerformanceMetrics(db, { on = today() } = {}) {
   };
 }
 
-export async function latestWeeklySummary(db, { now = new Date() } = {}) {
+export async function latestWeeklySummary(db, { now = new Date(), scopeType = 'all', scopeId = '' } = {}) {
+  const scope = normalizeScope(scopeType, scopeId);
   const currentWeekKey = weekKeyOf(now);
-  const current = (await db.query('SELECT * FROM weekly_summaries WHERE week_key = $1', [currentWeekKey])).rows[0] || null;
-  const latest = current || (await db.query('SELECT * FROM weekly_summaries ORDER BY generated_at DESC LIMIT 1')).rows[0] || null;
+  const current = (await db.query(
+    'SELECT * FROM weekly_summaries WHERE week_key = $1 AND scope_type = $2 AND scope_id = $3',
+    [currentWeekKey, scope.scopeType, scope.scopeId],
+  )).rows[0] || null;
+  const latest = current || (await db.query(
+    'SELECT * FROM weekly_summaries WHERE scope_type = $1 AND scope_id = $2 ORDER BY generated_at DESC LIMIT 1',
+    [scope.scopeType, scope.scopeId],
+  )).rows[0] || null;
   return {
     summary: latest,
     currentWeekKey,
     hasCurrentWeek: Boolean(current),
     due: isFriday6pmOrLater(now),
+    scopeType: scope.scopeType,
+    scopeId: scope.scopeId,
   };
 }
 
-export async function generateWeeklySummary(db, { now = new Date(), force = false, env = process.env, fetchImpl = fetch, actor = 'owner' } = {}) {
+export async function generateWeeklySummary(db, { now = new Date(), force = false, scopeType = 'all', scopeId = '', env = process.env, fetchImpl = fetch, actor = 'owner' } = {}) {
+  const scope = normalizeScope(scopeType, scopeId);
   const weekKey = weekKeyOf(now);
-  const existing = (await db.query('SELECT * FROM weekly_summaries WHERE week_key = $1', [weekKey])).rows[0] || null;
+  const existing = (await db.query(
+    'SELECT * FROM weekly_summaries WHERE week_key = $1 AND scope_type = $2 AND scope_id = $3',
+    [weekKey, scope.scopeType, scope.scopeId],
+  )).rows[0] || null;
   if (existing && !force) {
-    return { summary: existing, currentWeekKey: weekKey, hasCurrentWeek: true, generated: false };
+    return { summary: existing, currentWeekKey: weekKey, hasCurrentWeek: true, generated: false, scopeType: scope.scopeType, scopeId: scope.scopeId };
   }
   const ai = await resolveSummaryAi(db, env);
   if (!ai) {
     throw badRequest('No AI model configured. Choose a Finance or Chat agent in Settings › Hermes chat, or set ASK_AI_URL.');
   }
   const londonDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(now);
-  const metrics = await monthlyPerformanceMetrics(db, { on: londonDay });
+  const metrics = await monthlyPerformanceMetrics(db, { on: londonDay, scopeType: scope.scopeType, scopeId: scope.scopeId });
+  const scopeNote = scope.scopeType === 'all'
+    ? 'for the full portfolio'
+    : `scoped specifically to the ${scope.scopeType} "${metrics.scopeName}"`;
   const result = await chatJson({
     db,
     ai,
@@ -319,28 +407,29 @@ export async function generateWeeklySummary(db, { now = new Date(), force = fals
     job: 'weekly-summary',
     maxTokens: 450,
     system:
-      'You are a concise UK property portfolio analyst. Summarise the current monthly performance in 2 to 4 plain-English sentences using UK English and £ figures. Mention income, costs, net cashflow, cash available/equity, and any notable upcoming loan renewals or compliance/task issues if relevant. Use ONLY the supplied metrics; never invent numbers. Return JSON {"summary":"..."}.',
+      `You are a concise UK property portfolio analyst. Summarise the current monthly performance ${scopeNote} in 2 to 4 plain-English sentences using UK English and £ figures. Mention income, costs, net cashflow, cash available/equity, and any notable upcoming loan renewals or compliance/task issues if relevant. Use ONLY the supplied metrics; never invent numbers. Return JSON {"summary":"..."}.`,
     user: JSON.stringify(metrics),
   });
   const text = typeof result?.summary === 'string' ? result.summary.trim() : '';
   if (!text) throw badRequest('The AI did not return a summary.');
   const row = (await db.query(
-    `INSERT INTO weekly_summaries (id, week_key, generated_at, summary, metrics)
-     VALUES ($1, $2, now(), $3, $4)
-     ON CONFLICT (week_key) DO UPDATE SET generated_at = now(), summary = EXCLUDED.summary, metrics = EXCLUDED.metrics
+    `INSERT INTO weekly_summaries (id, week_key, scope_type, scope_id, generated_at, summary, metrics)
+     VALUES ($1, $2, $3, $4, now(), $5, $6)
+     ON CONFLICT (week_key, scope_type, scope_id) DO UPDATE SET generated_at = now(), summary = EXCLUDED.summary, metrics = EXCLUDED.metrics
      RETURNING *`,
-    [newId(), weekKey, text, JSON.stringify(metrics)],
+    [newId(), weekKey, scope.scopeType, scope.scopeId, text, JSON.stringify(metrics)],
   )).rows[0];
-  return { summary: row, currentWeekKey: weekKey, hasCurrentWeek: true, generated: true };
+  return { summary: row, currentWeekKey: weekKey, hasCurrentWeek: true, generated: true, scopeType: scope.scopeType, scopeId: scope.scopeId };
 }
 
 export async function maybeGenerateWeeklySummary(db, { now = new Date(), env = process.env, fetchImpl = fetch } = {}) {
   if (!isFriday6pmOrLater(now)) return { skipped: 'not_due' };
   const weekKey = weekKeyOf(now);
-  const existing = (await db.query('SELECT id FROM weekly_summaries WHERE week_key = $1', [weekKey])).rows[0];
+  const existing = (await db.query("SELECT id FROM weekly_summaries WHERE week_key = $1 AND scope_type = 'all' AND scope_id = ''", [weekKey])).rows[0];
   if (existing) return { skipped: 'already_generated', weekKey };
   const ai = await resolveSummaryAi(db, env);
   if (!ai) return { skipped: 'no_ai', weekKey };
-  return generateWeeklySummary(db, { now, force: false, env, fetchImpl, actor: 'scheduler' });
+  return generateWeeklySummary(db, { now, force: false, scopeType: 'all', scopeId: '', env, fetchImpl, actor: 'scheduler' });
 }
+
 

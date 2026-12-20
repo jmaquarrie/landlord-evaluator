@@ -905,6 +905,12 @@ export default function RecipesSettings() {
   const canEdit = session.isOwner;
   return (
     <div className="space-y-4">
+      <Notice tone="neutral">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>New automations are created as recipes. Manage recipes and legacy automation rules in one place.</span>
+          <a href="#/recipes/automations" className="text-xs font-semibold text-teal hover:underline">Open Automations &amp; Recipes →</a>
+        </div>
+      </Notice>
       <KillSwitchCard canEdit={canEdit} />
       <SafetyLimitsCard canEdit={canEdit} />
       <TriageRulesCard canEdit={canEdit} />

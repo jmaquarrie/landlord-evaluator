@@ -70,7 +70,15 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'templates' && <TemplatesSection />}
               {active === 'rules' && <RulesSection />}
               {active === 'workflows' && session.isOwner && <><WorkflowSettings /><N8nHermesFrameworkCard /></>}
-              {active === 'recipes' && <RecipesSettings />}
+              {active === 'recipes' && (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm shadow-card">
+                    <span className="text-muted">Manage outbound call, SMS, and email recipe sequences</span>
+                    <a href="#/recipes" className="font-medium text-teal hover:underline">Open Recipes →</a>
+                  </div>
+                  <RecipesSettings />
+                </>
+              )}
               {active === 'automations' && <AutomationsSection />}
               {active === 'users' && <UsersSection />}
               {active === 'freeagent' && <FreeAgentSettings />}
@@ -500,12 +508,13 @@ function RulesSection() {
       setError(e);
     }
   };
-  const extra = Object.keys(settings.data || {}).filter((k) => !['compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture'].includes(k) && !THRESHOLDS[k]);
+  const extra = Object.keys(settings.data || {}).filter((k) => !['compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns'].includes(k) && !THRESHOLDS[k]);
   return (
     <>
       <ErrorNotice error={error || settings.error} />
       <ComplianceRules rules={settings.data?.compliance_rules || []} canEdit={session.isOwner} onSave={(v) => save('compliance_rules', v)} />
       <DealStagesEditor />
+      <BrrTargetsRule key={JSON.stringify(settings.data?.brr_targets || {})} value={settings.data?.brr_targets || {}} canEdit={session.isOwner} onSave={(v) => save('brr_targets', v)} />
       <ViewingChecklistEditor />
       <RefurbHistoryRule key={JSON.stringify(settings.data?.refurb_history || {})} value={settings.data?.refurb_history || {}} canEdit={session.isOwner} onSave={(v) => save('refurb_history', v)} />
       <AreaRulesEditor key={JSON.stringify(settings.data?.area_rules || [])} rules={settings.data?.area_rules || []} canEdit={session.isOwner} onSave={(v) => save('area_rules', v)} />
@@ -530,6 +539,41 @@ function RulesSection() {
         <Card key={key} title={key} subtitle="Stored setting"><pre className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{JSON.stringify(settings.data[key], null, 2)}</pre></Card>
       ))}
     </>
+  );
+}
+
+function BrrTargetsRule({ value, canEdit, onSave }) {
+  const { setSettings } = useStore();
+  const initialPct = Number.isFinite(Number(value?.targetIrr)) ? Math.round(Number(value.targetIrr) * 1000) / 10 : 20;
+  const [pctText, setPctText] = useState(String(initialPct));
+  const parsed = Number(pctText);
+  const valid = Number.isFinite(parsed) && parsed > 0 && parsed <= 200;
+  const nextIrr = valid ? Math.round(parsed * 1000) / 100000 : 0.2;
+  const dirty = valid && Math.abs(nextIrr - (Number(value?.targetIrr) || 0.2)) > 1e-6;
+  const handleSave = async () => {
+    if (!valid) return;
+    const next = { ...value, targetIrr: nextIrr };
+    setSettings({ brrTargets: next });
+    await onSave(next);
+  };
+  return (
+    <Card title="BRR targets" subtitle="Benchmark return used in BRR price offer modelling">
+      <div className="max-w-xs">
+        <TextInput
+          label="Target 10-year IRR (%)"
+          inputMode="decimal"
+          hint="Default 20%. Offers meeting or beating this IRR are highlighted on the BRR tab."
+          disabled={!canEdit}
+          value={pctText}
+          onChange={(v) => setPctText(v.replace(/[^0-9.]/g, ''))}
+        />
+      </div>
+      {canEdit && dirty && (
+        <div className="mt-3">
+          <Button variant="primary" onClick={handleSave}>Save BRR targets</Button>
+        </div>
+      )}
+    </Card>
   );
 }
 

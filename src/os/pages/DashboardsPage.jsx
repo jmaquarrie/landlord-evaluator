@@ -4,7 +4,9 @@
 // Which tiles show is a setting (`dashboards.widgets`), changed with Customise.
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, cx } from '../../components/ui.jsx';
+import { dealStages } from '../../lib/defaults.js';
+import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, TableHeader } from '../components.jsx';
@@ -12,6 +14,7 @@ import { COSTS, CategoryList, INCOME, KpiTile, MonthsChart, PropertyTable, SyncB
 
 const WIDGETS = [
   { id: 'kpis', label: 'Headline figures' },
+  { id: 'sales_pipeline', label: 'Sales & pipeline completion' },
   { id: 'pnl_months', label: 'Money in and out by month' },
   { id: 'freeagent_pnl', label: 'Profit and loss from FreeAgent' },
   { id: 'cashflow', label: 'Rental cashflow forecast' },
@@ -20,6 +23,121 @@ const WIDGETS = [
   { id: 'unexplained', label: 'Lines to explain in FreeAgent' },
 ];
 const AXIS = { fontSize: 12, fill: '#5B6660' };
+
+export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = null }) {
+  const session = useSession();
+  const { deals, settings: storeSettings } = useStore();
+  const metaLoad = useLoad(
+    () => (propMeta ? Promise.resolve(propMeta) : api.get('/api/config/settings').then((all) => all.deal_stage_meta || {}).catch(() => ({}))),
+    `sales-stage-meta-${propMeta ? 'prop' : 'fetch'}`,
+  );
+
+  const metaMap = propMeta || metaLoad.data || {};
+  const stages = dealStages(storeSettings);
+  const nonClosedCount = Math.max(1, stages.filter((s) => s !== 'Dropped').length - 1);
+
+  const metaFor = (stageName) => {
+    const idx = stages.indexOf(stageName);
+    const raw = metaMap[stageName] || metaMap[String(stageName || '').toLowerCase()] || {};
+    const defaultPct = stageName === 'Dropped' ? 0 : idx >= 0 ? Math.round((idx / nonClosedCount) * 100) : 0;
+    const completionPct = raw.completionPct != null && Number.isFinite(Number(raw.completionPct))
+      ? Math.max(0, Math.min(100, Number(raw.completionPct)))
+      : defaultPct;
+    const closed = raw.closed !== undefined ? Boolean(raw.closed) : (stageName === 'Dropped' || stageName === 'Refinanced');
+    const won = raw.won !== undefined ? Boolean(raw.won) : stageName === 'Refinanced';
+    return { completionPct, closed, won };
+  };
+
+  const realDeals = deals.filter((d) => !d.sample);
+  const scopedDeals = (realDeals.length || session.status === 'ready' ? realDeals : deals)
+    .filter((d) => !session.entity || !d.buyerId || d.buyerId === session.entity.id);
+
+  let activeCount = 0;
+  let closedCount = 0;
+  let wonCount = 0;
+  let weightedValue = 0;
+  let rawActiveValue = 0;
+
+  const byStage = new Map(stages.map((s) => [s, { stage: s, count: 0, value: 0, weighted: 0, ...metaFor(s) }]));
+  for (const d of scopedDeals) {
+    const s = d.stage || 'Lead';
+    if (!byStage.has(s)) byStage.set(s, { stage: s, count: 0, value: 0, weighted: 0, ...metaFor(s) });
+    const row = byStage.get(s);
+    const price = Number(d.purchasePrice) || Number(d.askingPrice) || 0;
+    const w = price * (row.completionPct / 100);
+    row.count += 1;
+    row.value += price;
+    row.weighted += w;
+    if (row.closed) closedCount += 1;
+    else {
+      activeCount += 1;
+      rawActiveValue += price;
+      weightedValue += w;
+    }
+    if (row.won) wonCount += 1;
+  }
+
+  const rows = [...byStage.values()];
+  const maxDeals = Math.max(1, ...rows.map((r) => r.count));
+
+  return (
+    <Card
+      title="Sales & pipeline completion"
+      subtitle={rawActiveValue > 0 ? `Weighted against ${gbp(rawActiveValue)} active gross value` : 'Weighted by stage completion %'}
+      actions={<a href="#/deals" className="text-xs font-medium text-teal hover:underline">Pipeline →</a>}
+    >
+      <div className={compact ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-2 gap-1.5 sm:grid-cols-4'}>
+        <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+          <div className="truncate text-[10.5px] font-medium text-muted">Active deals</div>
+          <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">{activeCount}</div>
+        </div>
+        <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+          <div className="truncate text-[10.5px] font-medium text-muted">Weighted pipeline</div>
+          <div className="font-display text-lg font-bold leading-tight tabular-nums text-teal">{gbp(weightedValue)}</div>
+        </div>
+        <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+          <div className="truncate text-[10.5px] font-medium text-muted">Closed deals</div>
+          <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">{closedCount}</div>
+        </div>
+        <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
+          <div className="truncate text-[10.5px] font-medium text-muted">Won deals</div>
+          <div className="font-display text-lg font-bold leading-tight tabular-nums text-emerald-700">{wonCount}</div>
+        </div>
+      </div>
+
+      <ul className={cx('mt-2.5 space-y-1.5 border-t border-line pt-2', compact && 'text-xs')}>
+        {rows.map((r) => {
+          const widthPct = r.count > 0 ? Math.max(4, Math.round((r.count / maxDeals) * 100)) : 0;
+          return (
+            <li key={r.stage} className="space-y-0.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate font-medium text-ink">{r.stage}</span>
+                  <span className="shrink-0 text-[10.5px] tabular-nums text-muted">{r.completionPct}%</span>
+                  {r.won && <Tag tone="success" className="py-0 text-[9.5px]">Won</Tag>}
+                  {!r.won && r.closed && <Tag tone="neutral" className="py-0 text-[9.5px]">Closed</Tag>}
+                </div>
+                <span className="shrink-0 tabular-nums text-muted">
+                  <strong className="font-semibold text-ink">{r.count}</strong>
+                  {r.value > 0 ? ` · ${gbp(r.value)}` : ''}
+                </span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-paper ring-1 ring-inset ring-line/60">
+                <div
+                  className={cx(
+                    'h-full rounded-full transition-all',
+                    r.won ? 'bg-emerald-600' : r.closed ? 'bg-muted/40' : 'bg-teal',
+                  )}
+                  style={{ width: `${widthPct}%` }}
+                />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
 
 export default function DashboardsPage() {
   return (
@@ -35,19 +153,20 @@ function Dashboards() {
   const key = JSON.stringify(filter);
   const [year, setYear] = useState(taxYears()[0].value);
   const [customising, setCustomising] = useState(false);
-  const cfg = useLoad(() => api.get('/api/config/settings').then((all) => all.dashboards || {}).catch(() => ({})), 'dash-cfg');
+  const allSettings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-cfg');
+  const dashCfg = allSettings.data?.dashboards || {};
   const books = useBooks(filter, year);
   const worth = useLoad(() => api.get('/api/reports/net-worth', filter).catch(() => null), `worth-${key}`);
   const flow = useLoad(() => api.get('/api/reports/cashflow', { ...filter, months: 12 }).catch(() => []), `flow-${key}`);
-  const on = (id) => (cfg.data?.widgets || WIDGETS.map((w) => w.id)).includes(id);
+  const on = (id) => (dashCfg.widgets || WIDGETS.map((w) => w.id)).includes(id);
   const toggle = async (id) => {
-    const cur = cfg.data?.widgets || WIDGETS.map((w) => w.id);
+    const cur = dashCfg.widgets || WIDGETS.map((w) => w.id);
     const widgets = cur.includes(id) ? cur.filter((w) => w !== id) : WIDGETS.map((w) => w.id).filter((w) => w === id || cur.includes(w));
-    await api.put('/api/config/settings/dashboards', { value: { ...(cfg.data || {}), widgets } });
-    cfg.reload();
+    await api.put('/api/config/settings/dashboards', { value: { ...dashCfg, widgets } });
+    allSettings.reload();
   };
 
-  if (books.loading || cfg.loading) return <><PageHeader title="Dashboards" /><Loading /></>;
+  if (books.loading || allSettings.loading) return <><PageHeader title="Dashboards" /><Loading /></>;
   const b = books.data;
   const h = worth.data?.household;
   const cash = b ? b.bank.reduce((t, a) => t + (a.current_balance || 0), 0) : 0;
@@ -85,6 +204,9 @@ function Dashboards() {
           )}
           {on('unexplained') && b.unexplained.count > 0 && (
             <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp(b.unexplained.total, 2)}) still to explain in FreeAgent. They join these figures once explained and fetched.</Notice>
+          )}
+          {(on('sales_pipeline') || !dashCfg.widgets) && (
+            <SalesPipelineCard dealStageMeta={allSettings.data?.deal_stage_meta || {}} />
           )}
           <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
             {on('pnl_months') && <Card title="Money in and out by month" subtitle={`From your books, ${b.label}`}><MonthsChart months={b.months} /></Card>}

@@ -5,6 +5,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { api, openAttachment, useLoad } from '../api.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { Insights, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { navigate } from '../../router.js';
 import { Conversation } from './ChatPage.jsx';
@@ -41,6 +42,7 @@ export default function EmailPage({ id }) {
 
 function Email({ id }) {
   const [status, setStatus] = useState('open');
+  const [attentionOnly, setAttentionOnly] = useState(false);
   const [type, setType] = useState('');
   const [tag, setTag] = useState('');
   const [q, setQ] = useState('');
@@ -48,17 +50,20 @@ function Email({ id }) {
   const [builderOpen, setBuilderOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [qb, setQb] = useState({ domain: '', hasAttachment: false, from: '', tag: '', status: '' });
+  const [actionBusy, setActionBusy] = useState(null);
 
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t); }, [q]);
   const list = useLoad(
     () => api.get('/api/email', {
       status: status === 'all' ? undefined : status,
+      needs_attention: attentionOnly ? 'true' : undefined,
       type: type || undefined,
       tag: tag || undefined,
       q: term || undefined,
     }),
-    `email:${status}:${type}:${tag}:${term}`,
+    `email:${status}:${attentionOnly}:${type}:${tag}:${term}`,
   );
+  const counts = useLoad(() => api.get('/api/email/counts').catch(() => ({ drafts: 0, attention: 0, open: 0 })), 'email-counts');
   const allTags = useLoad(() => api.get('/api/email/tags'), 'email-tags');
   useEffect(()=>{
     const controller=new AbortController();
@@ -67,7 +72,7 @@ function Email({ id }) {
       try {
         const result=await api.get('/api/email/changes',undefined,controller.signal);
         if(controller.signal.aborted)return;
-        if(result.changed){ list.reload(); allTags.reload(); }
+        if(result.changed){ list.reload(); allTags.reload(); counts.reload(); }
         timer=setTimeout(wait,100);
       } catch {
         if(!controller.signal.aborted)timer=setTimeout(wait,5000);
@@ -75,7 +80,7 @@ function Email({ id }) {
     };
     wait();
     return ()=>{controller.abort();clearTimeout(timer);};
-  },[list.reload,allTags.reload]);
+  },[list.reload,allTags.reload,counts.reload]);
   const sync=useLoad(()=>api.get('/api/email/sync'),'mail-sync');
   const [starting,setStarting]=useState(false);
   const [problem,setProblem]=useState(null);
@@ -93,9 +98,10 @@ function Email({ id }) {
     if (finished && lastSync.current !== undefined && lastSync.current !== finished) {
       list.reload();
       allTags.reload();
+      counts.reload();
     }
     lastSync.current = finished;
-  }, [sync.data, run?.finished_at, list.reload, allTags.reload]);
+  }, [sync.data, run?.finished_at, list.reload, allTags.reload, counts.reload]);
   const start=async()=>{
     setStarting(true);setProblem(null);
     try{sync.setData(await api.post('/api/email/sync',{}))}
@@ -103,7 +109,18 @@ function Email({ id }) {
     finally{setStarting(false)}
   };
   const types = useLoad(() => api.get('/api/config/lists'), 'lists');
-  const rows = list.data || [];
+  const rows = useMemo(() => {
+    const items = list.data || [];
+    return [...items].sort((a, b) => {
+      const aAttn = a.needs_attention && !a.resolved ? 1 : 0;
+      const bAttn = b.needs_attention && !b.resolved ? 1 : 0;
+      if (aAttn !== bAttn) return bAttn - aAttn;
+      const aUrgent = aAttn && a.attention_level === 'urgent' ? 1 : 0;
+      const bUrgent = bAttn && b.attention_level === 'urgent' ? 1 : 0;
+      if (aUrgent !== bUrgent) return bUrgent - aUrgent;
+      return new Date(b.received_at || 0).getTime() - new Date(a.received_at || 0).getTime();
+    });
+  }, [list.data]);
   const selected = id || null;
 
   const filterTags = useMemo(() => {
@@ -130,14 +147,32 @@ function Email({ id }) {
     setTerm('');
     setType('');
     setTag('');
+    setAttentionOnly(false);
     setBuilderOpen(false);
   };
 
-  const filtered = Boolean(q || type || tag);
+  const filtered = Boolean(q || type || tag || attentionOnly);
   const reloadAll = () => {
     list.reload();
     allTags.reload();
+    counts.reload();
   };
+
+  const markActioned = async (emailId) => {
+    setActionBusy(emailId);
+    setProblem(null);
+    try {
+      await api.patch(`/api/email/${emailId}`, { needs_attention: false, resolved: true });
+      reloadAll();
+    } catch (e) {
+      setProblem(e);
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
+  const draftsCount = counts.data?.drafts || 0;
+  const attentionCount = counts.data?.attention || 0;
 
   return (
     <>
@@ -168,7 +203,34 @@ function Email({ id }) {
         <span className={run.error?'text-rose-700':'text-muted'}>{run.error||'Last sync'} · {when(run.finished_at)} · {run.added} new during sync</span>}
       </div>}
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <Segmented value={status} onChange={setStatus} options={[{ value: 'open', label: 'To do' }, { value: 'done', label: 'Done' }, { value: 'all', label: 'All' }]} />
+        <Segmented
+          value={status}
+          onChange={setStatus}
+          options={[
+            { value: 'open', label: 'To do' },
+            { value: 'drafts', label: draftsCount > 0 ? `Drafts (${draftsCount})` : 'Drafts' },
+            { value: 'done', label: 'Done' },
+            { value: 'all', label: 'All' },
+          ]}
+        />
+        <button
+          type="button"
+          aria-pressed={attentionOnly}
+          onClick={() => setAttentionOnly((v) => !v)}
+          className={cx(
+            'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition',
+            attentionOnly
+              ? 'border-amber-600 bg-amber-500 text-white'
+              : 'border-line bg-white text-ink hover:bg-paper',
+          )}
+        >
+          <span>Needs attention</span>
+          {attentionCount > 0 && (
+            <span className={cx('rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums', attentionOnly ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800')}>
+              {attentionCount}
+            </span>
+          )}
+        </button>
         <select aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} className="h-8 rounded-md border border-line bg-white px-3 text-sm">
           <option value="">Every sender</option>
           {(types.data?.email_domain_types || []).map((t) => <option key={t} value={t}>{t}</option>)}
@@ -213,31 +275,82 @@ function Email({ id }) {
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <Card padded={false} className={cx(selected && 'hidden lg:block')}>
           {list.loading ? <div className="p-3 sm:p-4"><Loading /></div> : rows.length === 0 ? (
-            <p className="p-3 sm:p-4 text-sm text-muted"> {filtered ? 'No emails match these filters.' : status === 'open' ? 'No emails to do. Select All to see other messages.' : status === 'done' ? 'No completed emails.' : 'No emails yet. Manage domains and sync to bring in mail.'}</p>
+            <p className="p-3 sm:p-4 text-sm text-muted">
+              {filtered
+                ? 'No emails match these filters.'
+                : status === 'drafts'
+                  ? 'No saved or suggested drafts.'
+                  : status === 'open'
+                    ? 'No emails to do. Select All to see other messages.'
+                    : status === 'done'
+                      ? 'No completed emails.'
+                      : 'No emails yet. Manage domains and sync to bring in mail.'}
+            </p>
           ) : (
             <ul className="divide-y divide-line">
-              {rows.map((e) => (
-                <li key={e.id}>
-                  <button type="button" onClick={() => navigate(`/email/${e.id}`)}
-                    className={cx('block w-full px-4 py-3 text-left transition hover:bg-paper', selected === e.id && 'bg-paper')}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={cx('truncate text-sm', e.status === 'new' ? 'font-semibold' : 'font-medium')}>{e.direction === 'out' ? 'To ' + e.to_addresses.join(', ') : e.from_name || e.from_address}</span>
-                      <span className="shrink-0 text-xs text-muted">{when(e.received_at)}</span>
-                    </div>
-                    <div className="truncate text-sm">{e.subject || '(no subject)'}</div>
-                    {e.received_by && <div className="truncate text-xs text-muted">{e.direction === 'out' ? 'From' : 'To'} {e.received_by}</div>}
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <ConversationTag email={e}/>
-                      {e.domain_type && <Tag>{e.domain_type}</Tag>}
-                      {e.draft_status && DRAFT_TAG[e.draft_status] && <Tag tone={DRAFT_TAG[e.draft_status][0]}>{DRAFT_TAG[e.draft_status][1]}</Tag>}
-                      {e.maintenance && <Tag tone="warning">Maintenance</Tag>}
-                      {(e.tags || []).map((t) => <Tag key={t} tone={tagTone(t)}>#{t}</Tag>)}
-                      {e.files > 0 && <span className="text-xs text-muted">{e.files} file{e.files === 1 ? '' : 's'}</span>}
-                      {e.property_name && <span className="truncate text-xs text-muted">{e.property_name}</span>}
-                    </div>
-                  </button>
-                </li>
-              ))}
+              {rows.map((e) => {
+                const attentionActive = Boolean(e.needs_attention && !e.resolved);
+                const urgent = attentionActive && e.attention_level === 'urgent';
+                return (
+                  <li
+                    key={e.id}
+                    className={cx(
+                      'transition',
+                      urgent
+                        ? 'border-l-4 border-l-rose-500 bg-rose-50/40'
+                        : attentionActive
+                          ? 'border-l-4 border-l-amber-400 bg-amber-50/30'
+                          : '',
+                      selected === e.id && 'bg-paper',
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/email/${e.id}`)}
+                      className="block w-full px-3.5 py-2.5 text-left hover:bg-paper/70"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={cx('truncate text-sm', e.status === 'new' ? 'font-semibold' : 'font-medium')}>
+                          {e.direction === 'out' ? 'To ' + e.to_addresses.join(', ') : e.from_name || e.from_address}
+                        </span>
+                        <span className="shrink-0 text-xs text-muted">{when(e.received_at)}</span>
+                      </div>
+                      <div className="truncate text-sm">{e.subject || '(no subject)'}</div>
+                      {e.received_by && <div className="truncate text-xs text-muted">{e.direction === 'out' ? 'From' : 'To'} {e.received_by}</div>}
+                      {status === 'drafts' && e.draft_snippet && (
+                        <div className="mt-0.5 truncate text-xs text-muted">Draft: {e.draft_snippet}</div>
+                      )}
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        {attentionActive && (
+                          <Tag tone={urgent ? 'danger' : 'warning'} title={e.attention_reason || (urgent ? 'Urgent' : 'Needs attention')}>
+                            {urgent ? 'Urgent' : 'Needs attention'}
+                          </Tag>
+                        )}
+                        <ConversationTag email={e}/>
+                        {e.domain_type && <Tag>{e.domain_type}</Tag>}
+                        {e.draft_status && DRAFT_TAG[e.draft_status] && <Tag tone={DRAFT_TAG[e.draft_status][0]}>{DRAFT_TAG[e.draft_status][1]}</Tag>}
+                        {e.maintenance && <Tag tone="warning">Maintenance</Tag>}
+                        {(e.tags || []).map((t) => <Tag key={t} tone={tagTone(t)}>#{t}</Tag>)}
+                        {e.files > 0 && <span className="text-xs text-muted">{e.files} file{e.files === 1 ? '' : 's'}</span>}
+                        {e.property_name && <span className="truncate text-xs text-muted">{e.property_name}</span>}
+                      </div>
+                    </button>
+                    {attentionActive && (
+                      <div className="flex items-center justify-between gap-2 px-3.5 pb-2 text-[11px]">
+                        <span className="truncate text-muted" title={e.attention_reason || ''}>{e.attention_reason || 'Flagged for review'}</span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={actionBusy === e.id}
+                          onClick={() => markActioned(e.id)}
+                        >
+                          {actionBusy === e.id ? 'Saving…' : 'Mark actioned'}
+                        </Button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Card>
@@ -408,6 +521,21 @@ function EmailDetail({ id, onChanged }) {
           {d.maintenance?.suggestions?.map(job=>
             <Button size="sm" key={job.id} onClick={()=>patch({linkProject:job.id})}>Link to {job.name}?</Button>)}
         </div>
+        {e.needs_attention && !e.resolved && (
+          <div className="mt-3">
+            <Notice tone={e.attention_level === 'urgent' ? 'danger' : 'warning'}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="font-semibold">{e.attention_level === 'urgent' ? 'Urgent attention' : 'Needs attention'}</span>
+                  {e.attention_reason && <span className="ml-1.5">— {e.attention_reason}</span>}
+                </div>
+                <Button size="sm" onClick={() => patch({ needs_attention: false, resolved: true })}>
+                  Mark actioned
+                </Button>
+              </div>
+            </Notice>
+          </div>
+        )}
 
         {/* Tags editor (F-55) & Extraction triggers (F-51, F-57) */}
         <div className="mt-3 space-y-2 rounded-lg border border-line bg-paper/60 p-2.5">
@@ -647,6 +775,22 @@ function DraftCard({ email, draft, onChanged }) {
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="primary" disabled={!!busy || !form.body.trim() || !form.to.trim()} onClick={() => run('send', () => api.post(`/api/email/drafts/${draft.id}/send`, body))}>{busy === 'send' ? 'Sending…' : 'Send'}</Button>
           <Button disabled={!!busy} onClick={() => run('save', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); setSaved(true); })}>{saved ? 'Saved' : 'Save draft'}</Button>
+          <Button
+            variant="danger"
+            disabled={!!busy}
+            onClick={async () => {
+              if (!(await confirmDialog({
+                title: 'Discard draft',
+                message: 'Discard this draft? This cannot be undone.',
+                confirmLabel: 'Discard',
+                cancelLabel: 'Cancel',
+                danger: true,
+              }))) return;
+              await run('discard', () => api.del(`/api/email/drafts/${draft.id}`));
+            }}
+          >
+            {busy === 'discard' ? 'Discarding…' : 'Discard'}
+          </Button>
           <Button variant="ghost" disabled={!!busy} onClick={() => setRejecting((r) => !r)}>Reject</Button>
         </div>
         {rejecting && (
@@ -659,7 +803,7 @@ function DraftCard({ email, draft, onChanged }) {
           <TextInput className="min-w-[220px] flex-1" label="Redraft with a note" placeholder="e.g. Shorter, and ask for two quotes" value={instruction} onChange={setInstruction} />
           <Button disabled={!!busy} onClick={ask}>{busy === 'ai' ? 'Drafting…' : 'Redraft'}</Button>
         </div>
-        <p className="text-xs text-muted">Send queues it for Hermes (or n8n) to send from your mailbox.</p>
+        <p className="text-xs text-muted">Saved in Drafts. Send queues it for Hermes (or n8n) to send from your mailbox.</p>
       </div>
     </Card>
   );

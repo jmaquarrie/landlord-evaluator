@@ -8,14 +8,14 @@
 import { badRequest, notFound } from '../domain/errors.js';
 import { requireOwner } from '../domain/access.js';
 import { goalProgress, metrics, sellVsHold } from '../domain/planning.js';
-import { calendarEvents, calendarToken, toIcs, tokenMatches } from '../domain/calendar.js';
+import { calendarEvents, calendarToken, pushCalendarSync, syncInboundCalendars, toIcs, tokenMatches } from '../domain/calendar.js';
 import { setting } from '../domain/settings.js';
 import { areaFlags } from '../../../src/lib/areaRules.js';
-import { accessOf } from './records.js';
+import { accessOf, actorOf } from './records.js';
 
 const baseOf = (req) => (process.env.PUBLIC_URL || `${req.protocol}://${req.headers.host}`).replace(/\/$/, '');
 
-export default async function planningRoutes(app, { db }) {
+export default async function planningRoutes(app, { db, fetchImpl = fetch }) {
   app.get('/api/goals/progress', async (req) => {
     requireOwner(accessOf(req));
     return goalProgress(db);
@@ -61,5 +61,23 @@ export default async function planningRoutes(app, { db }) {
     reply.header('content-type', 'text/calendar; charset=utf-8');
     reply.header('cache-control', 'private, max-age=900');
     return toIcs(await calendarEvents(db, { baseUrl: baseOf(req) }));
+  });
+  app.post('/api/calendar/sync-inbound', async (req) => {
+    requireOwner(accessOf(req));
+    return syncInboundCalendars(db, { fetchImpl, actor: actorOf(req) });
+  });
+  app.post('/api/calendar/sync-outbound', async (req) => {
+    requireOwner(accessOf(req));
+    const cfg = (await setting(db, 'calendar_sync')) || {};
+    if (!cfg.enabled || !String(cfg.webhookUrl || '').trim()) {
+      return { ok: false, skipped: true, reason: 'Calendar outbound sync is disabled or missing webhook URL.' };
+    }
+    return pushCalendarSync(db, {
+      webhookUrl: cfg.webhookUrl,
+      baseUrl: baseOf(req),
+      days: req.body?.days ? Number(req.body.days) : 90,
+      fetchImpl,
+      actor: actorOf(req),
+    });
   });
 }

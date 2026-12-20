@@ -1,13 +1,78 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '../../state/store.jsx';
 import { money } from '../fields.js';
 import { Button, Modal, Segmented, Select, Tag, TextInput, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
-import { api, useLoad } from '../api.js';
+import { api, serverConfigured, useLoad } from '../api.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { entityFilter, useSession } from '../session.jsx';
 import { RefurbHistoryCard } from './ReviewPage.jsx';
 import { EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty } from '../components.jsx';
 import { dayMonth, daysUntil, todayIso } from '../format.js';
+
+const DEFAULT_KANBAN_COLUMNS = [
+  { id: 'planning', label: 'Planning' },
+  { id: 'active', label: 'Active' },
+  { id: 'hold', label: 'On hold' },
+  { id: 'done', label: 'Done' },
+];
+const KANBAN_STORAGE_KEY = 'nectaros:project_kanban_columns';
+const VIEW_STORAGE_KEY = 'nectaros:projects-view';
+const COLUMN_TINTS = [
+  'bg-slate-50/80 border-slate-200/80',
+  'bg-indigo-50/50 border-indigo-200/70',
+  'bg-amber-50/50 border-amber-200/70',
+  'bg-emerald-50/50 border-emerald-200/70',
+  'bg-sky-50/50 border-sky-200/70',
+  'bg-teal-50/50 border-teal-200/70',
+  'bg-rose-50/50 border-rose-200/70',
+];
+
+function readLocalColumns() {
+  try {
+    const raw = localStorage.getItem(KANBAN_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (Array.isArray(parsed) && parsed.length && parsed.every((c) => c?.id && c?.label)) return parsed;
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_KANBAN_COLUMNS;
+}
+
+function writeLocalColumns(cols) {
+  try {
+    localStorage.setItem(KANBAN_STORAGE_KEY, JSON.stringify(cols));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function columnSlug(label, existing) {
+  const base = String(label || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'col';
+  let id = base;
+  let n = 2;
+  const used = new Set(existing.map((c) => c.id));
+  while (used.has(id)) {
+    id = `${base}-${n}`;
+    n += 1;
+  }
+  return id;
+}
+
+function resolveProjectColumn(p, prog, columns) {
+  if (!columns.length) return null;
+  const byId = new Map(columns.map((c) => [c.id, c]));
+  const explicitId = p.data?.kanbanColumn;
+  if (explicitId && byId.has(explicitId)) return explicitId;
+  const stageNorm = String(p.stage || '').trim().toLowerCase();
+  if (stageNorm) {
+    const byStage = columns.find((c) => c.id.toLowerCase() === stageNorm || c.label.toLowerCase() === stageNorm);
+    if (byStage) return byStage.id;
+  }
+  if (prog.total > 0 && prog.done === prog.total && byId.has('done')) return 'done';
+  if (prog.done > 0 && byId.has('active')) return 'active';
+  return columns[0].id;
+}
 
 export default function ProjectsPage() {
   return (
@@ -30,6 +95,7 @@ export function projectProgress(tasks) {
 
 function Projects() {
   const session = useSession();
+  const hasServer = serverConfigured();
   const filter = { ...entityFilter(session), property_id: session.property?.id };
   const data = useLoad(async () => {
     const [projects, tasks] = await Promise.all([api.get('/api/projects', filter), api.get('/api/tasks', { limit: 5000 })]);
@@ -37,22 +103,142 @@ function Projects() {
   }, JSON.stringify(filter));
   const [adding, setAdding] = useState(false);
   const [type, setType] = useState('');
-  const [view, setView] = useState('board');
+  const [view, setViewState] = useState(() => {
+    try {
+      const saved = localStorage.getItem(VIEW_STORAGE_KEY);
+      return ['list', 'kanban', 'calendar'].includes(saved) ? saved : 'list';
+    } catch {
+      return 'list';
+    }
+  });
+  const setView = (next) => {
+    setViewState(next);
+    try {
+      localStorage.setItem(VIEW_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+  const [columns, setColumns] = useState(() => readLocalColumns());
+  const [colMenu, setColMenu] = useState(null);
+  const [colModal, setColModal] = useState(null); // { mode: 'add' | 'rename', col?: {id,label}, label: '' }
+  const [dragProjectId, setDragProjectId] = useState(null);
+  const [overColId, setOverColId] = useState(null);
+  const [actionError, setActionError] = useState(null);
+
   const templates = useLoad(() => api.get('/api/config/templates', { kind: 'project', all: 'true' }), 'tpl-all');
   const writable = session.entities.filter((e) => session.canWrite(e.id));
+
+  useEffect(() => {
+    if (!hasServer || session.status !== 'ready') return undefined;
+    let live = true;
+    api.get('/api/config/settings')
+      .then((all) => {
+        if (!live) return;
+        const remote = all?.project_kanban_columns;
+        if (Array.isArray(remote) && remote.length && remote.every((c) => c?.id && c?.label)) {
+          setColumns(remote);
+          writeLocalColumns(remote);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [hasServer, session.status]);
+
+  const persistColumns = async (nextCols) => {
+    setColumns(nextCols);
+    writeLocalColumns(nextCols);
+    if (hasServer && session.status === 'ready' && session.isOwner) {
+      try {
+        await api.put('/api/config/settings/project_kanban_columns', { value: nextCols });
+      } catch (e) {
+        setActionError(e);
+      }
+    }
+  };
+
+  const moveProjectToColumn = async (project, col) => {
+    if (!project || !col || !session.canWrite(project.entity_id)) return;
+    setActionError(null);
+    const nextData = { ...(project.data || {}), kanbanColumn: col.id };
+    const optimistic = { ...project, stage: col.label, data: nextData };
+    data.setData((prev) =>
+      prev ? { ...prev, projects: prev.projects.map((x) => (x.id === project.id ? optimistic : x)) } : prev,
+    );
+    try {
+      const saved = await api.patch(`/api/projects/${project.id}`, { stage: col.label, data: nextData });
+      data.setData((prev) =>
+        prev ? { ...prev, projects: prev.projects.map((x) => (x.id === project.id ? saved : x)) } : prev,
+      );
+    } catch (e) {
+      setActionError(e);
+      data.reload();
+    }
+  };
+
+  const submitColumnModal = async (e) => {
+    e.preventDefault();
+    if (!colModal) return;
+    const label = colModal.label.trim();
+    if (!label) return;
+    if (colModal.mode === 'add') {
+      const id = columnSlug(label, columns);
+      await persistColumns([...columns, { id, label }]);
+    } else if (colModal.mode === 'rename' && colModal.col) {
+      await persistColumns(columns.map((c) => (c.id === colModal.col.id ? { ...c, label } : c)));
+    }
+    setColModal(null);
+  };
+
+  const shiftColumn = async (idx, dir) => {
+    const target = idx + dir;
+    if (target < 0 || target >= columns.length) return;
+    const next = [...columns];
+    [next[idx], next[target]] = [next[target], next[idx]];
+    await persistColumns(next);
+  };
+
+  const removeColumn = async (col) => {
+    if (columns.length <= 1) return;
+    const fallback = columns.find((c) => c.id !== col.id);
+    const affected = cards.filter((c) => c.colId === col.id);
+    if (
+      !(await confirmDialog({
+        title: 'Remove Kanban column',
+        message: affected.length
+          ? `Remove "${col.label}"? Its ${affected.length} project${affected.length === 1 ? '' : 's'} will move to "${fallback.label}".`
+          : `Remove "${col.label}"?`,
+        confirmLabel: 'Remove',
+        cancelLabel: 'Cancel',
+        danger: true,
+      }))
+    ) {
+      return;
+    }
+    for (const c of affected) {
+      await moveProjectToColumn(c.p, fallback);
+    }
+    await persistColumns(columns.filter((c) => c.id !== col.id));
+  };
+
   // A project's type is its template's name (Maintenance, BRR purchase to let, HMO conversion...).
   const typeOf = (p) => templates.data?.find((t) => t.id === p.template_id)?.name || 'Other';
   const all = data.data?.projects || [];
   const types = [...new Set(all.map(typeOf))].sort();
 
-  const cards = all.filter((p) => !type || typeOf(p) === type).map((p) => {
-    const pTasks = (data.data?.tasks || []).filter((t) => t.project_id === p.id);
-    return { p, tasks: pTasks, prog: projectProgress(pTasks) };
-  });
-  const stages = [...new Set(cards.map((c) => c.prog.stage))];
+  const cards = all
+    .filter((p) => !type || typeOf(p) === type)
+    .map((p) => {
+      const pTasks = (data.data?.tasks || []).filter((t) => t.project_id === p.id);
+      const prog = projectProgress(pTasks);
+      const colId = resolveProjectColumn(p, prog, columns);
+      return { p, tasks: pTasks, prog, colId };
+    });
 
   return (
-    <>
+    <div className="w-full" onClick={() => setColMenu(null)}>
       <a href="#/tasks" className="text-sm font-medium text-teal">← Tasks</a>
       <PageHeader
         title="Projects"
@@ -65,15 +251,21 @@ function Projects() {
               value={view}
               onChange={setView}
               options={[
-                { value: 'board', label: 'Board' },
+                { value: 'list', label: 'List' },
+                { value: 'kanban', label: 'Kanban' },
                 { value: 'calendar', label: 'Calendar' },
               ]}
             />
+            {view === 'kanban' && session.isOwner && (
+              <Button size="sm" onClick={() => setColModal({ mode: 'add', label: '' })}>
+                + Column
+              </Button>
+            )}
             {writable.length > 0 && <Button size="sm" variant="primary" onClick={() => setAdding(true)}>+ New project</Button>}
           </div>
         }
       />
-      <ErrorNotice error={data.error} onRetry={data.reload} />
+      <ErrorNotice error={actionError || data.error} onRetry={data.reload} />
       {types.length > 1 && (
         <div className="no-scrollbar mb-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Project type">
           {['', ...types].map((t) => (
@@ -96,26 +288,186 @@ function Projects() {
         <SectionEmpty title="No projects yet" body="Start with a blank project or choose a template with scheduled tasks." action={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New project</Button>} />
       ) : view === 'calendar' ? (
         <ProjectsCalendar cards={cards} />
-      ) : (
-        <div className="flex snap-x snap-mandatory gap-2 overflow-x-auto pb-2 sm:snap-none">
-          {stages.map((stage) => {
-            const stageCards = cards.filter((c) => c.prog.stage === stage);
-            const isCompleteStage = stage === 'Complete';
+      ) : view === 'list' ? (
+        <div className="w-full space-y-2">
+          {cards.map(({ p, prog, colId }) => {
+            const pct = prog.total ? Math.round((prog.done / prog.total) * 100) : 0;
+            const colLabel = columns.find((c) => c.id === colId)?.label || p.stage || prog.stage;
             return (
-              <section key={stage} className="w-[84vw] max-w-[300px] shrink-0 snap-start rounded-xl border border-line bg-paper/70 p-2.5 sm:w-[285px]">
-                <header className="mb-2 flex items-center justify-between gap-2 px-0.5">
-                  <h2 className="truncate text-xs font-semibold uppercase tracking-wide text-ink">{stage}</h2>
-                  <Tag tone={isCompleteStage ? 'success' : 'neutral'} className="px-1.5 py-0 text-[10.5px] tabular-nums">{stageCards.length}</Tag>
-                </header>
-                <div className="space-y-2">
-                  {stageCards.map(({ p, prog }) => {
-                    const pct = prog.total ? Math.round((prog.done / prog.total) * 100) : 0;
-                    return (
+              <div
+                key={p.id}
+                onClick={() => navigate(`/project/${p.id}`)}
+                className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5 shadow-card transition hover:border-teal/40 hover:shadow-card-hover"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="truncate text-sm font-semibold text-ink">{p.name}</h3>
+                    {colLabel && <Tag tone={pct === 100 ? 'success' : 'neutral'} className="px-1.5 py-0 text-[10.5px]">{colLabel}</Tag>}
+                    {p.entity_id && <EntityChip id={p.entity_id} />}
+                    {prog.behind > 0 && (
+                      <Tag tone="warning" className="px-1.5 py-0 text-[10px] tabular-nums">{prog.behind}d behind</Tag>
+                    )}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
+                    <span>{typeOf(p)}</span>
+                    {prog.next && (
+                      <span className="truncate">
+                        Next: <span className="font-medium text-ink">{prog.next.name}</span>
+                        {prog.next.due_on ? ` · ${dayMonth(prog.next.due_on)}` : ''}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-3">
+                  <div className="flex items-center gap-2">
+                    <div className="h-1.5 w-24 overflow-hidden rounded-full bg-paper ring-1 ring-inset ring-line/60">
+                      <div
+                        className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-teal')}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="w-12 text-right text-xs font-semibold tabular-nums text-muted">
+                      {prog.done}/{prog.total}
+                    </span>
+                  </div>
+                  <a
+                    href={`#/tasks/${p.id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-xs font-medium text-teal hover:underline"
+                  >
+                    Tasks →
+                  </a>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="flex w-full gap-2.5 overflow-x-auto pb-2">
+          {columns.map((col, idx) => {
+            const colCards = cards.filter((c) => c.colId === col.id);
+            const tint = COLUMN_TINTS[idx % COLUMN_TINTS.length];
+            const isOver = overColId === col.id;
+            return (
+              <section
+                key={col.id}
+                aria-label={`${col.label} column`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setOverColId(col.id);
+                }}
+                onDragLeave={() => setOverColId((o) => (o === col.id ? null : o))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setOverColId(null);
+                  const id = e.dataTransfer.getData('text/project') || dragProjectId;
+                  const proj = all.find((x) => x.id === id);
+                  setDragProjectId(null);
+                  if (proj) moveProjectToColumn(proj, col);
+                }}
+                className={cx(
+                  'relative flex min-w-[240px] flex-1 flex-col rounded-xl border p-2.5 transition-colors',
+                  isOver ? 'border-teal bg-teal-soft/50 ring-1 ring-teal/30' : tint,
+                )}
+              >
+                <header className="mb-2 flex items-center justify-between gap-1.5 px-0.5">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <h2 className="truncate text-xs font-semibold uppercase tracking-wide text-ink">{col.label}</h2>
+                    <Tag tone={col.id === 'done' ? 'success' : 'neutral'} className="px-1.5 py-0 text-[10.5px] tabular-nums">
+                      {colCards.length}
+                    </Tag>
+                  </div>
+                  {session.isOwner && (
+                    <button
+                      type="button"
+                      aria-label={`Column options for ${col.label}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setColMenu(colMenu === col.id ? null : col.id);
+                      }}
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-white/80 hover:text-ink"
+                    >
+                      ⋯
+                    </button>
+                  )}
+                  {colMenu === col.id && (
+                    <div
+                      role="menu"
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute right-2 top-8 z-20 w-40 rounded-xl border border-line bg-white py-1 text-[13px] shadow-float"
+                    >
                       <button
-                        key={p.id}
                         type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setColMenu(null);
+                          setColModal({ mode: 'rename', col, label: col.label });
+                        }}
+                        className="block w-full px-3 py-1.5 text-left text-ink hover:bg-paper"
+                      >
+                        Rename
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={idx === 0}
+                        onClick={() => {
+                          setColMenu(null);
+                          shiftColumn(idx, -1);
+                        }}
+                        className="block w-full px-3 py-1.5 text-left text-ink hover:bg-paper disabled:opacity-40"
+                      >
+                        Move left
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={idx === columns.length - 1}
+                        onClick={() => {
+                          setColMenu(null);
+                          shiftColumn(idx, 1);
+                        }}
+                        className="block w-full px-3 py-1.5 text-left text-ink hover:bg-paper disabled:opacity-40"
+                      >
+                        Move right
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={columns.length <= 1}
+                        onClick={() => {
+                          setColMenu(null);
+                          removeColumn(col);
+                        }}
+                        className="block w-full px-3 py-1.5 text-left text-rose-700 hover:bg-paper disabled:opacity-40"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
+                </header>
+                <div className="flex flex-1 flex-col gap-2">
+                  {colCards.map(({ p, prog }) => {
+                    const pct = prog.total ? Math.round((prog.done / prog.total) * 100) : 0;
+                    const canWrite = session.canWrite(p.entity_id);
+                    return (
+                      <article
+                        key={p.id}
+                        draggable={canWrite}
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData('text/project', p.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                          setDragProjectId(p.id);
+                        }}
+                        onDragEnd={() => {
+                          setDragProjectId(null);
+                          setOverColId(null);
+                        }}
                         onClick={() => navigate(`/project/${p.id}`)}
-                        className="block w-full rounded-xl border border-line bg-white p-2.5 text-left shadow-card transition hover:border-teal/40 hover:shadow-card-hover"
+                        className={cx(
+                          'w-full rounded-xl border border-line bg-white p-2.5 text-left shadow-card transition hover:border-teal/40 hover:shadow-card-hover',
+                          canWrite ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
+                        )}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <h3 className="min-w-0 text-[13px] font-semibold leading-snug text-ink">{p.name}</h3>
@@ -138,14 +490,33 @@ function Projects() {
                             {prog.next.due_on && <span className="shrink-0 tabular-nums">{dayMonth(prog.next.due_on)}</span>}
                           </div>
                         )}
-                        {prog.behind > 0 && (
-                          <div className="mt-1.5">
-                            <Tag tone="warning" className="px-1.5 py-0 text-[10px] tabular-nums">{prog.behind}d behind plan</Tag>
-                          </div>
-                        )}
-                      </button>
+                        <div className="mt-2 flex items-center justify-between gap-2 border-t border-line/70 pt-1.5">
+                          {prog.behind > 0 ? (
+                            <Tag tone="warning" className="px-1.5 py-0 text-[10px] tabular-nums">{prog.behind}d behind</Tag>
+                          ) : (
+                            <span className="text-[10.5px] text-muted">{typeOf(p)}</span>
+                          )}
+                          {canWrite && (
+                            <select
+                              aria-label={`Move ${p.name} to column`}
+                              value={col.id}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => {
+                                const targetCol = columns.find((c) => c.id === e.target.value);
+                                if (targetCol) moveProjectToColumn(p, targetCol);
+                              }}
+                              className="h-6 rounded border border-line bg-paper px-1 text-[11px] text-ink"
+                            >
+                              {columns.map((c) => (
+                                <option key={c.id} value={c.id}>{c.label}</option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                      </article>
                     );
                   })}
+                  {!colCards.length && <p className="py-4 text-center text-xs text-muted">Drag projects here</p>}
                 </div>
               </section>
             );
@@ -154,7 +525,32 @@ function Projects() {
       )}
       {session.isOwner && <div className="mt-3"><RefurbHistoryCard /></div>}
       {adding && <NewProjectModal entities={writable} defaultEntity={session.entity?.id} onClose={() => setAdding(false)} onSaved={(p) => navigate(`/tasks/${p.id}`)} />}
-    </>
+      {colModal && (
+        <Modal
+          open
+          title={colModal.mode === 'add' ? 'Add Kanban column' : 'Rename Kanban column'}
+          onClose={() => setColModal(null)}
+          footer={
+            <>
+              <Button onClick={() => setColModal(null)}>Cancel</Button>
+              <Button variant="primary" disabled={!colModal.label.trim()} onClick={submitColumnModal}>
+                {colModal.mode === 'add' ? 'Add column' : 'Save name'}
+              </Button>
+            </>
+          }
+        >
+          <form onSubmit={submitColumnModal} className="space-y-3 text-left">
+            <TextInput
+              autoFocus
+              label="Column name"
+              placeholder="e.g. Snagging"
+              value={colModal.label}
+              onChange={(label) => setColModal((m) => ({ ...m, label }))}
+            />
+          </form>
+        </Modal>
+      )}
+    </div>
   );
 }
 

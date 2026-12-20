@@ -44,6 +44,13 @@ export const STEP_TYPES = {
     category: 'flow',
     canCommit: false,
   },
+  if: {
+    type: 'if',
+    label: 'If condition (AI)',
+    description: 'Evaluate plain-English conditions with AI and trigger actions or branch.',
+    category: 'flow',
+    canCommit: false,
+  },
   'approval.ask': {
     type: 'approval.ask',
     label: 'Ask approval',
@@ -87,6 +94,25 @@ export const STEP_TYPES = {
     canCommit: false,
   },
 };
+
+export const STEP_TYPE_ALIASES = {
+  email: 'email.send',
+  sms: 'sms.send',
+  call: 'call.place',
+  'call.outbound': 'call.place',
+  wait: 'wait.duration',
+  'wait.delay': 'wait.duration',
+  'ai.extract': 'ai.decide',
+  'calendar.hold': 'calendar.add',
+  'calendar.tentative': 'calendar.add',
+  'calendar.book': 'calendar.add',
+  'calendar.confirm': 'calendar.add',
+  'property.log': 'log',
+};
+
+export function canonicalStepType(type) {
+  return STEP_TYPE_ALIASES[type] || type;
+}
 
 export const STEP_TYPE_LIST = Object.values(STEP_TYPES);
 
@@ -466,14 +492,15 @@ function stepTextForCommitCheck(step) {
 }
 
 function isCommitCapableStep(step, recipeLimits = {}) {
+  const type = canonicalStepType(step?.type);
   const cfg = step?.config || {};
-  if (step.type === 'email.send' || step.type === 'sms.send') {
+  if (type === 'email.send' || type === 'sms.send') {
     if (cfg.commits === false) return false;
     if (cfg.commits === true) return true;
     const text = stepTextForCommitCheck(step);
     return COMMIT_INTENT_REGEX.test(text);
   }
-  if (step.type === 'call.place') {
+  if (type === 'call.place') {
     if (cfg.gatherInfoOnly === true) return false;
     const mayCommit = cfg.mayCommit ?? recipeLimits?.mayCommit ?? false;
     if (!mayCommit) return false;
@@ -481,7 +508,8 @@ function isCommitCapableStep(step, recipeLimits = {}) {
     const text = stepTextForCommitCheck(step);
     return COMMIT_INTENT_REGEX.test(text);
   }
-  if (step.type === 'calendar.add') {
+  if (type === 'calendar.add') {
+    if (step?.type === 'calendar.confirm' || step?.type === 'calendar.book') return true;
     return cfg.tentative === false || cfg.confirmed === true;
   }
   return false;
@@ -491,16 +519,17 @@ export function getStepTransitions(step, idx, steps) {
   const targets = [];
   const nextStep = idx + 1 < steps.length ? steps[idx + 1].id : null;
   const cfg = step?.config || {};
+  const type = canonicalStepType(step?.type);
 
-  if (step.type === 'branch') {
+  if (type === 'branch' || type === 'if') {
     for (const rule of cfg.rules || []) {
       const target = rule?.goto ?? rule?.next ?? rule?.target;
-      if (typeof target === 'string' && target) targets.push({ via: 'branch.rule', target });
+      if (typeof target === 'string' && target) targets.push({ via: `${type}.rule`, target });
     }
-    const elseTarget = cfg.else !== undefined ? cfg.else : step.next;
+    const elseTarget = cfg.else !== undefined ? cfg.else : (cfg.defaultNext !== undefined ? cfg.defaultNext : step.next);
     if (typeof elseTarget === 'string' && elseTarget) {
-      targets.push({ via: 'branch.else', target: elseTarget });
-    } else if (elseTarget === undefined && cfg.end !== true && nextStep) {
+      targets.push({ via: `${type}.else`, target: elseTarget });
+    } else if ((elseTarget === undefined || elseTarget === '') && cfg.end !== true && nextStep) {
       targets.push({ via: 'sequential', target: nextStep });
     }
     return targets;
@@ -582,7 +611,8 @@ export function validateRecipe(recipe) {
       stepIds.add(step.id);
     }
 
-    if (!step.type || !STEP_TYPES[step.type]) {
+    const canon = canonicalStepType(step.type);
+    if (!step.type || !STEP_TYPES[canon]) {
       addIssue('error', 'unknown_step_type', `Unknown step type "${step.type}".`, step.id || null);
     }
 
@@ -601,8 +631,8 @@ export function validateRecipe(recipe) {
       addIssue('error', 'safety_override', `Step "${step.id}" attempts to bypass mandatory AI disclosure.`, step.id);
     }
 
-    if (step.type === 'wait.event') {
-      const hasTimeout = Boolean(cfg.timeout || Number(cfg.timeoutHours) > 0 || Number(cfg.timeoutDays) > 0);
+    if (canon === 'wait.event') {
+      const hasTimeout = Boolean(cfg.timeout || Number(cfg.timeoutHours) > 0 || Number(cfg.timeoutDays) > 0 || Number(cfg.timeoutMinutes) > 0);
       if (!hasTimeout) {
         addIssue('error', 'wait_without_timeout', `wait.event step "${step.id}" must declare a timeout.`, step.id);
       }

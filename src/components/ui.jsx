@@ -47,13 +47,13 @@ export const TONE_TEXT = {
   purple: 'text-indigo-700',
 };
 
-/** Headline figure card, compact ClickUp bento style. `dark` makes the lead card ink with a lime figure. */
-export function Stat({ label, value, hint, dark, tone = 'neutral' }) {
+/** Headline figure card, compact ClickUp bento style. All cards share a uniform white style (F-121). */
+export function Stat({ label, value, hint, dark: _dark, tone = 'neutral' }) {
   return (
-    <div className={cx('min-w-0 rounded-xl px-2.5 py-2 sm:px-3.5 sm:py-2.5', dark ? 'bg-ink text-white shadow-card' : 'border border-line bg-white shadow-card')}>
-      <div className={cx('truncate text-[10.5px] font-semibold uppercase tracking-wide', dark ? 'text-white/65' : 'text-muted')}>{label}</div>
-      <div className={cx('mt-0.5 truncate font-display text-lg font-bold leading-tight tabular-nums sm:text-xl', dark ? (tone === 'danger' ? 'text-rose-300' : 'text-lime') : TONE_TEXT[tone] || 'text-ink')}>{value}</div>
-      {hint && <div className={cx('truncate text-[11px] leading-tight', dark ? 'text-white/55' : 'text-muted')} title={typeof hint === 'string' ? hint : undefined}>{hint}</div>}
+    <div className="min-w-0 rounded-xl border border-line bg-white px-2.5 py-2 shadow-card sm:px-3.5 sm:py-2.5">
+      <div className="truncate text-[10.5px] font-semibold uppercase tracking-wide text-muted">{label}</div>
+      <div className={cx('mt-0.5 truncate font-display text-lg font-bold leading-tight tabular-nums sm:text-xl', TONE_TEXT[tone] || 'text-ink')}>{value}</div>
+      {hint && <div className="truncate text-[11px] leading-tight text-muted" title={typeof hint === 'string' ? hint : undefined}>{hint}</div>}
     </div>
   );
 }

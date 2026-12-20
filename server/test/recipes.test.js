@@ -763,6 +763,177 @@ describe('connected operations', () => {
     await booking(run.id,4);
     expect((await calendarSyncPayload(db)).bookings[0].googleId).toBe(first.googleId);
   });
+
+  it('defaults seeded example recipes to disabled (F-119) and supports /api/recipes/runs (F-100)', async () => {
+    const listRes = await req('GET', '/api/recipes');
+    expect(listRes.status).toBe(200);
+    const examples = listRes.body.filter((r) => r.is_example);
+    expect(examples.length).toBeGreaterThan(0);
+    for (const ex of examples) {
+      expect(ex.enabled).toBe(false);
+    }
+
+    const runsRes = await req('GET', '/api/recipes/runs');
+    expect(runsRes.status).toBe(200);
+    expect(Array.isArray(runsRes.body)).toBe(true);
+    expect(runsRes.body.length).toBeGreaterThan(0);
+  });
+
+  it('attaches recipes to records and hydrates context on startRun (F-101)', async () => {
+    const created = await req('POST', '/api/recipes', {
+      name: 'Contact Attached Recipe',
+      attached_record_type: 'contact',
+      attached_record_id: ids.contact,
+      steps: [
+        { id: 'n1', type: 'notify', name: 'Notify', config: { title: 'Hi {{contact.name}}', message: '{{contact.email}}' } },
+      ],
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.attached_record_type).toBe('contact');
+    expect(created.body.attached_record_id).toBe(ids.contact);
+
+    const runRes = await req('POST', `/api/recipes/${created.body.id}/runs`, {
+      dryRun: true,
+      recordType: 'contact',
+      recordId: ids.contact,
+    });
+    expect(runRes.status).toBe(201);
+    expect(runRes.body.run.record_type).toBe('contact');
+    expect(runRes.body.run.record_id).toBe(ids.contact);
+    expect(runRes.body.run.inputs.contact.email).toBe('quotes@sample-roofing.example');
+
+    const filteredRuns = await req('GET', `/api/recipes/runs?record_type=contact&record_id=${ids.contact}`);
+    expect(filteredRuns.status).toBe(200);
+    expect(filteredRuns.body.some((r) => r.id === runRes.body.run.id)).toBe(true);
+  });
+
+  it('creates one-shot recipes and filters hidden_after > 90 days by default (F-130)', async () => {
+    const launched = await req('POST', '/api/recipes/one-shot', {
+      name: 'Quick One-Shot Outreach',
+      contact: { name: 'One Shot Roofer', email: 'oneshot@sample.example' },
+      channel: 'email',
+      subject: 'Urgent roof check',
+      instructions: 'Please confirm availability tomorrow.',
+      dryRun: true,
+    });
+    expect(launched.status).toBe(201);
+    expect(launched.body.recipe.is_one_shot).toBe(true);
+    expect(launched.body.run.one_shot).toBe(true);
+
+    const activeList = await req('GET', '/api/recipes?is_one_shot=true');
+    expect(activeList.status).toBe(200);
+    expect(activeList.body.some((r) => r.id === launched.body.recipe.id)).toBe(true);
+
+    // Backdate hidden_after to simulate >90 days old
+    await db.query("UPDATE recipes SET hidden_after = now() - interval '1 day' WHERE id = $1", [launched.body.recipe.id]);
+
+    const hiddenByDefault = await req('GET', '/api/recipes?is_one_shot=true');
+    expect(hiddenByDefault.body.some((r) => r.id === launched.body.recipe.id)).toBe(false);
+
+    const withHidden = await req('GET', '/api/recipes?is_one_shot=true&include_hidden=true');
+    expect(withHidden.body.some((r) => r.id === launched.body.recipe.id)).toBe(true);
+  });
+
+  it('evaluates plain-English If conditions with fallback actions & records ai_review (F-124, F-126)', async () => {
+    const created = await req('POST', '/api/recipes', {
+      name: 'If Action & AI Review Recipe',
+      steps: [
+        {
+          id: 'if_step',
+          type: 'if',
+          name: 'Check outcome',
+          config: {
+            rules: [
+              { condition: 'contact agrees to a viewing', action: 'update_calendar_viewing', note: 'Property viewing agreed' },
+              { condition: 'sends invoice', action: 'attach_invoice_to_property', note: 'Invoice received' },
+            ],
+            else: 'draft_step',
+          },
+        },
+        {
+          id: 'draft_step',
+          type: 'if',
+          name: 'Draft follow-up if disagreed',
+          config: {
+            rules: [
+              { condition: 'contact disagrees', action: 'draft_reply_to_drafts', note: 'Follow-up summary' },
+            ],
+          },
+        },
+      ],
+    });
+    expect(created.status).toBe(201);
+
+    const run = await startRun(db, created.body.id, {
+      dryRun: true,
+      inputs: {
+        propertyId: ids.property,
+        replyText: 'Yes, I agrees to a viewing on Tuesday at 10am.',
+        contact: { name: 'Sam Tenant', email: 'sam@sample.example' },
+      },
+    });
+    await tickScheduler(db, { onlyRunId: run.id, checkCronTriggers: false });
+
+    const runDetail = await req('GET', `/api/runs/${run.id}`);
+    expect(runDetail.status).toBe(200);
+    expect(runDetail.body.status).toBe('completed');
+    expect(runDetail.body.ai_review).toBeTruthy();
+    expect(typeof runDetail.body.ai_review.summary).toBe('string');
+    expect(runDetail.body.calendarEvents.some((ev) => /viewing/i.test(ev.title))).toBe(true);
+
+    // Verify draft_reply_to_drafts action inserts into email_drafts
+    const draftRun = await startRun(db, created.body.id, {
+      dryRun: true,
+      inputs: {
+        propertyId: ids.property,
+        replyText: 'Sorry, contact disagrees and declines.',
+        contact: { name: 'Sam Tenant', email: 'sam@sample.example' },
+      },
+    });
+    await tickScheduler(db, { onlyRunId: draftRun.id, checkCronTriggers: false });
+    const draftStep = await db.query(
+      "SELECT output FROM recipe_step_runs WHERE run_id = $1 AND step_id = 'draft_step' ORDER BY started_at DESC LIMIT 1",
+      [draftRun.id],
+    );
+    expect(draftStep.rows[0].output.actionsTaken[0].action).toBe('draft_reply_to_drafts');
+    const drafts = await db.query("SELECT * FROM email_drafts WHERE status = 'draft'");
+    expect(drafts.rows.length).toBeGreaterThan(0);
+  });
+
+  it('drafts call scripts and places one-shot calls with DNC gate & auto calendar booking (F-113)', async () => {
+    const draftRes = await req('POST', '/api/recipes/calls/draft-script', {
+      goal: 'Arrange a gas safety inspection viewing next Tuesday',
+      contactName: 'Alex Plumber',
+      company: 'Alex Heating',
+      propertyContext: '12 Oak Street',
+    });
+    expect(draftRes.status).toBe(200);
+    expect(draftRes.body.script).toContain('Alex Plumber');
+    expect(draftRes.body.disclosure).toContain('AI assistant');
+
+    const callRes = await req('POST', '/api/recipes/calls/one-shot', {
+      newContact: { name: 'Booking Agent', phone: '+447700900333', email: 'agent333@sample.example' },
+      propertyId: ids.property,
+      goal: 'Book Tuesday viewing',
+      script: draftRes.body.script,
+      guardrails: { maxMinutes: 5, mayCommit: true, autoBookCalendar: true },
+      mockScenario: 'booked',
+    });
+    expect(callRes.status).toBe(201);
+    expect(callRes.body.call.id).toBeTruthy();
+    expect(callRes.body.actionsTaken.some((a) => a.type === 'calendar_viewing_booked')).toBe(true);
+
+    // Do-not-call contact must still be blocked
+    const dnc = await req('POST', '/api/contacts', { name: 'DNC Contact', phone: '+447700900444', do_not_call: true });
+    expect(dnc.status).toBe(201);
+    const blocked = await req('POST', '/api/recipes/calls/one-shot', {
+      contactId: dnc.body.id,
+      goal: 'Attempt DNC call',
+      script: 'Hello',
+    });
+    expect(blocked.status).toBe(400);
+    expect(String(blocked.body?.error || '')).toMatch(/do[_ -]not[_ -]call/i);
+  });
 });
 
 it('prevents repeat dialling when Vapi accepts a request but the response is lost',async()=>{

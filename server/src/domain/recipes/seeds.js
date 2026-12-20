@@ -1057,7 +1057,7 @@ export async function ensureExampleRecipes(db) {
     const id = newId();
     await db.query(
       `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, trigger, inputs, limits, steps, tags)
-       VALUES ($1, $2, $3, $4, 1, true, true, $5, $6, $7, $8, $9)
+       VALUES ($1, $2, $3, $4, 1, false, true, $5, $6, $7, $8, $9)
        ON CONFLICT (slug) DO NOTHING`,
       [
         id,
@@ -1078,7 +1078,7 @@ export async function ensureExampleRecipes(db) {
         `INSERT INTO recipe_versions (id, recipe_id, version, snapshot)
          VALUES ($1, $2, 1, $3)
          ON CONFLICT (recipe_id, version) DO NOTHING`,
-        [newId(), id, JSON.stringify({ ...recipe, id, version: 1 })],
+        [newId(), id, JSON.stringify({ ...recipe, id, enabled: false, is_example: true, version: 1 })],
       );
       seeded += 1;
     }

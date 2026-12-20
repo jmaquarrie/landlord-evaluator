@@ -1,7 +1,7 @@
 // CRM table, HubSpot style: choose columns (custom fields included), sort, filter by trade,
 // star the core team, save views, act on many rows at once.
 import { useMemo, useState } from 'react';
-import { Button, Card, Modal, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -93,6 +93,7 @@ function Contacts({ initialTab = 'contacts' }) {
   const [companySort, setCompanySort] = useState({ key: 'name', dir: 'asc' });
   const [editingCompany, setEditingCompany] = useState(null);
   const [companyError, setCompanyError] = useState(null);
+  const [companyToast, setCompanyToast] = useState('');
   const menu = useContextMenu();
   const canWrite = session.isOwner || session.me?.write?.length > 0;
 
@@ -591,6 +592,16 @@ function Contacts({ initialTab = 'contacts' }) {
           </>
         }
       />
+      {companyToast && (
+        <div className="mb-2">
+          <Notice tone="success">
+            <div className="flex items-center justify-between gap-2">
+              <span>{companyToast}</span>
+              <button type="button" onClick={() => setCompanyToast('')} aria-label="Dismiss" className="text-xs font-semibold opacity-70 hover:opacity-100">✕</button>
+            </div>
+          </Notice>
+        </div>
+      )}
       {showArchive ? (
         <ArchivedContacts canWrite={canWrite} onChanged={contacts.reload} />
       ) : (
@@ -954,21 +965,6 @@ function Contacts({ initialTab = 'contacts' }) {
               <span className="hidden sm:inline">Click a column name to sort · right-click a row for actions</span>
             </div>
           </Card>
-
-          <section className="mt-4 space-y-2" aria-label="Companies">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="font-display text-base font-bold tracking-tight text-ink sm:text-lg">Companies</h2>
-                <p className="text-xs text-muted">Agencies, firms, lenders and contractors</p>
-              </div>
-              {canWrite && (
-                <Button size="sm" variant="primary" onClick={() => setEditingCompany({})}>
-                  Create company
-                </Button>
-              )}
-            </div>
-            {companiesCard}
-          </section>
         </>
       )}
       {menu.element}
@@ -979,23 +975,19 @@ function Contacts({ initialTab = 'contacts' }) {
           defs={customDefs}
           companies={companyList}
           onClose={() => setEditing(null)}
-          onSaved={(c) => {
+          onSaved={(c, meta) => {
             setEditing(null);
             contacts.reload();
+            if (meta?.createdCompany) {
+              companies.reload();
+              const msg = `Created company '${meta.createdCompany.name}'`;
+              if (!editing.id) {
+                try { sessionStorage.setItem('nectaros:contact-toast', msg); } catch { /* ignore */ }
+              } else {
+                setCompanyToast(msg);
+              }
+            }
             if (!editing.id) navigate(`/contact/${c.id}`);
-          }}
-        />
-      )}
-      {editingCompany && (
-        <CompanyModal
-          company={editingCompany.id ? editingCompany : null}
-          lists={lists.data}
-          defs={customCompanyDefs}
-          onClose={() => setEditingCompany(null)}
-          onSaved={() => {
-            setEditingCompany(null);
-            companies.reload();
-            contacts.reload();
           }}
         />
       )}
@@ -1086,6 +1078,7 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
     trades: contact?.trades || [], tags: (contact?.tags || []).join(', '), core_team: !!contact?.core_team, custom: contact?.custom || {},
     follow_up_days: contact?.follow_up_days ?? '', next_follow_up_on: contact?.next_follow_up_on || '',
   }));
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const pickCompany = (companyId) => {
@@ -1097,26 +1090,56 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
     });
   };
   const save = async () => {
+    setBusy(true);
+    setError(null);
     try {
-      const picked = companyList.find((x) => x.id === form.company_id);
+      const list = companiesProp === undefined && loadedCompanies.loading
+        ? await api.get('/api/companies', { sort: 'name', limit: 5000 })
+        : companyList;
+      const typedName = form.company.trim();
+      let companyId = form.company_id || null;
+      let companyName = typedName;
+      let createdCompany = null;
+      if (typedName) {
+        const picked = companyId ? list.find((x) => x.id === companyId) : null;
+        if (!picked || picked.name?.trim().toLowerCase() !== typedName.toLowerCase()) {
+          const existing = list.find((x) => x.name?.trim().toLowerCase() === typedName.toLowerCase());
+          if (existing) {
+            companyId = existing.id;
+            companyName = existing.name;
+          } else {
+            createdCompany = await api.post('/api/companies', { name: typedName });
+            companyId = createdCompany.id;
+            companyName = createdCompany.name;
+          }
+        } else {
+          companyName = picked.name;
+        }
+      } else if (companyId) {
+        const picked = list.find((x) => x.id === companyId);
+        companyName = picked?.name || '';
+      }
       const body = {
         ...form,
-        company_id: form.company_id || null,
-        company: form.company.trim() || picked?.name || '',
+        company_id: companyId,
+        company: companyName,
         preferred_channel: form.preferred_channel || null,
         do_not_call: !!form.do_not_call,
         tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean),
         follow_up_days: form.follow_up_days === '' || form.follow_up_days === null ? null : Math.max(0, Math.round(Number(form.follow_up_days)) || 0),
         next_follow_up_on: form.next_follow_up_on || null,
       };
-      onSaved(isEdit ? await api.patch(`/api/contacts/${contact.id}`, body) : await api.post('/api/contacts', body));
+      const saved = isEdit ? await api.patch(`/api/contacts/${contact.id}`, body) : await api.post('/api/contacts', body);
+      onSaved(saved, { createdCompany });
     } catch (e) {
       setError(e);
+    } finally {
+      setBusy(false);
     }
   };
   return (
     <Modal open wide title={isEdit ? 'Edit contact' : 'New contact'} onClose={onClose}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name}>Save</Button></>}>
+      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={save} disabled={busy || !form.name.trim()}>{busy ? 'Saving…' : 'Save'}</Button></>}>
       <div className="space-y-4">
         <ErrorNotice error={error} />
         <div className="grid gap-3 sm:grid-cols-2">
@@ -1128,7 +1151,21 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
             onChange={pickCompany}
             options={companyOptions}
           />
-          <TextInput label="Company name" hint="Synced when choosing a company, or enter text" value={form.company} onChange={(v) => set({ company: v })} />
+          <div>
+            <TextInput
+              label="Company name"
+              list="contact-company-options"
+              hint="Matches existing company or creates a new one automatically"
+              value={form.company}
+              onChange={(v) => {
+                const match = companyList.find((x) => x.name?.trim().toLowerCase() === v.trim().toLowerCase());
+                set({ company: v, company_id: match ? match.id : '' });
+              }}
+            />
+            <datalist id="contact-company-options">
+              {companyList.map((co) => <option key={co.id} value={co.name} />)}
+            </datalist>
+          </div>
           <TextInput label="Email" type="email" value={form.email} onChange={(v) => set({ email: v })} />
           <TextInput label="Phone" value={form.phone} onChange={(v) => set({ phone: v })} />
           <Select

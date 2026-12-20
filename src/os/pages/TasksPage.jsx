@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Card, EmptyState, Modal, Select, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Modal, Notice, Segmented, Select, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
@@ -18,7 +18,7 @@ const flags = {urgent:'text-rose-600',high:'text-orange-600',normal:'text-sky-70
 const options = obj => Object.entries(obj).map(([value,label]) => ({value,label}));
 const path = id => id ? '/tasks/'+encodeURIComponent(id) : '/tasks';
 const box = 'h-9 min-w-0 rounded-md border border-line bg-white px-2.5 text-sm focus:border-teal';
-const grid = 'grid grid-cols-[minmax(0,1fr)_32px] items-center gap-2 px-3 md:grid-cols-[minmax(0,1fr)_115px_110px_88px_85px_32px]';
+const grid = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 md:grid-cols-[minmax(0,1fr)_115px_110px_88px_85px_auto]';
 const shapes = {
   List:'M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1',
   Board:'M3 4h5v16H3zM11 4h4v10h-4zM18 4h4v13h-4z',
@@ -50,6 +50,7 @@ function Workspace({projectId,taskId}) {
   const {syncNow} = useStore();
   const filter = {...entityFilter(session),property_id:session.property?.id};
   const projects = useLoad(()=>loadAll('projects',filter),'projects');
+  const propertiesLoad = useLoad(()=>loadAll('properties',{...entityFilter(session),sort:'name'}),'properties');
   const tasks = useLoad(()=>loadAll('tasks',projectId ? {project_id:projectId} : {}),'tasks');
   const contacts = useLoad(()=>loadAll('contacts',{sort:'name'}),'contacts');
   const [view,setView] = useState('List');
@@ -58,12 +59,16 @@ function Workspace({projectId,taskId}) {
   const [owner,setOwner] = useState('');
   const [sort,setSort] = useState('created');
   const [collapsed,setCollapsed] = useState(new Set());
+  const [collapsedProjects,setCollapsedProjects] = useState(new Set());
   const [editor,setEditor] = useState(null);
-  const [creating,setCreating] = useState(false);
+  const [creating,setCreating] = useState(null); // null or { property_id, entity_id }
+  const [oneShotTask,setOneShotTask] = useState(null);
+  const [recipeNotice,setRecipeNotice] = useState(null);
   const [error,setError] = useState(null);
   const [busy,setBusy] = useState(false);
   const [drag,setDrag] = useState(null);
   const people = useMemo(()=>new Map((contacts.data || []).map(c=>[c.id,c.name])),[contacts.data]);
+  const propById = useMemo(()=>new Map((propertiesLoad.data || []).map(pr=>[pr.id,pr])),[propertiesLoad.data]);
   const all = projects.data || [];
   const current = all.find(p=>p.id===projectId);
   const scope = projectId ? all.filter(p=>p.id===projectId) : all;
@@ -86,6 +91,31 @@ function Workspace({projectId,taskId}) {
   const groups = groupBy(matches,'project_id');
   const totals = groupBy(rows,'project_id');
   const cards = scope.map(p=>({p,tasks:groups.get(p.id)||[],prog:projectProgress(totals.get(p.id)||[])})).filter(c=>!filtered || c.tasks.length);
+
+  // Hierarchical grouping: Property -> Projects -> Tasks
+  const propertyBuckets = useMemo(() => {
+    const map = new Map();
+    for (const c of cards) {
+      const pid = c.p.property_id && propById.has(c.p.property_id) ? c.p.property_id : '__unassigned__';
+      if (!map.has(pid)) map.set(pid, []);
+      map.get(pid).push(c);
+    }
+    if (!filtered && session.property?.id && propById.has(session.property.id) && !map.has(session.property.id)) {
+      map.set(session.property.id, []);
+    }
+    const entries = [...map.entries()].map(([pid, projCards]) => ({
+      pid,
+      property: pid === '__unassigned__' ? null : propById.get(pid),
+      cards: projCards,
+    }));
+    entries.sort((a, b) => {
+      if (a.pid === '__unassigned__') return 1;
+      if (b.pid === '__unassigned__') return -1;
+      return String(a.property?.name || '').localeCompare(String(b.property?.name || ''));
+    });
+    return entries;
+  }, [cards, propById, filtered, session.property?.id]);
+
   const edit = taskId ? byId.get(taskId) : editor;
   const close = () => {setEditor(null); if (taskId) navigate(path(projectId));};
   function add(project=writable[0], parent=null, state='todo') {
@@ -100,6 +130,7 @@ function Workspace({projectId,taskId}) {
     if (saved.done_at && session.isOwner && ['completion','refi','refi-complete'].includes(saved.data?.key)) syncNow().catch(()=>{});
     if (!task.id) {
       setCollapsed(prev=>{const next=new Set(prev);next.delete(saved.parent_id);return next;});
+      setCollapsedProjects(prev=>{const next=new Set(prev);next.delete(saved.project_id);return next;});
       setStatus(''); setOwner(''); setSearch('');
     }
   }
@@ -108,6 +139,14 @@ function Workspace({projectId,taskId}) {
     setBusy(true);setError(null);
     try { await save(t,statusPatch(t,state)); } catch(e){setError(e);} finally {setBusy(false);}
   }
+  const toggleProjectCollapse = (pid) => {
+    setCollapsedProjects((prev) => {
+      const next = new Set(prev);
+      if (next.has(pid)) next.delete(pid);
+      else next.add(pid);
+      return next;
+    });
+  };
   if (projects.loading || tasks.loading) return <Loading/>;
   if (projects.error || tasks.error) return <ErrorNotice error={projects.error || tasks.error} onRetry={()=>{projects.reload();tasks.reload();}}/>;
   if (projectId && !current) return <Card>Project unavailable in this workspace. <a className="text-teal underline" href="#/tasks">All tasks</a></Card>;
@@ -136,7 +175,7 @@ function Workspace({projectId,taskId}) {
       </div>
       <div className="flex flex-wrap gap-2">
         <a href="#/projects" className="flex items-center gap-1.5 px-2 text-sm font-medium text-teal"><Icon name="Folder"/>Projects</a>
-        {!!entities.length && <Button onClick={()=>setCreating(true)}>+ New project</Button>}
+        {!!entities.length && <Button onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>+ New project</Button>}
         {!!writable.length && <Button variant="primary" onClick={()=>add()}>+ Add task</Button>}
       </div>
     </div>
@@ -148,7 +187,26 @@ function Workspace({projectId,taskId}) {
         className={cx('flex items-center gap-1.5 border-b-2 px-3 py-3 text-sm font-medium',view===v?'border-teal text-teal':'border-transparent text-muted hover:text-ink')}><Icon name={v}/>{v}</button>)}</div>
       {current && <a href={'#/project/'+current.id} className="ml-auto mb-2 text-sm text-teal">Project details</a>}
     </div>
-    <ErrorNotice error={error || contacts.error}/>
+    <ErrorNotice error={error || contacts.error || propertiesLoad.error}/>
+    {recipeNotice && (
+      <Notice tone="success">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>
+            1-shot recipe started for <strong>{recipeNotice.taskName}</strong>.
+          </span>
+          <div className="flex items-center gap-2">
+            {recipeNotice.runId && (
+              <a href={`#/recipes/runs/${encodeURIComponent(recipeNotice.runId)}`} className="font-semibold underline">
+                Open recipe run →
+              </a>
+            )}
+            <button type="button" onClick={() => setRecipeNotice(null)} className="text-xs underline">
+              Dismiss
+            </button>
+          </div>
+        </div>
+      </Notice>
+    )}
     {scope.length>0 && <div className="flex flex-wrap items-center gap-2">
       <input className={box+' flex-1 basis-48'} type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
       <select className={box} aria-label="Filter status" value={status} onChange={e=>setStatus(e.target.value)}>
@@ -165,7 +223,7 @@ function Workspace({projectId,taskId}) {
       {filtered && <Button onClick={()=>{setSearch('');setOwner('');setStatus('');}}>Clear</Button>}
     </div>}
     {!scope.length ? <EmptyState title="Start your first project" body={entities.length?'Create a blank project or use a template to schedule your tasks.':'A project needs an owning entity with write access.'}
-      action={entities.length ? <Button variant="primary" onClick={()=>setCreating(true)}>New project</Button> : session.isOwner && <a href="#/settings/entities" className="text-teal underline">Manage entities</a>}/> :
+      action={entities.length ? <Button variant="primary" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>New project</Button> : session.isOwner && <a href="#/settings/entities" className="text-teal underline">Manage entities</a>}/> :
     filtered && !matches.length ? <EmptyState title="No matching tasks" body="Try another search or clear the filters."/> :
     view==='Calendar' ? <ProjectsCalendar cards={cards} onTask={setEditor}/> :
     view==='Board' ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -192,9 +250,16 @@ function Workspace({projectId,taskId}) {
                 {nested.length>0 && <span className="block text-xs text-muted">{nested.filter(x=>x.done_at).length}/{nested.length} subtasks</span>}
                 <span className="flex items-center justify-between">{flag(t)}{date(t)}</span>
               </button>
-              <div className="mt-3 flex items-center justify-between gap-1 border-t border-line pt-2">{avatar(t)}
-                {session.canWrite(project.entity_id) && <button className="px-2 text-lg text-teal" title="Add subtask" aria-label={'Add subtask to '+t.name} onClick={()=>add(project,t)}>+</button>}
-                {badge(t)}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-line pt-2">{avatar(t)}
+                <div className="flex items-center gap-1">
+                  {session.isOwner && (
+                    <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[11px] text-teal" onClick={()=>setOneShotTask(t)}>
+                      + 1-shot recipe
+                    </Button>
+                  )}
+                  {session.canWrite(project.entity_id) && <button className="px-2 text-lg text-teal" title="Add subtask" aria-label={'Add subtask to '+t.name} onClick={()=>add(project,t)}>+</button>}
+                  {badge(t)}
+                </div>
               </div>
             </article>;
           })}
@@ -202,60 +267,166 @@ function Workspace({projectId,taskId}) {
         </section>;
       })}
     </div> :
-    cards.map(({p,tasks:group,prog})=>{
-      const canWrite=session.canWrite(p.entity_id);
-      return <section key={p.id} className="overflow-hidden rounded-xl border border-line bg-white">
-        <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-teal-soft text-teal"><Icon name="Folder"/></span>
-          <h2 className="min-w-0 break-words font-display font-semibold"><a href={'#'+path(p.id)}>{p.name}</a></h2>
-          <span className="text-xs text-muted">{session.entityById[p.entity_id]?.name}</span>
-          <div className="ml-auto flex items-center gap-2 text-xs text-muted">
-            <div className="h-1.5 w-20 rounded-full bg-paper"><div className="h-full rounded-full bg-teal" style={{width:(prog.total ? prog.done/prog.total*100 : 0)+'%'}}/></div>
-            {prog.done}/{prog.total} done
-          </div>
-          <a href={'#/project/'+p.id} className="text-xs font-medium text-teal">Details</a>
-        </div>
-        {group.length>0 && <div className={cx(grid,'border-b border-line bg-paper/50 py-2 text-xs font-medium text-muted')}>
-          <span className="pl-7">Task</span><span className="hidden md:block">Status</span><span className="hidden md:block">Assignee</span>
-          <span className="hidden md:block">Due date</span><span className="hidden md:block">Priority</span>
-        </div>}
-        {outline(group,filtered?new Set():collapsed).map(({task:t,depth,count})=>
-          <div key={t.id} className={cx(grid,'border-b border-line py-2 text-sm last:border-0 hover:bg-paper/40')}>
-            <div className="min-w-0" style={{paddingLeft:Math.min(depth,4)*18}}>
-              <div className="flex items-center gap-2">
-                {count && !filtered ? <button aria-expanded={!collapsed.has(t.id)} aria-label={'Toggle subtasks of '+t.name} className="w-5 shrink-0 text-muted"
-                  onClick={()=>{const next=new Set(collapsed);next.has(t.id)?next.delete(t.id):next.add(t.id);setCollapsed(next);}}>{collapsed.has(t.id)?'▸':'▾'}</button> :
-                  <span className="w-5 shrink-0 text-center text-muted">{t.parent_id && <Icon name="Child"/>}</span>}
-                <input type="checkbox" aria-label={'Complete '+t.name} checked={!!t.done_at} disabled={!canWrite || busy} className="h-4 w-4 shrink-0 accent-teal"
-                  onChange={()=>change(t,t.done_at?'todo':'done')}/>
-                <button className="min-w-0 flex-1 text-left" onClick={()=>setEditor(t)}>
-                  <span className={cx('break-words font-medium',t.done_at && 'text-muted line-through')}>{t.name}</span>
-                  {count>0 && <span className="ml-2 rounded bg-paper px-1.5 py-0.5 text-xs text-muted">{count} {count===1?'subtask':'subtasks'}</span>}
-                  <span className="ml-2">{hints(t)}</span>
-                </button>
+    <div className="space-y-4">
+      {propertyBuckets.map(({ pid, property, cards: propCards }) => {
+        const openCount = propCards.reduce((s, c) => s + (c.prog.total - c.prog.done), 0);
+        return (
+          <section key={pid} className="rounded-xl border border-line bg-paper/45 p-2.5 sm:p-3">
+            <header className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-ink text-xs font-bold text-white" aria-hidden="true">
+                  {property ? 'P' : 'G'}
+                </span>
+                <div className="min-w-0">
+                  <h2 className="truncate font-display text-sm font-bold text-ink sm:text-[15px]">
+                    {property ? (
+                      <a href={`#/property/${property.id}`} className="hover:text-teal hover:underline">
+                        {property.name}
+                      </a>
+                    ) : (
+                      'Unassigned / General'
+                    )}
+                  </h2>
+                  <p className="truncate text-[11px] text-muted">
+                    {property ? [property.address, property.postcode].filter(Boolean).join(' · ') || 'Property' : 'Projects not linked to a property'}
+                    {' · '}
+                    {propCards.length} {propCards.length === 1 ? 'project' : 'projects'} · {openCount} open
+                  </p>
+                </div>
               </div>
-              <div className="ml-7 mt-1 flex flex-wrap items-center gap-2 md:hidden">{badge(t)}{date(t)}{flag(t)}{avatar(t)}</div>
+            </header>
+
+            <div className="space-y-2.5">
+              {propCards.map(({ p, tasks: group, prog }) => {
+                const canWrite = session.canWrite(p.entity_id);
+                const isProjectCollapsed = !filtered && collapsedProjects.has(p.id);
+                return (
+                  <section key={p.id} className="overflow-hidden rounded-xl border border-line bg-white shadow-card">
+                    <div className="flex flex-wrap items-center gap-2.5 border-b border-line px-3 py-2.5 sm:px-4">
+                      <button
+                        type="button"
+                        aria-expanded={!isProjectCollapsed}
+                        aria-label={`${isProjectCollapsed ? 'Expand' : 'Collapse'} project ${p.name}`}
+                        onClick={() => toggleProjectCollapse(p.id)}
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs text-muted hover:bg-paper hover:text-ink"
+                      >
+                        {isProjectCollapsed ? '▸' : '▾'}
+                      </button>
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-teal-soft text-teal"><Icon name="Folder"/></span>
+                      <h3 className="min-w-0 break-words font-display text-sm font-semibold">
+                        <a href={'#'+path(p.id)} className="hover:text-teal hover:underline">{p.name}</a>
+                      </h3>
+                      <span className="inline-flex h-5 items-center rounded-full border border-line bg-paper px-2 text-[11px] font-semibold tabular-nums text-muted">
+                        {filtered ? `${group.length} shown` : `${prog.done}/${prog.total}`}
+                      </span>
+                      <span className="text-xs text-muted">{session.entityById[p.entity_id]?.name}</span>
+                      <div className="ml-auto flex items-center gap-2 text-xs text-muted">
+                        <div className="hidden h-1.5 w-20 rounded-full bg-paper sm:block">
+                          <div className="h-full rounded-full bg-teal" style={{width:(prog.total ? prog.done/prog.total*100 : 0)+'%'}}/>
+                        </div>
+                        <a href={'#/project/'+p.id} className="text-xs font-medium text-teal hover:underline">Details</a>
+                      </div>
+                    </div>
+
+                    {!isProjectCollapsed && (
+                      <>
+                        {group.length>0 && <div className={cx(grid,'border-b border-line bg-paper/50 py-1.5 text-xs font-medium text-muted')}>
+                          <span className="pl-7">Task</span><span className="hidden md:block">Status</span><span className="hidden md:block">Assignee</span>
+                          <span className="hidden md:block">Due date</span><span className="hidden md:block">Priority</span><span className="hidden md:block" />
+                        </div>}
+                        {outline(group,filtered?new Set():collapsed).map(({task:t,depth,count})=>
+                          <div key={t.id} className={cx(grid,'border-b border-line py-2 text-sm last:border-0 hover:bg-paper/40')}>
+                            <div className="min-w-0" style={{paddingLeft:Math.min(depth,4)*18}}>
+                              <div className="flex items-center gap-2">
+                                {count && !filtered ? <button aria-expanded={!collapsed.has(t.id)} aria-label={'Toggle subtasks of '+t.name} className="w-5 shrink-0 text-muted"
+                                  onClick={()=>{const next=new Set(collapsed);next.has(t.id)?next.delete(t.id):next.add(t.id);setCollapsed(next);}}>{collapsed.has(t.id)?'▸':'▾'}</button> :
+                                  <span className="w-5 shrink-0 text-center text-muted">{t.parent_id && <Icon name="Child"/>}</span>}
+                                <input type="checkbox" aria-label={'Complete '+t.name} checked={!!t.done_at} disabled={!canWrite || busy} className="h-4 w-4 shrink-0 accent-teal"
+                                  onChange={()=>change(t,t.done_at?'todo':'done')}/>
+                                <button className="min-w-0 flex-1 text-left" onClick={()=>setEditor(t)}>
+                                  <span className={cx('break-words font-medium',t.done_at && 'text-muted line-through')}>{t.name}</span>
+                                  {count>0 && <span className="ml-2 rounded bg-paper px-1.5 py-0.5 text-xs text-muted">{count} {count===1?'subtask':'subtasks'}</span>}
+                                  <span className="ml-2">{hints(t)}</span>
+                                </button>
+                              </div>
+                              <div className="ml-7 mt-1 flex flex-wrap items-center gap-2 md:hidden">{badge(t)}{date(t)}{flag(t)}{avatar(t)}</div>
+                            </div>
+                            <div className="hidden md:block">{badge(t)}</div><div className="hidden md:block">{avatar(t)}</div>
+                            <div className="hidden md:block">{date(t)}</div><div className="hidden md:block">{flag(t)}</div>
+                            <div className="flex items-center justify-end gap-1">
+                              {session.isOwner && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-7 px-2 text-xs text-teal"
+                                  onClick={() => setOneShotTask(t)}
+                                >
+                                  + 1-shot recipe
+                                </Button>
+                              )}
+                              {canWrite && <button type="button" title="Add subtask" aria-label={'Add subtask to '+t.name} className="h-7 w-7 rounded-md text-lg leading-none text-teal hover:bg-teal-soft" onClick={()=>add(p,t)}>+</button>}
+                            </div>
+                          </div>)}
+                        {canWrite ? (
+                          <button
+                            type="button"
+                            className="w-full border-t border-line/70 px-4 py-2 text-left text-xs font-semibold text-teal hover:bg-teal-soft/40"
+                            onClick={()=>add(p)}
+                          >
+                            + Task
+                          </button>
+                        ) : (
+                          !group.length && <p className="p-3 text-sm text-muted">No tasks yet.</p>
+                        )}
+                      </>
+                    )}
+                  </section>
+                );
+              })}
             </div>
-            <div className="hidden md:block">{badge(t)}</div><div className="hidden md:block">{avatar(t)}</div>
-            <div className="hidden md:block">{date(t)}</div><div className="hidden md:block">{flag(t)}</div>
-            {canWrite && <button type="button" title="Add subtask" aria-label={'Add subtask to '+t.name} className="h-8 rounded-md text-lg text-teal hover:bg-teal-soft" onClick={()=>add(p,t)}>+</button>}
-          </div>)}
-        {canWrite ? <button className="w-full px-5 py-3 text-left text-sm font-medium text-teal hover:bg-teal-soft/50" onClick={()=>add(p)}>+ Add task</button> :
-          !group.length && <p className="p-4 text-sm text-muted">No tasks yet.</p>}
-      </section>;
-    })}
-    {creating && <NewProjectModal entities={entities} defaultEntity={entities.find(e=>e.id===session.entity?.id)?.id}
-      defaults={{property_id:session.property?.id || ''}} onClose={()=>setCreating(false)}
-      onSaved={p=>{setCreating(false);navigate(path(p.id));}}/>}
+
+            {!!entities.length && (
+              <div className="mt-2.5 flex justify-start">
+                <Button
+                  size="sm"
+                  onClick={() => setCreating({ property_id: property?.id || '', entity_id: property?.entity_id || session.entity?.id || '' })}
+                >
+                  + Project
+                </Button>
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </div>}
+    {creating && <NewProjectModal entities={entities} defaultEntity={creating.entity_id || entities.find(e=>e.id===session.entity?.id)?.id}
+      defaults={creating.property_id ? { property_id: creating.property_id } : {}} onClose={()=>setCreating(null)}
+      onSaved={()=>{setCreating(null); projects.reload();}}/>}
     {edit && <TaskEditor key={edit.id||'new'} task={edit} projects={edit.id?scope:writable} rows={rows} people={people}
-      canWrite={session.canWrite(byProject.get(edit.project_id).entity_id)} onClose={close}
+      canWrite={session.canWrite(byProject.get(edit.project_id).entity_id)} isOwner={session.isOwner}
+      onOneShot={edit.id ? () => setOneShotTask(edit) : null}
+      onClose={close}
       onSave={async patch=>{if (Object.keys(patch).length) await save(edit,patch);close();}}
       onDelete={async()=>{await api.del('/api/tasks/'+edit.id);tasks.setData(list=>list.filter(t=>t.id!==edit.id));close();}}
       onComment={replace}/>}
+    {oneShotTask && (
+      <OneShotRecipeModal
+        task={oneShotTask}
+        project={byProject.get(oneShotTask.project_id)}
+        property={propById.get(byProject.get(oneShotTask.project_id)?.property_id)}
+        contacts={contacts.data || []}
+        onClose={() => setOneShotTask(null)}
+        onStarted={(res) => {
+          const runId = res?.run?.id || res?.id || null;
+          setRecipeNotice({ taskName: oneShotTask.name, runId });
+          setOneShotTask(null);
+        }}
+      />
+    )}
   </div>;
 }
 
-function TaskEditor({task,projects,rows,people,canWrite,onClose,onSave,onDelete,onComment}) {
+function TaskEditor({task,projects,rows,people,canWrite,isOwner,onOneShot,onClose,onSave,onDelete,onComment}) {
   const [form,setForm] = useState({
     project_id:task.project_id, parent_id:task.parent_id||'', name:task.name||'', stage:task.stage||'',
     owner_contact_id:task.owner_contact_id||'', due_on:task.due_on||'', priority:task.priority||'normal',
@@ -295,6 +466,11 @@ function TaskEditor({task,projects,rows,people,canWrite,onClose,onSave,onDelete,
   return <Modal open wide title={task.id ? 'Task details' : form.parent_id ? 'New subtask' : 'New task'} onClose={close}
     footer={<>
       {task.id && canWrite && <Button className="mr-auto" variant="danger" disabled={busy} onClick={remove}>Delete</Button>}
+      {task.id && isOwner && onOneShot && (
+        <Button disabled={busy} onClick={() => { close(); onOneShot(); }}>
+          + 1-shot recipe
+        </Button>
+      )}
       <Button onClick={close}>{canWrite?'Cancel':'Close'}</Button>
       {canWrite && <Button variant="primary" disabled={busy || !form.name.trim()} onClick={save}>{task.id?'Save changes':form.parent_id?'Create subtask':'Create task'}</Button>}
     </>}>
@@ -364,4 +540,218 @@ function TaskEditor({task,projects,rows,people,canWrite,onClose,onSave,onDelete,
       <ErrorNotice error={error}/>
     </div>
   </Modal>;
+}
+
+function OneShotRecipeModal({ task, project, property, contacts, onClose, onStarted }) {
+  const initialContact = contacts.find((c) => c.id === task.owner_contact_id) || null;
+  const [contactId, setContactId] = useState(initialContact?.id || '');
+  const [channel, setChannel] = useState(initialContact?.phone ? 'call.place' : 'email.send');
+  const [name, setName] = useState(initialContact?.name || task.data?.owner || '');
+  const [email, setEmail] = useState(initialContact?.email || '');
+  const [phone, setPhone] = useState(initialContact?.phone || '');
+  const [subject, setSubject] = useState(`${property ? `${property.name}: ` : ''}${task.name}`);
+  const [goal, setGoal] = useState(
+    `Following up on task "${task.name}"${project ? ` (${project.name})` : ''}${property ? ` at ${property.name}` : ''}. Please confirm status and next steps.`,
+  );
+  const [dryRun, setDryRun] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const pickContact = (id) => {
+    setContactId(id);
+    const c = contacts.find((x) => x.id === id);
+    if (c) {
+      setName(c.name || '');
+      setEmail(c.email || '');
+      setPhone(c.phone || '');
+    }
+  };
+
+  const validDestination =
+    channel === 'email.send' ? Boolean(email.trim()) : Boolean(phone.trim());
+  const canSubmit = !busy && Boolean(name.trim()) && Boolean(goal.trim()) && validDestination && (channel !== 'email.send' || Boolean(subject.trim()));
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!canSubmit) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const actionStep =
+        channel === 'email.send'
+          ? {
+              id: 'action0',
+              type: 'email.send',
+              label: `Email ${name.trim()}`,
+              config: {
+                to: '{{inputs.email}}',
+                subject: subject.trim(),
+                body: goal.trim(),
+              },
+            }
+          : channel === 'sms.send'
+            ? {
+                id: 'action0',
+                type: 'sms.send',
+                label: `SMS ${name.trim()}`,
+                config: {
+                  to: '{{inputs.phone}}',
+                  body: goal.trim(),
+                },
+              }
+            : {
+                id: 'action0',
+                type: 'call.place',
+                label: `Call ${name.trim()}`,
+                config: {
+                  to: '{{inputs.phone}}',
+                  contactName: '{{inputs.name}}',
+                  purpose: task.name,
+                  goal: goal.trim(),
+                  brief: goal.trim(),
+                },
+              };
+
+      const steps = [
+        {
+          id: 'review0',
+          type: 'approval.ask',
+          label: `Approve 1-shot ${channel === 'email.send' ? 'email' : channel === 'sms.send' ? 'SMS' : 'call'}`,
+          config: {
+            title: `${channel === 'email.send' ? 'Email' : channel === 'sms.send' ? 'SMS' : 'Call'} ${name.trim()} — ${task.name}`,
+            summary: channel === 'email.send' ? `${subject.trim()}\n\n${goal.trim()}` : goal.trim(),
+            kind: 'recipe',
+            timeoutHours: 48,
+            options: [],
+          },
+          onSuccess: 'action0',
+        },
+        actionStep,
+      ];
+
+      const inputsList = [
+        { key: 'name', label: 'Contact name', type: 'text', required: true },
+        ...(channel === 'email.send'
+          ? [{ key: 'email', label: 'Email', type: 'text', required: true }]
+          : [{ key: 'phone', label: 'Phone', type: 'text', required: true }]),
+      ];
+
+      const recipePayload = {
+        name: `1-shot: ${task.name}`.slice(0, 120),
+        description: `Single-use recipe for task "${task.name}"`,
+        enabled: true,
+        is_one_shot: true,
+        attached_record_type: 'task',
+        attached_record_id: task.id,
+        trigger: { kind: 'manual', builder: 'one-shot' },
+        inputs: inputsList,
+        limits: {
+          mayCommit: false,
+          maxSpendGBP: 0,
+          maxCallsPerRun: 1,
+          maxCallMinutes: 6,
+          expiresAfterDays: 7,
+        },
+        steps,
+        tags: ['one-shot', 'task'],
+      };
+
+      const created = await api.post('/api/recipes', recipePayload);
+      const runPayload = {
+        inputs: {
+          recordType: 'task',
+          recordId: task.id,
+          taskId: task.id,
+          taskName: task.name,
+          projectId: project?.id || '',
+          propertyId: property?.id || '',
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+        },
+        dryRun,
+        record_type: 'task',
+        record_id: task.id,
+        one_shot: true,
+        ...(property?.id ? { propertyId: property.id } : {}),
+      };
+      const runRes = await api.post(`/api/recipes/${created.id}/runs`, runPayload);
+      onStarted(runRes);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      title={`+ 1-shot recipe · ${task.name}`}
+      onClose={() => !busy && onClose()}
+      footer={
+        <>
+          <Button disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={!canSubmit} onClick={submit}>
+            {busy ? 'Starting…' : dryRun ? 'Start dry run' : 'Create & run recipe'}
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={submit} className="space-y-3 text-left">
+        <ErrorNotice error={error} />
+        <p className="text-xs text-muted">
+          Create and run a single-use outreach recipe linked to this task. Outbound steps pause for your approval first.
+        </p>
+        <div>
+          <div className="mb-1 text-[11px] font-medium text-muted">Channel</div>
+          <Segmented
+            size="sm"
+            label="Channel"
+            value={channel}
+            onChange={setChannel}
+            options={[
+              { value: 'call.place', label: 'AI Call' },
+              { value: 'email.send', label: 'Email' },
+              { value: 'sms.send', label: 'SMS' },
+            ]}
+          />
+        </div>
+        {contacts.length > 0 && (
+          <Select
+            label="Prefill from saved contact (optional)"
+            value={contactId}
+            onChange={pickContact}
+            options={[
+              { value: '', label: 'Manual entry…' },
+              ...contacts.map((c) => ({
+                value: c.id,
+                label: `${c.name}${c.phone || c.email ? ` (${c.phone || c.email})` : ''}`,
+              })),
+            ]}
+          />
+        )}
+        <div className="grid gap-2.5 sm:grid-cols-3">
+          <TextInput label="Contact name *" value={name} onChange={setName} placeholder="Jane Smith" />
+          <TextInput label={`Email${channel === 'email.send' ? ' *' : ''}`} type="email" value={email} onChange={setEmail} placeholder="jane@example.com" />
+          <TextInput label={`Phone${channel !== 'email.send' ? ' *' : ''}`} value={phone} onChange={setPhone} placeholder="+447..." />
+        </div>
+        {channel === 'email.send' && (
+          <TextInput label="Email subject *" value={subject} onChange={setSubject} />
+        )}
+        <TextArea
+          rows={3}
+          label={channel === 'email.send' ? 'Email message *' : channel === 'sms.send' ? 'SMS text *' : 'Call goal & brief *'}
+          value={goal}
+          onChange={setGoal}
+        />
+        <Toggle
+          checked={dryRun}
+          onChange={setDryRun}
+          label="Simulate as dry run"
+          hint="Test the sequence without sending a live call, email, or SMS."
+        />
+      </form>
+    </Modal>
+  );
 }

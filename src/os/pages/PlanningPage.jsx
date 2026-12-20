@@ -111,9 +111,9 @@ export function SellOrHold({ p }) {
             className={cx('rounded-full px-3 py-1 font-medium', years === y ? 'bg-ink text-white' : 'bg-white ring-1 ring-line')}>{y} years</button>
         ))}
       </div>
-      <div className={cx('rounded-lg p-3 sm:p-4', 'bg-ink text-white')}>
-        <div className="text-xs text-white/70">After {x.years} years, in today's assumptions</div>
-        <div className="mt-1 font-display text-2xl font-bold"><span className="text-lime">{x.better === 'hold' ? 'Holding' : 'Selling now'}</span> comes out about {g(x.difference)} ahead</div>
+      <div className="rounded-xl border border-line bg-white p-3 sm:p-4 text-ink shadow-card">
+        <div className="text-xs font-medium text-muted">After {x.years} years, in today's assumptions</div>
+        <div className="mt-1 font-display text-2xl font-bold text-ink"><span className="text-teal">{x.better === 'hold' ? 'Holding' : 'Selling now'}</span> comes out about {g(x.difference)} ahead</div>
       </div>
       <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
         <Card title="Sell now">

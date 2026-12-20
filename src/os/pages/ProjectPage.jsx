@@ -2,7 +2,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery } from '../../router.js';
 import { useEffect, useState } from 'react';
-import { Button, Card, Notice, Row, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Row, Select, Tag, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -267,7 +267,7 @@ function Project({ id }) {
           {canWrite && (
             <Button size="sm" onClick={() => setEditingTask({ stage: prog.next?.stage || stageNames[0] })}>+ Add task</Button>
           )}
-          <Budget changed={()=>refresh(v=>v+1)} p={p} canWrite={canWrite} />
+          <Budget changed={()=>refresh(v=>v+1)} p={p} canWrite={canWrite} onLinked={project.reload} />
           <ProjectReview key={revision} p={p} canWrite={canWrite} onSaved={project.reload} />
         </div>
         <div className="space-y-2.5">
@@ -302,13 +302,34 @@ function Project({ id }) {
 }
 
 // Allocation changes the local project reference only.
-function Budget({ p, canWrite, changed }) {
+function Budget({ p, canWrite, changed, onLinked }) {
   const budget = useLoad(() => api.get(`/api/projects/${p.id}/budget`), `budget-${p.id}`);
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
   const [adding, setAdding] = useState(false);
   const {isOwner} = useSession();
   const [problem,setProblem] = useState(null);
   const [busy,setBusy] = useState(false);
+  const [selectedPropId, setSelectedPropId] = useState('');
+  const [linkingProp, setLinkingProp] = useState(false);
+  const needsPropLink = adding && !(p.property_id || budget.data?.property_id) && !p.data?.baseline;
+  const entityProps = useLoad(
+    () => (needsPropLink ? api.get('/api/properties', { entity_id: p.entity_id, sort: 'name' }) : Promise.resolve([])),
+    `${p.entity_id}-${needsPropLink}`,
+  );
+  const linkProperty = async () => {
+    if (!selectedPropId) return;
+    setLinkingProp(true);
+    setProblem(null);
+    try {
+      await api.patch(`/api/projects/${p.id}`, { property_id: selectedPropId });
+      setSelectedPropId('');
+      await Promise.all([budget.reload(), onLinked?.()]);
+    } catch (e) {
+      setProblem(e);
+    } finally {
+      setLinkingProp(false);
+    }
+  };
   async function allocate(line) {
     const refund = !line.project_id && line.amount > 0;
     if (refund && !(await confirmDialog({
@@ -329,7 +350,8 @@ function Budget({ p, canWrite, changed }) {
   const catOptions = [{ value: '', label: 'Choose…' }, ...categories.map((c) => ({ value: c, label: c }))];
   if (budget.loading && !budget.data) return <Loading />;
   if (budget.error) return <ErrorNotice error={budget.error} onRetry={budget.reload} />;
-  const { rows, totals, ledger } = budget.data;
+  const { rows, totals, ledger, property: linkedProperty, freeagentConnected } = budget.data;
+  const effectivePropertyId = p.property_id || budget.data.property_id;
   const payments = [...(budget.data.available || []), ...ledger.filter(l=>l.source==="freeagent")];
   const pct = (r) => Math.max(0, Math.min(100, r.budget ? (r.actual / r.budget) * 100 : r.actual > 0 ? 100 : 0));
   return (
@@ -383,8 +405,59 @@ function Budget({ p, canWrite, changed }) {
         ]} />
       {adding && <Card title="Allocate FreeAgent payments" subtitle="Select only costs and refunds for this project. Amounts stay in FreeAgent.">
         <ErrorNotice error={problem} />
-        {!p.property_id && <p className="text-xs text-muted">Link a property before allocating payments.</p>}
-        {p.property_id && !payments.length && <p className="text-xs text-muted">No payments found. Check your property mapping and sync in <a href="#/settings/freeagent" className="text-teal underline">FreeAgent settings</a>.</p>}
+        {!effectivePropertyId && (
+          p.data?.baseline && p.deal_id ? (
+            <p className="text-xs text-muted">
+              This purchase project isn&apos;t linked to a portfolio property yet.{' '}
+              <a href={`#/deal/${p.deal_id}?complete=1`} className="font-medium text-teal underline">
+                Record completion &amp; link a property →
+              </a>
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-xs text-muted">Link this project to a property to see its FreeAgent payments:</p>
+              <div className="flex flex-wrap items-end gap-2">
+                <Select
+                  label="Property"
+                  className="min-w-[220px]"
+                  value={selectedPropId}
+                  onChange={setSelectedPropId}
+                  options={[
+                    { value: '', label: entityProps.loading ? 'Loading properties…' : 'Select property…' },
+                    ...(entityProps.data || []).map((pr) => ({ value: pr.id, label: pr.name })),
+                  ]}
+                />
+                <Button size="sm" variant="primary" disabled={!selectedPropId || linkingProp} onClick={linkProperty}>
+                  {linkingProp ? 'Linking…' : 'Link property'}
+                </Button>
+              </div>
+              {!entityProps.loading && (entityProps.data || []).length === 0 && (
+                <p className="text-xs text-muted">
+                  No properties found in this buyer yet.{' '}
+                  <a href="#/portfolio/properties" className="text-teal underline">Add a property →</a>
+                </p>
+              )}
+            </div>
+          )
+        )}
+        {effectivePropertyId && !freeagentConnected && (
+          <p className="text-xs text-muted">
+            FreeAgent is not connected for this buyer yet.{' '}
+            <a href="#/settings/freeagent" className="text-teal underline">Connect FreeAgent in settings →</a>
+          </p>
+        )}
+        {effectivePropertyId && freeagentConnected && linkedProperty && !linkedProperty.freeagent_ref && (
+          <p className="text-xs text-muted">
+            Property <strong>{linkedProperty.name}</strong> is linked to this project, but needs a FreeAgent property/project reference.{' '}
+            <a href="#/settings/freeagent" className="text-teal underline">Map it in FreeAgent settings →</a>
+          </p>
+        )}
+        {effectivePropertyId && freeagentConnected && (!linkedProperty || linkedProperty.freeagent_ref) && !payments.length && (
+          <p className="text-xs text-muted">
+            No unallocated FreeAgent payments found for {linkedProperty?.name || 'this property'}. Explain transactions to it in FreeAgent and sync in{' '}
+            <a href="#/settings/freeagent" className="text-teal underline">FreeAgent settings</a>.
+          </p>
+        )}
         {payments.map(l=><div key={l.id} className="flex items-center gap-2 border-b border-line/80 py-1.5 text-xs last:border-b-0">
           <span className="min-w-0 flex-1 truncate">{l.date} · {l.description || l.category}</span>
           <span className="shrink-0 tabular-nums font-medium">{money(l.amount)}</span>

@@ -127,13 +127,13 @@ export function Incorporation() {
   if (!x.properties.length) return <Notice>No properties held in personal names. This check compares personal ownership with a company.</Notice>;
   return (
     <div className="space-y-3 sm:space-y-4">
-      <div className="rounded-lg bg-ink p-3 sm:p-4 text-white">
-        <div className="text-xs text-white/70">If every personally held property moved into a company</div>
-        <div className="mt-1 font-display text-2xl font-bold">
-          {x.totals.saving >= 0 ? <>About <span className="text-lime">{g(x.totals.saving)} a year</span> better off</> : <>About <span className="text-lime">{g(-x.totals.saving)} a year</span> worse off</>}
+      <div className="rounded-xl border border-line bg-white p-3 sm:p-4 text-ink shadow-card">
+        <div className="text-xs font-medium text-muted">If every personally held property moved into a company</div>
+        <div className="mt-1 font-display text-2xl font-bold text-ink">
+          {x.totals.saving >= 0 ? <>About <span className="text-teal">{g(x.totals.saving)} a year</span> better off</> : <>About <span className="text-rose-700">{g(-x.totals.saving)} a year</span> worse off</>}
           {' '}for a one-off {g(x.totals.oneOff)}
         </div>
-        <div className="mt-1 text-sm text-white/70">{x.extractPercent ? `Taking ${x.extractPercent}% out as dividends.` : 'Leaving the profit in the company.'} Change this in Settings › Rules › Incorporation.</div>
+        <div className="mt-1 text-sm text-muted">{x.extractPercent ? `Taking ${x.extractPercent}% out as dividends.` : 'Leaving the profit in the company.'} Change this in Settings › Rules › Incorporation.</div>
       </div>
       <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
         {x.properties.map((p) => (

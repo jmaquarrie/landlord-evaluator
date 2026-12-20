@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { corporationTax, gainsTax, incomeTax, personalPropertyTax, purchaseTax } from './tax.js';
-import { balanceAfter, calcBrr, holdYear, maxOffer, monthlyPayment, project, requiredIcr, stressTests, xirr } from './deal.js';
+import { balanceAfter, brrOfferIrr, calcBrr, computeIrr, holdYear, maxOffer, modelOfferPoints, monthlyPayment, project, requiredIcr, stressTests, xirr } from './deal.js';
 import { DEFAULT_ASSUMPTIONS, mergeAssumptions } from '../defaults.js';
 import { ceilingCheck, excludeBulk, rankSectors, streetStats, postcodeSector } from '../evidence.js';
 import { parseListing } from '../signals.js';
@@ -119,6 +119,72 @@ describe('BRR', () => {
 
     const tests = stressTests({ purchasePrice: 120000, refurbCost: 5000, arv: 120000, rent: 950, monthsToRefi: 0 }, A, 40000);
     expect(tests.some((t) => t.id === 'time')).toBe(false);
+  });
+  it('supports explicit purchaseMode mortgage with day-1 mortgage arrangement fee and zero bridge/refi costs', () => {
+    const m = calcBrr(
+      { purchasePrice: 120000, refurbCost: 10000, arv: 145000, rent: 950, purchaseMode: 'mortgage', monthsToRefi: 6 },
+      A,
+    );
+    expect(m.purchaseMode).toBe('mortgage');
+    expect(m.directMortgage).toBe(true);
+    expect(m.months).toBe(0);
+    expect(m.bridge).toBe(0);
+    expect(m.bridgeFees).toBe(0);
+    expect(m.bridgeInterest).toBe(0);
+    expect(m.holding).toBe(0);
+    expect(m.refiFees).toBe(0);
+    expect(m.refiLoan).toBe(90000); // 75% of purchasePrice 120,000
+    expect(m.deposit).toBe(30000);
+    expect(m.mortgageFee).toBeCloseTo(90000 * A.refi.productFeePct, 6);
+    const expectedCashIn = m.deposit + m.stampDuty + m.purchaseFees + m.works + m.mortgageFee;
+    expect(m.cashIn).toBeCloseTo(expectedCashIn, 6);
+    expect(m.moneyLeftIn).toBeCloseTo(expectedCashIn, 6);
+    const tests = stressTests({ purchasePrice: 120000, refurbCost: 10000, arv: 145000, rent: 950, purchaseMode: 'mortgage' }, A, 45000);
+    expect(tests.some((t) => t.id === 'time')).toBe(false);
+  });
+  it('handles explicit purchaseMode refinance with 0 months cleanly without NaN or bogus bridge interest', () => {
+    const r0 = calcBrr(
+      { purchasePrice: 128000, refurbCost: 28000, arv: 185000, rent: 925, purchaseMode: 'refinance', monthsToRefi: 0 },
+      A,
+    );
+    expect(r0.purchaseMode).toBe('refinance');
+    expect(r0.directMortgage).toBe(false);
+    expect(r0.months).toBe(0);
+    expect(r0.bridgeInterest).toBe(0);
+    expect(r0.holding).toBe(0);
+    expect(Number.isFinite(r0.cashIn)).toBe(true);
+    expect(Number.isFinite(r0.moneyLeftIn)).toBe(true);
+    expect(r0.moneyLeftIn).toBeLessThan(calcBrr({ ...deal, purchaseMode: 'refinance', monthsToRefi: 6 }, A).moneyLeftIn);
+  });
+  it('computes IRR accurately with Newton-Raphson and bisection fallback', () => {
+    expect(computeIrr([-1000, 1100])).toBeCloseTo(0.10, 6);
+    expect(computeIrr([-1000, 200, 200, 1200])).toBeCloseTo(0.20, 4);
+    expect(computeIrr([-1000, 0, 0, 0])).toBeNull();
+    expect(computeIrr([100, 200])).toBeNull();
+    expect(computeIrr([-100, -200])).toBeNull();
+    expect(computeIrr([])).toBeNull();
+    expect(computeIrr([-1000, 500])).toBeCloseTo(-0.5, 6);
+  });
+  it('models 10-year BRR offer IRR and compares against target IRR', () => {
+    const res = brrOfferIrr(deal, A, { holdYears: 10 });
+    expect(res.irr).not.toBeNull();
+    expect(res.irr).toBeGreaterThan(0.1);
+    const modelled = modelOfferPoints(
+      deal,
+      A,
+      [
+        { key: 'low', label: '−20%', offerPrice: 102400 },
+        { key: 'ask', label: 'Asking', offerPrice: 128000 },
+      ],
+      { holdYears: 10, targetIrr: 0.20 },
+    );
+    expect(modelled).toHaveLength(2);
+    expect(modelled[0].irrPct).not.toBeNull();
+    // Lower offer price yields higher (or infinite) IRR than asking
+    const lowScore = modelled[0].irrInfinite ? Infinity : modelled[0].irr;
+    const askScore = modelled[1].irrInfinite ? Infinity : modelled[1].irr;
+    expect(lowScore).toBeGreaterThan(askScore);
+    expect(typeof modelled[1].meetsTargetIrr).toBe('boolean');
   });
 });
 

@@ -70,12 +70,30 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   // Who is calling. Order: automation token, then a user's session token. With no users and no
   // automation token set, the server is open (first run / local use) and acts as the owner.
   const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/auth/link', '/api/auth/link/redeem', '/api/freeagent/callback', '/api/storage/gdrive/callback']);
+  const readCookie = (header, name) => {
+    if (!header) return null;
+    for (const part of String(header).split(';')) {
+      const idx = part.indexOf('=');
+      if (idx <= 0) continue;
+      if (part.slice(0, idx).trim() === name) {
+        try {
+          return decodeURIComponent(part.slice(idx + 1).trim());
+        } catch {
+          return null;
+        }
+      }
+    }
+    return null;
+  };
   app.addHook('onRequest', async (req, reply) => {
     const url = req.url.split('?')[0];
     if (!url.startsWith('/api/')) return;
-    const token = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null;
+    const bearer = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null;
+    const isN8nProxy = (url === '/api/hermes/n8n-proxy' || url.startsWith('/api/hermes/n8n-proxy/')) && url !== '/api/hermes/n8n-proxy/session';
+    const cookieToken = !bearer && isN8nProxy ? readCookie(req.headers.cookie, 'nectar_n8n_session') : null;
+    const token = bearer || cookieToken;
     const xActor = String(req.headers['x-actor'] || '').slice(0, 60);
-    if (apiToken && token === apiToken) {
+    if (apiToken && bearer === apiToken) {
       req.access = { actor: xActor || 'automation', isOwner: true, automation: true, read: new Set(), write: new Set() };
       return;
     }
