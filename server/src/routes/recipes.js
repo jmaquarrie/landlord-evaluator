@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { sequenceRecipe } from '../../../src/lib/sequence.js';
 import { chatJson } from '../domain/ai.js';
+import { createApproval, decide } from '../domain/approvals.js';
+import { resolveAiForFunction } from '../domain/hermes.js';
 // Recipes, runs, calls & transcription inbox, settings, signed approvals, and public webhooks.
 import { timingSafeEqual } from 'node:crypto';
 import { forbidden, requireOwner } from '../domain/access.js';
@@ -27,6 +29,7 @@ import {
 import {
   cancelRun,
   createRecipe,
+  createSignedApprovalLinks,
   deleteRecipe,
   draftRecipeFromPrompt,
   getRecipe,
@@ -35,6 +38,7 @@ import {
   handleInboundEvent,
   listRecipes,
   listRuns,
+  onRecipeApprovalDecided,
   pauseRun,
   redeemSignedApprovalToken,
   resumeRun,
@@ -47,11 +51,14 @@ import {
 import {
   vapiPath, vapiCallback, recipeProviderSettings, VapiCallProvider,
   TwilioSmsProvider,
+  answerTelegramCallback,
   createProviders,
+  editTelegramMessage,
   fetchVapiResources,
   generateMockInboundPayload,
   getProviderSecrets,
   saveProviderSecrets,
+  sendTelegramMessage,
   verifyTwilioSignature,
   verifyVapiSignature,
 } from '../domain/recipes/providers.js';
@@ -65,6 +72,7 @@ const WEBHOOK_PATHS = {
   smsTwilio: '/webhooks/sms/twilio',
   smsMock: '/webhooks/sms/mock',
   email: '/webhooks/email',
+  telegram: '/api/recipes/webhooks/telegram',
 };
 
 const DEFAULT_PROVIDERS_CFG = {
@@ -78,6 +86,8 @@ const DEFAULT_PROVIDERS_CFG = {
   twilioFromNumber: '',
   ntfyUrl: '',
   ntfyTopic: '',
+  telegramEnabled: false,
+  telegramChatId: '',
 };
 
 const DEFAULT_KILL_SWITCH = {
@@ -190,14 +200,17 @@ export default async function recipeRoutes(
     return String(raw || '').replace(/\/$/, '');
   };
 
-  const providersFor = (dryRun = false, req = null) => createProviders({
-    db,
-    env,
-    fetchImpl,
-    askAi,
-    dryRun: Boolean(dryRun),
-    webhookBaseUrl: baseUrlOf(req),
-  });
+  const providersFor = async (dryRun = false, req = null) => {
+    const runtimeAi = await resolveAiForFunction(db, 'recipes', { fallbackAi: askAi, env });
+    return createProviders({
+      db,
+      env,
+      fetchImpl,
+      askAi: runtimeAi,
+      dryRun: Boolean(dryRun),
+      webhookBaseUrl: baseUrlOf(req),
+    });
+  };
 
   // Resolve session/automation auth on non-/api/* routes (e.g. /dev/mock/*, /webhooks/email)
   async function resolveNonApiAccess(req) {
@@ -471,7 +484,8 @@ export default async function recipeRoutes(
   // F-113: Standalone CallPage endpoints (draft script & one-shot call)
   app.post('/api/recipes/calls/draft-script', async (req) => {
     requireOwner(accessOf(req));
-    return draftCallScript(db, req.body || {}, { askAi, fetchImpl, actor: actorOf(req) });
+    const callAi = await resolveAiForFunction(db, 'calls', { fallbackAi: askAi, env });
+    return draftCallScript(db, req.body || {}, { askAi: callAi, fetchImpl, actor: actorOf(req) });
   });
 
   app.post('/api/recipes/calls/one-shot', async (req, reply) => {
@@ -490,12 +504,15 @@ export default async function recipeRoutes(
       prompt: z.string().trim().min(1).max(4000),
       fields: z.array(z.string().regex(/^(custom|record)_[\w-]+$/)).default([]),
     }).safeParse(req.body);
-    if (!input.success) throw badRequest('Describe your sequence in up to 4,000 characters.');
-    if (!askAi?.url || !askAi?.model) throw badRequest('Set up Ask AI or add steps manually.');
+    if (!input.success) throw badRequest('Describe your recipe in up to 4,000 characters.');
+    const builderAi = await resolveAiForFunction(db, 'recipes_builder', { fallbackAi: askAi, env });
+    if (!builderAi?.url || !builderAi?.model) {
+      throw badRequest('Pick a Recipe AI Builder agent in Settings › Assistant and AI (or connect Hermes / Ask AI), or add steps manually.');
+    }
     const fields = new Set(['name', 'email', 'phone', ...input.data.fields]);
     const draft = await chatJson({
-      db, ai: askAi, fetchImpl, job: 'recipe_draft', actor: actorOf(req),
-      system: `Draft a linear follow-up sequence for one recipient in UK English. Return only JSON
+      db, ai: builderAi, fetchImpl, job: 'recipe_draft', actor: actorOf(req),
+      system: `Draft a linear follow-up recipe for one recipient in UK English. Return only JSON
         {"name":"short title","actions":[...]} using only these exact action shapes
         {"type":"email.send","subject":"...","body":"complete editable email"},
         {"type":"wait.duration","days":2,"stopOnReply":true}, {"type":"call.place","body":"concise AI caller brief"}.
@@ -506,7 +523,7 @@ export default async function recipeRoutes(
         unsupported actions, return {"unsupported":true}.`,
       user: JSON.stringify({prompt:input.data.prompt, fields:[...fields]}),
     });
-    if (draft?.unsupported) throw badRequest('Try a sequence of emails, whole-day waits and calls. For conditions use the advanced builder.');
+    if (draft?.unsupported) throw badRequest('Try a recipe of emails, whole-day waits and calls. For conditions use the visual builder.');
     const text = z.string().trim().min(1);
     const result = z.strictObject({
       name: text,
@@ -516,7 +533,7 @@ export default async function recipeRoutes(
         z.strictObject({type:z.literal('wait.duration'), days:z.number().int().positive(),stopOnReply:z.boolean().optional()}),
       ])).min(1),
     }).safeParse(draft);
-    if (!result.success) throw badRequest('AI returned an incomplete sequence. Try again or add steps manually.');
+    if (!result.success) throw badRequest('AI returned an incomplete recipe. Try again or add steps manually.');
     const {name, actions} = result.data;
     let recipe;
     try { recipe = sequenceRecipe(name, actions); }
@@ -539,9 +556,12 @@ export default async function recipeRoutes(
     requireOwner(accessOf(req));
     const topic = String(req.body?.topic || '').trim();
     if (!topic || topic.length > 4000) throw badRequest('Give AI a topic of up to 4,000 characters.');
-    if (!askAi?.url || !askAi?.model) throw badRequest('Set up Ask AI or write your own email.');
+    const builderAi = await resolveAiForFunction(db, 'recipes_builder', { fallbackAi: askAi, env });
+    if (!builderAi?.url || !builderAi?.model) {
+      throw badRequest('Pick a Recipe AI Builder agent in Settings › Assistant and AI (or connect Hermes / Ask AI), or write your own email.');
+    }
     const draft = await chatJson({
-      db, ai: askAi, fetchImpl, job: 'recipe_draft', actor: actorOf(req),
+      db, ai: builderAi, fetchImpl, job: 'recipe_draft', actor: actorOf(req),
       system: 'Write a concise UK English email template. Return JSON with string subject and body. Keep all {{tags}} in the topic exactly as written. You may use {{name}} for the recipient. Invent no other tags, facts, promises or signatures.',
       user: topic,
     });
@@ -553,9 +573,10 @@ export default async function recipeRoutes(
 
   app.post('/api/recipes/draft-from-prompt', async (req) => {
     requireOwner(accessOf(req));
+    const builderAi = await resolveAiForFunction(db, 'recipes_builder', { fallbackAi: askAi, env });
     const res = await draftRecipeFromPrompt(db, req.body?.prompt, {
       providers: await providersFor(true, req),
-      askAi,
+      askAi: builderAi,
     });
     return { ...res, recipe: res.draft };
   });
@@ -894,8 +915,8 @@ export default async function recipeRoutes(
     if (body.email !== undefined && !['mock', 'hermes'].includes(body.email)) {
       throw badRequest('email provider must be mock or hermes');
     }
-    if (body.notify !== undefined && !['mock', 'ntfy', 'real'].includes(body.notify)) {
-      throw badRequest('notify provider must be mock or ntfy');
+    if (body.notify !== undefined && !['mock', 'ntfy', 'telegram', 'both', 'real'].includes(body.notify)) {
+      throw badRequest('notify provider must be mock, telegram, ntfy, or both');
     }
 
     const nextCfg = {
@@ -909,6 +930,8 @@ export default async function recipeRoutes(
       twilioFromNumber: body.twilioFromNumber ?? current.twilioFromNumber ?? '',
       ntfyUrl: body.ntfyUrl ?? current.ntfyUrl ?? '',
       ntfyTopic: body.ntfyTopic ?? current.ntfyTopic ?? '',
+      telegramEnabled: body.telegramEnabled !== undefined ? Boolean(body.telegramEnabled) : Boolean(current.telegramEnabled),
+      telegramChatId: body.telegramChatId !== undefined ? String(body.telegramChatId).trim() : (current.telegramChatId ?? ''),
     };
 
     const secretMap = {
@@ -917,6 +940,8 @@ export default async function recipeRoutes(
       twilioAccountSid: body.twilioAccountSid ?? body.TWILIO_ACCOUNT_SID,
       twilioAuthToken: body.twilioAuthToken ?? body.TWILIO_AUTH_TOKEN,
       ntfyToken: body.ntfyToken ?? body.NTFY_TOKEN,
+      telegramBotToken: body.telegramBotToken ?? body.TELEGRAM_BOT_TOKEN,
+      telegramWebhookSecret: body.telegramWebhookSecret ?? body.TELEGRAM_WEBHOOK_SECRET,
     };
 
     const secretUpdates = {};
@@ -1009,6 +1034,190 @@ export default async function recipeRoutes(
 
   app.get('/api/approvals/signed/:token', handleSignedApproval);
   app.post('/api/approvals/signed/:token', handleSignedApproval);
+
+  app.post('/api/recipes/settings/telegram/test', async (req) => {
+    requireOwner(accessOf(req));
+    const cfg = await recipeProviderSettings(db, env);
+    const secrets = await getProviderSecrets(db, env);
+    const botToken = req.body?.telegramBotToken?.trim() || secrets.telegramBotToken;
+    const chatId = req.body?.telegramChatId?.trim() || cfg.telegramChatId || env?.TELEGRAM_CHAT_ID;
+    if (!botToken) throw badRequest('Enter and save your Telegram Bot Token first (from @BotFather).');
+    if (!chatId) throw badRequest('Enter and save your numeric Telegram Owner Chat ID first.');
+    try {
+      await sendTelegramMessage({
+        botToken,
+        chatId,
+        title: 'NectarOS Telegram approvals connected',
+        message: 'You will receive Approve / Reject buttons here whenever a recipe or AI review needs your decision (mirrored on Today).',
+        actions: [{ label: 'Preview OK', decision: 'approve' }],
+        approvalId: 'test',
+        url: baseUrlOf(req) ? `${baseUrlOf(req)}/#/` : null,
+        fetchImpl,
+      });
+    } catch (err) {
+      throw new HttpError(502, err.message || 'Could not reach Telegram Bot API.');
+    }
+    return { ok: true, message: 'Test message sent to Telegram.' };
+  });
+
+  app.post('/api/recipes/settings/telegram/dry-run-preview', async (req) => {
+    requireOwner(accessOf(req));
+    const cfg = await recipeProviderSettings(db, env);
+    const secrets = await getProviderSecrets(db, env);
+    const botToken = req.body?.telegramBotToken?.trim() || secrets.telegramBotToken;
+    const chatId = req.body?.telegramChatId?.trim() || cfg.telegramChatId || env?.TELEGRAM_CHAT_ID;
+    if (!botToken) throw badRequest('Enter and save your Telegram Bot Token first (from @BotFather).');
+    if (!chatId) throw badRequest('Enter and save your numeric Telegram Owner Chat ID first.');
+
+    const title = 'Dry-run preview: Approve sample £380 roofing quote';
+    const summary = 'Tap Approve or Reject in Telegram (or Today) to test 1-tap approvals end-to-end. No live calls, SMS, or payments run.';
+    const approval = await createApproval(
+      db,
+      {
+        kind: 'recipe',
+        title,
+        summary,
+        payload: { dryRunPreview: true },
+        record_type: 'recipe_preview',
+        record_id: newId(),
+        executor: 'nectaros',
+        expiresInHours: 24,
+      },
+      { actor: actorOf(req) },
+    );
+    const baseUrl = baseUrlOf(req);
+    const links = await createSignedApprovalLinks(db, approval.id, {
+      choices: ['approve', 'reject'],
+      expiresHours: 24,
+      baseUrl,
+    });
+    try {
+      await sendTelegramMessage({
+        botToken,
+        chatId,
+        title,
+        message: summary,
+        actions: links.links,
+        approvalId: approval.id,
+        url: baseUrl ? `${baseUrl}/#/` : null,
+        fetchImpl,
+      });
+    } catch (err) {
+      throw new HttpError(502, err.message || 'Could not reach Telegram Bot API.');
+    }
+    return {
+      ok: true,
+      approvalId: approval.id,
+      message: 'Dry-run approval sent to Telegram and mirrored on Today.',
+    };
+  });
+
+  app.post('/api/recipes/webhooks/telegram', async (req, reply) => {
+    const cfg = await recipeProviderSettings(db, env);
+    const secrets = await getProviderSecrets(db, env);
+    const configuredSecret = secrets.telegramWebhookSecret || env?.TELEGRAM_WEBHOOK_SECRET || '';
+    if (configuredSecret) {
+      const provided = String(req.headers['x-telegram-bot-api-secret-token'] || '');
+      if (!safeEqual(provided, configuredSecret)) {
+        return reply.code(403).send({ ok: false, error: 'Invalid Telegram webhook secret' });
+      }
+    }
+
+    const cb = req.body?.callback_query;
+    if (!cb) return { ok: true, ignored: true };
+
+    const senderChatId = String(cb.message?.chat?.id ?? cb.from?.id ?? '');
+    const allowedChatId = String(cfg.telegramChatId || env?.TELEGRAM_CHAT_ID || '').trim();
+    if (allowedChatId && senderChatId !== allowedChatId) {
+      return reply.code(403).send({ ok: false, error: 'Unauthorised Telegram chat ID' });
+    }
+
+    const botToken = secrets.telegramBotToken || '';
+    const rawData = String(cb.data || '');
+    if (!rawData.startsWith('ap:')) {
+      if (botToken && cb.id) {
+        await answerTelegramCallback({ botToken, callbackQueryId: cb.id, text: 'Unknown action', fetchImpl }).catch(() => {});
+      }
+      return { ok: true, ignored: true };
+    }
+
+    const parts = rawData.split(':');
+    const approvalId = parts[1];
+    const tokenArg = parts.slice(2).join(':') || 'approve';
+
+    if (approvalId === 'test') {
+      if (botToken && cb.id) {
+        await answerTelegramCallback({ botToken, callbackQueryId: cb.id, text: 'Telegram test verified!', fetchImpl }).catch(() => {});
+      }
+      return { ok: true, test: true };
+    }
+
+    const decision = tokenArg === 'reject' ? 'reject' : 'approve';
+    const choiceKey = tokenArg === 'approve' || tokenArg === 'reject' ? null : tokenArg;
+
+    try {
+      const existing = (await db.query('SELECT * FROM approvals WHERE id = $1', [approvalId])).rows[0];
+      if (!existing) throw new HttpError(404, 'Approval not found');
+      const approval = await decide(
+        db,
+        approvalId,
+        {
+          decision,
+          note: 'Decided via Telegram inline button',
+          ...(choiceKey ? { payload: { ...(existing.payload || {}), choice: choiceKey } } : {}),
+        },
+        { actor: 'telegram' },
+      );
+
+      if (approval.record_type === 'recipe_run') {
+        const wokenRun = await onRecipeApprovalDecided(db, approval, { actor: 'telegram' });
+        if (wokenRun && ['running', 'waiting'].includes(wokenRun.status)) {
+          const prov = await providersFor(Boolean(wokenRun.dry_run), req);
+          await tickScheduler(db, {
+            providers: prov,
+            askAi: await resolveAiForFunction(db, 'recipes', { fallbackAi: askAi, env }),
+            fetchImpl,
+            onlyRunId: wokenRun.id,
+            baseUrl: baseUrlOf(req),
+          }).catch(() => {});
+        }
+      }
+
+      const verb = decision === 'reject' ? 'Rejected' : 'Approved';
+      const labelSuffix = choiceKey ? ` (${choiceKey})` : '';
+      if (botToken && cb.id) {
+        await answerTelegramCallback({
+          botToken,
+          callbackQueryId: cb.id,
+          text: `${verb}${labelSuffix}`,
+          fetchImpl,
+        }).catch(() => {});
+      }
+      if (botToken && cb.message?.chat?.id && cb.message?.message_id) {
+        const origText = String(cb.message.text || existing.title || 'NectarOS Approval');
+        const statusLine = decision === 'reject' ? `❌ Rejected via Telegram${labelSuffix}` : `✅ Approved via Telegram${labelSuffix}`;
+        await editTelegramMessage({
+          botToken,
+          chatId: cb.message.chat.id,
+          messageId: cb.message.message_id,
+          text: `${escapeHtml(origText)}\n\n<b>${escapeHtml(statusLine)}</b>`,
+          fetchImpl,
+        }).catch(() => {});
+      }
+      return { ok: true, approvalId, decision, choiceKey, status: approval.status };
+    } catch (err) {
+      if (botToken && cb.id) {
+        await answerTelegramCallback({
+          botToken,
+          callbackQueryId: cb.id,
+          text: err.message || 'Could not process approval',
+          showAlert: true,
+          fetchImpl,
+        }).catch(() => {});
+      }
+      return reply.code(err.status || 400).send({ ok: false, error: err.message });
+    }
+  });
 
   // ================================================================= Public Signature-Verified Webhooks
 

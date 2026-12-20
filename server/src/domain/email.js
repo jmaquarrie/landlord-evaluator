@@ -26,7 +26,7 @@ import { pdfToText } from './statementParser.js';
 import { projectFromTemplate, templateOfType } from './projects.js';
 import { ownerOn } from './records.js';
 import { chatJson } from './ai.js';
-import { defaultAgentFor, researchAgent } from './hermes.js';
+import { defaultAgentFor, researchAgent, resolveAiForFunction } from './hermes.js';
 
 const MAX_BODY = 100000;
 const MAX_FILE = 25 * 1024 * 1024;
@@ -750,7 +750,7 @@ export async function classifyEmailAttention(db, emailOrId, { ai = null, env = p
   if (email.direction === 'out' || email.reply_kind === 'automatic' || email.resolved || ['done', 'ignored'].includes(email.status)) {
     result = { needs_attention: false, attention_level: 'normal', attention_reason: null };
   } else {
-    const resolvedAi = resolveAi ? await resolveExtractAi(db, { ai, env }) : (ai?.url && ai?.model ? ai : null);
+    const resolvedAi = resolveAi ? await resolveExtractAi(db, { ai, env, fn: 'email_sync' }) : (ai?.url && ai?.model ? ai : null);
     if (resolvedAi) {
       try {
         const aiOut = await chatJson({
@@ -990,15 +990,13 @@ async function readAttachmentText(db, storage, att) {
   return '';
 }
 
-async function resolveExtractAi(db, { ai = null, env = process.env } = {}) {
+async function resolveExtractAi(db, { ai = null, env = process.env, fn = 'finance' } = {}) {
   if (ai?.url && ai?.model) return ai;
-  const agentId = (await defaultAgentFor(db, 'finance')) || (await defaultAgentFor(db, 'email_sync'));
-  if (agentId) {
-    try {
-      return await researchAgent(db, agentId, env);
-    } catch {
-      // Fall through
-    }
+  const primary = await resolveAiForFunction(db, fn, { env });
+  if (primary) return primary;
+  if (fn !== 'email_sync') {
+    const fallback = await resolveAiForFunction(db, 'email_sync', { env });
+    if (fallback) return fallback;
   }
   return null;
 }

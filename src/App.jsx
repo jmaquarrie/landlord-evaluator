@@ -230,6 +230,153 @@ function StatusCard() {
   );
 }
 
+function SidebarWorkspaceCard({ onNavigate }) {
+  const session = useSession();
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointer = (e) => {
+      if (!boxRef.current?.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const label = session.property
+    ? session.property.name
+    : session.entity
+      ? session.entity.name
+      : 'Household';
+  const hasEntities = session.status === 'ready' && session.entities.length > 0;
+  const activeKey = session.property
+    ? `p:${session.property.id}`
+    : session.entity
+      ? `e:${session.entity.id}`
+      : 'household';
+
+  const selectScope = (key) => {
+    if (key.startsWith('p:')) session.setPropertyId(key.slice(2));
+    else session.setEntityId(key === 'household' ? key : key.slice(2));
+    setOpen(false);
+    onNavigate?.();
+  };
+
+  return (
+    <div ref={boxRef} className="relative px-1">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label="Switch workspace or entity scope"
+        className="flex w-full items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-left text-xs font-medium text-white transition hover:border-white/25 hover:bg-white/10"
+      >
+        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-white/70" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 21h18" />
+          <path d="M5 21V7l8-4v18" />
+          <path d="M19 21V11l-6-4" />
+          <path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01" />
+        </svg>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-white/55" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m5 6 3-3 3 3M5 10l3 3 3-3" />
+        </svg>
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          aria-label="Workspace scope"
+          className="absolute left-1 right-1 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-xl border border-white/15 bg-ink-soft p-1 text-xs text-white shadow-float"
+        >
+          {hasEntities ? (
+            <>
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={activeKey === 'household'}
+                onClick={() => selectScope('household')}
+                className={cx(
+                  'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left transition',
+                  activeKey === 'household' ? 'bg-white/10 font-semibold text-lime' : 'text-white/80 hover:bg-white/10 hover:text-white',
+                )}
+              >
+                <span className="truncate">Household (All)</span>
+                {activeKey === 'household' && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" />}
+              </button>
+              <div className="mt-1 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white/45">
+                Owning entities
+              </div>
+              {session.entities.map((e) => {
+                const key = `e:${e.id}`;
+                const selected = activeKey === key;
+                return (
+                  <button
+                    key={e.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={selected}
+                    onClick={() => selectScope(key)}
+                    className={cx(
+                      'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left transition',
+                      selected ? 'bg-white/10 font-semibold text-lime' : 'text-white/80 hover:bg-white/10 hover:text-white',
+                    )}
+                  >
+                    <span className="truncate">{e.name}</span>
+                    {selected && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" />}
+                  </button>
+                );
+              })}
+              {session.properties.length > 0 && (
+                <>
+                  <div className="mt-1 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white/45">
+                    Properties
+                  </div>
+                  {session.properties.map((p) => {
+                    const key = `p:${p.id}`;
+                    const selected = activeKey === key;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        onClick={() => selectScope(key)}
+                        className={cx(
+                          'flex w-full items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-left transition',
+                          selected ? 'bg-white/10 font-semibold text-lime' : 'text-white/80 hover:bg-white/10 hover:text-white',
+                        )}
+                      >
+                        <span className="min-w-0 truncate">{p.name}</span>
+                        {selected && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" />}
+                      </button>
+                    );
+                  })}
+                </>
+              )}
+            </>
+          ) : (
+            <div className="px-2 py-1.5 text-white/75">
+              <div className="font-semibold text-white">Household</div>
+              <div className="mt-0.5 text-[11px] text-white/55">
+                {session.status === 'ready' ? 'Add entities in Portfolio to filter by scope.' : 'Connect a server to switch entities.'}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Sidebar({ active, onNavigate }) {
   const session = useSession();
   const [menu,setMenu]=useState(null);
@@ -244,43 +391,65 @@ function Sidebar({ active, onNavigate }) {
       onClick={()=>{setMenu(null);onNavigate?.();}}
       aria-current={active === n.id ? 'page' : undefined}
       className={cx(
-        'relative flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] font-medium transition',
+        'relative flex items-center gap-2 rounded-lg px-2 py-1 text-[13px] font-medium transition',
         active === n.id
-          ? 'bg-white/[0.11] text-white shadow-sm before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-lime'
+          ? 'bg-white/[0.11] text-white shadow-sm ring-1 ring-inset ring-white/10'
           : 'text-white/75 hover:bg-white/[0.07] hover:text-white',
       )}
     >
       <span className={cx('shrink-0', active === n.id ? 'text-lime' : 'text-white/60')}>{n.icon}</span>
-      <span className="truncate">{n.label}</span>{n.id==='deal-inbox' && badge}
+      <span className="min-w-0 flex-1 truncate">{n.label}</span>
+      {n.id === 'deal-inbox' && badge}
+      {active === n.id && n.id !== 'deal-inbox' && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" aria-hidden="true" />}
     </a>
   );
   const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
   return (
-    <div className="flex h-full flex-col gap-2.5 bg-ink px-2 py-2.5">
+    <div className="flex h-full flex-col gap-1.5 bg-ink px-2 py-2">
       <div className="px-1.5"><Logo small /></div>
-      <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-2 overflow-y-auto">
-        {GROUPS.map(g=>{
-          const links=g.ids.filter(id=>canNavigate(id,session.isOwner)).map(id=>byId[id]);
+      <SidebarWorkspaceCard onNavigate={onNavigate} />
+      <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-1 overflow-y-auto">
+        {GROUPS.map((g) => {
+          const links = g.ids.filter((id) => canNavigate(id, session.isOwner)).map((id) => byId[id]);
           if (!links.length) return null;
           if (!g.label) return links.map(item);
-          const expanded=menu?.label===g.label;
-          const show=el=>setMenu({label:g.label,top:Math.max(6,Math.min(el.getBoundingClientRect().top,window.innerHeight-200))});
-          return <div key={g.label} onMouseLeave={()=>setMenu(null)}
-            onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setMenu(null);}}
-            onKeyDown={e=>{if(e.key==='Escape'){setMenu(null);e.currentTarget.firstElementChild.focus();}}}>
-            <button type="button" aria-expanded={expanded} onMouseEnter={e=>{if(window.matchMedia('(hover: hover)').matches)show(e.currentTarget);}}
-              onClick={e=>{if(expanded && !window.matchMedia('(hover: hover)').matches)setMenu(null);else show(e.currentTarget);}}
-              className={cx('flex w-full items-center gap-2 rounded-lg px-2 py-2 text-[13px] font-medium text-white/80 hover:bg-white/10',
-                (expanded || g.ids.includes(active)) && 'bg-white/10 text-white')}>
-              {links[0].icon}{g.label}{g.label==='Deals' && badge}<span className="ml-auto">›</span>
-            </button>
-            {expanded && <div style={{'--menu-y':menu.top+'px'}} className="pl-3 lg:fixed lg:left-[207px] lg:top-[var(--menu-y)] lg:z-50 lg:w-56 lg:rounded-r-xl lg:bg-ink lg:p-2 lg:shadow-xl">
-              {links.map(item)}
-            </div>}
-          </div>;
+          const expanded = menu?.label === g.label;
+          const show = (el) => setMenu({ label: g.label, top: Math.max(6, Math.min(el.getBoundingClientRect().top, window.innerHeight - 200)) });
+          return (
+            <div
+              key={g.label}
+              onMouseLeave={() => setMenu(null)}
+              onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(null); }}
+              onKeyDown={(e) => { if (e.key === 'Escape') { setMenu(null); e.currentTarget.firstElementChild.focus(); } }}
+            >
+              <button
+                type="button"
+                aria-expanded={expanded}
+                onMouseEnter={(e) => { if (window.matchMedia('(hover: hover)').matches) show(e.currentTarget); }}
+                onClick={(e) => { if (expanded && !window.matchMedia('(hover: hover)').matches) setMenu(null); else show(e.currentTarget); }}
+                className={cx(
+                  'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] font-medium text-white/80 transition hover:bg-white/10',
+                  (expanded || g.ids.includes(active)) && 'bg-white/10 text-white',
+                )}
+              >
+                {links[0].icon}
+                {g.label}
+                {g.label === 'Deals' && badge}
+                <span className="ml-auto">›</span>
+              </button>
+              {expanded && (
+                <div
+                  style={{ '--menu-y': `${menu.top}px` }}
+                  className="pl-3 lg:fixed lg:left-[207px] lg:top-[var(--menu-y)] lg:z-50 lg:w-56 lg:rounded-r-xl lg:bg-ink lg:p-2 lg:shadow-xl"
+                >
+                  {links.map(item)}
+                </div>
+              )}
+            </div>
+          );
         })}
       </nav>
-      <div className="mt-auto flex flex-col gap-1.5 border-t border-white/10 pt-2">
+      <div className="mt-auto flex flex-col gap-1 border-t border-white/10 pt-1.5">
         {item(byId.settings)}
         <StatusCard />
       </div>
@@ -712,10 +881,35 @@ function RecordSearch({ autoFocus, onDone }) {
     else if (path.startsWith('file/')) openFile('/api/attachments/' + path);
     else navigate(path);
   };
+  const [actionMsg, setActionMsg] = useState(null);
+  const runCalendarSync = async () => {
+    setActionMsg('Syncing calendars…');
+    try {
+      await api.post('/api/calendar/sync-inbound', {});
+      setActionMsg('Calendars synced.');
+    } catch (err) {
+      setActionMsg(err?.message || 'Could not sync calendars.');
+    }
+    setTimeout(() => setActionMsg(null), 3500);
+  };
+  const quickActions = [
+    { id: 'act-recipe', title: 'Draft new recipe', sub: 'Open visual builder', path: '/recipes/new', ownerOnly: true, action: true },
+    { id: 'act-call', title: 'Start one-shot call', sub: 'AI script & Vapi call', path: '/call', ownerOnly: true, action: true },
+    { id: 'act-sync-cal', title: 'Sync calendars now', sub: 'Pull iCal events into Calendar', onSelect: runCalendarSync, ownerOnly: true, action: true },
+    { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › Assistant and AI', path: '/settings/assistant', ownerOnly: true, action: true },
+    { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', ownerOnly: true, action: true },
+    { id: 'act-telegram', title: 'Open Telegram approvals', sub: 'Settings › Recipes & calls', path: '/settings/recipes', ownerOnly: true, action: true },
+    { id: 'act-shortcuts', title: 'Show keyboard shortcuts', sub: 'Press ? anytime', onSelect: () => window.dispatchEvent(new Event('nectar:shortcuts')), action: true },
+  ].filter((a) => !a.ownerOnly || session.status !== 'ready' || session.isOwner);
+  const matchedActions = term.length < 2
+    ? quickActions
+    : quickActions.filter((a) => `${a.title} ${a.sub}`.toLowerCase().includes(term));
+
   const pages = term.length < 2 ? [] : NAV.filter(n => canNavigate(n.id, session.isOwner) && n.label.toLowerCase().includes(term))
     .map(n => ({...n,title:n.label,path:n.href,page:true}));
   const groups = [
-    {label:'Pages',rows:pages},
+    { label: 'Quick actions', rows: matchedActions },
+    { label: 'Pages', rows: pages },
     { label: 'Deals', rows: dealHits.map((d) => ({ id: d.id, title: d.address, sub: [d.postcode, d.stage].filter(Boolean).join(' · '), path: `/deal/${d.id}` })) },
     {label:'Projects',rows:(hits.projects||[]).map(p=>({id:p.id,title:p.name,path:'/project/'+p.id}))},
     {label:'Tasks',rows:(hits.tasks||[]).map(t=>({id:t.id,title:t.name,sub:t.due_on,path:'/project/'+t.project_id+'?task='+encodeURIComponent(t.id)}))},
@@ -727,12 +921,23 @@ function RecordSearch({ autoFocus, onDone }) {
   ].filter((g) => g.rows.length);
   const results = groups.flatMap(g => g.rows);
   const positions = new Map(results.map((r,i) => [r,i]));
+  const pick = (r) => {
+    if (!r) return;
+    if (r.onSelect) {
+      setOpen(false);
+      setQ('');
+      onDone?.();
+      r.onSelect();
+      return;
+    }
+    go(r.path, r);
+  };
   function handleKey(e) {
     if (e.nativeEvent.isComposing) return;
     if (e.key === 'Escape') { e.preventDefault(); setOpen(false); setQ(''); onDone?.(); }
     if (e.key === 'Enter' && open) {
       const choice = results[Math.max(0,cursor)];
-      if (choice) go(choice.path, choice);
+      if (choice) pick(choice);
     }
     if (['ArrowDown','ArrowUp'].includes(e.key) && results.length) {
       e.preventDefault();
@@ -755,7 +960,7 @@ function RecordSearch({ autoFocus, onDone }) {
           <svg viewBox="0 0 24 24" className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
           </svg>
-          <input type="search" value={q} placeholder="Search pages, records and emails" aria-label="Search everything" autoFocus={autoFocus}
+          <input type="search" value={q} placeholder="Search or run a quick action…" aria-label="Search everything" autoFocus={autoFocus}
             onClick={() => setOpen(true)} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
             onKeyDown={handleKey} aria-keyshortcuts="Control+k Meta+k"
             className="h-8 w-full rounded-lg border border-line bg-paper pl-8 pr-10 lg:pr-24 text-[13px] placeholder:text-muted focus:border-teal focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-soft [&::-webkit-search-cancel-button]:appearance-none" />
@@ -772,35 +977,217 @@ function RecordSearch({ autoFocus, onDone }) {
             </svg>
           </button>
         </div>
+        {actionMsg && (
+          <div role="status" className="mt-1 rounded-md border border-teal/20 bg-teal-soft px-2.5 py-1 text-[11px] font-medium text-teal">
+            {actionMsg}
+          </div>
+        )}
         <span className="sr-only" role="status">{open && results[cursor]?.title}</span>
-        {open && term.length >= 2 && (
-          <div className="absolute left-0 right-0 top-full mt-1 max-h-[min(420px,55dvh)] overflow-y-auto overscroll-contain rounded-lg border border-line bg-white py-1 shadow-lg">
+        {open && groups.length > 0 && (
+          <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-[min(440px,58dvh)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-white py-1 shadow-float">
             {hits.loading && <p className="px-3 py-2 text-sm text-muted">Searching…</p>}
             {hits.partial && <p role="status" className="px-3 py-2 text-xs text-amber-800">Some results could not be loaded.</p>}
-            {!hits.loading && !hits.partial && groups.length === 0 && <p className="px-3 py-2 text-sm text-muted">No matches. <button type="button" className="text-teal underline" onClick={() => go('/ask')}>Search inside documents</button></p>}
             {groups.map((g) => (
               <div key={g.label}>
                 <div className="px-3 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted">{g.label}</div>
                 {g.rows.map((r) => (
-                  <div key={r.path+r.id} className="flex items-center">
-                  <button type="button" id={listId+'-'+positions.get(r)} onClick={() => go(r.path,r)}
+                  <div key={(r.path || '') + r.id} className="flex items-center">
+                  <button type="button" id={listId+'-'+positions.get(r)} onClick={() => pick(r)}
                     className={cx('min-w-0 flex-1 break-words px-3 py-2 text-left hover:bg-paper',results[cursor] === r && 'bg-teal-soft')}>
-                    <div className="text-sm font-medium text-ink">{r.title}</div>
+                    <div className="flex items-center gap-1.5 text-sm font-medium text-ink">
+                      {r.action && <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-teal" aria-hidden="true" />}
+                      <span className="truncate">{r.title}</span>
+                    </div>
                     {r.sub && <div className="text-xs text-muted">{r.sub}</div>}
                   </button>
-                  {!r.page && !r.path.startsWith('file/') && g.label!=='Tasks' && r.kind!=='inbox' && <button onClick={()=>{setOpen(false);setPreview(r);}} className="px-3 py-2 text-xs text-teal">Preview</button>}
+                  {!r.page && !r.action && r.path && !r.path.startsWith('file/') && g.label!=='Tasks' && r.kind!=='inbox' && <button type="button" onClick={()=>{setOpen(false);setPreview(r);}} className="px-3 py-2 text-xs text-teal">Preview</button>}
                   </div>
                 ))}
               </div>
             ))}
           </div>
         )}
+        {open && term.length >= 2 && !hits.loading && !hits.partial && groups.length === 0 && (
+          <div className="absolute left-0 right-0 top-full z-40 mt-1 rounded-xl border border-line bg-white p-3 text-sm text-muted shadow-float">
+            No matches. <button type="button" className="text-teal underline" onClick={() => go('/ask')}>Search inside documents</button>
+          </div>
+        )}
       </div>
   );
 }
 
+const QUICK_CREATE_ITEMS = [
+  { id: 'deal', label: 'New deal', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
+  { id: 'viewing', label: 'New viewing / event', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></>) },
+  { id: 'task', label: 'New task', href: '#/tasks', icon: icon(<><path d="m9 11 3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>) },
+  { id: 'project', label: 'New project', href: '#/projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
+  { id: 'contact', label: 'New contact', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
+  { id: 'call', label: 'One-shot call', href: '#/call', ownerOnly: true, icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
+  { id: 'recipe', label: 'New recipe', href: '#/recipes/new', ownerOnly: true, icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
+];
+
+function QuickCreateMenu() {
+  const session = useSession();
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointer = (e) => {
+      if (!menuRef.current?.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const items = QUICK_CREATE_ITEMS.filter(
+    (item) => !item.ownerOnly || session.status !== 'ready' || session.isOwner,
+  );
+
+  return (
+    <div ref={menuRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className="inline-flex h-8 items-center gap-1 rounded-lg bg-lime px-2.5 text-xs font-semibold text-ink shadow-card transition hover:brightness-95"
+      >
+        <span aria-hidden="true">+</span>
+        <span>New</span>
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label="Quick create"
+          className="absolute right-0 top-full z-50 mt-1.5 w-52 rounded-xl border border-line bg-white p-1.5 shadow-float"
+        >
+          {items.map((item) => (
+            <a
+              key={item.id}
+              href={item.href}
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink transition hover:bg-paper"
+            >
+              <span className="shrink-0 text-muted">{item.icon}</span>
+              <span>{item.label}</span>
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NotificationBell({ section }) {
+  const session = useSession();
+  const [pendingCount, setPendingCount] = useState(0);
+
+  useEffect(() => {
+    if (session.status !== 'ready' || !session.isOwner) {
+      setPendingCount(0);
+      return undefined;
+    }
+    let live = true;
+    const loadCount = () => {
+      api.get('/api/approvals', { status: 'pending', limit: 20 })
+        .then((rows) => {
+          if (live) setPendingCount(Array.isArray(rows) ? rows.length : 0);
+        })
+        .catch(() => {
+          if (live) setPendingCount(0);
+        });
+    };
+    loadCount();
+    window.addEventListener('nectar:approvals', loadCount);
+    return () => {
+      live = false;
+      window.removeEventListener('nectar:approvals', loadCount);
+    };
+  }, [session.status, session.isOwner, section]);
+
+  return (
+    <a
+      href="#/"
+      aria-label={pendingCount > 0 ? `${pendingCount} pending approvals` : 'Notifications'}
+      title={pendingCount > 0 ? `${pendingCount} pending approval${pendingCount === 1 ? '' : 's'} on Today` : 'Today & approvals'}
+      className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-muted shadow-card transition hover:border-teal/40 hover:bg-paper hover:text-ink"
+    >
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+        <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+      </svg>
+      {pendingCount > 0 && (
+        <span
+          className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white"
+          aria-hidden="true"
+        />
+      )}
+    </a>
+  );
+}
+
+const SHORTCUT_CHORDS = [
+  { key: 't', id: 'today', path: '/', label: 'Today' },
+  { key: 'd', id: 'deals', path: '/deals', label: 'Deals pipeline' },
+  { key: 'i', id: 'deal-inbox', path: '/deal-inbox', label: 'Deal Inbox' },
+  { key: 'c', id: 'viewings', path: '/viewings', label: 'Calendar' },
+  { key: 'p', id: 'projects', path: '/tasks', label: 'Projects & Tasks' },
+  { key: 'o', id: 'portfolio', path: '/portfolio', label: 'Portfolio' },
+  { key: 'e', id: 'email', path: '/email', label: 'Email' },
+  { key: 'r', id: 'recipes', path: '/recipes', label: 'Recipes' },
+  { key: 'l', id: 'call', path: '/call', label: 'One-shot Call' },
+  { key: 's', id: 'settings', path: '/settings', label: 'Settings' },
+];
+
+function ShortcutsModal({ open, onClose }) {
+  return (
+    <Modal open={open} title="Keyboard shortcuts" onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+      <div className="space-y-4 text-left text-xs">
+        <div>
+          <h3 className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted">Global</h3>
+          <div className="divide-y divide-line rounded-xl border border-line bg-paper/40">
+            {[
+              { keys: '⌘K / Ctrl+K', label: 'Command palette & quick actions' },
+              { keys: '?', label: 'Show / hide keyboard shortcuts' },
+              { keys: 'Esc', label: 'Close modal, drawer, or search' },
+            ].map((row) => (
+              <div key={row.keys} className="flex items-center justify-between gap-2 px-3 py-2">
+                <span className="text-ink">{row.label}</span>
+                <kbd className="rounded border border-line bg-white px-1.5 py-0.5 font-mono text-[11px] font-medium text-ink shadow-sm">{row.keys}</kbd>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div>
+          <h3 className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted">Go to (press g, then key)</h3>
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            {SHORTCUT_CHORDS.map((c) => (
+              <div key={c.key} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-2.5 py-1.5">
+                <span className="text-ink">{c.label}</span>
+                <span className="inline-flex items-center gap-1">
+                  <kbd className="rounded border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px] text-muted">g</kbd>
+                  <kbd className="rounded border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-ink">{c.key}</kbd>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 /** ClickUp 3.0 compact desktop top bar with breadcrumbs and centered ⌘K command bar. */
-function TopBar({ section }) {
+function TopBar({ section, onOpenShortcuts }) {
   const crumbs = BREADCRUMB_LABELS[section || ''] || ['Home', section || 'Today'];
   return (
     <div className="sticky top-0 z-20 hidden h-11 items-center gap-3 border-b border-line bg-white/95 px-4 backdrop-blur lg:flex lg:px-5 no-print">
@@ -814,6 +1201,17 @@ function TopBar({ section }) {
       </div>
       <div className="flex shrink-0 items-center gap-2 text-sm">
         <WorkspaceSwitcher />
+        <QuickCreateMenu />
+        <NotificationBell section={section} />
+        <button
+          type="button"
+          onClick={onOpenShortcuts}
+          aria-label="Keyboard shortcuts"
+          title="Keyboard shortcuts (?)"
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-xs font-bold text-muted shadow-card transition hover:border-teal/40 hover:bg-paper hover:text-ink"
+        >
+          ?
+        </button>
         <AccountMenu />
       </div>
     </div>
@@ -903,23 +1301,71 @@ function Shell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const mobileHeaderRef = useRef(null);
   const [feedbackSlot, setFeedbackSlot] = useState(null);
   useEffect(() => {
+    let chordTimer = null;
+    let awaitingGo = false;
+    const isTypingTarget = (el) => {
+      if (!el) return false;
+      const tag = String(el.tagName || '').toLowerCase();
+      return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
+    };
+    const clearChord = () => {
+      awaitingGo = false;
+      if (chordTimer) { clearTimeout(chordTimer); chordTimer = null; }
+    };
+    const onOpenShortcuts = () => setShortcutsOpen(true);
     const shortcut = e => {
-      if (e.key === 'Escape') setMenuOpen(false);
-      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k' || document.querySelector('[role="dialog"]')) return;
-      e.preventDefault();
-      setMenuOpen(false);
-      setWorkspaceOpen(false);
-      if (!window.matchMedia('(min-width:1024px)').matches) setSearchOpen(true);
-      const input = [...document.querySelectorAll('input[aria-label="Search everything"]')].find(el => el.offsetWidth);
-      input?.focus();
-      input?.select();
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        clearChord();
+      }
+      if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !document.querySelector('[role="dialog"]')) {
+        e.preventDefault();
+        setMenuOpen(false);
+        setWorkspaceOpen(false);
+        clearChord();
+        if (!window.matchMedia('(min-width:1024px)').matches) setSearchOpen(true);
+        const input = [...document.querySelectorAll('input[aria-label="Search everything"]')].find(el => el.offsetWidth);
+        input?.focus();
+        input?.select();
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
+      if (e.key === '?') {
+        const dialogOpen = Boolean(document.querySelector('[role="dialog"]'));
+        if (dialogOpen && !shortcutsOpen) return;
+        e.preventDefault();
+        clearChord();
+        setShortcutsOpen((v) => !v);
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) return;
+      const k = e.key.toLowerCase();
+      if (awaitingGo) {
+        const match = SHORTCUT_CHORDS.find((c) => c.key === k);
+        clearChord();
+        if (match && canNavigate(match.id, session.isOwner)) {
+          e.preventDefault();
+          navigate(match.path);
+        }
+        return;
+      }
+      if (k === 'g') {
+        awaitingGo = true;
+        chordTimer = setTimeout(clearChord, 800);
+      }
     };
     window.addEventListener('keydown', shortcut);
-    return () => window.removeEventListener('keydown', shortcut);
-  }, []);
+    window.addEventListener('nectar:shortcuts', onOpenShortcuts);
+    return () => {
+      clearChord();
+      window.removeEventListener('keydown', shortcut);
+      window.removeEventListener('nectar:shortcuts', onOpenShortcuts);
+    };
+  }, [session.isOwner, shortcutsOpen]);
   useEffect(() => {
     setMenuOpen(false);
     setSearchOpen(false);
@@ -1042,7 +1488,7 @@ function Shell() {
           </div>
         </div>
       )}
-      <div className="lg:ml-[216px]"><TopBar section={section} /></div>
+      <div className="lg:ml-[216px]"><TopBar section={section} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
       <main className={cx('lg:ml-[216px]', fullBleed ? 'p-0' : 'main-mobile-pad px-2 py-2 sm:px-4 sm:py-2.5 lg:px-5 lg:py-3')}>
         <div className={cx('mx-auto', fullBleed ? 'max-w-none' : section === 'deals' || section === 'dashboards' || section === 'contacts' || section === 'companies' || section === 'recipes' ? 'max-w-[1640px]' : 'max-w-[1440px]')}>
           {dealArea && section !== 'deal' && !(section === 'outreach' && id) && <DealsSubnav section={section} />}
@@ -1061,6 +1507,7 @@ function Shell() {
       {!fullBleed && <MobileBottomNav active={active} onOpenMore={() => setMenuOpen(true)} />}
       {section !== 'chat' && !(section === 'email' && id) && <Suspense fallback={null}><ChatLauncher /></Suspense>}
       <Suspense fallback={null}><FeedbackTab route={route} mobileSlot={feedbackSlot} /></Suspense>
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 }

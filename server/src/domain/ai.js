@@ -118,9 +118,12 @@ export async function checkBudget(db, model) {
 export async function chatJson({ runSupport, ai, system, user, fetchImpl = fetch, db = null, job = 'other', actor = 'app', maxTokens = null, signal, idempotencyKey }) {
   if (!ai?.url || !ai?.model) throw new Error('No AI model set up');
   await checkBudget(db, ai.model);
+  const fullSystem = ai.context && String(ai.context).trim()
+    ? `${String(ai.context).trim()}\n\n${system}`
+    : system;
   let res;
   try {
-    res = runSupport ? await runCompletion({ai,system,user,fetchImpl,signal,idempotencyKey,support:runSupport}) : await fetchImpl(`${ai.url.replace(/\/$/, '')}/chat/completions`, {
+    res = runSupport ? await runCompletion({ai,system:fullSystem,user,fetchImpl,signal,idempotencyKey,support:runSupport}) : await fetchImpl(`${ai.url.replace(/\/$/, '')}/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(ai.key ? { authorization: `Bearer ${ai.key}` } : {}),
         ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
@@ -128,7 +131,7 @@ export async function chatJson({ runSupport, ai, system, user, fetchImpl = fetch
       body: JSON.stringify({
         model: ai.model, ...(ai.provider ? { provider:ai.provider } : {}), temperature: 0, ...(idempotencyKey ? { stream: false } : {}), response_format: { type: 'json_object' },
         ...(maxTokens ? { max_tokens: maxTokens } : {}),
-        messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+        messages: [{ role: 'system', content: fullSystem }, { role: 'user', content: user }],
       }),
     });
   } catch (err) {

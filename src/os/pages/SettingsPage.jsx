@@ -879,11 +879,16 @@ function UserModal({ user, onClose, onSaved }) {
 // ---------------------------------------------------------------- Default agent by function (F-37 & F-41)
 
 const AGENT_FUNCTIONS = [
-  { key: 'chat', label: 'Chat', hint: 'Default agent for new conversations' },
-  { key: 'research', label: 'Deals & Research', hint: 'Listing discovery and buy-box checks' },
-  { key: 'email_sync', label: 'Email scraping', hint: 'Reading incoming mailbox updates' },
-  { key: 'engagement', label: 'Engagement', hint: 'Agent outreach and template drafting' },
-  { key: 'finance', label: 'Finance', hint: 'Weekly performance summary and financial reviews' },
+  { key: 'chat', label: 'Assistant Chat', hint: 'Chat conversations and the Ask Hermes drawer' },
+  { key: 'recipes_builder', label: 'Recipe AI Builder', hint: 'Drafting new recipes and email templates from prompts' },
+  { key: 'recipes', label: 'Recipe Runtime & Stage Review', hint: 'If-condition actions, AI decisions, and stage reviews' },
+  { key: 'calls', label: 'Voice Call Scripts & Triage', hint: 'Drafting Vapi call scripts and triaging transcripts' },
+  { key: 'research', label: 'Deals & Research', hint: 'Listing discovery, scoring, and buy-box checks' },
+  { key: 'email_sync', label: 'Email Scraping & Triage', hint: 'Reading incoming mail and flagging urgent emails' },
+  { key: 'email_drafts', label: 'Email Reply Drafting', hint: 'Drafting replies saved into Email > Drafts' },
+  { key: 'engagement', label: 'Engagement & Outreach', hint: 'Agent outreach plans and follow-up messages' },
+  { key: 'finance', label: 'Finance, Insights & Weekly Summary', hint: 'Weekly summaries, investor insights, and invoice extraction' },
+  { key: 'documents', label: 'Ask Docs', hint: 'Answering questions from uploaded PDFs and files' },
 ];
 
 function AgentDefaultsCard() {
@@ -921,9 +926,20 @@ function AgentDefaultsCard() {
   };
 
   const optionsFor = (currentValue) => {
+    const workshopAgents = agents.filter((a) => a.isWorkshop || String(a.id || '').startsWith('workshop::'));
+    const connectionAgents = agents.filter((a) => !(a.isWorkshop || String(a.id || '').startsWith('workshop::')));
     const base = [
       { value: '', label: hermesAgent ? 'Use global default agent' : 'Use global default (none set)' },
-      ...agents.map((a) => ({ value: a.id, label: `${a.name || a.model} (${a.connectionLabel})` })),
+      ...workshopAgents.map((a) => ({
+        value: a.id,
+        group: 'Agent Workshop',
+        label: `${a.icon ? `${a.icon} ` : ''}${a.name || a.model} · ${a.model}`,
+      })),
+      ...connectionAgents.map((a) => ({
+        value: a.id,
+        group: 'Hermes connections',
+        label: `${a.name || a.model} (${a.connectionLabel})`,
+      })),
     ];
     if (currentValue && !base.some((o) => o.value === currentValue)) {
       const fallbackLabel = currentValue.startsWith('workshop::')
@@ -934,18 +950,32 @@ function AgentDefaultsCard() {
     return base;
   };
 
+  const workshopCount = agents.filter((a) => a.isWorkshop || String(a.id || '').startsWith('workshop::')).length;
+
   return (
     <Card
-      title="Default agent by function"
-      subtitle="Pick which agent handles each job. Leave blank to use the global default."
+      title="AI agents by function"
+      subtitle="Assign an Agent Workshop or Hermes agent to every part of NectarOS individually. Leave blank to fall back to the global default."
       actions={
-        <Button size="sm" onClick={agentsLoad.reload} disabled={agentsLoad.loading}>
-          {agentsLoad.loading ? 'Refreshing…' : 'Refresh agents'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <a href="#/workshop" className="inline-flex h-7 items-center rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-teal shadow-card hover:bg-paper">
+            Agent Workshop ({workshopCount}) →
+          </a>
+          <Button size="sm" onClick={agentsLoad.reload} disabled={agentsLoad.loading}>
+            {agentsLoad.loading ? 'Refreshing…' : 'Refresh agents'}
+          </Button>
+        </div>
       }
     >
       <ErrorNotice error={error || settings.error} />
       {msg && <div className="mb-3"><Notice tone="success">{msg}</Notice></div>}
+      {!agentsLoad.loading && agents.length === 0 && (
+        <div className="mb-3">
+          <Notice tone="warning">
+            No agents loaded yet. Connect a Hermes server under <a href="#/settings/hermes" className="font-semibold underline">Settings › Hermes chat</a> or build custom agents in <a href="#/workshop" className="font-semibold underline">Agent Workshop</a>.
+          </Notice>
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         {AGENT_FUNCTIONS.map((fn) => {
           const val = defaults[fn.key] || (fn.key === 'research' ? defaults.deals || '' : '');
@@ -1052,6 +1082,7 @@ function AssistantSettingsSection() {
 
   return (
     <div className="space-y-3 sm:space-y-4">
+      <AgentDefaultsCard />
       <ErrorNotice error={budget.error || settings.error} onRetry={budget.reload} />
       {b && (
         <Card

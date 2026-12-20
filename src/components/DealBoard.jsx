@@ -68,6 +68,142 @@ function stageBadgeClass(stage) {
   return 'bg-indigo-600 text-white';
 }
 
+function dealThumbUrl(deal) {
+  if (!deal) return null;
+  if (typeof deal.photoUrl === 'string' && deal.photoUrl.trim()) return deal.photoUrl.trim();
+  if (typeof deal.imageUrl === 'string' && deal.imageUrl.trim()) return deal.imageUrl.trim();
+  if (typeof deal.image === 'string' && deal.image.trim()) return deal.image.trim();
+  if (Array.isArray(deal.photos) && deal.photos.length > 0) {
+    const first = deal.photos[0];
+    if (typeof first === 'string' && first.trim()) return first.trim();
+    if (first && typeof first.url === 'string' && first.url.trim()) return first.url.trim();
+  }
+  return null;
+}
+
+function ScoreRing({ score, needsAppraisal, overlaid = false }) {
+  const numeric = Number.isFinite(Number(score)) ? Math.max(0, Math.min(100, Number(score))) : 0;
+  const r = 13;
+  const circ = 2 * Math.PI * r;
+  const offset = needsAppraisal ? circ : circ * (1 - numeric / 100);
+  const strokeColor = needsAppraisal
+    ? '#CBD5E1'
+    : numeric >= 70
+      ? '#059669'
+      : numeric >= 50
+        ? '#0F8A6C'
+        : '#E11D48';
+  const textColor = needsAppraisal
+    ? 'text-muted'
+    : numeric >= 70
+      ? 'text-emerald-700'
+      : numeric >= 50
+        ? 'text-teal'
+        : 'text-rose-700';
+
+  return (
+    <span
+      title={needsAppraisal ? 'Needs appraisal' : `Deal score ${numeric}/100`}
+      className={cx(
+        'relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
+        overlaid ? 'bg-white/95 shadow-sm ring-1 ring-black/5 backdrop-blur-[2px]' : 'bg-white',
+      )}
+    >
+      <svg viewBox="0 0 32 32" className="h-8 w-8 -rotate-90" aria-hidden="true">
+        <circle cx="16" cy="16" r={r} fill="none" stroke="#E6EAF0" strokeWidth="3" />
+        <circle
+          cx="16"
+          cy="16"
+          r={r}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeDasharray={circ}
+          strokeDashoffset={offset}
+        />
+      </svg>
+      <span className={cx('absolute text-[10.5px] font-bold leading-none tabular-nums', textColor)}>
+        {needsAppraisal ? '—' : Math.round(numeric)}
+      </span>
+    </span>
+  );
+}
+
+function DealCard({ deal, a }) {
+  const [brokenImg, setBrokenImg] = useState(false);
+  const thumb = !brokenImg ? dealThumbUrl(deal) : null;
+  const hasSignals = deal.signals?.length > 0 || Number(deal.listedDays) >= 90 || ['E', 'F', 'G'].includes(deal.epc);
+  const directMortgage = deal.purchaseMode === 'mortgage' || deal.brr?.purchaseMode === 'mortgage';
+
+  return (
+    <article
+      draggable
+      onDragStart={(e) => { e.dataTransfer.setData('text/deal', deal.id); e.dataTransfer.effectAllowed = 'move'; }}
+      onClick={() => navigate(`/deal/${deal.id}`)}
+      className="group cursor-grab rounded-xl border border-line bg-white p-2.5 shadow-card transition hover:border-teal/40 hover:shadow-card-hover active:cursor-grabbing"
+    >
+      {thumb && (
+        <div className="relative mb-2 h-28 w-full overflow-hidden rounded-lg bg-paper">
+          <img
+            src={thumb}
+            alt={deal.address || 'Property photo'}
+            loading="lazy"
+            onError={() => setBrokenImg(true)}
+            className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+          />
+          <div className="absolute right-1.5 top-1.5">
+            <ScoreRing score={a.score} needsAppraisal={a.needsAppraisal} overlaid />
+          </div>
+        </div>
+      )}
+      <div className="flex items-start justify-between gap-2">
+        <a
+          href={`#/deal/${deal.id}`}
+          onClick={(e) => e.stopPropagation()}
+          className="line-clamp-2 text-[13px] font-semibold leading-snug text-ink group-hover:text-teal hover:underline"
+        >
+          {deal.address}
+        </a>
+        {!thumb && <ScoreRing score={a.score} needsAppraisal={a.needsAppraisal} />}
+      </div>
+      <div className="mt-0.5 truncate text-[11px] text-muted">
+        {[deal.postcode, deal.beds != null && `${deal.beds} bed`, deal.baths != null && `${deal.baths} bath`, deal.propertyType].filter(Boolean).join(' · ')}
+      </div>
+      <dl className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-paper/70 px-2 py-1 text-[11px]">
+        <div className="min-w-0">
+          <dt className="text-[10px] font-medium text-muted">Asking</dt>
+          <dd className="truncate font-semibold tabular-nums text-ink">{gbpK(deal.askingPrice)}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-[10px] font-medium text-muted">Left in</dt>
+          <dd className={cx('truncate font-semibold tabular-nums', !a.needsAppraisal && a.brr.moneyLeftIn <= 0 ? 'text-teal' : 'text-ink')}>
+            {a.needsAppraisal ? '—' : gbpK(a.brr.moneyLeftIn)}
+          </dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-[10px] font-medium text-muted">Cashflow</dt>
+          <dd className={cx('truncate font-semibold tabular-nums', !a.needsAppraisal && a.monthly < 0 ? 'text-rose-700' : 'text-ink')}>
+            {a.needsAppraisal ? '—' : gbpK(a.monthly)}
+          </dd>
+        </div>
+      </dl>
+      {(!a.passes || deal.sample || hasSignals || directMortgage) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+          {directMortgage && <Tag tone="info" className="px-1.5 py-0.5 text-[10px]">Direct Mortgage</Tag>}
+          {deal.sample && <Tag className="px-1.5 py-0.5 text-[10px]">Sample</Tag>}
+          {!a.passes && (
+            <Tag tone={a.needsAppraisal ? 'info' : 'warning'} className="px-1.5 py-0.5 text-[10px]">
+              {a.needsAppraisal ? 'Needs appraisal' : 'Misses buy box'}
+            </Tag>
+          )}
+          {hasSignals && <SignalTags deal={deal} limit={2} />}
+        </div>
+      )}
+    </article>
+  );
+}
+
 export default function DealBoard({ rows }) {
   const { settings, setSettings, updateDeal, deals } = useStore();
   const session = useSession();
@@ -255,12 +391,10 @@ export default function DealBoard({ rows }) {
                 <button aria-label={'Collapse '+stage} aria-expanded="true" onClick={()=>fold(stage)} className="px-1 text-lg leading-5">‹</button>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1">
-                    <h3 className={cx('inline-flex max-w-full items-center truncate rounded-md px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
-                      {stage}
+                    <h3 className={cx('inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
+                      <span className="truncate">{stage}</span>
+                      <span className="tabular-nums opacity-90">({cards.length})</span>
                     </h3>
-                    <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full border border-line bg-white/90 px-1.5 text-[11px] font-semibold tabular-nums text-muted">
-                      {cards.length}
-                    </span>
                     {hasPct && (
                       <span
                         title={`${meta.completionPct}% completion`}
@@ -305,74 +439,9 @@ export default function DealBoard({ rows }) {
                 )}
               </header>
               <div className="flex min-h-[110px] flex-1 flex-col gap-1.5 p-2">
-                {cards.map(({ deal, a }) => {
-                  const hasSignals = deal.signals?.length > 0 || Number(deal.listedDays) >= 90 || ['E', 'F', 'G'].includes(deal.epc);
-                  return (
-                    <article
-                      key={deal.id}
-                      draggable
-                      onDragStart={(e) => { e.dataTransfer.setData('text/deal', deal.id); e.dataTransfer.effectAllowed = 'move'; }}
-                      onClick={() => navigate(`/deal/${deal.id}`)}
-                      className="group cursor-grab rounded-xl border border-line bg-white p-2.5 shadow-card transition hover:border-teal/40 hover:shadow-card-hover active:cursor-grabbing"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <a
-                          href={`#/deal/${deal.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="line-clamp-2 text-[13px] font-semibold leading-snug text-ink group-hover:text-teal hover:underline"
-                        >
-                          {deal.address}
-                        </a>
-                        <span
-                          className={cx(
-                            'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums ring-1 ring-inset',
-                            a.needsAppraisal
-                              ? 'bg-paper text-muted ring-line'
-                              : a.score >= 70
-                                ? 'bg-lime text-ink ring-lime/70'
-                                : a.score >= 50
-                                  ? 'bg-teal-soft text-teal ring-teal/20'
-                                  : 'bg-rose-50 text-rose-700 ring-rose-200',
-                          )}
-                        >
-                          {a.needsAppraisal ? '—' : a.score}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 truncate text-[11px] text-muted">
-                        {[deal.postcode, deal.beds != null && `${deal.beds} bed`, deal.baths != null && `${deal.baths} bath`, deal.propertyType].filter(Boolean).join(' · ')}
-                      </div>
-                      <dl className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-paper/70 px-2 py-1 text-[11px]">
-                        <div className="min-w-0">
-                          <dt className="text-[10px] font-medium text-muted">Asking</dt>
-                          <dd className="truncate font-semibold tabular-nums text-ink">{gbpK(deal.askingPrice)}</dd>
-                        </div>
-                        <div className="min-w-0">
-                          <dt className="text-[10px] font-medium text-muted">Left in</dt>
-                          <dd className={cx('truncate font-semibold tabular-nums', !a.needsAppraisal && a.brr.moneyLeftIn <= 0 ? 'text-teal' : 'text-ink')}>
-                            {a.needsAppraisal ? '—' : gbpK(a.brr.moneyLeftIn)}
-                          </dd>
-                        </div>
-                        <div className="min-w-0">
-                          <dt className="text-[10px] font-medium text-muted">Cashflow</dt>
-                          <dd className={cx('truncate font-semibold tabular-nums', !a.needsAppraisal && a.monthly < 0 ? 'text-rose-700' : 'text-ink')}>
-                            {a.needsAppraisal ? '—' : gbpK(a.monthly)}
-                          </dd>
-                        </div>
-                      </dl>
-                      {(!a.passes || deal.sample || hasSignals) && (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                          {deal.sample && <Tag className="px-1.5 py-0.5 text-[10px]">Sample</Tag>}
-                          {!a.passes && (
-                            <Tag tone={a.needsAppraisal ? 'info' : 'warning'} className="px-1.5 py-0.5 text-[10px]">
-                              {a.needsAppraisal ? 'Needs appraisal' : 'Misses buy box'}
-                            </Tag>
-                          )}
-                          {hasSignals && <SignalTags deal={deal} limit={2} />}
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
+                {cards.map(({ deal, a }) => (
+                  <DealCard key={deal.id} deal={deal} a={a} />
+                ))}
                 {!cards.length && <p className="px-1 py-4 text-center text-xs text-muted">Drag deals here</p>}
               </div>
             </section>
