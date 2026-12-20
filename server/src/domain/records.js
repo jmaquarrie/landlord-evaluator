@@ -1,3 +1,4 @@
+import { checkTaskLinks, checkTaskDeletion } from './taskLinks.js';
 // Generic create/read/update/delete for the resources in resources.js.
 import { setting } from './settings.js';
 import { RESOURCES } from './resources.js';
@@ -158,6 +159,7 @@ export async function createRecord(db, path, body, { access = FULL_ACCESS, purch
   if (path === 'ledger') await checkProjectLine(db, row, access);
   const id = body.id || newId();
   await assertCan(db, r, access, { ...row, id }, 'write');
+  if (path === 'tasks') await checkTaskLinks(db, {...row,id});
   const cols = ['id', ...Object.keys(row)];
   const vals = [id, ...Object.keys(row).map((c) => toParam(r, c, row[c]))];
   const { rows } = await db.query(
@@ -214,6 +216,7 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, a
   if (path === 'ledger') await checkProjectLine(db, { ...before, ...patch }, access);
   if (r.beforeWrite) patch = await r.beforeWrite(db, patch, before);
   await assertCan(db, r, access, { ...before, ...patch }, 'write');
+  if (path === 'tasks') await checkTaskLinks(db, {...before,...patch}, before);
   const cols = Object.keys(patch);
   if (!cols.length) return hidePrivate(r, access, before);
   const sets = cols.map((c, i) => `${c} = $${i + 2}`);
@@ -244,6 +247,7 @@ export async function deleteRecord(db, path, id, { access = FULL_ACCESS, permane
     return rows[0];
   }
   if (r.softDelete && !before.deleted_at) throw badRequest('Archive it first; archived records can then be deleted for good');
+  if (path === 'tasks') await checkTaskDeletion(db, before);
   if (path === 'contacts') await unlinkContact(db, id);
   if (path === 'properties') await db.query('DELETE FROM property_ownership WHERE property_id = $1', [id]);
   await db.query(`DELETE FROM ${r.table} WHERE id = $1`, [id]);

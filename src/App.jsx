@@ -29,6 +29,7 @@ const ContactsPage = lazy(() => import('./os/pages/ContactsPage.jsx'));
 const ContactPage = lazy(() => import('./os/pages/ContactPage.jsx'));
 const CompanyPage = lazy(() => import('./os/pages/CompanyPage.jsx'));
 const ViewingsPage = lazy(() => import('./os/pages/ViewingsPage.jsx'));
+const TasksPage = lazy(() => import('./os/pages/TasksPage.jsx'));
 const ProjectsPage = lazy(() => import('./os/pages/ProjectsPage.jsx'));
 const ProjectPage = lazy(() => import('./os/pages/ProjectPage.jsx'));
 const FinancePage = lazy(() => import('./os/pages/FinancePage.jsx'));
@@ -58,7 +59,7 @@ const NAV = [
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M3 12h4l3-8 4 16 3-8h4" />) },
   { id: 'dashboards', label: 'Dashboards', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
   { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
-  { id: 'projects', label: 'Projects', href: '#/projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
+  { id: 'projects', label: 'Tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'portfolio', label: 'Portfolio', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
   { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>) },
   { id: 'engagement', label: 'Engagement', href: '#/engagement', icon: icon(<><path d="M6 5v14M6 12h6m-6 6h8M9 4h11v7h-8l-3 2z"/><circle cx="17" cy="18" r="3"/></>) },
@@ -84,7 +85,7 @@ const GROUPS = [
 
 const SECTION_NAV = {
   'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', deal: 'deals', deals: 'deals', 'deal-inbox': 'deals', viewings: 'deals', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
-  project: 'projects', projects: 'projects',
+  project: 'projects', projects: 'projects', tasks: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts', company: 'contacts', engagement:'engagement',
   growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email',
@@ -773,6 +774,7 @@ function Shell() {
     case 'engagement': page=<EngagementPage/>; break;
     case 'email': page = <EmailPage id={id} />; break;
     case 'assumptions': page = <AssumptionsPage />; break;
+    case 'tasks': page = <TasksPage projectId={id} taskId={tab} />; break;
     case 'projects': page = <ProjectsPage />; break;
     case 'project': page = <ProjectPage key={id} id={id} />; break;
     case 'portfolio': page = <PortfolioPage tab={id} />; break;

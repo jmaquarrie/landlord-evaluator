@@ -27,6 +27,7 @@ change is in the audit log; a nightly backup is restored successfully once.
 - [x] Config API: templates (new version on save), lists, settings with `?at=`, export/import
 - [x] Attachments on any record: upload, list, download, delete (local disk)
 - [x] Projects from a template version with dated, dependent tasks
+- [x] Tasks workspace with blank projects, nested subtasks, list, board and calendar views
 - [x] Browser app sync: `GET/PUT /api/state`, backup import `POST /api/import`,
       Assumptions > Server sync (browser-only mode unchanged)
 - [x] Direct installation on Debian on Proxmox, example systemd unit and production database check.

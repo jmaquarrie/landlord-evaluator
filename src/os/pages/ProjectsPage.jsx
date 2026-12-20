@@ -53,6 +53,7 @@ function Projects() {
 
   return (
     <>
+      <a href="#/tasks" className="text-sm font-medium text-teal">← Tasks</a>
       <PageHeader
         title="Projects"
         subtitle="Purchases, refurbs and maintenance"
@@ -82,7 +83,7 @@ function Projects() {
         </div>
       )}
       {data.loading ? <Loading /> : cards.length === 0 ? (
-        <SectionEmpty title="No projects yet" body="Start one from a template when an offer is accepted. Tasks and due dates are laid out for you, and you can change the template in Settings." action={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New project</Button>} />
+        <SectionEmpty title="No projects yet" body="Start with a blank project or choose a template with scheduled tasks." action={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New project</Button>} />
       ) : view === 'calendar' ? (
         <ProjectsCalendar cards={cards} />
       ) : (
@@ -111,14 +112,14 @@ function Projects() {
         </div>
       )}
       {session.isOwner && <div className="mt-4"><RefurbHistoryCard /></div>}
-      {adding && <NewProjectModal entities={writable} defaultEntity={session.entity?.id} onClose={() => setAdding(false)} onSaved={(p) => navigate(`/project/${p.id}`)} />}
+      {adding && <NewProjectModal entities={writable} defaultEntity={session.entity?.id} onClose={() => setAdding(false)} onSaved={(p) => navigate(`/tasks/${p.id}`)} />}
     </>
   );
 }
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-function ProjectsCalendar({ cards }) {
+export function ProjectsCalendar({ cards, onTask }) {
   const today = todayIso();
   const now = new Date();
   const [calMonth, setCalMonth] = useState({ year: now.getFullYear(), month: now.getMonth() });
@@ -176,6 +177,7 @@ function ProjectsCalendar({ cards }) {
         if (!t.due_on) continue;
         const overdue = !t.done_at && daysUntil(t.due_on) < 0;
         pushItem(t.due_on, {
+          task: t,
           id: `task-${t.id}`,
           kind: 'task',
           label: t.name,
@@ -204,7 +206,7 @@ function ProjectsCalendar({ cards }) {
   return (
     <div className="rounded-lg border border-line bg-white p-3 sm:p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={() => shiftMonth(-1)} aria-label="Previous month">← Prev</Button>
           <h2 className="min-w-[150px] text-center font-display text-base font-semibold text-ink">{monthLabel}</h2>
           <Button size="sm" onClick={() => shiftMonth(1)} aria-label="Next month">Next →</Button>
@@ -278,7 +280,7 @@ function ProjectsCalendar({ cards }) {
                           key={item.id}
                           type="button"
                           title={item.title}
-                          onClick={() => navigate(item.href)}
+                          onClick={() => item.task && onTask ? onTask(item.task) : navigate(item.href)}
                           className={cx(
                             'block w-full truncate rounded border px-1.5 py-0.5 text-left text-[11px] leading-tight transition',
                             item.kind === 'project'
@@ -320,12 +322,19 @@ export function NewProjectModal({ entities, defaultEntity, onClose, onSaved, def
   const deal = defaults.investment?.deal;
   const preferred = deal && templates.data?.find(t => t.name === (deal.strategy === 'hmo' ? 'HMO conversion' : 'BRR purchase to let'));
   const linked = props.data?.find(p => p.id === form.property_id);
-  const tplId = form.template_id || preferred?.id || (defaults.investment ? '' : templates.data?.[0]?.id) || '';
+  const tplId = form.template_id || preferred?.id || '';
   const roles=[...new Set(templates.data?.find(t=>t.id===tplId)?.body?.stages?.flatMap(s=>s.tasks?.map(t=>t.owner)||[]).filter(r=>r&&r!=='You')||[])];
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
+      if (!tplId && !defaults.investment) {
+        const project = await api.post('/api/projects', {
+          entity_id:form.entity_id, property_id:form.property_id || null, name:form.name.trim(),
+          data:{startOn:form.start_on},
+        });
+        return onSaved(project);
+      }
       if (deal) await syncNow(false);
       const res = await api.post(form.investment ? '/api/investor/start' : '/api/projects/from-template', { ...form, template_id: tplId, property_id: form.property_id || undefined });
       onSaved(res.project);
@@ -335,7 +344,7 @@ export function NewProjectModal({ entities, defaultEntity, onClose, onSaved, def
     }
   };
   return (
-    <Modal open title={deal ? 'Start purchase' : 'New project'} onClose={busy ? () => {} : onClose} footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={save} disabled={busy || !form.name.trim() || !tplId || !form.start_on || !form.entity_id || (!!form.property_id && !linked)}>{busy ? 'Creating…' : 'Create project'}</Button></>}>
+    <Modal open title={deal ? 'Start purchase' : 'New project'} onClose={busy ? () => {} : onClose} footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={save} disabled={busy || !form.name.trim() || (!!defaults.investment && !tplId) || !form.start_on || !form.entity_id || (!!form.property_id && !linked)}>{busy ? 'Creating…' : 'Create project'}</Button></>}>
       <div className="space-y-3">
         <ErrorNotice error={error || templates.error || props.error} />
         {deal && <div className="rounded-md bg-paper p-3 text-sm">
@@ -344,14 +353,14 @@ export function NewProjectModal({ entities, defaultEntity, onClose, onSaved, def
           <p className="mt-1 text-xs text-muted">This saves the appraisal for the buyer below, schedules tasks and adds the works estimate to the budget.</p>
         </div>}
         <Select label="Owning entity" disabled={!!(deal?.buyerId || defaults.property_id)} value={form.entity_id} onChange={(v) => set({ entity_id: v, property_id: '' })} options={entities.map((e) => ({ value: e.id, label: e.name }))} />
-        <Select label="Template" value={tplId} onChange={(v) => set({ template_id: v, team:{} })} options={[{value:'',label:'Select template'},...(templates.data||[]).map(t=>({value:t.id,label:t.name+' (v'+t.version+')'}))]} />
+        <Select label="Template" value={tplId} onChange={(v) => set({ template_id: v, team:{} })} options={[{value:'',label:defaults.investment ? 'Select template' : 'Blank project'},...(templates.data||[]).map(t=>({value:t.id,label:t.name+' (v'+t.version+')'}))]} />
         <TextInput label="Name" placeholder="12 Sample Street refurb" value={form.name} onChange={(v) => set({ name: v })} />
         {defaults.investment && <details><summary className="cursor-pointer text-sm font-medium">Assign the purchase team</summary>
           <ErrorNotice error={team.error}/>
           {roles.map(role=><Select key={role} label={role} value={form.team?.[role]||''} onChange={v=>set({team:{...form.team,[role]:v}})}
             options={[{value:'',label:'Choose later'},...(team.data||[]).map(c=>({value:c.id,label:c.name}))]}/>)}
         </details>}
-        <TextInput label="Start date" type="date" hint="Usually the day the offer was accepted" value={form.start_on} onChange={(v) => set({ start_on: v })} />
+        <TextInput label="Start date" type="date" hint={deal ? "Usually the day the offer was accepted" : undefined} value={form.start_on} onChange={(v) => set({ start_on: v })} />
         <Select label={deal ? 'Already completed on a property?' : 'Property (optional)'} disabled={!!defaults.property_id} value={form.property_id} onChange={(v) => set({ property_id: v })} options={[{ value: '', label: 'Not added yet' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))]} />
         {deal && linked && <div className="text-sm text-muted">Link to {linked.name} · {linked.acquired_on || 'Check completion date'} · {money(linked.purchase_price)}. This will also mark completion on the project.</div>}
       </div>
