@@ -16,7 +16,7 @@ export function serverConfigured() {
 }
 
 /** request('GET', '/api/properties', undefined, { query: { entity_id } }) */
-export async function request(method, path, body, { query, cfg = getServerConfig() } = {}) {
+export async function request(method, path, body, { query, cfg = getServerConfig(), signal } = {}) {
   const base = apiBase(cfg.url);
   if (base === null) throw new ApiError(0, 'No server set. Add it in Settings > Server.');
   const qs = query
@@ -27,6 +27,7 @@ export async function request(method, path, body, { query, cfg = getServerConfig
   try {
     res = await fetch(`${base}${path}${qs}`, {
       method,
+      signal,
       headers: {
         ...(body !== undefined && !isForm ? { 'content-type': 'application/json' } : {}),
         ...(cfg.token ? { authorization: `Bearer ${cfg.token}` } : {}),
@@ -51,7 +52,7 @@ export async function request(method, path, body, { query, cfg = getServerConfig
 }
 
 export const api = {
-  get: (path, query) => request('GET', path, undefined, { query }),
+  get: (path, query, signal) => request('GET', path, undefined, { query, signal }),
   post: (path, body) => request('POST', path, body),
   patch: (path, body) => request('PATCH', path, body),
   put: (path, body) => request('PUT', path, body),

@@ -1,7 +1,7 @@
 import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { api, openAttachment, useLoad } from '../api.js';
 import { Insights, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -63,9 +63,16 @@ function Email({ id }) {
     const timer=setInterval(sync.reload,2500);
     return ()=>clearInterval(timer);
   },[sync.reload,running]);
-  useEffect(()=>{
-    if(run?.finished_at) list.reload();
-  },[run?.finished_at,list.reload]);
+  const lastSync = useRef(undefined);
+  useEffect(() => {
+    if (!sync.data) return;
+    const finished = run?.finished_at || null;
+    if (finished && lastSync.current !== undefined && lastSync.current !== finished) {
+      list.reload();
+      allTags.reload();
+    }
+    lastSync.current = finished;
+  }, [sync.data, run?.finished_at, list.reload, allTags.reload]);
   const start=async()=>{
     setStarting(true);setProblem(null);
     try{sync.setData(await api.post('/api/email/sync',{}))}
@@ -97,10 +104,13 @@ function Email({ id }) {
   const clearQueryBuilder = () => {
     setQb({ domain: '', hasAttachment: false, from: '', tag: '', status: '' });
     setQ('');
+    setTerm('');
+    setType('');
     setTag('');
     setBuilderOpen(false);
   };
 
+  const filtered = Boolean(q || type || tag);
   const reloadAll = () => {
     list.reload();
     allTags.reload();
@@ -108,12 +118,13 @@ function Email({ id }) {
 
   return (
     <>
+      <div className={selected ? 'hidden lg:block' : ''}>
       <PageHeader title="Email" subtitle="From the domains you follow" switcher={false}
         actions={<div className="flex flex-wrap items-center gap-3">
           <button type="button" onClick={() => setGuideOpen((o) => !o)} className="text-sm text-teal underline">
-            {guideOpen ? 'Hide n8n guide' : 'n8n direct email sync guide'}
+            {guideOpen ? 'Hide n8n guide' : 'Sync guide'}
           </button>
-          <a href="#/settings/email" className="text-sm text-teal underline">Domains</a>
+          <a href="#/settings/email" className="text-sm text-teal underline">Manage domains</a>
           <Button disabled={starting||running} variant="primary" onClick={start}>{starting||running?'Syncing…':'Sync now'}</Button>
         </div>} />
       <ErrorNotice error={problem||sync.error} onRetry={sync.reload}/>
@@ -138,14 +149,19 @@ function Email({ id }) {
           <option value="">Every sender</option>
           {(types.data?.email_domain_types || []).map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
-        <div className="relative flex min-w-[200px] flex-1 items-center gap-1.5">
-          <input type="search" aria-label="Search email" placeholder="Search or use domain: from: tag: has:attachment" value={q} onChange={(e) => setQ(e.target.value)}
-            className="h-8 min-w-[160px] flex-1 rounded-md border border-line bg-white px-2.5 text-sm placeholder:text-muted/70" />
+        <select aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}
+          className="h-8 max-w-full rounded-md border border-line bg-white px-3 text-sm">
+          <option value="">All tags</option>
+          {filterTags.map(t => <option key={t} value={t}>#{t}</option>)}
+        </select>
+        <div className="relative flex min-w-0 basis-full items-center gap-1.5 lg:min-w-[260px] lg:flex-1">
+          <input type="search" aria-label="Search email" placeholder="Search email" value={q} onChange={(e) => setQ(e.target.value)}
+            className="h-8 min-w-0 flex-1 rounded-md border border-line bg-white px-2.5 text-sm placeholder:text-muted/70" />
           <Button size="sm" onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>
-            Query builder
+            Filters
           </Button>
           {builderOpen && (
-            <div className="absolute right-0 top-full z-20 mt-1.5 w-80 rounded-lg border border-line bg-white p-3 shadow-lg space-y-2.5">
+            <div className="absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-white p-3 shadow-lg space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-ink">Search query builder</span>
                 <button type="button" onClick={() => setBuilderOpen(false)} className="text-xs text-muted hover:text-ink" aria-label="Close query builder">✕</button>
@@ -166,24 +182,14 @@ function Email({ id }) {
             </div>
           )}
         </div>
+        {filtered && <Button size="sm" variant="ghost" onClick={clearQueryBuilder}>Clear filters</Button>}
       </div>
-      <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label="Tag filters">
-        <button type="button" onClick={() => setTag('')} aria-pressed={!tag}
-          className={cx('rounded-full border px-2.5 py-0.5 text-xs font-medium transition', !tag ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink')}>
-          All tags
-        </button>
-        {filterTags.map((t) => (
-          <button key={t} type="button" onClick={() => setTag(tag === t ? '' : t)} aria-pressed={tag === t}
-            className={cx('rounded-full border px-2.5 py-0.5 text-xs font-medium transition', tag === t ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink')}>
-            #{t}
-          </button>
-        ))}
       </div>
       <ErrorNotice error={list.error} onRetry={list.reload} />
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <Card padded={false} className={cx(selected && 'hidden lg:block')}>
           {list.loading ? <div className="p-3 sm:p-4"><Loading /></div> : rows.length === 0 ? (
-            <p className="p-3 sm:p-4 text-sm text-muted">No email here. Add domains in Settings › Email, then let Hermes pass mail in.</p>
+            <p className="p-3 sm:p-4 text-sm text-muted"> {filtered ? 'No emails match these filters.' : status === 'open' ? 'No emails to do. Select All to see other messages.' : status === 'done' ? 'No completed emails.' : 'No emails yet. Manage domains and sync to bring in mail.'}</p>
           ) : (
             <ul className="divide-y divide-line">
               {rows.map((e) => (

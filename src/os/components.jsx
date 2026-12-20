@@ -37,8 +37,8 @@ export function PageHeader({ eyebrow, title, subtitle, actions }) {
     <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 sm:mb-4">
       <div className="min-w-0">
         {eyebrow && <div className="text-[11px] font-semibold uppercase tracking-wide text-teal">{eyebrow}</div>}
-        <h1 className="truncate font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">{title}</h1>
-        {subtitle && <p className="truncate text-sm text-muted">{subtitle}</p>}
+        <h1 className="break-words font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">{title}</h1>
+        {subtitle && <p className="break-words text-sm text-muted">{subtitle}</p>}
       </div>
       <div className="flex max-w-full flex-wrap items-center gap-2">
         {actions}
@@ -105,6 +105,10 @@ export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }
           {rows.map((r) => (
             <tr
               key={rowKey(r)}
+              tabIndex={onRowClick ? 0 : undefined}
+              onKeyDown={onRowClick ? e => {
+                if (e.target === e.currentTarget && e.key === 'Enter') onRowClick(r);
+              } : undefined}
               onClick={onRowClick ? () => onRowClick(r) : undefined}
               className={cx('border-b border-line last:border-b-0', onRowClick && 'cursor-pointer hover:bg-paper/50')}
             >
@@ -684,8 +688,11 @@ export function useContextMenu() {
   }, [menu]);
   const openAt = (e, items) => {
     e.preventDefault();
-    const x = Math.min(e.clientX, window.innerWidth - 230);
-    const y = Math.min(e.clientY, window.innerHeight - 40 - items.length * 34);
+    e.stopPropagation();
+    const anchor = e.currentTarget.getBoundingClientRect();
+    const keyboard = e.type === 'click' && e.detail === 0;
+    const x = Math.max(8, Math.min(keyboard ? anchor.left : e.clientX, window.innerWidth - 230));
+    const y = Math.max(8, Math.min(keyboard ? anchor.bottom : e.clientY, window.innerHeight - 40 - items.length * 34));
     setMenu({ x, y, items });
   };
   const element = menu && <MenuList style={{ position: 'fixed', left: menu.x, top: menu.y }} items={menu.items} onPick={() => setMenu(null)} />;
@@ -694,7 +701,7 @@ export function useContextMenu() {
 
 function MenuList({ items, onPick, style, className }) {
   return (
-    <div role="menu" style={style} className={cx('z-50 min-w-[210px] rounded-lg border border-line bg-white py-1 text-sm shadow-lg', className)} onClick={(e) => e.stopPropagation()}>
+    <div role="menu" style={style} className={cx('z-50 max-h-[calc(100dvh-1rem)] min-w-[210px] overflow-y-auto rounded-lg border border-line bg-white py-1 text-sm shadow-lg', className)} onClick={(e) => e.stopPropagation()}>
       {items.filter(Boolean).map((it, i) => (it === 'divider' ? <div key={`d${i}`} className="my-1 border-t border-line" /> : (
         <button key={it.label} type="button" role="menuitem" disabled={it.disabled}
           onClick={() => { onPick(); it.onClick(); }}

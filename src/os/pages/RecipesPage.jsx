@@ -2630,19 +2630,20 @@ export default function RecipesPage({ id, runId }) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(null);
 
+  const showLibrary = session.status === 'ready' && session.isOwner && !id && !runId;
   const recipesLoad = useLoad(
-    () => (session.status === 'ready' ? api.get('/api/recipes') : Promise.resolve([])),
-    `recipes:${session.status}`,
+    () => showLibrary ? api.get('/api/recipes') : Promise.resolve([]),
+    `recipes:${showLibrary}`,
   );
   const killSwitchLoad = useLoad(
-    () => (session.status === 'ready' ? api.get('/api/settings/kill-switch').catch(() => ({ enabled: false })) : Promise.resolve({ enabled: false })),
+    () => (session.status === 'ready' ? api.get('/api/settings/kill-switch') : Promise.resolve({ enabled: false })),
     `kill-switch:${session.status}`,
   );
 
   // Support both <RecipesPage id="runs" runId="123" /> and direct runId prop
-  const resolvedRunId = runId || (id && id !== 'runs' && id !== 'new' && runId ? runId : null);
+  const resolvedRunId = runId || null;
   const isRunsTab = id === 'runs' && !resolvedRunId;
-  const isEditor = Boolean((id && id !== 'runs') || resolvedRunId === null && id === 'new');
+  const isEditor = Boolean(id && id !== 'runs');
 
   const toggleKillSwitch = async () => {
     setBusy(true);
@@ -2745,12 +2746,12 @@ export default function RecipesPage({ id, runId }) {
       <div className="space-y-4">
         <PageHeader
           title="Recipes"
-          subtitle="Multi-step property automations with human approvals and safety limits"
+          subtitle="Build sequences and review their progress."
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || !killSwitchLoad.data}
                 onClick={toggleKillSwitch}
                 className={cx(
                   'inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition',
@@ -2759,8 +2760,8 @@ export default function RecipesPage({ id, runId }) {
                     : 'border-line bg-white text-ink hover:bg-paper',
                 )}
               >
-                <span className={cx('h-2 w-2 rounded-full', killEnabled ? 'bg-rose-600' : 'bg-teal')} />
-                {killEnabled ? 'Kill switch ON · Resume' : 'Kill switch OFF · Pause all'}
+                <span className={cx('h-2 w-2 rounded-full', !killSwitchLoad.data ? 'bg-muted' : killEnabled ? 'bg-rose-600' : 'bg-teal')} />
+                {killSwitchLoad.error ? 'Status unavailable' : !killSwitchLoad.data ? 'Checking status…' : killEnabled ? 'Resume automations' : 'Pause all automations'}
               </button>
               <a
                 href="#/settings/recipes"
@@ -2784,6 +2785,7 @@ export default function RecipesPage({ id, runId }) {
           </Notice>
         )}
 
+        <ErrorNotice error={killSwitchLoad.error} onRetry={killSwitchLoad.reload} />
         <ErrorNotice error={actionError} />
 
         {/* Sub-nav Tabs when at list level */}
@@ -2822,7 +2824,6 @@ export default function RecipesPage({ id, runId }) {
             initialDraft={id === 'new' ? unsavedDraft : null}
             onSaved={(saved) => {
               setUnsavedDraft(null);
-              recipesLoad.reload();
               if (id === 'new' && saved?.id) navigate(`/recipes/${saved.id}`);
             }}
             onOpenRun={(rid) => navigate(`/recipes/runs/${rid}`)}

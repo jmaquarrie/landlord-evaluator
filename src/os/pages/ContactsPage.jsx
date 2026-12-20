@@ -9,6 +9,10 @@ import { useSession } from '../session.jsx';
 import { CustomFieldInputs, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useContextMenu, useFieldDefs } from '../components.jsx';
 import { dayMonth, initials } from '../format.js';
 
+import { companyLookup, tradeCounts } from '../../lib/contactDirectory.js';
+
+const collator = new Intl.Collator('en-GB', { numeric:true });
+const PAGE_SIZE = 50;
 const VIEWS_KEY = 'property-os:contact-views';
 const PROFESSIONALS = ['Solicitor', 'Broker', 'Accountant', 'Surveyor', 'Lender'];
 
@@ -55,15 +59,7 @@ export default function ContactsPage() {
 }
 
 export function resolveCompany(contact, companyList = []) {
-  if (!contact) return null;
-  if (contact.company_id) {
-    const byId = companyList.find((co) => co.id === contact.company_id);
-    if (byId) return byId;
-    return { id: contact.company_id, name: contact.company || 'Company' };
-  }
-  const needle = contact.company?.trim().toLowerCase();
-  if (!needle) return null;
-  return companyList.find((co) => co.name?.trim().toLowerCase() === needle) || null;
+  return companyLookup(companyList)(contact);
 }
 
 export function companyHref(company) {
@@ -81,6 +77,7 @@ function Contacts() {
   const [savedViews, setSavedViews] = useState(loadViews);
   const [q, setQ] = useState('');
   const [trade, setTrade] = useState(null);
+  const [compact, setCompact] = useState(true);
   const [picker, setPicker] = useState(false);
   const [selected, setSelected] = useState(new Set());
   const [editing, setEditing] = useState(null);
@@ -95,7 +92,7 @@ function Contacts() {
 
   // Delete = archive. Archived contacts are deleted for good after Settings > archive.contactDays.
   const archive = async (ids) => {
-    const names = ids.map((id) => contacts.data.find((x) => x.id === id)?.name).filter(Boolean);
+    const names = ids.map((id) => contactById.get(id)?.name).filter(Boolean);
     if (!(await confirmDialog({
       title: names.length === 1 ? 'Delete contact' : 'Delete contacts',
       message: `Delete ${names.length === 1 ? names[0] : `${names.length} contacts`}? ${names.length === 1 ? 'It goes' : 'They go'} to the archive and can be restored for 90 days.`,
@@ -131,7 +128,7 @@ function Contacts() {
       canWrite && { label: 'Edit', onClick: () => setEditing(c) },
       'divider',
       { label: 'Email', hint: c.email ? '' : 'no email', disabled: !c.email, onClick: () => { window.location.href = `mailto:${c.email}`; } },
-      { label: 'Call', hint: c.phone ? '' : 'no phone', disabled: !c.phone, onClick: () => { window.location.href = `tel:${c.phone}`; } },
+      { label: 'Call', hint: c.phone ? '' : 'no phone', disabled: !c.phone || c.do_not_call, onClick: () => { window.location.href = `tel:${c.phone}`; } },
       { label: 'Copy email', disabled: !c.email, onClick: () => navigator.clipboard?.writeText(c.email) },
       { label: 'Copy phone', disabled: !c.phone, onClick: () => navigator.clipboard?.writeText(c.phone) },
       canWrite && 'divider',
@@ -146,6 +143,10 @@ function Contacts() {
   const trades = lists.data?.trades || [];
   const companyList = useMemo(() => companies.data || [], [companies.data]);
 
+  const companyFor = useMemo(() => companyLookup(companyList), [companyList]);
+  const [contactLimit, setContactLimit] = useState(PAGE_SIZE);
+  const [companyLimit, setCompanyLimit] = useState(PAGE_SIZE);
+  const contactById = useMemo(() => new Map((contacts.data || []).map(c => [c.id,c])), [contacts.data]);
   const rows = useMemo(() => {
     let r = contacts.data || [];
     const f = view.filter || {};
@@ -155,32 +156,32 @@ function Contacts() {
     if (q.trim()) {
       const n = q.trim().toLowerCase();
       r = r.filter((c) => {
-        const linked = resolveCompany(c, companyList)?.name;
+        const linked = companyFor(c)?.name;
         return [c.name, c.company, linked, c.email, c.phone, ...(c.tags || []), ...(c.trades || [])].some((x) => x?.toLowerCase().includes(n));
       });
     }
     const val = (c) => {
       if (view.sort.startsWith('custom.')) return c.custom?.[view.sort.slice(7)];
-      if (view.sort === 'company') return resolveCompany(c, companyList)?.name || c.company || '';
+      if (view.sort === 'company') return companyFor(c)?.name || c.company || '';
       const v = c[view.sort];
       return Array.isArray(v) ? v.join(', ') : v;
     };
     return [...r].sort((a, b) => {
       const x = val(a) ?? '';
       const y = val(b) ?? '';
-      const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en-GB', { numeric: true });
+      const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(x,y);
       return view.dir === 'desc' ? -cmp : cmp;
     });
-  }, [contacts.data, companyList, view, trade, q]);
+  }, [contacts.data, companyFor, view, trade, q]);
 
   const contactCountByCompany = useMemo(() => {
     const counts = new Map();
     for (const c of contacts.data || []) {
-      const co = resolveCompany(c, companyList);
+      const co = companyFor(c);
       if (co?.id) counts.set(co.id, (counts.get(co.id) || 0) + 1);
     }
     return counts;
-  }, [contacts.data, companyList]);
+  }, [contacts.data, companyFor]);
 
   const companyRows = useMemo(() => {
     let r = companyList;
@@ -196,7 +197,7 @@ function Contacts() {
       };
       const x = val(a);
       const y = val(b);
-      const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en-GB', { numeric: true });
+      const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(x,y);
       return companySort.dir === 'desc' ? -cmp : cmp;
     });
   }, [companyList, companyQ, companySort, contactCountByCompany]);
@@ -232,8 +233,10 @@ function Contacts() {
     ]);
   };
 
-  const viewCount = (v) => (contacts.data || []).filter((c) => (!v.filter?.core || c.core_team) && (!v.filter?.kinds || v.filter.kinds.includes(c.kind))).length;
-  const tradeCount = (t) => (contacts.data || []).filter((c) => c.trades?.includes(t)).length;
+  const counts = useMemo(() => tradeCounts(contacts.data || []), [contacts.data]);
+  const viewCounts = useMemo(() => new Map(PRESET_VIEWS.map(v => [v.name, (contacts.data || []).filter(
+    c => (!v.filter.core || c.core_team) && (!v.filter.kinds || v.filter.kinds.includes(c.kind))
+  ).length])), [contacts.data]);
 
   const sortBy = (key) => setView((v) => ({ ...v, sort: key, dir: v.sort === key && v.dir === 'asc' ? 'desc' : 'asc' }));
   const toggleColumn = (key) => setView((v) => ({ ...v, columns: v.columns.includes(key) ? v.columns.filter((k) => k !== key) : [...v.columns, key] }));
@@ -252,6 +255,7 @@ function Contacts() {
   };
   const applyView = (v) => {
     setView(v);
+    setContactLimit(PAGE_SIZE);
     setTrade(v.trade ?? null);
     setSelected(new Set());
   };
@@ -260,7 +264,7 @@ function Contacts() {
     setError(null);
     try {
       for (const id of selected) {
-        const c = contacts.data.find((x) => x.id === id);
+        const c = contactById.get(id);
         const patch = fn(c);
         if (patch) await api.patch(`/api/contacts/${id}`, patch);
       }
@@ -303,7 +307,7 @@ function Contacts() {
       case 'kind':
         return <span className={cx('rounded-full px-2.5 py-0.5 text-xs font-medium', KIND_TONE[c.kind] || 'bg-paper text-ink/80')}>{c.kind}</span>;
       case 'company': {
-        const co = resolveCompany(c, companyList);
+        const co = companyFor(c);
         const label = co?.name || c.company;
         if (!label) return '—';
         return co?.id ? (
@@ -314,6 +318,10 @@ function Contacts() {
           label
         );
       }
+      case 'email':
+        return c.email ? <a href={'mailto:'+c.email} className="text-teal hover:underline">{c.email}</a> : '—';
+      case 'phone':
+        return c.phone && !c.do_not_call ? <a href={'tel:'+c.phone} className="text-teal hover:underline">{c.phone}</a> : c.phone || '—';
       case 'trades':
       case 'tags':
         return c[key]?.length ? (
@@ -329,7 +337,8 @@ function Contacts() {
     }
   };
 
-  const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
+  const visible = rows.slice(0, contactLimit);
+  const allSelected = visible.length > 0 && visible.every((r) => selected.has(r.id));
   const visibleCols = view.columns.filter((k) => allColumns.some((c) => c.key === k));
 
   const companyUrl = (w) => (/^https?:\/\//i.test(w) ? w : `https://${w}`);
@@ -339,6 +348,7 @@ function Contacts() {
       <PageHeader title="Contacts" subtitle="Everyone you work with" switcher={false}
         actions={<>
           <Button onClick={() => setShowArchive((a) => !a)} aria-pressed={showArchive}>{showArchive ? '← All contacts' : 'Archive'}</Button>
+          {!showArchive && <Button onClick={() => document.getElementById('company-directory')?.scrollIntoView()}>Companies</Button>}
           {canWrite && !showArchive && <Button variant="primary" onClick={() => setEditing({})}>Create contact</Button>}
         </>} />
       {showArchive ? <ArchivedContacts canWrite={canWrite} onChanged={contacts.reload} /> : <>
@@ -351,7 +361,7 @@ function Contacts() {
             <span key={v.name} className="inline-flex shrink-0 items-center">
               <button type="button" onClick={() => applyView(v)} aria-pressed={on}
                 className={cx('-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium', on ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink')}>
-                {v.name} {!saved && <span className="text-xs text-muted">{viewCount(v)}</span>}
+                {v.name} {!saved && <span className="text-xs text-muted">{viewCounts.get(v.name)}</span>}
               </button>
               {saved && on && <button type="button" onClick={() => deleteView(v.name)} className="ml-1 text-xs text-muted underline">delete</button>}
             </span>
@@ -360,23 +370,22 @@ function Contacts() {
         <button type="button" onClick={saveView} className="shrink-0 whitespace-nowrap px-2.5 py-2 text-sm font-medium text-teal hover:text-ink">+ Save view</button>
       </div>
 
-      <div className="no-scrollbar mb-2 flex items-center gap-1 overflow-x-auto sm:mb-3 sm:flex-wrap">
-        <span className="mr-1 shrink-0 text-xs font-medium text-muted">Trade</span>
-        {trades.map((t) => (
-          <button key={t} type="button" aria-pressed={trade === t} onClick={() => setTrade(trade === t ? null : t)}
-            className={cx('shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium', trade === t ? 'border-orange-700 bg-orange-700 text-white' : 'border-orange-100 bg-orange-50 text-orange-800')}>
-            {t} <span className="opacity-70">{tradeCount(t)}</span>
-          </button>
-        ))}
-        {session.isOwner && <a href="#/settings/lists" className="ml-1 shrink-0 whitespace-nowrap text-xs font-medium text-teal underline">Edit</a>}
-      </div>
-
       <Card padded={false}>
-        <div className="flex items-center gap-2 p-2 sm:p-3">
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search contacts"
-            aria-label="Search contacts" className="h-8 min-w-0 flex-1 rounded-md border border-line bg-paper/60 px-2.5 text-sm focus:border-teal focus:outline-none" />
-          <Button onClick={() => setPicker((p) => !p)} aria-expanded={picker}>{picker ? 'Done' : '+ Column'}</Button>
+        <div className="flex flex-wrap items-center gap-2 p-3">
+          <input type="search" value={q} onChange={(e) => {setQ(e.target.value); setSelected(new Set()); setContactLimit(PAGE_SIZE);}}
+            placeholder="Search name, company, email or phone" aria-label="Search contacts"
+            className="h-9 min-w-0 basis-full rounded-md border border-line bg-paper/60 px-2.5 text-sm focus:border-teal focus:outline-none sm:flex-1" />
+          <select aria-label="Filter by trade" value={trade || ''} onChange={e => {
+            setTrade(e.target.value || null); setSelected(new Set()); setContactLimit(PAGE_SIZE);
+          }} className="h-9 min-w-0 max-w-[55%] flex-1 rounded-md border border-line bg-white px-2 text-sm sm:flex-none">
+            <option value="">All trades</option>
+            {trades.map(t => <option key={t} value={t}>{t} ({counts.get(t) || 0})</option>)}
+          </select>
+          <Button className="sm:hidden" onClick={() => {setCompact(!compact); setPicker(false);}}>{compact ? 'Table' : 'List'}</Button>
+          <Button className={compact ? 'hidden sm:inline-flex' : ''} onClick={() => setPicker((p) => !p)} aria-expanded={picker}>{picker ? 'Done' : 'Columns'}</Button>
+          {(q || trade || view.name !== 'All') && <Button size="sm" variant="ghost" onClick={() => {setQ(''); applyView(DEFAULT_VIEW);}}>Reset</Button>}
         </div>
+        {picker && session.isOwner && <a className="ml-4 text-sm text-teal underline" href="#/settings/lists">Edit trades</a>}
         {picker && (
           <div className="border-t border-line bg-paper/40 px-4 py-3">
             <div className="mb-2 flex items-center justify-between">
@@ -394,9 +403,11 @@ function Contacts() {
             </div>
           </div>
         )}
-        {selected.size > 0 && canWrite && (
+        {selected.size > 0 && (
           <div className="flex flex-wrap items-center gap-2 bg-ink px-4 py-2.5">
             <span className="mr-2 text-sm font-semibold text-lime">{selected.size} selected</span>
+            <Button size="sm" onClick={() => setSelected(new Set())}>Clear selection</Button>
+            {canWrite && <>
             <Button size="sm" variant="accent" onClick={() => patchMany(() => ({ core_team: true }))}>Add to core team</Button>
             <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/20" onClick={() => patchMany(() => ({ core_team: false }))}>Remove from core team</Button>
             <select aria-label="Tag trade" className="h-8 rounded-lg border-0 bg-white/10 px-2 text-xs text-white" value=""
@@ -406,23 +417,25 @@ function Contacts() {
             </select>
             <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/20"
               onClick={() => { const t = window.prompt('Tag to add'); if (t) patchMany((c) => (c.tags?.includes(t) ? null : { tags: [...(c.tags || []), t] })); }}>Add tag</Button>
-            <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/20" onClick={exportCsv}>Export CSV</Button>
-            <Button size="sm" variant="danger" onClick={() => archive([...selected])}>Delete</Button>
+            </>}
+            {canWrite && <Button size="sm" onClick={exportCsv}>Export CSV</Button>}
+            {canWrite && <Button size="sm" variant="danger" onClick={() => archive([...selected])}>Delete</Button>}
           </div>
         )}
         <div className="px-4"><ErrorNotice error={error || contacts.error} /></div>
         {contacts.loading ? <Loading /> : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className={cx('w-full text-sm',compact && 'max-sm:table-fixed')}>
               <thead>
                 <tr className="border-y border-line bg-paper/60 text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
-                  <th className="w-8 px-3 py-2">
-                    <input type="checkbox" aria-label="Select all" checked={allSelected} className="h-4 w-4 accent-teal"
-                      onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)))} />
+                  <th className="w-10 px-3 py-2">
+                    <input type="checkbox" aria-label="Select all displayed contacts" checked={allSelected} className="h-4 w-4 accent-teal"
+                      onChange={() => setSelected(allSelected ? new Set() : new Set(visible.map((r) => r.id)))} />
                   </th>
                   <th className="w-8" aria-label="Core team" />
+                  <th className="w-8" aria-label="Actions" />
                   {['name', ...visibleCols].map((k) => (
-                    <th key={k} scope="col" className="whitespace-nowrap px-3 py-2 font-medium" aria-sort={view.sort === k ? (view.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+                    <th key={k} scope="col" className={cx('whitespace-nowrap px-3 py-2 font-medium',compact && k !== 'name' && 'hidden sm:table-cell')} aria-sort={view.sort === k ? (view.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
                       <button type="button" onClick={() => sortBy(k)} className="inline-flex items-center gap-1 hover:text-ink">
                         {k === 'name' ? 'Name' : allColumns.find((c) => c.key === k)?.label}
                         {view.sort === k && <span aria-hidden="true">{view.dir === 'asc' ? '↑' : '↓'}</span>}
@@ -432,7 +445,7 @@ function Contacts() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((c) => (
+                {visible.map((c) => (
                   <tr key={c.id} onContextMenu={(e) => rowMenu(e, c)} className={cx('border-b border-line last:border-0 hover:bg-paper/40', selected.has(c.id) && 'bg-teal-soft/40')}>
                     <td className="px-3 py-2">
                       <input type="checkbox" aria-label={`Select ${c.name}`} checked={selected.has(c.id)} className="h-4 w-4 accent-teal"
@@ -444,16 +457,20 @@ function Contacts() {
                         {c.core_team ? '★' : '☆'}
                       </button>
                     </td>
+                    <td>
+                      <button type="button" aria-label={'Actions for '+c.name} aria-haspopup="menu"
+                        className="h-9 w-8 rounded text-muted hover:bg-paper" onClick={e => rowMenu(e,c)}>•••</button>
+                    </td>
                     <td className="whitespace-nowrap px-3 py-2">
                       <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => navigate(`/contact/${c.id}`)} className="flex items-center gap-2.5 text-left font-medium text-ink hover:underline">
+                        <button type="button" onClick={() => navigate(`/contact/${c.id}`)} className="flex min-w-0 items-center gap-2.5 text-left font-medium text-ink hover:underline">
                           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[11px] font-bold text-teal">{initials(c.name)}</span>
-                          {c.name}
+                          <span className="min-w-0 truncate">{c.name}{compact && <span className="block truncate text-xs font-normal text-muted sm:hidden">{[companyFor(c)?.name, c.kind].filter(Boolean).join(' · ')}</span>}</span>
                         </button>
                         {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}
                       </div>
                     </td>
-                    {visibleCols.map((k) => <td key={k} className="whitespace-nowrap px-3 py-2">{renderCell(c, k)}</td>)}
+                    {visibleCols.map((k) => <td key={k} className={cx('whitespace-nowrap px-3 py-2', compact && 'hidden sm:table-cell')}>{renderCell(c, k)}</td>)}
                   </tr>
                 ))}
               </tbody>
@@ -462,12 +479,13 @@ function Contacts() {
           </div>
         )}
         <div className="flex justify-between border-t border-line px-3 py-2 text-xs text-muted">
-          <span>{rows.length} contacts</span>
-          <span className="hidden sm:inline">Click a column name to sort · right-click a row for actions</span>
+          <span role="status">{visible.length < rows.length ? visible.length+' of ' : ''}{rows.length} contacts</span>
+          {visible.length < rows.length && <Button size="sm" onClick={() => setContactLimit(n => n+PAGE_SIZE)}>Show more contacts</Button>}
+
         </div>
       </Card>
 
-      <section className="mt-6 space-y-3" aria-label="Companies">
+      <section id="company-directory" className="mt-6 scroll-mt-16 space-y-3" aria-label="Companies">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="font-display text-lg font-bold tracking-tight text-ink sm:text-xl">Companies</h2>
@@ -484,7 +502,7 @@ function Contacts() {
             <input
               type="search"
               value={companyQ}
-              onChange={(e) => setCompanyQ(e.target.value)}
+              onChange={(e) => {setCompanyQ(e.target.value); setCompanyLimit(PAGE_SIZE);}}
               placeholder="Search companies"
               aria-label="Search companies"
               className="h-8 min-w-0 flex-1 rounded-md border border-line bg-paper/60 px-2.5 text-sm focus:border-teal focus:outline-none"
@@ -521,7 +539,7 @@ function Contacts() {
                   </tr>
                 </thead>
                 <tbody>
-                  {companyRows.map((co) => {
+                  {companyRows.slice(0,companyLimit).map((co) => {
                     const count = contactCountByCompany.get(co.id) || 0;
                     return (
                       <tr key={co.id} onContextMenu={(e) => companyMenu(e, co)} className="border-b border-line last:border-0 hover:bg-paper/40">
@@ -582,7 +600,8 @@ function Contacts() {
             </div>
           )}
           <div className="flex justify-between border-t border-line px-3 py-2 text-xs text-muted">
-            <span>{companyRows.length} companies</span>
+            <span role="status">{companyLimit < companyRows.length ? companyLimit+' of ' : ''}{companyRows.length} companies</span>
+            {companyLimit < companyRows.length && <Button size="sm" onClick={() => setCompanyLimit(n => n+PAGE_SIZE)}>Show more companies</Button>}
             <span className="hidden sm:inline">Click a company to view attached contacts and notes</span>
           </div>
         </Card>
@@ -656,6 +675,9 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
     companiesProp !== undefined ? 'provided' : 'modal-companies',
   );
   const companyList = companiesProp ?? loadedCompanies.data ?? [];
+  const companyOptions = useMemo(() => [{ value:'', label:'— None —' }, ...companyList.map(co => ({
+    value:co.id, label:co.kind ? co.name+' · '+co.kind : co.name,
+  }))], [companyList]);
   const isEdit = Boolean(contact?.id);
   const [form, setForm] = useState(() => ({
     name: contact?.name || '', kind: contact?.kind || 'Other',
@@ -705,7 +727,7 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
             label="Attached company"
             value={form.company_id}
             onChange={pickCompany}
-            options={[{ value: '', label: '— None —' }, ...companyList.map((co) => ({ value: co.id, label: co.kind ? `${co.name} · ${co.kind}` : co.name }))]}
+            options={companyOptions}
           />
           <TextInput label="Company name" hint="Synced when choosing a company, or enter text" value={form.company} onChange={(v) => set({ company: v })} />
           <TextInput label="Email" type="email" value={form.email} onChange={(v) => set({ email: v })} />
