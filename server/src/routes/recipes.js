@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { sequenceRecipe } from '../../../src/lib/sequence.js';
 import { chatJson } from '../domain/ai.js';
-import { decide } from '../domain/approvals.js';
+import { createApproval, decide } from '../domain/approvals.js';
 import { resolveAiForFunction } from '../domain/hermes.js';
 // Recipes, runs, calls & transcription inbox, settings, signed approvals, and public webhooks.
 import { timingSafeEqual } from 'node:crypto';
@@ -29,6 +29,7 @@ import {
 import {
   cancelRun,
   createRecipe,
+  createSignedApprovalLinks,
   deleteRecipe,
   draftRecipeFromPrompt,
   getRecipe,
@@ -1057,6 +1058,58 @@ export default async function recipeRoutes(
       throw new HttpError(502, err.message || 'Could not reach Telegram Bot API.');
     }
     return { ok: true, message: 'Test message sent to Telegram.' };
+  });
+
+  app.post('/api/recipes/settings/telegram/dry-run-preview', async (req) => {
+    requireOwner(accessOf(req));
+    const cfg = await recipeProviderSettings(db, env);
+    const secrets = await getProviderSecrets(db, env);
+    const botToken = req.body?.telegramBotToken?.trim() || secrets.telegramBotToken;
+    const chatId = req.body?.telegramChatId?.trim() || cfg.telegramChatId || env?.TELEGRAM_CHAT_ID;
+    if (!botToken) throw badRequest('Enter and save your Telegram Bot Token first (from @BotFather).');
+    if (!chatId) throw badRequest('Enter and save your numeric Telegram Owner Chat ID first.');
+
+    const title = 'Dry-run preview: Approve sample £380 roofing quote';
+    const summary = 'Tap Approve or Reject in Telegram (or Today) to test 1-tap approvals end-to-end. No live calls, SMS, or payments run.';
+    const approval = await createApproval(
+      db,
+      {
+        kind: 'recipe',
+        title,
+        summary,
+        payload: { dryRunPreview: true },
+        record_type: 'recipe_preview',
+        record_id: newId(),
+        executor: 'nectaros',
+        expiresInHours: 24,
+      },
+      { actor: actorOf(req) },
+    );
+    const baseUrl = baseUrlOf(req);
+    const links = await createSignedApprovalLinks(db, approval.id, {
+      choices: ['approve', 'reject'],
+      expiresHours: 24,
+      baseUrl,
+    });
+    try {
+      await sendTelegramMessage({
+        botToken,
+        chatId,
+        title,
+        message: summary,
+        actions: links.links,
+        approvalId: approval.id,
+        url: baseUrl ? `${baseUrl}/#/` : null,
+        fetchImpl,
+      });
+    } catch (err) {
+      throw new HttpError(502, err.message || 'Could not reach Telegram Bot API.');
+    }
+    return {
+      ok: true,
+      approvalId: approval.id,
+      message: 'Dry-run approval sent to Telegram and mirrored on Today.',
+    };
   });
 
   app.post('/api/recipes/webhooks/telegram', async (req, reply) => {

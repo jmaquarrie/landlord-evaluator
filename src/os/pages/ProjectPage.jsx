@@ -271,6 +271,7 @@ function Project({ id }) {
           {!p.data?.hideReview && <ProjectReview key={revision} p={p} canWrite={canWrite} onSaved={project.reload} />}
         </div>
         <div className="space-y-2.5">
+          <ProjectBudgetDonut projectId={p.id} revision={revision} />
           <Card title="Key dates">
             <Row label="Started" value={dayMonth(p.data?.startOn)} />
             <Row label="Next task due" value={prog.next ? dayMonth(prog.next.due_on) : '—'} />
@@ -299,6 +300,79 @@ function Project({ id }) {
         />
       )}
     </>
+  );
+}
+
+function ProjectBudgetDonut({ projectId, revision }) {
+  const budget = useLoad(() => api.get(`/api/projects/${projectId}/budget`), `budget-donut-${projectId}-${revision}`);
+  if (budget.loading && !budget.data) {
+    return <Card title="Budget vs actual"><Loading /></Card>;
+  }
+  if (budget.error || !budget.data) return null;
+  const { rows = [], totals = {} } = budget.data;
+  const totalBudget = Number(totals.budget) || 0;
+  const totalActual = Number(totals.actual) || 0;
+  const hasData = totalBudget > 0 || totalActual > 0;
+  const pct = totalBudget > 0 ? Math.round((totalActual / totalBudget) * 100) : totalActual > 0 ? 100 : 0;
+  const clamped = Math.max(0, Math.min(100, pct));
+  const r = 36;
+  const circ = 2 * Math.PI * r;
+  const offset = circ * (1 - clamped / 100);
+  const stroke = pct > 100 ? '#E11D48' : pct > 85 ? '#F59E0B' : '#0F8A6C';
+
+  return (
+    <Card title="Budget vs actual">
+      {!hasData ? (
+        <p className="text-xs text-muted">Add budget lines below to track spend vs budget.</p>
+      ) : (
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-2">
+            <div>
+              <div className="text-[10.5px] font-medium uppercase tracking-wide text-muted">Total budget</div>
+              <div className="font-display text-base font-bold leading-tight tabular-nums text-ink">{money(totalBudget)}</div>
+            </div>
+            <div>
+              <div className="text-[10.5px] font-medium uppercase tracking-wide text-muted">Spent to date</div>
+              <div className={cx('font-display text-base font-bold leading-tight tabular-nums', pct > 100 ? 'text-rose-700' : 'text-ink')}>
+                {money(totalActual)}
+              </div>
+            </div>
+            {rows.slice(0, 2).map((row) => (
+              <div key={row.category} className="flex items-center justify-between gap-1 text-[11px]">
+                <span className="truncate text-muted">{row.category}</span>
+                <span className="shrink-0 font-medium tabular-nums text-ink">
+                  {money(row.actual)} / {money(row.budget)}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="relative flex h-[92px] w-[92px] shrink-0 items-center justify-center">
+            <svg viewBox="0 0 88 88" className="h-[92px] w-[92px] -rotate-90" aria-hidden="true">
+              <circle cx="44" cy="44" r={r} fill="none" stroke="#E6EAF0" strokeWidth="8.5" />
+              <circle
+                cx="44"
+                cy="44"
+                r={r}
+                fill="none"
+                stroke={stroke}
+                strokeWidth="8.5"
+                strokeLinecap="round"
+                strokeDasharray={circ}
+                strokeDashoffset={offset}
+              />
+            </svg>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+              <span className={cx('font-display text-base font-bold leading-none tabular-nums', pct > 100 ? 'text-rose-700' : 'text-ink')}>
+                {pct}%
+              </span>
+              <span className="mt-0.5 text-[9.5px] font-medium leading-none tabular-nums text-muted">
+                {pct > 100 ? 'over' : 'spent'}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+    </Card>
   );
 }
 
