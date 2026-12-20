@@ -129,7 +129,7 @@ function KillSwitchCard({ canEdit }) {
 
         <div className="flex flex-wrap items-end gap-2">
           <TextInput
-            className="min-w-[240px] flex-1"
+            className="min-w-0 w-full sm:min-w-[220px] sm:flex-1"
             label="Reason note (optional)"
             placeholder="e.g. Pausing outbound calls while updating assistant prompt"
             disabled={!canEdit}

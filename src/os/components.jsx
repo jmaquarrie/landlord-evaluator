@@ -34,14 +34,14 @@ export function EntityChip({ id }) {
 
 export function PageHeader({ eyebrow, title, subtitle, actions }) {
   return (
-    <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 sm:mb-2.5">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:mb-3.5">
       <div className="min-w-0">
         {eyebrow && <div className="text-[10.5px] font-semibold uppercase tracking-wide text-teal">{eyebrow}</div>}
         <h1 className="break-words font-display text-lg font-bold leading-tight tracking-tight text-ink sm:text-xl">{title}</h1>
         {subtitle && <p className="break-words text-xs text-muted">{subtitle}</p>}
       </div>
       {actions && (
-        <div className="flex max-w-full flex-wrap items-center gap-1.5">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           {actions}
         </div>
       )}
@@ -79,7 +79,7 @@ export function Loading() {
 /** Header row for a Card that holds a full-width table (Card padded={false}). */
 export function TableHeader({ title, subtitle, actions }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-3.5">
+    <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4">
       <div className="min-w-0">
         <h2 className="text-[13px] font-semibold text-ink sm:text-sm">{title}</h2>
         {subtitle && <p className="text-[11px] text-muted">{subtitle}</p>}
@@ -98,7 +98,7 @@ export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }
         <thead>
           <tr className="border-y border-line bg-paper/70 text-left text-[10.5px] font-semibold uppercase tracking-wide text-muted">
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={cx('whitespace-nowrap px-2.5 py-1.5 font-semibold', c.align === 'right' && 'text-right', c.className)}>
+              <th key={c.key} scope="col" className={cx('whitespace-nowrap px-3 py-2 font-semibold', c.align === 'right' && 'text-right', c.className)}>
                 {c.label}
               </th>
             ))}
@@ -116,7 +116,7 @@ export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }
               className={cx('border-b border-line/80 last:border-b-0', onRowClick && 'cursor-pointer hover:bg-paper/60')}
             >
               {columns.map((c) => (
-                <td key={c.key} className={cx('px-2.5 py-1.5 align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}>
+                <td key={c.key} className={cx('px-3 py-2 align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}>
                   {c.render ? c.render(r) : (r[c.key] ?? '—')}
                 </td>
               ))}

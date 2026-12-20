@@ -246,7 +246,7 @@ function MonthBankTransactions({ filter, from, to, onClear }) {
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search description or category"
           aria-label="Search filtered transactions"
-          className="h-8 min-w-[200px] flex-1 rounded-lg border border-line bg-white px-2.5 text-sm focus:border-teal focus:outline-none"
+          className="h-8 min-w-0 w-full rounded-lg border border-line bg-white px-2.5 text-sm focus:border-teal focus:outline-none sm:min-w-[220px] sm:flex-1"
         />
         <Select
           value={status}

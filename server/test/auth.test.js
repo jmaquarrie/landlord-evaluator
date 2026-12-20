@@ -288,6 +288,33 @@ describe('per-entity access', () => {
     expect((await call('DELETE','/api/tasks/'+child.id,null,'spouse')).status).toBe(200);
   });
 
+  it('stores per-account mobile nav preferences independently and validates input', async () => {
+    const ownerPatch = await call('PATCH', '/api/auth/preferences', { mobileNav: ['today', 'portfolio', 'projects', 'finance'] }, 'owner');
+    expect(ownerPatch.status).toBe(200);
+    expect(ownerPatch.body.preferences.mobileNav).toEqual(['today', 'portfolio', 'projects', 'finance']);
+
+    const ownerMe = await call('GET', '/api/auth/me', null, 'owner');
+    expect(ownerMe.body.preferences.mobileNav).toEqual(['today', 'portfolio', 'projects', 'finance']);
+    expect(ownerMe.body.user.preferences.mobileNav).toEqual(['today', 'portfolio', 'projects', 'finance']);
+
+    const accPatch = await call('PATCH', '/api/auth/preferences', { mobileNav: ['today', 'portfolio'] }, 'accountant');
+    expect(accPatch.status).toBe(200);
+    expect(accPatch.body.preferences.mobileNav).toEqual(['today', 'portfolio']);
+
+    const accMe = await call('GET', '/api/auth/me', null, 'accountant');
+    expect(accMe.body.preferences.mobileNav).toEqual(['today', 'portfolio']);
+    expect((await call('GET', '/api/auth/me', null, 'owner')).body.preferences.mobileNav).toEqual(['today', 'portfolio', 'projects', 'finance']);
+
+    expect((await call('PATCH', '/api/auth/preferences', { mobileNav: [] }, 'owner')).status).toBe(400);
+    expect((await call('PATCH', '/api/auth/preferences', { mobileNav: ['today', 'deals', 'projects', 'contacts', 'finance', 'settings'] }, 'owner')).status).toBe(400);
+    expect((await call('PATCH', '/api/auth/preferences', { mobileNav: ['nonexistent'] }, 'owner')).status).toBe(400);
+
+    const reset = await call('PATCH', '/api/auth/preferences', { mobileNav: null }, 'owner');
+    expect(reset.status).toBe(200);
+    expect(reset.body.preferences.mobileNav).toBeUndefined();
+    expect((await call('GET', '/api/auth/me', null, 'owner')).body.preferences.mobileNav).toBeUndefined();
+  });
+
   it('ends sessions when a user is disabled, and stops self-lockout', async () => {
     const list = (await call('GET', '/api/users', null, 'owner')).body;
     const acc = list.find((u) => u.email === 'accountant@example.com');

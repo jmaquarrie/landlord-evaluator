@@ -461,7 +461,7 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
                 {moreOpen && (
                   <div
                     role="menu"
-                    className="absolute left-0 top-full z-40 mt-1 w-72 rounded-lg border border-line bg-white p-2 shadow-xl"
+                    className="absolute left-0 top-full z-40 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-white p-2 shadow-xl"
                     onMouseDown={(e) => e.stopPropagation()}
                   >
                     <input

@@ -195,7 +195,7 @@ export function Transactions({ filter }) {
       <Card padded={false}>
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description or category" aria-label="Search transactions"
-            className="h-9 min-w-[220px] flex-1 rounded-lg border border-line bg-white px-3 text-sm focus:border-teal focus:outline-none" />
+            className="h-9 min-w-0 w-full rounded-lg border border-line bg-white px-3 text-sm focus:border-teal focus:outline-none sm:min-w-[220px] sm:flex-1" />
           <Select value={status} onChange={setStatus} aria-label="Status" options={[{ value: '', label: 'All lines' }, { value: 'explained', label: 'Explained' }, { value: 'unexplained', label: 'To explain in FreeAgent' }]} />
           <Select value={year} onChange={setYear} aria-label="Tax year" options={taxYears()} />
         </div>

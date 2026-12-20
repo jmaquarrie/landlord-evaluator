@@ -755,7 +755,7 @@ function DraftCard({ email, draft, onChanged }) {
       <Card title={email.direction === 'out' ? 'Follow up' : 'Reply'}>
         <ErrorNotice error={error} />
         <div className="flex flex-wrap items-end gap-2">
-          <TextInput className="min-w-[220px] flex-1" label="Tell the AI what to say (optional)" placeholder={email.direction === 'out' ? 'Ask when the quote will be ready' : 'Ask for the invoice'} value={instruction} onChange={setInstruction} />
+          <TextInput className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="Tell the AI what to say (optional)" placeholder={email.direction === 'out' ? 'Ask when the quote will be ready' : 'Ask for the invoice'} value={instruction} onChange={setInstruction} />
           <Button variant="primary" disabled={!!busy} onClick={ask}>{busy === 'ai' ? 'Drafting…' : email.direction === 'out' ? 'Draft a follow-up' : 'Draft a reply'}</Button>
           <Button disabled={!!busy} onClick={() => run('blank', () => api.post(`/api/email/${email.id}/drafts/blank`, {}))}>Write my own</Button>
         </div>
@@ -795,12 +795,12 @@ function DraftCard({ email, draft, onChanged }) {
         </div>
         {rejecting && (
           <div className="flex flex-wrap items-end gap-2">
-            <TextInput className="min-w-[220px] flex-1" label="What was wrong? (teaches later drafts)" placeholder="e.g. Too formal, don't agree to costs" value={feedback} onChange={setFeedback} />
+            <TextInput className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="What was wrong? (teaches later drafts)" placeholder="e.g. Too formal, don't agree to costs" value={feedback} onChange={setFeedback} />
             <Button disabled={!!busy} onClick={() => run('reject', () => api.post(`/api/email/drafts/${draft.id}/reject`, { feedback: feedback.trim() || undefined }))}>Reject draft</Button>
           </div>
         )}
         <div className="flex flex-wrap items-end gap-2 border-t border-line pt-3">
-          <TextInput className="min-w-[220px] flex-1" label="Redraft with a note" placeholder="e.g. Shorter, and ask for two quotes" value={instruction} onChange={setInstruction} />
+          <TextInput className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="Redraft with a note" placeholder="e.g. Shorter, and ask for two quotes" value={instruction} onChange={setInstruction} />
           <Button disabled={!!busy} onClick={ask}>{busy === 'ai' ? 'Drafting…' : 'Redraft'}</Button>
         </div>
         <p className="text-xs text-muted">Saved in Drafts. Send queues it for Hermes (or n8n) to send from your mailbox.</p>
@@ -865,7 +865,7 @@ export function EmailSettings() {
           {form.domains.map((r, i) => (
             <div key={i} className="rounded-lg border border-line p-3">
               <div className="flex flex-wrap items-end gap-2">
-                <TextInput className="min-w-[200px] flex-1" label="Domain" placeholder="lettingagent.co.uk" value={r.domain || ''} onChange={(v) => setRow(i, { domain: v })} />
+                <TextInput className="min-w-0 w-full sm:min-w-[200px] sm:flex-1" label="Domain" placeholder="lettingagent.co.uk" value={r.domain || ''} onChange={(v) => setRow(i, { domain: v })} />
                 <Select label="Type" value={r.type || types[0]} onChange={(v) => setRow(i, { type: v })} options={types.map((t) => ({ value: t, label: t }))} />
                 <Button size="sm" variant="ghost" onClick={() => set({ domains: form.domains.filter((_, j) => j !== i) })}>Remove</Button>
               </div>

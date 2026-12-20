@@ -7,7 +7,29 @@ import { api, request, useLoad } from './api.js';
 const SessionContext = createContext(null);
 const ENTITY_KEY = 'property-os:entity';
 const ACCOUNTS_KEY = 'nectaros:accounts';
+const PREFS_PREFIX = 'nectaros:prefs:';
 export const HOUSEHOLD = 'household';
+
+function prefsKey(userId) {
+  return `${PREFS_PREFIX}${userId || 'local'}`;
+}
+
+function readCachedPrefs(userId) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(prefsKey(userId)) || '{}');
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeCachedPrefs(userId, prefs) {
+  try {
+    localStorage.setItem(prefsKey(userId), JSON.stringify(prefs || {}));
+  } catch {
+    // Storage blocked: continue without cache.
+  }
+}
 
 function readSavedAccounts() {
   try {
@@ -79,8 +101,12 @@ export function SessionProvider({ children }) {
         return;
       }
       if (me.user) setSavedAccounts(upsertSavedAccount(server.url, me.user));
+      const serverPrefs = me.preferences && typeof me.preferences === 'object' && !Array.isArray(me.preferences)
+        ? me.preferences
+        : (me.user?.preferences || {});
+      writeCachedPrefs(me.user?.id, serverPrefs);
       const entities = await request('GET', '/api/entities', undefined, { cfg, query: { sort: 'name' } });
-      setState({ status: 'ready', me: { ...me, usersExist: status.usersExist }, entities, error: null });
+      setState({ status: 'ready', me: { ...me, preferences: serverPrefs, usersExist: status.usersExist }, entities, error: null });
     } catch (error) {
       setState({ status: 'error', me: null, entities: [], error });
     }
@@ -166,6 +192,25 @@ export function SessionProvider({ children }) {
     setServerSettings({ url: server.url, token: '' });
   }, [server.url, setServerSettings]);
 
+  const updatePreferences = useCallback(async (patch) => {
+    const res = await api.patch('/api/auth/preferences', patch);
+    const nextPrefs = res?.preferences && typeof res.preferences === 'object' && !Array.isArray(res.preferences) ? res.preferences : {};
+    setState((s) => {
+      if (!s.me) return s;
+      const uid = res?.user?.id || s.me.user?.id;
+      writeCachedPrefs(uid, nextPrefs);
+      return {
+        ...s,
+        me: {
+          ...s.me,
+          preferences: nextPrefs,
+          user: s.me.user ? { ...s.me.user, ...(res?.user || {}), preferences: nextPrefs } : s.me.user,
+        },
+      };
+    });
+    return nextPrefs;
+  }, []);
+
   const value = useMemo(() => {
     const visible = state.entities.filter((e) => !e.archived_at);
     const properties = (portfolio.data || []).filter((p) => visible.some((e) => e.id === p.entity_id));
@@ -173,6 +218,8 @@ export function SessionProvider({ children }) {
     const selected = visible.find((e) => e.id === (property?.entity_id || entityId)) || null;
     const serverKey = (server.url || '').trim();
     const accountsForServer = savedAccounts.filter((a) => a.url === serverKey);
+    const userId = state.me?.user?.id;
+    const preferences = state.me?.preferences || (state.status === 'ready' ? readCachedPrefs(userId) : {});
     return {
       ...state,
       reload: load,
@@ -186,6 +233,8 @@ export function SessionProvider({ children }) {
       entityById: Object.fromEntries(state.entities.map((e) => [e.id, e])),
       isOwner: !!state.me?.isOwner,
       canWrite: (id) => !!state.me && (state.me.isOwner || state.me.write.includes(id)),
+      preferences,
+      updatePreferences,
       savedAccounts: accountsForServer,
       removeSavedAccount,
       signIn,
@@ -195,7 +244,7 @@ export function SessionProvider({ children }) {
       requestLink,
       redeemLink,
     };
-  }, [state, load, portfolio.data, propertyId, entityId, server.url, savedAccounts, removeSavedAccount, setEntityId, signIn, switchAccount, signOut, setup, requestLink, redeemLink]);
+  }, [state, load, portfolio.data, propertyId, entityId, server.url, savedAccounts, removeSavedAccount, setEntityId, updatePreferences, signIn, switchAccount, signOut, setup, requestLink, redeemLink]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

@@ -11,6 +11,7 @@ import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.j
 
 import {chatLocation} from '../../lib/chatContext.js';
 import {createPortal} from 'react-dom';
+import { useMobileKeyboardOpen } from '../useMobileKeyboard.js';
 
 /** What the owner is looking at, from the address bar. */
 export function pageContext({ entityId, sharePlan } = {}) {
@@ -401,7 +402,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   const shownError = error || activeRun?.error || null;
 
   return (
-    <div className={cx('flex min-h-0 flex-col', compact ? 'h-full' : 'h-[calc(100vh-260px)] min-h-[420px]')}>
+    <div className={cx('flex min-h-0 flex-col', compact ? 'h-full' : 'h-[calc(100dvh-13.5rem)] min-h-[360px] sm:h-[calc(100dvh-14rem)]')}>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
         {!displayedMessages.length && (
           <div className="rounded-lg bg-white p-4 text-sm text-muted ring-1 ring-line">
@@ -666,13 +667,15 @@ function ContextChat() {
     window.addEventListener('nectar:plan-review',review);
     return () => window.removeEventListener('nectar:plan-review',review);
   }, []);
+  const keyboardOpen = useMobileKeyboardOpen();
   return (
     <Fragment>
-      {!open && (
-        <button type="button" onClick={() => {if(task)setConvo(null);setTask(null);setReviewPlan(false);setOpen(true);}} className="fixed bottom-[4.75rem] right-3 z-40 flex h-11 w-11 items-center justify-center gap-2 rounded-full bg-ink text-sm font-semibold text-white shadow-float hover:bg-ink-soft lg:bottom-5 lg:right-5 lg:h-auto lg:w-auto lg:px-4 lg:py-2.5 no-print" aria-label="Ask Hermes">
+      {!open && !keyboardOpen && createPortal(
+        <button type="button" onClick={() => {if(task)setConvo(null);setTask(null);setReviewPlan(false);setOpen(true);}} className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 flex h-11 w-11 items-center justify-center gap-2 rounded-full bg-ink text-sm font-semibold text-white shadow-float hover:bg-ink-soft lg:bottom-5 lg:right-5 lg:h-auto lg:w-auto lg:px-4 lg:py-2.5 no-print" aria-label="Ask Hermes">
           <svg viewBox="0 0 24 24" className="h-5 w-5 sm:hidden" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>
           <span className="hidden h-2 w-2 rounded-full bg-lime sm:block" aria-hidden="true" /><span className="hidden sm:inline">Ask Hermes</span>
-        </button>
+        </button>,
+        document.body,
       )}
       {open && createPortal(
         <section role="dialog" aria-label="Chat with Hermes" className="fixed inset-x-2 bottom-2 z-[110] flex h-[min(620px,calc(100dvh-16px))] flex-col rounded-lg bg-paper p-3 shadow-2xl ring-1 ring-line sm:left-auto sm:w-[420px] no-print">
@@ -768,7 +771,7 @@ export function HermesSettings() {
       {error && <ErrorNotice error={error} />}
       <Card title="Agent" subtitle="Which agent answers">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[260px] flex-1">
+          <div className="min-w-0 w-full sm:min-w-[240px] sm:flex-1">
             <Select label="Chat with" value={value.agent || ''} onChange={(v) => save({ agent: v || null }, 'Agent chosen.')} options={agentOptions} />
           </div>
           <Button onClick={findAgents} disabled={finding || !cfg.data.connections.length}>{finding ? 'Looking…' : 'Find my agents'}</Button>

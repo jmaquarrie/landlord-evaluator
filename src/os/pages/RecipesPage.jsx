@@ -2288,7 +2288,7 @@ function RecipeQuickSearch({ currentId }) {
 
   return (
     <div ref={wrapRef} className="relative hidden md:block">
-      <div className="flex h-8 w-52 items-center gap-1.5 rounded-lg border border-line bg-paper/70 px-2.5 text-xs focus-within:border-teal focus-within:bg-white focus-within:ring-2 focus-within:ring-teal-soft">
+      <div className="flex h-8 w-full items-center gap-1.5 rounded-lg border border-line bg-paper/70 px-2.5 text-xs focus-within:border-teal focus-within:bg-white focus-within:ring-2 focus-within:ring-teal-soft sm:w-52">
         <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-3.5-3.5" />
@@ -2304,7 +2304,7 @@ function RecipeQuickSearch({ currentId }) {
         />
       </div>
       {open && (
-        <div className="absolute left-0 top-full z-40 mt-1.5 w-72 rounded-xl border border-line bg-white p-1.5 shadow-float">
+        <div className="absolute left-0 top-full z-40 mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-white p-1.5 shadow-float">
           {matches.length === 0 ? (
             <div className="px-2.5 py-2 text-xs text-muted">{loaded ? 'No matching recipes.' : 'Loading recipes…'}</div>
           ) : (
@@ -2560,7 +2560,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   return (
     <div className="space-y-3 pb-20">
       {/* Mockup Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-line bg-white px-4 py-2.5 shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-line bg-white px-3 py-2.5 shadow-card sm:px-4">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <a href="#/recipes" className="text-xs font-medium text-muted hover:text-teal">Recipes</a>
           <span className="text-xs text-muted">/</span>

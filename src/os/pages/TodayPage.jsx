@@ -631,7 +631,7 @@ function Dashboard() {
   const totalDebt = Math.round(loans.reduce((t, l) => t + (l.balance || 0), 0));
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3.5 sm:space-y-4">
       {session.isOwner && <PendingApprovalsStrip onChanged={data.reload} />}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <KpiLink
