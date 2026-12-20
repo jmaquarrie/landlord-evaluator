@@ -3,6 +3,7 @@ import { sequenceRecipe } from '../../../src/lib/sequence.js';
 import { chatJson } from '../domain/ai.js';
 import { createApproval, decide } from '../domain/approvals.js';
 import { resolveAiForFunction } from '../domain/hermes.js';
+import { planCallNextStep } from '../domain/nextStepAi.js';
 // Recipes, runs, calls & transcription inbox, settings, signed approvals, and public webhooks.
 import { timingSafeEqual } from 'node:crypto';
 import { forbidden, requireOwner } from '../domain/access.js';
@@ -828,6 +829,17 @@ export default async function recipeRoutes(
       ...(req.body || {}),
       access: accessOf(req),
     }));
+  });
+
+  app.post('/api/calls/:id/ai-next-step', async (req) => {
+    requireOwner(accessOf(req));
+    return planCallNextStep(db, req.params.id, {
+      instruction: req.body?.instruction ? String(req.body.instruction).slice(0, 1000) : null,
+      askAi,
+      env,
+      fetchImpl,
+      actor: actorOf(req),
+    });
   });
 
   app.get('/api/properties/:id/log', async (req) => {
