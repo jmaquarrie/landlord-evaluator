@@ -11,6 +11,7 @@
 // approval that Hermes or n8n carries out (executor), so nothing leaves without the owner.
 // Drafts learn: recent replies the owner sent for the same kind of sender (and how they changed the
 // AI's wording) and reasons for rejected drafts go into the next prompt.
+import { conversation, recordDelivery, replyKind } from './emailThreads.js';
 import { readFile } from 'node:fs/promises';
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
@@ -111,11 +112,27 @@ export async function guessProperty(db, text) {
       if (first.length >= 6 && t.includes(first)) score += 2;
     }
     if (score > (best?.score || 0)) best = { id: p.id, score };
+    else if (score && score === best?.score) best.id = null;
   }
   return best?.id || null;
 }
 
 const clip = (s, n) => (s == null ? null : String(s).slice(0, n));
+
+function sentAllowed(settings, body, own, tracked) {
+  const boxes = sendingAddresses(settings);
+  const mailbox = String(body.mailbox || '').trim().toLowerCase();
+  const recipients = addressesIn(body.to);
+  const dedicated = mailbox === String(settings.dedicatedMailbox || '').trim().toLowerCase();
+  return settings.includeSent === true && boxes.includes(mailbox) && boxes.includes(addressesIn(body.from)[0])
+    && recipients.some(a=>!own.includes(a)) && mailbox.length <= 200
+    && typeof body.thread_ref === 'string' && !!body.thread_ref.trim() && body.thread_ref.length <= 500
+    && (dedicated || tracked || [...recipients,...addressesIn(body.cc)].every(a=>own.includes(a) || ruleFor(settings,a)));
+}
+
+async function duplicateEmail(db,id,box) {
+  return (await db.query("SELECT id FROM emails WHERE message_id=$1 AND lower(coalesce(mailbox,''))=lower(coalesce($2,''))",[id,box])).rows[0];
+}
 
 /**
  * Takes one email. Returns { ignored } for domains not in Settings, { duplicate } for a message
@@ -124,7 +141,7 @@ const clip = (s, n) => (s == null ? null : String(s).slice(0, n));
  *   attachments?: [{filename, content_type, data_base64}], property_id?, summary?, tags?,
  *   reply?: {body, subject?, to?}, money_lines?: [{date, amount, category, description?, property_id?}]}
  */
-export async function ingestEmail(db, body, { storage, actor = 'automation', notify = null, ask = null, ai = null, fetchImpl, _forceRule = null, _skipDraft = false, _propertyHint = null } = {}) {
+export async function ingestEmail(db, body, { storage, actor = 'automation', notify = null, ask = null, ai = null, fetchImpl, _forceRule = null, _skipDraft = false, _propertyHint = null, _tracked } = {}) {
   const settings = await emailSettings(db);
   const from = addressesIn(body?.from)[0];
   if (!from) throw badRequest('from must hold an email address');
@@ -134,21 +151,22 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
   const outgoing = sendingAddresses(settings).includes(from);
   const to = addressesIn(body.to);
   const cc = addressesIn(body.cc);
-  const mailbox = typeof body.mailbox === 'string' ? body.mailbox.trim() : null;
-  const thread = typeof body.thread_ref === 'string' ? body.thread_ref.trim() : null;
+  const mailbox = typeof body.mailbox === 'string' ? body.mailbox.trim() || null : null;
+  if (mailbox?.length > 200) return { ignored:true, reason:'Invalid mailbox' };
+  const ref = typeof body.thread_ref === 'string' ? body.thread_ref.trim() : null;
+  const tracked = _tracked === undefined ? await conversation(db,body,mailbox,ref) : _tracked;
+  const thread = tracked?.thread || ref || messageId;
+  const kind = outgoing ? null : replyKind(body);
   const recipients = externalRecipients({ from_address: from, mailbox, to_addresses: to }, own);
   if (body.sent_copy) {
-    const matches = (address) => own.includes(address) || ruleFor(settings, address);
-    if (settings.includeSent !== true || !outgoing || !recipients.length || ![...to, ...cc].every(matches)
-      || !thread || thread.length > 500 || !mailbox || mailbox.length > 200
-      || !sendingAddresses(settings).includes(mailbox.toLowerCase())) {
+    if (!sentAllowed(settings,body,own,tracked)) {
       return { ignored: true, reason: 'Sent tracking needs an enabled mailbox, a thread and only followed recipients.' };
     }
   }
   const counterpart = outgoing ? (recipients.length === 1 ? recipients[0] : null) : from;
-  const rule = (counterpart && ruleFor(settings, counterpart)) || _forceRule;
+  const rule = (counterpart && ruleFor(settings, counterpart)) || _forceRule || (tracked && {type:'Other',autoDraft:false});
   if (!rule && !outgoing) return { ignored: true, reason: `${domainOf(from)} is not in Settings > Email` };
-  const dup = (await db.query('SELECT id FROM emails WHERE message_id = $1', [messageId])).rows[0];
+  const dup = await duplicateEmail(db,messageId,mailbox);
   if (dup) return { duplicate: true, id: dup.id };
 
   const text = clip(body.text, MAX_BODY) || '';
@@ -174,17 +192,18 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
 
   const id = newId();
   const when = body.date && !Number.isNaN(Date.parse(body.date)) ? new Date(body.date).toISOString() : new Date().toISOString();
-  let propertyId = _propertyHint || null;
+  let propertyId = _propertyHint || tracked?.property || null;
   if (body.property_id) propertyId = (await db.query('SELECT id FROM properties WHERE id = $1', [body.property_id])).rows[0]?.id || propertyId;
   const tags = normalizeTags(body.tags);
 
-  await db.query(
+  const inserted = await db.query(
     `INSERT INTO emails (id, message_id, thread_ref, mailbox, direction, from_address, from_name, to_addresses, cc_addresses, subject, received_at,
-       body_text, domain, domain_type, contact_id, property_id, summary, status, tags)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+       body_text, domain, domain_type, contact_id, property_id, summary, status, tags, following, reply_kind)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) ON CONFLICT DO NOTHING RETURNING id`,
     [id, messageId, clip(thread, 500), clip(mailbox, 200), outgoing ? 'out' : 'in', from, clip(displayName(body.from) || body.from_name, 200),
-      to, cc, clip(body.subject, 500), when, text, domainOf(counterpart), rule?.type || null, contact?.id || null, propertyId, clip(body.summary, 2000), outgoing ? 'read' : 'new', tags],
+      to, cc, clip(body.subject, 500), when, text, domainOf(counterpart), rule?.type || null, contact?.id || null, propertyId, clip(body.summary, 2000), outgoing ? 'read' : 'new', tags, outgoing || !!tracked, kind],
   );
+  if (!inserted.rows.length) return { duplicate:true, id:(await duplicateEmail(db,messageId,mailbox)).id };
   await logEmail(db, { messageId, from: body.from, to: body.to, cc: body.cc, subject: body.subject, text, date: body.date }, { actor, ownAddresses: own });
 
   // Attachments live on the sender's contact until filed on a property.
@@ -215,6 +234,27 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
   const propName = propertyId ? (await db.query('SELECT name FROM properties WHERE id = $1', [propertyId])).rows[0]?.name : null;
   const proposed = [];
   const propose = async (a) => proposed.push(await createApproval(db, { ...a, record_type: 'email', record_id: id }, { actor, notify }));
+
+  if (!outgoing && settings.proposeMaintenance && propertyId && contact?.id &&
+      maintenanceHits([body.subject,text].join(' '),await maintenanceWords(db)).length) {
+    // A sender name or a keyword alone must never authorise works.
+    const linked = (await db.query(`SELECT entity_id FROM properties WHERE id=$1 AND status<>'sold'
+      AND letting_agent_id=$2`,[propertyId,contact.id])).rows[0];
+    if (linked) {
+      const existing = await maintenanceJobs(db,{id,property_id:propertyId,mailbox,thread_ref:thread});
+      const pending = thread && mailbox && (await db.query(`SELECT a.id FROM approvals a JOIN emails e ON e.id=a.record_id
+        WHERE a.record_type='email' AND a.payload->>'action'='start_maintenance' AND a.status IN ('pending','approved')
+          AND e.property_id=$1 AND lower(e.mailbox)=lower($2) AND e.thread_ref=$3`,[propertyId,mailbox,thread])).rows.length;
+      const suggestions = !existing.length && !pending && await suggestedJobs(db,{
+        id,property_id:propertyId,mailbox,thread_ref:thread,from_address:from,subject:body.subject,direction:'in'
+      });
+      if (!existing.length && !pending && !suggestions.length) await propose({
+        kind:'task',executor:'app',entity_id:linked.entity_id,title:'Start maintenance project · '+propName,
+        summary:[from,body.subject,'Create internal tasks only. No work or spending is authorised.'].join(' · '),
+        payload:{action:'start_maintenance',propertyId,contactId:contact.id},
+      });
+    }
+  }
 
   for (const att of saved) {
     // Letting agent statements: read them and propose posting.
@@ -255,7 +295,7 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
   }
 
   let draft = null;
-  if (!_skipDraft && !outgoing && settings.autoDraft && rule?.autoDraft !== false) {
+  if (!kind && !_skipDraft && !outgoing && settings.autoDraft && rule?.autoDraft !== false) {
     try {
       const textIn = body.reply?.body ? String(body.reply.body) : ask ? await writeDraft(db, id, {}, { ask }) : null;
       if (textIn) draft = await proposeDraft(db, id, { body: textIn, subject: body.reply?.subject, to: body.reply?.to }, { actor, notify });
@@ -272,7 +312,7 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
  * relevance and stores relevant mail without ever invoking Hermes.
  */
 export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify = null, ai = null, fetchImpl } = {}) {
-  const from = addressesIn(body?.from)[0];
+  const from = addressesIn(String(body?.from || '').match(/<([^<>]+)>\s*$/)?.[1] || body?.from)[0];
   if (!from) throw badRequest('from must hold an email address');
   const fromName = clip(body.fromName ?? body.from_name ?? displayName(body?.from), 200);
   const subject = clip(body.subject, 500) || '';
@@ -280,16 +320,26 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
   const messageId = clip(String(body.messageId ?? body.message_id ?? '').trim(), 500);
   if (!messageId) throw badRequest('messageId is required');
   const receivedAt = body.receivedAt ?? body.date ?? null;
-  const threadRef = body.thread_ref ?? body.threadRef ?? body.threadId ?? null;
-
-  const dup = (await db.query('SELECT id FROM emails WHERE message_id = $1', [messageId])).rows[0];
+  const mailbox = typeof body.mailbox === 'string' ? body.mailbox.trim() || null : null;
+  const ref = clip(body.thread_ref || body.threadRef || body.threadId,500)?.trim() || null;
+  if (mailbox?.length > 200 || body.spam === true || body.trash === true || (Array.isArray(body.labelIds) && body.labelIds.some(l=>['SPAM','TRASH'].includes(l)))) {
+    return {ignored:true,relevant:false};
+  }
+  const dup = await duplicateEmail(db,messageId,mailbox);
   if (dup) return { duplicate: true, id: dup.id, relevant: true };
-
   const settings = await emailSettings(db);
-  const matchedBy = [];
+  const tracked = await conversation(db,{...body,from},mailbox,ref);
+  const threadRef = tracked?.thread || ref || messageId;
+  const matchedBy = tracked ? ['conversation'] : [];
   let matchedType = null;
-  let propertyId = null;
-
+  let propertyId = tracked?.property || null;
+  if (body.sent_copy || sendingAddresses(settings).includes(from)) {
+    if (!body.sent_copy || !sentAllowed(settings,{...body,from,thread_ref:threadRef},await ownAddresses(db),tracked)) {
+      return { ignored:true, relevant:false };
+    }
+    matchedBy.push('sent');
+  }
+  if (mailbox && mailbox.toLowerCase()===String(settings.dedicatedMailbox || '').trim().toLowerCase()) matchedBy.push('dedicated_mailbox');
   const rule = ruleFor(settings, from);
   if (rule) {
     matchedBy.push(rule.fromContactList ? 'followed_contact' : 'followed_domain');
@@ -301,32 +351,38 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
     if (p) { propertyId = p.id; matchedBy.push('property'); }
   }
   const combined = `${subject}\n${bodyText}`;
+  const alias = String(settings.propertyInbox || '').trim().toLowerCase();
+  if (alias && addressesIn([body.to,body.cc,body.deliveredTo]).includes(alias)) matchedBy.push('property_inbox');
+  const phrases = String(settings.propertyPhrases || '').split(/[,\n]/).map(s=>s.trim()).filter(s=>s.length>=4);
+  if (phrases.length && maintenanceHits(combined,phrases).length) matchedBy.push('property_phrase');
   if (!propertyId) {
     const guessed = await guessProperty(db, combined);
     if (guessed) { propertyId = guessed; matchedBy.push('property'); }
   }
 
   // Match active letting agents (from properties.letting_agent_id, tenancies.agent_contact_id, or contacts.kind='Letting agent').
-  const agents = (await db.query(
+  const agents = propertyId ? [] : (await db.query(
     `SELECT c.id, c.name, c.company, c.email, c.kind, p.id AS property_id
        FROM contacts c
        LEFT JOIN properties p ON p.letting_agent_id = c.id AND p.status <> 'sold'
        WHERE c.deleted_at IS NULL AND (c.kind = 'Letting agent' OR p.id IS NOT NULL
          OR EXISTS (SELECT 1 FROM tenancies t WHERE t.agent_contact_id = c.id AND t.status <> 'ended'))`,
   )).rows;
+  const agentProperties = new Set(agents.filter(a=>addressesIn(a.email).includes(from)).map(a=>a.property_id).filter(Boolean));
   for (const a of agents) {
     const addrs = addressesIn(a.email);
     if (addrs.includes(from)) {
       matchedBy.push('letting_agent');
       matchedType ||= a.kind || 'Letting agent';
-      if (!propertyId && a.property_id) propertyId = a.property_id;
+      if (!propertyId && agentProperties.size===1) propertyId = [...agentProperties][0];
       break;
     }
   }
 
   // Match tenants on non-ended tenancies (by name in email or sender contact).
   const hay = ` ${[fromName, from, subject, bodyText].filter(Boolean).join(' ').toLowerCase()} `;
-  const tenancies = (await db.query("SELECT id, property_id, tenants FROM tenancies WHERE status <> 'ended'")).rows;
+  const tenancies = propertyId ? [] : (await db.query("SELECT id, property_id, tenants FROM tenancies WHERE status <> 'ended'")).rows;
+  const tenantMatches = new Set();
   for (const t of tenancies) {
     const names = Array.isArray(t.tenants) ? t.tenants : [];
     const hit = names.find((n) => {
@@ -336,24 +392,25 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
     if (hit) {
       matchedBy.push('tenant');
       matchedType ||= 'Tenant';
-      if (!propertyId && t.property_id) propertyId = t.property_id;
-      break;
+      if (t.property_id) tenantMatches.add(t.property_id);
     }
   }
 
+  if (tenantMatches.size===1) propertyId=[...tenantMatches][0];
   // Also check if sender matches any known contact linked to a property/deal/project.
   if (!matchedBy.length) {
     const known = (await db.query('SELECT id, kind, email FROM contacts WHERE deleted_at IS NULL AND email ILIKE $1', [`%${from}%`])).rows
       .find((c) => addressesIn(c.email).includes(from));
     if (known) {
-      const link = (await db.query(
-        "SELECT record_type, record_id FROM record_links WHERE contact_id = $1 AND record_type IN ('property', 'deal', 'project') LIMIT 1",
+      const links = (await db.query(
+        "SELECT DISTINCT record_type, record_id FROM record_links WHERE contact_id = $1 AND record_type IN ('property', 'deal', 'project') LIMIT 2",
         [known.id],
-      )).rows[0];
+      )).rows;
+      const link = links[0];
       if (link || ['Letting agent', 'Tenant'].includes(known.kind)) {
         matchedBy.push('contact');
         matchedType ||= known.kind || null;
-        if (link?.record_type === 'property' && !propertyId) propertyId = link.record_id;
+        if (links.length===1 && link?.record_type === 'property' && !propertyId) propertyId = link.record_id;
       }
     }
   }
@@ -362,12 +419,15 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
     return { ignored: true, relevant: false, reason: 'Email did not match any property, tenant, letting agent, or followed domain/contact.' };
   }
 
+  // First pass from n8n carries no binary files and never writes to the inbox.
+  if (body.checkOnly === true) return { relevant:true, matched_by:[...new Set(matchedBy)] };
   const out = await ingestEmail(
     db,
     {
       ...body,
       message_id: messageId,
-      from: fromName ? `${fromName} <${from}>` : from,
+      from,
+      tags: [...normalizeTags(body.tags),...matchedBy.map(reason=>'via-'+reason.replaceAll('_','-'))],
       from_name: fromName,
       subject,
       text: bodyText,
@@ -383,11 +443,44 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
       ai: null,
       fetchImpl,
       _forceRule: rule || { domain: domainOf(from), type: matchedType || 'Other', autoDraft: false, addContacts: settings.addContacts !== false },
+      _tracked: tracked,
       _skipDraft: true,
       _propertyHint: propertyId,
     },
   );
   return { ...out, relevant: true, matched_by: [...new Set(matchedBy)] };
+}
+
+// The contact screen and Gmail clip share Settings > Email's existing list.
+export async function setFollowedSender(db,address,follow,actor) {
+  return db.transaction(async tx => {
+    const {rows:[row]} = await tx.query(`SELECT effective_from,value FROM settings
+      WHERE key='email' AND effective_from <= $1 ORDER BY effective_from DESC LIMIT 1 FOR UPDATE`,[today()]);
+    const cur = row?.value || {};
+    const list = cur.contacts || [];
+    const matches = c => String(typeof c==='string' ? c : c?.email || '').toLowerCase().trim()===address;
+    if (list.some(matches)!==follow) {
+      const contacts = follow ? [...list,address] : list.filter(c=>!matches(c));
+      await tx.query(`INSERT INTO settings (key,effective_from,value) VALUES ('email',$1,$2)
+        ON CONFLICT (key,effective_from) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`,
+        [row?.effective_from || '1900-01-01',JSON.stringify({...cur,contacts})]);
+      await audit(tx,{actor,action:'update',recordType:'settings',recordId:'email',after:{address,follow}});
+    }
+    return {address,follow};
+  });
+}
+
+export async function contactInbox(db,id,body,actor) {
+  const contact=(await db.query('SELECT email FROM contacts WHERE id=$1 AND deleted_at IS NULL',[id])).rows[0];
+  if (!contact) throw notFound('Contact not found');
+  const addresses=addressesIn(contact.email);
+  if (body) {
+    if (!addresses.includes(body.address) || typeof body.follow!=='boolean') throw badRequest('Select a current contact email.');
+    await setFollowedSender(db,body.address,body.follow,actor);
+  }
+  const settings=await emailSettings(db);
+  return addresses.map(address=>({address,follow:!!ruleFor(settings,address)?.fromContactList,
+    domain:!!ruleFor({...settings,contacts:[]},address)}));
 }
 
 /**
@@ -403,6 +496,7 @@ export async function clipEmail(db, body, { actor = 'extension' } = {}) {
     || (isFreeDomain(domainOf(senderEmail), await freeEmailDomains(db)) ? null : domainOf(senderEmail));
   const subject = clip(String(body?.subject || '').trim(), 500) || '(no subject)';
   const bodyText = clip(String(body?.bodyText ?? body?.snippet ?? body?.text ?? '').trim(), MAX_BODY) || '';
+  const mailbox = addressesIn(body?.mailbox)[0] || null;
   const threadRef = clip(String(body?.threadRef || body?.thread_ref || '').trim(), 500) || null;
   const rawMid = String(body?.messageId || body?.message_id || '').trim();
   const messageId = clip(rawMid || `gmail-clip:${senderEmail}:${threadRef || subject.slice(0, 60)}`, 500);
@@ -424,27 +518,10 @@ export async function clipEmail(db, body, { actor = 'extension' } = {}) {
     await db.query('UPDATE contacts SET company = $2, updated_at = now() WHERE id = $1', [contact.id, company]);
   }
 
-  let pushedFuture = false;
-  if (pushFuture) {
-    const row = (await db.query("SELECT effective_from, value FROM settings WHERE key = 'email' ORDER BY effective_from DESC LIMIT 1")).rows[0];
-    const eff = row?.effective_from || '1900-01-01';
-    const cur = row?.value || await emailSettings(db);
-    const list = Array.isArray(cur.contacts) ? [...cur.contacts] : [];
-    const exists = list.some((c) => String(typeof c === 'string' ? c : c?.email || '').toLowerCase().trim() === senderEmail);
-    if (!exists) {
-      list.push(senderEmail);
-      const next = { ...cur, contacts: list };
-      await db.query(
-        `INSERT INTO settings (key, effective_from, value) VALUES ('email', $1, $2)
-         ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-        [eff, JSON.stringify(next)],
-      );
-      await audit(db, { actor, action: 'update', recordType: 'settings', recordId: 'email', after: { addedContact: senderEmail } });
-    }
-    pushedFuture = true;
-  }
+  const pushedFuture = Boolean(pushFuture);
+  if (pushFuture) await setFollowedSender(db,senderEmail,true,actor);
 
-  const dup = (await db.query('SELECT id, property_id FROM emails WHERE message_id = $1', [messageId])).rows[0];
+  const dup = (await db.query('SELECT id, property_id FROM emails WHERE message_id = $1 AND lower(mailbox) IS NOT DISTINCT FROM lower($2::text)', [messageId,mailbox])).rows[0];
   if (dup) {
     return { duplicate: true, id: dup.id, contact_id: contact.id, contact_added: contactAdded, property_id: dup.property_id, pushed_future: pushedFuture };
   }
@@ -452,9 +529,9 @@ export async function clipEmail(db, body, { actor = 'extension' } = {}) {
   const propertyId = await guessProperty(db, `${subject}\n${bodyText}`);
   const id = newId();
   await db.query(
-    `INSERT INTO emails (id, message_id, thread_ref, direction, from_address, from_name, subject, received_at, body_text, domain, contact_id, property_id, status, tags)
-     VALUES ($1,$2,$3,'in',$4,$5,$6,$7,$8,$9,$10,$11,'read',$12)`,
-    [id, messageId, threadRef, senderEmail, senderName, subject, when, bodyText, domainOf(senderEmail), contact.id, propertyId, ['gmail-clip']],
+    `INSERT INTO emails (id, message_id, thread_ref, direction, from_address, from_name, subject, received_at, body_text, domain, contact_id, property_id, status, tags, mailbox)
+     VALUES ($1,$2,$3,'in',$4,$5,$6,$7,$8,$9,$10,$11,'read',$12,$13)`,
+    [id, messageId, threadRef, senderEmail, senderName, subject, when, bodyText, domainOf(senderEmail), contact.id, propertyId, ['gmail-clip'],mailbox],
   );
   await logEmail(db, { messageId, from: senderName ? `${senderName} <${senderEmail}>` : senderEmail, subject, text: bodyText, date: when }, { actor, ownAddresses: await ownAddresses(db) });
   await audit(db, { actor, action: 'clip', recordType: 'emails', recordId: id, after: { from: senderEmail, contact_id: contact.id, pushFuture } });
@@ -492,10 +569,10 @@ export async function waitingForReply(db, entityId) {
       p.name AS property_name, floor(extract(epoch FROM (now()-e.received_at))/86400)::int AS days,
       EXISTS (SELECT 1 FROM email_drafts d WHERE d.email_id=e.id AND d.status IN ('draft','proposed','failed')) AS has_draft
      FROM emails e LEFT JOIN properties p ON p.id=e.property_id
-     WHERE e.direction='out' AND e.status NOT IN ('ignored','done') AND nullif(trim(e.thread_ref),'') IS NOT NULL
+     WHERE e.direction='out' AND e.following AND NOT e.resolved AND e.status NOT IN ('ignored','done') AND nullif(trim(e.thread_ref),'') IS NOT NULL
        AND ($1::text IS NULL OR p.entity_id=$1)
        AND extract(epoch FROM (now()-e.received_at)) >= $2::numeric * 86400
-       AND NOT EXISTS (SELECT 1 FROM emails r WHERE r.thread_ref=e.thread_ref
+       AND NOT EXISTS (SELECT 1 FROM emails r WHERE r.thread_ref=e.thread_ref AND r.reply_kind IS DISTINCT FROM 'automatic'
          AND lower(r.mailbox) IS NOT DISTINCT FROM lower(e.mailbox)
          AND (r.received_at>e.received_at OR (r.received_at=e.received_at AND r.direction='in')))
      ORDER BY e.received_at ASC, e.id LIMIT 40`, [entityId, followUpDays]);
@@ -530,11 +607,33 @@ export function maintenanceHits(text, words = []) {
   });
 }
 
+async function suggestedJobs(db,email) {
+  if (!email.mailbox || !email.property_id || !email.subject || email.direction !== 'in') return [];
+  const subject = value => String(value || '').replace(/^\s*(?:(?:re|fwd?):\s*)+/i,'').trim().toLowerCase();
+  const {rows} = await db.query(`SELECT p.id,p.name,e.subject FROM projects p JOIN emails e ON p.data->>'emailId'=e.id
+    WHERE p.property_id=$1 AND lower(e.mailbox)=lower($2) AND e.from_address=$3 AND e.id<>$4
+      AND e.thread_ref IS DISTINCT FROM $5 AND EXISTS (SELECT 1 FROM tasks WHERE project_id=p.id AND done_at IS NULL)`,
+    [email.property_id,email.mailbox,email.from_address,email.id,email.thread_ref]);
+  return rows.filter(r=>subject(r.subject) && subject(r.subject)===subject(email.subject));
+}
+
+async function maintenanceJobs(db,email) {
+  return (await db.query(`SELECT p.* FROM projects p JOIN emails e ON p.data->>'emailId'=e.id
+    WHERE p.property_id=$1 AND (EXISTS (SELECT 1 FROM emails linked WHERE linked.linked_project_id=p.id
+      AND (linked.id=$2 OR (lower(linked.mailbox)=lower($3) AND linked.thread_ref=nullif($4,'')))) OR e.id=$2 OR (lower(e.mailbox)=lower($3) AND e.thread_ref=nullif($4,'')
+      AND EXISTS (SELECT 1 FROM tasks WHERE project_id=p.id AND done_at IS NULL)))
+    ORDER BY p.created_at DESC`,[email.property_id,email.id,email.mailbox,email.thread_ref])).rows;
+}
+
 /** Start a Maintenance project from an email, on the property it's about. */
 export async function maintenanceFromEmail(db, id, body = {}, { access }) {
   const { email } = await getEmail(db, id);
   const propertyId = body.property_id || email.property_id;
   if (!propertyId) throw badRequest('Link the email to a property first');
+  // Reuse the job for a repeat click or another message on the same mailbox thread.
+  await db.query('SELECT id FROM properties WHERE id=$1 FOR UPDATE',[propertyId]);
+  const [existing] = await maintenanceJobs(db,{...email,property_id:propertyId});
+  if (existing) return { project:existing, tasks:(await db.query('SELECT * FROM tasks WHERE project_id=$1',[existing.id])).rows, reused:true };
   const tpl = body.template_id
     ? (await db.query("SELECT * FROM templates WHERE id = $1 AND kind = 'project'", [body.template_id])).rows[0]
     : await templateOfType(db, 'maintenance');
@@ -552,6 +651,28 @@ export async function maintenanceFromEmail(db, id, body = {}, { access }) {
       [newId(), email.contact_id, 'project', out.project.id, 'Reported by']);
   }
   return out;
+}
+
+async function conversationStates(db,rows) {
+  if (!rows.length) return;
+  const days = Number((await emailSettings(db)).followUpDays) || 0;
+  const {rows:states} = await db.query(`SELECT e.id, last.direction, last.received_at, last.reply_kind,
+      EXISTS (SELECT 1 FROM emails s WHERE s.thread_ref=e.thread_ref AND lower(s.mailbox) IS NOT DISTINCT FROM lower(e.mailbox)
+        AND s.direction='out' AND s.received_at<=last.received_at) AS sent
+    FROM emails e CROSS JOIN LATERAL (
+      SELECT direction,received_at,reply_kind FROM emails m WHERE m.thread_ref=e.thread_ref
+        AND lower(m.mailbox) IS NOT DISTINCT FROM lower(e.mailbox) AND m.reply_kind IS DISTINCT FROM 'automatic'
+      ORDER BY received_at DESC, direction LIMIT 1
+    ) last WHERE e.id=ANY($1::text[]) AND e.following`,[rows.map(e=>e.id)]);
+  const byId = new Map(states.map(s=>[s.id,s]));
+  for (const e of rows) {
+    const latest = byId.get(e.id);
+    e.conversation_status = e.resolved ? 'Resolved' : e.reply_kind==='automatic' ? 'Automatic reply'
+      : e.reply_kind==='bounce' || latest?.reply_kind==='bounce' ? 'Delivery failed'
+      : !e.following ? null : latest?.direction==='out'
+        ? days>0 && Date.now()-new Date(latest.received_at).getTime()>=days*86400000 ? 'Follow-up overdue' : 'Awaiting reply'
+        : latest?.sent ? 'Reply received' : 'Active';
+  }
 }
 
 export async function listEmails(db, { status = null, type = null, q = null, limit = 100, contactId = null, domain = null, propertyId = null, tag = null, hasAttachment = null, from = null } = {}) {
@@ -589,7 +710,7 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
   }
   params.push(Math.min(500, Number(limit) || 100));
   const rows = (await db.query(
-    `SELECT e.id, e.from_address, e.from_name, e.subject, e.received_at, e.domain, e.domain_type, e.status, e.direction, e.property_id, e.contact_id,
+    `SELECT e.id, e.following, e.resolved, e.reply_kind, e.from_address, e.from_name, e.subject, e.received_at, e.domain, e.domain_type, e.status, e.direction, e.property_id, e.contact_id,
             e.mailbox, e.to_addresses, e.cc_addresses, e.tags, left(e.body_text, 180) AS snippet, left(e.body_text, 4000) AS scan_text, p.name AS property_name,
             (SELECT count(*)::int FROM attachments a WHERE a.email_id = e.id) AS files,
             (SELECT d.status FROM email_drafts d WHERE d.email_id = e.id ORDER BY d.updated_at DESC LIMIT 1) AS draft_status
@@ -600,6 +721,7 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
   )).rows;
   const own = await ownAddresses(db);
   const words = await maintenanceWords(db);
+  await conversationStates(db,rows);
   return rows.map(({ scan_text, ...e }) => ({
     ...e, tags: e.tags || [], received_by: receivedBy(e, own), maintenance: maintenanceHits(`${e.subject || ''}\n${scan_text || ''}`, words).length > 0,
   }));
@@ -616,6 +738,7 @@ export async function getEmail(db, id) {
        LEFT JOIN properties p ON p.id = e.property_id LEFT JOIN contacts c ON c.id = e.contact_id WHERE e.id = $1`, [id],
   )).rows[0];
   if (!email) throw notFound('Email not found');
+  await conversationStates(db,[email]);
   const [attachments, drafts, thread] = await Promise.all([
     db.query('SELECT id, record_type, record_id, filename, mime, size, text_status, created_at FROM attachments WHERE email_id = $1 ORDER BY created_at', [id]),
     db.query('SELECT * FROM email_drafts WHERE email_id = $1 ORDER BY created_at DESC', [id]),
@@ -628,10 +751,10 @@ export async function getEmail(db, id) {
     ),
   ]);
   const words = maintenanceHits(`${email.subject || ''}\n${email.body_text || ''}`, await maintenanceWords(db));
-  const projects = (await db.query("SELECT id, name, stage FROM projects WHERE data->>'emailId' = $1", [id])).rows;
+  const projects = (await maintenanceJobs(db,email)).map(({id,name,stage})=>({id,name,stage}));
   return {
     email: { ...email, tags: email.tags || [], received_by: receivedBy(email, await ownAddresses(db)) },
-    maintenance: { words, projects },
+    maintenance: { words, projects, suggestions:projects.length ? [] : await suggestedJobs(db,email) },
     attachments: attachments.rows, drafts: drafts.rows, thread: thread.rows,
   };
 }
@@ -650,11 +773,23 @@ export async function updateEmail(db, id, body, { actor }) {
       tags = tags.filter((t) => !rem.has(t));
     }
   }
-  await db.query('UPDATE emails SET status = $2, property_id = $3, tags = $4, updated_at = now() WHERE id = $1', [id, status, propertyId, tags]);
+  let project = propertyId===before.property_id ? before.linked_project_id : null;
+  if (body.linkProject) {
+    if (propertyId!==before.property_id || !(await suggestedJobs(db,before)).some(p=>p.id===body.linkProject)) throw badRequest('Choose a suggested project');
+    project = body.linkProject;
+  }
+  const following = typeof body.following==='boolean' ? body.following : before.following;
+  const resolved = typeof body.resolved==='boolean' ? body.resolved : before.resolved;
+  if (following && !before.following && !before.mailbox) throw badRequest('This email has no mailbox. Set the account in the inbox listener before following a conversation.');
+  if (following!==before.following || resolved!==before.resolved) {
+    await db.query(`UPDATE emails SET following=$2,resolved=$3,thread_ref=coalesce(nullif(thread_ref,''),message_id),updated_at=now()
+      WHERE id=$1 OR (thread_ref=nullif($4,'') AND lower(mailbox)=lower($5))`,[id,following,resolved,before.thread_ref,before.mailbox]);
+  }
+  await db.query('UPDATE emails SET status = $2, property_id = $3, tags = $4, linked_project_id=$5, updated_at = now() WHERE id = $1', [id, status, propertyId, tags,project]);
   await audit(db, {
     actor, action: 'update', recordType: 'emails', recordId: id,
-    before: { status: before.status, property_id: before.property_id, tags: before.tags || [] },
-    after: { status, property_id: propertyId, tags },
+    before: { following:before.following,resolved:before.resolved,project:before.linked_project_id,status: before.status, property_id: before.property_id, tags: before.tags || [] },
+    after: { following,resolved,project,status, property_id: propertyId, tags },
   });
   // Done: the suggested reply is no longer wanted. Ignored: nothing from this email is.
   if (status !== before.status && status === 'ignored') await withdrawForEmail(db, id, { actor, note: 'Email ignored' });
@@ -1040,7 +1175,9 @@ export async function rejectDraft(db, id, { feedback = null } = {}, { actor }) {
 
 /** Keeps drafts in step when an approval is decided on Today or finished by Hermes/n8n. */
 export async function syncDraftWithApproval(db, a) {
-  if (a?.kind !== 'email' || a.payload?.action !== 'send_email' || !a.payload.draftId) return;
+  if (a?.kind !== 'email' || a.payload?.action !== 'send_email') return;
+  if (a.status === 'done') await recordDelivery(db,a.result,{...a.payload,approvalId:a.id},'app');
+  if (!a.payload.draftId) return;
   const status = { approved: 'queued', rejected: 'rejected', done: 'sent', failed: 'failed' }[a.status];
   if (!status) return;
   const body = a.status === 'approved' ? a.payload.body : null;

@@ -1670,6 +1670,21 @@ function EmailSettingsSection() {
 
       <Card title="Replies" actions={canEdit && <Button variant="primary" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>}>
         <div className="space-y-3">
+          <div className="space-y-3 rounded-lg border border-line p-3">
+            <h3 className="font-semibold">Instant inbox · No AI</h3>
+            <p className="text-sm text-muted">Connect the listener from <a href="#/email" className="underline">Email › Sync guide</a>. Follow individual senders in Contacts or enter domains above. Property addresses and linked agents are checked automatically.</p>
+            <TextInput label="Extra phrases (optional)" placeholder="buy to let, mortgage offer, gas safety certificate"
+              hint="Separate with commas. Use specific phrases of at least four characters. Matches the subject or body."
+              value={form.propertyPhrases || ''} disabled={!canEdit} onChange={propertyPhrases=>set({propertyPhrases})}/>
+            <TextInput label="Property address or alias (optional)" placeholder="name+property@gmail.com"
+              hint="Accept all mail sent to this address in the connected mailbox. Leave blank for a mixed personal inbox."
+              value={form.propertyInbox || ''} disabled={!canEdit} onChange={propertyInbox=>set({propertyInbox})}/>
+            <TextInput label="Dedicated property mailbox (optional)" placeholder="property@example.com"
+              hint="Imports every incoming message from this connected inbox. Leave blank for personal Gmail. For sent mail, also list it under My addresses and enable sent messages below."
+              value={form.dedicatedMailbox || ''} disabled={!canEdit} onChange={dedicatedMailbox=>set({dedicatedMailbox})}/>
+          </div>
+          <Toggle label="Propose maintenance projects for repair emails from the linked letting agent"
+            checked={!!form.proposeMaintenance} onChange={v=>canEdit && set({proposeMaintenance:v})}/>
           <Toggle label="Draft a reply to each new email" checked={form.autoDraft !== false} onChange={(v) => canEdit && set({ autoDraft: v })} />
           <TextArea label="How replies should sound" rows={3} disabled={!canEdit} value={form.replyInstructions || ''} onChange={(v) => set({ replyInstructions: v })} />
           <TextArea label="Signature" rows={2} disabled={!canEdit} value={form.signature || ''} onChange={(v) => set({ signature: v })} />
@@ -1693,7 +1708,7 @@ function EmailSettingsSection() {
               hint="Today shows outgoing conversations after this delay. Zero shows them immediately."
             />
             <Toggle
-              label="Include sent messages to followed domains in the Hermes job"
+              label="Include sent messages to followed contacts and domains, tracked conversations and all dedicated mailbox recipients"
               checked={form.includeSent === true}
               onChange={(includeSent) => canEdit && set({ includeSent })}
             />
@@ -1790,6 +1805,7 @@ function CalendarN8nSyncCard() {
         webhookUrl: cfg.webhookUrl || '',
         syncViewings: cfg.syncViewings !== false,
         syncTasks: cfg.syncTasks !== false,
+        syncBookings: !!cfg.syncBookings,
       });
     }
   }, [settings.data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1812,6 +1828,7 @@ function CalendarN8nSyncCard() {
         webhookUrl: String(form.webhookUrl || '').trim(),
         syncViewings: form.syncViewings !== false,
         syncTasks: form.syncTasks !== false,
+        syncBookings: !!form.syncBookings,
       };
       await api.put('/api/config/settings/calendar_sync', { value });
       setForm(value);
@@ -1836,12 +1853,13 @@ function CalendarN8nSyncCard() {
         webhookUrl,
         syncViewings: form.syncViewings !== false,
         syncTasks: form.syncTasks !== false,
+        syncBookings: !!form.syncBookings,
       };
       await api.put('/api/config/settings/calendar_sync', { value });
       const res = await api.post('/api/calendar/n8n-sync', { webhookUrl });
       setMsg(
         res.ok
-          ? `Synced ${res.viewings} viewing${res.viewings === 1 ? '' : 's'} and ${res.tasks} task${res.tasks === 1 ? '' : 's'} to n8n (HTTP ${res.status}).`
+          ? `Submitted ${res.bookings || 0} bookings, ${res.viewings} viewing${res.viewings === 1 ? '' : 's'} and ${res.tasks} task${res.tasks === 1 ? '' : 's'} to n8n (HTTP ${res.status}).`
           : `n8n webhook replied HTTP ${res.status}.`,
       );
       settings.reload();
@@ -1891,6 +1909,8 @@ function CalendarN8nSyncCard() {
             checked={form.syncViewings}
             onChange={(syncViewings) => { if (canEdit) { setForm({ ...form, syncViewings }); setMsg(null); } }}
           />
+          <Toggle label="Sync owner-approved recipe bookings" checked={form.syncBookings}
+            onChange={syncBookings => {if (canEdit) setForm({...form,syncBookings});}} />
           <Toggle
             label="Sync Tasks"
             checked={form.syncTasks}

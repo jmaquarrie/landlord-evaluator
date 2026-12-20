@@ -1,40 +1,35 @@
 {
-  "name": "NectarOS · Direct Email Ingest (No Hermes)",
+  "name": "NectarOS · Instant property inbox",
   "active": false,
   "settings": {
     "executionOrder": "v1",
     "saveDataSuccessExecution": "none",
-    "saveDataErrorExecution": "all"
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
   },
   "nodes": [
     {
-      "name": "Gmail Trigger",
+      "name": "Incoming mail",
       "id": "b1a91f10-4b22-4a8e-9c01-111111111101",
-      "type": "n8n-nodes-base.gmailTrigger",
-      "typeVersion": 1.2,
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2.1,
       "position": [
         0,
         0
       ],
       "parameters": {
-        "pollTimes": {
-          "item": [
-            {
-              "mode": "everyX",
-              "value": 10,
-              "unit": "minutes"
-            }
-          ]
-        },
-        "simple": false,
-        "filters": {},
+        "mailbox": "INBOX",
+        "format": "resolved",
+        "postProcessAction": "nothing",
         "options": {
-          "downloadAttachments": true
+          "trackLastMessageId": true,
+          "customEmailConfig": "[\"ALL\"]"
         }
       }
     },
     {
-      "name": "Format Email & Attachments",
+      "name": "Screen text only",
       "id": "b1a91f10-4b22-4a8e-9c01-111111111102",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -43,7 +38,67 @@
         0
       ],
       "parameters": {
-        "jsCode": "const out = [];\nfor (const item of items) {\n  const j = item.json || {};\n  const attachments = [];\n  if (item.binary) {\n    for (const [key, bin] of Object.entries(item.binary)) {\n      if (!bin || !bin.data) continue;\n      attachments.push({\n        filename: bin.fileName || `${key}.bin`,\n        content_type: bin.mimeType || 'application/octet-stream',\n        data_base64: bin.data,\n      });\n    }\n  }\n  const fromRaw = j.from?.text || j.from?.value?.[0]?.address || j.from || '';\n  const fromName = j.from?.value?.[0]?.name || j.fromName || '';\n  const toRaw = j.to?.text || (Array.isArray(j.to?.value) ? j.to.value.map((x) => x.address).join(', ') : j.to || '');\n  out.push({\n    json: {\n      from: fromRaw,\n      fromName,\n      to: toRaw,\n      subject: j.subject || '',\n      bodyText: j.text || j.textPlain || j.snippet || '',\n      messageId: j.messageId || j.id,\n      threadRef: j.threadId || j.inReplyTo || null,\n      receivedAt: j.date || j.internalDate || new Date().toISOString(),\n      attachments,\n    },\n  });\n}\nreturn out;"
+        "jsCode": "// Set to the connected Gmail address, including when monitoring aliases.\nconst account = '';\nconst sentCopy = false;\nconst out = [];\nconst addresses = field => field?.value?.map(v => v.address).filter(Boolean) || field?.text || field || '';\nfor (const [index,item] of $input.all().entries()) {\n  const j = item.json;\n  const from = j.from?.value?.[0]?.address || j.from?.text || j.from;\n  const messageId = j.messageId || j.headers?.['message-id'] || j.id;\n  if (!from || !messageId) continue;\n  const deliveredTo = String(j.headers?.['delivered-to'] || j.metadata?.['delivered-to'] || '').replace(/^delivered-to:\\s*/i,'').trim();\n  const to = addresses(j.to);\n  const refs = Array.isArray(j.references) ? j.references : String(j.references || '').split(/\\s+/);\n  const email = {from, fromName:j.from?.value?.[0]?.name || '', to, cc:addresses(j.cc),\n    deliveredTo, mailbox:account || deliveredTo || '', sent_copy:sentCopy,\n    references:refs, labelIds:j.labelIds || [],\n    headers:Object.fromEntries(['auto-submitted','x-autoreply','x-autorespond','precedence','content-type'].map(k=>[k,j.headers?.[k] || j.metadata?.[k] || ''])), subject:j.subject || '',\n    bodyText:String(j.text || j.textPlain || j.snippet || String(j.html || '').replace(/<[^>]*>/g,' ')).slice(0,100000),\n    messageId, threadRef:j.threadId || refs[0] || j.inReplyTo || messageId, inReplyTo:j.inReplyTo || '',\n    receivedAt:j.date || new Date().toISOString()};\n  out.push({json:{email},binary:item.binary,pairedItem:{item:index}});\n}\nreturn out;"
+      }
+    },
+    {
+      "name": "Check relevance",
+      "id": "b1a91f10-4b22-4a8e-9c01-111111111104",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.NECTAROS_URL || 'http://127.0.0.1:8787') + '/api/email/n8n-ingest' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "value": "n8n"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({...$json.email,checkOnly:true,...($json.email.sent_copy ? {bodyText:\"\",subject:\"\"} : {})}) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "name": "Join result to original",
+      "id": "b1a91f10-4b22-4a8e-9c01-111111111105",
+      "position": [
+        750,
+        0
+      ],
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      }
+    },
+    {
+      "name": "Only matches with their files",
+      "id": "b1a91f10-4b22-4a8e-9c01-111111111106",
+      "position": [
+        980,
+        0
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const out=[];\nfor (const [index,item] of $input.all().entries()) {\n  if (!item.json.relevant || item.json.duplicate || !item.json.email) continue;\n  const attachments=[];\n  let bytes=0;\n  for (const [key,file] of Object.entries(item.json.email.sent_copy ? {} : item.binary || {})) {\n    const buf=await this.helpers.getBinaryDataBuffer(index,key);\n    if (buf.length>25*1024*1024 || bytes+buf.length>40*1024*1024 || attachments.length>=20) {\n      item.json.email.tags=['check-files-in-gmail'];\n      continue;\n    }\n    bytes+=buf.length;\n    attachments.push({filename:file.fileName || key,content_type:file.mimeType,data_base64:buf.toString('base64')});\n  }\n  out.push({json:{...item.json.email,attachments},pairedItem:{item:index}});\n}\nreturn out;"
       }
     },
     {
@@ -52,7 +107,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        520,
+        1250,
         0
       ],
       "parameters": {
@@ -73,22 +128,63 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json) }}",
         "options": {}
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
     }
   ],
   "connections": {
-    "Gmail Trigger": {
+    "Incoming mail": {
       "main": [
         [
           {
-            "node": "Format Email & Attachments",
+            "node": "Screen text only",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Format Email & Attachments": {
+    "Screen text only": {
+      "main": [
+        [
+          {
+            "node": "Check relevance",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Join result to original",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check relevance": {
+      "main": [
+        [
+          {
+            "node": "Join result to original",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Join result to original": {
+      "main": [
+        [
+          {
+            "node": "Only matches with their files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only matches with their files": {
       "main": [
         [
           {

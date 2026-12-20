@@ -199,7 +199,27 @@ export function generateMockInboundPayload(scenario = 'urgent', overrides = {}) 
 async function getCachedIdempotency(db, key) {
   if (!db || !key) return null;
   const { rows } = await db.query('SELECT response FROM recipe_idempotency WHERE key = $1', [key]);
+  if (rows[0]?.response?.dispatchPending) {
+    throw Object.assign(new Error('Delivery is uncertain. Check the provider before starting another attempt.'), {noRetry:true});
+  }
   return rows[0]?.response || null;
+}
+
+// Claim before sending. A timeout after the provider accepted a request must
+// not dial the recipient again or send a second copy of the same email.
+async function dispatchOnce(db,key,provider,send) {
+  if (!db || !key) return send();
+  const {rows} = await db.query(`INSERT INTO recipe_idempotency(key,provider,response)
+    VALUES ($1,$2,'{"dispatchPending":true}') ON CONFLICT DO NOTHING RETURNING key`,[key,provider]);
+  if (!rows.length) return getCachedIdempotency(db,key);
+  try {
+    const result = await send();
+    await db.query('UPDATE recipe_idempotency SET response=$2 WHERE key=$1',[key,JSON.stringify(result)]);
+    return result;
+  } catch (error) {
+    error.noRetry = true;
+    throw error;
+  }
 }
 
 async function saveIdempotency(db, key, provider, response) {
@@ -390,6 +410,24 @@ export class MockCallProvider {
   }
 }
 
+export async function recipeProviderSettings(db,env=process.env) {
+  const cfg = (db ? await setting(db,'recipe_providers') : null) || {};
+  return {...cfg,
+    vapiPhoneNumberId:cfg.vapiPhoneNumberId || env.VAPI_PHONE_NUMBER_ID || '',
+    vapiAssistantId:cfg.vapiAssistantId || env.VAPI_ASSISTANT_ID || '',
+    vapiInboundAssistantId:cfg.vapiInboundAssistantId || env.VAPI_INBOUND_ASSISTANT_ID || '',
+  };
+}
+
+export const vapiPath = '/webhooks/calls/vapi';
+export function vapiCallback(publicUrl) {
+  try {
+    const url = new URL(publicUrl);
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return null;
+    return url.href.replace(/\/$/, '') + vapiPath;
+  } catch { return null; }
+}
+
 export class VapiCallProvider {
   constructor({
     db = null,
@@ -397,6 +435,8 @@ export class VapiCallProvider {
     webhookSecret = null,
     phoneNumberId,
     assistantId = null,
+    inboundAssistantId = null,
+    callbackUrl = null,
     ownerName = 'the property owner',
     fetchImpl = fetch,
   } = {}) {
@@ -406,6 +446,8 @@ export class VapiCallProvider {
     this.webhookSecret = webhookSecret;
     this.phoneNumberId = phoneNumberId;
     this.assistantId = assistantId;
+    this.inboundAssistantId = inboundAssistantId;
+    this.callbackUrl = callbackUrl;
     this.ownerName = ownerName;
     this.fetchImpl = fetchImpl;
   }
@@ -438,12 +480,9 @@ export class VapiCallProvider {
         nectaros: true,
       },
     };
-    if (req.webhookUrl) {
-      assistantOverrides.server = {
-        url: req.webhookUrl,
-        ...(this.webhookSecret ? { secret: this.webhookSecret } : {}),
-      };
-    }
+    const callback = this.callbackUrl || req.webhookUrl;
+    if (!callback || !this.webhookSecret) throw new Error('Set an HTTPS PUBLIC_URL and Vapi webhook secret before calling.');
+    assistantOverrides.server = { url:callback, secret:this.webhookSecret };
 
     const body = {
       phoneNumberId: this.phoneNumberId,
@@ -457,27 +496,17 @@ export class VapiCallProvider {
       metadata: assistantOverrides.metadata,
     };
 
-    const res = await this.fetchImpl('https://api.vapi.ai/call', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${this.apiKey}`,
-      },
-      body: JSON.stringify(body),
+    return dispatchOnce(this.db,req.idempotencyKey,'vapi',async () => {
+      const res = await this.fetchImpl('https://api.vapi.ai/call', {
+        method: 'POST', signal: AbortSignal.timeout(15000),
+        headers: { 'content-type':'application/json', authorization:`Bearer ${this.apiKey}` },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(`Vapi call error (${res.status}). Review the provider settings.`);
+      const data = await res.json();
+      if (!data.id) throw new Error('Vapi did not return a call ID. Check call history before retrying.');
+      return {provider:'vapi', providerCallId:data.id, status:data.status || 'queued'};
     });
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(`Vapi call error (${res.status}): ${text.slice(0, 300)}`);
-    }
-    const data = await res.json();
-    const response = {
-      provider: 'vapi',
-      providerCallId: data.id,
-      status: data.status || 'queued',
-      raw: data,
-    };
-    await saveIdempotency(this.db, req.idempotencyKey, 'vapi', response);
-    return response;
   }
 
   async getCall(providerCallId) {
@@ -501,7 +530,7 @@ export class VapiCallProvider {
       const disclosure = buildDisclosure(this.ownerName);
       return {
         type: 'assistant-request',
-        assistantResponse: {
+        assistantResponse: this.inboundAssistantId ? { assistantId: this.inboundAssistantId } : {
           assistant: {
             firstMessage: disclosure,
             maxDurationSeconds: 300,
@@ -539,7 +568,7 @@ export class VapiCallProvider {
       const call = msg.call || body?.call || {};
       const artifact = msg.artifact || {};
       const rawMessages = artifact.messages || msg.messages || [];
-      const transcript = Array.isArray(rawMessages)
+      const transcript = Array.isArray(rawMessages) && rawMessages.length
         ? rawMessages
           .filter((m) => m && m.role !== 'system')
           .map((m) => ({
@@ -559,6 +588,8 @@ export class VapiCallProvider {
       else if (/error|failed/i.test(endedReason)) status = 'failed';
 
       const direction = call.type === 'inboundPhoneCall' ? 'inbound' : 'outbound';
+      const customer = call.customer?.number || msg.customer?.number || null;
+      const line = call.phoneNumber?.number || msg.phoneNumber?.number || null;
       const durationSec = Math.round(Number(msg.durationSeconds ?? call.durationSeconds ?? 0) || 0);
       const metadata = call.metadata || msg.metadata || {};
 
@@ -567,8 +598,8 @@ export class VapiCallProvider {
         provider: 'vapi',
         providerCallId: call.id || msg.callId,
         direction,
-        fromNumber: call.customer?.number || msg.customer?.number || call.phoneNumber?.number || null,
-        toNumber: call.phoneNumber?.number || call.customer?.number || null,
+        fromNumber: direction === 'inbound' ? customer : line,
+        toNumber: direction === 'inbound' ? line : customer,
         durationSec,
         recordingUrl: msg.recordingUrl || artifact.recordingUrl || call.recordingUrl || null,
         transcript,
@@ -588,9 +619,10 @@ export class VapiCallProvider {
 export async function fetchVapiResources({ apiKey, fetchImpl = fetch } = {}) {
   if (!apiKey) throw new Error('Vapi API key is required');
   const headers = { authorization: `Bearer ${apiKey}` };
+  const signal = AbortSignal.timeout(12000);
   const [aRes, pRes] = await Promise.all([
-    fetchImpl('https://api.vapi.ai/assistant', { headers }),
-    fetchImpl('https://api.vapi.ai/phone-number', { headers }),
+    fetchImpl('https://api.vapi.ai/assistant', { headers, signal }),
+    fetchImpl('https://api.vapi.ai/phone-number', { headers, signal }),
   ]);
   if (!aRes.ok) throw new Error(`Vapi assistants error (${aRes.status})`);
   if (!pRes.ok) throw new Error(`Vapi phone numbers error (${pRes.status})`);
@@ -786,15 +818,19 @@ export class HermesEmailProvider {
     const messageId = `<hermes-${newId()}@nectaros.local>`;
 
     if (this.webhookUrl) {
-      const res = await this.fetchImpl(this.webhookUrl, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ event: 'email.send', account, to: recipients, subject, body, threadId: resolvedThreadId, idempotencyKey }),
+      return dispatchOnce(this.db,idempotencyKey,'hermes',async () => {
+        const res = await this.fetchImpl(this.webhookUrl, {
+          method: 'POST', signal:AbortSignal.timeout(15000),
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ event: 'email.send', account, to: recipients, subject, body, threadId: resolvedThreadId, idempotencyKey }),
+        });
+        if (!res.ok) throw new Error(`Hermes mail webhook failed (${res.status})`);
+        const receipt = await res.json?.().catch(() => null);
+        const ref = value => typeof value === 'string' && value.trim() ? value.trim() : null;
+        return { provider: 'hermes', mailbox:ref(receipt?.mailbox)?.toLowerCase(),
+          messageId: ref(receipt?.rfcMessageId) || ref(receipt?.messageId) || messageId,
+          threadId: ref(receipt?.threadId) || resolvedThreadId, to: recipients, subject, dispatched: true };
       });
-      if (!res.ok) throw new Error(`Hermes mail webhook failed (${res.status})`);
-      const out = { provider: 'hermes', messageId, threadId: resolvedThreadId, to: recipients, subject, dispatched: true };
-      await saveIdempotency(this.db, idempotencyKey, 'hermes', out);
-      return out;
     }
 
     if (this.db) {
@@ -1143,7 +1179,7 @@ export async function createProviders({
   dryRun = false,
   webhookBaseUrl = '',
 } = {}) {
-  const cfg = (db ? await setting(db, 'recipe_providers') : null) || {};
+  const cfg = await recipeProviderSettings(db,env);
   const secrets = await getProviderSecrets(db, env);
   const ownerName = await resolveOwnerName(db);
 
@@ -1160,6 +1196,8 @@ export async function createProviders({
         webhookSecret: secrets.vapiWebhookSecret,
         phoneNumberId: cfg.vapiPhoneNumberId,
         assistantId: cfg.vapiAssistantId || null,
+        inboundAssistantId: cfg.vapiInboundAssistantId || null,
+        callbackUrl: vapiCallback(env.PUBLIC_URL),
         ownerName,
         fetchImpl,
       });

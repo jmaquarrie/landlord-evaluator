@@ -45,6 +45,9 @@ export async function runChasers(db, { on = today(), dryRun = false, actor = 'ch
        FROM compliance_items c JOIN properties p ON p.id = c.property_id
        LEFT JOIN contacts a ON a.id = p.letting_agent_id
       WHERE p.status <> 'sold' AND c.status <> 'not_needed'
+        AND NOT EXISTS (SELECT 1 FROM recipe_runs r WHERE NOT r.dry_run
+          AND r.status IN ('running','waiting','awaiting_approval','paused')
+          AND r.inputs->>'recordType'='compliance' AND r.inputs->>'recordId'=c.id)
         AND NOT (c.status = 'requested' AND c.updated_at > now() - make_interval(days => $2::int))
         AND (c.status = 'missing' OR (c.next_due IS NOT NULL AND c.next_due <= $1))
       ORDER BY p.name, c.next_due`,

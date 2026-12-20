@@ -1,5 +1,5 @@
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
-import { isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
+import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
@@ -245,7 +245,7 @@ function summariseTrigger(trigger) {
   if (trigger.kind === 'relativeDate') {
     const days = Number(trigger.offsetDays ?? 0);
     const dir = days < 0 ? `${Math.abs(days)} days before` : days > 0 ? `${days} days after` : 'on';
-    return `Date trigger: ${dir} ${trigger.field || 'due date'}`;
+    return `Date trigger: ${dir} ${registerDates[trigger.source] || trigger.field || 'due date'}`;
   }
   if (trigger.kind === 'inboundCall') return `Inbound call${trigger.match?.intent ? ` (${trigger.match.intent})` : ''}`;
   if (trigger.kind === 'inboundEmail') return `Inbound email${trigger.match?.subjectContains ? ` ("${trigger.match.subjectContains}")` : ''}`;
@@ -539,6 +539,8 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
     for (const f of recipe.inputs || []) {
       if (nextInputs[f.key] === undefined) {
         if (isSequence(recipe)) nextInputs[f.key] = fields[f.key] || '';
+        else if (initialInputs.recordType === 'property' && ['agentEmail','agentPhone','agentName'].includes(f.key))
+          nextInputs[f.key] = linked?.[f.key.slice(5).toLowerCase()] || '';
         else if (f.type === 'contact' && linked) nextInputs[f.key] = { id:linked.id, name:linked.name, email:linked.email, phone:linked.phone };
         else if (f.type === 'property' && initialInputs.propertyId) nextInputs[f.key] = initialInputs.propertyId;
         else if (f.type === 'contacts') nextInputs[f.key] = [];
@@ -844,7 +846,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
               <ol>{recipe.steps.filter(s => s.type !== 'approval.ask').map(({id,type,config}) =>
                 <TimelineStep key={id} type={type}>
                   <div className="break-words px-3 py-2">
-                    <strong>{type === 'wait.duration' ? summariseStep({type,config}, recipe.steps) : (type === 'call.place' ? 'Call ' : 'Email ') + preview(config.to)}</strong>
+                    <strong>{type === 'wait.event' ? 'Stop on reply within '+config.timeoutDays+' day(s)' : type === 'wait.duration' ? summariseStep({type,config}, recipe.steps) : (type === 'call.place' ? 'Call ' : 'Email ') + preview(config.to)}</strong>
                     {config.subject && <p className="my-1 font-medium text-teal">{preview(config.subject)}</p>}
                     <div className="whitespace-pre-wrap text-muted">{preview(config.brief || config.body || '')}</div>
                   </div>
@@ -2107,6 +2109,27 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 
 // ================================================================= Run Timeline View
 
+function BookingReview({ev, runId, act, busy}) {
+  const local = value => {
+    if (!value) return '';
+    const d = new Date(value);
+    return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  };
+  const [start,setStart] = useState(local(ev.start_at));
+  const [end,setEnd] = useState(local(ev.end_at));
+  return <details className="w-full">
+    <summary className="cursor-pointer font-medium text-teal">{ev.sync_approved_at ? 'Approved for sync · Edit times' : 'Review for calendar sync'}</summary>
+    <p className="my-2 text-xs">Times in {Intl.DateTimeFormat().resolvedOptions().timeZone}. Enable bookings in <a className="underline" href="#/settings/calendar">Calendar settings</a> for n8n to collect them.</p>
+    <div className="flex flex-wrap items-end gap-2">
+      <TextInput type="datetime-local" label="Start" value={start} onChange={setStart}/>
+      <TextInput type="datetime-local" label="End" value={end} onChange={setEnd}/>
+      <Button size="sm" disabled={busy || !(Date.parse(end)>Date.parse(start))}
+        onClick={()=>act(()=>api.post('/api/runs/'+runId+'/bookings/'+ev.id,
+          {start:new Date(start).toISOString(),end:new Date(end).toISOString()}))}>Approve times for sync</Button>
+    </div>
+  </details>;
+}
+
 function RunTimelineView({ runId }) {
   const load = useLoad(() => api.get(`/api/runs/${runId}`), `run:${runId}`);
   const [busy, setBusy] = useState(false);
@@ -2324,12 +2347,14 @@ function RunTimelineView({ runId }) {
                 <div>
                   <div className="font-medium text-ink">{ev.title}</div>
                   <div className="text-xs text-muted">
-                    {ev.calendar} calendar · {formatLondonTime(ev.start_at)}
+                    {ev.calendar} calendar · {ev.start_at ? formatLondonTime(ev.start_at) : 'Time required'}
                     {ev.end_at ? ` – ${formatLondonTime(ev.end_at)}` : ''}
                     {ev.confirmation_ref ? ` · Ref: ${ev.confirmation_ref}` : ''}
                   </div>
                 </div>
                 <Tag tone={ev.tentative ? 'warning' : 'success'}>{ev.tentative ? 'Tentative' : 'Confirmed'}</Tag>
+                {!run.dry_run && !['cancelled','expired','failed'].includes(run.status) &&
+                  <BookingReview ev={ev} runId={runId} act={act} busy={busy}/>}
               </div>
             ))}
           </div>

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Button, Modal, Select, TextArea, TextInput } from '../../components/ui.jsx';
-import { api } from '../api.js';
+import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
-import { readActions, sequenceFields, sequenceRecipe } from '../../lib/sequence.js';
+import { registerDates, readActions, sequenceFields, sequenceRecipe } from '../../lib/sequence.js';
 
 const labels = {'call.place':'AI call', 'email.send':'Email', 'wait.duration':'Wait'};
-const blank = type => ({type, days:1, topic:'', subject:'', body:''});
+const blank = type => ({type, days:1, stopOnReply:true, topic:'', subject:'', body:''});
 
 const icons = {
   'email.send': 'M3 5h18v14H3z M3 6l9 7 9-7',
@@ -19,7 +19,7 @@ export function TimelineStep({type, children}) {
   return <li className="group relative flex items-start gap-2 pb-3 text-left last:pb-0">
     <span className="absolute bottom-0 left-4 top-8 w-px bg-line group-last:hidden" />
     <span className={'relative mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full ring-4 ring-white '+colour}>
-      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round"><path d={icons[type]}/></svg>
+      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round"><path d={icons[type] || icons['wait.duration']}/></svg>
     </span>
     <div className="min-w-0 flex-1 rounded-lg border border-line bg-white text-sm">{children}</div>
   </li>;
@@ -33,7 +33,12 @@ export default function SequenceBuilder({record, recipe, onClose, onSaved}) {
   const [previous,setPrevious] = useState(null);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState(null);
-  const recordKeys = Object.keys(sequenceFields(record)).sort();
+  const [source,setSource] = useState(recipe?.trigger?.source || '');
+  const [daysBefore,setDaysBefore] = useState(Math.abs(recipe?.trigger?.offsetDays ?? 0));
+  const [contactId,setContactId] = useState(recipe?.trigger?.contactId || '');
+  const contacts = useLoad(()=>source ? api.get('/api/contacts',{limit:2000,sort:'name'}) : Promise.resolve([]),source);
+  const needsContact = ['loan','insurance'].includes(source);
+  const recordKeys = source ? ['record_address','record_due','record_item'] : Object.keys(sequenceFields(record)).sort();
   const fields = ['name','email','phone',...recordKeys];
   const options = [{value:'', label:'Insert field…'}, ...fields.map(key => ({value:key,label:key.replace(/_/g,' ')}))];
   function generate() {
@@ -61,6 +66,13 @@ export default function SequenceBuilder({record, recipe, onClose, onSaved}) {
   function save() {
     request(async () => {
       const draft = sequenceRecipe(name || actions.find(a => a.subject)?.subject || actions[0]?.body?.slice(0,60) || '', actions);
+      if (source) {
+        if (daysBefore === '' || !Number.isInteger(+daysBefore) || +daysBefore < 0 || +daysBefore > 365)
+          throw Error('Choose a lead time of 0 to 365 days.');
+        if (needsContact && !contactId) throw Error('Choose a broker or adviser.');
+        if (draft.inputs.some(f=>!fields.includes(f.key))) throw Error('Replace unavailable tags with fields from the date register.');
+        draft.trigger = {...draft.trigger,kind:'relativeDate',source,offsetDays:-daysBefore,contactId:contactId || null};
+      }
       const saved = recipe ? await api.put('/api/recipes/' + recipe.id, {...draft, limits:recipe.limits})
         : await api.post('/api/recipes', draft);
       onSaved(saved);
@@ -93,6 +105,20 @@ export default function SequenceBuilder({record, recipe, onClose, onSaved}) {
       {actions.length > 0 && <>
         <input aria-label="Sequence name" placeholder="Sequence name (optional)" value={name}
           onChange={e => setName(e.target.value)} className="w-full rounded border-b border-line py-1 font-display text-lg font-bold focus:outline-teal"/>
+        {!record && <details open={!!source} className="rounded-lg border border-line p-3 text-sm">
+          <summary className="cursor-pointer font-medium">{source ? 'Start automatically · '+registerDates[source] : 'Start manually · Set an automatic start'}</summary>
+          <div className="mt-3 space-y-2">
+            <Select label="Start from" value={source} onChange={v=>{setSource(v);setContactId('');}}
+              options={[{value:'',label:'Manual'},...Object.entries(registerDates).map(([value,label])=>({value,label}))]}/>
+            {source && <>
+              <TextInput label="Days before" type="number" min="0" max="365" value={daysBefore} onChange={setDaysBefore}/>
+              <ErrorNotice error={contacts.error}/>
+              <Select label="Recipient" value={contactId} onChange={setContactId}
+                options={[{value:'',label:needsContact?'Choose a contact':'Letting agent for each property'},...(contacts.data||[]).map(c=>({value:c.id,label:c.name}))]}/>
+              <p className="text-xs text-muted">Applies across the portfolio. You review each email and call before it goes out.</p>
+            </>}
+          </div>
+        </details>}
         <ol>
         {actions.map((a,i) => {
           const email = a.type === 'email.send';
@@ -104,13 +130,19 @@ export default function SequenceBuilder({record, recipe, onClose, onSaved}) {
             <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : i)}
               className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-paper">
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold">{wait ? 'Wait '+a.days+' day'+(+a.days === 1 ? '' : 's') : labels[a.type]}</span>
+                <span className="block font-semibold">{wait ? 'Wait '+a.days+' day'+(+a.days === 1 ? '' : 's') + (a.stopOnReply && actions[i-1]?.type === 'email.send' ? ' or until reply' : '') : labels[a.type]}</span>
                 {!wait && !open && <span className="block truncate text-muted">{(email ? a.subject : a.body) || 'Add details'}</span>}
               </span>
               <span className="text-xs font-medium text-teal">{open ? 'Done' : 'Edit'}</span>
             </button>
             {open && <div className="space-y-2 border-t border-line p-3">
-          {a.type === 'wait.duration' ? <TextInput type="number" min="1" label="Days" value={a.days} onChange={days => patch(i,{days})}/> :
+          {a.type === 'wait.duration' ? <>
+              <TextInput type="number" min="1" label="Days" value={a.days} onChange={days => patch(i,{days})}/>
+              {actions[i-1]?.type === 'email.send' && <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={!!a.stopOnReply} onChange={e=>patch(i,{stopOnReply:e.target.checked})}/>
+                End the sequence if they reply during this wait
+              </label>}
+            </> :
             <>
               {email && <>
                 <TextInput label="What should AI write about?" placeholder="Ask for a viewing next week" value={a.topic} onChange={topic => patch(i,{topic})}/>

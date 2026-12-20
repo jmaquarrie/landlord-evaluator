@@ -4,7 +4,8 @@
 import { FULL_ACCESS } from '../access.js';
 import { badRequest, notFound } from '../errors.js';
 import { newId } from '../ids.js';
-import { createRecord } from '../records.js';
+import { createRecord, ownerOn } from '../records.js';
+import { templateOfType, projectFromTemplate } from '../projects.js';
 import { setting } from '../settings.js';
 import { buildDisclosure, checkSafetyGate, resolveOwnerName, writeRecipeAudit } from './safety.js';
 
@@ -32,7 +33,8 @@ async function findContactByPhone(db, phone) {
   const norm = normalizePhone(phone);
   if (!norm) return null;
   const { rows } = await db.query('SELECT * FROM contacts WHERE deleted_at IS NULL AND phone IS NOT NULL');
-  return rows.find((c) => normalizePhone(c.phone) === norm) || null;
+  const matches = rows.filter((c) => normalizePhone(c.phone) === norm);
+  return matches.length === 1 ? matches[0] : null;
 }
 
 async function resolvePropertyForCall(db, { contactId, runId, explicitPropertyId }) {
@@ -43,17 +45,13 @@ async function resolvePropertyForCall(db, { contactId, runId, explicitPropertyId
   }
   if (!contactId) return null;
 
-  const byAgent = (await db.query('SELECT id FROM properties WHERE letting_agent_id = $1 LIMIT 1', [contactId])).rows[0];
-  if (byAgent?.id) return byAgent.id;
-
-  const byTenancy = (await db.query('SELECT property_id FROM tenancies WHERE agent_contact_id = $1 LIMIT 1', [contactId])).rows[0];
-  if (byTenancy?.property_id) return byTenancy.property_id;
-
-  const byLink = (await db.query(
-    "SELECT record_id FROM record_links WHERE contact_id = $1 AND record_type = 'property' LIMIT 1",
-    [contactId],
-  )).rows[0];
-  return byLink?.record_id || null;
+  // A shared agent's phone number alone cannot identify a property.
+  const { rows } = await db.query(`
+    SELECT id FROM properties WHERE letting_agent_id = $1
+    UNION SELECT property_id FROM tenancies WHERE agent_contact_id = $1
+    UNION SELECT record_id FROM record_links WHERE contact_id = $1 AND record_type = 'property'
+    LIMIT 2`, [contactId]);
+  return rows.length === 1 ? rows[0].id : null;
 }
 
 function ruleMatches(rule, { triage, inPropertyFile }) {
@@ -73,6 +71,10 @@ export async function processCallEvent(
 ) {
   const provider = event.provider || 'mock';
   const providerCallId = event.providerCallId || event.provider_call_id || `call-${newId().slice(0, 10)}`;
+  if (provider === 'vapi') {
+    const seen = await db.query('SELECT * FROM call_records WHERE provider=$1 AND provider_call_id=$2',[provider,providerCallId]);
+    if (seen.rows.length) return {...seen.rows[0],duplicate:true};
+  }
   const direction = event.direction === 'outbound' ? 'outbound' : 'inbound';
   const fromNumber = event.fromNumber || event.from_number || null;
   const toNumber = event.toNumber || event.to_number || null;
@@ -170,11 +172,7 @@ export async function processCallEvent(
     ? new Date(now.getTime() + retentionDays * 86400000).toISOString()
     : null;
 
-  const existing = (await db.query(
-    'SELECT id FROM call_records WHERE provider = $1 AND provider_call_id = $2',
-    [provider, providerCallId],
-  )).rows[0];
-  const callId = existing?.id || newId();
+  const callId = newId();
 
   // Evaluate triage rules (first match wins)
   const inPropertyFile = Boolean(
@@ -192,46 +190,7 @@ export async function processCallEvent(
   let retainUntil = null;
   const forwardEmail = limitsCfg.forwardEmail || null;
 
-  if (actions.includes('push')) {
-    const pushPayload = {
-      title: triage.urgency === 'urgent' ? 'Urgent call received' : 'Call update',
-      message: `${contact?.name || targetPhone || 'Unknown caller'}: ${summary}`,
-      priority: triage.urgency === 'urgent' ? 'high' : 'default',
-      runId,
-      stepRunId,
-    };
-    if (providers?.notify) {
-      await providers.notify.push(pushPayload).catch(() => {});
-    } else if (typeof notify === 'function') {
-      await notify(pushPayload).catch(() => {});
-    }
-  }
-
-  if (actions.includes('forward') && forwardEmail && providers?.email?.forward) {
-    await providers.email.forward({
-      to: forwardEmail,
-      subject: `[${triage.urgency.toUpperCase()}] Call from ${contact?.name || targetPhone || 'Unknown'}`,
-      body: `${summary}\n\nCategory: ${triage.category}\nFrom: ${fromNumber || 'n/a'}\nTo: ${toNumber || 'n/a'}\n\nTranscript:\n${transcript.map((t) => `[${t.speaker}] ${t.text}`).join('\n')}`,
-      runId,
-      idempotencyKey: `call-forward:${provider}:${providerCallId}:${matchedRule?.id || 'rule'}`,
-    }).catch(() => {});
-    forwardedTo = forwardEmail;
-  }
-
-  if (actions.includes('logProperty') && propertyId) {
-    const alreadyLogged = (await db.query(
-      'SELECT id FROM property_log_entries WHERE call_id = $1 LIMIT 1',
-      [callId],
-    )).rows[0];
-    if (!alreadyLogged) {
-      await db.query(
-        `INSERT INTO property_log_entries (id, property_id, run_id, call_id, entry_type, text, created_by)
-         VALUES ($1, $2, $3, $4, 'call', $5, 'triage')`,
-        [newId(), propertyId, runId, callId, `${contact?.name || targetPhone || 'Caller'}: ${summary}`],
-      );
-    }
-  }
-
+  if (actions.includes('forward') && forwardEmail && providers?.email?.forward) forwardedTo = forwardEmail;
   if (actions.includes('archiveSilent')) {
     inboxState = 'archived';
     const retainDays = Number(matchedRule?.retainDays ?? 7) || 7;
@@ -261,21 +220,7 @@ export async function processCallEvent(
        $13, $14, $15, $16, $17,
        $18, $19, $20, $21, $22, $23
      )
-     ON CONFLICT (provider, provider_call_id) DO UPDATE SET
-       duration_sec = EXCLUDED.duration_sec,
-       status = EXCLUDED.status,
-       recording_url = COALESCE(EXCLUDED.recording_url, call_records.recording_url),
-       recording_expires_at = COALESCE(EXCLUDED.recording_expires_at, call_records.recording_expires_at),
-       transcript = EXCLUDED.transcript,
-       summary = EXCLUDED.summary,
-       action_items = EXCLUDED.action_items,
-       extracted = EXCLUDED.extracted,
-       triage = EXCLUDED.triage,
-       contact_id = COALESCE(call_records.contact_id, EXCLUDED.contact_id),
-       property_id = COALESCE(call_records.property_id, EXCLUDED.property_id),
-       forwarded_to = COALESCE(EXCLUDED.forwarded_to, call_records.forwarded_to),
-       retain_until = COALESCE(EXCLUDED.retain_until, call_records.retain_until),
-       updated_at = now()
+     ON CONFLICT (provider, provider_call_id) DO NOTHING
      RETURNING *`,
     [
       callId, direction, provider, providerCallId, fromNumber, toNumber,
@@ -286,6 +231,51 @@ export async function processCallEvent(
     ],
   );
   const savedCall = rows[0];
+  if (!savedCall) {
+    const existing = await db.query('SELECT * FROM call_records WHERE provider=$1 AND provider_call_id=$2', [provider, providerCallId]);
+    return { ...existing.rows[0], duplicate: true };
+  }
+
+  if (actions.includes('push')) {
+    const pushPayload = {
+      title: triage.urgency === 'urgent' ? 'Urgent call received' : 'Call update',
+      message: `${contact?.name || targetPhone || 'Unknown caller'}: ${summary}`,
+      priority: triage.urgency === 'urgent' ? 'high' : 'default',
+      runId,
+      stepRunId,
+    };
+    if (providers?.notify) {
+      await providers.notify.push(pushPayload).catch(() => {});
+    } else if (typeof notify === 'function') {
+      await notify(pushPayload).catch(() => {});
+    }
+  }
+
+  if (actions.includes('forward') && forwardEmail && providers?.email?.forward) {
+    await providers.email.forward({
+      to: forwardEmail,
+      subject: `[${triage.urgency.toUpperCase()}] Call from ${contact?.name || targetPhone || 'Unknown'}`,
+      body: `${summary}\n\nCategory: ${triage.category}\nFrom: ${fromNumber || 'n/a'}\nTo: ${toNumber || 'n/a'}\n\nTranscript:\n${transcript.map((t) => `[${t.speaker}] ${t.text}`).join('\n')}`,
+      runId,
+      idempotencyKey: `call-forward:${provider}:${providerCallId}:${matchedRule?.id || 'rule'}`,
+    }).catch(() => {});
+  }
+
+  if (actions.includes('logProperty') && propertyId) {
+    const alreadyLogged = (await db.query(
+      'SELECT id FROM property_log_entries WHERE call_id = $1 LIMIT 1',
+      [callId],
+    )).rows[0];
+    if (!alreadyLogged) {
+      await db.query(
+        `INSERT INTO property_log_entries (id, property_id, run_id, call_id, entry_type, text, created_by)
+         VALUES ($1, $2, $3, $4, 'call', $5, 'triage')`,
+        [newId(), propertyId, runId, callId, `${contact?.name || targetPhone || 'Caller'}: ${summary}`],
+      );
+    }
+  }
+
+
 
   await writeRecipeAudit(db, {
     runId,
@@ -435,15 +425,32 @@ export async function archiveCall(db, id, actor = 'owner') {
 
 export async function createTaskFromCall(db, id, { project_id, name, due_on = null, access = FULL_ACCESS } = {}) {
   const call = await getCall(db, id);
-  if (!project_id || !name) throw badRequest('project_id and name are required');
+  if (!project_id || !name?.trim()) throw badRequest('Choose a project and enter a task name.');
+  await db.query('SELECT id FROM call_records WHERE id=$1 FOR UPDATE',[id]);
+  const prior = (await db.query(`SELECT * FROM tasks WHERE data ? 'callId' AND data->>'callId'=$1
+    AND lower(name)=lower($2) AND done_at IS NULL`,[id,name.trim()])).rows[0];
+  if (prior) return prior;
+  if (project_id === 'new-maintenance') {
+    if (!call.property_id) throw badRequest('Choose a project to identify the property first.');
+    const tpl = await templateOfType(db, 'maintenance');
+    if (!tpl) throw badRequest('Add a Maintenance project template in Settings.');
+    const existing = (await db.query("SELECT id FROM projects WHERE property_id=$1 AND data->>'callId'=$2",[call.property_id,id])).rows[0];
+    project_id = existing?.id || (await projectFromTemplate(db,{
+      template_id:tpl.id, property_id:call.property_id, name:name.trim(),
+      entity_id:await ownerOn(db,call.property_id,new Date().toISOString().slice(0,10)), data:{callId:id},
+    },{access})).project.id;
+  }
+  const project = (await db.query('SELECT property_id FROM projects WHERE id=$1',[project_id])).rows[0];
+  if (!project || (call.property_id && project.property_id !== call.property_id))
+    throw badRequest('Choose a project at the same property.');
   const task = await createRecord(db, 'tasks', {
     project_id,
     name,
     due_on,
     owner_contact_id: call.contact_id || null,
-    data: { callId: id, summary: call.summary },
+    data: { callId: id },
   }, { access });
-  await db.query(`UPDATE call_records SET inbox_state = 'actioned', updated_at = now() WHERE id = $1`, [id]);
+  await db.query(`UPDATE call_records SET inbox_state = 'actioned', property_id=coalesce(property_id,$2), updated_at = now() WHERE id = $1`, [id,project.property_id]);
   await writeRecipeAudit(db, {
     runId: call.run_id,
     actor: access?.actor || 'owner',
