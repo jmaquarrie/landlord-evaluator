@@ -102,20 +102,36 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
     return purgeArchived(db);
   });
 
+  // Comments are appended atomically. Generic task edits cannot rewrite the author or history.
+  app.post('/api/tasks/:id/comments', async (req) => db.transaction(async tx => {
+    const access = accessOf(req);
+    const task = await getRecord(tx, 'tasks', req.params.id, {access});
+    await assertCan(tx, resource('tasks'), access, task, 'write');
+    const text = req.body?.text;
+    if (typeof text !== 'string' || !text.trim()) throw badRequest('Write a comment first.');
+    const comment = {text:text.trim(), author:access.actor, at:new Date().toISOString()};
+    const {rows} = await tx.query('UPDATE tasks SET comments=comments || $2::jsonb, updated_at=now() WHERE id=$1 RETURNING *',
+      [task.id, JSON.stringify([comment])]);
+    await audit(tx,{actor:access.actor,action:'comment',recordType:'tasks',recordId:task.id,after:comment});
+    return rows[0];
+  }));
+
   // Generic CRUD for every type in domain/resources.js.
   app.get('/api/:type', async (req) => listRecords(db, req.params.type, req.query, { access: accessOf(req) }));
   app.get('/api/:type/:id', async (req) => getRecord(db, req.params.type, req.params.id, { access: accessOf(req) }));
   app.post('/api/:type', async (req, reply) => {
     reply.code(201);
+    if (req.params.type === 'tasks') return db.transaction(tx => createRecord(tx, 'tasks', req.body || {}, {access:accessOf(req)}));
     return createRecord(db, req.params.type, req.body || {}, { access: accessOf(req) });
   });
   app.patch('/api/:type/:id', async (req) => {
     const opts = { access: accessOf(req) };
-    if (req.params.type === 'tasks' && req.body?.done_at)
-      return db.transaction((tx) => updateProjectTask(tx, req.params.id, req.body, opts));
+    if (req.params.type === 'tasks')
+      return db.transaction((tx) => updateProjectTask(tx, req.params.id, req.body || {}, opts));
     return updateRecord(db, req.params.type, req.params.id, req.body || {}, opts);
   });
   app.delete('/api/:type/:id', async (req) =>
+    req.params.type === 'tasks' ? db.transaction(tx => deleteRecord(tx, 'tasks', req.params.id, {access:accessOf(req)})) :
     deleteRecord(db, req.params.type, req.params.id, { access: accessOf(req), permanent: req.query.permanent === 'true' }));
   // Archive (soft delete) for contacts: list with ?archived=true, bring back with restore.
   app.post('/api/:type/:id/restore', async (req) => restoreRecord(db, req.params.type, req.params.id, { access: accessOf(req) }));

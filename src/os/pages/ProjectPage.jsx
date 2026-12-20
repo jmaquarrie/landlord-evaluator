@@ -90,6 +90,7 @@ function Project({ id }) {
         actions={<><RecordRecipe type="project" record={p}/>{p.entity_id && <EntityChip id={p.entity_id} />}</>}
       />
       <div className="mb-4 flex flex-wrap gap-4 text-sm text-teal">
+        <a className="font-semibold" href={'#/tasks/'+id}>Manage tasks and subtasks →</a>
         {p.deal_id && <a href={'#/deal/'+p.deal_id}>Original deal ↗</a>}
         {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion →</a>}
         {p.property_id && <a href={'#/property/'+p.property_id}>Property ↗</a>}
