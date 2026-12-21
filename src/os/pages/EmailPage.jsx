@@ -365,10 +365,12 @@ function Email({ id }) {
 function EmailDetail({ id, onChanged }) {
   const detail = useLoad(() => api.get(`/api/email/${id}`), `email/${id}`);
   const props = useLoad(() => api.get('/api/properties', { sort: 'name' }), 'props');
+  const tagChoices = useLoad(() => api.get('/api/email/tags').catch(() => []), 'email-tags');
   const [error, setError] = useState(null);
   const [chat, setChat] = useState(false);
   const [convo, setConvo] = useState(() => sessionStorage.getItem(`email-chat:${id}`) || null);
   const [newTag, setNewTag] = useState('');
+  const [addingNewTag, setAddingNewTag] = useState(false);
   const [extractingInvoice, setExtractingInvoice] = useState(false);
   const [proposedInvoice, setProposedInvoice] = useState(null);
   const [confirmingInvoice, setConfirmingInvoice] = useState(false);
@@ -537,49 +539,70 @@ function EmailDetail({ id, onChanged }) {
           </div>
         )}
 
-        {/* Tags editor (F-55) & Extraction triggers (F-51, F-57) */}
-        <div className="mt-3 space-y-2 rounded-lg border border-line bg-paper/60 p-2.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-medium text-muted mr-1">Tags:</span>
-            {emailTags.map((t) => (
-              <Tag key={t} tone={tagTone(t)}>
-                <span>#{t}</span>
-                <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
-              </Tag>
-            ))}
-            {emailTags.length === 0 && <span className="text-xs text-muted">None</span>}
-            <form className="ml-auto flex items-center gap-1" onSubmit={(ev) => { ev.preventDefault(); addTag(newTag); }}>
+        {/* Condensed tags editor & Extraction triggers */}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-paper/60 px-2.5 py-2">
+          <span className="mr-0.5 text-xs font-medium text-muted">Tags:</span>
+          {emailTags.map((t) => (
+            <Tag key={t} tone={tagTone(t)}>
+              <span>#{t}</span>
+              <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
+            </Tag>
+          ))}
+          {addingNewTag ? (
+            <form
+              className="flex items-center gap-1"
+              onSubmit={(ev) => {
+                ev.preventDefault();
+                if (newTag.trim()) addTag(newTag);
+                setAddingNewTag(false);
+              }}
+            >
               <input
                 type="text"
-                aria-label="Add email tag"
-                placeholder="Add tag…"
+                autoFocus
+                aria-label="New email tag"
+                placeholder="New tag…"
                 value={newTag}
                 onChange={(ev) => setNewTag(ev.target.value)}
                 className="h-7 w-28 rounded-md border border-line bg-white px-2 text-xs focus:border-teal focus:outline-none"
               />
               <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
+              <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
             </form>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-muted">Quick tags:</span>
-            {QUICK_TAGS.filter((t) => !emailTags.includes(t)).map((t) => (
-              <button key={t} type="button" onClick={() => addTag(t)}
-                className="rounded-full border border-line bg-white px-2 py-0.5 text-[11px] text-muted hover:border-ink/40 hover:text-ink">
-                + {t}
-              </button>
-            ))}
-            <div className="ml-auto flex flex-wrap gap-1.5">
-              {emailTags.includes('invoice') && (
-                <Button size="sm" variant="accent" disabled={extractingInvoice} onClick={extractInvoice}>
-                  {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
-                </Button>
-              )}
-              {emailTags.includes('statement') && (
-                <Button size="sm" variant="accent" disabled={extractingStatement} onClick={extractStatement}>
-                  {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
-                </Button>
-              )}
-            </div>
+          ) : (
+            <select
+              aria-label="Add email tag"
+              value=""
+              onChange={(ev) => {
+                const v = ev.target.value;
+                if (v === '__add_new__') {
+                  setAddingNewTag(true);
+                } else if (v) {
+                  addTag(v);
+                }
+              }}
+              className="h-7 rounded-md border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none"
+            >
+              <option value="">+ Add tag…</option>
+              {[...new Set([...(Array.isArray(tagChoices.data) ? tagChoices.data : []), ...QUICK_TAGS])]
+                .filter((t) => !emailTags.includes(t))
+                .map((t) => (
+                  <option key={t} value={t}>#{t}</option>
+                ))}
+              <option value="__add_new__">+ Add new…</option>
+            </select>
+          )}
+          <div className="ml-auto flex flex-wrap gap-1.5">
+            {emailTags.includes('invoice') && (
+              <Button size="sm" variant="accent" disabled={extractingInvoice} onClick={extractInvoice}>
+                {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
+              </Button>
+            )}
+            {emailTags.includes('statement') && (
+              <Button size="sm" variant="accent" disabled={extractingStatement} onClick={extractStatement}>
+                {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
+              </Button>
+            )}
           </div>
         </div>
 

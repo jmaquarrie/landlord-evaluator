@@ -187,9 +187,13 @@ function Contact({ id }) {
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
   const [allFields, setAllFields] = useState(false);
+  const [recipeModal, setRecipeModal] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [companyToast, setCompanyToast] = useState('');
+  const followUrl = `/api/email/follow/${id}`;
+  const followList = useLoad(() => (session.isOwner ? api.get(followUrl).catch(() => []) : Promise.resolve([])), `follow:${id}:${session.isOwner}`);
   useEffect(() => {
     try {
       const msg = sessionStorage.getItem('nectaros:contact-toast');
@@ -225,6 +229,22 @@ function Contact({ id }) {
     }))) return;
     act(async () => { await api.del(`/api/contacts/${c.id}`); navigate('/contacts'); });
   };
+  const followRows = Array.isArray(followList.data) ? followList.data : [];
+  const primaryFollow = followRows.find((r) => r.address?.toLowerCase() === c.email?.toLowerCase()) || followRows[0] || null;
+  const isFollowingEmail = Boolean(primaryFollow?.follow);
+  const toggleFollow = async () => {
+    if (followBusy || !primaryFollow) return;
+    setFollowBusy(true);
+    setErr(null);
+    try {
+      const next = await api.put(followUrl, { address: primaryFollow.address, follow: !isFollowingEmail });
+      followList.setData(next);
+    } catch (e) {
+      setErr(e);
+    } finally {
+      setFollowBusy(false);
+    }
+  };
   const canEmail=session.isOwner && c.email && !c.deleted_at;
   const mailLink=canEmail ? <button className="text-teal underline" onClick={()=>setCompose(true)}>{c.email}</button> : c.email;
   const editCore=canWrite && !c.deleted_at ? ()=>setEditing(true) : null;
@@ -233,6 +253,14 @@ function Contact({ id }) {
     { label: 'Call', icon: '☎', href: c.phone && !c.do_not_call ? `tel:${c.phone}` : null },
     { label: 'Log', icon: '✎', onClick: () => document.getElementById('contact-timeline')?.scrollIntoView({ behavior: 'smooth' }) },
     { label: 'Link', icon: '⧉', onClick: () => setLinking(true), hide: !canWrite },
+    {
+      label: 'Follow',
+      icon: '★',
+      active: isFollowingEmail,
+      title: isFollowingEmail ? `Following emails from ${primaryFollow?.address || c.email} (click to unfollow)` : `Follow emails from ${primaryFollow?.address || c.email}`,
+      onClick: primaryFollow && !followBusy ? toggleFollow : null,
+      hide: !canEmail,
+    },
   ].filter((q) => !q.hide);
   const toggleDnc = () => {
     if (busy || !canWrite || c.deleted_at) return;
@@ -240,6 +268,16 @@ function Contact({ id }) {
       await api.patch(`/api/contacts/${c.id}`, { do_not_call: !c.do_not_call });
       contact.reload();
     });
+  };
+  const recipeInitialInputs = {
+    recordType: 'contact',
+    recordId: c.id,
+    contactId: c.id,
+    name: c.name || '',
+    email: c.email || '',
+    phone: c.phone || '',
+    company: companyLabel || c.company || '',
+    notes: c.notes || '',
   };
   // HubSpot-style record: profile and properties left, activity in the middle, associations right.
   return (
@@ -250,6 +288,13 @@ function Contact({ id }) {
           <ActionsMenu items={[
             { label: 'Edit details', onClick: () => setEditing(true) },
             { label: 'Edit custom fields', onClick: () => setAllFields(true) },
+            ...(session.isOwner ? [
+              'divider',
+              { label: 'Add recipe (attach existing)', onClick: () => setRecipeModal(true) },
+              { label: 'New recipe (reusable)', onClick: () => navigate('/recipes/new') },
+              { label: 'New one-shot', onClick: () => navigate(`/recipes/new?once=contact&target=${encodeURIComponent(c.id)}`) },
+              'divider',
+            ] : []),
             { label: c.core_team ? 'Remove from core team' : 'Add to core team', onClick: () => act(async () => { await api.patch(`/api/contacts/${c.id}`, { core_team: !c.core_team }); contact.reload(); }) },
             { label: c.do_not_call ? 'Allow calls (remove DNC)' : 'Mark Do not call', onClick: toggleDnc },
             { label: 'Link to a record', onClick: () => setLinking(true) },
@@ -260,6 +305,17 @@ function Contact({ id }) {
       </div>
       <ErrorNotice error={err} />
       {compose && <ContactEmail contact={c} close={()=>setCompose(false)}/>}
+      {recipeModal && (
+        <Suspense fallback={<Card><Loading /></Card>}>
+          <StartRunModal
+            key={`menu:${c.id}`}
+            record={{ ...c, company: companyLabel || c.company || '' }}
+            recordType="contact"
+            initialInputs={recipeInitialInputs}
+            onClose={() => setRecipeModal(false)}
+          />
+        </Suspense>
+      )}
       {companyToast && (
         <div className="mb-3">
           <Notice tone="success">
@@ -285,7 +341,6 @@ function Contact({ id }) {
               {c.core_team && <span title="Core team">★</span>}
               {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}
             </h1>
-            <RecordRecipe type="contact" record={c}/>
             <p className="text-sm text-muted">
               {c.kind}
               {c.kind && companyLabel ? ' · ' : ''}
@@ -294,14 +349,25 @@ function Contact({ id }) {
                 : companyLabel)}
             </p>
             {c.email && <p className="mt-1 truncate text-sm">{mailLink}</p>}
-            {session.isOwner && c.email && !c.deleted_at && <InboxFollow id={id}/>}
-            <div className="mt-4 flex justify-center gap-3">
+            <div className="mt-4 flex flex-wrap justify-center gap-2.5">
               {quick.map((q) => {
-                const inner = <><span className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-paper text-base text-ink group-hover:border-teal group-hover:text-teal" aria-hidden="true">{q.icon}</span><span className="mt-1 text-[11px] text-muted">{q.label}</span></>;
+                const circleCls = q.active
+                  ? 'border-teal bg-teal-soft text-teal'
+                  : q.label === 'Follow'
+                    ? 'border-line bg-paper text-muted group-hover:border-teal group-hover:text-teal'
+                    : 'border-line bg-paper text-ink group-hover:border-teal group-hover:text-teal';
+                const inner = (
+                  <>
+                    <span className={`flex h-9 w-9 items-center justify-center rounded-full border text-base transition ${circleCls}`} aria-hidden="true">
+                      {q.icon}
+                    </span>
+                    <span className={`mt-1 text-[11px] ${q.active ? 'font-semibold text-teal' : 'text-muted'}`}>{q.label}</span>
+                  </>
+                );
                 return q.href || q.onClick ? (
-                  q.href ? <a key={q.label} href={q.href} className="group flex flex-col items-center">{inner}</a>
-                    : <button key={q.label} type="button" onClick={q.onClick} className="group flex flex-col items-center">{inner}</button>
-                ) : <span key={q.label} className="flex flex-col items-center opacity-40" title={q.label === 'Call' && c.do_not_call ? 'Do not call' : `No ${q.label === 'Email' ? 'email' : 'phone'}`}>{inner}</span>;
+                  q.href ? <a key={q.label} href={q.href} title={q.title} className="group flex flex-col items-center">{inner}</a>
+                    : <button key={q.label} type="button" onClick={q.onClick} title={q.title} aria-pressed={q.label === 'Follow' ? Boolean(q.active) : undefined} className="group flex flex-col items-center">{inner}</button>
+                ) : <span key={q.label} className="flex flex-col items-center opacity-40" title={q.title || (q.label === 'Call' && c.do_not_call ? 'Do not call' : `No ${q.label === 'Email' ? 'email' : 'phone'}`)}>{inner}</span>;
               })}
             </div>
           </section>
@@ -352,7 +418,7 @@ function Contact({ id }) {
             )}
           </Card>
           {session.isOwner && <ActiveRecipesCard contact={c} companyLabel={companyLabel} />}
-          <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Attachments" />
+          <AttachmentsPanel recordType="contact" recordId={c.id} canWrite={canWrite} title="Attachments" compact />
           {session.isOwner && (
             <Card title="Activity">
               <ActivityList key={id} type="contact" id={id}/>

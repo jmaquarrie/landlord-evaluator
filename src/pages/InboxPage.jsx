@@ -76,7 +76,12 @@ export default function InboxPage() {
             <span className="font-semibold text-teal">{passing}</span> pass buy box
           </p>
           <span className="hidden h-4 w-px bg-line sm:inline-block" aria-hidden="true" />
-          <Toggle checked={onlyPassing} onChange={setOnlyPassing} label="Only deals that pass" />
+          <div className="flex items-center gap-2">
+            <Toggle checked={onlyPassing} onChange={setOnlyPassing} label="Only deals that pass" />
+            <a href="#/buy-box" className="text-xs font-medium text-teal hover:underline" title="Configure buy box pass criteria">
+              Buy box settings
+            </a>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Segmented

@@ -1,5 +1,5 @@
 import {ActivityButton} from '../components/Activity.jsx';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, EmptyState, Modal, Notice, Segmented, Select, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { useStore } from '../../state/store.jsx';
@@ -30,6 +30,62 @@ const shapes = {
 };
 function Icon({name}) {
   return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" fill={name==='Flag'?'currentColor':'none'} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={shapes[name]}/></svg>;
+}
+
+function TaskAddMenu({ taskName, canSubtask, canOneShot, onSubtask, onOneShot }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointer = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  if (!canSubtask && !canOneShot) return null;
+  return (
+    <div ref={ref} className="relative" onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Add to ${taskName}`}
+        title="Add subtask or one-shot recipe"
+        onClick={() => setOpen((o) => !o)}
+        className="flex h-7 w-7 items-center justify-center rounded-md text-lg leading-none text-teal hover:bg-teal-soft"
+      >
+        +
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-44 rounded-lg border border-line bg-white py-1 text-left text-xs shadow-float">
+          {canSubtask && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { setOpen(false); onSubtask(); }}
+              className="block w-full px-3 py-1.5 text-left font-medium text-ink hover:bg-paper"
+            >
+              Add subtask
+            </button>
+          )}
+          {canOneShot && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { setOpen(false); onOneShot(); }}
+              className="block w-full px-3 py-1.5 text-left font-medium text-ink hover:bg-paper"
+            >
+              Add one-shot recipe
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 async function loadAll(resource, query={}) {
@@ -175,7 +231,6 @@ function Workspace({projectId,taskId}) {
       </div>
       <div className="flex flex-wrap gap-2">
         {!!entities.length && <Button onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>+ New project</Button>}
-        {!!writable.length && <Button variant="primary" onClick={()=>add()}>+ Add task</Button>}
       </div>
     </div>
     <div className="flex flex-wrap items-center gap-3 border-b border-line">
@@ -232,12 +287,13 @@ function Workspace({projectId,taskId}) {
               </button>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-line pt-2">{avatar(t)}
                 <div className="flex items-center gap-1">
-                  {session.isOwner && (
-                    <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[11px] text-teal" onClick={()=>setOneShotTask(t)}>
-                      + 1-shot recipe
-                    </Button>
-                  )}
-                  {session.canWrite(project.entity_id) && <button className="px-2 text-lg text-teal" title="Add subtask" aria-label={'Add subtask to '+t.name} onClick={()=>add(project,t)}>+</button>}
+                  <TaskAddMenu
+                    taskName={t.name}
+                    canSubtask={session.canWrite(project.entity_id)}
+                    canOneShot={session.isOwner}
+                    onSubtask={() => add(project, t)}
+                    onOneShot={() => setOneShotTask(t)}
+                  />
                   {badge(t)}
                 </div>
               </div>
@@ -294,7 +350,7 @@ function Workspace({projectId,taskId}) {
                       </button>
                       <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-teal-soft text-teal"><Icon name="Folder"/></span>
                       <h3 className="min-w-0 break-words font-display text-sm font-semibold">
-                        <a href={'#'+path(p.id)} className="hover:text-teal hover:underline">{p.name}</a>
+                        <a href={'#/project/'+p.id} className="hover:text-teal hover:underline">{p.name}</a>
                       </h3>
                       <span className="inline-flex h-5 items-center rounded-full border border-line bg-paper px-2 text-[11px] font-semibold tabular-nums text-muted">
                         {filtered ? `${group.length} shown` : `${prog.done}/${prog.total}`}
@@ -334,17 +390,13 @@ function Workspace({projectId,taskId}) {
                             <div className="hidden md:block">{badge(t)}</div><div className="hidden md:block">{avatar(t)}</div>
                             <div className="hidden md:block">{date(t)}</div><div className="hidden md:block">{flag(t)}</div>
                             <div className="flex items-center justify-end gap-1">
-                              {session.isOwner && (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 px-2 text-xs text-teal"
-                                  onClick={() => setOneShotTask(t)}
-                                >
-                                  + 1-shot recipe
-                                </Button>
-                              )}
-                              {canWrite && <button type="button" title="Add subtask" aria-label={'Add subtask to '+t.name} className="h-7 w-7 rounded-md text-lg leading-none text-teal hover:bg-teal-soft" onClick={()=>add(p,t)}>+</button>}
+                              <TaskAddMenu
+                                taskName={t.name}
+                                canSubtask={canWrite}
+                                canOneShot={session.isOwner}
+                                onSubtask={() => add(p, t)}
+                                onOneShot={() => setOneShotTask(t)}
+                              />
                             </div>
                           </div>)}
                         {canWrite ? (

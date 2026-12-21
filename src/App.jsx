@@ -65,6 +65,8 @@ const NAV = [
   { id: 'history', label: 'History', href: '#/history', icon: icon(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>) },
   { id: 'deal-inbox', label: 'Opportunities', href: '#/deal-inbox', icon: icon(<><path d="M3 12h4l2 3h6l2-3h4" /><path d="M5.4 5h13.2a2 2 0 0 1 2 1.7L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l1.4-5.3A2 2 0 0 1 5.4 5Z" /></>) },
   { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
+  { id: 'areas', label: 'Area finder', href: '#/areas', icon: icon(<><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></>) },
+  { id: 'rents', label: 'Rents', href: '#/rents', icon: icon(<><path d="M3 10.5 12 3l9 7.5" /><path d="M5 10v10h14V10" /><path d="M9.5 15h5M12 12.5v5" /></>) },
   { id: 'viewings', label: 'Calendar', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>) },
   { id: 'projects', label: 'Projects & Tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'portfolio', label: 'Portfolio', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
@@ -83,8 +85,9 @@ const NAV = [
 const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','history'].includes(id);
 
 const GROUPS = [
-  { label: null, ids: ['today', 'dashboards', 'reports', 'email', 'history'] },
+  { label: null, ids: ['today', 'dashboards', 'email', 'history'] },
   { label: 'Deals', ids: ['deals', 'deal-inbox', 'viewings'] },
+  { label: 'Research', ids: ['areas', 'rents'] },
   { label: 'Deliver', ids: ['projects'] },
   { label: 'Manage', ids: ['portfolio'] },
   { label: 'Sales', ids: ['recipes', 'workflows'] },
@@ -94,18 +97,18 @@ const GROUPS = [
 ];
 
 const SECTION_NAV = {
-  'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', calendar: 'viewings', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
+  'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', calendar: 'viewings', areas: 'areas', rents: 'rents', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects', tasks: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
-  growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email',
+  growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', reports: 'dashboards', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email',
 };
 
 const BREADCRUMB_LABELS = {
   '': ['Home', 'Today'],
   today: ['Home', 'Today'],
   dashboards: ['Home', 'Dashboards'],
-  reports: ['Home', 'Custom Reports'],
+  reports: ['Dashboards', 'Custom Reports'],
   history: ['Home', 'History'],
   deals: ['Acquire', 'Deals'],
   deal: ['Acquire', 'Deal'],
@@ -113,8 +116,8 @@ const BREADCRUMB_LABELS = {
   viewings: ['Acquire', 'Calendar'],
   calendar: ['Acquire', 'Calendar'],
   'buy-box': ['Acquire', 'Buy box'],
-  areas: ['Acquire', 'Area finder'],
-  rents: ['Acquire', 'Rents'],
+  areas: ['Research', 'Area finder'],
+  rents: ['Research', 'Rents'],
   outreach: ['Acquire', 'Outreach'],
   assumptions: ['Acquire', 'Assumptions'],
   tasks: ['Deliver', 'Projects & Tasks'],
@@ -400,7 +403,7 @@ function Sidebar({ active, onNavigate }) {
       onClick={()=>{setMenu(null);onNavigate?.();}}
       aria-current={active === n.id ? 'page' : undefined}
       className={cx(
-        'relative flex items-center gap-2 rounded-lg px-2 py-1 text-[13px] font-medium transition',
+        'relative flex items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium transition',
         active === n.id
           ? 'bg-white/[0.11] text-white shadow-sm ring-1 ring-inset ring-white/10'
           : 'text-white/75 hover:bg-white/[0.07] hover:text-white',
@@ -414,10 +417,10 @@ function Sidebar({ active, onNavigate }) {
   );
   const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
   return (
-    <div className="flex h-full flex-col gap-1.5 bg-ink px-2 py-2">
+    <div className="flex h-full flex-col gap-2 bg-ink px-2 py-2.5">
       <div className="px-1.5"><Logo small /></div>
       <SidebarWorkspaceCard onNavigate={onNavigate} />
-      <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-1 overflow-y-auto">
+      <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-1 overflow-y-auto py-1">
         {GROUPS.map((g) => {
           const links = g.ids.filter((id) => canNavigate(id, session.isOwner)).map((id) => byId[id]);
           if (!links.length) return null;
@@ -437,7 +440,7 @@ function Sidebar({ active, onNavigate }) {
                 onMouseEnter={(e) => { if (window.matchMedia('(hover: hover)').matches) show(e.currentTarget); }}
                 onClick={(e) => { if (expanded && !window.matchMedia('(hover: hover)').matches) setMenu(null); else show(e.currentTarget); }}
                 className={cx(
-                  'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] font-medium text-white/80 transition hover:bg-white/10',
+                  'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium text-white/80 transition hover:bg-white/10',
                   (expanded || g.ids.includes(active)) && 'bg-white/10 text-white',
                 )}
               >
@@ -904,7 +907,7 @@ function RecordSearch({ autoFocus, onDone }) {
   const quickActions = [
     { id: 'act-report', title: 'Build custom report', sub: 'Cross-object charts, tables & pivots', path: '/reports/new', ownerOnly: true, action: true },
     { id: 'act-recipe', title: 'Draft new recipe', sub: 'Open visual builder', path: '/recipes/new', ownerOnly: true, action: true },
-    { id: 'act-call', title: 'Start one-shot call', sub: 'AI script & Vapi call', path: '/call', ownerOnly: true, action: true },
+    { id: 'act-call', title: 'New one-shot', sub: 'AI script or one-shot automation', path: '/call', ownerOnly: true, action: true },
     { id: 'act-sync-cal', title: 'Sync calendars now', sub: 'Pull iCal events into Calendar', onSelect: runCalendarSync, ownerOnly: true, action: true },
     { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › Assistant and AI', path: '/settings/assistant', ownerOnly: true, action: true },
     { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', ownerOnly: true, action: true },
@@ -1032,7 +1035,7 @@ const QUICK_CREATE_ITEMS = [
   { id: 'task', label: 'New task', href: '#/tasks', icon: icon(<><path d="m9 11 3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>) },
   { id: 'project', label: 'New project', href: '#/projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'contact', label: 'New contact', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
-  { id: 'call', label: 'One-shot call', href: '#/call', ownerOnly: true, icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
+  { id: 'call', label: 'New one-shot', href: '#/call', ownerOnly: true, icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
   { id: 'recipe', label: 'New recipe', href: '#/recipes/new', ownerOnly: true, icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
   { id: 'report', label: 'New report', href: '#/reports/new', ownerOnly: true, icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
 ];
@@ -1157,7 +1160,7 @@ const SHORTCUT_CHORDS = [
   { key: 'r', id: 'recipes', path: '/recipes', label: 'Recipes' },
   { key: 'b', id: 'reports', path: '/reports', label: 'Custom Reports' },
   { key: 'h', id: 'history', path: '/history', label: 'History' },
-  { key: 'l', id: 'call', path: '/call', label: 'One-shot Call' },
+  { key: 'l', id: 'call', path: '/call', label: 'New one-shot' },
   { key: 's', id: 'settings', path: '/settings', label: 'Settings' },
 ];
 
@@ -1213,7 +1216,6 @@ function TopBar({ section, onOpenShortcuts }) {
         <SearchBox />
       </div>
       <div className="flex shrink-0 items-center gap-2 text-sm">
-        <WorkspaceSwitcher />
         <QuickCreateMenu />
         <NotificationBell section={section} />
         <button
@@ -1309,8 +1311,6 @@ function DealsSubnav({ section }) {
     { id: 'deals', label: 'Pipeline', href: '#/deals' },
     { id: 'viewings', label: 'Calendar', href: '#/viewings' },
     { id: 'buy-box', label: 'Buy box & assumptions', href: '#/buy-box' },
-    { id: 'areas', label: 'Area finder', href: '#/areas' },
-    { id: 'rents', label: 'Rents', href: '#/rents' },
     { id: 'outreach', label: 'Outreach', href: '#/outreach' },
   ];
   return (
@@ -1340,9 +1340,7 @@ function Shell() {
   const [section, id, tab] = route;
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const mobileHeaderRef = useRef(null);
   const [feedbackSlot, setFeedbackSlot] = useState(null);
   useEffect(() => {
     let chordTimer = null;
@@ -1365,7 +1363,6 @@ function Shell() {
       if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !document.querySelector('[role="dialog"]')) {
         e.preventDefault();
         setMenuOpen(false);
-        setWorkspaceOpen(false);
         clearChord();
         if (!window.matchMedia('(min-width:1024px)').matches) setSearchOpen(true);
         const input = [...document.querySelectorAll('input[aria-label="Search everything"]')].find(el => el.offsetWidth);
@@ -1409,23 +1406,7 @@ function Shell() {
   useEffect(() => {
     setMenuOpen(false);
     setSearchOpen(false);
-    setWorkspaceOpen(false);
   }, [section, id]);
-  useEffect(() => {
-    if (!workspaceOpen) return undefined;
-    const onPointer = (e) => {
-      if (!mobileHeaderRef.current?.contains(e.target)) setWorkspaceOpen(false);
-    };
-    const onKey = (e) => {
-      if (e.key === 'Escape') setWorkspaceOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [workspaceOpen]);
 
   if (section === 'deal' && tab === 'pack') return <Suspense fallback={null}><OfferPackPage id={id} /></Suspense>;
   if (section === 'lender-pack') return <Suspense fallback={null}><LenderPackPage /></Suspense>;
@@ -1474,8 +1455,7 @@ function Shell() {
     default: page = <TodayPage />;
   }
   const active = SECTION_NAV[section] ?? 'today';
-  const dealArea = ['deal', 'deals', 'buy-box', 'deal-inbox', 'viewings', 'calendar', 'areas', 'rents', 'outreach', 'assumptions'].includes(section);
-  const canSwitchWorkspace = session.status === 'ready' && session.entities.length > 0;
+  const dealArea = ['deal', 'deals', 'buy-box', 'deal-inbox', 'viewings', 'calendar', 'outreach', 'assumptions'].includes(section);
   const fullBleed = section === 'workflows';
 
   return (
@@ -1483,29 +1463,14 @@ function Shell() {
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[216px] lg:block no-print">
         <Sidebar active={active} />
       </aside>
-      <header ref={mobileHeaderRef} className="sticky top-0 z-30 bg-ink pt-safe shadow-sm lg:hidden no-print">
+      <header className="sticky top-0 z-30 bg-ink pt-safe shadow-sm lg:hidden no-print">
         <div className="flex h-12 items-center gap-1.5 px-3">
-          <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} aria-label="Menu" className="flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10">
-            {icon(<path d="M4 7h16M4 12h16M4 17h16" />)}
-          </button>
           <Logo small />
           <div className="ml-auto flex items-center gap-0.5">
             <div ref={setFeedbackSlot} />
-            {canSwitchWorkspace && (
-              <button
-                type="button"
-                onClick={() => { setWorkspaceOpen((o) => !o); setSearchOpen(false); }}
-                aria-expanded={workspaceOpen}
-                aria-label="Switch workspace"
-                title={session.property?.name || session.entity?.name || 'Household'}
-                className={cx('flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10', workspaceOpen && 'bg-white/10 text-lime')}
-              >
-                {icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>)}
-              </button>
-            )}
             <button
               type="button"
-              onClick={() => { setSearchOpen((o) => !o); setWorkspaceOpen(false); }}
+              onClick={() => setSearchOpen((o) => !o)}
               aria-expanded={searchOpen}
               aria-label="Search"
               className={cx('flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10', searchOpen && 'bg-white/10 text-lime')}
@@ -1515,12 +1480,6 @@ function Shell() {
             <AccountMenu />
           </div>
         </div>
-        {workspaceOpen && canSwitchWorkspace && (
-          <div className="absolute right-2 top-full z-40 mt-1 w-72 max-w-[calc(100vw-1rem)] rounded-xl border border-line bg-white p-2.5 text-ink shadow-float">
-            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Workspace</div>
-            <WorkspaceSwitcher mobile onSelect={() => setWorkspaceOpen(false)} />
-          </div>
-        )}
         {searchOpen && <div className="px-3 pb-2.5"><SearchBox autoFocus onDone={() => setSearchOpen(false)} /></div>}
       </header>
       {menuOpen && (
