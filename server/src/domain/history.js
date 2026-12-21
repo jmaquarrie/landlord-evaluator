@@ -91,6 +91,7 @@ const AI_JOB_LABELS = {
   recipe_draft: 'Recipe AI builder',
   recipe_stage_review: 'Recipe stage review',
   call_draft_script: 'Call script draft',
+  call_refine_brief: 'Call brief refined',
   call_next_step: 'Call AI next step',
   email_next_step: 'Email AI next step',
   alert_email: 'Listing alert email',

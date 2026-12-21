@@ -8,8 +8,10 @@ import { entityFilter, useSession } from '../session.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { dayMonth, daysUntil, initials } from '../format.js';
 import { NewProjectModal, ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
+import { rankOf } from '../../lib/reorder.js';
 import { states, priorities, groupBy, outline, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
 import GanttChart from '../components/GanttChart.jsx';
+import SortableTaskRows from '../components/SortableTaskRows.jsx';
 import TaskBoard from '../components/TaskBoard.jsx';
 import TaskEditorModal from '../components/TaskEditorModal.jsx';
 
@@ -112,7 +114,7 @@ function Workspace({projectId,taskId}) {
   const [status,setStatus] = useState('');
   const [owner,setOwner] = useState('');
   const archive = useLoad(()=>loadAll('projects',{...filter,archived:'true'}),'archived-projects');
-  const [sort,setSort] = useState('created');
+  const [sort,setSort] = useState('mine');
   const [collapsed,setCollapsed] = useState(new Set());
   const [collapsedProjects,setCollapsedProjects] = useState(new Set());
   const [editor,setEditor] = useState(null);
@@ -137,6 +139,7 @@ function Workspace({projectId,taskId}) {
     (!status || (status==='late' ? due(t) : status==='open' ? !t.done_at : statusOf(t)===status)) &&
     (!owner || (owner==='me' ? !!session.me?.user?.id && t.data?.ownerUserId===session.me.user.id : owner==='none' ? !t.owner_contact_id && !t.data?.owner : t.owner_contact_id===owner)) &&
     [t.name,t.stage,t.description,person(t),byProject.get(t.project_id).name,...(t.tags||[])].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
+  if (sort==='mine') matches.sort((a,b)=>rankOf(a)-rankOf(b));
   if (sort==='created') matches.sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
   if (sort==='due') matches.sort((a,b)=>(a.due_on||'9').localeCompare(b.due_on||'9'));
   if (sort==='priority') matches.sort((a,b)=>Object.keys(priorities).indexOf(a.priority)-Object.keys(priorities).indexOf(b.priority));
@@ -171,8 +174,8 @@ function Workspace({projectId,taskId}) {
 
   const edit = taskId ? byId.get(taskId) : editor;
   const close = () => {setEditor(null); if (taskId) navigate(path(projectId));};
-  function add(project=writable[0], parent=null, state='todo') {
-    setEditor({project_id:project.id,parent_id:parent?.id || null, stage:parent?.stage || project.stage || 'Tasks', work_state:state});
+  function add(project=writable[0], parent=null, state='todo', dates={}) {
+    setEditor({project_id:project.id,parent_id:parent?.id || null, stage:parent?.stage || project.stage || 'Tasks', work_state:state, ...dates});
   }
   function replace(t) {
     if (projectId && t.project_id !== projectId) return tasks.setData(list=>list.filter(x=>x.id!==t.id));
@@ -244,7 +247,7 @@ function Workspace({projectId,taskId}) {
         {[...new Set(rows.map(t=>t.owner_contact_id).filter(Boolean))].map(id=><option key={id} value={id}>{people.get(id)||'Contact'}</option>)}
       </select>
       <select className={box} aria-label="Sort tasks" value={sort} onChange={e=>setSort(e.target.value)}>
-        <option value="created">Oldest first</option><option value="due">Due date</option><option value="priority">Priority</option>
+        <option value="mine">My order</option><option value="created">Oldest first</option><option value="due">Due date</option><option value="priority">Priority</option>
       </select>
       {filtered && <Button onClick={()=>{setSearch('');setOwner('');setStatus('');}}>Clear</Button>}
     </div>}
@@ -258,7 +261,7 @@ function Workspace({projectId,taskId}) {
       canWriteProject={(proj) => session.canWrite(proj.entity_id)}
       onTaskClick={setEditor}
       onUpdateTask={(task, patch) => save(task, patch)}
-      onAddTask={writable.length ? (proj) => add(proj) : null}
+      onAddTask={writable.length ? (proj, dates) => add(proj, null, 'todo', dates) : null}
     /> :
     view==='Calendar' ? <ProjectsCalendar cards={cards} onTask={setEditor}/> :
     view==='Board' ? <TaskBoard
@@ -348,10 +351,12 @@ function Workspace({projectId,taskId}) {
                           <span className="pl-7">Task</span><span className="hidden md:block">Status</span><span className="hidden md:block">Assignee</span>
                           <span className="hidden md:block">Due date</span><span className="hidden md:block">Priority</span><span className="hidden md:block" />
                         </div>}
-                        {outline(group,filtered?new Set():collapsed).map(({task:t,depth,count})=>
-                          <div key={t.id} className={cx(grid,'border-b border-line py-2 text-sm last:border-0 hover:bg-paper/40')}>
+                        <SortableTaskRows rows={outline(group,filtered?new Set():collapsed)} canMove={canWrite && sort==='mine'}
+                          onUpdateTask={save} onError={setError} rowClass={cx(grid,'border-b border-line py-2 text-sm last:border-0')}
+                          renderRow={({task:t,depth,count},handle)=><>
                             <div className="min-w-0" style={{paddingLeft:Math.min(depth,4)*18}}>
                               <div className="flex items-center gap-2">
+                                {handle}
                                 {count && !filtered ? <button aria-expanded={!collapsed.has(t.id)} aria-label={'Toggle subtasks of '+t.name} className="w-5 shrink-0 text-muted"
                                   onClick={()=>{const next=new Set(collapsed);next.has(t.id)?next.delete(t.id):next.add(t.id);setCollapsed(next);}}>{collapsed.has(t.id)?'▸':'▾'}</button> :
                                   <span className="w-5 shrink-0 text-center text-muted">{t.parent_id && <Icon name="Child"/>}</span>}
@@ -376,7 +381,7 @@ function Workspace({projectId,taskId}) {
                                 onOneShot={() => setOneShotTask(t)}
                               />
                             </div>
-                          </div>)}
+                          </>}/>
                         {canWrite ? (
                           <div className="flex items-center pr-2"><button
                             type="button"

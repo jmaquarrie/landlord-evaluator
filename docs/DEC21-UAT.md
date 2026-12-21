@@ -37,3 +37,17 @@ Use a test account and a disposable project. Configure Assistant and AI → AI a
 - **F-288**. Open an email: its tags and + Add tag are under the message and files.
 - **F-289**. Open an email with a Word invoice. View text shows what it says; Read with AI lists the key facts, and Save as invoice opens the usual form to confirm. Amber "check this" marks a value that is not in the file word for word. Older .doc files are not read.
 - **F-290**. Pick an inbox in the Email filters. In Settings › Email give an account a default property: new email to it is linked there unless it names another property.
+
+## F-292–F-310
+
+- **F-310, F-305**. Settings › Recipes & calls: change the call hours, or turn on Allow calls at any time, and save. Calls being held are checked against the new hours straight away. Do-not-call, the daily limits and approvals still apply. A recipe keeps hours of its own only if you set them under its limits.
+- **F-303, F-301**. Start a call outside your hours. The run shows the reason, the time it will run by itself, and Run now.
+- **F-298, F-304**. Open a one shot that has run: Run again starts it afresh. Add a step at the end and the button reads Continue, which runs only the new steps. On a failed run, Retry step picks up from that step.
+- **F-299, F-300**. Clone is beside each recipe and one shot. A recipe started as a one shot is listed on One Shots too.
+- **F-302**. Add the step Show on Today. When it runs, the note appears on Today under From your recipes until you clear it.
+- **F-306, F-307, F-308, F-309**. A new recipe starts at £2 max spend. Start Run shows the safety score and what guards the run. On a call step, Refine with AI drafts a fuller brief to accept or not. Tags follow the record: `{{contact.name}}`, `{{company.name}}`; older `{{item.name}}` tags still work.
+- **F-292**. A contact's finished runs are folded under Complete recipes. Remove takes the contact off a recipe and stops a run in progress.
+- **F-293, F-296**. On a project's Gantt, click a day on a task with no bar, or in the empty space under the rows for a new task: both are one day long. + Add task and + Event are gone from the chart's header.
+- **F-294**. In Projects & tasks, drag a task by its dots (or use the up and down keys). The order is shared with the Gantt. Sorting by due date or priority hides the dots.
+- **F-295**. Delete on a task: its popup closes for the question, and comes back if you cancel.
+- **F-297**. On Calls the two panels start level, and the open call has a green bar at its left.

@@ -807,44 +807,14 @@ function minNullableNonNeg(a, b) {
   return Math.min(va, vb);
 }
 
-function toMinutes(hhmm) {
-  const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
-  if (!m) return null;
-  return Number(m[1]) * 60 + Number(m[2]);
-}
-
-function fromMinutes(total) {
-  const clamped = Math.max(0, Math.min(23 * 60 + 59, total));
-  const h = String(Math.floor(clamped / 60)).padStart(2, '0');
-  const m = String(clamped % 60).padStart(2, '0');
-  return `${h}:${m}`;
-}
-
-function intersectCallHours(base, override) {
-  const a = base || DEFAULT_LIMITS.callHours;
-  if (!override) return { start: a.start, end: a.end, days: [...(a.days || DEFAULT_LIMITS.callHours.days)] };
-  const aStart = toMinutes(a.start) ?? toMinutes(DEFAULT_LIMITS.callHours.start);
-  const bStart = toMinutes(override.start);
-  const start = bStart != null ? fromMinutes(Math.max(aStart, bStart)) : fromMinutes(aStart);
-
-  const aEnd = toMinutes(a.end) ?? toMinutes(DEFAULT_LIMITS.callHours.end);
-  const bEnd = toMinutes(override.end);
-  const end = bEnd != null ? fromMinutes(Math.min(aEnd, bEnd)) : fromMinutes(aEnd);
-
-  const aDays = Array.isArray(a.days) ? a.days : DEFAULT_LIMITS.callHours.days;
-  const days = Array.isArray(override.days)
-    ? aDays.filter((d) => override.days.includes(d))
-    : [...aDays];
-
-  return { start, end, days };
-}
-
 export function tightenLimits(recipeLimits = {}, runOverrides = {}, globalLimits = {}) {
+  // The hours in Settings are read when a call is about to go out, so a change there takes effect
+  // at once. Only hours a recipe or run set for itself are kept here; a call must fit all of them.
+  const own = [recipeLimits?.callHours, runOverrides?.callHours].flat().filter(Boolean);
   const gMaxCalls = globalLimits?.maxCallsPerRun ?? globalLimits?.defaultMaxCallsPerRun ?? DEFAULT_LIMITS.maxCallsPerRun;
   const gMaxMinutes = globalLimits?.maxCallMinutes ?? globalLimits?.defaultMaxCallMinutes ?? DEFAULT_LIMITS.maxCallMinutes;
   const gExpires = globalLimits?.expiresAfterDays ?? globalLimits?.defaultExpiresAfterDays ?? DEFAULT_LIMITS.expiresAfterDays;
   const gMaxSpend = globalLimits?.maxSpendGBP ?? DEFAULT_LIMITS.maxSpendGBP;
-  const gCallHours = globalLimits?.callHours ?? DEFAULT_LIMITS.callHours;
 
   const afterRecipe = {
     maxCallsPerRun: minNullablePositive(gMaxCalls, recipeLimits?.maxCallsPerRun),
@@ -854,7 +824,6 @@ export function tightenLimits(recipeLimits = {}, runOverrides = {}, globalLimits
     mayCommit: globalLimits?.mayCommit === false
       ? false
       : Boolean(recipeLimits?.mayCommit ?? false),
-    callHours: intersectCallHours(gCallHours, recipeLimits?.callHours),
   };
 
   return {
@@ -865,6 +834,6 @@ export function tightenLimits(recipeLimits = {}, runOverrides = {}, globalLimits
     mayCommit: afterRecipe.mayCommit === false
       ? false
       : (runOverrides?.mayCommit === false ? false : afterRecipe.mayCommit),
-    callHours: intersectCallHours(afterRecipe.callHours, runOverrides?.callHours),
+    ...(own.length ? { callHours: own.length === 1 ? own[0] : own } : {}),
   };
 }

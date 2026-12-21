@@ -324,11 +324,12 @@ function Project({ id }) {
               onUpdateTask={(task, patch) => saveTask(task, patch)}
               onAddTask={
                 canWrite
-                  ? () =>
+                  ? (_project, dates) =>
                       setEditingTask({
                         project_id: p.id,
                         stage: prog.next?.stage || stageNames[0] || 'Tasks',
                         work_state: 'todo',
+                        ...dates,
                       })
                   : null
               }

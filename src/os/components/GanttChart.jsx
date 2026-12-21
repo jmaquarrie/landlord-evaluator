@@ -1,4 +1,3 @@
-import EventLink from '../components/EventLink.jsx';
 // ClickUp-style interactive Gantt chart for projects & tasks.
 // Supports:
 //  - Dragging bars to reschedule (start_on & due_on)
@@ -6,7 +5,8 @@ import EventLink from '../components/EventLink.jsx';
 //  - Dragging from either end connector dot to another bar to create dependencies
 //  - Clicking dependency arrows to inspect or remove links
 //  - Clicking any bar (or task name) to open the task edit popup modal
-//  - Clicking an unscheduled task's timeline row to schedule it on that date
+//  - Clicking an unscheduled task's timeline row to schedule it on that date, for one day
+//  - Clicking the empty space below the rows (or a project's own row) to add a one-day task there
 //  - Settings popover: highlight critical path (CPM), toggle dependency arrows/bar labels,
 //    and configure left-hand columns
 //  - Full-screen mode (Esc to exit) and Day / Week / Month zoom scales.
@@ -30,13 +30,15 @@ import {
   shiftTaskSpan,
 } from '../../lib/gantt.js';
 import { useDragSort } from '../useDragSort.js';
-import { reorderRanks } from '../../lib/reorder.js';
+import { rankOf, reorderRanks } from '../../lib/reorder.js';
 import { outline, priorities, states, statusOf } from '../../lib/taskWorkspace.js';
 import { dayMonth, daysUntil, initials, todayIso } from '../format.js';
 
 const ROW_HEIGHT = 40;
 const GROUP_ROW_HEIGHT = 34;
 const HEADER_HEIGHT = 54;
+const BLANK_HEIGHT = ROW_HEIGHT * 2;
+const ROW_HINT = 'pointer-events-none sticky left-3 md:left-[calc(var(--pane)+12px)] top-1/2 hidden -translate-y-1/2 rounded bg-white/90 px-2 py-0.5 text-[11px] font-medium text-teal shadow-sm ring-1 ring-teal/20 group-hover/row:inline-block';
 const DRAG_THRESHOLD_PX = 4;
 
 const STATUS_BAR_CLS = {
@@ -69,9 +71,6 @@ function formatShortRange(startIso, endIso) {
   return `${dayMonth(startIso)} → ${dayMonth(endIso)}`;
 }
 
-/** Position of a task in its list: where it was dragged to, else when it was created. */
-const rankOf = (t) => t.data?.ganttOrder ?? Date.parse(t.created_at);
-
 /**
  * @param {object} props
  * @param {Array<{p: object, tasks: Array<object>}>} props.cards   projects with their visible tasks
@@ -79,7 +78,7 @@ const rankOf = (t) => t.data?.ganttOrder ?? Date.parse(t.created_at);
  * @param {(project: object) => boolean} props.canWriteProject     write permission check
  * @param {(task: object) => void} props.onTaskClick               opens task popup modal
  * @param {(task: object, patch: object) => Promise<void>} props.onUpdateTask
- * @param {(project: object) => void} [props.onAddTask]            optional "+ Add task" callback
+ * @param {(project: object, dates: {start_on, due_on}) => void} [props.onAddTask]  new task on a clicked day
  * @param {boolean} [props.singleProject]                          true inside ProjectPage
  */
 export default function GanttChart({
@@ -344,6 +343,11 @@ export default function GanttChart({
     return { days: dayCells, months: monthSpans };
   }, [bounds.startDay, bounds.totalDays, bounds.todayDay, dayWidth]);
 
+  // A chart of one project keeps an empty strip under its rows, where a click adds a task.
+  const canAddTo = (project) => Boolean(onAddTask && canWriteProject(project));
+  const onlyProject = cards.length === 1 ? cards[0].p : null;
+  const blankProject = onlyProject && canAddTo(onlyProject) ? onlyProject : null;
+
   // Compute vertical y-offsets & bar geometry for every row
   const { rowLayout, barRectById, totalBodyHeight } = useMemo(() => {
     const layout = [];
@@ -374,8 +378,8 @@ export default function GanttChart({
       layout.push({ ...r, y, height: h, bar });
       y += h;
     }
-    return { rowLayout: layout, barRectById: rects, totalBodyHeight: Math.max(y, ROW_HEIGHT * 3) };
-  }, [rows, effectiveTaskById, bounds.startDay, dayWidth]);
+    return { rowLayout: layout, barRectById: rects, totalBodyHeight: Math.max(y + (blankProject ? BLANK_HEIGHT : 0), ROW_HEIGHT * 3) };
+  }, [rows, effectiveTaskById, bounds.startDay, dayWidth, Boolean(blankProject)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The table draws rows in resting order, so nothing is remounted mid-drag, at their live position.
   // The dragged block follows the pointer and dropSlot marks where it would land.
@@ -605,16 +609,21 @@ export default function GanttChart({
     });
   };
 
+  const clickedDay = (e) => {
+    const rect = timelineBodyRef.current?.getBoundingClientRect();
+    return rect ? dayToIso(bounds.startDay + Math.floor(Math.max(0, e.clientX - rect.left) / dayWidth)) : null;
+  };
+  const addTaskOn = (e, project) => {
+    const iso = clickedDay(e);
+    if (iso) onAddTask(project, { start_on: iso, due_on: iso });
+  };
+
   const scheduleUnscheduledTask = async (e, task, project) => {
     if (!canWriteProject(project)) {
       onTaskClick?.(task);
       return;
     }
-    const rect = timelineBodyRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const relX = Math.max(0, e.clientX - rect.left);
-    const dayIdx = Math.floor(relX / dayWidth);
-    const targetIso = dayToIso(bounds.startDay + dayIdx);
+    const targetIso = clickedDay(e);
     if (!targetIso) return;
     setBusyId(task.id);
     try {
@@ -830,13 +839,6 @@ export default function GanttChart({
         </div>
 
         <div className="flex items-center gap-1.5">
-          {singleProject && onAddTask && cards[0]?.p && canWriteProject(cards[0].p) && (
-            <Button size="sm" variant="secondary" onClick={() => onAddTask(cards[0].p)}>
-              + Add task
-            </Button>
-          )}
-
-          {singleProject && onAddTask && <EventLink/>}
           {/* Gantt settings popover */}
           <div ref={settingsRef} className="relative">
             <Button
@@ -1073,7 +1075,7 @@ export default function GanttChart({
           </div>
 
           {/* Body: Left pinned table + Right timeline canvas */}
-          {rowLayout.length === 0 ? (
+          {rowLayout.length === 0 && !blankProject ? (
             <div className="px-6 py-12 text-center text-sm text-muted">
               No tasks in this view yet.
             </div>
@@ -1144,7 +1146,7 @@ export default function GanttChart({
               <div
                 ref={timelineBodyRef}
                 className="relative isolate shrink-0 bg-white"
-                style={{ width: timelineWidth, height: totalBodyHeight }}
+                style={{ width: timelineWidth, height: totalBodyHeight, '--pane': `${leftPaneWidth}px` }}
                 onClick={() => setSelectedEdge(null)}
               >
                 {/* Background vertical grid lines & weekend shading */}
@@ -1184,9 +1186,12 @@ export default function GanttChart({
                   row.kind === 'project' ? (
                     <div
                       key={`bg-${row.id}`}
-                      className="border-b border-line bg-paper/45"
+                      className={cx('group/row relative border-b border-line bg-paper/45', canAddTo(row.project) && 'cursor-crosshair hover:bg-teal-soft/30')}
                       style={{ height: row.height }}
-                    />
+                      onClick={canAddTo(row.project) ? (e) => addTaskOn(e, row.project) : undefined}
+                    >
+                      {canAddTo(row.project) && <span className={ROW_HINT}>Click a date to add a task</span>}
+                    </div>
                   ) : (
                     <div
                       key={`bg-${row.id}`}
@@ -1200,12 +1205,23 @@ export default function GanttChart({
                       }}
                     >
                       {!row.bar && (
-                        <span className="pointer-events-none sticky left-3 top-1/2 hidden -translate-y-1/2 rounded bg-white/90 px-2 py-0.5 text-[11px] font-medium text-teal shadow-sm ring-1 ring-teal/20 group-hover/row:inline-block">
+                        <span className={ROW_HINT}>
                           Click a date on this row to schedule “{row.task.name}”
                         </span>
                       )}
                     </div>
                   ),
+                )}
+
+                {blankProject && (
+                  <div
+                    data-gantt-blank
+                    className="group/row relative cursor-crosshair hover:bg-teal-soft/20"
+                    style={{ height: BLANK_HEIGHT }}
+                    onClick={(e) => addTaskOn(e, blankProject)}
+                  >
+                    <span className={ROW_HINT}>Click a date to add a task</span>
+                  </div>
                 )}
 
                 {/* Dependency arrows SVG overlay */}

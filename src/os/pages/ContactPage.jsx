@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Button, Card, Modal, Notice, Row, Select, Tag } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
+import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
 import { useSession } from '../session.jsx';
 import { ActionsMenu, AttachmentsPanel, ErrorNotice, Loading, RequireServer, formatCustom, useFieldDefs } from '../components.jsx';
 import { navigate } from '../../router.js';
@@ -43,7 +44,32 @@ const RUN_TONE = {
   expired: 'danger',
 };
 
+function RecipeRow({ item, busy, onRun, onRemove }) {
+  const { recipe, run } = item;
+  const oneShot = recipe?.is_one_shot || run?.one_shot;
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0">
+      <div className="min-w-0">
+        <a href={run ? `#/recipes/runs/${encodeURIComponent(run.id)}` : `#/recipes/${encodeURIComponent(recipe.id)}`} className="block truncate font-medium text-teal hover:underline">
+          {recipe?.name || run?.recipe_name || run?.recipe_slug || 'Recipe run'}
+        </a>
+        <span className="text-xs text-muted">
+          {[run?.dry_run && 'Dry run', oneShot ? 'One shot' : !run && 'Attached recipe', run?.started_at && dayMonth(run.started_at.slice(0, 10))].filter(Boolean).join(' · ')}
+        </span>
+      </div>
+      <div className="flex items-center gap-1.5">
+        {run
+          ? <Tag tone={RUN_TONE[run.status] || 'neutral'}>{String(run.status || 'running').replace(/_/g, ' ')}</Tag>
+          : <Tag tone={recipe.enabled ? 'accent' : 'neutral'}>{!recipe.enabled ? 'Paused' : oneShot ? 'Not run yet' : 'Attached'}</Tag>}
+        {onRun && <Button size="sm" variant="ghost" onClick={onRun}>Run</Button>}
+        {onRemove && <Button size="sm" variant="ghost" disabled={busy} onClick={onRemove} aria-label={`Remove from ${recipe?.name || run?.recipe_name || 'recipe'}`}>Remove</Button>}
+      </div>
+    </li>
+  );
+}
+
 function ActiveRecipesCard({ contact, companyLabel }) {
+  const session = useSession();
   const [attachOpen, setAttachOpen] = useState(false);
   const [selectedRecipeId, setSelectedRecipeId] = useState(null);
 
@@ -63,8 +89,31 @@ function ActiveRecipesCard({ contact, companyLabel }) {
     return { runs, attached };
   }, `contact-recipes:${contact.id}`);
 
-  const runs = recipesData.data?.runs || [];
-  const attached = recipesData.data?.attached || [];
+  const { active, complete } = contactRecipes(recipesData.data?.attached, recipesData.data?.runs);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const canEdit = session.isOwner && !contact.deleted_at;
+  // Takes this contact off a recipe: anything it still has running for them stops, and the recipe itself stays.
+  const remove = async ({ recipe, runs = [] }) => {
+    const live = runs.filter((r) => !FINISHED_RUN.has(r.status));
+    const name = recipe?.name || runs[0]?.recipe_name || 'this recipe';
+    if (!(await confirmDialog({
+      title: 'Remove from recipe',
+      message: `Remove ${contact.name} from “${name}”?${live.length ? ' The run in progress stops.' : ''} The recipe itself is kept.`,
+      confirmLabel: 'Remove',
+    }))) return;
+    setBusy(true);
+    setError(null);
+    try {
+      for (const r of live) await api.post(`/api/runs/${encodeURIComponent(r.id)}/cancel`);
+      if (recipe) await api.patch(`/api/recipes/${encodeURIComponent(recipe.id)}`, { attached_record_type: null, attached_record_id: null });
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+      recipesData.reload();
+    }
+  };
   const prefilledRecord = { ...contact, company: companyLabel || contact.company || '' };
   const initialInputs = {
     recordType: 'contact',
@@ -87,47 +136,33 @@ function ActiveRecipesCard({ contact, companyLabel }) {
           </Button>
         )}
       >
+        <ErrorNotice error={error} />
         {recipesData.loading ? (
           <Loading />
-        ) : runs.length === 0 && attached.length === 0 ? (
-          <p className="text-sm text-muted">No recipes attached to this contact yet.</p>
         ) : (
-          <ul className="divide-y divide-line">
-            {attached.map((r) => (
-              <li key={`tpl:${r.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0">
-                <div className="min-w-0">
-                  <a href={`#/recipes/${encodeURIComponent(r.id)}`} className="block truncate font-medium text-teal hover:underline">
-                    {r.name}
-                  </a>
-                  <span className="text-xs text-muted">{r.is_one_shot ? 'One-shot' : 'Attached recipe'}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Tag tone={r.enabled ? 'accent' : 'neutral'}>{r.enabled ? 'Attached' : 'Paused'}</Tag>
-                  {!contact.deleted_at && (
-                    <Button size="sm" variant="ghost" onClick={() => { setSelectedRecipeId(r.id); setAttachOpen(true); }}>
-                      Run
-                    </Button>
-                  )}
-                </div>
-              </li>
-            ))}
-            {runs.map((run) => (
-              <li key={run.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0">
-                <div className="min-w-0">
-                  <a href={`#/recipes/runs/${encodeURIComponent(run.id)}`} className="block truncate font-medium text-teal hover:underline">
-                    {run.recipe_name || run.recipe_slug || 'Recipe run'}
-                  </a>
-                  <span className="text-xs text-muted">
-                    {run.dry_run ? 'Dry run · ' : ''}
-                    {run.started_at ? dayMonth(run.started_at.slice(0, 10)) : 'Pending'}
-                  </span>
-                </div>
-                <Tag tone={RUN_TONE[run.status] || 'neutral'}>
-                  {String(run.status || 'running').replace(/_/g, ' ')}
-                </Tag>
-              </li>
-            ))}
-          </ul>
+          <>
+            {active.length === 0 ? (
+              <p className="text-sm text-muted">{complete.length ? 'Nothing running.' : 'No recipes attached to this contact yet.'}</p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {active.map((item) => (
+                  <RecipeRow key={item.key} item={item} busy={busy}
+                    onRun={!contact.deleted_at && item.recipe && !item.run ? () => { setSelectedRecipeId(item.recipe.id); setAttachOpen(true); } : null}
+                    onRemove={canEdit ? () => remove(item) : null} />
+                ))}
+              </ul>
+            )}
+            {complete.length > 0 && (
+              <details className="mt-2 border-t border-line pt-2">
+                <summary className="cursor-pointer text-xs font-semibold text-muted hover:text-ink">Complete recipes ({complete.length})</summary>
+                <ul className="mt-1 divide-y divide-line">
+                  {complete.map((item) => (
+                    <RecipeRow key={item.key} item={item} />
+                  ))}
+                </ul>
+              </details>
+            )}
+          </>
         )}
       </Card>
       {attachOpen && (

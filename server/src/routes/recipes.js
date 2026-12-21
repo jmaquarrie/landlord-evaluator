@@ -19,6 +19,7 @@ import {
   callbackFromCall,
   createTaskFromCall,
   draftCallScript,
+  refineCallBrief,
   forwardCall,
   getCall,
   getCallsSummary,
@@ -34,9 +35,11 @@ import {
 } from '../domain/recipes/calls.js';
 import {
   cancelRun,
+  continueRun,
   createRecipe,
   createSignedApprovalLinks,
   deleteRecipe,
+  dismissTodayNotice,
   draftRecipeFromPrompt,
   getRecipe,
   getRun,
@@ -44,11 +47,15 @@ import {
   handleInboundEvent,
   listRecipes,
   listRuns,
+  listTodayNotices,
   onRecipeApprovalDecided,
   pauseRun,
+  recheckHeldCalls,
   redeemSignedApprovalToken,
   resumeRun,
+  retryStep,
   runDryRun,
+  runStepNow,
   skipStep,
   startRun,
   tickScheduler,
@@ -205,6 +212,21 @@ export default async function recipeRoutes(
     const raw = env?.PUBLIC_URL || (req?.headers?.host ? `${req.protocol || 'http'}://${req.headers.host}` : '');
     return String(raw || '').replace(/\/$/, '');
   };
+
+  // Choices that repeat an action or lift a guard belong to a signed-in person, not to an automation.
+  const personOnly = (req) => {
+    requireOwner(accessOf(req));
+    if (accessOf(req).automation) throw forbidden('Sign in to do this.');
+  };
+  const tickRun = async (req, run) => tickScheduler(db, {
+    onlyRunId: run.id,
+    providers: await providersFor(Boolean(run.dry_run), req),
+    notify,
+    askAi,
+    fetchImpl,
+    baseUrl: baseUrlOf(req),
+    checkCronTriggers: false,
+  });
 
   const providersFor = async (dryRun = false, req = null) => {
     const runtimeAi = await resolveAiForFunction(db, 'recipes', { fallbackAi: askAi, env });
@@ -494,6 +516,12 @@ export default async function recipeRoutes(
     return draftCallScript(db, req.body || {}, { askAi: callAi, fetchImpl, actor: actorOf(req) });
   });
 
+  app.post('/api/recipes/calls/refine-brief', async (req) => {
+    requireOwner(accessOf(req));
+    const callAi = await resolveAiForFunction(db, 'calls', { fallbackAi: askAi, env });
+    return refineCallBrief(db, req.body || {}, { askAi: callAi, fetchImpl, actor: actorOf(req) });
+  });
+
   app.post('/api/recipes/calls/one-shot', async (req, reply) => {
     requireOwner(accessOf(req));
     const result = await placeOneShotCall(db, req.body || {}, {
@@ -691,6 +719,7 @@ export default async function recipeRoutes(
   app.post('/api/recipes/:id/runs', async (req, reply) => {
     requireOwner(accessOf(req));
     const body = req.body || {};
+    if (body.rerun) personOnly(req);
     const run = await startRun(db, req.params.id, {
       ...body,
       actor: actorOf(req),
@@ -799,6 +828,30 @@ export default async function recipeRoutes(
       stepRunId = active.id;
     }
     return formatRunResponse(await skipStep(db, req.params.id, stepRunId, { actor: actorOf(req) }));
+  });
+
+  for (const [action, act] of [
+    ['run-now', (req, opts) => runStepNow(db, req.params.id, req.body?.stepRunId, opts)],
+    ['retry-step', (req, opts) => retryStep(db, req.params.id, req.body?.stepRunId, opts)],
+    ['continue', (req, opts) => continueRun(db, req.params.id, opts)],
+  ]) {
+    app.post(`/api/runs/:id/${action}`, async (req) => {
+      personOnly(req);
+      if (action !== 'continue' && !req.body?.stepRunId) throw badRequest('stepRunId is required');
+      const run = await act(req, { actor: actorOf(req) });
+      await tickRun(req, run);
+      return formatRunResponse(await getRun(db, run.id));
+    });
+  }
+
+  app.get('/api/today-notices', async (req) => {
+    requireOwner(accessOf(req));
+    return listTodayNotices(db);
+  });
+
+  app.post('/api/today-notices/:id/dismiss', async (req) => {
+    requireOwner(accessOf(req));
+    return dismissTodayNotice(db, req.params.id, { actor: actorOf(req) });
   });
 
   app.post('/api/runs/:id/tick', async (req) => {
@@ -964,7 +1017,18 @@ export default async function recipeRoutes(
       ...body,
       ...(body.callHours ? { callHours: { ...(current.callHours || {}), ...body.callHours } } : {}),
     };
-    return saveSetting(db, 'recipe_limits', next, actorOf(req));
+    if (body.callAnyTime !== undefined) {
+      if (Boolean(body.callAnyTime) !== Boolean(current.callAnyTime)) personOnly(req);
+      next.callAnyTime = Boolean(body.callAnyTime);
+    }
+    if (body.callHours && (![next.callHours.start, next.callHours.end].every((t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t || '')) || !next.callHours.days?.length)) {
+      throw badRequest('Choose a start time, an end time and at least one day.');
+    }
+    const saved = await saveSetting(db, 'recipe_limits', next, actorOf(req));
+    if (JSON.stringify([current.callHours, Boolean(current.callAnyTime)]) !== JSON.stringify([next.callHours, Boolean(next.callAnyTime)])) {
+      await recheckHeldCalls(db, { actor: actorOf(req) });
+    }
+    return saved;
   });
 
   app.get('/api/settings/kill-switch', async (req) => {

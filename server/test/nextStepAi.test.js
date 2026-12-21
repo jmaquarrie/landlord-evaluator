@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { connectMemory, migrate } from '../src/db.js';
 import { buildApp } from '../src/app.js';
+import { tickScheduler } from '../src/domain/recipes/engine.js';
 
 const API_TOKEN = 'test-next-step-token';
 
@@ -180,7 +181,11 @@ describe('AI next step for Calls and Urgent Emails', () => {
       });
       expect(runRes.statusCode).toBe(201);
       const run = JSON.parse(runRes.body);
-      expect(run.status).toBe('awaiting_approval');
+      // Every live action, asking for approval included, starts after the 20-second countdown.
+      expect(run.status).toBe('waiting');
+      await tickScheduler(db, { now: new Date(Date.now() + 21000), onlyRunId: run.id, checkCronTriggers: false });
+      const after = JSON.parse((await inject('GET', `/api/runs/${run.id}`)).body);
+      expect(after.status).toBe('awaiting_approval');
     }
   });
 });

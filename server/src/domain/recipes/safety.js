@@ -4,6 +4,7 @@
 import { audit } from '../audit.js';
 import { newId } from '../ids.js';
 import { setting } from '../settings.js';
+import { hoursText } from '../../../../src/lib/recipeGuards.js';
 import { DEFAULT_LIMITS } from './validation.js';
 
 export const LOCKED_SAFETY_RULES = Object.freeze([
@@ -40,7 +41,7 @@ export const LOCKED_SAFETY_RULES = Object.freeze([
   {
     id: 'uk_call_hours',
     title: 'UK call hours window',
-    description: 'Live outbound calls run only during configured Europe/London hours (handling GMT/BST) and defer outside.',
+    description: 'Live outbound calls run only in the UK hours set in Settings and wait outside them. The owner can turn the hours off, or press Run now on one call.',
   },
   {
     id: 'rate_limits',
@@ -178,45 +179,49 @@ function londonLocalToUtcDate(year, month, day, hour, minute) {
   return new Date(ms);
 }
 
+/**
+ * True when a call may go out now. `callHours` is one window, or a list the call must fit in full.
+ * A window may cross midnight (20:00 to 02:00 belongs to the day it starts on). The same start and
+ * end time means the whole day, and 23:59 means midnight.
+ */
 export function isWithinCallHours(date = new Date(), callHours = DEFAULT_LIMITS.callHours) {
+  if (Array.isArray(callHours)) return callHours.every((window) => isWithinCallHours(date, window));
   const ch = callHours || DEFAULT_LIMITS.callHours;
   const p = londonParts(date);
   const allowedDays = normalizeDays(ch.days);
-  if (!allowedDays.has(p.weekday)) return false;
   const startMin = parseHHMM(ch.start, 9 * 60);
-  const endMin = parseHHMM(ch.end, 18 * 60);
-  if (endMin <= startMin) return false;
-  return p.minutesOfDay >= startMin && p.minutesOfDay < endMin;
+  let endMin = parseHHMM(ch.end, 18 * 60);
+  if (endMin === 23 * 60 + 59) endMin = 24 * 60;
+  if (endMin <= startMin) endMin += 24 * 60;
+  const yesterday = p.weekday === 1 ? 7 : p.weekday - 1;
+  return (allowedDays.has(p.weekday) && p.minutesOfDay >= startMin && p.minutesOfDay < endMin)
+    || (allowedDays.has(yesterday) && p.minutesOfDay + 24 * 60 < endMin);
 }
 
+/** The next time a call may go out, or null when the windows never overlap. */
 export function nextAllowedCallTime(date = new Date(), callHours = DEFAULT_LIMITS.callHours) {
   const d = date instanceof Date ? date : new Date(date);
-  const ch = callHours || DEFAULT_LIMITS.callHours;
-  if (isWithinCallHours(d, ch)) return d.toISOString();
-
-  const allowedDays = normalizeDays(ch.days);
-  const startMin = parseHHMM(ch.start, 9 * 60);
-  const endMin = parseHHMM(ch.end, 18 * 60);
-  const startHour = Math.floor(startMin / 60);
-  const startMinute = startMin % 60;
+  const windows = [callHours || DEFAULT_LIMITS.callHours].flat();
+  if (isWithinCallHours(d, windows)) return d.toISOString();
+  // Overlapping windows can only open when one of them starts, or at midnight as a new day begins.
+  const starts = [...new Set([0, ...windows.map((w) => parseHHMM(w.start, 9 * 60))])].sort((a, b) => a - b);
   const base = londonParts(d);
-
-  if (endMin > startMin) {
-    for (let offset = 0; offset <= 14; offset += 1) {
-      const cal = new Date(Date.UTC(base.year, base.month - 1, base.day + offset));
-      const y = cal.getUTCFullYear();
-      const m = cal.getUTCMonth() + 1;
-      const day = cal.getUTCDate();
-      // JS getUTCDay(): 0=Sun..6=Sat -> 1=Mon..7=Sun
-      const jsDay = cal.getUTCDay();
-      const wd = jsDay === 0 ? 7 : jsDay;
-      if (!allowedDays.has(wd)) continue;
-      if (offset === 0 && base.minutesOfDay >= startMin) continue;
-      return londonLocalToUtcDate(y, m, day, startHour, startMinute).toISOString();
+  for (let offset = 0; offset <= 8; offset += 1) {
+    const cal = new Date(Date.UTC(base.year, base.month - 1, base.day + offset));
+    for (const start of starts) {
+      const at = londonLocalToUtcDate(cal.getUTCFullYear(), cal.getUTCMonth() + 1, cal.getUTCDate(), Math.floor(start / 60), start % 60);
+      if (at > d && isWithinCallHours(at, windows)) return at.toISOString();
     }
   }
-  // Fallback 24h later if callHours window is impossible
-  return new Date(d.getTime() + 86400000).toISOString();
+  return null;
+}
+
+/** The windows a call must fit: the owner's hours in Settings, then any the recipe or run set for itself. */
+export function callWindows(globalLimits, runLimits) {
+  return {
+    settings: globalLimits?.callAnyTime ? null : (globalLimits?.callHours || DEFAULT_LIMITS.callHours),
+    own: [runLimits?.callHours].flat().filter(Boolean),
+  };
 }
 
 function normRecipientToken(val) {
@@ -394,10 +399,15 @@ export async function checkSafetyGate(
 
     const shouldCheckHours = enforceCallHours !== undefined ? Boolean(enforceCallHours) : !dryRun;
     if (shouldCheckHours) {
-      const callHours = runLimits.callHours || globalLimits.callHours || DEFAULT_LIMITS.callHours;
-      if (!isWithinCallHours(now, callHours)) {
-        const deferUntil = nextAllowedCallTime(now, callHours);
-        return block('outside_call_hours', 'Outside permitted UK call hours; call deferred.', { deferUntil });
+      const { settings, own } = callWindows(globalLimits, runLimits);
+      const windows = [settings, ...own].filter(Boolean);
+      const closed = windows.find((window) => !isWithinCallHours(now, window));
+      if (closed) {
+        const where = closed === settings ? 'the call hours in Settings' : 'this recipe’s own call hours';
+        const deferUntil = nextAllowedCallTime(now, windows);
+        return block('outside_call_hours', deferUntil
+          ? `Outside ${where} (${hoursText(closed)}).`
+          : 'This recipe’s own call hours never overlap with the call hours in Settings.', { deferUntil });
       }
     }
   }
