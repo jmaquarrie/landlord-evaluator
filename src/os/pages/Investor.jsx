@@ -32,7 +32,7 @@ const line = 'flex flex-wrap items-center justify-between gap-2 border-b border-
 const cash = (n) => (n == null ? 'Unknown' : money(n));
 const date = (at) => dayMonth(at);
 
-export function Journey({ p, activity }) {
+export function Journey({ p }) {
   const session = useSession();
   const [adding, setAdding] = useState(false);
   const [callId,setCallId] = useState(null);
@@ -43,7 +43,7 @@ export function Journey({ p, activity }) {
   return (
     <Card
       className="mb-3"
-      title={activity ? 'Recent activity' : 'Investment'}
+      title="Recent activity"
       actions={<Button onClick={() => setAdding(true)}>Start project</Button>}
     >
       <div className="flex flex-wrap gap-4 text-sm">
@@ -104,8 +104,7 @@ export function Journey({ p, activity }) {
           }}
         />
       )}
-      {activity &&
-        events.map((e, i) => (
+      {events.map((e, i) => (
           <div className={line} key={i}>
             {e.path?.startsWith('call/') ? (
               <button className={link} onClick={()=>setCallId(e.path.slice(5))}>{e.title}</button>
@@ -124,7 +123,7 @@ export function Journey({ p, activity }) {
           </div>
         ))}
       {callId && <TranscriptModal callId={callId} onClose={()=>setCallId(null)} onChanged={history.reload}/>}
-      {activity && !events.length && <p>No activity recorded.</p>}
+      {!events.length && <p>No activity recorded.</p>}
     </Card>
   );
 }

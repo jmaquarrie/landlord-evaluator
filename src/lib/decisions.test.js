@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { decisionPresets, decisionTime, decisionReason } from './decisions.js';
+import { decisionPresets, decisionTime, decisionReason, decisionHref } from './decisions.js';
 
 const presets = (iso) =>
   decisionPresets(Date.parse(iso)).map((p) => p.time && new Date(p.time).toISOString().slice(0, 16));
@@ -25,5 +25,19 @@ describe('Today decision reminders', () => {
     expect(decisionReason({ kind: 'email', payload: { to: ['agent@example.test'] } })).toContain('agent@example.test');
     expect(decisionReason({ kind: 'email' })).toContain('draft');
     expect(decisionReason({ kind: 'other' })).toContain('no further reason');
+  });
+});
+
+describe('opening the record behind a decision (F-282)', () => {
+  it('opens the email for an attachment, statement or reply', () => {
+    expect(decisionHref({ record_type: 'email', record_id: 'e1', payload: { action: 'file_document', property_id: 'p1' } })).toBe('#/email/e1');
+  });
+  it('uses the named record, then ids in the payload, then the owning entity', () => {
+    expect(decisionHref({ record_type: 'recipe_run', record_id: 'r 1' })).toBe('#/recipes/runs/r%201');
+    expect(decisionHref({ record_type: 'engagement', record_id: 'x', payload: { contactId: 'c1' } })).toBe('#/contact/c1');
+    expect(decisionHref({ payload: { action: 'record_change', path: '#/tasks/p/t' } })).toBe('#/tasks/p/t');
+    expect(decisionHref({ payload: { action: 'record_change', references: { property_id: { id: 'p1' } } } })).toBe('#/property/p1');
+    expect(decisionHref({ record_type: 'mystery', record_id: 'x', entity_id: 'en' })).toBe('#/entity/en');
+    expect(decisionHref({ payload: {} })).toBeNull();
   });
 });

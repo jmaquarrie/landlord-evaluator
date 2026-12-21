@@ -18,3 +18,12 @@ Use a test account and a disposable project. Configure Assistant and AI → AI a
 - **F-256, F-257**. Area finder controls line up; each successful search appears under Past searches to run again (kept in this browser).
 - **F-261, F-262**. Contacts: trade chips show only on the Trades view; + Column lists hidden fields; hover a column header and click × to hide it.
 - **F-265, F-267, F-268**. History category reads AI. Today shows one "This week and coming up" card, tasks left and calendar right. + New → New one-shot has a sparkle icon.
+
+## F-271–F-282
+
+- **F-272, F-273, F-274**. On a floor plan, scroll to zoom, right-click a door to swing it the other way, and use Bulldoze on a door, a wall and a room label. Undo restores each one.
+- **F-275**. Bulldoze a wall or door with an open job. Drag the orange ! from the left edge onto a square or window. No returns it, Yes fixes it there. Save the plan and reload.
+- **F-271, F-276**. Maintenance rows show the date created. Invoices has a Service charges box; the files also appear under Documents.
+- **F-277, F-278**. Overview no longer shows Investment (project links and Start project are on Activity). Add a photo in the right-hand panel, or open one under Photos and choose Use as main photo.
+- **F-279, F-280, F-281**. On a project, + Add task and + Add event sit beside Actions at the same height. Ask 🤖 is at the bottom right of every page and gone from the top bar.
+- **F-282**. On Today, click a decision: an attachment opens its email, a recipe its run, and so on. Approve, Reject and Details still work in place.

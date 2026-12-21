@@ -1,11 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { along, cellKey, distance, extent, fraction, snap, wallKey, wallLength } from '../../lib/floorPlan.js';
+import {
+  along,
+  distance,
+  doorAt,
+  extent,
+  findOpening,
+  fraction,
+  locationName,
+  locationPoint,
+  snap,
+  targetAt,
+  wallKey,
+  wallLength,
+} from '../../lib/floorPlan.js';
 import { Button } from '../../components/ui.jsx';
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
 const line = (a, b) => ({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
 const ink = '#213b40',
-  accent = '#008368';
+  accent = '#008368',
+  danger = '#be123c',
+  open = '#b55218';
 // Keep dimensions away from T-junctions, even if the crossing wall is drawn later.
 function dimensionPosition(wall, walls) {
   for (const t of [0.5, 0.35, 0.65, 0.25, 0.75]) {
@@ -69,41 +84,51 @@ function Wall({ wall, colour, selected, scale, dimension }) {
   );
 }
 
-function targetAt(floor, p, tolerance) {
-  let hit;
-  for (const w of floor.walls) {
-    const t = fraction(w, p);
-    const delta = distance(along(w, t), p);
-    if (delta < tolerance) {
-      tolerance = delta;
-      hit = {
-        key: wallKey(w.id),
-        wall: w,
-        t,
-        opening: w.openings.findIndex((o) => Math.abs(t - o.t) * wallLength(w) <= o.width / 2),
-      };
-    }
-  }
-  if (hit) return hit;
-  if (p.x >= 0 && p.y >= 0 && p.x < extent && p.y < extent) return { key: cellKey(Math.floor(p.x), Math.floor(p.y)) };
+// A band over the wall, door or window that is selected, about to be removed, or about to take a job.
+function Outline({ floor, itemKey, colour }) {
+  const found = findOpening(floor, itemKey);
+  const wall = found?.wall || floor.walls.find((w) => wallKey(w.id) === itemKey);
+  if (!wall) return null;
+  const half = found ? found.opening.width / 2 / wallLength(wall) : 0.5;
+  const t = found ? found.opening.t : 0.5;
+  return (
+    <line
+      {...line(along(wall, t - half), along(wall, t + half))}
+      stroke={colour}
+      strokeWidth=".34"
+      strokeLinecap="round"
+      opacity=".55"
+      pointerEvents="none"
+    />
+  );
 }
 
-function locationPoint(floor, key) {
-  if (key.startsWith('cell-')) {
-    const [, x, y] = key.split('-');
-    return { x: +x + 0.5, y: +y + 0.5 };
-  }
-  const w = floor.walls.find((w) => wallKey(w.id) === key);
-  return w && along(w, 0.5);
-}
-
-export default function PlanCanvas({ floor, tool, selection, start, setStart, step, onDraw, onPick, markers, focus }) {
+export default function PlanCanvas({
+  floor,
+  tool,
+  selection,
+  start,
+  setStart,
+  step,
+  onDraw,
+  onPick,
+  onFlip,
+  onPlace,
+  waiting,
+  markers,
+  focus,
+  busy,
+  canWrite,
+}) {
   const positions = useMemo(() => floor.walls.map(w => dimensionPosition(w, floor.walls)), [floor.walls]);
   const svg = useRef(null);
   const gesture = useRef(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [camera, setCamera] = useState(null);
   const [hover, setHover] = useState(null);
+  // A waiting job being dragged, then the spot it was dropped on until Place? is answered.
+  const [drag, setDrag] = useState(null);
+  const [drop, setDrop] = useState(null);
   useEffect(() => {
     const observer = new ResizeObserver(([rect]) => setSize(rect.contentRect));
     observer.observe(svg.current);
@@ -148,15 +173,56 @@ export default function PlanCanvas({ floor, tool, selection, start, setStart, st
     const box = svg.current.getBoundingClientRect();
     return { x: left + (e.clientX - box.left) / scale, y: top + (e.clientY - box.top) / scale };
   }
+  const reach = Math.min(0.34, 10 / scale);
+  // Rooms have only a label to remove, so walls, doors and windows come first.
+  function removable(p) {
+    const hit = targetAt(floor, p, reach);
+    if (hit?.wall) return hit;
+    const door = doorAt(floor, p, reach);
+    if (door) return door;
+    const room = floor.rooms.findIndex((r) => distance(r, p) < Math.max(0.4, 18 / scale));
+    return room < 0 ? null : { room };
+  }
+  // The wheel zooms around the pointer. React's own wheel listener is passive, so it could not stop the page scrolling.
+  const wheel = useRef(null);
+  wheel.current = (e) => {
+    if (!width || !height) return;
+    e.preventDefault();
+    if (gesture.current) return;
+    const delta = clamp(e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1), -240, 240);
+    const next = clamp(scale * Math.exp(-delta * 0.0016), 5, 160);
+    const p = point(e);
+    setCamera({
+      x: clamp(p.x - ((p.x - x) * scale) / next, 0, extent),
+      y: clamp(p.y - ((p.y - y) * scale) / next, 0, extent),
+      scale: next,
+    });
+  };
+  useEffect(() => {
+    const el = svg.current;
+    const listen = (e) => wheel.current(e);
+    el.addEventListener('wheel', listen, { passive: false });
+    return () => el.removeEventListener('wheel', listen);
+  }, []);
   const snapped = (p) => snap(p, floor.walls, step, Math.min(0.42, 11 / scale));
   function down(e) {
     if (!e.isPrimary || e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    gesture.current = { p: point(e), x, y, sx: e.clientX, sy: e.clientY };
+    const id = canWrite && !busy && e.target.closest?.('[data-task]')?.dataset.task;
+    const task = id && waiting.find((t) => t.id === id);
+    if (task) setDrop(null);
+    gesture.current = { task, p: point(e), x, y, sx: e.clientX, sy: e.clientY };
   }
   function move(e) {
     if (!e.isPrimary) return;
     const g = gesture.current;
+    if (g?.task) {
+      if (g.moved || Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 4) {
+        g.moved = true;
+        setDrag({ task: g.task, p: point(e) });
+      }
+      return;
+    }
     if (g && tool !== 'wall' && (g.pan || Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 7)) {
       g.pan = true;
       setCamera({
@@ -166,12 +232,18 @@ export default function PlanCanvas({ floor, tool, selection, start, setStart, st
       });
       return;
     }
-    setHover(snapped(point(e)));
+    setHover(tool === 'wall' ? snapped(point(e)) : point(e));
   }
   function up(e) {
     if (!e.isPrimary) return;
     const g = gesture.current;
     gesture.current = null;
+    if (g?.task) {
+      const hit = g.moved && targetAt(floor, point(e), reach);
+      setDrag(null);
+      if (hit) setDrop({ task: g.task, key: hit.key });
+      return;
+    }
     if (!g || g.pan || tool === 'pan') return;
     const p = point(e);
     if (tool === 'wall') {
@@ -182,17 +254,42 @@ export default function PlanCanvas({ floor, tool, selection, start, setStart, st
     } else if (tool === 'room') {
       if (p.x >= 0 && p.y >= 0 && p.x <= extent && p.y <= extent)
         onPick({ point: p, room: floor.rooms.findIndex((r) => distance(r, p) < Math.max(0.5, 25 / scale)) });
-    } else onPick(targetAt(floor, p, Math.min(0.34, 10 / scale)));
+    } else onPick(tool === 'bulldoze' ? removable(p) : targetAt(floor, p, reach));
+  }
+  function turn(e) {
+    if (!canWrite) return;
+    e.preventDefault();
+    gesture.current = null;
+    const door = doorAt(floor, point(e), reach);
+    if (door) onFlip(door);
+  }
+  async function place() {
+    if (await onPlace(drop.task, drop.key)) setDrop(null);
   }
   const preview = tool === 'wall' && (start || (gesture.current && snapped(gesture.current.p)));
-  const squares = Array.from(new Set([...Object.keys(floor.notes), selection])).filter((k) => k?.startsWith('cell-'));
+  const target = drag ? targetAt(floor, drag.p, reach)?.key : drop?.key;
+  const doomed = tool === 'bulldoze' && hover && !gesture.current ? removable(hover) : null;
+  // Waiting jobs sit just left of the grid, or at the left of the view when that edge is out of sight.
+  const gap = 30,
+    rows = Math.max(1, Math.floor((height - 110) / gap)),
+    columns = Math.ceil(waiting.length / rows);
+  const edge = Math.max(20, -left * scale - 20 - (columns - 1) * gap),
+    head = clamp(-top * scale + 20, 24, Math.max(24, height - 90 - Math.min(rows, waiting.length) * gap));
+  const chips = waiting.map((task, i) => {
+    let p = { x: left + (edge + Math.floor(i / rows) * gap) / scale, y: top + (head + (i % rows) * gap) / scale };
+    if (drag?.task.id === task.id) p = drag.p;
+    else if (drop?.task.id === task.id) p = locationPoint(floor, drop.key) || p;
+    return { task, p };
+  });
+  const dropped = drop && locationPoint(floor, drop.key);
+  const squares = Array.from(new Set([...Object.keys(floor.notes), selection, target])).filter((k) => k?.startsWith('cell-'));
   return (
     <div className="relative h-full min-h-[360px] overflow-hidden bg-[#e7eeed]">
       <svg
         ref={svg}
         aria-label="Floor plan drawing grid"
         className="absolute inset-0 h-full w-full touch-none select-none"
-        style={{ cursor: tool === 'pan' ? 'grab' : tool === 'select' ? 'pointer' : 'crosshair' }}
+        style={{ cursor: drag ? 'grabbing' : tool === 'pan' ? 'grab' : tool === 'select' ? 'pointer' : 'crosshair' }}
         viewBox={!width || !height ? undefined : `${left} ${top} ${width / scale} ${height / scale}`}
         onPointerDown={down}
         onPointerMove={move}
@@ -200,7 +297,9 @@ export default function PlanCanvas({ floor, tool, selection, start, setStart, st
         onPointerCancel={() => {
           gesture.current = null;
           setHover(null);
+          setDrag(null);
         }}
+        onContextMenu={turn}
         onPointerLeave={() => setHover(null)}
       >
         <defs>
@@ -222,8 +321,8 @@ export default function PlanCanvas({ floor, tool, selection, start, setStart, st
               height="1"
               fill={floor.notes[key]?.colour || '#76dcc7'}
               fillOpacity={floor.notes[key]?.colour?.length ? 0.85 : 0.22}
-              stroke={key === selection ? accent : '#8aa8a0'}
-              strokeWidth={(key === selection ? 3 : 1) / scale}
+              stroke={key === target ? open : key === selection ? accent : '#8aa8a0'}
+              strokeWidth={(key === selection || key === target ? 3 : 1) / scale}
             />
           );
         })}
@@ -237,6 +336,9 @@ export default function PlanCanvas({ floor, tool, selection, start, setStart, st
             colour={floor.notes[wallKey(w.id)]?.colour}
           />
         ))}
+        {selection?.startsWith('opening-') && <Outline floor={floor} itemKey={selection} colour="#57d7b0" />}
+        {target && <Outline floor={floor} itemKey={target} colour={open} />}
+        {doomed?.key && <Outline floor={floor} itemKey={doomed.key} colour={danger} />}
         {floor.rooms.map((r, i) => (
           <text
             key={i}
@@ -245,7 +347,7 @@ export default function PlanCanvas({ floor, tool, selection, start, setStart, st
             textAnchor="middle"
             dominantBaseline="middle"
             fontWeight="700"
-            fill={ink}
+            fill={doomed?.room === i ? danger : ink}
             fontSize={clamp(scale * 0.31, 11, 18) / scale}
             stroke="#fff"
             strokeWidth={4 / scale}
@@ -259,7 +361,7 @@ export default function PlanCanvas({ floor, tool, selection, start, setStart, st
           return (
             point && (
               <g key={key} transform={`translate(${point.x} ${point.y}) scale(${1 / scale})`}>
-                <circle r="10" stroke="white" strokeWidth="2" fill={count ? '#b55218' : accent} />
+                <circle r="10" stroke="white" strokeWidth="2" fill={count ? open : accent} />
                 <text fill="white" textAnchor="middle" y="4" fontSize="11" fontWeight="bold">
                   {count || '✓'}
                 </text>
@@ -267,6 +369,21 @@ export default function PlanCanvas({ floor, tool, selection, start, setStart, st
             )
           );
         })}
+        {chips.map(({ task, p }) => (
+          <g
+            key={task.id}
+            data-task={task.id}
+            transform={`translate(${p.x} ${p.y}) scale(${1 / scale})`}
+            style={{ cursor: canWrite ? 'grab' : 'default' }}
+          >
+            <title>{task.name + ' · not placed'}</title>
+            <circle r="12" stroke="white" strokeWidth="2" fill={open} />
+            <circle r="15" stroke={open} strokeWidth="1.5" strokeDasharray="4 3" fill="transparent" />
+            <text fill="white" textAnchor="middle" y="4.5" fontSize="13" fontWeight="bold">
+              !
+            </text>
+          </g>
+        ))}
         {tool === 'wall' && hover && <circle cx={hover.x} cy={hover.y} r={5 / scale} fill={accent} />}
         {preview && (
           <>
@@ -275,6 +392,29 @@ export default function PlanCanvas({ floor, tool, selection, start, setStart, st
           </>
         )}
       </svg>
+      {drop && dropped && (
+        <div
+          role="dialog"
+          aria-label={'Place ' + drop.task.name}
+          className="absolute z-10 w-56 rounded-xl border border-line bg-white p-3 text-sm shadow-float"
+          style={{
+            left: clamp((dropped.x - left) * scale - 112, 8, Math.max(8, width - 232)),
+            top: clamp((dropped.y - top) * scale + 20, 8, Math.max(8, height - 130)),
+          }}
+        >
+          <strong>Place?</strong>
+          <p className="break-words text-xs">{drop.task.name}</p>
+          <p className="mb-2 text-xs text-muted">{locationName(floor, drop.key)}</p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="primary" autoFocus disabled={busy} onClick={place}>
+              Yes
+            </Button>
+            <Button size="sm" disabled={busy} onClick={() => setDrop(null)}>
+              No
+            </Button>
+          </div>
+        </div>
+      )}
       <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-line bg-white/95 px-3 py-2 text-xs font-semibold">
         {preview && hover ? distance(preview, hover).toFixed(2) + ' m' : '1 m × 1 m'}
       </div>

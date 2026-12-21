@@ -4,6 +4,7 @@ import { ActivityButton, ActivityList } from '../components/Activity.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, cx } from '../../components/ui.jsx';
+import { decisionHref } from '../../lib/decisions.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -269,25 +270,24 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
           const activeChoice = options ? (choices[a.id] ?? optionKey(options[0], 0)) : undefined;
           const question = typeof a.payload?.question === 'string' && a.payload.question !== a.title ? a.payload.question : null;
           const isBusy = busyId === a.id;
+          const href = decisionHref(a);
 
           return (
             <div
               key={a.id}
-              className="rounded-lg border border-amber-200/90 bg-white px-2.5 py-2 shadow-card"
+              onClick={(e) => {
+                // The whole card opens the record, except its own controls and any text being selected.
+                if (href && !e.target.closest('a,button,label,input,details') && !window.getSelection()?.toString()) window.location.hash = href;
+              }}
+              className={cx('rounded-lg border border-amber-200/90 bg-white px-2.5 py-2 shadow-card', href && 'cursor-pointer hover:border-teal/50')}
             >
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1 break-words">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[13px] font-semibold leading-snug text-ink">{a.title}</span>
+                    {href
+                      ? <a href={href} className="text-[13px] font-semibold leading-snug text-ink hover:text-teal hover:underline">{a.title} →</a>
+                      : <span className="text-[13px] font-semibold leading-snug text-ink">{a.title}</span>}
                     {a.kind && <Tag tone="warning">{a.kind}</Tag>}
-                    {a.record_type === 'recipe_run' && a.record_id && (
-                      <a
-                        href={`#/recipes/runs/${encodeURIComponent(a.record_id)}`}
-                        className="text-xs font-medium text-teal hover:underline"
-                      >
-                        View recipe run →
-                      </a>
-                    )}
                   </div>
                   {question && <p className="mt-0.5 text-[13px] font-medium leading-snug text-ink/90">{question}</p>}
                   <DecisionDetails item={a}/>

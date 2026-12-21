@@ -72,7 +72,7 @@ function Property({ id, tab }) {
         <Tabs tabs={session.isOwner ? TABS : TABS.filter((t) => t.id !== 'activity' && t.id !== 'emails')} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
       </div>
       {planning && <PropertyPlan key={id+tab} property={p} canWrite={canWrite} historyOnly={tab==='maintenance'} />}
-      {session.isOwner && (tab === 'overview' || tab === 'activity') && <Journey p={p} activity={tab==='activity'}/>}
+      {session.isOwner && tab === 'activity' && <Journey p={p} />}
       {tab === 'activity' && <PropertyLogCard propertyId={p.id} />}
       {tab === 'overview' && <Overview p={p} canWrite={canWrite} reload={prop.reload} />}
       {tab === 'tenancy' && <Tenancy p={p} canWrite={canWrite} />}
@@ -103,7 +103,12 @@ function Property({ id, tab }) {
           ]} />
       )}
       {tab === 'money' && <Money p={p} />}
-      {tab === 'invoices' && <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />}
+      {tab === 'invoices' && (
+        <div className="space-y-3 sm:space-y-4">
+          <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />
+          <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} title="Service charges" tag="service-charge" empty="No service charge reports yet. Upload or drop them here." />
+        </div>
+      )}
       {tab === 'emails' && (session.isOwner ? <PropertyEmails p={p} /> : <Notice>Only owners can view linked emails.</Notice>)}
       {tab === 'area' && <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />}
       {tab === 'sell' && (session.isOwner ? <SellOrHold p={p} /> : <Notice>Only owners can see sell or hold figures.</Notice>)}
@@ -205,10 +210,11 @@ function Overview({ p, canWrite, reload }) {
           <Row label="Calendar" value={p.calendar_target === 'personal' ? 'Personal' : p.calendar_target === 'work' ? 'Work' : 'Default'} />
           {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
         </Card>
-        <PropertyPhotos p={p} canWrite={canWrite} />
+        <PropertyPhotos key={p.photo_id || 'none'} p={p} canWrite={canWrite} reload={reload} />
         <PropertyLogCard propertyId={p.id} />
       </div>
       <div className="space-y-3 sm:space-y-4">
+        <MainPhotoCard p={p} canWrite={canWrite} reload={reload} />
         <PropertyMapCard p={p} />
         <AgentCard p={p} agent={agent.data} canWrite={canWrite} onSet={() => setEditing(true)} />
         <Card title="Ownership history" info="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button size="sm" onClick={() => setTransferring(true)}>Transfer</Button>}>
@@ -624,7 +630,7 @@ function PhotoTile({ photo, onOpen, onDelete, canWrite }) {
   );
 }
 
-function PhotoModal({ photo, canWrite, onClose, onDelete }) {
+function PhotoModal({ photo, canWrite, onClose, onDelete, onMain }) {
   const url = useAuthImageUrl(photo);
   return (
     <Modal
@@ -639,6 +645,7 @@ function PhotoModal({ photo, canWrite, onClose, onDelete }) {
               Delete
             </Button>
           )}
+          {canWrite && onMain && <Button onClick={() => onMain(photo)}>Use as main photo</Button>}
           <Button onClick={() => openAttachment(photo)}>Open full size</Button>
           <Button variant="primary" onClick={onClose}>Close</Button>
         </>
@@ -658,7 +665,68 @@ function PhotoModal({ photo, canWrite, onClose, onDelete }) {
   );
 }
 
-function PropertyPhotos({ p, canWrite }) {
+/** The photo that identifies the property, at the top of the right column (F-278). It also stays in Photos. */
+function MainPhotoCard({ p, canWrite, reload }) {
+  const url = useAuthImageUrl(p.photo_id ? { id: p.photo_id, mime: 'image/*' } : null);
+  const input = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const run = async (fn) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      await reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = '';
+    }
+  };
+  const upload = (file) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return setError(new Error('Choose an image file.'));
+    run(async () => {
+      const form = new FormData();
+      form.append('file', file, file.name);
+      const [saved] = await api.post(`/api/attachments/property/${p.id}?tags=photo`, form);
+      await api.patch(`/api/properties/${p.id}`, { photo_id: saved.id });
+    });
+  };
+  if (!p.photo_id && !canWrite) return null;
+  return (
+    <Card
+      title="Property photo"
+      actions={canWrite && p.photo_id && (
+        <div className="flex gap-1">
+          <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Saving…' : 'Change'}</Button>
+          <Button size="sm" variant="ghost" disabled={busy} title="The file stays in Photos" onClick={() => run(() => api.patch(`/api/properties/${p.id}`, { photo_id: null }))}>Clear</Button>
+        </div>
+      )}
+    >
+      <ErrorNotice error={error} />
+      {p.photo_id ? (
+        url ? <img src={url} alt={p.name} className="aspect-[4/3] w-full rounded-md bg-paper object-cover" /> : <div className="aspect-[4/3] w-full rounded-md bg-paper" />
+      ) : (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => input.current?.click()}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => { e.preventDefault(); upload(e.dataTransfer.files[0]); }}
+          className="flex h-32 w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line bg-paper text-sm text-muted hover:border-teal hover:text-ink"
+        >
+          <strong className="text-teal">{busy ? 'Uploading…' : '+ Add photo'}</strong>
+          <span className="text-xs">Choose or drop an image</span>
+        </button>
+      )}
+      <input ref={input} type="file" accept="image/*" className="hidden" aria-label="Property photo" onChange={(e) => upload(e.target.files[0])} />
+    </Card>
+  );
+}
+
+function PropertyPhotos({ p, canWrite, reload }) {
   const files = useLoad(() => api.get(`/api/attachments/property/${p.id}`), `photos-${p.id}`);
   const inputRef = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -690,6 +758,17 @@ function PropertyPhotos({ p, canWrite }) {
     }
   };
 
+  const makeMain = async (photo) => {
+    setError('');
+    try {
+      await api.patch(`/api/properties/${p.id}`, { photo_id: photo.id });
+      setPreview(null);
+      reload();
+    } catch (e) {
+      setError(e.message || 'Could not set the main photo.');
+    }
+  };
+
   const remove = async (photo) => {
     if (!(await confirmDialog({
       title: 'Delete photo',
@@ -703,6 +782,7 @@ function PropertyPhotos({ p, canWrite }) {
       await api.del(`/api/attachments/file/${photo.id}`);
       if (preview?.id === photo.id) setPreview(null);
       files.reload();
+      if (photo.id === p.photo_id) reload();
     } catch (e) {
       setError(e.message || 'Could not delete photo.');
     }
@@ -759,7 +839,7 @@ function PropertyPhotos({ p, canWrite }) {
       )}
 
       {preview && (
-        <PhotoModal photo={preview} canWrite={canWrite} onClose={() => setPreview(null)} onDelete={remove} />
+        <PhotoModal photo={preview} canWrite={canWrite} onClose={() => setPreview(null)} onDelete={remove} onMain={preview.id === p.photo_id ? null : makeMain} />
       )}
     </section>
   );

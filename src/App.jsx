@@ -1429,7 +1429,7 @@ function ShortcutsModal({ open, onClose }) {
 }
 
 /** ClickUp 3.0 compact desktop top bar with breadcrumbs and centered ⌘K command bar. */
-function TopBar({ section, id, setAskSlot, onOpenShortcuts }) {
+function TopBar({ section, id, onOpenShortcuts }) {
   const crumbs = breadcrumbs(section, id);
   return (
     <div className="sticky top-0 z-20 hidden h-11 items-center gap-3 border-b border-line bg-white/95 px-4 backdrop-blur lg:flex lg:px-5 no-print">
@@ -1451,7 +1451,6 @@ function TopBar({ section, id, setAskSlot, onOpenShortcuts }) {
         <SearchBox />
       </div>
       <div className="flex shrink-0 items-center gap-2 text-sm">
-        <span ref={setAskSlot} className="flex empty:hidden" />
         <QuickCreateMenu />
         <NotificationBellButton />
         <button
@@ -1599,7 +1598,6 @@ function Shell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [feedbackSlot, setFeedbackSlot] = useState(null);
-  const [askSlot, setAskSlot] = useState(null);
   const [infoSlot, setInfoSlot] = useState(null);
   const [actionsSlot, setActionsSlot] = useState(null);
   useEffect(() => {
@@ -1753,7 +1751,7 @@ function Shell() {
           </div>
         </div>
       )}
-      <div className="lg:ml-[216px]"><TopBar section={section} id={id} setAskSlot={setAskSlot} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
+      <div className="lg:ml-[216px]"><TopBar section={section} id={id} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
       {session.isOwner && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
       <main className={cx('lg:ml-[216px]', fullBleed ? 'p-0' : 'main-mobile-pad px-3.5 py-3 sm:px-5 sm:py-3.5 lg:px-6 lg:py-4')}>
         {/* Every page uses the full width (F-258). */}
@@ -1773,7 +1771,7 @@ function Shell() {
         </div>
       </main>
       {!fullBleed && <MobileBottomNav active={active} onOpenMore={() => setMenuOpen(true)} />}
-      {section !== 'chat' && <Suspense fallback={null}><ChatLauncher slot={askSlot} hideFloating={section === 'email' && !!id} /></Suspense>}
+      {section !== 'chat' && <Suspense fallback={null}><ChatLauncher hideOnPhone={section === 'email' && !!id} /></Suspense>}
       <Suspense fallback={null}><FeedbackTab route={route} mobileSlot={feedbackSlot} /></Suspense>
       <NotificationCenterPanel />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />

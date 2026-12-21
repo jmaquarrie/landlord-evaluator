@@ -4,7 +4,7 @@ import { audit } from '../domain/audit.js';
 import { badRequest, conflict, notFound } from '../domain/errors.js';
 import { parseFloors } from '../domain/floorPlan.js';
 import { createRecord, getRecord, ownerOn, resource } from '../domain/records.js';
-import { locationName } from '../../../src/lib/floorPlan.js';
+import { locationName, withOpeningIds } from '../../../src/lib/floorPlan.js';
 import { calendarDay } from '../../../src/lib/calendar.js';
 
 const path = '/api/properties/:id/floor-plan';
@@ -17,6 +17,7 @@ const taskInput = z.object({
   description: z.string().max(5000).default(''),
   due_on: z.string().date().nullable().optional(),
 });
+const placeInput = z.object({ floorId: z.string(), key: z.string(), revision: z.number().int() });
 const logInput = z.object({ fixed_on: z.string().date(), notes: z.string().max(5000) });
 const stale = () => conflict('The plan has changed in another window. Reload the property before editing.');
 async function property(db, req, write = false) {
@@ -27,17 +28,13 @@ async function property(db, req, write = false) {
   return p;
 }
 async function plan(db, id) {
-  return (
-    (await db.query('SELECT revision,floors FROM property_plans WHERE property_id=$1', [id])).rows[0] || {
-      revision: 0,
-      floors: [],
-    }
-  );
+  const { rows } = await db.query('SELECT revision,floors FROM property_plans WHERE property_id=$1', [id]);
+  return rows[0] ? { ...rows[0], floors: withOpeningIds(rows[0].floors) } : { revision: 0, floors: [] };
 }
 async function entries(db, p) {
   const args = [p.id, p.entity_id];
   const tasks = await db.query(
-    `SELECT t.id,t.name,t.description,t.fix_notes,t.due_on,t.done_at,t.plan_location,
+    `SELECT t.id,t.name,t.description,t.fix_notes,t.due_on,t.done_at,t.created_at,t.plan_location,
     t.project_id,j.name AS project_name,j.deleted_at AS archived_at
     FROM tasks t JOIN projects j ON j.id=t.project_id
     WHERE j.entity_id=$2 AND (t.plan_location->>'propertyId'=$1
@@ -46,7 +43,7 @@ async function entries(db, p) {
     args,
   );
   const repairs = await db.query(
-    `SELECT r.*,j.id AS project_id,j.deleted_at AS archived_at FROM property_repairs r
+    `SELECT r.*,t.created_at AS task_created_at,j.id AS project_id,j.deleted_at AS archived_at FROM property_repairs r
     LEFT JOIN tasks t ON t.id=r.task_id LEFT JOIN projects j ON j.id=t.project_id AND j.entity_id=r.entity_id
     WHERE r.property_id=$1 AND r.entity_id=$2 ORDER BY r.fixed_on DESC,r.created_at DESC`,
     args,
@@ -74,11 +71,9 @@ export function floorPlanRoutes(app, db) {
       const floors = parseFloors(req.body.floors);
       const { tasks, repairs } = await entries(tx, p);
       const locations = [...tasks.map((t) => t.plan_location), ...repairs.map((r) => r.location)].filter(Boolean);
-      for (const loc of locations) {
-        const floor = floors.find((f) => f.id === loc.floorId);
-        if (!floor || !locationName(floor, loc.key))
-          throw badRequest('Keep floors and walls with maintenance records.');
-      }
+      // A wall, door or window can go: its open jobs wait beside the grid until they are placed again.
+      for (const loc of locations)
+        if (!floors.some((f) => f.id === loc.floorId)) throw badRequest('Keep floors with maintenance records.');
       const after = { floors, revision: before.revision + 1 };
       await tx.query(
         `INSERT INTO property_plans(property_id,revision,floors) VALUES($1,$2,$3)
@@ -124,6 +119,48 @@ export function floorPlanRoutes(app, db) {
         { project_id: project.id, name, description, due_on, stage: 'Maintenance' },
         { access: req.access, planLocation },
       );
+    }),
+  );
+
+  // Move an open job to another square, wall, door or window.
+  app.patch(path + '/tasks/:taskId', (req) =>
+    db.transaction(async (tx) => {
+      const p = await property(tx, req, true);
+      const parsed = placeInput.safeParse(req.body);
+      if (!parsed.success) throw badRequest('Choose where this maintenance task belongs.');
+      const { floorId, key, revision } = parsed.data;
+      const saved = await plan(tx, p.id);
+      if (saved.revision !== revision) throw stale();
+      const floor = saved.floors.find((f) => f.id === floorId);
+      const label = floor && locationName(floor, key);
+      if (!label) throw badRequest('Choose a saved wall, door, window or square.');
+      const {
+        rows: [before],
+      } = await tx.query(`SELECT * FROM tasks WHERE id=$1 AND plan_location->>'propertyId'=$2 FOR UPDATE`, [
+        req.params.taskId,
+        p.id,
+      ]);
+      if (!before) throw notFound('Maintenance task not found.');
+      const project = await getRecord(tx, 'projects', before.project_id, { access: req.access });
+      await assertCan(tx, resource('projects'), req.access, project, 'write');
+      if (project.deleted_at || project.entity_id !== p.entity_id) throw notFound('Maintenance task not found.');
+      if (before.done_at) throw badRequest('Only open maintenance can move.');
+      const location = { propertyId: p.id, floorId, key, label: floor.name + ' · ' + label };
+      const {
+        rows: [after],
+      } = await tx.query('UPDATE tasks SET plan_location=$2,updated_at=now() WHERE id=$1 RETURNING *', [
+        before.id,
+        JSON.stringify(location),
+      ]);
+      await audit(tx, {
+        actor: req.access.actor,
+        action: 'update',
+        recordType: 'tasks',
+        recordId: before.id,
+        before,
+        after,
+      });
+      return after;
     }),
   );
 

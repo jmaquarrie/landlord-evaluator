@@ -48,7 +48,7 @@ Density (condensed pass, 2026-12-15; mobile first). Use the shared components so
 - Buttons 32px high (`md`) or 28px (`sm`), radius 6px; inputs 36px. No pill-shaped buttons or inputs.
 - Tabs, filters, chips and stage steps are one row that scrolls sideways on phones (`no-scrollbar`), never a wrapped block.
 - Tables (`Table`) don't wrap cells and scroll sideways on phones; long text columns set `wrap`.
-- Phone header is 48px: menu, logo, search. Ask Hermes is a round icon button on phones.
+- Phone header is 48px: menu, logo, search. **Ask 🤖** is a chat bubble at the bottom right of every page.
 
 One bar per page (UI pass, 2026-12-21):
 - The section bar carries the title, tabs, (i) hint, page buttons and one settings gear. `PageHeader` puts `info` and `actions` there when its title matches the section or tab, so pages don't add a second header row. Records keep their own header; their back link shows on phones only (the breadcrumb does it on desktop).

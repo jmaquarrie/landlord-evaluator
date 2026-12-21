@@ -427,7 +427,7 @@ describe('per-entity access', () => {
 
   describe('property plans and location-linked maintenance',()=>{
     const floor={id:'ground',name:'Ground',rooms:[{x:2,y:2,name:'Kitchen'}],
-      walls:[{id:'north',a:{x:0,y:0},b:{x:4,y:0},openings:[{type:'door',width:0.9,t:0.5}]}],
+      walls:[{id:'north',a:{x:0,y:0},b:{x:4,y:0},openings:[{id:'front',type:'door',width:0.9,t:0.5}]}],
       notes:{'wall-north':{description:'Eggshell',colour:'#ddaa11'}}};
     it('keeps plans scoped, rejects stale edits and preserves fixes through reopening and project deletion',async()=>{
       const path='/api/properties/'+ids.houseA+'/floor-plan';
@@ -467,7 +467,28 @@ describe('per-entity access', () => {
       await call('DELETE','/api/projects/'+pj.id,null,'owner');
       await call('DELETE','/api/projects/'+pj.id+'?permanent=true',null,'owner');
       expect(await read()).toContainEqual(expect.objectContaining({...change,task_id:null}));
-      expect((await call('PUT',path,{revision:1,floors:[{...floor,walls:[],notes:{}}]},'spouse')).status).toBe(400);
+      expect((await call('PUT',path,{revision:1,floors:[{...floor,id:'other'}]},'spouse')).status).toBe(400);
+    });
+    it('keeps open maintenance when its door is removed and places it again, within access',async()=>{
+      const path='/api/properties/'+ids.houseA+'/floor-plan';
+      const pj=(await call('POST','/api/projects',{name:'Doors',property_id:ids.houseA},'owner')).body;
+      const {revision}=(await call('GET',path,null,'spouse')).body;
+      const made=(await call('POST',path+'/tasks',{name:'Ease door',floorId:'ground',revision,key:'opening-front',projectId:pj.id},'spouse')).body;
+      expect(made.plan_location.label).toContain('Door');
+      const put=await call('PUT',path,{revision,floors:[{...floor,walls:[],notes:{}}]},'spouse');
+      expect(put.status,JSON.stringify(put.body)).toBe(200);
+      const waiting=(await call('GET',path,null,'spouse')).body.tasks.find(t=>t.id===made.id);
+      expect(waiting).toMatchObject({done_at:null,plan_location:{key:'opening-front'}});
+      expect(waiting.created_at).toBeTruthy();
+      const spot={floorId:'ground',key:'cell-3-3',revision:revision+1};
+      const move=(body,who='spouse',base=path)=>call('PATCH',base+'/tasks/'+made.id,body,who);
+      expect((await move(spot,'accountant')).status).toBe(403);
+      expect((await move(spot,'owner','/api/properties/'+ids.houseB+'/floor-plan')).status).not.toBe(200);
+      expect((await move({...spot,key:'opening-front'})).status).toBe(400);
+      expect((await move({...spot,revision})).status).toBe(409);
+      expect((await move(spot)).body.plan_location).toMatchObject({key:'cell-3-3',propertyId:ids.houseA,label:'Ground · Square 4, 4'});
+      await call('PATCH','/api/tasks/'+made.id,{done_at:new Date().toISOString()},'spouse');
+      expect((await move(spot)).status).toBe(400);
     });
   });
 

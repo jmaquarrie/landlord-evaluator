@@ -31,7 +31,7 @@ export default function Countdowns(){
     }catch(e){setError(e.message);}
   }
   if(!items.length) return null;
-  return <aside aria-label="Upcoming recipe actions" className="fixed bottom-16 right-3 z-[110] max-h-[55dvh] w-80 max-w-[calc(100vw-1.5rem)] space-y-2 overflow-auto sm:bottom-4">
+  return <aside aria-label="Upcoming recipe actions" className="fixed bottom-16 right-3 z-[110] max-h-[55dvh] w-80 max-w-[calc(100vw-1.5rem)] space-y-2 overflow-auto sm:bottom-20">
     {items.map(item=>{
       const left=Math.max(0,item.end-now);
       return <section key={item.id} className="rounded-xl border border-line bg-white p-3 text-sm shadow-float">

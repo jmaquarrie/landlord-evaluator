@@ -1,4 +1,5 @@
 import { calendarDay } from '../../../src/lib/calendar.js';
+import { decisionHref } from '../../../src/lib/decisions.js';
 // Unified Notification Center domain logic.
 // Aggregates items needing attention across NectarOS in reverse chronological order
 // (most recent first), filters by per-user disabled types and hide-only dismissals,
@@ -227,14 +228,7 @@ export async function restoreNotifications(db, itemKey = null, { access, user = 
   return { ok: true, restored: res.rows.length };
 }
 
-function approvalHref(a) {
-  if (a.record_type === 'recipe_run' && a.record_id) return `#/recipes/runs/${encodeURIComponent(a.record_id)}`;
-  if (a.record_type === 'email' && a.record_id) return `#/email/${encodeURIComponent(a.record_id)}`;
-  if (a.record_type === 'property' && a.record_id) return `#/property/${encodeURIComponent(a.record_id)}`;
-  if (a.record_type === 'project' && a.record_id) return `#/project/${encodeURIComponent(a.record_id)}`;
-  if (a.record_type === 'contact' && a.record_id) return `#/contact/${encodeURIComponent(a.record_id)}`;
-  return '#/';
-}
+const approvalHref = (a) => decisionHref(a) || '#/';
 
 function canWriteEntity(access, entityId) {
   if (!access) return false;
