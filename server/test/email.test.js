@@ -477,3 +477,50 @@ describe('inbox housekeeping',()=>{
     expect((await call('POST','/api/email/ignore-address',{address:'nope'})).status).toBe(400);
   });
 });
+
+describe('Email property links and reply accounts', () => {
+  const from = 'agent@scope.test';
+  const first = 'personal@owner.test';
+  const second = 'lettings@owner.test';
+  const emailId = 'target-test';
+  const url = '/api/email/' + emailId;
+  it('switches one email between real property, pipeline, inbox and unlinked states', async () => {
+    await db.query("INSERT INTO emails(id,message_id,thread_ref,mailbox,from_address) VALUES ($1,'target-msg','source-thread',$2,$3)", [emailId,first,from]);
+    await db.query("INSERT INTO deals(id,data) VALUES ('pipeline-test',$1)",[JSON.stringify({address:'Sample Avenue'})]);
+    for (const status of ['new','shortlisted','dismissed','converted']) {
+      await db.query('INSERT INTO deal_candidates(id,listing_keys,listing,status) VALUES($1,$2,$3,$4)',
+        ['test-'+status,[status],JSON.stringify({address:'Example '+status}),status]);
+    }
+    const options=(await call('GET','/api/email/property-options')).body;
+    expect(options.properties.some(p=>p.id===property.id)).toBe(true);
+    expect(options.deals).toContainEqual(expect.objectContaining({name:'Sample Avenue'}));
+    expect(options.candidates.filter(p=>p.id.startsWith('test-')).map(p=>p.id).sort()).toEqual(['test-new','test-shortlisted']);
+    const patch=body=>call('PATCH',url,body);
+    expect((await patch({property_id:property.id})).body.email.property_id).toBe(property.id);
+    expect((await patch({deal_id:'pipeline-test'})).body.email).toMatchObject({property_id:null,deal_id:'pipeline-test',property_name:'Sample Avenue'});
+    expect((await patch({candidate_id:'test-new'})).body.email).toMatchObject({deal_id:null,candidate_id:'test-new',property_name:'Example new'});
+    for(const bad of [{deal_id:'unknown'},{candidate_id:'test-dismissed'},{property_id:property.id,deal_id:'pipeline-test'}])
+      expect((await patch(bad)).status).toBe(400);
+    expect((await patch({add_tag:'sample'})).body.email.candidate_id).toBe('test-new');
+    expect((await patch({property_id:null})).body.email).toMatchObject({candidate_id:null,property_id:null,deal_id:null});
+  });
+
+  it('persists and validates the sender, keeps approval in sync and records delivery against the new account', async () => {
+    await call('PUT','/api/config/settings/email',{value:{accounts:[first,second],sendVia:'hermes'}});
+    await call('PATCH',url,{deal_id:'pipeline-test'});
+    const {proposeDraft}=await import('../src/domain/email.js');
+    const draft=await proposeDraft(db,emailId,{body:'Please confirm.'},{actor:'test'});
+    const path='/api/email/drafts/'+draft.id;
+    expect((await call('PATCH',path,{mailbox:'bad@other.test'})).status).toBe(400);
+    const saved=await call('PATCH',path,{mailbox:second,body:'Please confirm the date.'});
+    expect(saved.body.from_mailbox,JSON.stringify(saved.body)).toBe(second);
+    const approval=async()=> (await db.query('SELECT * FROM approvals WHERE id=$1',[draft.approval_id])).rows[0];
+    expect((await approval()).payload).toMatchObject({account:second,mailbox:second,inReplyTo:'target-msg',body:'Please confirm the date.'});
+    expect((await call('POST',path+'/send',{mailbox:'bad@other.test'})).status).toBe(400);
+    expect((await call('POST',path+'/send',{})).body.status).toBe('queued');
+    expect((await approval()).payload.mailbox).toBe(second);
+    await call('POST','/api/approvals/'+draft.approval_id+'/complete',{ok:true,result:{messageId:'new-sent',threadId:'new-thread'}});
+    expect((await db.query("SELECT * FROM emails WHERE message_id='new-sent'")).rows[0]).toMatchObject({mailbox:second,thread_ref:'new-thread',deal_id:'pipeline-test'});
+    expect((await call('GET',url)).body.email).toMatchObject({mailbox:first,thread_ref:'source-thread'});
+  });
+});

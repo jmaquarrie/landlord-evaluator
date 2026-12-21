@@ -1,3 +1,4 @@
+import { emailText, replyMailbox, targetName } from '../../lib/emailView.js';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
@@ -57,7 +58,7 @@ function Email({ id }) {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [undo, setUndo] = useState(null);
   const [version, setVersion] = useState(0);
-  const prefs = useLoad(() => api.get('/api/email/settings').catch(() => ({})), 'email-prefs');
+  const prefs = useLoad(() => api.get('/api/email/settings'), 'email-prefs');
 
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t); }, [q]);
   const list = useLoad(
@@ -398,7 +399,7 @@ function Email({ id }) {
             </ul>
           )}
         </Card>
-        {selected ? <EmailDetail id={selected} version={version} remindAt={prefs.data?.remindAt} onChanged={reloadAll} /> : (
+        {selected ? <EmailDetail accounts={prefs.data?.accounts} accountError={prefs.error} id={selected} version={version} remindAt={prefs.data?.remindAt} onChanged={reloadAll} /> : (
           <div className="hidden min-h-[240px] items-center justify-center self-start rounded-xl border border-dashed border-line text-sm text-muted lg:flex">Pick an email to read it here</div>
         )}
       </div>
@@ -406,12 +407,12 @@ function Email({ id }) {
   );
 }
 
-function EmailDetail({ id, version, remindAt, onChanged }) {
+function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged }) {
   const detail = useLoad(() => api.get(`/api/email/${id}`), `email/${id}`);
   // The list's tick boxes may have changed the email that is open.
   const { reload: reloadDetail } = detail;
   useEffect(() => { if (version) reloadDetail(); }, [version, reloadDetail]);
-  const props = useLoad(() => api.get('/api/properties', { sort: 'name' }), 'props');
+  const targets = useLoad(() => api.get('/api/email/property-options'), 'email-targets');
   const tagChoices = useLoad(() => api.get('/api/email/tags').catch(() => []), 'email-tags');
   const [error, setError] = useState(null);
   const muted = useRef([]);
@@ -445,7 +446,7 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
     page: `#/email/${id}`, recordType: 'email', recordId: id, title: d.email.subject || '(no subject)',
     text: `From: ${d.email.from_name || ''} <${d.email.from_address}>\nSubject: ${d.email.subject || ''}\n\n${(d.email.body_text || '').slice(0, 7000)}`,
   } : null), [d, id]);
-  if (detail.loading) return <Card className="min-h-[320px]"><Loading /></Card>;
+  if (detail.loading && !d) return <Card className="min-h-[320px]"><Loading /></Card>;
   if (detail.error) return <Card><ErrorNotice error={detail.error} onRetry={detail.reload} /></Card>;
   const e = d.email;
   const emailTags = e.tags || [];
@@ -623,7 +624,8 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
 
         {/* Condensed tags editor & Extraction triggers */}
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <PropertySelect value={e.property_id} options={props.data} onChange={(v) => patch({ property_id: v || null })} />
+          <PropertySelect email={e} options={targets.data} onChange={patch} />
+          <ErrorNotice error={targets.error} onRetry={targets.reload} />
           {emailTags.map((t) => (
             <Tag key={t} tone={tagTone(t)}>
               <span>#{t}</span>
@@ -711,7 +713,7 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
         )}
 
         <MaintenanceBar email={e} maintenance={d.maintenance} onCreated={() => { detail.reload(); onChanged(); }} />
-        <div className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-paper p-4 text-sm leading-relaxed">{e.body_text || '(no text)'}</div>
+        <div className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-paper p-4 text-sm leading-relaxed">{emailText(e.body_text) || '(no text)'}</div>
         {d.attachments.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-2">
             {d.attachments.map((a) => (
@@ -750,7 +752,7 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
             <div className="grid gap-3 sm:grid-cols-2">
               <TextInput label="Reference" value={proposedInvoice.reference} onChange={(v) => setProposedInvoice({ ...proposedInvoice, reference: v })} />
               <Select label="Property" value={proposedInvoice.property_id} onChange={(v) => setProposedInvoice({ ...proposedInvoice, property_id: v })}
-                options={[{ value: '', label: 'Select property…' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))]} />
+                options={[{ value: '', label: 'Select property…' }, ...(targets.data?.properties || []).map((p) => ({ value: p.id, label: p.name }))]} />
             </div>
             <TextInput label="Description" value={proposedInvoice.description} onChange={(v) => setProposedInvoice({ ...proposedInvoice, description: v })} />
             <TextArea label="Notes" rows={2} value={proposedInvoice.notes} onChange={(v) => setProposedInvoice({ ...proposedInvoice, notes: v })} />
@@ -769,14 +771,16 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
             onConversation={(cid) => { sessionStorage.setItem(`email-chat:${id}`, cid); setConvo(cid); }} />
         </Card>
       )}
-      <DraftCard key={active?.id || 'none'} email={e} draft={active} onChanged={() => { detail.reload(); onChanged(); }} />
+      <ErrorNotice error={accountError} />
+      <DraftCard accounts={accounts} key={active?.id || 'none'} email={e} draft={active} onChanged={() => { detail.reload(); onChanged(); }} />
       {done.length > 0 && (
         <Card title="Replies">
           <ul className="space-y-3">
             {done.map((x) => (
               <li key={x.id} className="text-sm">
                 <Tag tone={DRAFT_TAG[x.status][0]}>{DRAFT_TAG[x.status][1]}</Tag>
-                <p className="mt-1 whitespace-pre-wrap text-muted">{x.body}</p>
+                 {x.from_mailbox && <span className="ml-2 text-xs text-muted">From {x.from_mailbox}</span>}
+                <p className="mt-1 whitespace-pre-wrap break-words text-muted">{emailText(x.body)}</p>
               </li>
             ))}
           </ul>
@@ -795,15 +799,34 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
   );
 }
 
-function PropertySelect({ value, options, onChange }) {
+function PropertySelect({ email, options, onChange }) {
+  const groups = [
+    { label: 'MY PROPERTIES', key: 'property_id', rows: options?.properties, path: 'property' },
+    { label: 'OPPORTUNITIES', key: 'deal_id', rows: options?.deals, path: 'deal' },
+    { label: 'PROSPECTS', key: 'candidate_id', rows: options?.candidates, path: 'deal-inbox' },
+  ];
+  const current = groups.find(g => email[g.key]);
+  const id = current && email[current.key];
+  const select = value => {
+    const group = groups.find(g => value.startsWith(g.key + ':'));
+    onChange(group ? { [group.key]: value.slice(group.key.length + 1) } : { property_id: null });
+  };
   return (
     <span className="inline-flex max-w-full items-center gap-1.5">
-      <select aria-label="Property" value={value || ''} onChange={(ev) => onChange(ev.target.value)}
+      <select aria-label="Property" value={current ? current.key + ':' + id : ''} disabled={!options}
+        onChange={ev => select(ev.target.value)}
         className="h-7 min-w-0 max-w-[220px] rounded-md border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none">
+        {groups.map(g => (
+          <optgroup key={g.key} label={g.label}>
+            {g.rows?.map(row => <option key={row.id} value={g.key + ':' + row.id}>{targetName(row)}</option>)}
+            {g === current && !g.rows?.some(row => row.id === id) &&
+              <option value={g.key + ':' + id}>{email.property_name || 'Linked listing'}</option>}
+          </optgroup>
+        ))}
         <option value="">No property</option>
-        {(options || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
-      {value && <a className="whitespace-nowrap text-xs font-medium text-teal hover:underline" href={`#/property/${value}/activity`}>Open</a>}
+      {current && <a className="whitespace-nowrap text-xs font-medium text-teal hover:underline"
+        href={'#/' + current.path + '/' + encodeURIComponent(id) + (current.key === 'property_id' ? '/activity' : '')}>Open</a>}
     </span>
   );
 }
@@ -847,7 +870,10 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
   );
 }
 
-function DraftCard({ email, draft, onChanged }) {
+function DraftCard({ email, accounts, draft, onChanged }) {
+  const [sender, setSender] = useState('');
+  const mailbox = sender || replyMailbox(email, accounts || [], draft?.from_mailbox);
+  const needsSender = !accounts || (!!accounts.length && !mailbox) || (!!draft?.from_mailbox && !mailbox);
   const [form, setForm] = useState(() => ({ to: (draft?.to_addresses || []).join(', '), subject: draft?.subject || '', body: draft?.body || '' }));
   const [instruction, setInstruction] = useState('');
   const [busy, setBusy] = useState(null);
@@ -860,7 +886,7 @@ function DraftCard({ email, draft, onChanged }) {
     setError(null);
     try { await fn(); onChanged(); } catch (e) { setError(e); } finally { setBusy(null); }
   };
-  const body = { to: form.to.split(/[,;\s]+/).filter(Boolean), subject: form.subject, body: form.body };
+  const body = { ...(mailbox ? { mailbox } : {}), to: form.to.split(/[,;\s]+/).filter(Boolean), subject: form.subject, body: form.body };
   const ask = () => run('ai', () => api.post(`/api/email/${email.id}/drafts`, { instruction: instruction.trim() || undefined }));
 
   if (!draft) {
@@ -881,13 +907,20 @@ function DraftCard({ email, draft, onChanged }) {
       <ErrorNotice error={error} />
       <div className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
+          {!!accounts?.length && <Select label="From" className="min-w-0 sm:col-span-2" value={mailbox}
+            onChange={v => { setSender(v); setSaved(false); }} disabled={!!busy}
+            options={[...(!mailbox ? [{ value:'', label:'Choose a sending inbox…' }] : []),
+              ...accounts.map(a => ({ value:a.address, label:a.label ? a.label+' · '+a.address : a.address }))]} />}
+          {accounts?.length === 0 && <a className="text-xs text-teal sm:col-span-2" href="#/settings/email">
+            Add sending inboxes in Settings › Email{!draft.from_mailbox && (email.mailbox ? ' · Using '+email.mailbox : ' · Using the default sender')}
+          </a>}
           <TextInput label="To" value={form.to} onChange={(v) => { setForm({ ...form, to: v }); setSaved(false); }} />
           <TextInput label="Subject" value={form.subject} onChange={(v) => { setForm({ ...form, subject: v }); setSaved(false); }} />
         </div>
-        <TextArea label="Message" rows={10} value={form.body} onChange={(v) => { setForm({ ...form, body: v }); setSaved(false); }} />
+        <TextArea label="Message" rows={15} style={{ height: 'auto' }} value={form.body} onChange={(v) => { setForm({ ...form, body: v }); setSaved(false); }} />
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" disabled={!!busy || !form.body.trim() || !form.to.trim()} onClick={() => run('send', () => api.post(`/api/email/drafts/${draft.id}/send`, body))}>{busy === 'send' ? 'Sending…' : 'Send'}</Button>
-          <Button disabled={!!busy} onClick={() => run('save', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); setSaved(true); })}>{saved ? 'Saved' : 'Save draft'}</Button>
+          <Button variant="primary" disabled={!!busy || needsSender || !form.body.trim() || !form.to.trim()} onClick={() => run('send', () => api.post(`/api/email/drafts/${draft.id}/send`, body))}>{busy === 'send' ? 'Sending…' : 'Send'}</Button>
+          <Button disabled={!!busy} onClick={() => run('save', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); window.dispatchEvent(new Event('nectar:approvals')); setSaved(true); })}>{saved ? 'Saved' : 'Save draft'}</Button>
           <Button
             variant="danger"
             disabled={!!busy}

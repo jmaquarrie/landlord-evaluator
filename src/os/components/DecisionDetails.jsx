@@ -1,3 +1,4 @@
+import { emailText } from '../../lib/emailView.js';
 import { useEffect, useState } from 'react';
 import { Button, Modal, TextInput } from '../../components/ui.jsx';
 import { decisionPresets, decisionReason, decisionTime } from '../../lib/decisions.js';
@@ -21,6 +22,7 @@ export function DecisionDetails({ item }) {
     ['Requested', item.created_at && decisionDate(item.created_at)],
     ['Executor', item.executor],
     ['Step', p.stepId],
+    ['From', p.mailbox || p.account],
     ['To', Array.isArray(p.to) ? p.to.join(', ') : p.to],
     ['Subject', p.subject],
     ['File', p.filename],
@@ -50,7 +52,7 @@ export function DecisionDetails({ item }) {
           </dl>
           {paragraphs.map((text, i) => (
             <p key={i} className="whitespace-pre-wrap border-t border-line pt-2">
-              {text}
+              {item.kind === 'email' ? emailText(text) : text}
             </p>
           ))}
         </div>

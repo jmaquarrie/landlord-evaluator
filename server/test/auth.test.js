@@ -132,6 +132,8 @@ describe('per-entity access', () => {
     for (const path of ['/api/agent/activity/last-call','/api/agent/activity','/api/agent/activity/note','/api/agent/records','/api/email/compose','/api/recipes/project-description','/api/recipes/email-template','/api/feedback/complete']) {
       expect((await call('POST',path,{},'spouse')).status).toBe(403);
     }
+    expect((await call("GET","/api/email/property-options",null,"spouse")).status).toBe(403);
+    expect((await call("PATCH","/api/email/drafts/unknown",{mailbox:"invalid"},"automation-secret")).status).toBe(403);
     expect((await call('GET','/api/email/changes',null,'spouse')).status).toBe(403);
     expect((await call('PUT','/api/email/follow/x',{follow:true},'spouse')).status).toBe(403);
     expect((await call('GET','/api/email/follow/x',null,'spouse')).status).toBe(403);
