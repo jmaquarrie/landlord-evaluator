@@ -1,5 +1,7 @@
 import ObjectActions from './ObjectActions.jsx';
 import EventLink from './EventLink.jsx';
+import StageInput from './StageInput.jsx';
+import { projectStages, stageMatches } from '../../lib/projectStages.js';
 // Shared popup modal for creating and editing tasks across TasksPage, ProjectPage,
 // ProjectsPage, Calendar, Kanban, and Gantt chart.
 import { useEffect, useState } from 'react';
@@ -68,6 +70,14 @@ export default function TaskEditorModal({
 
   const set = (changes) => setForm((f) => ({ ...f, ...changes }));
   const same = rows.filter((t) => t.project_id === form.project_id && t.id !== task.id);
+  const project = projectChoices.find((p) => p.id === form.project_id);
+  const template = useLoad(
+    () => (project?.template_id ? api.get(`/api/config/templates/${project.template_id}`).catch(() => null) : Promise.resolve(null)),
+    'stage-template:' + (project?.template_id || ''),
+  );
+  const stages = projectStages({
+    order: project?.data?.stageOrder, template: template.data, tasks: rows.filter((t) => t.project_id === form.project_id),
+  });
   const field = (key) => ({ value: form[key], onChange: (value) => set({ [key]: value }) });
 
   async function act(fn) {
@@ -91,6 +101,7 @@ export default function TaskEditorModal({
     const patch = {
       ...values,
       name: values.name.trim(),
+      stage: stageMatches(stages, values.stage).exact || values.stage.trim(),
       parent_id: values.parent_id || null,
       start_on: values.start_on || null,
       due_on: values.due_on || null,
@@ -236,7 +247,7 @@ export default function TaskEditorModal({
           <TextArea rows={2} label="Description" placeholder="Add notes or instructions…" {...field('description')} />
           <div className="grid gap-3 sm:grid-cols-2">
             <TextInput label="Tags" placeholder="Separate with commas" {...field('tags')} />
-            <TextInput label="Project stage" {...field('stage')} />
+            <StageInput {...field('stage')} stages={stages} />
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm font-semibold">

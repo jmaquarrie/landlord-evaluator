@@ -1,4 +1,4 @@
-// "Ask your documents": text is pulled out of each attachment (PDF and plain text; photos and
+// "Ask your documents": text is pulled out of each attachment (PDF, Word, Excel and plain text; photos and
 // scanned PDFs through OCR when Tesseract is installed, see ocr.js), indexed with Postgres full-text search, and searched.
 // With an AI model set up (ASK_AI_* or STATEMENT_AI_*), a question gets an answer that quotes the
 // passages it used; without one, the passages alone come back.
@@ -7,6 +7,7 @@ import path from 'node:path';
 import { pdfToText } from './statementParser.js';
 import { chatJson } from './ai.js';
 import { IMAGE, ocrAvailable, ocrImage, ocrPdf } from './ocr.js';
+import { officeKind, officeToText } from './officeText.js';
 import { setting } from './settings.js';
 
 const TEXT_TYPES = /^(text\/|application\/(json|xml|csv))/;
@@ -31,6 +32,9 @@ export async function indexAttachment(db, attachmentsDir, att, { ocrNow = true }
         text = await ocrPdf(file, opts);
         status = text ? 'ocr' : 'no_text';
       }
+    } else if (officeKind(att.filename, att.mime)) {
+      text = officeToText(await readFile(file), officeKind(att.filename, att.mime));
+      status = text ? 'ok' : 'no_text';
     } else if (IMAGE.test(att.mime || '') || /\.(png|jpe?g|tiff?|webp)$/i.test(att.filename)) {
       if (ocr && !ocrNow) {
         status = 'ocr_pending';

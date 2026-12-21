@@ -29,6 +29,8 @@ import {
   saveGanttSettings,
   shiftTaskSpan,
 } from '../../lib/gantt.js';
+import { useDragSort } from '../useDragSort.js';
+import { reorderRanks } from '../../lib/reorder.js';
 import { outline, priorities, states, statusOf } from '../../lib/taskWorkspace.js';
 import { dayMonth, daysUntil, initials, todayIso } from '../format.js';
 
@@ -66,6 +68,9 @@ function formatShortRange(startIso, endIso) {
   if (!startIso || startIso === endIso) return dayMonth(endIso || startIso);
   return `${dayMonth(startIso)} → ${dayMonth(endIso)}`;
 }
+
+/** Position of a task in its list: where it was dragged to, else when it was created. */
+const rankOf = (t) => t.data?.ganttOrder ?? Date.parse(t.created_at);
 
 /**
  * @param {object} props
@@ -170,43 +175,93 @@ export default function GanttChart({
     [allTasks],
   );
 
+  // Ranks saved by a drag that the server has not answered yet, so rows stay where they were dropped.
+  const [pendingRanks, setPendingRanks] = useState(() => new Map());
+
   // Build ordered display rows (project group headers in multi-project mode, stage/outline rows in single-project mode)
-  const rows = useMemo(() => {
+  const buildRows = useCallback((ranks) => {
     const list = [];
     const multi = !singleProject && cards.length > 1;
+    const rank = (t) => ranks.get(t.id) ?? rankOf(t);
     for (const { p, tasks: pTasks } of cards) {
       if (multi) {
         list.push({ kind: 'project', id: `proj:${p.id}`, project: p, count: pTasks.length });
         if (collapsedGroups.has(p.id)) continue;
       }
-      const rank = t => t.data?.ganttOrder ?? Date.parse(t.created_at);
-      const outlined = outline([...pTasks].sort((a,b)=>rank(a)-rank(b)), new Set());
-      for (const { task, depth } of outlined) {
-        list.push({
-          kind: 'task',
-          id: task.id,
-          task,
-          project: p,
-          depth,
-        });
+      const visible = new Set(pTasks.map((t) => t.id));
+      for (const { task, depth } of outline([...pTasks].sort((a, b) => rank(a) - rank(b)), new Set())) {
+        // Rows move among those under the same visible parent.
+        const siblings = `${p.id}/${visible.has(task.parent_id) ? task.parent_id : ''}`;
+        list.push({ kind: 'task', id: task.id, task, project: p, depth, siblings });
       }
     }
     return list;
   }, [cards, singleProject, collapsedGroups]);
+  const restingRows = useMemo(() => buildRows(pendingRanks), [buildRows, pendingRanks]);
 
-  // Moving a row preserves its parent and the schedule. Only the moved task is written.
-  const reorder = async (id,target) => {
-    const peers = rows.filter(r=>r.task && r.project.id===target.project.id && r.task.parent_id===target.task.parent_id);
-    const from = peers.findIndex(r=>r.id===id);
-    const to = peers.indexOf(target);
-    if(from<0 || to<0 || from===to) return;
-    const [moved] = peers.splice(from,1);
-    const rank = row => row.task.data?.ganttOrder ?? Date.parse(row.task.created_at);
-    const prev = peers[to-1], next = peers[to];
-    const ganttOrder = !prev ? rank(next)-1000 : !next ? rank(prev)+1000 : (rank(prev)+rank(next))/2;
-    try {await onUpdateTask(moved.task,{data:{...moved.task.data,ganttOrder}});}
-    catch(e){showToast(e.message);}
+  // Each task with its subtasks is one block, in resting position.
+  const blockOf = (id) => {
+    const at = restingRows.findIndex((r) => r.id === id);
+    if (at < 0) return [];
+    let end = at + 1;
+    while (end < restingRows.length && restingRows[end].kind === 'task' && restingRows[end].depth > restingRows[at].depth) end += 1;
+    return restingRows.slice(at, end);
   };
+  const siblingsOf = (row) => restingRows.filter((r) => r.kind === 'task' && r.siblings === row.siblings);
+  const ranksOf = (peers) => peers.map((r) => pendingRanks.get(r.id) ?? rankOf(r.task));
+
+  // Moving a row keeps its parent and its dates. Only rows whose rank changes are saved.
+  const reorder = async (peers, from, to) => {
+    const changes = [...reorderRanks(ranksOf(peers), from, to)].map(([i, rank]) => [peers[i].task, rank]);
+    if (!changes.length) return;
+    setPendingRanks((prev) => new Map([...prev, ...changes.map(([t, rank]) => [t.id, rank])]));
+    try {
+      for (const [task, ganttOrder] of changes) await onUpdateTask(task, { data: { ...task.data, ganttOrder } });
+    } catch (e) {
+      showToast(e?.message || 'Could not save the new order.', 'error');
+    } finally {
+      setPendingRanks((prev) => {
+        const next = new Map(prev);
+        for (const [t, rank] of changes) if (next.get(t.id) === rank) next.delete(t.id);
+        return next;
+      });
+    }
+  };
+  const rowSort = useDragSort({
+    onDrop: (from, to, ids) => reorder(ids.map((id) => restingRows.find((r) => r.id === id)).filter(Boolean), from, to),
+  });
+  const startRowDrag = (e, row) => {
+    const peers = siblingsOf(row);
+    const top = new Map();
+    let y = 0;
+    for (const r of restingRows) { top.set(r.id, y); y += r.kind === 'project' ? GROUP_ROW_HEIGHT : ROW_HEIGHT; }
+    rowSort.start(e, {
+      id: row.id,
+      ids: peers.map((r) => r.id),
+      blocks: peers.map((r) => ({ start: top.get(r.id), size: blockOf(r.id).length * ROW_HEIGHT })),
+      scroller: scrollRef.current,
+    });
+  };
+  const nudgeRow = (e, row) => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const peers = siblingsOf(row);
+    const from = peers.findIndex((r) => r.id === row.id);
+    if (peers[from + step]) reorder(peers, from, from + step);
+  };
+
+  // While a row is dragged the chart shows the order it would get.
+  const rowDrag = rowSort.drag;
+  const draggedIds = new Set(rowDrag ? blockOf(rowDrag.id).map((r) => r.id) : []);
+  const dragTo = rowDrag?.to;
+  const rows = useMemo(() => {
+    if (!rowDrag || rowDrag.to === rowDrag.from) return restingRows;
+    const peers = rowDrag.ids.map((id) => restingRows.find((r) => r.id === id));
+    if (peers.some((r) => !r)) return restingRows;
+    const changes = reorderRanks(peers.map((r) => pendingRanks.get(r.id) ?? rankOf(r.task)), rowDrag.from, rowDrag.to);
+    return buildRows(new Map([...pendingRanks, ...[...changes].map(([i, rank]) => [peers[i].id, rank])]));
+  }, [restingRows, buildRows, pendingRanks, rowDrag?.id, dragTo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Apply live drag preview to the task being dragged so critical path & bars update smoothly
   const effectiveTasks = useMemo(() => {
@@ -321,6 +376,17 @@ export default function GanttChart({
     }
     return { rowLayout: layout, barRectById: rects, totalBodyHeight: Math.max(y, ROW_HEIGHT * 3) };
   }, [rows, effectiveTaskById, bounds.startDay, dayWidth]);
+
+  // The table draws rows in resting order, so nothing is remounted mid-drag, at their live position.
+  // The dragged block follows the pointer and dropSlot marks where it would land.
+  const placed = new Map(rowLayout.map((r) => [r.id, r]));
+  const restingTop = rowDrag ? rowDrag.blocks[rowDrag.from].start : 0;
+  const slotTop = rowDrag ? placed.get(rowDrag.id)?.y ?? restingTop : 0;
+  const leftRows = restingRows.map((r) => {
+    const row = placed.get(r.id) || { ...r, y: 0, height: ROW_HEIGHT };
+    return draggedIds.has(r.id) ? { ...row, y: row.y - slotTop + restingTop + rowDrag.delta } : row;
+  });
+  const dropSlot = rowDrag ? { top: slotTop, height: rowDrag.blocks[rowDrag.from].size } : null;
 
   // Dependency edges between visible scheduled tasks
   const dependencyEdges = useMemo(() => {
@@ -1015,16 +1081,19 @@ export default function GanttChart({
             <div className="relative flex" style={{ height: totalBodyHeight }}>
               {/* Left sticky table body */}
               <div
-                className="md:sticky md:left-0 z-20 shrink-0 border-r border-line bg-white shadow-[2px_0_6px_-4px_rgba(15,26,22,0.16)]"
+                className="relative md:sticky md:left-0 z-20 shrink-0 border-r border-line bg-white shadow-[2px_0_6px_-4px_rgba(15,26,22,0.16)]"
                 style={{ width: leftPaneWidth, height: totalBodyHeight }}
               >
-                {rowLayout.map((row) =>
+                {dropSlot && (
+                  <div className="absolute inset-x-0 border-y-2 border-teal bg-teal-soft" style={{ top: dropSlot.top, height: dropSlot.height }} aria-hidden="true" />
+                )}
+                {leftRows.map((row) =>
                   row.kind === 'project' ? (
                     <div
                       key={row.id}
                       onClick={() => toggleGroup(row.project.id)}
-                      className="flex cursor-pointer items-center gap-2 border-b border-line bg-paper/75 px-2.5 text-xs font-semibold text-ink hover:bg-paper"
-                      style={{ height: row.height }}
+                      className="absolute inset-x-0 flex cursor-pointer items-center gap-2 border-b border-line bg-paper px-2.5 text-xs font-semibold text-ink"
+                      style={{ top: row.y, height: row.height }}
                     >
                       <span className="w-4 text-center text-muted" aria-hidden="true">
                         {collapsedGroups.has(row.project.id) ? '▸' : '▾'}
@@ -1038,8 +1107,13 @@ export default function GanttChart({
                     <div
                       key={row.id}
                       data-gantt-row={row.id}
-                      className="flex items-center border-b border-line/70 bg-white hover:bg-paper/45"
-                      style={{ height: row.height }}
+                      className={cx(
+                        'absolute inset-x-0 flex items-center border-b border-line/70',
+                        draggedIds.has(row.id)
+                          ? 'z-10 bg-white/95 shadow-float ring-1 ring-teal'
+                          : cx('bg-white hover:bg-[#fbfcfd]', rowDrag && 'transition-[top] duration-150'),
+                      )}
+                      style={{ top: row.y, height: row.height }}
                     >
                       {activeColumns.map((col, idx) => (
                         <div
@@ -1051,13 +1125,13 @@ export default function GanttChart({
                           style={{ width: col.width }}
                         >
                           {idx===0 && onUpdateTask && canWriteProject(row.project) && <button
-                            className="mr-1 shrink-0 cursor-grab touch-none px-1 text-muted" aria-label={'Move '+row.task.name}
-                            onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
-                            onPointerUp={e=>{
-                              const id=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-gantt-row]')?.dataset.ganttRow;
-                              const target=rows.find(r=>r.id===id);
-                              if(target) reorder(row.id,target);
-                            }}>⠿</button>}
+                            type="button"
+                            className={cx('mr-1 shrink-0 touch-none rounded px-1 text-muted hover:text-ink', draggedIds.has(row.id) ? 'cursor-grabbing text-teal' : 'cursor-grab')}
+                            aria-label={'Move ' + row.task.name}
+                            title="Drag to move this task (or use the up and down keys)"
+                            onKeyDown={(e) => nudgeRow(e, row)}
+                            onPointerDown={(e) => startRowDrag(e, row)}
+                          >⠿</button>}
                           {renderLeftCell(col, row)}
                         </div>
                       ))}
@@ -1069,7 +1143,7 @@ export default function GanttChart({
               {/* Right timeline grid + bars + SVG dependency layer */}
               <div
                 ref={timelineBodyRef}
-                className="relative shrink-0 bg-white"
+                className="relative isolate shrink-0 bg-white"
                 style={{ width: timelineWidth, height: totalBodyHeight }}
                 onClick={() => setSelectedEdge(null)}
               >
@@ -1091,6 +1165,10 @@ export default function GanttChart({
                     />
                   ))}
                 </div>
+
+                {dropSlot && (
+                  <div className="pointer-events-none absolute inset-x-0 border-y-2 border-teal bg-teal-soft/60" style={{ top: dropSlot.top, height: dropSlot.height }} aria-hidden="true" />
+                )}
 
                 {/* Today vertical indicator line */}
                 {bounds.todayDay >= bounds.startDay && bounds.todayDay <= bounds.endDay && (
@@ -1227,7 +1305,9 @@ export default function GanttChart({
                         height: bar.height,
                       }}
                       className={cx(
-                        'group/bar absolute z-20 flex items-center rounded-md border text-xs shadow-sm transition-shadow',
+                        'group/bar absolute z-20 flex items-center rounded-md border text-xs shadow-sm',
+                        rowDrag ? 'transition-[top] duration-150' : 'transition-shadow',
+                        draggedIds.has(row.id) && 'ring-2 ring-teal',
                         isCritical
                           ? 'border-rose-700 bg-rose-600 text-white ring-2 ring-rose-300/90'
                           : STATUS_BAR_CLS[st] || STATUS_BAR_CLS.todo,

@@ -13,12 +13,13 @@ const FoldContext = createContext(null);
 
 /**
  * A long settings page as a short list: every titled Card inside starts closed and opens in place.
- * The box at the top finds a card by its title or hint.
+ * The box at the top finds a card by its title or hint. Sections inside return their cards in a
+ * fragment, not a spaced div, so this one gap sets the space between every card.
  */
 export function FoldingCards({ children, placeholder = 'Find a setting' }) {
   const [query, setQuery] = useState('');
   return (
-    <div className="space-y-1.5">
+    <div className="flex flex-col gap-2">
       <input type="search" aria-label={placeholder} placeholder={placeholder} value={query} onChange={(e) => setQuery(e.target.value)}
         className="h-8 w-full rounded-lg border border-line bg-white px-2.5 text-xs placeholder:text-muted/70 focus:border-teal focus:outline-none sm:w-72" />
       <FoldContext.Provider value={{ query: query.trim().toLowerCase() }}>{children}</FoldContext.Provider>
