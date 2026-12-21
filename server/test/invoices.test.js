@@ -209,7 +209,7 @@ describe('Email: maintenance, receiving address and approvals', () => {
   it('proposes one maintenance project for a linked agent thread and reuses the job',async()=>{
     const o=as(ownerAuth);
     const {email}= (await o.get('/api/config/settings')).body;
-    const agent=(await o.get('/api/email/'+emailId)).body.email.contact_id;
+    const agent=(await o.post('/api/email/'+emailId+'/contact',{})).body.contact_id;
     await db.query('UPDATE properties SET letting_agent_id=$1 WHERE id=$2',[agent,elm.id]);
     await call('PUT','/api/config/settings/email',{value:{...email,proposeMaintenance:true}},ownerAuth);
     const send=(message_id,thread_ref='repair1')=>call('POST','/api/email/intake',{message_id,thread_ref,mailbox:'work',

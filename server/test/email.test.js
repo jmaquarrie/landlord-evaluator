@@ -62,7 +62,7 @@ describe('Email intake', () => {
   });
 
   let email;
-  it('files the email, adds contacts, guesses the property, proposes documents, money lines and a reply', async () => {
+  it('files the email without adding contacts, guesses the property, proposes documents, money lines and a reply', async () => {
     const r = await call('POST', '/api/email/intake', {
       message_id: 'm1', from: 'Jane Lettings <jane@agent.example>', cc: ['bob@agent.example'], subject: 'Boiler at 12 Sample Street',
       text: 'Hi, the boiler at 12 Sample Street AB1 2CD was serviced. Invoice attached.', date: '2026-12-10T09:00:00Z',
@@ -72,15 +72,51 @@ describe('Email intake', () => {
     expect(r.status).toBe(201);
     email = r.body;
     expect(email.property_id).toBe(property.id);
-    expect(email.contact_added).toBe(true);
+    expect(email.contact_id).toBe(null);
     expect(email.proposed).toHaveLength(2);
     expect(email.draft_id).toBeTruthy();
-    const contacts = (await call('GET', '/api/contacts')).body;
-    expect(contacts.map((c) => c.email).sort()).toEqual(['bob@agent.example', 'jane@agent.example']);
-    expect(contacts.find((c) => c.email === 'jane@agent.example')).toMatchObject({ name: 'Jane Lettings', kind: 'Letting agent' });
+    // Nobody joins Contacts by themselves: not the sender, not people in copy.
+    expect((await call('GET', '/api/contacts')).body).toEqual([]);
     expect((await call('POST', '/api/email/intake', { message_id: 'm1', from: 'jane@agent.example' })).body.duplicate).toBe(true);
     const list = (await call('GET', '/api/email?status=open')).body;
     expect(list[0]).toMatchObject({ subject: 'Boiler at 12 Sample Street', files: 1, draft_status: 'proposed', property_name: '12 Sample Street' });
+  });
+
+  it('adds the sender with Add Contact, and brings their earlier emails and files with them', async () => {
+    const before = (await call('GET', `/api/email/${email.id}`)).body;
+    expect(before.email).toMatchObject({ known_contact: null, counterpart: 'jane@agent.example' });
+    expect(before.attachments[0]).toMatchObject({ record_type: 'email', record_id: email.id });
+    expect((await app.inject({ url: `/api/attachments/file/${before.attachments[0].id}` })).body).toContain('Boiler service');
+    expect((await call('GET', '/api/documents/library?type=email')).body[0]).toMatchObject({ filename: 'invoice.txt', label: 'Email · Boiler at 12 Sample Street' });
+
+    const added = await call('POST', `/api/email/${email.id}/contact`, { name: 'Jane Lettings', company: 'Agent Ltd', phone: '01632 960000' });
+    expect(added.status).toBe(201);
+    expect(added.body).toMatchObject({ contact_added: true, company_name: 'Agent Ltd', linked: 1 });
+    const contacts = (await call('GET', '/api/contacts')).body;
+    expect(contacts).toHaveLength(1);
+    expect(contacts[0]).toMatchObject({ name: 'Jane Lettings', kind: 'Letting agent', email: 'jane@agent.example', phone: '01632 960000' });
+
+    const known = { id: contacts[0].id, name: 'Jane Lettings' };
+    const after = (await call('GET', `/api/email/${email.id}`)).body;
+    expect(after.email).toMatchObject({ contact_id: known.id, known_contact: known });
+    expect(after.attachments[0]).toMatchObject({ record_type: 'contact', record_id: known.id });
+    expect((await call('GET', '/api/email?status=open')).body[0].known_contact).toEqual(known);
+    expect((await call('GET', `/api/contact-activities?contact_id=${known.id}`)).body).toHaveLength(1);
+    // Pressing it twice changes nothing.
+    expect(await call('POST', `/api/email/${email.id}/contact`, {})).toMatchObject({ status: 200, body: { contact_added: false, contact_id: known.id } });
+
+    // Archived contacts are no longer known.
+    await call('DELETE', `/api/contacts/${known.id}`);
+    expect((await call('GET', `/api/email/${email.id}`)).body.email.known_contact).toBe(null);
+    await call('POST', `/api/contacts/${known.id}/restore`);
+  });
+
+  it('links earlier emails when the contact is added in Contacts instead', async () => {
+    const m = (await call('POST', '/api/email/intake', { message_id: 'pre-1', from: 'sam@gas.example', subject: 'Certificate' })).body;
+    expect(m.contact_id).toBe(null);
+    const c = (await call('POST', '/api/contacts', { name: 'Sam Gas', email: 'sam@gas.example' })).body;
+    expect((await call('GET', `/api/email/${m.id}`)).body.email).toMatchObject({ contact_id: c.id, known_contact: { id: c.id, name: 'Sam Gas' } });
+    await call('PATCH', `/api/email/${m.id}`, { status: 'done' });
   });
 
   it('files the document and adds the money line once approved', async () => {
@@ -160,6 +196,7 @@ describe('Waiting on others', () => {
   });
   it('links only to the external contact, respects the follow-up delay and clears on a reply in the right mailbox',async()=>{
     await configure({includeSent:true,followUpDays:3,examples:0});
+    await call('POST','/api/contacts',{name:'Agent team',email:to});
     await sent('recent',{date:daysAgo(1),text:'Unrelated private thread'});
     const result=await sent('older',{to:[to,alias],cc:['cc@agent.example'],attachments:[{filename:'not-saved.txt',data_base64:b64('private')}],
       money_lines:[{amount:-100,category:'Works'}],reply:{body:'ignore this'}});

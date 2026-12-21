@@ -284,7 +284,8 @@ this server" is off, removes local copies that are safely in Drive.
 1. Settings › Email: add each domain (e.g. your letting agent's) and its type. Pick who sends
    approved replies (Hermes or n8n).
 2. Copy the Hermes job from the same page and run it on the Hermes machine (gateway running).
-3. Each new email lands in the Email section. Senders join Contacts; attachments are proposed for
+3. Each new email lands in the Email section. Known senders are linked to
+   their contact; nobody is added until you press Add Contact on the email. Attachments are proposed for
    filing on the property; agent statements are read and proposed for posting; money lines Hermes
    read from invoices are proposed; a reply is drafted. All of it waits on Today.
 4. Replies: edit, Send (that is the approval), Save draft or Reject with a reason. Sent replies and
