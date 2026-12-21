@@ -2,24 +2,42 @@
 //   GET    /api/report-builder/schema
 //   POST   /api/report-builder/run
 //   POST   /api/report-builder/export.csv
-//   GET    /api/report-builder/reports[?pinned=true|false]
+//   GET    /api/report-builder/reports[?pinned=true|false&dashboard_id=id|__none__]
 //   POST   /api/report-builder/reports
 //   GET    /api/report-builder/reports/:id
 //   PATCH  /api/report-builder/reports/:id
 //   POST   /api/report-builder/reports/:id/duplicate
 //   POST   /api/report-builder/reports/:id/run
 //   DELETE /api/report-builder/reports/:id
+//   GET    /api/report-builder/dashboards
+//   POST   /api/report-builder/dashboards
+//   GET    /api/report-builder/dashboards/:id
+//   PATCH  /api/report-builder/dashboards/:id
+//   POST   /api/report-builder/dashboards/:id/duplicate
+//   DELETE /api/report-builder/dashboards/:id
+//   POST   /api/report-builder/dashboards/:id/reports
+//   PATCH  /api/report-builder/dashboards/:id/layout
+//   DELETE /api/report-builder/dashboards/:id/reports/:reportId
 import { badRequest } from '../domain/errors.js';
 import { accessOf } from './records.js';
 import {
+  addReportToDashboard,
+  createCustomDashboard,
   createCustomReport,
+  deleteCustomDashboard,
   deleteCustomReport,
+  duplicateCustomDashboard,
   duplicateCustomReport,
+  getCustomDashboard,
   getCustomReport,
   getReportSchema,
+  listCustomDashboards,
   listCustomReports,
+  removeReportFromDashboard,
   runCustomReport,
+  updateCustomDashboard,
   updateCustomReport,
+  updateDashboardLayout,
 } from '../domain/reportBuilder.js';
 
 const csvCell = (v) => {
@@ -91,7 +109,8 @@ export default async function reportBuilderRoutes(app, { db }) {
 
   app.get('/api/report-builder/reports', async (req) => {
     const pinned = req.query.pinned === 'true' ? true : req.query.pinned === 'false' ? false : null;
-    return listCustomReports(db, { access: accessOf(req), pinned });
+    const dashboardId = req.query.dashboard_id ? String(req.query.dashboard_id) : null;
+    return listCustomReports(db, { access: accessOf(req), pinned, dashboardId });
   });
 
   app.post('/api/report-builder/reports', async (req, reply) => {
@@ -117,7 +136,7 @@ export default async function reportBuilderRoutes(app, { db }) {
     const report = await getCustomReport(db, req.params.id, { access });
     const entityId = req.body?.entity_id ? String(req.body.entity_id) : null;
     const config = req.body?.dateRangeOverride
-      ? { ...report.config, dateRange: req.body.dateRangeOverride }
+      ? { ...report.config, dateRange: { ...(report.config?.dateRange || {}), ...req.body.dateRangeOverride } }
       : report.config;
     const result = await runCustomReport(db, {
       objectType: report.object_type,
@@ -130,5 +149,45 @@ export default async function reportBuilderRoutes(app, { db }) {
 
   app.delete('/api/report-builder/reports/:id', async (req) => {
     return deleteCustomReport(db, req.params.id, { access: accessOf(req) });
+  });
+
+  // ---- Custom Dashboards ----
+
+  app.get('/api/report-builder/dashboards', async (req) => {
+    return listCustomDashboards(db, { access: accessOf(req) });
+  });
+
+  app.post('/api/report-builder/dashboards', async (req, reply) => {
+    const created = await createCustomDashboard(db, req.body || {}, { access: accessOf(req) });
+    return reply.code(201).send(created);
+  });
+
+  app.get('/api/report-builder/dashboards/:id', async (req) => {
+    return getCustomDashboard(db, req.params.id, { access: accessOf(req) });
+  });
+
+  app.patch('/api/report-builder/dashboards/:id', async (req) => {
+    return updateCustomDashboard(db, req.params.id, req.body || {}, { access: accessOf(req) });
+  });
+
+  app.post('/api/report-builder/dashboards/:id/duplicate', async (req, reply) => {
+    const created = await duplicateCustomDashboard(db, req.params.id, { access: accessOf(req) });
+    return reply.code(201).send(created);
+  });
+
+  app.delete('/api/report-builder/dashboards/:id', async (req) => {
+    return deleteCustomDashboard(db, req.params.id, { access: accessOf(req) });
+  });
+
+  app.post('/api/report-builder/dashboards/:id/reports', async (req) => {
+    return addReportToDashboard(db, req.params.id, req.body || {}, { access: accessOf(req) });
+  });
+
+  app.patch('/api/report-builder/dashboards/:id/layout', async (req) => {
+    return updateDashboardLayout(db, req.params.id, req.body || {}, { access: accessOf(req) });
+  });
+
+  app.delete('/api/report-builder/dashboards/:id/reports/:reportId', async (req) => {
+    return removeReportFromDashboard(db, req.params.id, req.params.reportId, { access: accessOf(req) });
   });
 }

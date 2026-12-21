@@ -1,18 +1,18 @@
 import {closedByDefault} from '../../lib/dealRetention.js';
-// Dashboards: every money report in one place, HubSpot style. Reads the FreeAgent books
-// (/api/reports/books), FreeAgent's own P&L per account (/api/freeagent/pnl, owner only), the
-// rental cashflow forecast (/api/reports/cashflow) and net worth (/api/reports/net-worth).
-// Which tiles show is a setting (`dashboards.widgets`), changed with Customise.
+// Dashboards: HubSpot-style switcher across built-in Finance/Sales dashboards and
+// user-created Custom Dashboards housing saved custom reports.
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, Notice, Select, Tag, cx } from '../../components/ui.jsx';
 import { dealStages } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { entityFilter, useSession } from '../session.jsx';
-import { ErrorNotice, Loading, PageHeader, RequireServer, TableHeader } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer, TableHeader } from '../components.jsx';
 import { COSTS, CategoryList, INCOME, KpiTile, MonthsChart, PropertyTable, SyncBar, gbp, taxYears, useBooks } from './Books.jsx';
 import ReportChart from '../components/ReportChart.jsx';
+import { AddReportsToDashboardModal, DashboardFormModal } from '../components/CustomDashboardModals.jsx';
 import { navigate } from '../../router.js';
 
 const WIDGETS = [
@@ -142,20 +142,197 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
   );
 }
 
-export default function DashboardsPage() {
+const DATE_OVERRIDE_OPTIONS = [
+  { value: '', label: 'Range: Report default' },
+  { value: 'last_7_days', label: 'Last 7 days' },
+  { value: 'last_30_days', label: 'Last 30 days' },
+  { value: 'last_90_days', label: 'Last 90 days' },
+  { value: 'this_month', label: 'This month' },
+  { value: 'last_month', label: 'Last month' },
+  { value: 'this_quarter', label: 'This quarter' },
+  { value: 'this_year', label: 'This year' },
+  { value: 'uk_tax_year', label: 'UK tax year' },
+  { value: 'all_time', label: 'All time' },
+];
+
+export default function DashboardsPage({ id = null }) {
   return (
     <RequireServer title="Dashboards">
-      <Dashboards />
+      <DashboardsRouter id={id} />
     </RequireServer>
   );
 }
 
-function Dashboards() {
+function DashboardsRouter({ id }) {
+  const session = useSession();
+  const dashListLoad = useLoad(() => api.get('/api/report-builder/dashboards').catch(() => []), 'custom-dashboards-list');
+  const [createOpen, setCreateOpen] = useState(false);
+
+  const customDashboards = dashListLoad.data || [];
+  const defaultCustom = customDashboards.find((d) => d.is_default) || null;
+
+  let activeMode = 'finance';
+  let activeCustomId = null;
+  if (id === 'finance') activeMode = 'finance';
+  else if (id === 'sales') activeMode = 'sales';
+  else if (id) {
+    activeMode = 'custom';
+    activeCustomId = id;
+  } else if (defaultCustom) {
+    activeMode = 'custom';
+    activeCustomId = defaultCustom.id;
+  }
+
+  const missingCustom = activeMode === 'custom'
+    && !dashListLoad.loading
+    && !customDashboards.some((d) => d.id === activeCustomId);
+
+  const handleCreated = (created) => {
+    dashListLoad.reload();
+    if (created?.id) navigate(`/dashboards/${encodeURIComponent(created.id)}`);
+  };
+
+  return (
+    <div className="space-y-3">
+      <DashboardSwitcherBar
+        customDashboards={customDashboards}
+        activeMode={activeMode}
+        activeCustomId={activeCustomId}
+        isOwner={session.isOwner}
+        onNewDashboard={() => setCreateOpen(true)}
+      />
+
+      {activeMode === 'finance' && <FinanceDashboardView />}
+      {activeMode === 'sales' && <SalesDashboardView />}
+      {activeMode === 'custom' && missingCustom && (
+        <Notice tone="warning">
+          This custom dashboard could not be found (it may have been deleted).{' '}
+          <a href="#/dashboards/finance" className="font-medium underline">Go to Finance dashboard</a>
+          {session.isOwner && (
+            <>
+              {' · '}
+              <button type="button" onClick={() => setCreateOpen(true)} className="font-medium underline">
+                Create a new dashboard
+              </button>
+            </>
+          )}
+        </Notice>
+      )}
+      {activeMode === 'custom' && !missingCustom && activeCustomId && (
+        <CustomDashboardView
+          key={activeCustomId}
+          dashboardId={activeCustomId}
+          onListChanged={() => dashListLoad.reload()}
+          onOpenCreate={() => setCreateOpen(true)}
+        />
+      )}
+
+      <DashboardFormModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onSaved={handleCreated}
+      />
+    </div>
+  );
+}
+
+function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, isOwner, onNewDashboard }) {
+  const pillClass = (isActive) => cx(
+    'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition',
+    isActive ? 'bg-teal-soft text-teal ring-1 ring-inset ring-teal/30' : 'text-muted hover:bg-paper hover:text-ink',
+  );
+
+  const selectValue = activeMode === 'custom' ? (activeCustomId || '') : activeMode;
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white px-2.5 py-2 shadow-card">
+      {/* Mobile dropdown for quick switching when many dashboards exist */}
+      <div className="w-full sm:hidden">
+        <Select
+          value={selectValue}
+          aria-label="Choose dashboard"
+          onChange={(val) => {
+            if (!val) return;
+            navigate(`/dashboards/${encodeURIComponent(val)}`);
+          }}
+          options={[
+            { value: 'finance', label: 'Finance', group: 'Built-in' },
+            { value: 'sales', label: 'Sales', group: 'Built-in' },
+            ...customDashboards.map((d) => ({
+              value: d.id,
+              label: `${d.is_default ? '★ ' : ''}${d.name} (${d.report_count ?? 0})`,
+              group: 'Custom dashboards',
+            })),
+          ]}
+        />
+      </div>
+
+      {/* Desktop scrollable pill bar */}
+      <nav aria-label="Dashboards" className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto sm:flex">
+        <button type="button" onClick={() => navigate('/dashboards/finance')} className={pillClass(activeMode === 'finance')}>
+          Finance
+        </button>
+        <button type="button" onClick={() => navigate('/dashboards/sales')} className={pillClass(activeMode === 'sales')}>
+          Sales
+        </button>
+        {customDashboards.length > 0 && <span className="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden="true" />}
+        {customDashboards.map((d) => {
+          const isActive = activeMode === 'custom' && activeCustomId === d.id;
+          return (
+            <button
+              key={d.id}
+              type="button"
+              onClick={() => navigate(`/dashboards/${encodeURIComponent(d.id)}`)}
+              className={pillClass(isActive)}
+              title={d.description || d.name}
+            >
+              {d.is_default && (
+                <svg viewBox="0 0 24 24" className="h-3 w-3 shrink-0 text-amber-500" fill="currentColor" aria-hidden="true">
+                  <path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.5 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6-4.9-4.5 6.6-.8L12 2.5z" />
+                </svg>
+              )}
+              <span className="max-w-[180px] truncate">{d.name}</span>
+              <span className={cx('rounded-full px-1.5 py-0 text-[10px] font-semibold tabular-nums', isActive ? 'bg-white/80 text-teal' : 'bg-paper text-muted')}>
+                {d.report_count ?? 0}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Button size="sm" onClick={() => navigate('/reports')}>Custom reports</Button>
+        {isOwner && (
+          <Button size="sm" variant="accent" onClick={onNewDashboard}>+ New dashboard</Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SalesDashboardView() {
+  const allSettings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-sales-cfg');
+  if (allSettings.loading && !allSettings.data) return <><PageHeader title="Sales dashboard" /><Loading /></>;
+  const meta = allSettings.data?.deal_stage_meta || {};
+  return (
+    <div className="space-y-3 sm:space-y-4">
+      <PageHeader
+        eyebrow="Built-in Dashboard"
+        title="Sales dashboard"
+        subtitle="Pipeline completion, monthly won/lost deals and conversion rates"
+        actions={<Button onClick={() => navigate('/deals')}>Open pipeline</Button>}
+      />
+      <MonthlySales meta={meta} />
+      <SalesPipelineCard dealStageMeta={meta} />
+    </div>
+  );
+}
+
+function FinanceDashboardView() {
   const session = useSession();
   const filter = entityFilter(session);
   const key = JSON.stringify(filter);
   const [year, setYear] = useState(taxYears()[0].value);
-  const [sales,setSales]=useState(false);
   const [customising, setCustomising] = useState(false);
   const allSettings = useLoad(() => api.get('/api/config/settings').catch(() => ({})), 'dash-cfg');
   const dashCfg = allSettings.data?.dashboards || {};
@@ -170,27 +347,24 @@ function Dashboards() {
     allSettings.reload();
   };
 
-  if (sales) return <>
-    <PageHeader title="Monthly sales" actions={<Button onClick={()=>setSales(false)}>Finance dashboard</Button>}/>
-    <MonthlySales meta={allSettings.data?.deal_stage_meta || {}}/>
-    <SalesPipelineCard dealStageMeta={allSettings.data?.deal_stage_meta || {}}/>
-  </>;
-  if (books.loading || allSettings.loading) return <><PageHeader title="Dashboards" /><Loading /></>;
+  if (books.loading || allSettings.loading) return <><PageHeader title="Finance dashboard" /><Loading /></>;
   const b = books.data;
   const h = worth.data?.household;
   const cash = b ? b.bank.reduce((t, a) => t + (a.current_balance || 0), 0) : 0;
 
   return (
     <>
-      <PageHeader title="Dashboards" subtitle="Finance, rental cashflow and profit, together"
+      <PageHeader
+        eyebrow="Built-in Dashboard"
+        title="Finance dashboard"
+        subtitle="Books, rental cashflow and profit by property"
         actions={<>
-          <Button onClick={() => navigate('/reports')}>Custom reports</Button>
-          <Button onClick={()=>setSales(true)}>Sales dashboard</Button>
           <Select value={year} onChange={setYear} aria-label="Tax year" options={taxYears()} />
           {session.isOwner && <Button onClick={() => setCustomising((c) => !c)} aria-expanded={customising}>{customising ? 'Done' : 'Customise'}</Button>}
-        </>} />
+        </>}
+      />
       {customising && (
-        <Card title="Show on this dashboard" className="mb-5">
+        <Card title="Show on this dashboard" className="mb-3">
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {WIDGETS.map((w) => (
               <label key={w.id} className="inline-flex items-center gap-2 text-sm">
@@ -216,7 +390,6 @@ function Dashboards() {
           {on('unexplained') && b.unexplained.count > 0 && (
             <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp(b.unexplained.total, 2)}) still to explain in FreeAgent. They join these figures once explained and fetched.</Notice>
           )}
-          <PinnedCustomReportsSection />
           {(on('sales_pipeline') || !dashCfg.widgets) && (
             <SalesPipelineCard dealStageMeta={allSettings.data?.deal_stage_meta || {}} />
           )}
@@ -348,84 +521,383 @@ function MonthlySales({meta}) {
   </Card>;
 }
 
-function PinnedCustomReportsSection() {
+function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
   const session = useSession();
-  const pinnedLoad = useLoad(() => api.get('/api/report-builder/reports', { pinned: 'true' }).catch(() => []), 'dash-pinned-reports');
-  const items = pinnedLoad.data || [];
+  const dashLoad = useLoad(
+    () => api.get(`/api/report-builder/dashboards/${encodeURIComponent(dashboardId)}`),
+    `custom-dash-${dashboardId}`,
+  );
+  const [datePreset, setDatePreset] = useState('');
+  const [editingLayout, setEditingLayout] = useState(false);
+  const [inlineRenaming, setInlineRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [addReportsOpen, setAddReportsOpen] = useState(false);
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
 
-  if (!items.length && !session.isOwner) return null;
+  if (dashLoad.loading && !dashLoad.data) return <><PageHeader title="Custom Dashboard" /><Loading /></>;
+  if (dashLoad.error) {
+    return (
+      <div className="space-y-3">
+        <PageHeader title="Custom Dashboard" />
+        <ErrorNotice error={dashLoad.error} onRetry={dashLoad.reload} />
+      </div>
+    );
+  }
+
+  const dashboard = dashLoad.data;
+  if (!dashboard) return null;
+  const reports = dashboard.reports || [];
+
+  const reloadAll = async () => {
+    await dashLoad.reload();
+    await onListChanged?.();
+  };
+
+  const commitInlineRename = async () => {
+    const trimmed = renameDraft.trim();
+    if (!trimmed || trimmed === dashboard.name) {
+      setInlineRenaming(false);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api.patch(`/api/report-builder/dashboards/${encodeURIComponent(dashboard.id)}`, { name: trimmed });
+      setInlineRenaming(false);
+      await reloadAll();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleDefault = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.patch(`/api/report-builder/dashboards/${encodeURIComponent(dashboard.id)}`, {
+        is_default: !dashboard.is_default,
+      });
+      await reloadAll();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const duplicateDashboard = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const copy = await api.post(`/api/report-builder/dashboards/${encodeURIComponent(dashboard.id)}/duplicate`, {});
+      await onListChanged?.();
+      if (copy?.id) navigate(`/dashboards/${encodeURIComponent(copy.id)}`);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteDashboard = async () => {
+    const ok = await confirmDialog({
+      title: `Delete "${dashboard.name}"?`,
+      message: 'This removes the dashboard only. All saved custom reports will remain available in Custom Reports.',
+      confirmLabel: 'Delete dashboard',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.del(`/api/report-builder/dashboards/${encodeURIComponent(dashboard.id)}`);
+      await onListChanged?.();
+      navigate('/dashboards/finance');
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const persistLayout = async (nextReports) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.patch(`/api/report-builder/dashboards/${encodeURIComponent(dashboard.id)}/layout`, {
+        items: nextReports.map((r, idx) => ({
+          report_id: r.id,
+          position: idx,
+          width: Number(r.width) === 2 ? 2 : 1,
+        })),
+      });
+      await dashLoad.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const moveTile = async (index, delta) => {
+    const target = index + delta;
+    if (target < 0 || target >= reports.length) return;
+    const next = [...reports];
+    const [moved] = next.splice(index, 1);
+    next.splice(target, 0, moved);
+    await persistLayout(next);
+  };
+
+  const toggleTileWidth = async (index) => {
+    const next = reports.map((r, i) => (i === index ? { ...r, width: Number(r.width) === 2 ? 1 : 2 } : r));
+    await persistLayout(next);
+  };
+
+  const removeTile = async (reportId) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.del(`/api/report-builder/dashboards/${encodeURIComponent(dashboard.id)}/reports/${encodeURIComponent(reportId)}`);
+      await reloadAll();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const titleNode = inlineRenaming ? (
+    <form
+      className="inline-flex flex-wrap items-center gap-1.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        commitInlineRename();
+      }}
+    >
+      <input
+        type="text"
+        value={renameDraft}
+        onChange={(e) => setRenameDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') setInlineRenaming(false);
+        }}
+        autoFocus
+        aria-label="Dashboard name"
+        className="h-9 min-w-[200px] rounded-lg border border-teal bg-white px-2.5 font-display text-xl font-bold text-ink focus:outline-none focus:ring-2 focus:ring-teal-soft"
+      />
+      <Button size="sm" variant="primary" type="submit" disabled={busy || !renameDraft.trim()}>Save</Button>
+      <Button size="sm" variant="ghost" onClick={() => setInlineRenaming(false)}>Cancel</Button>
+    </form>
+  ) : (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <span>{dashboard.name}</span>
+      {dashboard.is_default && <Tag tone="accent">Default</Tag>}
+      {session.isOwner && (
+        <button
+          type="button"
+          onClick={() => {
+            setRenameDraft(dashboard.name);
+            setInlineRenaming(true);
+          }}
+          title="Rename dashboard"
+          aria-label="Rename dashboard"
+          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted hover:bg-paper hover:text-ink"
+        >
+          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+        </button>
+      )}
+    </span>
+  );
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs font-semibold uppercase tracking-wide text-muted">
-          Custom reports{items.length ? ` (${items.length})` : ''}
-        </div>
-        <div className="flex items-center gap-2">
-          <a href="#/reports" className="text-xs font-medium text-teal hover:underline">Manage reports →</a>
-          {session.isOwner && (
-            <Button size="sm" variant="accent" onClick={() => navigate('/reports/new')}>+ Build report</Button>
-          )}
-        </div>
-      </div>
-      {items.length > 0 ? (
-        <div className="grid gap-3 xl:grid-cols-2">
-          {items.map((rep) => (
-            <PinnedReportTile
-              key={rep.id}
-              report={rep}
-              onUnpin={session.isOwner ? async () => {
-                await api.patch(`/api/report-builder/reports/${encodeURIComponent(rep.id)}`, { pinned_to_dashboard: false });
-                pinnedLoad.reload();
-              } : null}
-            />
-          ))}
-        </div>
-      ) : (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-2 py-0.5">
-            <p className="text-xs text-muted">
-              Pin any report from the <a href="#/reports" className="font-medium text-teal hover:underline">Custom Report Builder</a> to track Deals, Properties, Tasks, Compliance, Loans, or Contacts live on this dashboard.
-            </p>
+    <div className="space-y-3">
+      <PageHeader
+        eyebrow="Custom Dashboard"
+        title={titleNode}
+        subtitle={dashboard.description || `${reports.length} ${reports.length === 1 ? 'report' : 'reports'} · Live cross-object data`}
+        actions={(
+          <>
+            <div className="w-44">
+              <Select
+                value={datePreset}
+                onChange={setDatePreset}
+                aria-label="Dashboard date range override"
+                options={DATE_OVERRIDE_OPTIONS}
+              />
+            </div>
+            <Button size="sm" onClick={() => setRefreshNonce((n) => n + 1)} disabled={busy}>
+              Refresh
+            </Button>
             {session.isOwner && (
-              <Button size="sm" onClick={() => navigate('/reports')}>Browse templates</Button>
+              <>
+                <Button size="sm" variant="accent" onClick={() => setAddReportsOpen(true)} disabled={busy}>
+                  + Add report
+                </Button>
+                {reports.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant={editingLayout ? 'primary' : 'secondary'}
+                    onClick={() => setEditingLayout((v) => !v)}
+                  >
+                    {editingLayout ? 'Done' : 'Edit layout'}
+                  </Button>
+                )}
+                <ActionsMenu
+                  label="Dashboard actions"
+                  items={[
+                    { label: 'Rename / edit details', onClick: () => setEditModalOpen(true) },
+                    { label: 'Duplicate dashboard', onClick: duplicateDashboard },
+                    { label: dashboard.is_default ? 'Unset default' : 'Set as default', onClick: toggleDefault },
+                    { label: 'Build new report', onClick: () => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`) },
+                    { label: 'Create another dashboard', onClick: onOpenCreate },
+                    { label: 'Delete dashboard', tone: 'danger', onClick: deleteDashboard },
+                  ]}
+                />
+              </>
+            )}
+          </>
+        )}
+      />
+
+      <ErrorNotice error={error} />
+
+      {editingLayout && reports.length > 0 && (
+        <Notice tone="info">
+          Layout mode: use <strong>← / →</strong> to reorder tiles, toggle <strong>Half / Full width</strong>, or remove reports from this dashboard. Removing a tile keeps the saved report.
+        </Notice>
+      )}
+
+      {reports.length === 0 ? (
+        <Card>
+          <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
+            <div className="max-w-md space-y-1">
+              <p className="font-display text-base font-bold text-ink">No reports on this dashboard yet</p>
+              <p className="text-xs text-muted">
+                Add any saved custom report from your library, or build a new cross-object chart, table, or pivot directly for this dashboard.
+              </p>
+            </div>
+            {session.isOwner && (
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button variant="primary" size="sm" onClick={() => setAddReportsOpen(true)}>+ Add existing report</Button>
+                <Button variant="accent" size="sm" onClick={() => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`)}>
+                  + Build new report
+                </Button>
+              </div>
             )}
           </div>
         </Card>
+      ) : (
+        <div className="grid gap-3 xl:grid-cols-2">
+          {reports.map((rep, idx) => (
+            <CustomDashboardTile
+              key={rep.id}
+              report={rep}
+              datePreset={datePreset}
+              refreshNonce={refreshNonce}
+              editingLayout={editingLayout}
+              isOwner={session.isOwner}
+              isFirst={idx === 0}
+              isLast={idx === reports.length - 1}
+              busy={busy}
+              onMoveLeft={() => moveTile(idx, -1)}
+              onMoveRight={() => moveTile(idx, 1)}
+              onToggleWidth={() => toggleTileWidth(idx)}
+              onRemove={() => removeTile(rep.id)}
+            />
+          ))}
+        </div>
       )}
+
+      <DashboardFormModal
+        open={editModalOpen}
+        dashboard={dashboard}
+        onClose={() => setEditModalOpen(false)}
+        onSaved={() => reloadAll()}
+      />
+      <AddReportsToDashboardModal
+        open={addReportsOpen}
+        dashboard={dashboard}
+        onClose={() => setAddReportsOpen(false)}
+        onSaved={() => reloadAll()}
+      />
     </div>
   );
 }
 
-function PinnedReportTile({ report, onUnpin }) {
+function CustomDashboardTile({
+  report,
+  datePreset,
+  refreshNonce,
+  editingLayout,
+  isOwner,
+  isFirst,
+  isLast,
+  busy,
+  onMoveLeft,
+  onMoveRight,
+  onToggleWidth,
+  onRemove,
+}) {
   const session = useSession();
   const entityId = session.entity?.id || null;
+  const isFull = Number(report.width) === 2;
   const runLoad = useLoad(
-    () => api.post(`/api/report-builder/reports/${encodeURIComponent(report.id)}/run`, { entity_id: entityId }),
-    `dash-rep-${report.id}-${entityId || 'all'}`,
+    () => api.post(`/api/report-builder/reports/${encodeURIComponent(report.id)}/run`, {
+      entity_id: entityId,
+      ...(datePreset ? { dateRangeOverride: { preset: datePreset } } : {}),
+    }),
+    `cd-rep-${report.id}-${entityId || 'all'}-${datePreset || 'default'}-${refreshNonce}`,
   );
   const result = runLoad.data?.result;
 
   return (
-    <Card
-      title={report.name}
-      subtitle={result ? `${result.objectLabel} · ${(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} records` : report.description || undefined}
-      actions={(
-        <>
-          <a href={`#/reports/${report.id}`} className="text-xs font-medium text-teal hover:underline">Edit</a>
-          {onUnpin && (
-            <button type="button" onClick={onUnpin} className="text-xs text-muted hover:text-ink">Unpin</button>
-          )}
-        </>
-      )}
-    >
-      {runLoad.loading && !result ? (
-        <Loading />
-      ) : runLoad.error ? (
-        <ErrorNotice error={runLoad.error} onRetry={runLoad.reload} />
-      ) : (
-        <ReportChart result={result} height={220} compact />
-      )}
-    </Card>
+    <div className={cx('min-w-0', isFull && 'xl:col-span-2')}>
+      <Card
+        title={report.name}
+        subtitle={result ? `${result.objectLabel} · ${(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} records` : report.description || undefined}
+        actions={editingLayout ? (
+          <div className="flex flex-wrap items-center gap-1">
+            <Button size="sm" variant="ghost" disabled={busy || isFirst} onClick={onMoveLeft} aria-label="Move earlier">←</Button>
+            <Button size="sm" variant="ghost" disabled={busy || isLast} onClick={onMoveRight} aria-label="Move later">→</Button>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={onToggleWidth}>
+              {isFull ? 'Half' : 'Full'}
+            </Button>
+            <Button size="sm" variant="danger" disabled={busy} onClick={onRemove}>Remove</Button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <a href={`#/reports/${encodeURIComponent(report.id)}`} className="text-xs font-medium text-teal hover:underline">Edit</a>
+            {isOwner && (
+              <ActionsMenu
+                label={`Actions for ${report.name}`}
+                items={[
+                  { label: isFull ? 'Half width' : 'Full width', onClick: onToggleWidth },
+                  ...(!isFirst ? [{ label: 'Move earlier', onClick: onMoveLeft }] : []),
+                  ...(!isLast ? [{ label: 'Move later', onClick: onMoveRight }] : []),
+                  { label: 'Edit report', onClick: () => navigate(`/reports/${encodeURIComponent(report.id)}`) },
+                  { label: 'Remove from dashboard', tone: 'danger', onClick: onRemove },
+                ]}
+              />
+            )}
+          </div>
+        )}
+      >
+        {runLoad.loading && !result ? (
+          <Loading />
+        ) : runLoad.error ? (
+          <ErrorNotice error={runLoad.error} onRetry={runLoad.reload} />
+        ) : (
+          <ReportChart result={result} height={isFull ? 280 : 230} compact={!isFull} />
+        )}
+      </Card>
+    </div>
   );
 }
+

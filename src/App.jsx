@@ -1462,7 +1462,7 @@ function Shell() {
     case 'company': page = <CompanyPage id={id} />; break;
     case 'growth': page=<Investor/>; break;
     case 'finance': page = <FinancePage tab={id} />; break;
-    case 'dashboards': page = <DashboardsPage />; break;
+    case 'dashboards': page = <DashboardsPage id={id} />; break;
     case 'reports': page = <ReportBuilderPage id={id} />; break;
     case 'statement': page = <StatementPage id={id} />; break;
     case 'settings': page = <SettingsPage section={id} />; break;

@@ -208,4 +208,151 @@ describe('Custom Report Builder', () => {
     expect(del1.statusCode).toBe(200);
     expect(del2.statusCode).toBe(200);
   });
+
+  it('supports HubSpot-style custom dashboards CRUD, layout, duplicate, filtering, date override, and member scoping', async () => {
+    // Create two dashboards; making B default must unset A.
+    const dARes = await inject('POST', '/api/report-builder/dashboards', {
+      name: 'Acquisitions',
+      description: 'Deal pipeline tracking',
+      is_default: true,
+    });
+    expect(dARes.statusCode).toBe(201);
+    const dA = JSON.parse(dARes.body);
+    expect(dA.is_default).toBe(true);
+
+    const dBRes = await inject('POST', '/api/report-builder/dashboards', {
+      name: 'Portfolio Ops',
+      description: 'Properties & tasks',
+      is_default: true,
+      owner_only: false,
+    });
+    expect(dBRes.statusCode).toBe(201);
+    const dB = JSON.parse(dBRes.body);
+    expect(dB.is_default).toBe(true);
+
+    const list1 = JSON.parse((await inject('GET', '/api/report-builder/dashboards')).body);
+    expect(list1.find((d) => d.id === dA.id).is_default).toBe(false);
+    expect(list1.find((d) => d.id === dB.id).is_default).toBe(true);
+
+    // Rename dashboard A
+    const renameRes = await inject('PATCH', `/api/report-builder/dashboards/${dA.id}`, {
+      name: 'Acquisitions & Sourcing',
+      description: 'Renamed description',
+    });
+    expect(renameRes.statusCode).toBe(200);
+    const renamed = JSON.parse(renameRes.body);
+    expect(renamed.name).toBe('Acquisitions & Sourcing');
+    expect(renamed.description).toBe('Renamed description');
+
+    // Create a shared (properties) report assigned directly to dashboard B via dashboard_ids
+    const repPropsRes = await inject('POST', '/api/report-builder/reports', {
+      name: 'Properties by entity',
+      object_type: 'properties',
+      dashboard_ids: [dB.id],
+      config: { chartType: 'bar', groupBy: 'entity.name', metrics: [{ field: 'id', agg: 'count' }], dateRange: { preset: 'all_time', field: 'acquired_on' } },
+    });
+    expect(repPropsRes.statusCode).toBe(201);
+    const repProps = JSON.parse(repPropsRes.body);
+    expect(repProps.dashboards.map((d) => d.id)).toEqual([dB.id]);
+
+    // Create an owner-only (deals) report without any dashboard initially
+    const repDealsRes = await inject('POST', '/api/report-builder/reports', {
+      name: 'Deals by strategy',
+      object_type: 'deals',
+      config: { chartType: 'donut', groupBy: 'strategy', metrics: [{ field: 'asking_price', agg: 'sum' }] },
+    });
+    expect(repDealsRes.statusCode).toBe(201);
+    const repDeals = JSON.parse(repDealsRes.body);
+    expect(repDeals.dashboards).toEqual([]);
+
+    // Filter reports by dashboard_id and __none__
+    const onB = JSON.parse((await inject('GET', `/api/report-builder/reports?dashboard_id=${dB.id}`)).body);
+    expect(onB.some((r) => r.id === repProps.id)).toBe(true);
+    expect(onB.some((r) => r.id === repDeals.id)).toBe(false);
+
+    const unassigned = JSON.parse((await inject('GET', '/api/report-builder/reports?dashboard_id=__none__')).body);
+    expect(unassigned.some((r) => r.id === repDeals.id)).toBe(true);
+    expect(unassigned.some((r) => r.id === repProps.id)).toBe(false);
+
+    // Attach deals report to dashboard B via POST /:id/reports
+    const attachRes = await inject('POST', `/api/report-builder/dashboards/${dB.id}/reports`, {
+      report_id: repDeals.id,
+      width: 1,
+    });
+    expect(attachRes.statusCode).toBe(200);
+    expect(JSON.parse(attachRes.body).reports.length).toBe(2);
+
+    // Reorder and resize tiles on dashboard B
+    const layoutRes = await inject('PATCH', `/api/report-builder/dashboards/${dB.id}/layout`, {
+      items: [
+        { report_id: repDeals.id, position: 0, width: 2 },
+        { report_id: repProps.id, position: 1, width: 1 },
+      ],
+    });
+    expect(layoutRes.statusCode).toBe(200);
+    const laidOut = JSON.parse(layoutRes.body);
+    expect(laidOut.reports.map((r) => r.id)).toEqual([repDeals.id, repProps.id]);
+    expect(laidOut.reports[0].width).toBe(2);
+    expect(laidOut.reports[1].width).toBe(1);
+
+    // Run report with dateRangeOverride (must preserve original dateRange.field)
+    const runOverride = await inject('POST', `/api/report-builder/reports/${repProps.id}/run`, {
+      dateRangeOverride: { preset: 'this_year' },
+    });
+    expect(runOverride.statusCode).toBe(200);
+    const roBody = JSON.parse(runOverride.body);
+    expect(roBody.result.config.dateRange.field).toBe('acquired_on');
+    expect(roBody.result.config.dateRange.preset).toBe('this_year');
+
+    // Duplicate dashboard B
+    const dupDashRes = await inject('POST', `/api/report-builder/dashboards/${dB.id}/duplicate`, {});
+    expect(dupDashRes.statusCode).toBe(201);
+    const dupDash = JSON.parse(dupDashRes.body);
+    expect(dupDash.name).toBe('Portfolio Ops (copy)');
+    expect(dupDash.is_default).toBe(false);
+    expect(dupDash.reports.map((r) => r.id)).toEqual([repDeals.id, repProps.id]);
+    expect(dupDash.reports[0].width).toBe(2);
+
+    // Member access checks (u-mem / mem-tok already created above with read access to e1)
+    const memCreate = await app.inject({
+      method: 'POST',
+      url: '/api/report-builder/dashboards',
+      headers: { authorization: 'Bearer mem-tok' },
+      payload: { name: 'Forbidden dash' },
+    });
+    expect(memCreate.statusCode).toBe(403);
+
+    const memDashList = JSON.parse((await app.inject({
+      method: 'GET',
+      url: '/api/report-builder/dashboards',
+      headers: { authorization: 'Bearer mem-tok' },
+    })).body);
+    const memB = memDashList.find((d) => d.id === dB.id);
+    expect(memB).toBeTruthy();
+    expect(memB.report_count).toBe(1); // Only sees properties report, not owner-only deals report
+
+    const memBDetail = JSON.parse((await app.inject({
+      method: 'GET',
+      url: `/api/report-builder/dashboards/${dB.id}`,
+      headers: { authorization: 'Bearer mem-tok' },
+    })).body);
+    expect(memBDetail.reports.map((r) => r.id)).toEqual([repProps.id]);
+
+    // Remove report from dashboard B — underlying report must survive
+    const rmRes = await inject('DELETE', `/api/report-builder/dashboards/${dB.id}/reports/${repDeals.id}`);
+    expect(rmRes.statusCode).toBe(200);
+    expect(JSON.parse(rmRes.body).reports.map((r) => r.id)).toEqual([repProps.id]);
+    expect((await inject('GET', `/api/report-builder/reports/${repDeals.id}`)).statusCode).toBe(200);
+
+    // Delete dashboard B — underlying properties report must survive
+    const delDashB = await inject('DELETE', `/api/report-builder/dashboards/${dB.id}`);
+    expect(delDashB.statusCode).toBe(200);
+    expect((await inject('GET', `/api/report-builder/reports/${repProps.id}`)).statusCode).toBe(200);
+
+    // Clean up test fixtures
+    await inject('DELETE', `/api/report-builder/dashboards/${dA.id}`);
+    await inject('DELETE', `/api/report-builder/dashboards/${dupDash.id}`);
+    await inject('DELETE', `/api/report-builder/reports/${repProps.id}`);
+    await inject('DELETE', `/api/report-builder/reports/${repDeals.id}`);
+  });
 });
