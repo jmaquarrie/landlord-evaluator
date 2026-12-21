@@ -1,8 +1,9 @@
 import { MonthsChart } from './Books.jsx';
-import { useState } from 'react';
-import { Button, Card, Notice, Tag, cx } from '../../components/ui.jsx';
+import {calendarRows,calendarDay,weekOf} from '../../lib/calendar.js';
+import { createContext,useContext,useEffect,useState } from 'react';
+import { Button, Card as BaseCard, Notice, Tag, cx } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
-import { api, useLoad } from '../api.js';
+import { api, loadAll, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { ConnectPanel, EntityChip, ErrorNotice, Loading, PageHeader } from '../components.jsx';
 import { addDays, dayMonth, daysUntil, dueLabel, dueTone } from '../format.js';
@@ -12,8 +13,53 @@ import { tenancyFlags } from './PropertyPage.jsx';
 import { isInactiveDeal, milestoneStage } from '../../lib/defaults.js';
 import { useResearchSummary } from '../research.js';
 import { useDealReport } from './Investor.jsx';
-import { CallsInboxPanel, PendingApprovalsStrip } from '../components/CallsInbox.jsx';
+import { PendingApprovalsStrip } from '../components/CallsInbox.jsx';
 
+const DayContext=createContext(null);
+function TodayLayout({children}) {
+  const session=useSession();
+  const [day,setDay]=useState(()=>calendarDay(Date.now()));
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState(null);
+  useEffect(()=>{
+    const timer=setInterval(()=>setDay(calendarDay(Date.now())),15000);
+    return ()=>clearInterval(timer);
+  },[]);
+  const saved=session.preferences?.todayCards;
+  const hidden=saved?.day===day ? saved.hidden : [];
+  async function toggle(id) {
+    if(saving) return;
+    setSaving(true);
+    try {
+      await session.updatePreferences({todayCards:{day,hidden:hidden.includes(id)?hidden.filter(x=>x!==id):[...hidden,id]}});
+      setError(null);
+    }catch(e){setError(e);} finally {setSaving(false);}
+  }
+  return <DayContext.Provider value={{hidden,toggle,day}}><ErrorNotice error={error}/>{children}</DayContext.Provider>;
+}
+function Card({section,title,subtitle,children,actions,...props}){
+  const {hidden,toggle}=useContext(DayContext);
+  const id=section||title;
+  const closed=hidden.includes(id);
+  return <BaseCard {...props} collapsed={closed} onHeaderClick={e=>{if(!e.target.closest('a,button,input,select')) toggle(id);}} actions={!closed && actions} subtitle={!closed && subtitle}
+    title={<button type="button" aria-expanded={!closed} className="flex w-full items-center gap-2 text-left" onClick={()=>toggle(id)}>
+      <span aria-hidden>{closed?'▸':'▾'}</span>{title}</button>}>
+    {!closed && children}
+  </BaseCard>;
+}
+function MoneyLines({day,detail,entity,property}){
+  const lines=useLoad(()=>api.get('/api/reports/books',{from:day.slice(0,7)+'-01',to:day,detail,entity_id:entity,property_id:property}),
+    JSON.stringify([day,detail,entity,property]));
+  if(lines.loading) return <Loading/>;
+  if(lines.error) return <ErrorNotice error={lines.error}/>;
+  return <div className="mt-3 max-h-64 overflow-auto"><table className="w-full text-left text-xs">
+    <caption className="py-2 text-left font-semibold capitalize">{detail} this month</caption>
+    <thead><tr><th>Date</th><th>Item</th><th>Property</th><th className="text-right">Amount</th></tr></thead>
+    <tbody>{lines.data?.lines?.map(l=><tr key={l.id} className="border-t border-line">
+      <td className="whitespace-nowrap py-2">{dayMonth(l.date)}</td><td>{l.description||l.category}</td>
+      <td>{l.property_name||'—'}</td><td className="text-right">{money(Math.abs(l.amount))}</td></tr>)}</tbody>
+    </table>{!lines.data?.lines?.length && <p>No entries this month.</p>}</div>;
+}
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening';
@@ -29,7 +75,7 @@ export default function TodayPage() {
         eyebrow={`${date}${session.entity ? ` · ${session.entity.name}` : ''}`}
         title={`${greeting()}${name ? `, ${name}` : ''}.`}
       />
-      {session.status === 'ready' ? <Dashboard /> : (
+      {session.status === 'ready' ? <TodayLayout><Dashboard /></TodayLayout> : (
         <div className="space-y-2.5">
           <OfflineDealSummary />
           {session.status === 'loading' ? <Loading /> : <ConnectPanel />}
@@ -52,21 +98,25 @@ function SparkleIcon() {
 }
 
 function KpiLink({ href, label, value, hint, tone = 'neutral' }) {
+  const cards=useContext(DayContext);
+  const closed=cards?.hidden.includes(label);
   const valueTone = tone === 'danger' ? 'text-rose-700' : tone === 'accent' ? 'text-teal' : 'text-ink';
   return (
-    <a
-      href={href}
-      className="group min-w-0 rounded-2xl border border-line bg-white px-3.5 py-2.5 shadow-card transition hover:border-teal/50 hover:shadow-card-hover"
+    <section
+      onClick={e=>{if(closed && !e.target.closest('button')) cards.toggle(label);}}
+      className={cx("group min-w-0 rounded-2xl border border-line bg-white px-3.5 py-2.5 shadow-card transition hover:border-teal/50 hover:shadow-card-hover",closed && 'cursor-pointer self-start')}
     >
-      <div className="flex items-center justify-between gap-1">
+      <button type="button" aria-expanded={!closed} onClick={()=>cards ? cards.toggle(label) : location.hash=href} className="flex w-full items-center justify-between gap-1">
         <span className="truncate text-[10.5px] font-semibold uppercase tracking-wide text-muted">{label}</span>
-        <span className="text-[11px] text-muted/60 transition group-hover:translate-x-0.5 group-hover:text-teal" aria-hidden="true">→</span>
-      </div>
+        <span className="text-[11px] text-muted/60 transition group-hover:translate-x-0.5 group-hover:text-teal" aria-hidden="true">{closed?'▸':'▾'}</span>
+      </button>
+      {!closed && <a className="block" href={href}>
       <div className={cx('mt-0.5 truncate font-display text-xl font-bold leading-tight tabular-nums', valueTone)}>
         {value}
       </div>
       {hint && <div className="truncate text-[11px] text-muted">{hint}</div>}
-    </a>
+      </a>}
+    </section>
   );
 }
 
@@ -259,6 +309,8 @@ function TodayBriefing() {
 }
 
 function WeeklySummaryCard() {
+  const {day}=useContext(DayContext);
+  const [detail,setDetail]=useState(null);
   const session = useSession();
   const scopeType = session.property ? 'property' : session.entity ? 'entity' : 'all';
   const scopeId = session.property ? session.property.id : session.entity ? session.entity.id : '';
@@ -294,7 +346,7 @@ function WeeklySummaryCard() {
   const hasCurrentWeek = s?.hasCurrentWeek;
 
   return (
-    <Card
+    <Card section="weekly"
       title={
         <span className="inline-flex items-center gap-1.5">
           <SparkleIcon />
@@ -332,14 +384,14 @@ function WeeklySummaryCard() {
       )}
       {(m.income != null || m.net != null || m.equity != null) && (
         <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-line pt-2.5 text-xs">
-          <span className="rounded-lg border border-line bg-paper/70 px-2.5 py-1 tabular-nums">
+          <button type="button" aria-pressed={detail==='income'} onClick={()=>setDetail(detail==='income'?null:'income')} className="rounded-lg border border-line bg-paper/70 px-2.5 py-1 tabular-nums hover:border-teal aria-pressed:ring-1 aria-pressed:ring-teal">
             <span className="text-muted">Income: </span>
             <strong className="text-ink">{money(m.income)}</strong>
-          </span>
-          <span className="rounded-lg border border-line bg-paper/70 px-2.5 py-1 tabular-nums">
+          </button>
+          <button type="button" aria-pressed={detail==='costs'} onClick={()=>setDetail(detail==='costs'?null:'costs')} className="rounded-lg border border-line bg-paper/70 px-2.5 py-1 tabular-nums hover:border-teal aria-pressed:ring-1 aria-pressed:ring-teal">
             <span className="text-muted">Costs: </span>
             <strong className="text-ink">{money(m.costs)}</strong>
-          </span>
+          </button>
           <span className="rounded-lg border border-line bg-paper/70 px-2.5 py-1 tabular-nums">
             <span className="text-muted">Net: </span>
             <strong className={(m.net || 0) < 0 ? 'text-rose-700' : 'text-teal'}>{money(m.net)}</strong>
@@ -351,6 +403,7 @@ function WeeklySummaryCard() {
         </div>
       )}
       {!!s?.months?.length && <div className="mt-2"><MonthsChart months={s.months} height={175} /></div>}
+      {detail && <MoneyLines detail={detail} day={day} entity={session.property?.entity_id||session.entity?.id} property={session.property?.id}/>}
     </Card>
   );
 }
@@ -368,7 +421,7 @@ function UrgentAttentionBar({ runs }) {
   if (!rows.length) return null;
 
   return (
-    <Card
+    <Card section="attention"
       title={
         <span className="inline-flex items-center gap-1.5">
           <span>Recipe attention</span>
@@ -408,33 +461,9 @@ function UrgentAttentionBar({ runs }) {
   );
 }
 
-function ComingUpCard({ items, viewings }) {
+function ComingUpCard({ items }) {
   const [showAll, setShowAll] = useState(false);
-  const nowMs = Date.now();
-  const weekMs = nowMs + 7 * 86400000;
-
-  const viewingItems = (viewings || [])
-    .filter((v) => {
-      if (v.status === 'cancelled') return false;
-      const ts = Date.parse(v.scheduled_for);
-      return Number.isFinite(ts) && ts >= nowMs && ts <= weekMs;
-    })
-    .map((v) => ({
-      id: `vw-${v.id}`,
-      when: v.scheduled_for.slice(0, 10),
-      sortAt: Date.parse(v.scheduled_for),
-      title: v.title,
-      detail: [
-        v.event_type === 'event' ? 'Event' : 'Viewing',
-        new Date(v.scheduled_for).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-        v.address,
-      ].filter(Boolean).join(' · '),
-      href: `#/viewings/${encodeURIComponent(v.id)}`,
-      tone: 'accent',
-    }));
-
   const merged = [
-    ...viewingItems,
     ...(items || []).map((i) => ({ ...i, sortAt: i.when ? Date.parse(i.when) : 0 })),
   ].sort((a, b) => (a.sortAt || 0) - (b.sortAt || 0));
 
@@ -443,7 +472,7 @@ function ComingUpCard({ items, viewings }) {
   return (
     <Card
       title="Coming up"
-      subtitle="Next 7 days viewings, tasks & due dates"
+      subtitle="Tasks and due dates"
       actions={
         <div className="flex items-center gap-2 text-xs font-medium">
           <a href="#/viewings" className="text-teal hover:underline">Calendar →</a>
@@ -452,7 +481,7 @@ function ComingUpCard({ items, viewings }) {
       }
     >
       {merged.length === 0 ? (
-        <p className="text-[13px] text-muted">Nothing due right now. Viewings, compliance dates, and tasks appear here automatically.</p>
+        <p className="text-[13px] text-muted">Nothing due right now. Compliance dates and tasks appear here automatically.</p>
       ) : (
         <ul className="divide-y divide-line/80">
           {visible.map((i) => (
@@ -491,7 +520,10 @@ function ComingUpCard({ items, viewings }) {
 }
 
 function QuickLinksStrip({ newListingsCount }) {
+  const {isOwner}=useSession();
   const links = [
+    {href:'#/calls',title:'Calls',sub:'Review phone calls'},
+    {href:'#/email',title:'Email',sub:'Inbox and replies'},
     { href: '#/dashboards', title: 'Sales & Analytics', sub: 'Pipeline completion & custom widgets' },
     { href: '#/deal-inbox', title: 'Deal Inbox', sub: newListingsCount ? `${newListingsCount} new matches` : 'Portal searches & map view' },
     { href: '#/growth', title: 'Capital Planner', sub: 'Growth forecasts & goals' },
@@ -499,12 +531,9 @@ function QuickLinksStrip({ newListingsCount }) {
     { href: '#/finance', title: 'Finance', sub: 'Bank transactions & statements' },
   ];
   return (
-    <section aria-label="Reports and workspaces" className="pt-1">
-      <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
-        Explore reports &amp; workspaces
-      </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        {links.map((l) => (
+    <Card title="Reports and workspaces">
+      <div className="flex flex-wrap gap-2">
+        {links.filter(l=>isOwner||!['#/calls','#/recipes/runs'].includes(l.href)).map((l) => (
           <a
             key={l.href}
             href={l.href}
@@ -514,11 +543,11 @@ function QuickLinksStrip({ newListingsCount }) {
               <span className="truncate">{l.title}</span>
               <span className="shrink-0 text-xs text-muted/60 group-hover:text-teal" aria-hidden="true">→</span>
             </div>
-            <div className="truncate text-[11px] text-muted">{l.sub}</div>
+
           </a>
         ))}
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -536,6 +565,8 @@ function OfflineDealSummary() {
 }
 
 function Dashboard() {
+  const cards=useContext(DayContext);
+  const {day}=cards;
   const session = useSession();
   const { deals } = useStore();
   const researchSummary = useResearchSummary(session.isOwner);
@@ -547,17 +578,17 @@ function Dashboard() {
       api.get('/api/loans', filter),
       api.get('/api/insurance', filter),
       api.get('/api/projects', filter),
-      api.get('/api/tasks', { limit: 5000 }),
+      loadAll('tasks'),
       api.get('/api/config/settings'),
       api.get('/api/tenancies', { limit: 5000 }),
       session.isOwner ? api.get('/api/freeagent/reconciliation').catch(() => []) : [],
       filter.entity_id ? [] : api.get('/api/follow-ups', { within: 3 }).catch(() => []),
       session.isOwner ? api.get('/api/runs', { limit: 40 }).catch(() => []) : [],
       session.isOwner ? api.get('/api/email', { needs_attention: 'true', limit: 30 }).catch(() => []) : [],
-      session.isOwner ? api.get('/api/viewings', { limit: 200, sort: 'scheduled_for', dir: 'asc' }).catch(() => []) : [],
+      session.isOwner ? loadAll('viewings',{sort:'scheduled_for',dir:'asc'}) : [],
     ]);
     return { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps, runs, attentionEmails, viewings };
-  }, JSON.stringify(filter));
+  }, JSON.stringify([filter,day]));
 
   if (data.loading && !data.data) return <Loading />;
   if (data.error) return <ErrorNotice error={data.error} onRetry={data.reload} />;
@@ -613,18 +644,19 @@ function Dashboard() {
   const attentionTotal = items.length + urgentEmailCount + importantRunCount;
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
-  const totalDebt = Math.round(loans.reduce((t, l) => t + (l.balance || 0), 0));
+  const [start,end]=weekOf(day);
+  const week=calendarRows(viewings,tasks).filter(v=>v.status!=='cancelled' && calendarDay(v.scheduled_for)>=start && calendarDay(v.scheduled_for)<end);
 
   return (
     <div className="space-y-3.5 sm:space-y-4">
-      {session.isOwner && <PendingApprovalsStrip onChanged={data.reload} />}
+      {session.isOwner && <PendingApprovalsStrip cards={cards} onChanged={data.reload} />}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <KpiLink
           href={urgentEmailCount > 0 ? '#/email' : '#/dashboards'}
           label="Needs attention"
           value={String(attentionTotal)}
           tone={overdue > 0 || urgentEmailCount > 0 ? 'danger' : 'neutral'}
-          hint={overdue ? `${overdue} overdue` : urgentEmailCount ? `${urgentEmailCount} flagged email${urgentEmailCount === 1 ? '' : 's'}` : 'All clear'}
+          hint={overdue ? `${overdue} overdue` : urgentEmailCount ? `${urgentEmailCount} flagged email${urgentEmailCount === 1 ? '' : 's'}` : attentionTotal ? 'Review items' : 'All clear'}
         />
         <KpiLink
           href="#/deals"
@@ -640,10 +672,10 @@ function Dashboard() {
           hint={live.some((x) => x.prog.behind) ? 'Some behind plan' : 'On plan'}
         />
         <KpiLink
-          href="#/portfolio"
-          label="Portfolio"
-          value={String(properties.length)}
-          hint={`£${totalDebt.toLocaleString('en-GB')} borrowing`}
+          href={session.isOwner ? "#/viewings":"#/tasks"}
+          label="Calendar this week"
+          value={String(week.length)}
+          hint={week.find(v=>calendarDay(v.scheduled_for)>=day)?.title || 'Open calendar →'}
         />
       </div>
 
@@ -657,10 +689,15 @@ function Dashboard() {
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-3">
           {session.isOwner && <UrgentAttentionBar runs={runs} />}
-          {session.isOwner && <CallsInboxPanel emails={attentionEmails} onEmailsChanged={data.reload} />}
+          <Card title="This week" actions={<a href="#/viewings" className="text-xs text-teal">Full calendar →</a>}>
+            {week.slice(0,5).map(v=><a key={v.id} href={v.href} className="flex gap-3 border-t border-line py-2 text-sm">
+              <span className="shrink-0 text-muted">{dayMonth(calendarDay(v.scheduled_for))}</span><span className="truncate">{v.title}</span>
+              <span className="ml-auto text-xs text-teal">{v.category}</span></a>)}
+            {!week.length && <p className="text-sm text-muted">No calendar entries this week.</p>}
+          </Card>
         </div>
         <div className="min-w-0 space-y-3">
-          <ComingUpCard items={items} viewings={session.isOwner ? viewings : []} />
+          <ComingUpCard items={items} />
         </div>
       </div>
 

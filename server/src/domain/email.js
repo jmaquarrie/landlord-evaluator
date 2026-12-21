@@ -797,7 +797,7 @@ Keep attention_reason concise (under 100 chars) or null when needs_attention=fal
 
 export async function classifyPendingAttention(db, { limit = 50, force = false, ai = null, env = process.env, fetchImpl = fetch, actor = 'owner' } = {}) {
   const cap = Math.min(200, Math.max(1, Number(limit) || 50));
-  const resolvedAi = await resolveExtractAi(db, { ai, env });
+  const resolvedAi = await resolveExtractAi(db, { ai, env, fn:'email_sync' });
   const { rows } = await db.query(
     `SELECT * FROM emails
       WHERE direction = 'in' AND NOT resolved AND status NOT IN ('done', 'ignored')
@@ -991,8 +991,7 @@ async function readAttachmentText(db, storage, att) {
 }
 
 async function resolveExtractAi(db, { ai = null, env = process.env, fn = 'finance' } = {}) {
-  if (ai?.url && ai?.model) return ai;
-  const primary = await resolveAiForFunction(db, fn, { env });
+  const primary = await resolveAiForFunction(db, fn, { env, fallbackAi:ai });
   if (primary) return primary;
   if (fn !== 'email_sync') {
     const fallback = await resolveAiForFunction(db, 'email_sync', { env });
@@ -1004,7 +1003,7 @@ async function resolveExtractAi(db, { ai = null, env = process.env, fn = 'financ
 /** F-51: Extract invoice fields from an email and its attachments using chatJson(), returning a proposal for owner confirmation. */
 export async function extractInvoiceFromEmail(db, id, { storage = null, ai = null, env = process.env, fetchImpl = fetch, actor = 'owner' } = {}) {
   const { email } = await getEmail(db, id);
-  const resolvedAi = await resolveExtractAi(db, { ai, env });
+  const resolvedAi = await resolveExtractAi(db, { ai, env, fn:'invoice' });
   if (!resolvedAi) throw badRequest('Configure an AI model or Hermes agent in Settings before extracting invoices.');
 
   const atts = (await db.query('SELECT * FROM attachments WHERE email_id = $1 ORDER BY created_at', [id])).rows;

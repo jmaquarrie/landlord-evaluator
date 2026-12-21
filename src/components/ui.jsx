@@ -6,11 +6,11 @@ export function cx(...parts) {
   return parts.filter(Boolean).join(' ');
 }
 
-export function Card({ title, subtitle, actions, children, className, padded = true }) {
+export function Card({ title, subtitle, actions, children, className, padded = true, onHeaderClick, collapsed }) {
   return (
-    <section className={cx('rounded-2xl border border-line bg-white shadow-card', padded && 'p-3.5 sm:p-4', className)}>
+    <section onClick={collapsed ? onHeaderClick : undefined} className={cx('rounded-2xl border border-line bg-white shadow-card', collapsed && 'cursor-pointer self-start', padded && 'p-3.5 sm:p-4', className)}>
       {(title || actions) && (
-        <header className="mb-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <header onClick={collapsed ? undefined : onHeaderClick} className={cx('flex flex-wrap items-center justify-between gap-x-2 gap-y-1',!collapsed && 'mb-2.5',onHeaderClick && 'cursor-pointer')}>
           <div className="min-w-0">
             {title && <h2 className="text-[13px] font-semibold tracking-tight text-ink sm:text-sm">{title}</h2>}
             {subtitle && <p className="text-[11px] leading-snug text-muted">{subtitle}</p>}
@@ -385,7 +385,7 @@ export function Modal({ open, title, onClose, children, footer, wide }) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={cx('flex max-h-[90dvh] w-full flex-col rounded-t-2xl bg-white text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
+        className={cx('flex min-w-0 max-h-[90dvh] w-full flex-col rounded-t-2xl bg-white text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <header className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
@@ -394,7 +394,7 @@ export function Modal({ open, title, onClose, children, footer, wide }) {
             ✕
           </button>
         </header>
-        <div className={cx('min-h-0 flex-1 overflow-y-auto px-4 py-3.5', !footer && 'pb-safe')}>{children}</div>
+        <div className={cx('min-h-0 min-w-0 flex-1 overflow-auto px-4 py-3.5', !footer && 'pb-safe')}>{children}</div>
         {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-2.5 pb-safe">{footer}</footer>}
       </div>
     </div>, document.body

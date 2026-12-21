@@ -504,10 +504,11 @@ function EmailDetail({ id, onChanged }) {
             {e.received_by && <p className="text-sm text-muted">{e.direction === 'out' ? 'From' : 'To'} <span className="font-medium text-ink">{e.received_by}</span></p>}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
-            {e.direction !== 'out' && <RecordRecipe type="email" record={e}/>}
+            <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'}>
             <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
             {e.status !== 'done' ? <Button size="sm" onClick={() => patch({ status: 'done' })}>Done</Button> : <Button size="sm" onClick={() => patch({ status: 'read' })}>Reopen</Button>}
             {e.status !== 'ignored' && <Button size="sm" variant="ghost" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>}
+            </RecordRecipe>
           </div>
         </div>
 

@@ -1,3 +1,4 @@
+import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
 import { useEffect, useRef, useState } from 'react';
 import { Button, Card, cx, EmptyState, Notice, Select, Spinner, Tag, TextInput, Toggle } from '../components/ui.jsx';
@@ -740,18 +741,11 @@ function MenuList({ items, onPick, style, className }) {
 
 /** "Actions ▾" button with a dropdown, as on a HubSpot record. */
 export function ActionsMenu({ items, label = 'Actions' }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, [open]);
-  return (
-    <div ref={ref} className="relative inline-block">
-      <Button onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}>{label} <span aria-hidden="true">▾</span></Button>
-      {open && <MenuList className="absolute right-0 top-full mt-1" items={items} onPick={() => setOpen(false)} />}
-    </div>
-  );
+  return <ObjectActions label={label}>
+    {items.filter(Boolean).map((item,index)=>item==='divider'
+      ? <hr key={index} className="border-line"/>
+      : <Button key={item.label} size="sm" disabled={item.disabled} variant={item.danger?'danger':'ghost'} onClick={item.onClick}>
+          {item.label}{item.hint && <span className="text-xs text-muted">{item.hint}</span>}
+        </Button>)}
+  </ObjectActions>;
 }

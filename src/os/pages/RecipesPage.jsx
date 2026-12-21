@@ -370,6 +370,7 @@ function summariseTrigger(trigger) {
 }
 
 function stepRefLabel(id, steps) {
+  if(id==='__end__') return 'End recipe';
   if (!id) return null;
   const found = (steps || []).find((s) => s.id === id);
   return found ? (found.name || found.label || found.id) : `${id}`;
@@ -467,7 +468,7 @@ function stepTargetIds(step) {
     if (cfg.else) targets.push(cfg.else);
     if (cfg.defaultNext) targets.push(cfg.defaultNext);
   }
-  return targets;
+  return targets.filter(id=>id!=='__end__');
 }
 
 function validateRecipeLocally(recipe) {
@@ -1216,7 +1217,7 @@ function DraftWithAiModal({ onClose, onDrafted }) {
     >
       <form onSubmit={submit} className="space-y-3">
         <Notice tone="neutral">
-          AI generates a draft recipe for you to inspect and edit. Drafts are never saved or run automatically.
+          Generating a draft replaces the steps in this editor. Review before saving or running. <a className="text-teal underline" href="#/settings/assistant">Choose Recipe AI Builder agent</a>
         </Notice>
         <ErrorNotice error={error} />
         <TextArea
@@ -1458,6 +1459,7 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onMove, onDuplica
   const currentIdx = allSteps.findIndex((s) => s.id === step.id);
   const earlierSteps = currentIdx > 0 ? allSteps.slice(0, currentIdx) : [];
   const otherStepOptions = [
+    { value:'__end__',label:'End recipe' },
     { value: '', label: 'Next step in recipe (or end)' },
     ...allSteps.filter((s) => s.id !== form.id).map((s) => ({ value: s.id, label: `${s.name || s.label || s.id} (${s.id})` })),
   ];
@@ -2206,12 +2208,12 @@ function stepRoutesForCard(step, allSteps) {
     const ok = nextObj?.onSuccess || step.onSuccess;
     const to = nextObj?.onTimeout || step.onTimeout;
     routes.push({
-      badge: 'Route A',
+      badge: 'Route A', target:ok||undefined,
       tone: 'emerald',
       text: `Reply received → ${ok ? stepRefLabel(ok, allSteps) : 'Next step'}`,
     });
     routes.push({
-      badge: 'Route B',
+      badge: 'Route B', target:to||'__end__',
       tone: 'amber',
       text: `No reply → ${to ? stepRefLabel(to, allSteps) : 'End'}`,
     });
@@ -2225,7 +2227,7 @@ function stepRoutesForCard(step, allSteps) {
       routes.push({
         badge: `Route ${String.fromCharCode(65 + idx)}`,
         tone: idx === 0 ? 'emerald' : 'amber',
-        text: `${cond} → ${dest}`,
+        target:target||undefined, text: `${cond} → ${dest}`,
       });
     });
     const fallback = cfg.else || cfg.defaultNext || nextObj?.else || nextObj?.default;
@@ -2233,7 +2235,7 @@ function stepRoutesForCard(step, allSteps) {
       routes.push({
         badge: `Route ${String.fromCharCode(65 + Math.max(1, rules.length))}`,
         tone: 'amber',
-        text: `Otherwise → ${fallback ? stepRefLabel(fallback, allSteps) : 'Next step'}`,
+        target:fallback||undefined, text: `Otherwise → ${fallback ? stepRefLabel(fallback, allSteps) : 'Next step'}`,
       });
     }
   } else if (t === 'approval.ask') {
@@ -2241,14 +2243,14 @@ function stepRoutesForCard(step, allSteps) {
     const fail = nextObj?.onFailure || nextObj?.onExpired || step.onRejected || step.onExpired;
     if (ok || fail) {
       routes.push({
-        badge: 'Route A',
+        badge: 'Route A', target:ok||undefined,
         tone: 'emerald',
         text: `Approved → ${ok ? stepRefLabel(ok, allSteps) : 'Continue'}`,
       });
       routes.push({
         badge: 'Route B',
         tone: 'amber',
-        text: `Declined → ${fail ? stepRefLabel(fail, allSteps) : 'Stop'}`,
+        target:fail||'__end__', text: `Declined → ${fail ? stepRefLabel(fail, allSteps) : 'Stop'}`,
       });
     }
   }
@@ -2332,6 +2334,7 @@ function RecipeQuickSearch({ currentId }) {
 
 function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const isNew = !recipeId || recipeId === 'new';
+  const [focus,setFocus]=useState(null);
   const [draftOpen,setDraftOpen]=useState(()=>isNew && hashQuery().draft==='ai');
   const load = useLoad(
     () => (isNew ? Promise.resolve(initialDraft || blankRecipe()) : api.get(`/api/recipes/${recipeId}`)),
@@ -2548,6 +2551,22 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   if (!recipe) return null;
 
   const steps = recipe.steps || [];
+  const visible = new Set();
+  const source = steps.findIndex(s=>s.id===focus?.id);
+  if(source>=0) {
+    const route = stepRoutesForCard(steps[source],steps)[focus.index];
+    const pending = [route?.target ?? steps[source+1]?.id];
+    while(pending.length) {
+      const id=pending.pop();
+      const index=steps.findIndex(s=>s.id===id);
+      if(index<0 || visible.has(id)) continue;
+      visible.add(id);
+      const node=steps[index];
+      pending.push(...stepTargetIds(node));
+      if(node.next!==null && !node.config?.end && typeof node.next!=='string' &&
+          node.next?.onSuccess===undefined && !node.config?.else && !node.config?.defaultNext) pending.push(steps[index+1]?.id);
+    }
+  }
   const trigger = recipe.trigger || { kind: 'manual' };
   const limits = recipe.limits || {};
   const callHours = limits.callHours || { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] };
@@ -2589,7 +2608,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           <RecipeQuickSearch currentId={recipe.id} />
           <SafetyGatePill />
           {recipe.id && <ActivityButton type="recipe" id={recipe.id}/>}
-          {isNew && !recipe.steps?.length && <Button size="sm" onClick={()=>setDraftOpen(true)}>Draft with AI</Button>}
+          {isNew && <Button size="sm" onClick={()=>setDraftOpen(true)}>Build sequence with AI</Button>}
           <Button size="sm" disabled={busy} onClick={() => launchRunModal(true)}>
             Dry Run
           </Button>
@@ -2718,6 +2737,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             ) : (
               <div className="flex flex-col">
                 {steps.map((s, idx) => {
+                  if(source>=0 && idx>source && !visible.has(s.id)) return null;
                   const meta = stepMeta(s.type);
                   const theme = stepTheme(s.type);
                   const routes = stepRoutesForCard(s, steps);
@@ -2766,9 +2786,10 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                       {routes.length > 0 && (
                         <div className="ml-5 mt-1.5 flex flex-wrap gap-2 pl-4 relative before:absolute before:left-0 before:top-0 before:h-4 before:w-3 before:rounded-bl-lg before:border-b-2 before:border-l-2 before:border-line sm:ml-7">
                           {routes.map((rt, ri) => (
-                            <div
+                            <button type="button" aria-pressed={source===idx && focus?.index===ri}
+                              onClick={()=>setFocus(source===idx && focus?.index===ri ? null : {id:s.id,index:ri})}
                               key={ri}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-2.5 py-1.5 text-[11.5px] shadow-sm"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-2.5 py-1.5 text-[11.5px] shadow-sm aria-pressed:ring-2 aria-pressed:ring-teal"
                             >
                               <span className={cx(
                                 'rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold text-white',
@@ -2777,7 +2798,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                                 {rt.badge}
                               </span>
                               <span className="font-medium text-ink">{rt.text}</span>
-                            </div>
+                            </button>
                           ))}
                         </div>
                       )}
@@ -3349,7 +3370,7 @@ function RunTimelineView({ runId }) {
                           <Tag tone={em.direction === 'in' ? 'accent' : 'info'}>{em.direction === 'in' ? 'Inbound email' : 'Mock outbound email'}</Tag>
                           <span className="truncate font-semibold text-ink">{em.subject}</span>
                         </div>
-                        {em.direction === 'out' && (
+                        {run?.dry_run && em.direction === 'out' && (
                           <Button
                             size="sm"
                             onClick={() => {

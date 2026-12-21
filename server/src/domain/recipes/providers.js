@@ -1,3 +1,4 @@
+import {badRequest} from '../errors.js';
 // Telephony (Mock / Vapi), SMS (Mock / Twilio), Email (Mock / Hermes),
 // Notifications (Mock / Telegram / ntfy / webhook), LLM (chatJson with heuristic fallback),
 // encrypted secret storage, and webhook signature verification.
@@ -1387,53 +1388,15 @@ export function createLlmProvider({ db = null, askAi = null, fetchImpl = fetch, 
     },
 
     async draftRecipe({ prompt }) {
-      const aiRes = await tryAi(
-        'recipe_draft',
-        `Draft a NectarOS recipe JSON object with keys: name, description, tags, trigger, inputs, limits, steps. Allowed step types: ${Object.keys(STEP_TYPES).join(', ')}. Every wait.event must have timeout. Any commit-capable step must be preceded by approval.ask. Never include real personal names or addresses.`,
-        String(prompt || ''),
-      );
-      if (aiRes && Array.isArray(aiRes.steps) && aiRes.steps.length) return aiRes;
-
-      const cleanTitle = String(prompt || 'Custom workflow').trim().slice(0, 60) || 'Custom workflow';
-      return {
-        name: cleanTitle,
-        description: `Drafted workflow for: ${cleanTitle}`,
-        tags: ['draft'],
-        trigger: { kind: 'manual' },
-        inputs: [
-          { key: 'contact', label: 'Contact', type: 'object', required: true },
-          { key: 'message', label: 'Message', type: 'string', required: false },
-        ],
-        limits: { maxCallsPerRun: 2, maxCallMinutes: 8, mayCommit: false, expiresAfterDays: 7 },
-        steps: [
-          {
-            id: 'sendEmail',
-            type: 'email.send',
-            name: 'Send initial email',
-            config: {
-              to: '{{inputs.contact.email}}',
-              subject: cleanTitle,
-              body: 'Hello, {{inputs.message}} On behalf of {{owner.name}}.',
-              commits: false,
-            },
-            next: 'waitReply',
-          },
-          {
-            id: 'waitReply',
-            type: 'wait.event',
-            name: 'Wait for reply',
-            config: { kind: 'email.reply', timeout: '2d', matchThreadsFrom: 'sendEmail' },
-            next: { onSuccess: 'notifyOwner', onTimeout: 'notifyOwner' },
-          },
-          {
-            id: 'notifyOwner',
-            type: 'notify',
-            name: 'Notify owner',
-            config: { title: cleanTitle, message: 'Workflow finished with outcome: {{steps.waitReply.output.which}}.' },
-            next: null,
-          },
-        ],
-      };
+      if(!askAi?.url || !askAi?.model) throw badRequest('Choose a Recipe AI Builder agent in Settings › Assistant and AI.');
+      const text=String(prompt||'').trim();
+      if(!text || text.length>4000) throw badRequest('Describe your sequence in up to 4,000 characters.');
+      const draft=await chatJson({db,ai:askAi,fetchImpl,actor,job:'recipe_draft',maxTokens:4000,
+        system:`Draft an editable NectarOS recipe as JSON with keys name, description, tags, trigger (kind manual), inputs (array of objects with key,label,type), limits and steps. Generate the full requested sequence. Each step has unique id, name, type, config and optional next (step id or null). Types: ${Object.keys(STEP_TYPES).join(', ')}. Use {{inputs.email}} or {{inputs.phone}} for recipients and {{record.name}} for the attached record. Use email.send config {to,subject,body}. For wait.event use config {kind:"email.reply",timeout:"2d",matchThreadsFrom:"previousEmailId"} and next {onSuccess,onTimeout}. Use __end__ for terminal routes. Use approval.ask before outbound or commit-capable actions. Never invent recipients or personal details. Do not run anything.`,
+        user:text});
+      if(!draft?.name || !Array.isArray(draft.steps) || !draft.steps.length || draft.steps.some(s=>!s?.id||!s?.type))
+        throw badRequest('The agent returned an incomplete sequence. Try a more specific prompt.');
+      return draft;
     },
   };
 }
@@ -1452,7 +1415,7 @@ export async function createProviders({
 
   const useMockCalls = dryRun || (cfg.calls || 'mock') === 'mock';
   const useMockSms = dryRun || (cfg.sms || 'mock') === 'mock';
-  const useMockEmail = dryRun || (cfg.email || 'mock') === 'mock';
+  const useMockEmail = dryRun;
 
   const calls = useMockCalls
     ? new MockCallProvider({ db, ownerName })
@@ -1480,7 +1443,7 @@ export async function createProviders({
 
   const email = useMockEmail
     ? new MockEmailProvider({ db })
-    : new HermesEmailProvider({ db, webhookUrl: env?.MAIL_WEBHOOK_URL || null, fetchImpl });
+    : new HermesEmailProvider({ db, webhookUrl: cfg.email === 'hermes' ? env?.MAIL_WEBHOOK_URL : null, fetchImpl });
 
   const notifyMode = cfg.notify || 'mock';
   const useMockNotify = dryRun || notifyMode === 'mock';

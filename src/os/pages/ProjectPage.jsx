@@ -1,3 +1,4 @@
+import EventLink from '../components/EventLink.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
@@ -11,7 +12,7 @@ import DriveFiles from '../DriveFiles.jsx';
 import { RecordSection } from '../records.jsx';
 import { money } from '../fields.js';
 import { dayMonth, daysUntil } from '../format.js';
-import { statusOf, statusPatch } from '../../lib/taskWorkspace.js';
+import { states, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
 import { ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
 import { ProjectReview } from './ReviewPage.jsx';
 import GanttChart from '../components/GanttChart.jsx';
@@ -37,7 +38,7 @@ function Project({ id }) {
   const session = useSession();
   const { syncNow } = useStore();
   const project = useLoad(() => api.get(`/api/projects/${id}`), id);
-  const tasks = useLoad(() => api.get('/api/tasks', { project_id: id, sort: 'due_on' }), id);
+  const tasks = useLoad(() => api.get('/api/tasks', { project_id: id, sort: 'created_at', dir:'asc' }), id);
   const template = useLoad(() => (project.data?.template_id ? api.get(`/api/config/templates/${project.data.template_id}`) : Promise.resolve(null)), project.data?.template_id);
   const contacts = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 2000 }), 'contacts');
   const [revision,refresh]=useState(0);
@@ -83,7 +84,22 @@ function Project({ id }) {
   if (project.error) return <ErrorNotice error={project.error} />;
   const p = project.data;
   const canWrite = session.canWrite(p.entity_id);
-  const list = tasks.data || [];
+  const list = [...(tasks.data || [])].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
+  const archive = async permanent => {
+    if (!await confirmDialog({title:permanent?'Delete permanently':'Archive project',
+      message:permanent?'Permanently delete this project, tasks and budgets? This cannot be undone.':'Hide this project and its tasks until restored?',
+      confirmLabel:permanent?'Delete permanently':'Archive',danger:true})) return;
+    setBusy(true);
+    try {
+      await api.del('/api/projects/'+id+(permanent?'?permanent=true':''));
+      navigate('/tasks');
+    } catch(e){ setError(e); } finally { setBusy(false); }
+  };
+  if (p.deleted_at) return <Card title={p.name+' · Archived'}>
+    <ErrorNotice error={error}/>
+    {canWrite && <Button disabled={busy} onClick={async()=>{try {await api.post('/api/projects/'+id+'/restore');project.reload();tasks.reload();} catch(e){setError(e);}}}>Restore project</Button>}
+    {session.isOwner && <Button variant="danger" disabled={busy} onClick={()=>archive(true)}>Delete permanently</Button>}
+  </Card>;
   const prog = projectProgress(list);
   const overallPct = prog.total ? Math.round((prog.done / prog.total) * 100) : 0;
   const original=p.data?.baseline?.brr;
@@ -215,6 +231,7 @@ function Project({ id }) {
             + Add task
           </Button>
         )}
+        {canWrite && <EventLink/>}
       </div>
 
       {taskView !== 'list' && (
@@ -334,13 +351,10 @@ function Project({ id }) {
                             <div className={cx('truncate text-[13px] font-medium leading-snug', t.done_at ? 'text-muted line-through' : 'text-ink')}>{t.name}</div>
                             {t.data?.evidence?.length > 0 && <div className="truncate text-[11px] text-muted">Needs: {t.data.evidence.join(', ')}</div>}
                           </button>
-                          {t.done_at ? (
-                            <Tag tone="success" className="shrink-0 px-1.5 py-0 text-[10px] uppercase tracking-wide">DONE</Tag>
-                          ) : isNext && !late ? (
-                            <Tag tone="info" className="shrink-0 px-1.5 py-0 text-[10px] uppercase tracking-wide">IN PROGRESS</Tag>
-                          ) : (
-                            <Tag tone={late ? 'danger' : dueSoon ? 'warning' : 'neutral'} className="shrink-0 px-1.5 py-0 text-[10px] uppercase tracking-wide">DUE</Tag>
-                          )}
+                          <select className="max-w-28 rounded-full bg-teal-soft px-2 py-1 text-xs text-teal" disabled={!canWrite||busy}
+                            aria-label={'Status of '+t.name} value={statusOf(t)} onChange={e=>changeTaskStatus(t,e.target.value)}>
+                            {Object.entries(states).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+                          </select>
                           {assignee && (
                             t.owner_contact_id ? (
                               <a
@@ -399,6 +413,7 @@ function Project({ id }) {
           <DriveFiles recordType="project" recordId={p.id} canWrite={canWrite} title="Photos and evidence" compact />
         </div>
       </div>
+      {canWrite && <Button disabled={busy} onClick={()=>archive(false)}>Archive project</Button>}
       {editingTask && (
         <TaskEditorModal
           key={editingTask.id || 'new'}

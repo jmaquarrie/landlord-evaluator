@@ -260,7 +260,7 @@ export async function planCallNextStep(
   const phone = (call.direction === 'outbound' ? call.to_number : call.from_number) || contact?.phone || null;
 
   const fallback = buildCallFallback({ call, contact, property, phone, instruction });
-  const ai = await resolveAiForFunction(db, 'calls', { fallbackAi: askAi, env });
+  const ai = await resolveAiForFunction(db, 'call_next', { fallbackAi: askAi, env });
   let plan = fallback;
   let aiPowered = false;
 

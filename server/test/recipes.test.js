@@ -744,6 +744,9 @@ describe('connected operations', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].inputs.email).toBe('desk@sample-lettings.example');
     await tickScheduler(db,{now,onlyRunId:rows[0].id,checkCronTriggers:false});
+    await tickScheduler(db,{now:new Date(+now+19999),onlyRunId:rows[0].id,checkCronTriggers:false});
+    expect((await req('GET','/api/runs/'+rows[0].id)).body.status).toBe('waiting');
+    await tickScheduler(db,{now:new Date(+now+20000),onlyRunId:rows[0].id,checkCronTriggers:false});
     expect((await req('GET','/api/runs/'+rows[0].id)).body.status).toBe('awaiting_approval');
   });
 
@@ -1007,6 +1010,9 @@ it('records one-shot and reusable recipe setup and outcomes without showing dry 
     expect((await req('POST',url+'/dry-run',{})).status).toBe(201);
     const live=await req('POST',url+'/runs',{tick:true});
     expect(live.status,JSON.stringify(live.body).slice(0,180)).toBe(201);
+    const countdown=await req('GET','/api/runs/countdowns');
+    expect(countdown.body.rows.some(s=>s.run_id===live.body.id)).toBe(true);
+    await tickScheduler(db,{now:new Date(Date.now()+21000),onlyRunId:live.body.id,checkCronTriggers:false});
   }
   const events=(await req('POST','/api/agent/activity',target)).body;
   expect(events.filter(e=>e.kind==='recipe.created').map(e=>e.one_shot).sort()).toEqual([false,true]);
@@ -1025,7 +1031,9 @@ it('uses only explicitly selected prior call information in linked recipe tags',
     attached_record_type:'contact',attached_record_id:contact.id,
     steps:[{id:'log',type:'log',config:{text:'Reminder {{lastCall.summary}}'}}]})).body;
   const result=await req('POST','/api/recipes/'+recipe.id+'/runs',{tick:true});
-  expect(result.body.status).toBe('completed');
+  expect(result.body.status).toBe('waiting');
+  await tickScheduler(db,{now:new Date(Date.now()+21000),onlyRunId:result.body.id,checkCronTriggers:false});
+  expect((await req('GET','/api/runs/'+result.body.id)).body.status).toBe('completed');
   const events=(await req('POST','/api/agent/activity',target)).body;
   expect(events.some(x=>x.text==='Reminder Return on Monday')).toBe(true);
   const activity=(await req('POST','/api/agent/activity',{type:'recipe',id:recipe.id})).body;

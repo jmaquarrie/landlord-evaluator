@@ -1,5 +1,5 @@
 import { recordDelivery, replyKind } from '../emailThreads.js';
-import { sequenceProblem } from '../../../../src/lib/sequence.js';
+import { sequenceFields, sequenceProblem } from '../../../../src/lib/sequence.js';
 // Recipe CRUD, durable step execution engine, scheduler tick,
 // signed approval tokens, inbound event matching, forEach fan-out, and dry-run runner.
 
@@ -133,8 +133,8 @@ export async function createRecipe(db, body, { actor = 'owner' } = {}) {
   const expiresAt = body.expires_at ?? body.expiresAt ?? null;
 
   const { rows } = await db.query(
-    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags)
-     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+    `INSERT INTO recipes (id, slug, name, description, version, enabled, is_example, is_one_shot, attached_record_type, attached_record_id, hidden_after, expires_at, trigger, inputs, limits, steps, tags, created_by)
+     VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
      RETURNING *`,
     [
       id,
@@ -152,7 +152,7 @@ export async function createRecipe(db, body, { actor = 'owner' } = {}) {
       JSON.stringify(body.inputs || []),
       JSON.stringify(limits),
       JSON.stringify(body.steps || []),
-      Array.isArray(body.tags) ? body.tags : [],
+      Array.isArray(body.tags) ? body.tags : [], actor,
     ],
   );
   const created = rows[0];
@@ -315,8 +315,10 @@ async function hydrateRecordContext(db, recordType, recordId) {
         recordType: 'deal',
         recordId: row.id,
         propertyId: row.property_id || null,
-        record: row,
+        record: {...row,...d},
         fields: {
+          ...sequenceFields(d),name:d.agentName||d.agent,email:d.agentEmail,phone:d.agentPhone,
+          agentName:d.agentName||d.agent,agentEmail:d.agentEmail,agentPhone:d.agentPhone,
           dealId: row.id,
           address: d.address || d.name || row.custom?.address || '',
           price: d.price ?? d.askingPrice ?? d.purchasePrice ?? null,
@@ -606,6 +608,8 @@ export async function resumeRun(db, id, { actor = 'owner' } = {}) {
     "SELECT 1 FROM recipe_step_runs WHERE run_id = $1 AND status = 'waiting' LIMIT 1",
     [id],
   )).rows[0];
+  await db.query(`UPDATE recipe_step_runs SET countdown_until=now()+interval '20 seconds',wake_at=now()+interval '20 seconds'
+    WHERE run_id=$1 AND status='pending' AND countdown_until=wake_at`,[id]);
   const nextStatus = hasWaiting ? 'waiting' : 'running';
   const { rows } = await db.query(
     `UPDATE recipe_runs SET status = $2, updated_at = now() WHERE id = $1 RETURNING *`,
@@ -1381,6 +1385,15 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
   );
 
   const stepType = canonicalStepType(step.type);
+  // The lease and persisted deadline survive reloads and worker restarts. An
+  // approval receipt poll is part of the same action, not another dispatch.
+  if (!run.dry_run && !sr.countdown_until && !stepType.startsWith('wait.') &&
+      (!['if','branch'].includes(stepType) || cfg.rules?.some(r=>r.action && r.action!=='custom'))) {
+    const wakeAt = new Date(now.getTime()+20000).toISOString();
+    await db.query('UPDATE recipe_step_runs SET countdown_until=$2,countdown_type=$3 WHERE id=$1',[sr.id,wakeAt,stepType]);
+    await writeRecipeAudit(db,{runId:run.id,stepRunId:sr.id,actor:'engine',type:'action.countdown',detail:{stepType,wakeAt}});
+    return {status:'deferred',wakeAt};
+  }
 
   switch (stepType) {
     case 'research.find': {
@@ -2139,9 +2152,9 @@ export async function aiStageReview(db, { run, recipe, step, stepRun, output, as
   try {
     if (run?.inputs?.enableAiReview === false || recipe?.limits?.enableAiReview === false) return null;
     const defaults = (await setting(db, 'agent_defaults')) || {};
-    const agent = defaults.recipes || defaults.research || defaults.chat || '';
+    const agent = defaults.recipe_review || defaults.recipes || defaults.research || defaults.chat || '';
     const checkedAt = now.toISOString();
-    const resolvedAi = await resolveAiForFunction(db, 'recipes', { fallbackAi: askAi });
+    const resolvedAi = await resolveAiForFunction(db, 'recipe_review', { fallbackAi: askAi });
 
     let review = null;
     if ((!run.dry_run || run?.inputs?.enableAiReview === true) && resolvedAi?.url && resolvedAi?.model) {
@@ -2347,7 +2360,7 @@ export async function tickScheduler(
              OR
              (status = 'waiting' AND wake_at IS NOT NULL AND wake_at <= $1)
            )
-           AND (lease_until IS NULL OR lease_until <= $1)
+           AND (countdown_until IS NULL OR countdown_until <= $1) AND (lease_until IS NULL OR lease_until <= $1)
          ORDER BY created_at ASC
          LIMIT 1
          FOR UPDATE SKIP LOCKED`,
@@ -2423,7 +2436,7 @@ export async function tickScheduler(
           `UPDATE recipe_step_runs SET status = 'pending', wake_at = $2, error = $3, lease_until = NULL, updated_at = $4 WHERE id = $1`,
           [leased.id, outcome.wakeAt, outcome.error || null, nowIso],
         );
-        await db.query(`UPDATE recipe_runs SET status = 'waiting', updated_at = $2 WHERE id = $1`, [run.id, nowIso]);
+        await db.query(`UPDATE recipe_runs SET status = 'waiting', updated_at = $2 WHERE id = $1 AND status IN ('running','waiting')`, [run.id, nowIso]);
         continue;
       }
 

@@ -12,7 +12,7 @@ export const MOBILE_NAV_CATALOG = [
   { id: 'calls', label: 'Calls', mobileLabel: 'Calls', href: '#/calls', group: 'Core', ownerOnly: true },
   { id: 'deals', label: 'Deals', mobileLabel: 'Deals', href: '#/deals', group: 'Deals' },
   { id: 'deal-inbox', label: 'Opportunities', mobileLabel: 'Opps', href: '#/deal-inbox', group: 'Deals' },
-  { id: 'viewings', label: 'Calendar', mobileLabel: 'Calendar', href: '#/viewings', group: 'Deals' },
+  { id: 'viewings', label: 'Calendar', mobileLabel: 'Calendar', href: '#/viewings', group: 'Core' },
   { id: 'projects', label: 'Projects & Tasks', mobileLabel: 'Projects', href: '#/tasks', group: 'Deliver' },
   { id: 'portfolio', label: 'Portfolio', mobileLabel: 'Portfolio', href: '#/portfolio', group: 'Manage' },
   { id: 'contacts', label: 'Contacts', mobileLabel: 'Contacts', href: '#/contacts', group: 'Relationships' },

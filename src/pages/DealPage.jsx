@@ -1,15 +1,15 @@
 import { AttachmentsPanel } from '../os/components.jsx';
 import RecordRecipe from '../os/components/RecordRecipe.jsx';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { gbpK, pct } from '../lib/format.js';
 import { dealStages } from '../lib/defaults.js';
-import { serverConfigured } from '../os/api.js';
+import { api,serverConfigured } from '../os/api.js';
 import { confirmDialog } from '../os/ConfirmDialog.jsx';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
-import { Button, EmptyState, Notice, Stat, Tabs, Tag, cx, scoreTone } from '../components/ui.jsx';
+import { Button, Modal, TextInput, EmptyState, Notice, Stat, Tabs, Tag, cx, scoreTone } from '../components/ui.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import { navigate } from '../router.js';
 import { useDealEvidence } from '../lib/data/useDealEvidence.js';
@@ -36,6 +36,32 @@ const TABS = [
   { id: 'notes', label: 'Notes and offers' },
   { id: 'who-buys', label: 'Which entity buys' },
 ];
+
+function AgentDetails({deal,update}) {
+  const [draft,setDraft]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const fields={agent:'Agency',agentName:'Contact name',agentEmail:'Email',agentPhone:'Phone',agentAddress:'Branch address',agentWebsite:'Website'};
+  const url=deal.listingUrl||deal.url;
+  async function find(){
+    setBusy(true);setError('');
+    try{
+      const found=await api.post('/api/ai/listing-contact',{url});
+      setDraft(current=>current && {...found,...current});
+    }catch(e){setError(e.message);}finally{setBusy(false);}
+  }
+  return <>
+    <Button onClick={()=>{setError('');setDraft(Object.fromEntries(Object.keys(fields).filter(k=>deal[k]).map(k=>[k,deal[k]])));}}>Listing contact · Find with AI</Button>
+    {draft && <Modal open title="Listing contact" onClose={()=>setDraft(null)} footer={<Button variant="primary" disabled={busy} onClick={()=>{update(draft);setDraft(null);}}>Save details</Button>}>
+      <div className="space-y-3">
+        {url ? <Button disabled={busy} onClick={find}>{busy?'Checking listing…':'Find missing details with AI'}</Button> : <p>Add a listing URL for AI lookup.</p>}
+        <p className="text-xs text-muted">Check against the listing before saving. Recipes can use these fields as record tags.</p>
+        {error && <p role="alert">{error}</p>}
+        {Object.entries(fields).map(([key,label])=><TextInput key={key} label={label} value={draft[key]||''} onChange={v=>setDraft({...draft,[key]:v})}/>)}
+      </div>
+    </Modal>}
+  </>;
+}
 
 export default function DealPage({ id, tab = 'brr' }) {
   const store = useStore();
@@ -86,7 +112,7 @@ export default function DealPage({ id, tab = 'brr' }) {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">{deal.address}</h1>
-            <RecordRecipe type="deal" record={deal}/>
+
               {deal.sample && <Tag title="Example deal with made-up figures. Delete it whenever you like.">Sample</Tag>}
               {a.needsAppraisal ? <Tag tone="warning">Needs appraisal</Tag> : a.passes ? <Tag tone="success">Passes buy box</Tag> : <Tag tone="danger">Misses buy box</Tag>}
             </div>
@@ -120,9 +146,12 @@ export default function DealPage({ id, tab = 'brr' }) {
             )}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2 no-print">
+            <RecordRecipe type="deal" record={deal}>
             <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
             <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
             {!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}
+            {serverConfigured() && <AgentDetails deal={deal} update={update}/>}
+            </RecordRecipe>
           </div>
         </div>
       </div>

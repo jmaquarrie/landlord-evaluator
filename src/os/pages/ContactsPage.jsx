@@ -1069,7 +1069,23 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
   const companyOptions = useMemo(() => [{ value:'', label:'— None —' }, ...companyList.map(co => ({
     value:co.id, label:co.kind ? co.name+' · '+co.kind : co.name,
   }))], [companyList]);
+  const {isOwner}=useSession();
   const isEdit = Boolean(contact?.id);
+  const [scanning,setScanning]=useState(false);
+  async function scan(file){
+    if(!file) return;
+    setScanning(true);setError(null);
+    try{
+      const photo=await window.createImageBitmap(file);
+      const factor=Math.min(1,1500/Math.max(photo.width,photo.height));
+      const canvas=document.createElement('canvas');
+      canvas.width=photo.width*factor;canvas.height=photo.height*factor;
+      canvas.getContext('2d').drawImage(photo,0,0,canvas.width,canvas.height);
+      photo.close();
+      const result=await api.post('/api/ai/scan-contact',{image:canvas.toDataURL('image/jpeg',0.82)});
+      setForm(current=>({...current,...Object.fromEntries(Object.entries(result).filter(([key])=>!current[key]))}));
+    }catch(e){setError(e);} finally {setScanning(false);}
+  }
   const [form, setForm] = useState(() => ({
     name: contact?.name || '', kind: contact?.kind || 'Other',
     company_id: contact?.company_id || '', company: contact?.company || '',
@@ -1143,6 +1159,10 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
       <div className="space-y-4">
         <ErrorNotice error={error} />
         <div className="grid gap-3 sm:grid-cols-2">
+          {!isEdit && isOwner && <label className="cursor-pointer rounded-xl border border-dashed border-teal p-3 text-sm text-teal sm:col-span-2">
+            {scanning?'Reading photo…':'Scan contact with AI'} · Send photo to your selected agent and review before saving
+            <input className="block w-full text-xs" type="file" accept="image/*" capture="environment" disabled={scanning} onChange={e=>scan(e.target.files[0])}/>
+          </label>}
           <TextInput label="Name" value={form.name} onChange={(v) => set({ name: v })} />
           <Select label="Type" value={form.kind} onChange={(v) => set({ kind: v })} options={(lists?.contact_kinds || ['Other']).map((k) => ({ value: k, label: k }))} />
           <Select
@@ -1180,8 +1200,8 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
             ]}
           />
           <TextInput label="Tags" hint="Separate with commas" value={form.tags} onChange={(v) => set({ tags: v })} />
-          <TextInput label="Follow up every (days)" hint="Blank uses the cadence for this type (Settings > Rules)" inputMode="numeric" value={String(form.follow_up_days ?? '')} onChange={(v) => set({ follow_up_days: v.replace(/[^0-9]/g, '') })} />
-          <TextInput label="Next follow-up on" type="date" hint="Overrides the cadence once" value={form.next_follow_up_on} onChange={(v) => set({ next_follow_up_on: v })} />
+          {isEdit && <><TextInput label="Follow up every (days)" hint="Blank uses the cadence for this type (Settings > Rules)" inputMode="numeric" value={String(form.follow_up_days ?? '')} onChange={(v) => set({ follow_up_days: v.replace(/[^0-9]/g, '') })} />
+          <TextInput label="Next follow-up on" type="date" hint="Overrides the cadence once" value={form.next_follow_up_on} onChange={(v) => set({ next_follow_up_on: v })} /></>}
         </div>
         <fieldset>
           <legend className="mb-1 text-xs font-medium text-muted">Trades</legend>

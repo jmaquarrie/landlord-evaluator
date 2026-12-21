@@ -3,6 +3,7 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] F-193–F-225. Simplify Today and record actions, add calendar filters and shortcuts, improve task and Gantt editing on phones, capture business contacts and add recipe routing and live action countdowns. [Checks for the owner](DEC21-UAT.md).
 - [x] [Record activity](AI-RECORDS.md#activity-calls-and-recipe-history). Link notes, changes, calls, one-shot and reusable recipe outcomes to the relevant records.
 - [x] [Cross-screen Hermes changes](AI-RECORDS.md). Look up supported records and custom fields, review changes on Today and apply approved edits through the existing domain rules.
 - [x] NectarOS 0.1.1 (F-132 through F-166). Add UAT, record-bound one-shots, contact email, project controls, 14-day file cleanup for lost and dropped deals and dashboards. Automate patch releases after merges.

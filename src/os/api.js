@@ -103,3 +103,12 @@ export function useLoad(loader, key) {
   const visible = Object.is(key, state.key) ? state : { data: null, loading: true, error: null };
   return { ...visible, reload: run, setData };
 }
+
+export async function loadAll(resource, query={}) {
+  const result = [];
+  while (true) {
+    const rows = await api.get('/api/'+resource,{...query,limit:5000,offset:result.length});
+    result.push(...rows);
+    if (rows.length < 5000) return result;
+  }
+}

@@ -1164,14 +1164,23 @@ function UserModal({ user, onClose, onSaved }) {
 
 const AGENT_FUNCTIONS = [
   { key: 'chat', label: 'Assistant Chat', hint: 'Chat conversations and the Ask Hermes drawer' },
-  { key: 'recipes_builder', label: 'Recipe AI Builder', hint: 'Drafting new recipes and email templates from prompts' },
-  { key: 'recipes', label: 'Recipe Runtime & Stage Review', hint: 'If-condition actions, AI decisions, and stage reviews' },
+  { key: 'contact_scan', label: 'Contact photo scan', hint: 'Choose an agent that supports images' },
+  { key: 'listing_contact', label: 'Listing contact lookup', hint: 'Find agent details from an existing listing' },
+  { key: 'project_description', label: 'Project description', hint: 'Write project descriptions' },
+  { key: 'recipes_builder', label: 'Recipe AI Builder', hint: 'Create complete step sequences from prompts' },
+  { key: 'recipe_email', label: 'Recipe email templates', hint: 'Defaults to Recipe AI Builder' },
+  { key: 'recipes', label: 'Recipe runtime', hint: 'If conditions and AI decisions' },
+  { key: 'recipe_review', label: 'Recipe stage review', hint: 'Review each step after it runs' },
+  { key: 'call_next', label: 'Call next step', hint: 'Plan follow-up from a call' },
+  { key: 'email', label: 'Email next step', hint: 'Plan follow-up from a message' },
   { key: 'calls', label: 'Voice Call Scripts & Triage', hint: 'Drafting Vapi call scripts and triaging transcripts' },
   { key: 'research', label: 'Deals & Research', hint: 'Listing discovery, scoring, and buy-box checks' },
   { key: 'email_sync', label: 'Email Scraping & Triage', hint: 'Reading incoming mail and flagging urgent emails' },
   { key: 'email_drafts', label: 'Email Reply Drafting', hint: 'Drafting replies saved into Email > Drafts' },
   { key: 'engagement', label: 'Engagement & Outreach', hint: 'Agent outreach plans and follow-up messages' },
-  { key: 'finance', label: 'Finance, Insights & Weekly Summary', hint: 'Weekly summaries, investor insights, and invoice extraction' },
+  { key: 'finance', label: 'Investor insights', hint: 'Analysis of investment performance' },
+  { key: 'weekly', label: 'Weekly summary', hint: 'Summarise performance on Today' },
+  { key: 'invoice', label: 'Invoice extraction', hint: 'Read invoices in incoming mail' },
   { key: 'documents', label: 'Ask Docs', hint: 'Answering questions from uploaded PDFs and files' },
 ];
 

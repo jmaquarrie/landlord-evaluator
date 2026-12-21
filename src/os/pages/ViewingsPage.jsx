@@ -1,8 +1,9 @@
+import { calendarDay, calendarRows } from '../../lib/calendar.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
 import { VIEWING_ANSWERS, viewingChecklist } from '../../lib/viewing.js';
-import { api, openAttachment, useLoad } from '../api.js';
+import { api, loadAll, openAttachment, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
@@ -112,9 +113,9 @@ function ChecklistPhotoThumb({ att, onDelete }) {
   );
 }
 
-function ScheduleModal({ dateIso, contacts, companies, properties, outboundEnabled, onClose, onCreated }) {
+function ScheduleModal({ initialType, dateIso, contacts, companies, properties, outboundEnabled, onClose, onCreated }) {
   const { deals, mergeDeals } = useStore();
-  const [eventType, setEventType] = useState('viewing');
+  const [eventType, setEventType] = useState(initialType || 'viewing');
   const [mode, setMode] = useState(deals.length ? 'existing' : 'custom');
   const [dealId, setDealId] = useState(deals[0]?.id || '');
   const [propertyId, setPropertyId] = useState('');
@@ -775,6 +776,7 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
             <Button type="submit" variant="primary" disabled={taskBusy || !taskName.trim()}>
               {taskBusy ? 'Adding…' : 'Add task'}
             </Button>
+            <Button onClick={()=>{onClose();window.dispatchEvent(new Event("calendar:add"));}}>+ Event</Button>
           </form>
 
           {viewingTasks.length > 0 && (
@@ -964,28 +966,40 @@ function CalendarSyncModal({ settings, onClose, onSynced }) {
 
 function CalendarView({ initialId = null }) {
   const session = useSession();
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
-  const [scheduleDate, setScheduleDate] = useState(null);
+  const [month, setMonth] = useState(() => calendarDay(Date.now()).slice(0, 7));
+  const [eventShortcut,setEventShortcut] = useState(() => location.hash.includes('?event=1'));
+  const [scheduleDate, setScheduleDate] = useState(eventShortcut ? calendarDay(Date.now()) : null);
+  const [hidden,setHidden] = useState({});
+  const [selectedDay,setSelectedDay]=useState(null);
+  useEffect(() => {
+    if (eventShortcut) history.replaceState(null, '', '#/viewings');
+  }, [eventShortcut]);
   const [activeId, setActiveId] = useState(initialId || null);
   const [syncOpen, setSyncOpen] = useState(false);
 
   useEffect(() => {
     if (initialId) setActiveId(initialId);
+    const open=()=>{setEventShortcut(true);setScheduleDate(calendarDay(Date.now()));};
+    window.addEventListener('calendar:add',open);
+    return ()=>window.removeEventListener('calendar:add',open);
   }, [initialId]);
 
   const data = useLoad(async () => {
-    const [viewings, contacts, companies, projects, properties, settings] = await Promise.all([
-      api.get('/api/viewings', { limit: 500, sort: 'scheduled_for', dir: 'asc' }),
+    const [viewings, contacts, companies, projects, properties, settings, tasks] = await Promise.all([
+      loadAll('viewings',{sort:'scheduled_for',dir:'asc'}),
       api.get('/api/contacts', { limit: 5000, sort: 'name' }).catch(() => []),
       api.get('/api/companies', { limit: 5000, sort: 'name' }).catch(() => []),
       api.get('/api/projects', { limit: 500 }).catch(() => []),
       api.get('/api/properties', { limit: 5000, sort: 'name' }).catch(() => []),
       api.get('/api/config/settings').catch(() => ({})),
+      loadAll('tasks'),
     ]);
-    return { viewings, contacts, companies, projects, properties, settings };
+    return { viewings, contacts, companies, projects, properties, settings, tasks };
   }, 'calendar-page');
 
-  const viewings = data.data?.viewings || [];
+  const viewings = useMemo(() => calendarRows(data.data?.viewings, data.data?.tasks)
+    .filter(row => !hidden[row.category]), [data.data, hidden]);
+  const openEntry = v => v.category === 'Tasks' ? location.hash = v.href : setActiveId(v.id);
   const contacts = data.data?.contacts || [];
   const companies = data.data?.companies || [];
   const projects = data.data?.projects || [];
@@ -998,7 +1012,7 @@ function CalendarView({ initialId = null }) {
   const byDate = useMemo(() => {
     const map = {};
     for (const v of viewings) {
-      const d = String(v.scheduled_for || '').slice(0, 10);
+      const d = calendarDay(v.scheduled_for);
       if (!d) continue;
       if (!map[d]) map[d] = [];
       map[d].push(v);
@@ -1006,14 +1020,14 @@ function CalendarView({ initialId = null }) {
     return map;
   }, [viewings]);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = calendarDay(Date.now());
 
   if (!session.isOwner) return <Notice>Only the owner can manage calendar events.</Notice>;
 
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Acquire"
+        eyebrow="Workspace"
         title="Calendar"
         subtitle="Schedule property viewings and events, complete checklists and sync personal & work calendars."
         actions={
@@ -1030,6 +1044,11 @@ function CalendarView({ initialId = null }) {
 
       <ErrorNotice error={data.error} onRetry={data.reload} />
 
+      <div className="flex flex-wrap gap-3 text-sm">
+        {['Tasks','Viewings','Synced','Manual'].map(key => <label key={key} className="flex items-center gap-1">
+          <input type="checkbox" checked={!hidden[key]} onChange={()=>setHidden({...hidden,[key]:!hidden[key]})}/>{key}
+        </label>)}
+      </div>
       <Card padded={false}>
         <div className="flex items-center justify-between gap-2 border-b border-line px-2.5 py-2 sm:px-4 sm:py-2.5">
           <div className="flex min-w-0 items-center gap-1 sm:gap-2">
@@ -1069,7 +1088,7 @@ function CalendarView({ initialId = null }) {
                     key={cell.iso}
                     role="button"
                     tabIndex={0}
-                    onClick={() => setScheduleDate(cell.iso)}
+                    onClick={() => list.length && window.innerWidth<640 ? setSelectedDay(cell.iso) : setScheduleDate(cell.iso)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
@@ -1115,7 +1134,7 @@ function CalendarView({ initialId = null }) {
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setActiveId(v.id);
+                              openEntry(v);
                             }}
                             className={cx(
                               'block w-full truncate rounded border px-1.5 py-1 text-left text-xs transition',
@@ -1129,7 +1148,7 @@ function CalendarView({ initialId = null }) {
                             )}
                           >
                             <span className="font-semibold tabular-nums">
-                              {new Date(v.scheduled_for).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                              {v.category==='Tasks' ? 'Due' : new Date(v.scheduled_for).toLocaleTimeString('en-GB', { timeZone:'Europe/London',hour: '2-digit', minute: '2-digit' })}
                             </span>{' '}
                             {v.calendar_target === 'personal' && <span className="text-[10px] font-semibold text-indigo-700">[P] </span>}
                             {v.title}
@@ -1146,9 +1165,9 @@ function CalendarView({ initialId = null }) {
       </Card>
 
       {viewings.length > 0 && (
-        <Card title="Upcoming & recent calendar items">
+        <Card title="Upcoming calendar items">
           <div className="divide-y divide-line">
-            {viewings.slice(0, 15).map((v) => {
+            {viewings.filter(v=>calendarDay(v.scheduled_for)>=todayIso).slice(0, 15).map((v) => {
               const isEvent = v.event_type === 'event';
               return (
                 <div
@@ -1158,12 +1177,12 @@ function CalendarView({ initialId = null }) {
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setActiveId(v.id)}
+                      onClick={() => openEntry(v)}
                       className="text-left font-medium text-teal hover:underline"
                     >
                       {v.title}
                     </button>
-                    <Tag tone={isEvent ? 'info' : 'accent'}>{isEvent ? 'Event' : 'Viewing'}</Tag>
+                    <Tag tone={isEvent ? 'info' : 'accent'}>{v.category === 'Tasks' ? 'Task' : isEvent ? 'Event' : 'Viewing'}</Tag>
                     {v.calendar_target && (
                       <Tag tone="neutral" className="capitalize">{v.calendar_target}</Tag>
                     )}
@@ -1171,10 +1190,8 @@ function CalendarView({ initialId = null }) {
                   <div className="flex items-center gap-2 text-xs text-muted">
                     <span>
                       {new Date(v.scheduled_for).toLocaleString('en-GB', {
-                        day: 'numeric',
-                        month: 'short',
-                        hour: '2-digit',
-                        minute: '2-digit',
+                        day: 'numeric', month:'short',timeZone:'Europe/London',
+                        ...(v.category==='Tasks'?{}:{hour:'2-digit',minute:'2-digit'}),
                       })}
                     </span>
                     <Tag tone={STATUS_TONE[v.status] || 'neutral'}>{v.status}</Tag>
@@ -1186,16 +1203,24 @@ function CalendarView({ initialId = null }) {
         </Card>
       )}
 
+      {selectedDay && <Modal open title={selectedDay} onClose={()=>setSelectedDay(null)}>
+        <div className="grid gap-2">
+          {byDate[selectedDay]?.map(entry=><button key={entry.id} className="border-b border-line py-2 text-left text-sm"
+            onClick={()=>{setSelectedDay(null);openEntry(entry);}}>
+            <span className="mr-2 text-teal">{entry.category}</span>{entry.title}</button>)}
+          <Button onClick={()=>{setScheduleDate(selectedDay);setSelectedDay(null);}}>+ Add to calendar</Button>
+        </div>
+      </Modal>}
       {scheduleDate && (
         <ScheduleModal
-          dateIso={scheduleDate}
+          initialType={eventShortcut ? 'event' : 'viewing'} dateIso={scheduleDate}
           contacts={contacts}
           companies={companies}
           properties={properties}
           outboundEnabled={outboundEnabled}
-          onClose={() => setScheduleDate(null)}
+          onClose={() => {setEventShortcut(false);setScheduleDate(null);}}
           onCreated={(created) => {
-            setScheduleDate(null);
+            setEventShortcut(false); setScheduleDate(null);
             data.reload();
             setActiveId(created.id);
           }}

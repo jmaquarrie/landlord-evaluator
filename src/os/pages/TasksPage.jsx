@@ -1,8 +1,9 @@
+import EventLink from '../components/EventLink.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, EmptyState, Notice, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { useStore } from '../../state/store.jsx';
-import { api, useLoad } from '../api.js';
+import { api, loadAll, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { ErrorNotice, Loading, RequireServer } from '../components.jsx';
 import { dayMonth, daysUntil, initials } from '../format.js';
@@ -89,15 +90,6 @@ function TaskAddMenu({ taskName, canSubtask, canOneShot, onSubtask, onOneShot })
   );
 }
 
-async function loadAll(resource, query={}) {
-  const result = [];
-  while (true) {
-    const rows = await api.get('/api/'+resource,{...query,limit:5000,offset:result.length});
-    result.push(...rows);
-    if (rows.length < 5000) return result;
-  }
-}
-
 export default function TasksPage(props) {
   const session = useSession();
   return <RequireServer title="Tasks"><Workspace key={JSON.stringify([session.me?.user?.id,session.entityId,session.property?.id,props.projectId])} {...props}/></RequireServer>;
@@ -115,6 +107,7 @@ function Workspace({projectId,taskId}) {
   const [search,setSearch] = useState('');
   const [status,setStatus] = useState('');
   const [owner,setOwner] = useState('');
+  const archive = useLoad(()=>loadAll('projects',{...filter,archived:'true'}),'archived-projects');
   const [sort,setSort] = useState('created');
   const [collapsed,setCollapsed] = useState(new Set());
   const [collapsedProjects,setCollapsedProjects] = useState(new Set());
@@ -138,8 +131,9 @@ function Workspace({projectId,taskId}) {
   const blocked = t => t.depends_on?.some(id=>!byId.get(id)?.done_at);
   const matches = rows.filter(t=>
     (!status || (status==='late' ? due(t) : status==='open' ? !t.done_at : statusOf(t)===status)) &&
-    (!owner || (owner==='none' ? !t.owner_contact_id : t.owner_contact_id===owner)) &&
+    (!owner || (owner==='me' ? !!session.me?.user?.id && t.data?.ownerUserId===session.me.user.id : owner==='none' ? !t.owner_contact_id && !t.data?.owner : t.owner_contact_id===owner)) &&
     [t.name,t.stage,t.description,person(t),byProject.get(t.project_id).name,...(t.tags||[])].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
+  if (sort==='created') matches.sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
   if (sort==='due') matches.sort((a,b)=>(a.due_on||'9').localeCompare(b.due_on||'9'));
   if (sort==='priority') matches.sort((a,b)=>Object.keys(priorities).indexOf(a.priority)-Object.keys(priorities).indexOf(b.priority));
   const filtered = Boolean(search || status || owner);
@@ -222,10 +216,10 @@ function Workspace({projectId,taskId}) {
     {t.tags?.map(tag=><span key={tag} className="rounded bg-violet-50 px-1.5 py-0.5 text-violet-800">{tag}</span>)}
   </span>;
 
-  return <div className="space-y-4">
+  return <div className="space-y-2 md:space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight">Projects &amp; Tasks</h1>
+        <h1 className="font-display text-lg md:text-2xl font-bold tracking-tight">Projects &amp; Tasks</h1>
         <p className="text-sm text-muted">{rows.filter(t=>!t.done_at).length} open · {rows.filter(t=>t.done_at).length} completed · {rows.filter(due).length} overdue</p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -233,26 +227,24 @@ function Workspace({projectId,taskId}) {
       </div>
     </div>
     <div className="flex flex-wrap items-center gap-3 border-b border-line">
-      <select className={box+' mb-2 max-w-full font-semibold'} aria-label="Project" value={projectId||''} onChange={e=>navigate(path(e.target.value))}>
-        <option value="">All projects</option>{all.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-      </select>
+      {current && <a href="#/tasks" className="text-xs text-teal">← All projects</a>}
       <div className="flex gap-1">{['List','Board','Calendar','Gantt'].map(v=><button key={v} onClick={()=>{setView(v);sessionStorage.setItem('nectar:taskView',v);}} aria-pressed={view===v}
         className={cx('flex items-center gap-1.5 border-b-2 px-3 py-3 text-sm font-medium',view===v?'border-teal text-teal':'border-transparent text-muted hover:text-ink')}><Icon name={v}/>{v}</button>)}</div>
       {current && <a href={'#/project/'+current.id} className="ml-auto mb-2 text-sm text-teal">Project details</a>}
     </div>
     <ErrorNotice error={error || contacts.error || propertiesLoad.error}/>
-    {scope.length>0 && <div className="flex flex-wrap items-center gap-2">
-      <input className={box+' flex-1 basis-48'} type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
+    {scope.length>0 && <div className="flex items-center gap-2 overflow-x-auto pb-1 md:flex-wrap">
+      <input className={box+' min-w-32 flex-1 basis-48'} type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
       <select className={box} aria-label="Filter status" value={status} onChange={e=>setStatus(e.target.value)}>
         <option value="">All statuses</option><option value="open">Open</option><option value="late">Overdue</option>
         {Object.entries(states).map(([k,v])=><option key={k} value={k}>{v}</option>)}
       </select>
       <select className={box+' max-w-[180px]'} aria-label="Filter assignee" value={owner} onChange={e=>setOwner(e.target.value)}>
-        <option value="">All assignees</option><option value="none">Unassigned</option>
+        <option value="">All assignees</option>{session.me?.user?.id && <option value="me">Me</option>}<option value="none">Unassigned</option>
         {[...new Set(rows.map(t=>t.owner_contact_id).filter(Boolean))].map(id=><option key={id} value={id}>{people.get(id)||'Contact'}</option>)}
       </select>
       <select className={box} aria-label="Sort tasks" value={sort} onChange={e=>setSort(e.target.value)}>
-        <option value="created">Newest first</option><option value="due">Due date</option><option value="priority">Priority</option>
+        <option value="created">Oldest first</option><option value="due">Due date</option><option value="priority">Priority</option>
       </select>
       {filtered && <Button onClick={()=>{setSearch('');setOwner('');setStatus('');}}>Clear</Button>}
     </div>}
@@ -365,13 +357,13 @@ function Workspace({projectId,taskId}) {
                                   <span className="w-5 shrink-0 text-center text-muted">{t.parent_id && <Icon name="Child"/>}</span>}
                                 <input type="checkbox" aria-label={'Complete '+t.name} checked={!!t.done_at} disabled={!canWrite || busy} className="h-4 w-4 shrink-0 accent-teal"
                                   onChange={()=>change(t,t.done_at?'todo':'done')}/>
-                                <button className="min-w-0 flex-1 text-left" onClick={()=>setEditor(t)}>
+                                <button className="min-w-0 flex-1 truncate text-left md:whitespace-normal" onClick={()=>setEditor(t)}>
                                   <span className={cx('break-words font-medium',t.done_at && 'text-muted line-through')}>{t.name}</span>
                                   {count>0 && <span className="ml-2 rounded bg-paper px-1.5 py-0.5 text-xs text-muted">{count} {count===1?'subtask':'subtasks'}</span>}
                                   <span className="ml-2">{hints(t)}</span>
                                 </button>
                               </div>
-                              <div className="ml-7 mt-1 flex flex-wrap items-center gap-2 md:hidden">{badge(t)}{date(t)}{flag(t)}{avatar(t)}</div>
+
                             </div>
                             <div className="hidden md:block">{badge(t)}</div><div className="hidden md:block">{avatar(t)}</div>
                             <div className="hidden md:block">{date(t)}</div><div className="hidden md:block">{flag(t)}</div>
@@ -386,13 +378,13 @@ function Workspace({projectId,taskId}) {
                             </div>
                           </div>)}
                         {canWrite ? (
-                          <button
+                          <div className="flex items-center pr-2"><button
                             type="button"
-                            className="w-full border-t border-line/70 px-4 py-2 text-left text-xs font-semibold text-teal hover:bg-teal-soft/40"
+                            className="flex-1 border-t border-line/70 px-4 py-2 text-left text-xs font-semibold text-teal hover:bg-teal-soft/40"
                             onClick={()=>add(p)}
                           >
                             + Task
-                          </button>
+                          </button><EventLink/></div>
                         ) : (
                           !group.length && <p className="p-3 text-sm text-muted">No tasks yet.</p>
                         )}
@@ -417,6 +409,8 @@ function Workspace({projectId,taskId}) {
         );
       })}
     </div>}
+    {!!archive.data?.length && <details className="text-sm"><summary className="cursor-pointer">Archived projects ({archive.data.length})</summary>
+      {archive.data.map(p=><a key={p.id} className="block p-2 text-teal" href={'#/project/'+p.id}>{p.name}</a>)}</details>}
     {creating && <NewProjectModal entities={entities} defaultEntity={creating.entity_id || entities.find(e=>e.id===session.entity?.id)?.id}
       defaults={creating.property_id ? { property_id: creating.property_id } : {}} onClose={()=>setCreating(null)}
       onSaved={()=>{setCreating(null); projects.reload();}}/>}

@@ -1,3 +1,4 @@
+import {agentFields} from './researchRules.js';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -254,7 +255,7 @@ async function promote(tx, c, access) {
     beds: l.beds,
     baths: l.baths,
     epc: l.epc,
-    agent: l.agent,
+    agent: l.agent, ...agentFields(l),
     listedOn: l.listedOn,
     firstSeenOn: new Date(c.first_seen_at).toISOString().slice(0, 10),
     lastSeenOn: new Date(c.last_seen_at).toISOString().slice(0, 10),

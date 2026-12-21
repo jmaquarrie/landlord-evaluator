@@ -1,3 +1,4 @@
+import Countdowns from './os/components/Countdowns.jsx';
 import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { navigate } from './router.js';
@@ -100,8 +101,8 @@ const NAV = [
 const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','calls','history'].includes(id);
 
 const GROUPS = [
-  { label: null, ids: ['today', 'dashboards', 'email', 'calls', 'history'] },
-  { label: 'Deals', ids: ['deals', 'deal-inbox', 'viewings'] },
+  { label: null, ids: ['today', 'dashboards', 'email', 'calls', 'viewings'] },
+  { label: 'Deals', ids: ['deals', 'deal-inbox'] },
   { label: 'Research', ids: ['areas', 'rents'] },
   { label: 'Deliver', ids: ['projects'] },
   { label: 'Manage', ids: ['portfolio'] },
@@ -129,8 +130,8 @@ const BREADCRUMB_LABELS = {
   deals: ['Acquire', 'Deals'],
   deal: ['Acquire', 'Deal'],
   'deal-inbox': ['Deals', 'Opportunities'],
-  viewings: ['Acquire', 'Calendar'],
-  calendar: ['Acquire', 'Calendar'],
+  viewings: ['Home', 'Calendar'],
+  calendar: ['Home', 'Calendar'],
   'buy-box': ['Acquire', 'Buy box'],
   areas: ['Research', 'Area finder'],
   rents: ['Research', 'Rents'],
@@ -678,14 +679,14 @@ function Sidebar({ active, onNavigate }) {
       <div className="mt-auto flex flex-col gap-1 border-t border-white/10 pt-1.5">
         <button
           type="button"
-          onClick={() => { setMenu(null); setEditOpen(true); }}
+          title="Edit menu" aria-label="Edit menu" onClick={() => { setMenu(null); setEditOpen(true); }}
           className="relative flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-white/70 transition hover:bg-white/[0.07] hover:text-white"
         >
           <span className="shrink-0 text-white/55">
             {icon(<><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" /></>)}
           </span>
-          <span className="min-w-0 flex-1 truncate">Edit menu</span>
         </button>
+        {session.isOwner && item(byId.history)}
         {item(byId.settings)}
         <StatusCard />
       </div>
@@ -1454,8 +1455,7 @@ function MobileBottomNav({ active, onOpenMore }) {
             active === t.id ||
             (t.id === 'contacts' && active === 'companies' && !tabIdSet.has('companies')) ||
             (t.id === 'deals' &&
-              ((active === 'viewings' && !tabIdSet.has('viewings')) ||
-                (active === 'deal-inbox' && !tabIdSet.has('deal-inbox'))));
+              (active === 'deal-inbox' && !tabIdSet.has('deal-inbox')));
           return (
             <a
               key={t.id}
@@ -1494,7 +1494,6 @@ function DealsSubnav({ section }) {
   const session = useSession();
   const items = [
     { id: 'deals', label: 'Pipeline', href: '#/deals' },
-    { id: 'viewings', label: 'Calendar', href: '#/viewings' },
     { id: 'buy-box', label: 'Buy box & assumptions', href: '#/buy-box' },
     { id: 'outreach', label: 'Outreach', href: '#/outreach' },
   ];
@@ -1641,7 +1640,7 @@ function Shell() {
     default: page = <TodayPage />;
   }
   const active = SECTION_NAV[section] ?? 'today';
-  const dealArea = ['deal', 'deals', 'buy-box', 'deal-inbox', 'viewings', 'calendar', 'outreach', 'assumptions'].includes(section);
+  const dealArea = ['deal', 'deals', 'buy-box', 'deal-inbox', 'outreach', 'assumptions'].includes(section);
   const fullBleed = section === 'workflows';
 
   return (
@@ -1677,6 +1676,7 @@ function Shell() {
         </div>
       )}
       <div className="lg:ml-[216px]"><TopBar section={section} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
+      {session.isOwner && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
       <main className={cx('lg:ml-[216px]', fullBleed ? 'p-0' : 'main-mobile-pad px-3.5 py-3 sm:px-5 sm:py-3.5 lg:px-6 lg:py-4')}>
         <div className={cx('mx-auto', fullBleed ? 'max-w-none' : section === 'deals' || section === 'dashboards' || section === 'contacts' || section === 'companies' || section === 'recipes' || section === 'calls' || section === 'tasks' || section === 'projects' || section === 'project' ? 'max-w-[1640px]' : 'max-w-[1440px]')}>
           {dealArea && section !== 'deal' && !(section === 'outreach' && id) && <DealsSubnav section={section} />}

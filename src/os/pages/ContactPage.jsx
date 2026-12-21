@@ -291,7 +291,7 @@ function Contact({ id }) {
             ...(session.isOwner ? [
               'divider',
               { label: 'Add recipe (attach existing)', onClick: () => setRecipeModal(true) },
-              { label: 'New recipe (reusable)', onClick: () => navigate('/recipes/new') },
+
               { label: 'New one-shot', onClick: () => navigate(`/recipes/new?once=contact&target=${encodeURIComponent(c.id)}`) },
               'divider',
             ] : []),
@@ -380,16 +380,7 @@ function Contact({ id }) {
               label="Do not call"
               value={c.do_not_call ? <Tag tone="danger" title="Do not call (hard block)">DNC</Tag> : 'Allowed'}
             />
-            {canWrite && !c.deleted_at && (
-              <div className="border-t border-line py-2">
-                <Toggle
-                  label="Do not call (hard block)"
-                  hint="Blocks automated outbound calls"
-                  checked={!!c.do_not_call}
-                  onChange={toggleDnc}
-                />
-              </div>
-            )}
+
             <ContactField edit={editCore} label="Trades" value={c.trades?.length ? <span className="flex flex-wrap justify-end gap-1">{c.trades.map((t) => <Tag key={t} tone="warning">{t}</Tag>)}</span> : '—'} />
             <ContactField edit={editCore} label="Tags" value={c.tags?.length ? <span className="flex flex-wrap justify-end gap-1">{c.tags.map((t) => <Tag key={t}>{t}</Tag>)}</span> : '—'} />
             {(defs.data || []).filter((d) => !d.archived && d.starred).map((d) => <ContactField edit={editCore && (()=>setAllFields(true))} key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />)}

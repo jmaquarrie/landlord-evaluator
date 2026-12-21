@@ -1,0 +1,10 @@
+# December workspace checks
+
+Use a test account and a disposable project. Configure Assistant and AI → AI agents by function. Choose a vision-capable agent for Contact photo scan, a public web reader for Listing contact lookup, and an agent for Recipe AI Builder. The photo goes to that agent when selected. Check the extracted details before saving or contacting anyone.
+
+- **F-194, F-195, F-207**. Click Income or Costs, check the breakdown against Finance in the same scope, then close and reopen the card. Check the same account on a second device and after midnight in London.
+- **F-193, F-196–F-199, F-205, F-206, F-208, F-212, F-213, F-215**. Check History and Calendar navigation on a phone, open an event from Calls, toggle all four sources and check alerts across midnight. Some browsers enforce accessibility zoom.
+- **F-200–F-203, F-209, F-210, F-214**. Assign a task to Me, change the status in the list, drag the dotted handle between sibling tasks and swipe the timeline. Archive the project and find it under Tasks → Archived projects. Restore or delete only disposable data. Permanent deletion removes tasks and budgets and leaves ledger transactions intact.
+- **F-204, F-218–F-220, F-223–F-225**. Scan a test card, check contact fields and actions, promote a new listing and check Actions → Listing contact. Try a retrospective lookup and verify the record tags in a recipe.
+- **F-211, F-216, F-217, F-221, F-222**. Ask for an email, wait for a reply and branch. Select and deselect a route. Set the timeout to End recipe. Dry runs simulate mail. Live mail uses the Hermes approval queue unless Hermes mail and its webhook are enabled. Verify the intended account and recipient before a live test. A queued approval is not a delivery receipt.
+- With the recipe worker enabled, use a harmless log step to check the 20-second grace period, pause, resume, skip and cancellation. Check that another owner who neither created nor attached the recipe sees no countdown. Approvals must be resolved or the run cancelled. Resuming a paused countdown starts a fresh grace period.

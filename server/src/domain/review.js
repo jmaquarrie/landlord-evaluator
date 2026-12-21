@@ -2,7 +2,7 @@ import { chatJson } from './ai.js';
 import { booksReport } from './books.js';
 import { badRequest } from './errors.js';
 import { booksEntities, booksLines } from './freeagentMirror.js';
-import { researchAgent } from './hermes.js';
+import { defaultAgentFor, researchAgent } from './hermes.js';
 // Learning from finished work: refurb costs from past projects, and a review of each project
 // against the deal that was planned.
 import { LINE_ITEMS, jobOf, summariseRefurbHistory } from '../../../src/lib/refurb.js';
@@ -11,7 +11,6 @@ import { netWorth } from './networth.js';
 import { setting } from './settings.js';
 import { liveOn, monthlyRent } from './tenancies.js';
 import { newId, today } from './ids.js';
-import { defaultAgentFor } from './workshop.js';
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 const months = (a, b) => (a && b ? Math.round(((Date.parse(b) - Date.parse(a)) / 86400000 / 30.44) * 10) / 10 : null);
@@ -227,7 +226,7 @@ export function isFriday6pmOrLater(now = new Date()) {
 }
 
 async function resolveSummaryAi(db, env = process.env) {
-  for (const fn of ['finance', 'chat']) {
+  for (const fn of ['weekly','finance','chat']) {
     const agentId = await defaultAgentFor(db, fn).catch(() => null);
     if (agentId) {
       try {
@@ -290,10 +289,10 @@ async function monthlyPerformanceMetrics(db, { on = today(), scopeType = 'all', 
       ? upcomingLoanRenewals(db, { propertyId, days: 180, on })
       : upcomingLoanRenewals(db, { entityIds, days: 180, on }),
     propertyId
-      ? db.query('SELECT count(*)::int AS n FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.done_at IS NULL AND t.due_on < $1 AND p.property_id = $2', [on, propertyId])
+      ? db.query('SELECT count(*)::int AS n FROM tasks t JOIN projects p ON p.id = t.project_id WHERE p.deleted_at IS NULL AND t.done_at IS NULL AND t.due_on < $1 AND p.property_id = $2', [on, propertyId])
       : scope.scopeType === 'entity'
-        ? db.query('SELECT count(*)::int AS n FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.done_at IS NULL AND t.due_on < $1 AND p.entity_id = $2', [on, entityIds[0]])
-        : db.query('SELECT count(*)::int AS n FROM tasks WHERE done_at IS NULL AND due_on < $1', [on]),
+        ? db.query('SELECT count(*)::int AS n FROM tasks t JOIN projects p ON p.id = t.project_id WHERE p.deleted_at IS NULL AND t.done_at IS NULL AND t.due_on < $1 AND p.entity_id = $2', [on, entityIds[0]])
+        : db.query('SELECT count(*)::int AS n FROM tasks WHERE project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL) AND done_at IS NULL AND due_on < $1', [on]),
     propertyId
       ? db.query("SELECT count(*)::int AS n FROM compliance_items WHERE property_id = $2 AND status <> 'not_needed' AND (status = 'missing' OR next_due < $1)", [on, propertyId])
       : scope.scopeType === 'entity'

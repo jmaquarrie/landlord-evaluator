@@ -1,3 +1,5 @@
+import ObjectActions from '../components/ObjectActions.jsx';
+import EventLink from '../components/EventLink.jsx';
 // Dedicated Calls Inbox (#/calls and #/calls/:id).
 // Shows all calls made through NectarOS or synced from Vapi in a master-detail inbox
 // with chat-style transcript bubbles, caller attribution, related object links,
@@ -676,8 +678,8 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             </div>
           </div>
 
-          {/* Primary Actions Bar */}
-          <div className="flex flex-wrap items-center gap-1.5 border-y border-line/70 py-2.5">
+          <ObjectActions>
+
             <Button size="sm" variant="accent" disabled={!!busy} onClick={() => setAiModalOpen(true)}>
               <SparkleGlyph />
               AI next step
@@ -712,7 +714,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             </Button>
             <Button size="sm" disabled={!!busy} onClick={() => setTaskModalCall(call)}>
               + Task
-            </Button>
+            </Button><EventLink/>
             <Button size="sm" disabled={!!busy} onClick={() => setRunModalOpen(true)}>
               Run recipe…
             </Button>
@@ -735,7 +737,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                 {call.inbox_state === 'new' ? 'Mark read' : 'Mark unread'}
               </Button>
             </div>
-          </div>
+          </ObjectActions>
 
           {/* Related Objects Bar */}
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -826,7 +828,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                             onClick={() => setTaskModalCall({ ...call, action_items: [label] })}
                           >
                             + Task
-                          </Button>
+                          </Button><EventLink/>
                         </li>
                       );
                     })}
@@ -874,7 +876,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Follow-up tasks ({linkedTasks.length})</h3>
-                  <Button size="sm" variant="primary" onClick={() => setTaskModalCall(call)}>+ Create task</Button>
+                  <Button size="sm" variant="primary" onClick={() => setTaskModalCall(call)}>+ Create task</Button><EventLink/>
                 </div>
                 {linkedTasks.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-line bg-paper/40 p-3 text-xs text-muted">

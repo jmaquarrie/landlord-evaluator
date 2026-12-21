@@ -6,7 +6,7 @@ import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import {
-  ActionsMenu,
+
   AttachmentsPanel,
   CustomFieldInputs,
   ErrorNotice,
@@ -149,15 +149,12 @@ function Company({ id }) {
           ‹ Contacts &amp; companies
         </a>
         {canWrite && !co.deleted_at && (
-          <ActionsMenu
-            items={[
-              { label: 'Edit details', onClick: () => setEditing(true) },
-              { label: 'Attach contact', onClick: () => setAttaching(true) },
-              { label: 'New contact', onClick: () => setCreatingContact(true) },
-              'divider',
-              { label: 'Delete', danger: true, onClick: remove },
-            ]}
-          />
+          <RecordRecipe type="company" record={co}>
+            <Button onClick={()=>setEditing(true)}>Edit details</Button>
+            <Button onClick={()=>setAttaching(true)}>Attach contact</Button>
+            <Button onClick={()=>setCreatingContact(true)}>New contact</Button>
+            <Button variant="danger" onClick={remove}>Delete</Button>
+          </RecordRecipe>
         )}
       </div>
 
@@ -197,7 +194,7 @@ function Company({ id }) {
               {initials(co.name)}
             </span>
             <h1 className="mt-3 font-display text-xl font-bold text-ink">{co.name}</h1>
-            <RecordRecipe type="company" record={co}/>
+
             {co.kind && <p className="text-sm text-muted">{co.kind}</p>}
             {co.email && (
               <p className="mt-1 truncate text-sm">

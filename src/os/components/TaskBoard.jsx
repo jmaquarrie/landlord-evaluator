@@ -1,3 +1,4 @@
+import EventLink from '../components/EventLink.jsx';
 // Reusable Kanban task board for single-project (ProjectPage) or multi-project (TasksPage) views.
 import { useState } from 'react';
 import { cx } from '../../components/ui.jsx';
@@ -65,6 +66,7 @@ export default function TaskBoard({
             <div className="mb-2 flex items-center gap-2 p-1">
               <h2 className={cx('rounded-md px-2 py-1 text-xs font-semibold', TONES[key])}>{label}</h2>
               <span className="text-xs text-muted">{items.length}</span>
+              {onAddTask && key !== 'done' && <EventLink/>}
               {onAddTask && key !== 'done' && (
                 <button
                   type="button"
