@@ -13,12 +13,25 @@ export function dealAssumptions(deal, A) {
 /** The numbers fed into the engine, for the base case or a value-add option. */
 export function dealInputs(deal, option) {
   const src = option ?? deal;
+  const parseMonths = (val) => {
+    if (val === undefined || val === null || val === '') return null;
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.max(0, n) : null;
+  };
+  const explicitMode = option?.purchaseMode === 'mortgage' || option?.purchaseMode === 'refinance'
+    ? option.purchaseMode
+    : (deal.purchaseMode === 'mortgage' || deal.purchaseMode === 'refinance' ? deal.purchaseMode : null);
+  const srcMonths = parseMonths(src.monthsToRefi);
+  const dealMonths = parseMonths(deal.monthsToRefi);
+  const resolvedMonths = srcMonths !== null ? srcMonths : (dealMonths !== null ? dealMonths : 6);
+  const purchaseMode = explicitMode ?? (resolvedMonths === 0 ? 'mortgage' : 'refinance');
   return {
     purchasePrice: Number(deal.purchasePrice) || Number(deal.askingPrice) || 0,
     refurbCost: Number(src.refurbCost) || 0,
     arv: Number(src.arv) || 0,
     rent: Number(src.rent) || 0,
-    monthsToRefi: Number(src.monthsToRefi) || Number(deal.monthsToRefi) || 6,
+    purchaseMode,
+    monthsToRefi: purchaseMode === 'mortgage' ? 0 : resolvedMonths,
     serviceCharge: Number(deal.serviceCharge) || 0,
     nation: deal.nation,
   };
@@ -54,7 +67,9 @@ export function analyseDeal(deal, A, buyBox, { option } = {}) {
   const missing = ['purchasePrice','rent','arv'].filter(k=>!(inputs[k]>0));
   if (deal.research && !option) {
     if (deal.refurbCost == null) missing.push('refurbCost');
-    if (!(deal.monthsToRefi > 0)) missing.push('monthsToRefi');
+    if (inputs.purchaseMode !== 'mortgage' && !(inputs.monthsToRefi >= 0 && deal.monthsToRefi != null && deal.monthsToRefi !== '')) {
+      missing.push('monthsToRefi');
+    }
   }
   const needsAppraisal = Boolean(deal.research && missing.length);
   const checks = [
