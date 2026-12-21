@@ -213,7 +213,7 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
           <a href="#/settings/recipes" className="text-amber-900/75 hover:text-ink hover:underline">
             Mirrored to Telegram when configured
           </a>
-          <a href="#/settings/assistant" className="font-medium text-teal hover:underline">
+          <a href="#/settings/ai" className="font-medium text-teal hover:underline">
             Approval history
           </a>
         </div>
@@ -880,8 +880,8 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                 {!data.aiPowered && (
                   <p className="mt-1 text-[11px] text-muted">
                     Configure a Workshop agent in{' '}
-                    <a href="#/settings/assistant" onClick={onClose} className="font-medium text-teal hover:underline">
-                      Settings › Assistant and AI
+                    <a href="#/settings/ai" onClick={onClose} className="font-medium text-teal hover:underline">
+                      Settings › AI and Hermes
                     </a>{' '}
                     for richer personalised drafts.
                   </p>
@@ -2028,7 +2028,6 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
   );
 }
 
-export const CallsAndEmailsPanel = CallsInboxPanel;
 
 export function CallbackBuilder({call,close}) {
   const [when,setWhen]=useState('');

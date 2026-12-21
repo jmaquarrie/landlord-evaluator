@@ -1,8 +1,9 @@
 import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Button, Card, cx, EmptyState, Notice, Select, Spinner, Tag, TextInput, Toggle } from '../components/ui.jsx';
-import DriveFiles from './DriveFiles.jsx';
+// Drive picker loads only when opened, keeping it out of the first page load.
+const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
 import { useStore } from '../state/store.jsx';
 import { apiBase, getServerConfig } from '../state/sync.js';
 import { api, openAttachment, useLoad } from './api.js';
@@ -58,7 +59,7 @@ export function ErrorNotice({ error, onRetry }) {
   return (
     <Notice tone="danger">
       {error.message}
-      {/set up ask ai|ai.*(not configured|unavailable)/i.test(error.message) && <a href="#/settings/assistant" className="ml-2 underline">Open Assistant and AI settings</a>}
+      {/set up ask ai|ai.*(not configured|unavailable)/i.test(error.message) && <a href="#/settings/ai" className="ml-2 underline">Open Assistant and AI settings</a>}
       {details && <span className="block text-xs">{details}</span>}
       {onRetry && (
         <button type="button" onClick={onRetry} className="ml-2 font-medium underline">
@@ -345,7 +346,7 @@ function Review({ attachment, entity_id, projectId, config }) {
     return (
       <p className="my-2 text-xs text-muted">
         Weekly totals come from your records.{' '}
-        <a href="#/settings/assistant" className="text-teal underline">
+        <a href="#/settings/ai" className="text-teal underline">
           Set up AI reviews
         </a>
       </p>
@@ -509,7 +510,7 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
             </>}
             {canDrive && <Button disabled={busy} onClick={fromDrive}>From Google Drive</Button>}
             {drive.data?.connected && <Button disabled={busy} onClick={() => showShared(true)}>Files shared with NectarOS</Button>}
-            {shared && <DriveFiles onClose={() => showShared(false)} onPick={attachPicked} />}
+            {shared && <Suspense fallback={<Spinner />}><DriveFiles onClose={() => showShared(false)} onPick={attachPicked} /></Suspense>}
           </div>
           {session.isOwner && drive.data && !canDrive && (
             <p className="mt-2 text-xs text-muted">Attach from Google Drive: <a className="text-teal underline" href="#/settings/drive">check Drive settings</a></p>

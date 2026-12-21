@@ -28,7 +28,7 @@ Save a named plan to revisit the selections and stress settings. Reopening recal
 
 ## Waiting for a reply
 
-In **Settings › Email**, list your own sending addresses and followed domains. Choose the delay in whole days. Zero shows possible follow-ups straight away. To include sent mail in a Hermes job, enable the optional setting and update your existing job with the instruction shown on that page. This shares the message text and recipients with NectarOS. Saving the setting does not install a job. An existing service that already submits outbound messages can continue doing so.
+In **Settings › Email**, add your email accounts (turn on Track sent mail) and followed domains. Choose the delay in whole days. Zero shows possible follow-ups straight away. To include sent mail in a Hermes job, enable the optional setting and update your existing job with the instruction shown on that page. This shares the message text and recipients with NectarOS. Saving the setting does not install a job. An existing service that already submits outbound messages can continue doing so.
 
 The new instruction uses `email_settings` on each run. Submit a sent copy with `sent_copy: true`, a stable message ID and thread ID, its sending address, the mailbox address and its original date. Both addresses must appear under **My addresses**. Skip messages to outside domains, including copies, and omit attachments, suggested replies and financial entries. Include the same mailbox and thread ID on incoming replies.
 

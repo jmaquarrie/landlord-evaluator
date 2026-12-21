@@ -18,6 +18,11 @@ const fakeFetch = async (url, init = {}) => {
     const body = JSON.parse(init.body);
     asked.push(body);
     if(body.messages[0].content.includes('manual read-only mailbox check'))return manualRun(body);
+    if(body.messages[0].content.includes("sort a UK property investor")){
+      const subject=JSON.parse(body.messages[1].content).email.subject;
+      const verdict=/roof/i.test(subject)?{property:true,needs_attention:true,urgent:true,reason:'Roof leak at a let property'}:{property:false,reason:'Shopping receipt'};
+      return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(verdict)}}],usage:{prompt_tokens:10,completion_tokens:5}}),{headers:{'content-type':'application/json'}});
+    }
     return new Response(JSON.stringify({ choices: [{ message: { content: 'Thanks, please send the gas certificate.' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }), { headers: { 'content-type': 'application/json' } });
   }
   return new Response('not found', { status: 404 });
@@ -362,4 +367,54 @@ it('queues contact email only from a configured mailbox to an address on the con
   const queued=await send({});
   expect(queued.body).toMatchObject({status:'queued'});
   expect((await db.query('SELECT * FROM approvals WHERE id=$1',[queued.body.id])).rows[0]).toMatchObject({status:'approved',payload:{mailbox,to:[to]}});
+});
+
+describe('email accounts and AI triage',()=>{
+  const ingest=(messageId,extra={})=>call('POST','/api/email/n8n-ingest',{from:'shop@store.test',subject:'Your order',bodyText:'Thanks',messageId,mailbox:'me@owner.test',...extra});
+  const triageCalls=()=>asked.filter(b=>b.messages[0].content.includes('sort a UK property investor')).length;
+  it('reads older address settings as accounts and exposes them once',async()=>{
+    await call('PUT','/api/config/settings/email',{value:{ownAddresses:['me@owner.test','Lettings@Owner.test'],dedicatedMailbox:'lettings@owner.test',includeSent:true}});
+    const s=(await call('GET','/api/email/settings')).body;
+    expect(s.accounts.map(({last_email,...a})=>a)).toEqual([
+      {address:'me@owner.test',label:'',importAll:false,sent:true},
+      {address:'lettings@owner.test',label:'',importAll:true,sent:true},
+    ]);
+    expect(s).toMatchObject({includeSent:true,ownAddresses:['me@owner.test','lettings@owner.test'],aiTriage:false});
+  });
+  it('imports everything for an import-all account, by mailbox or alias, and only reads Sent where asked',async()=>{
+    await call('PUT','/api/config/settings/email',{value:{accounts:[
+      {address:'me@owner.test',sent:false},{address:'me+property@owner.test',importAll:true},{address:'lettings@owner.test',importAll:true,sent:true},
+    ]}});
+    expect((await ingest('acc-1',{checkOnly:true})).body.ignored).toBe(true);
+    expect((await ingest('acc-2',{checkOnly:true,mailbox:'lettings@owner.test'})).body.matched_by).toContain('dedicated_mailbox');
+    expect((await ingest('acc-3',{checkOnly:true,to:'me+property@owner.test'})).body.matched_by).toContain('property_inbox');
+    const sentCopy={from:'me@owner.test',to:'x@agent.example',sent_copy:true,threadRef:'t1'};
+    expect((await ingest('acc-4',{...sentCopy,checkOnly:true})).body.ignored).toBe(true);
+    expect((await ingest('acc-5',{...sentCopy,from:'lettings@owner.test',mailbox:'lettings@owner.test',checkOnly:true})).body.matched_by).toContain('sent');
+  });
+  it('lets AI decide for mail the rules miss, once per message, and keeps the skipped list for review',async()=>{
+    await call('PUT','/api/config/settings/email',{value:{accounts:[{address:'me@owner.test'}],aiTriage:true,triageNotes:'I also run a short-let',
+      domains:[{domain:'agent.example',type:'Letting agent'}],ignoreDomains:['spam.test']}});
+    const before=triageCalls();
+    expect((await ingest('ai-1',{checkOnly:true})).body).toMatchObject({ignored:true,reason:'Shopping receipt'});
+    expect((await ingest('ai-1')).body.ignored).toBe(true);
+    expect(triageCalls()).toBe(before+1);
+    const roof={from:'neighbour@home.test',subject:'Roof leaking next door',bodyText:'Water is coming through the ceiling'};
+    expect((await ingest('ai-2',{...roof,checkOnly:true})).body.matched_by).toEqual(['ai']);
+    const stored=await ingest('ai-2',roof);
+    expect(stored.status).toBe(201);
+    expect(triageCalls()).toBe(before+2);
+    const email=(await call('GET','/api/email/'+stored.body.id)).body.email;
+    expect(email).toMatchObject({needs_attention:true,attention_level:'urgent',attention_reason:'Roof leak at a let property'});
+    expect(email.tags).toContain('via-ai');
+    expect(JSON.parse(asked.at(-1).messages[1].content).owner_notes).toBe('I also run a short-let');
+    expect((await ingest('ai-3',{from:'deals@spam.test',subject:'Roof offer'})).body.ignored).toBe(true);
+    expect(triageCalls()).toBe(before+2);
+    const skipped=(await call('GET','/api/email/skipped')).body;
+    expect(skipped[0]).toMatchObject({message_id:'ai-1',from_address:'shop@store.test',subject:'Your order',method:'ai'});
+    expect(skipped[0].body_text).toBeUndefined();
+    await call('POST','/api/email/follow-address',{address:'shop@store.test'});
+    expect((await ingest('ai-4',{checkOnly:true})).body.matched_by).toContain('followed_contact');
+    expect((await call('POST','/api/email/follow-address',{address:'nope'})).status).toBe(400);
+  });
 });

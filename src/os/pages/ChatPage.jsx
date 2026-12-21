@@ -477,7 +477,7 @@ function NotSetUp() {
   return (
     <Notice>
       Hermes chat isn't set up yet. Add your Hermes server and pick an agent in{' '}
-      <a href="#/settings/hermes" className="font-medium underline">Settings › Hermes chat</a>.
+      <a href="#/settings/ai" className="font-medium underline">Settings › AI and Hermes</a>.
     </Notice>
   );
 }
@@ -701,7 +701,7 @@ function ContextChat() {
   );
 }
 
-// ---------------------------------------------------------------- Settings › Hermes chat
+// ---------------------------------------------------------------- Settings › AI and Hermes
 
 const newConnectionId = (label, existing) => {
   const base = String(label || 'hermes').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'hermes';
@@ -732,7 +732,7 @@ export function HermesSettings() {
   const save = async (patch, note) => {
     setError(null);
     try {
-      await api.put('/api/config/settings/hermes_chat', { value: { ...value, ...patch } });
+      await api.put('/api/config/settings/ai_chat', { value: { ...value, ...patch } });
       setMsg(note || 'Saved.');
       setting.reload();
       cfg.reload();

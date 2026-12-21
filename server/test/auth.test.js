@@ -135,6 +135,8 @@ describe('per-entity access', () => {
     expect((await call('GET','/api/email/changes',null,'spouse')).status).toBe(403);
     expect((await call('PUT','/api/email/follow/x',{follow:true},'spouse')).status).toBe(403);
     expect((await call('GET','/api/email/follow/x',null,'spouse')).status).toBe(403);
+    expect((await call('GET','/api/email/skipped',null,'spouse')).status).toBe(403);
+    expect((await call('POST','/api/email/follow-address',{address:'a@b.test'},'spouse')).status).toBe(403);
     expect((await call('POST', '/api/email/x/maintenance', {}, 'spouse')).status).toBe(403);
     for (const who of ['spouse','automation-secret'])for(const method of ['GET','POST'])
       expect((await call(method,'/api/email/sync',undefined,who)).status).toBe(403);

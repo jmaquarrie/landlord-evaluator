@@ -8,7 +8,7 @@ import { useRoute } from './router.js';
 import { Button, Modal, Tag, TextInput, cx } from './components/ui.jsx';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
-import { AccountMenu, WorkspaceSwitcher } from './os/Account.jsx';
+import { AccountMenu } from './os/Account.jsx';
 import { SignInLink } from './os/components.jsx';
 import { MOBILE_NAV_BY_ID, resolveMobileNavIds } from './lib/mobileNav.js';
 import {
@@ -1141,7 +1141,7 @@ function RecordSearch({ autoFocus, onDone }) {
     { id: 'act-recipe', title: 'Draft new recipe', sub: 'Open visual builder', path: '/recipes/new', ownerOnly: true, action: true },
     { id: 'act-call', title: 'New one-shot', sub: 'AI script or one-shot automation', path: '/call', ownerOnly: true, action: true },
     { id: 'act-sync-cal', title: 'Sync calendars now', sub: 'Pull iCal events into Calendar', onSelect: runCalendarSync, ownerOnly: true, action: true },
-    { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › Assistant and AI', path: '/settings/assistant', ownerOnly: true, action: true },
+    { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › AI and Hermes', path: '/settings/ai', ownerOnly: true, action: true },
     { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', ownerOnly: true, action: true },
     { id: 'act-telegram', title: 'Open Telegram approvals', sub: 'Settings › Recipes & calls', path: '/settings/recipes', ownerOnly: true, action: true },
     { id: 'act-notifications', title: 'Notification settings', sub: 'Settings › Notifications', path: '/settings/notifications', action: true },

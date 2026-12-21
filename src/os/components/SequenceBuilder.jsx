@@ -103,7 +103,7 @@ export default function SequenceBuilder({record, recordType, recipe, onClose, on
           <Select aria-label="Insert field in prompt" value="" options={options}
             onChange={key => setPrompt((prompt+' {{'+key+'}}').trimStart())}/>
           <div className="flex items-center gap-2">
-            <a href="#/settings/assistant" className="text-xs font-medium text-teal hover:underline">Configure AI agent →</a>
+            <a href="#/settings/ai" className="text-xs font-medium text-teal hover:underline">Configure AI agent →</a>
             <Button variant="primary" disabled={!prompt.trim() || busy} onClick={generate}>
               {busy ? 'Working…' : actions.length ? 'Redraft recipe' : 'Draft recipe'}
             </Button>

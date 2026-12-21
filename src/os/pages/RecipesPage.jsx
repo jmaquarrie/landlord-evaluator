@@ -4,7 +4,7 @@ import { hashQuery } from '../../router.js';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { describeStepRun } from '../../lib/stepSummary.js';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
   Card,
@@ -1217,7 +1217,7 @@ function DraftWithAiModal({ onClose, onDrafted }) {
     >
       <form onSubmit={submit} className="space-y-3">
         <Notice tone="neutral">
-          Generating a draft replaces the steps in this editor. Review before saving or running. <a className="text-teal underline" href="#/settings/assistant">Choose Recipe AI Builder agent</a>
+          Generating a draft replaces the steps in this editor. Review before saving or running. <a className="text-teal underline" href="#/settings/ai">Choose Recipe AI Builder agent</a>
         </Notice>
         <ErrorNotice error={error} />
         <TextArea

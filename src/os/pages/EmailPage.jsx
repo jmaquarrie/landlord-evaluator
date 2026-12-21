@@ -1,9 +1,8 @@
-import inboxWorkflow from '../../../connectors/hermes-workshop/n8n-email-ingest.json?url';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
 import { api, openAttachment, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { Insights, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -48,7 +47,6 @@ function Email({ id }) {
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
   const [builderOpen, setBuilderOpen] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(false);
   const [qb, setQb] = useState({ domain: '', hasAttachment: false, from: '', tag: '', status: '' });
   const [actionBusy, setActionBusy] = useState(null);
 
@@ -179,25 +177,10 @@ function Email({ id }) {
       <div className={selected ? 'hidden lg:block' : ''}>
       <PageHeader title="Email" subtitle="Property mail and followed senders" switcher={false}
         actions={<div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => setGuideOpen((o) => !o)} className="text-sm text-teal underline">
-            {guideOpen ? 'Hide n8n guide' : 'Sync guide'}
-          </button>
-          <a href="#/settings/email" className="text-sm text-teal underline">Email rules</a>
+<a href="#/settings/email" className="text-sm text-teal underline">Accounts and rules</a>
           <Button disabled={starting||running} variant="primary" onClick={start}>{starting||running?'Syncing…':'Check with Hermes (AI)'}</Button>
         </div>} />
       <ErrorNotice error={problem||sync.error} onRetry={sync.reload}/>
-      {guideOpen && (
-        <Card className="mb-3" title="Instant inbox" subtitle="Keep Gmail unchanged. Copy matching messages without spending AI credits.">
-          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink/90">
-            <li><a className="font-semibold text-teal underline" download="nectaros-inbox.json" href={inboxWorkflow}>Download the workflow</a> and import into your private n8n. Disable the old polling workflow.</li>
-            <li>Connect the IMAP listener to Gmail at imap.gmail.com on port 993 with TLS and an app password if your account permits it. Leave messages unread.</li>
-            <li>Set <code>account</code> in Screen text only to the Gmail address for this connection. Repeat for each mailbox. To include sent mail, enable it in Settings, duplicate the workflow for the Sent folder and set <code>sentCopy</code> to true there.</li>
-            <li>Set your NectarOS server URL and Bearer header <code className="rounded bg-paper px-1 text-xs">Authorization: Bearer &lt;API_TOKEN&gt;</code> plus <code className="rounded bg-paper px-1 text-xs">X-Actor: n8n</code> on both HTTP Request nodes targeting <code className="rounded bg-paper px-1 text-xs">POST /api/email/n8n-ingest</code>.</li>
-            <li>Activate the workflow. Follow senders in Contacts and manage domains, phrases or a dedicated alias in <a href="#/settings/email" className="underline">Email settings</a>. Only matches enter the inbox. The listener reads incoming messages and sends their text to your NectarOS server for screening.</li>
-          </ol>
-          <p className="mt-2 text-xs text-muted">Full payload specification and examples are in <code className="rounded bg-paper px-1">docs/AUTOMATIONS.md</code>.</p>
-        </Card>
-      )}
       {run && <div className="mb-3 text-sm" role="status">
         {running ? <p className="text-muted">{run.agent} is checking followed domains. You can leave this page.</p> :
         <span className={run.error?'text-rose-700':'text-muted'}>{run.error||'Last sync'} · {when(run.finished_at)} · {run.added} new during sync</span>}
@@ -830,126 +813,5 @@ function DraftCard({ email, draft, onChanged }) {
         <p className="text-xs text-muted">Saved in Drafts. Send queues it for Hermes (or n8n) to send from your mailbox.</p>
       </div>
     </Card>
-  );
-}
-
-/** Settings > Email: domains to follow, their types, drafting and how Hermes runs it. */
-export function EmailSettings() {
-  const settings = useLoad(() => api.get('/api/config/settings'), 'settings');
-  const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
-  const senders = useLoad(() => api.get('/api/email/senders'), 'senders');
-  const [form, setForm] = useState(null);
-  const [error, setError] = useState(null);
-  const [msg, setMsg] = useState(null);
-  const [copied, setCopied] = useState(false);
-  const [schedule, setSchedule] = useState('daily at 7am');
-  const [addressText, setAddressText] = useState(null);
-  const [contactText, setContactText] = useState(null);
-  useEffect(() => { if (settings.data && !form) setForm({ domains: [], contacts: [], ...(settings.data.email || {}) }); }, [settings.data]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (settings.loading || !form) return <Loading />;
-  const types = lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other'];
-  const set = (patch) => { setForm((f) => ({ ...f, ...patch })); setMsg(null); };
-  const setRow = (i, patch) => set({ domains: form.domains.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
-  const save = async () => {
-    setError(null);
-    try {
-      if (!Number.isSafeInteger(form.followUpDays ?? 0) || form.followUpDays < 0)
-        throw new Error('Use a whole number of days from zero upwards.');
-      const addresses = addressText ?? (form.ownAddresses || []).join(', ');
-      const ownAddresses = [...new Set(addresses.split(/[,;\s]+/).filter(Boolean).map((a) => a.toLowerCase()))];
-      if (form.includeSent && !ownAddresses.length) throw new Error('Add your sending addresses first.');
-      if (form.includeSent && ownAddresses.some((a) => !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(a)))
-        throw new Error('Enter each sending address in full, separated by a comma.');
-      const domains = form.domains.map((r) => ({ ...r, domain: String(r.domain || '').trim().toLowerCase().replace(/^.*@/, '') })).filter((r) => r.domain);
-      const rawContacts = contactText !== null
-        ? contactText.split(/[,;\s]+/).filter(Boolean).map((a) => a.toLowerCase())
-        : (form.contacts || []).map((c) => String(typeof c === 'string' ? c : c?.email || '').trim().toLowerCase()).filter(Boolean);
-      const contacts = [...new Set(rawContacts)];
-      await api.put('/api/config/settings/email', { value: { ...form, domains, contacts, ownAddresses } });
-      setForm({ ...form, domains, contacts, ownAddresses });
-      setAddressText(null);
-      setContactText(null);
-      setMsg('Saved');
-      settings.reload();
-    } catch (e) {
-      setError(e);
-    }
-  };
-  const prompt = `Every run: first call nectaros email_settings and use the domains (with their types) and lookbackDays it returns. Never use a fixed list, it changes. In each of my mailboxes, find emails from the last lookbackDays days sent from any of those domains or their subdomains. For each one, call nectaros submit_email once with the message id, sender, recipients, mailbox (the address of the mailbox it is in), stable thread_ref, subject, date, plain text and any attachments (base64). Only if includeSent is true, check the sent folder of each address in ownAddresses for that date range. Skip a sent message unless the sender is listed in ownAddresses, at least one To address is on a followed domain and every To and Cc address is on a followed domain or in ownAddresses. Set sent_copy to true, include mailbox and thread_ref and omit attachments, money_lines and drafts for sent messages. For incoming messages only, if an attachment is an invoice, bill or statement, read it and add money_lines (money out negative). If you are sure which property it is about, add property_id from list_properties. Then call emails_to_send and send each approved reply from the right mailbox exactly as written, as a reply to inReplyTo, and call report_sent. Never send anything that is not in emails_to_send.`;
-  const command = `hermes cron create "${schedule}" "${prompt.replace(/"/g, '\\"')}" --name "NectarOS email"`;
-  const byDomain = (d) => (senders.data || []).filter((s) => s.domain === d || s.domain?.endsWith(`.${d}`));
-  const contactsDisplay = contactText ?? (form.contacts || []).map((c) => (typeof c === 'string' ? c : c?.email || '')).filter(Boolean).join(', ');
-  return (
-    <div className="space-y-3 sm:space-y-4">
-      <Card title="Domains" subtitle="Mail from these (or wildcards like *.example.co.uk) is pulled in and its senders added to Contacts"
-        actions={<Button variant="primary" onClick={save}>Save</Button>}>
-        <ErrorNotice error={error || settings.error} />
-        {msg && <Notice tone="success">{msg}</Notice>}
-        <div className="space-y-3">
-          {form.domains.map((r, i) => (
-            <div key={i} className="rounded-lg border border-line p-3">
-              <div className="flex flex-wrap items-end gap-2">
-                <TextInput className="min-w-0 w-full sm:min-w-[200px] sm:flex-1" label="Domain" placeholder="lettingagent.co.uk" value={r.domain || ''} onChange={(v) => setRow(i, { domain: v })} />
-                <Select label="Type" value={r.type || types[0]} onChange={(v) => setRow(i, { type: v })} options={types.map((t) => ({ value: t, label: t }))} />
-                <Button size="sm" variant="ghost" onClick={() => set({ domains: form.domains.filter((_, j) => j !== i) })}>Remove</Button>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
-                <Toggle label="Draft replies" checked={r.autoDraft !== false} onChange={(v) => setRow(i, { autoDraft: v })} />
-                <Toggle label="Add senders to Contacts" checked={r.addContacts !== false} onChange={(v) => setRow(i, { addContacts: v })} />
-                <Toggle label="Offer to file attachments" checked={r.attachPdfs !== false} onChange={(v) => setRow(i, { attachPdfs: v })} />
-                {/letting/i.test(r.type || '') && <Toggle label="Read statements" checked={r.readStatements !== false} onChange={(v) => setRow(i, { readStatements: v })} />}
-              </div>
-              {byDomain(r.domain).length > 0 && (
-                <p className="mt-2 text-xs text-muted">
-                  People: {byDomain(r.domain).map((s) => (s.contact_id ? <a key={s.from_address} href={`#/contact/${s.contact_id}`} className="mr-2 text-teal underline">{s.name || s.from_address}</a> : <span key={s.from_address} className="mr-2">{s.from_address}</span>))}
-                </p>
-              )}
-            </div>
-          ))}
-          <Button onClick={() => set({ domains: [...form.domains, { domain: '', type: types[0] }] })}>Add domain</Button>
-          <div className="border-t border-line pt-3">
-            <TextInput
-              label="Followed contact addresses"
-              hint="Comma separated individual emails (e.g. from the Gmail Chrome extension)"
-              value={contactsDisplay}
-              onChange={(v) => { setContactText(v); setMsg(null); }}
-            />
-          </div>
-        </div>
-      </Card>
-      <Card title="Replies" actions={<Button variant="primary" onClick={save}>Save</Button>}>
-        <div className="space-y-3">
-          <Toggle label="Draft a reply to each new email" checked={form.autoDraft !== false} onChange={(v) => set({ autoDraft: v })} />
-          <TextArea label="How replies should sound" rows={3} value={form.replyInstructions || ''} onChange={(v) => set({ replyInstructions: v })} />
-          <TextArea label="Signature" rows={2} value={form.signature || ''} onChange={(v) => set({ signature: v })} />
-          <TextInput label="My addresses" hint="Comma separated. Shows which one each email came to" value={addressText ?? (form.ownAddresses || []).join(', ')}
-            onChange={(v) => { setAddressText(v); setMsg(null); }} />
-          <div className="space-y-3 rounded-lg border border-line p-3">
-            <h3 className="text-sm font-semibold">Waiting on others</h3>
-            <TextInput label="Follow up after (days)" type="number" min={0} step={1}
-              value={String(form.followUpDays ?? 0)} onChange={(v) => set({ followUpDays: Number(v) })}
-              hint="Today shows outgoing conversations after this delay. Zero shows them immediately." />
-            <Toggle label="Include sent messages to followed domains in the Hermes job" checked={form.includeSent === true} onChange={(includeSent) => set({includeSent})} />
-            <p className="text-xs text-muted">Optional. The updated Hermes job shares sent message text and recipients with NectarOS. It needs your sending addresses, a mailbox and a stable thread ID. No follow-up is sent automatically.</p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Select label="Sent by" value={form.sendVia || 'hermes'} onChange={(v) => set({ sendVia: v })} options={[{ value: 'hermes', label: 'Hermes' }, { value: 'n8n', label: 'n8n' }]} />
-            <TextInput label="Learn from last" type="number" value={String(form.examples ?? 6)} onChange={(v) => set({ examples: Number(v) || 0 })} hint="replies you sent" />
-            <TextInput label="Look back (days)" type="number" value={String(form.lookbackDays ?? 2)} onChange={(v) => set({ lookbackDays: Number(v) || 1 })} />
-          </div>
-        </div>
-      </Card>
-      <Card title="Hermes job" subtitle="Run once on the Hermes machine">
-        <div className="mb-3 max-w-xs">
-          <Select label="How often" value={schedule} onChange={(v) => { setSchedule(v); setCopied(false); }}
-            options={[{ value: 'daily at 7am', label: 'Daily at 7am' }, { value: 'every 2h', label: 'Every 2 hours' }, { value: 'weekdays at 8am', label: 'Weekdays at 8am' }]} />
-        </div>
-        <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-paper p-3 text-xs">{command}</pre>
-        <div className="mt-2 flex items-center gap-2">
-          <Button size="sm" onClick={async () => { await navigator.clipboard?.writeText(command); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
-          <span className="text-xs text-muted">Needs the NectarOS tools in Hermes and its gateway running.</span>
-        </div>
-      </Card>
-    </div>
   );
 }

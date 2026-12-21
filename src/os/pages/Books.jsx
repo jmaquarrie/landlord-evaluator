@@ -168,44 +168,6 @@ export function CategoryList({ rows, limit = 8 }) {
   );
 }
 
-/** Finance > Overview */
-export function BooksOverview({ filter }) {
-  const [year, setYear] = useState(taxYears()[0].value);
-  const books = useBooks(filter, year);
-  const loans = useLoad(() => api.get('/api/loans', filter), `loans-${JSON.stringify(filter)}`);
-  if (books.loading) return <Loading />;
-  if (books.error) return <ErrorNotice error={books.error} onRetry={books.reload} />;
-  const b = books.data;
-  const debt = (loans.data || []).reduce((t, l) => t + (Number(l.balance) || 0), 0);
-  const cash = b.bank.reduce((t, a) => t + (a.current_balance || 0), 0);
-  return (
-    <div className="space-y-3 sm:space-y-4">
-      <SyncBar books={b} onSynced={books.reload} />
-      <div className="flex justify-end"><Select value={year} onChange={setYear} options={taxYears()} aria-label="Tax year" /></div>
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <KpiTile label={`Money in ${b.label}`} value={gbp(b.totals.income)} />
-        <a href="#/finance/transactions?dir=out" className="block rounded-xl transition hover:ring-1 hover:ring-teal/40">
-          <KpiTile label="Costs" value={gbp(b.totals.costs)} />
-        </a>
-        <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint="Before tax, revenue only" />
-        <KpiTile label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint={debt ? `Borrowing ${gbp(debt)}` : `${b.bank.length} account${b.bank.length === 1 ? '' : 's'}`} />
-      </div>
-      {b.unexplained.count > 0 && (
-        <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then Fetch now.</Notice>
-      )}
-      <Card title="Money in and out by month" subtitle={`${b.label} tax year`}>
-        <MonthsChart months={b.months} />
-      </Card>
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
-        <Card padded={false} className="lg:col-span-2">
-          <TableHeader title="Profit by property" subtitle="Link FreeAgent properties in Settings › FreeAgent" />
-          <PropertyTable rows={b.properties} />
-        </Card>
-        <Card title="Biggest costs" subtitle="By FreeAgent category"><CategoryList rows={b.categories} /></Card>
-      </div>
-    </div>
-  );
-}
 
 /** Same look as Stat on every page. */
 export function KpiTile(props) {

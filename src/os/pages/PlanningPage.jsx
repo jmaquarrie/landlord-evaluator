@@ -45,16 +45,6 @@ function GoalRow({ g }) {
   );
 }
 
-/** Today: compact goals list. */
-export function GoalsCard() {
-  const g = useLoad(() => api.get('/api/goals/progress'), 'goals');
-  if (g.loading || g.error || !g.data?.length) return null;
-  return (
-    <Card title="Goals" actions={<a href="#/finance/goals" className="text-sm text-teal underline">Edit</a>}>
-      <div className="divide-y divide-line">{g.data.slice(0, 4).map((x) => <GoalRow key={x.id} g={x} />)}</div>
-    </Card>
-  );
-}
 
 /** Finance > Goals. */
 export function Goals() {

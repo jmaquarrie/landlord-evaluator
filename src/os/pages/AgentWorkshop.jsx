@@ -242,7 +242,7 @@ function Workshop() {
   const { rows, targets, options, selected, errors } = data.data;
   const pick = async (row) => {
     const cfg = (await api.get('/api/config/settings')).hermes_chat || {};
-    await api.put('/api/config/settings/hermes_chat', { value: { ...cfg, agent: keyOf(row) } });
+    await api.put('/api/config/settings/ai_chat', { value: { ...cfg, agent: keyOf(row) } });
     return row.name + ' is now the default for new chats.';
   };
   const archive = async (row) => {
@@ -293,7 +293,7 @@ function Workshop() {
           <Card
             title="Connected profiles"
             actions={
-              <a className="text-sm text-teal underline" href="#/settings/hermes">
+              <a className="text-sm text-teal underline" href="#/settings/ai">
                 Manage connections
               </a>
             }

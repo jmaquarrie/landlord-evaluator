@@ -1,7 +1,7 @@
 // Everything configurable lives here: custom fields, lists, templates (versioned), rules and
 // thresholds (effective-dated), automations, users and access, and the server connection.
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
@@ -9,19 +9,10 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
 import { NATIONS, STRATEGIES, todayIso } from '../format.js';
-import { FreeAgentSettings } from './FreeAgentPage.jsx';
 import { AreaRulesEditor, CalendarSettings, DealStagesEditor } from './PlanningPage.jsx';
 import { ViewingChecklistEditor } from './ReviewPage.jsx';
-import ResearchSettings from './ResearchSettings.jsx';
-import { HermesSettings } from './ChatPage.jsx';
-import { OnsRentsImport } from './AreaPage.jsx';
-import { StorageSettings } from './StorageSettings.jsx';
 import { ImportSection, LearnedWording, ListSettingCard } from './ImportPage.jsx';
 import { PasswordButton } from '../Account.jsx';
-import { WorkflowSettings } from './WorkflowsPage.jsx';
-import RecipesSettings from './RecipesSettings.jsx';
-import NotificationSettings from './NotificationSettings.jsx';
-import { EnhancementsSettings } from '../Feedback.jsx';
 import { FieldModal, RECORD_TYPE_LABELS, slugKey } from '../fieldDefs.jsx';
 import {
   availableMobileNavItems,
@@ -32,49 +23,79 @@ import {
   resolveMobileNavIds,
 } from '../../lib/mobileNav.js';
 
-const SECTIONS = [
-  { id: 'server', label: 'Server and data' },
-  { id: 'account', label: 'My account' },
-  { id: 'notifications', label: 'Notifications' },
-  { id: 'fields', label: 'Custom fields' },
-  { id: 'lists', label: 'Lists' },
-  { id: 'templates', label: 'Project templates' },
-  { id: 'rules', label: 'Rules and thresholds' },
-  { id: 'workflows', label: 'Workflows' },
-  { id: 'recipes', label: 'Recipes & calls' },
-  { id: 'automations', label: 'Automations' },
-  { id: 'freeagent', label: 'FreeAgent' },
-  { id: 'drive', label: 'Google Drive' },
-  { id: 'email', label: 'Email' },
-  { id: 'research', label: 'Deal research' },
-  { id: 'hermes', label: 'Hermes chat' },
-  { id: 'assistant', label: 'Assistant and AI' },
-  { id: 'calendar', label: 'Calendar' },
-  { id: 'import', label: 'Import' },
-  { id: 'users', label: 'People and access' },
-  { id: 'enhancements', label: 'Enhancements' },
+// Sections that live in other pages' files load only when opened, so Settings starts small.
+const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })));
+const FreeAgentSettings = named(() => import('./FreeAgentPage.jsx'), 'FreeAgentSettings');
+const ResearchSettings = lazy(() => import('./ResearchSettings.jsx'));
+const HermesSettings = named(() => import('./ChatPage.jsx'), 'HermesSettings');
+const OnsRentsImport = named(() => import('./AreaPage.jsx'), 'OnsRentsImport');
+const StorageSettings = named(() => import('./StorageSettings.jsx'), 'StorageSettings');
+const WorkflowSettings = named(() => import('./WorkflowsPage.jsx'), 'WorkflowSettings');
+const RecipesSettings = lazy(() => import('./RecipesSettings.jsx'));
+const NotificationSettings = lazy(() => import('./NotificationSettings.jsx'));
+const EnhancementsSettings = named(() => import('../Feedback.jsx'), 'EnhancementsSettings');
+const EmailSettingsSection = lazy(() => import('./EmailSettings.jsx'));
+
+// Settings menu, grouped. Old links (#/settings/ai, /assistant, /import) open the merged page.
+const GROUPS = [
+  { label: 'You', items: [{ id: 'account', label: 'My account' }, { id: 'notifications', label: 'Notifications' }] },
+  { label: 'Connections', items: [
+    { id: 'email', label: 'Email' },
+    { id: 'ai', label: 'AI and Hermes' },
+    { id: 'freeagent', label: 'FreeAgent' },
+    { id: 'drive', label: 'Google Drive' },
+    { id: 'calendar', label: 'Calendar' },
+    { id: 'research', label: 'Deal research' },
+  ] },
+  { label: 'Workspace', items: [
+    { id: 'fields', label: 'Custom fields' },
+    { id: 'lists', label: 'Lists' },
+    { id: 'templates', label: 'Project templates' },
+    { id: 'rules', label: 'Rules and thresholds' },
+  ] },
+  { label: 'Automation', items: [
+    { id: 'automations', label: 'Automations' },
+    { id: 'workflows', label: 'Workflows' },
+    { id: 'recipes', label: 'Recipes & calls' },
+  ] },
+  { label: 'Admin', items: [
+    { id: 'server', label: 'Server, data and import' },
+    { id: 'users', label: 'People and access' },
+    { id: 'enhancements', label: 'Enhancements' },
+  ] },
 ];
+const SECTIONS = GROUPS.flatMap((g) => g.items);
+const ALIASES = { hermes: 'ai', assistant: 'ai', import: 'server' };
+const MEMBER_SECTIONS = ['account', 'notifications'];
 
 export default function SettingsPage({ section = 'server' }) {
   const session = useSession();
-  const active = SECTIONS.some((s) => s.id === section) ? section : 'server';
+  const wanted = ALIASES[section] || section;
+  const active = SECTIONS.some((s) => s.id === wanted) ? wanted : 'server';
+  const link = (s) => (
+    <a key={s.id} href={`#/settings/${s.id}`} aria-current={active === s.id ? 'page' : undefined}
+      className={cx('-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium lg:mb-0 lg:rounded-md lg:border-b-0 lg:py-1.5',
+        active === s.id ? 'border-teal text-ink lg:bg-white lg:shadow-sm lg:ring-1 lg:ring-line' : 'border-transparent text-muted hover:text-ink')}>
+      {s.label}
+    </a>
+  );
   return (
     <>
-      <PageHeader title="Settings"  switcher={false} />
+      <PageHeader title="Settings" switcher={false} />
       <div className="grid gap-3 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-5">
         <nav aria-label="Settings" className="no-scrollbar -mx-3.5 flex flex-row gap-0.5 overflow-x-auto border-b border-line px-3.5 sm:mx-0 sm:px-0 lg:flex-col lg:border-b-0">
-          {SECTIONS.map((s) => (
-            <a key={s.id} href={`#/settings/${s.id}`} aria-current={active === s.id ? 'page' : undefined}
-              className={cx('-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium lg:mb-0 lg:rounded-md lg:border-b-0 lg:py-1.5',
-                active === s.id ? 'border-teal text-ink lg:bg-white lg:shadow-sm lg:ring-1 lg:ring-line' : 'border-transparent text-muted hover:text-ink')}>
-              {s.label}
-            </a>
+          {GROUPS.map((g) => (
+            <div key={g.label} className="contents lg:mb-3 lg:flex lg:flex-col lg:gap-0.5">
+              <div className="hidden px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted lg:block">{g.label}</div>
+              {g.items.map(link)}
+            </div>
           ))}
         </nav>
+        <Suspense fallback={<Loading />}>
         <div className="min-w-0 space-y-3 sm:space-y-4">
-          {active === 'server' ? <ServerSection /> : session.status !== 'ready' ? <ConnectPanel /> : (
+          {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isOwner && <><ImportSection /><OnsRentsImport /></>}</> : session.status !== 'ready' ? <ConnectPanel /> : (
             <>
-              {!session.isOwner && active !== 'account' && active !== 'notifications' && <Notice>Only an owner can change settings. You can see them here.</Notice>}
+              {!session.isOwner && !MEMBER_SECTIONS.includes(active) && <Notice>Only an owner can change settings. You can see them here.</Notice>}
               {active === 'account' && <AccountSection />}
               {active === 'notifications' && <NotificationSettings />}
               {active === 'drive' && <StorageSettings />}
@@ -97,14 +118,13 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'freeagent' && <FreeAgentSettings />}
               {active === 'email' && <EmailSettingsSection />}
               {active === 'research' && <ResearchSettings />}
-              {active === 'hermes' && <><AgentDefaultsCard /><HermesSettings /></>}
-              {active === 'assistant' && <AssistantSettingsSection />}
+              {active === 'ai' && <><HermesSettings /><AgentDefaultsCard /><AssistantSettingsSection /></>}
               {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
               {active === 'enhancements' && session.isOwner && <EnhancementsSettings />}
-              {active === 'import' && <><ImportSection /><OnsRentsImport /></>}
             </>
           )}
         </div>
+        </Suspense>
       </div>
     </>
   );
@@ -813,12 +833,6 @@ function RulesSection() {
       <ListSettingCard key={`cr${JSON.stringify(settings.data?.capital_revenue || {})}`} title="Capital or revenue suggestions" subtitle="Suggests capital or revenue"
         value={settings.data?.capital_revenue || {}} canEdit={session.isOwner} onSave={(v) => save('capital_revenue', v)}
         lists={{ capitalCategories: 'Categories that are always capital', revenueCategories: 'Categories that are always revenue', capitalWords: 'Words that suggest capital (improvements)', revenueWords: 'Words that suggest revenue (repairs, running costs)' }} />
-      <ListSettingCard key={`em${JSON.stringify(settings.data?.email_logging || {})}`} title="Emails on contact timelines" subtitle="Logged on known contacts only"
-        value={settings.data?.email_logging || {}} canEdit={session.isOwner} onSave={(v) => save('email_logging', v)}
-        lists={{ ownAddresses: 'Your own email addresses (so sent emails count as "out")', ignoreDomains: 'Never log emails from these domains' }} />
-      <ListSettingCard key={`cc${JSON.stringify(settings.data?.contact_capture || {})}`} title="Contacts from email" subtitle="Used by the Chrome extension in Gmail"
-        value={settings.data?.contact_capture || {}} canEdit={session.isOwner} onSave={(v) => save('contact_capture', v)}
-        lists={{ freeEmailDomains: 'Personal email providers (no company is added for these)' }} />
       {extra.map((key) => (
         <Card key={key} title={key} subtitle="Stored setting"><pre className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{JSON.stringify(settings.data[key], null, 2)}</pre></Card>
       ))}
@@ -1265,7 +1279,7 @@ function AgentDefaultsCard() {
       {!agentsLoad.loading && agents.length === 0 && (
         <div className="mb-3">
           <Notice tone="warning">
-            No agents loaded yet. Connect a Hermes server under <a href="#/settings/hermes" className="font-semibold underline">Settings › Hermes chat</a> or build custom agents in <a href="#/workshop" className="font-semibold underline">Agent Workshop</a>.
+            No agents loaded yet. Connect a Hermes server above or build custom agents in <a href="#/workshop" className="font-semibold underline">Agent Workshop</a>.
           </Notice>
         </div>
       )}
@@ -1719,437 +1733,6 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
         </button>
       )}
     </Card>
-  );
-}
-
-// ---------------------------------------------------------------- Email (F-72 & F-91)
-
-const normalizeEmailList = (list) =>
-  [...new Set(
-    (Array.isArray(list) ? list : [])
-      .map((c) => String(typeof c === 'string' ? c : c?.email || '').trim().toLowerCase())
-      .filter(Boolean),
-  )];
-
-function EmailSettingsSection() {
-  const session = useSession();
-  const settings = useLoad(() => api.get('/api/config/settings'), 'email-settings');
-  const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
-  const senders = useLoad(() => api.get('/api/email/senders'), 'senders');
-  const contactsLoad = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 5000 }).catch(() => []), 'email-contacts-list');
-  const agentsLoad = useLoad(() => api.get('/api/hermes/agents').catch(() => ({ agents: [] })), 'email-hermes-agents');
-
-  const [form, setForm] = useState(null);
-  const [error, setError] = useState(null);
-  const [msg, setMsg] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [schedule, setSchedule] = useState('daily at 7am');
-  const [addressText, setAddressText] = useState(null);
-  const [newContactEmail, setNewContactEmail] = useState('');
-  const [pickContactId, setPickContactId] = useState('');
-  const [agentSaving, setAgentSaving] = useState(false);
-  const [agentMsg, setAgentMsg] = useState(null);
-
-  useEffect(() => {
-    if (settings.data && !form) {
-      const em = settings.data.email || {};
-      const defaultAgent = em.agent || settings.data.agent_defaults?.email_sync || '';
-      setForm({
-        domains: [],
-        ...em,
-        contacts: normalizeEmailList(em.contacts),
-        agent: defaultAgent,
-      });
-    }
-  }, [settings.data]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const allContacts = useMemo(() => contactsLoad.data || [], [contactsLoad.data]);
-  const contactByEmail = useMemo(() => {
-    const map = new Map();
-    for (const c of allContacts) {
-      const em = String(c.email || '').trim().toLowerCase();
-      if (em && !map.has(em)) map.set(em, c);
-    }
-    return map;
-  }, [allContacts]);
-
-  if (settings.loading || !form) return <Loading />;
-
-  const types = lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other'];
-  const agents = agentsLoad.data?.agents || [];
-  const globalAgent = settings.data?.hermes_chat?.agent || '';
-  const canEdit = session.isOwner;
-  const set = (patch) => {
-    setForm((f) => ({ ...f, ...patch }));
-    setMsg(null);
-  };
-  const setRow = (i, patch) => set({ domains: form.domains.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
-
-  const followedContacts = normalizeEmailList(form.contacts);
-  const pickableContacts = allContacts.filter((c) => {
-    const em = String(c.email || '').trim().toLowerCase();
-    return em && !followedContacts.includes(em);
-  });
-
-  const addContactEmail = (raw) => {
-    setError(null);
-    const items = String(raw || '')
-      .split(/[,;\s]+/)
-      .map((x) => x.trim().toLowerCase())
-      .filter(Boolean);
-    if (!items.length) return;
-    const invalid = items.find((a) => !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(a));
-    if (invalid) {
-      setError(new Error(`"${invalid}" does not look like a full email address.`));
-      return;
-    }
-    set({ contacts: [...new Set([...followedContacts, ...items])] });
-    setNewContactEmail('');
-  };
-
-  const removeContactEmail = (email) => {
-    set({ contacts: followedContacts.filter((c) => c !== email) });
-  };
-
-  const buildEmailPayload = (overrides = {}) => {
-    const merged = { ...form, ...overrides };
-    if (!Number.isSafeInteger(merged.followUpDays ?? 0) || merged.followUpDays < 0) {
-      throw new Error('Use a whole number of days from zero upwards.');
-    }
-    const addresses = addressText ?? (merged.ownAddresses || []).join(', ');
-    const ownAddresses = [...new Set(addresses.split(/[,;\s]+/).filter(Boolean).map((a) => a.toLowerCase()))];
-    if (merged.includeSent && !ownAddresses.length) throw new Error('Add your sending addresses first.');
-    if (merged.includeSent && ownAddresses.some((a) => !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(a))) {
-      throw new Error('Enter each sending address in full, separated by a comma.');
-    }
-    const domains = (merged.domains || [])
-      .map((r) => ({ ...r, domain: String(r.domain || '').trim().toLowerCase().replace(/^.*@/, '') }))
-      .filter((r) => r.domain);
-    const contacts = normalizeEmailList(merged.contacts);
-    return {
-      ...merged,
-      domains,
-      contacts,
-      ownAddresses,
-      agent: merged.agent || '',
-    };
-  };
-
-  const save = async () => {
-    if (!canEdit) return;
-    setError(null);
-    setMsg(null);
-    setSaving(true);
-    try {
-      const value = buildEmailPayload();
-      await api.put('/api/config/settings/email', { value });
-      const prevDefaults = settings.data?.agent_defaults || {};
-      if ((prevDefaults.email_sync || '') !== (value.agent || '')) {
-        await api.put('/api/config/settings/agent_defaults', {
-          value: { ...prevDefaults, email_sync: value.agent || '' },
-        });
-      }
-      setForm(value);
-      setAddressText(null);
-      setMsg('Saved');
-      settings.reload();
-    } catch (e) {
-      setError(e);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const onAgentChange = async (nextAgent) => {
-    set({ agent: nextAgent });
-    setAgentMsg(null);
-    if (!canEdit) return;
-    setAgentSaving(true);
-    setError(null);
-    try {
-      const value = buildEmailPayload({ agent: nextAgent });
-      await api.put('/api/config/settings/email', { value });
-      const prevDefaults = settings.data?.agent_defaults || {};
-      await api.put('/api/config/settings/agent_defaults', {
-        value: { ...prevDefaults, email_sync: nextAgent },
-      });
-      setForm(value);
-      setAgentMsg('Email sync agent updated.');
-      settings.reload();
-    } catch (e) {
-      setError(e);
-    } finally {
-      setAgentSaving(false);
-    }
-  };
-
-  const agentOptions = [
-    { value: '', label: globalAgent ? 'Use global default agent' : 'Use global default (none set)' },
-    ...agents.map((a) => ({ value: a.id, label: `${a.name || a.model} (${a.connectionLabel})` })),
-  ];
-  if (form.agent && !agentOptions.some((o) => o.value === form.agent)) {
-    const fallbackLabel = form.agent.startsWith('workshop::')
-      ? 'Saved workshop agent'
-      : form.agent.split('::').slice(1).join('::') || form.agent;
-    agentOptions.push({ value: form.agent, label: fallbackLabel });
-  }
-
-  const prompt = `Every run: first call nectaros email_settings and use the domains (with their types), contacts and lookbackDays it returns. Never use a fixed list, it changes. In each of my mailboxes, find emails from the last lookbackDays days sent from any of those domains, their subdomains, or listed contact addresses. For each one, call nectaros submit_email once with the message id, sender, recipients, mailbox (the address of the mailbox it is in), stable thread_ref, subject, date, plain text and any attachments (base64). Only if includeSent is true, check the sent folder of each address in ownAddresses for that date range. Skip a sent message unless the sender is listed in ownAddresses, at least one To address is on a followed domain/contact and every To and Cc address is on a followed domain/contact or in ownAddresses. Set sent_copy to true, include mailbox and thread_ref and omit attachments, money_lines and drafts for sent messages. For incoming messages only, if an attachment is an invoice, bill or statement, read it and add money_lines (money out negative). If you are sure which property it is about, add property_id from list_properties. Then call emails_to_send and send each approved reply from the right mailbox exactly as written, as a reply to inReplyTo, and call report_sent. Never send anything that is not in emails_to_send.`;
-  const command = `hermes cron create "${schedule}" "${prompt.replace(/"/g, '\\"')}" --name "NectarOS email"`;
-  const byDomain = (d) => (senders.data || []).filter((s) => s.domain === d || s.domain?.endsWith(`.${d}`));
-
-  return (
-    <div className="space-y-3 sm:space-y-4">
-      <Card
-        title="Domains and Contacts"
-        subtitle="Mail from these domains (including wildcards like *.example.co.uk) or individual contact addresses is pulled in and its senders added to Contacts"
-        actions={canEdit && <Button variant="primary" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>}
-      >
-        <ErrorNotice error={error || settings.error} />
-        {msg && <div className="mb-3"><Notice tone="success">{msg}</Notice></div>}
-        <div className="space-y-3">
-          {form.domains.map((r, i) => (
-            <div key={i} className="rounded-lg border border-line p-3">
-              <div className="flex flex-wrap items-end gap-2">
-                <TextInput
-                  className="min-w-[200px] flex-1"
-                  label="Domain"
-                  placeholder="lettingagent.co.uk or *.example.co.uk"
-                  disabled={!canEdit}
-                  value={r.domain || ''}
-                  onChange={(v) => setRow(i, { domain: v })}
-                />
-                <Select
-                  label="Type"
-                  disabled={!canEdit}
-                  value={r.type || types[0]}
-                  onChange={(v) => setRow(i, { type: v })}
-                  options={types.map((t) => ({ value: t, label: t }))}
-                />
-                {canEdit && (
-                  <Button size="sm" variant="ghost" onClick={() => set({ domains: form.domains.filter((_, j) => j !== i) })}>
-                    Remove
-                  </Button>
-                )}
-              </div>
-              <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
-                <Toggle label="Draft replies" checked={r.autoDraft !== false} onChange={(v) => canEdit && setRow(i, { autoDraft: v })} />
-                <Toggle label="Add senders to Contacts" checked={r.addContacts !== false} onChange={(v) => canEdit && setRow(i, { addContacts: v })} />
-                <Toggle label="Offer to file attachments" checked={r.attachPdfs !== false} onChange={(v) => canEdit && setRow(i, { attachPdfs: v })} />
-                {/letting/i.test(r.type || '') && (
-                  <Toggle label="Read statements" checked={r.readStatements !== false} onChange={(v) => canEdit && setRow(i, { readStatements: v })} />
-                )}
-              </div>
-              {byDomain(r.domain).length > 0 && (
-                <p className="mt-2 text-xs text-muted">
-                  People:{' '}
-                  {byDomain(r.domain).map((s) =>
-                    s.contact_id ? (
-                      <a key={s.from_address} href={`#/contact/${s.contact_id}`} className="mr-2 text-teal underline">
-                        {s.name || s.from_address}
-                      </a>
-                    ) : (
-                      <span key={s.from_address} className="mr-2">{s.from_address}</span>
-                    ),
-                  )}
-                </p>
-              )}
-            </div>
-          ))}
-          {canEdit && (
-            <Button onClick={() => set({ domains: [...form.domains, { domain: '', type: types[0] }] })}>Add domain</Button>
-          )}
-
-          <div className="space-y-3 border-t border-line pt-4">
-            <div>
-              <h3 className="text-sm font-semibold text-ink">Individual contact addresses</h3>
-              <p className="text-xs text-muted">
-                Follow specific senders (e.g. <code>alice@example.com</code>) without following their whole domain.
-              </p>
-            </div>
-            {followedContacts.length === 0 ? (
-              <p className="text-xs text-muted">No individual contact addresses added yet.</p>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {followedContacts.map((email) => {
-                  const matched = contactByEmail.get(email);
-                  return (
-                    <span key={email} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper/60 py-1 pl-3 pr-1.5 text-xs">
-                      {matched ? (
-                        <a href={`#/contact/${matched.id}`} className="font-medium text-teal hover:underline">
-                          {matched.name} ({email})
-                        </a>
-                      ) : (
-                        <span className="font-medium text-ink">{email}</span>
-                      )}
-                      {canEdit && (
-                        <button
-                          type="button"
-                          aria-label={`Remove ${email}`}
-                          onClick={() => removeContactEmail(email)}
-                          className="rounded-full px-1.5 text-muted hover:bg-white hover:text-rose-700"
-                        >
-                          ×
-                        </button>
-                      )}
-                    </span>
-                  );
-                })}
-              </div>
-            )}
-            {canEdit && (
-              <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
-                <form
-                  className="flex items-end gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    addContactEmail(newContactEmail);
-                  }}
-                >
-                  <TextInput
-                    className="min-w-0 flex-1"
-                    label="Add contact email"
-                    placeholder="alice@example.com"
-                    value={newContactEmail}
-                    onChange={setNewContactEmail}
-                  />
-                  <Button type="submit" disabled={!newContactEmail.trim()}>Add email</Button>
-                </form>
-                <Select
-                  label="Or pick from Contacts"
-                  value={pickContactId}
-                  disabled={pickableContacts.length === 0}
-                  onChange={(cid) => {
-                    const picked = pickableContacts.find((c) => c.id === cid);
-                    if (picked?.email) addContactEmail(picked.email);
-                    setPickContactId('');
-                  }}
-                  options={[
-                    { value: '', label: pickableContacts.length ? 'Choose a contact…' : 'All contacts with email already added' },
-                    ...pickableContacts.map((c) => ({ value: c.id, label: `${c.name} · ${c.email}` })),
-                  ]}
-                />
-              </div>
-            )}
-          </div>
-        </div>
-      </Card>
-
-      <Card title="Replies" actions={canEdit && <Button variant="primary" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>}>
-        <div className="space-y-3">
-          <div className="space-y-3 rounded-lg border border-line p-3">
-            <h3 className="font-semibold">Instant inbox · No AI</h3>
-            <p className="text-sm text-muted">Connect the listener from <a href="#/email" className="underline">Email › Sync guide</a>. Follow individual senders in Contacts or enter domains above. Property addresses and linked agents are checked automatically.</p>
-            <TextInput label="Extra phrases (optional)" placeholder="buy to let, mortgage offer, gas safety certificate"
-              hint="Separate with commas. Use specific phrases of at least four characters. Matches the subject or body."
-              value={form.propertyPhrases || ''} disabled={!canEdit} onChange={propertyPhrases=>set({propertyPhrases})}/>
-            <TextInput label="Property address or alias (optional)" placeholder="name+property@gmail.com"
-              hint="Accept all mail sent to this address in the connected mailbox. Leave blank for a mixed personal inbox."
-              value={form.propertyInbox || ''} disabled={!canEdit} onChange={propertyInbox=>set({propertyInbox})}/>
-            <TextInput label="Dedicated property mailbox (optional)" placeholder="property@example.com"
-              hint="Imports every incoming message from this connected inbox. Leave blank for personal Gmail. For sent mail, also list it under My addresses and enable sent messages below."
-              value={form.dedicatedMailbox || ''} disabled={!canEdit} onChange={dedicatedMailbox=>set({dedicatedMailbox})}/>
-          </div>
-          <Toggle label="Propose maintenance projects for repair emails from the linked letting agent"
-            checked={!!form.proposeMaintenance} onChange={v=>canEdit && set({proposeMaintenance:v})}/>
-          <Toggle label="Draft a reply to each new email" checked={form.autoDraft !== false} onChange={(v) => canEdit && set({ autoDraft: v })} />
-          <TextArea label="How replies should sound" rows={3} disabled={!canEdit} value={form.replyInstructions || ''} onChange={(v) => set({ replyInstructions: v })} />
-          <TextArea label="Signature" rows={2} disabled={!canEdit} value={form.signature || ''} onChange={(v) => set({ signature: v })} />
-          <TextInput
-            label="My addresses"
-            hint="Comma separated. Shows which one each email came to"
-            disabled={!canEdit}
-            value={addressText ?? (form.ownAddresses || []).join(', ')}
-            onChange={(v) => { setAddressText(v); setMsg(null); }}
-          />
-          <div className="space-y-3 rounded-lg border border-line p-3">
-            <h3 className="text-sm font-semibold">Waiting on others</h3>
-            <TextInput
-              label="Follow up after (days)"
-              type="number"
-              min={0}
-              step={1}
-              disabled={!canEdit}
-              value={String(form.followUpDays ?? 0)}
-              onChange={(v) => set({ followUpDays: Number(v) })}
-              hint="Today shows outgoing conversations after this delay. Zero shows them immediately."
-            />
-            <Toggle
-              label="Include sent messages to followed contacts and domains, tracked conversations and all dedicated mailbox recipients"
-              checked={form.includeSent === true}
-              onChange={(includeSent) => canEdit && set({ includeSent })}
-            />
-            <p className="text-xs text-muted">
-              Optional. The updated Hermes job shares sent message text and recipients with NectarOS. It needs your sending addresses, a mailbox and a stable thread ID. No follow-up is sent automatically.
-            </p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Select
-              label="Sent by"
-              disabled={!canEdit}
-              value={form.sendVia || 'hermes'}
-              onChange={(v) => set({ sendVia: v })}
-              options={[{ value: 'hermes', label: 'Hermes' }, { value: 'n8n', label: 'n8n' }]}
-            />
-            <TextInput
-              label="Learn from last"
-              type="number"
-              disabled={!canEdit}
-              value={String(form.examples ?? 6)}
-              onChange={(v) => set({ examples: Number(v) || 0 })}
-              hint="replies you sent"
-            />
-            <TextInput
-              label="Look back (days)"
-              type="number"
-              disabled={!canEdit}
-              value={String(form.lookbackDays ?? 2)}
-              onChange={(v) => set({ lookbackDays: Number(v) || 1 })}
-            />
-          </div>
-        </div>
-      </Card>
-
-      <Card
-        title="Hermes job"
-        subtitle="Run on the Hermes machine and pick which agent handles email sync"
-        actions={
-          <Button size="sm" onClick={agentsLoad.reload} disabled={agentsLoad.loading}>
-            {agentsLoad.loading ? 'Refreshing…' : 'Refresh agents'}
-          </Button>
-        }
-      >
-        {agentMsg && <div className="mb-3"><Notice tone="success">{agentMsg}</Notice></div>}
-        <div className="mb-3 grid gap-3 sm:grid-cols-2">
-          <Select
-            label="Agent"
-            hint="Synced with Default agent for Email scraping"
-            disabled={!canEdit || agentSaving}
-            value={form.agent || ''}
-            onChange={onAgentChange}
-            options={agentOptions}
-          />
-          <Select
-            label="How often"
-            value={schedule}
-            onChange={(v) => { setSchedule(v); setCopied(false); }}
-            options={[
-              { value: 'daily at 7am', label: 'Daily at 7am' },
-              { value: 'every 2h', label: 'Every 2 hours' },
-              { value: 'weekdays at 8am', label: 'Weekdays at 8am' },
-            ]}
-          />
-        </div>
-        <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-paper p-3 text-xs">{command}</pre>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={async () => { await navigator.clipboard?.writeText(command); setCopied(true); }}>
-            {copied ? 'Copied' : 'Copy'}
-          </Button>
-          <span className="text-xs text-muted">Needs the NectarOS tools in Hermes and its gateway running.</span>
-        </div>
-      </Card>
-    </div>
   );
 }
 
