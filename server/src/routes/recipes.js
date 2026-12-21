@@ -20,12 +20,16 @@ import {
   draftCallScript,
   forwardCall,
   getCall,
+  getCallsSummary,
   listCalls,
+  logManualCall,
   markCallRead,
   normalizePhone,
   placeOneShotCall,
   processCallEvent,
   purgeExpiredRecordings,
+  syncVapiCalls,
+  updateCall,
 } from '../domain/recipes/calls.js';
 import {
   cancelRun,
@@ -780,15 +784,47 @@ export default async function recipeRoutes(
       urgency: req.query.urgency,
       category: req.query.category,
       direction: req.query.direction,
+      provider: req.query.provider,
       runId: req.query.runId,
+      q: req.query.q || req.query.search,
+      hasRecording: req.query.hasRecording,
+      sort: req.query.sort,
       limit: req.query.limit,
     });
     return rows.map(formatCallRow);
   });
 
+  app.get('/api/calls/summary', async (req) => {
+    requireOwner(accessOf(req));
+    return getCallsSummary(db);
+  });
+
+  app.post('/api/calls/sync-vapi', async (req) => {
+    requireOwner(accessOf(req));
+    const secrets = await getProviderSecrets(db, env);
+    return syncVapiCalls(db, {
+      apiKey: secrets.vapiApiKey,
+      fetchImpl,
+      limit: req.body?.limit,
+      actor: actorOf(req),
+    });
+  });
+
+  app.post('/api/calls/log-manual', async (req, reply) => {
+    requireOwner(accessOf(req));
+    const created = await logManualCall(db, req.body || {}, actorOf(req));
+    reply.code(201);
+    return formatCallRow(created);
+  });
+
   app.get('/api/calls/:id', async (req) => {
     requireOwner(accessOf(req));
     return formatCallRow(await getCall(db, req.params.id));
+  });
+
+  app.patch('/api/calls/:id', async (req) => {
+    requireOwner(accessOf(req));
+    return formatCallRow(await updateCall(db, req.params.id, req.body || {}, actorOf(req)));
   });
 
   app.post('/api/calls/:id/read', async (req) => {

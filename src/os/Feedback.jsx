@@ -11,7 +11,7 @@ import { useSession } from './session.jsx';
 const RECORD_SECTIONS = new Set(['deal', 'property', 'entity', 'contact', 'project', 'statement', 'chat', 'email', 'outreach', 'outreach-letters']);
 
 const SECTION_LABELS = {
-  '': 'Today', today: 'Today', dashboards: 'Dashboards', reports: 'Custom Reports', history: 'History',
+  '': 'Today', today: 'Today', dashboards: 'Dashboards', reports: 'Custom Reports', calls: 'Calls', history: 'History',
   deals: 'Deals › Pipeline', 'buy-box': 'Deals › Buy box', 'deal-inbox': 'Deals › Opportunities', workflows: 'Workflows', workshop:'Agent Workshop', deal: 'Deal', areas: 'Deals › Area finder', rents: 'Deals › Rents', outreach: 'Deals › Outreach', assumptions: 'Deals › Assumptions',
   projects: 'Projects', project: 'Project', portfolio: 'Portfolio', property: 'Property', entity: 'Entity',
   contacts: 'Contacts', contact: 'Contact', engagement:'Engagement', email: 'Email', chat: 'Chat', ask: 'Ask Docs',
