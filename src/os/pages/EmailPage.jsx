@@ -94,7 +94,8 @@ function Email({ id }) {
     const timer = setInterval(() => { if (!document.hidden) { list.reload(); counts.reload(); } }, 60000);
     return () => clearInterval(timer);
   }, [list.reload, counts.reload]);
-  const sync=useLoad(()=>api.get('/api/email/sync'),'mail-sync');
+  const showHermesCheck = prefs.data?.accounts?.length === 0;
+  const sync = useLoad(() => showHermesCheck ? api.get('/api/email/sync') : null, showHermesCheck);
   const [starting,setStarting]=useState(false);
   const [problem,setProblem]=useState(null);
   const run=sync.data?.run;
@@ -225,13 +226,13 @@ function Email({ id }) {
     <>
       <div className={selected ? 'hidden lg:block' : ''}>
       <PageHeader title="Email" info="Mail from your properties, tenants, agents and followed senders. Tick emails to archive them or set a reminder; hold shift to tick a run."
-        actions={<>
+        actions={showHermesCheck && <>
           {run && <span role="status" title={run.error || undefined} className={cx('hidden text-xs sm:inline', run.error ? 'text-rose-700' : 'text-muted')}>
             {running ? `${run.agent} is checking…` : `${run.error ? 'Last check failed' : 'Checked'} ${when(run.finished_at)}${run.added ? ` · ${run.added} new` : ''}`}
           </span>}
           <Button size="sm" disabled={starting||running} onClick={start}>{starting||running?'Checking…':'Check with Hermes'}</Button>
         </>} />
-      <ErrorNotice error={problem||sync.error} onRetry={sync.reload}/>
+      <ErrorNotice error={problem || sync.error} onRetry={showHermesCheck ? sync.reload : reloadAll}/>
       {run?.error && !running && <p className="mb-2 text-xs text-rose-700">{run.error}</p>}
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <Segmented
