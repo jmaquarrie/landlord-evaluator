@@ -3,6 +3,8 @@ import { cleanClosedFiles } from './domain/dealFiles.js';
 import Fastify from 'fastify';
 import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
+import compress from '@fastify/compress';
+import { constants as zlib } from 'node:zlib';
 import { existsSync, readFileSync } from 'node:fs';
 
 const { version: APP_VERSION } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
@@ -30,7 +32,7 @@ import { createStorage } from './domain/storage.js';
 import importRoutes from './routes/imports.js';
 import recipeRoutes from './routes/recipes.js';
 import notificationRoutes from './routes/notifications.js';
-import { accessFor, userFromToken, usersExist } from './domain/auth.js';
+import { sessionFromToken, usersExist } from './domain/auth.js';
 
 /**
  * @param {object} opts
@@ -69,6 +71,16 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
     done(null, Object.fromEntries(new URLSearchParams(body)));
   });
 
+  // Gzip/brotli for JSON and pages. Lists such as tasks and contacts shrink by about 90%.
+  // Brotli at a low level keeps CPU cost per request tiny; built files are compressed at
+  // build time instead (see vite.config.js) and served by @fastify/static below.
+  await app.register(compress, {
+    threshold: 1024,
+    encodings: ['br', 'gzip'],
+    brotliOptions: { params: { [zlib.BROTLI_PARAM_QUALITY]: 4 } },
+    zlibOptions: { level: 6 },
+  });
+
   await app.register(multipart, { limits: { fileSize: maxUploadMb * 1024 * 1024, files: 20 } });
 
   // Who is calling. Order: automation token, then a user's session token. With no users and no
@@ -102,10 +114,10 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
       return;
     }
     if (token) {
-      const user = await userFromToken(db, token);
-      if (user) {
-        req.user = user;
-        req.access = await accessFor(db, user);
+      const session = await sessionFromToken(db, token);
+      if (session) {
+        req.user = session.user;
+        req.access = session.access;
         return;
       }
     }
@@ -168,7 +180,18 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
 
   if (staticDir && existsSync(staticDir)) {
-    await app.register(fastifyStatic, { root: staticDir });
+    // Files under assets/ have a content hash in their name, so browsers can keep them for a
+    // year. Everything else (index.html, icons, manifest) is checked on each visit so a new
+    // release shows up straight away. preCompressed serves the .br/.gz copies the build made.
+    await app.register(fastifyStatic, {
+      root: staticDir,
+      preCompressed: true,
+      cacheControl: false,
+      setHeaders(reply, filePath) {
+        const immutable = /[\\/]assets[\\/]/.test(filePath);
+        reply.header('cache-control', immutable ? 'public, max-age=31536000, immutable' : 'no-cache');
+      },
+    });
   }
 
   return app;

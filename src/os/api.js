@@ -22,10 +22,30 @@ export async function request(method, path, body, { query, cfg = getServerConfig
   const qs = query
     ? '?' + new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString()
     : '';
+  const url = `${base}${path}${qs}`;
+  const reply = method === 'GET' && body === undefined && !signal
+    ? await sharedFetch(url, cfg)
+    : await send(url, method, body, cfg, signal);
+  // After a change, the next read must not join a request that started before it.
+  if (method !== 'GET') inFlight.clear();
+  let data = null;
+  try {
+    data = reply.text ? JSON.parse(reply.text) : null;
+  } catch {
+    data = reply.text;
+  }
+  if (!reply.ok) throw new ApiError(reply.status, data?.error || `Server replied ${reply.status}`, data?.details);
+  if (method !== 'GET' && /^\/api\/(?:properties|property-ownership|investor\/complete|import)(?:\/|$)/.test(path)) {
+    window.dispatchEvent(new Event('nectar:properties'));
+  }
+  return data;
+}
+
+async function send(url, method, body, cfg, signal) {
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   let res;
   try {
-    res = await fetch(`${base}${path}${qs}`, {
+    res = await fetch(url, {
       method,
       signal,
       headers: {
@@ -37,18 +57,22 @@ export async function request(method, path, body, { query, cfg = getServerConfig
   } catch {
     throw new ApiError(0, "Can't reach the server. Check the address and that it's running.");
   }
-  const text = await res.text();
-  let data = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = text;
+  return { ok: res.ok, status: res.status, text: await res.text() };
+}
+
+// Several parts of a screen often ask for the same list at the same moment (settings, field
+// definitions, contacts...). Identical GETs in flight share one request; each caller parses its
+// own copy of the reply, so one can't change another's data. Nothing is kept once the reply is
+// in, so data is never stale.
+const inFlight = new Map();
+function sharedFetch(url, cfg) {
+  const key = `${cfg.token}|${url}`;
+  let pending = inFlight.get(key);
+  if (!pending) {
+    pending = send(url, 'GET', undefined, cfg).finally(() => inFlight.delete(key));
+    inFlight.set(key, pending);
   }
-  if (!res.ok) throw new ApiError(res.status, data?.error || `Server replied ${res.status}`, data?.details);
-  if (method !== 'GET' && /^\/api\/(?:properties|property-ownership|investor\/complete|import)(?:\/|$)/.test(path)) {
-    window.dispatchEvent(new Event('nectar:properties'));
-  }
-  return data;
+  return pending;
 }
 
 export const api = {
