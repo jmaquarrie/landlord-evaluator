@@ -8,6 +8,7 @@ import { api, openAttachment, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { Insights, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import RemindMenu from '../components/RemindMenu.jsx';
+import { initials } from '../format.js';
 import { navigate } from '../../router.js';
 import { remindLabel } from '../../lib/remind.js';
 import { toggleSelection } from '../../lib/selection.js';
@@ -25,6 +26,16 @@ function ConversationTag({email}) {
   const status = email.conversation_status;
   const tones = {'Delivery failed':'danger','Follow-up overdue':'danger','Awaiting reply':'warning','Reply received':'accent',Active:'success'};
   return status ? <Tag tone={tones[status] || 'neutral'}>{status}</Tag> : null;
+}
+
+/** The initials circle of someone who is in Contacts. */
+function KnownContact({ contact, small }) {
+  return (
+    <span title={`${contact.name} is in Contacts`}
+      className={cx('flex shrink-0 items-center justify-center rounded-full bg-teal-soft font-bold text-teal', small ? 'h-6 w-6 text-[10px]' : 'h-9 w-9 text-sm')}>
+      <span aria-hidden="true">{initials(contact.name)}</span><span className="sr-only">In Contacts: </span>
+    </span>
+  );
 }
 
 function tagTone(t) {
@@ -355,8 +366,11 @@ function Email({ id }) {
                       className="block w-full py-2 pl-9 pr-3 text-left hover:bg-paper/70"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className={cx('truncate text-sm', e.status === 'new' ? 'font-semibold' : 'font-medium')}>
-                          {e.direction === 'out' ? 'To ' + e.to_addresses.join(', ') : e.from_name || e.from_address}
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          {e.known_contact && <KnownContact contact={e.known_contact} small />}
+                          <span className={cx('truncate text-sm', e.status === 'new' ? 'font-semibold' : 'font-medium')}>
+                            {e.direction === 'out' ? 'To ' + e.to_addresses.join(', ') : e.from_name || e.from_address}
+                          </span>
                         </span>
                         <span className="shrink-0 text-xs text-muted">{when(e.received_at)}</span>
                       </div>
@@ -418,6 +432,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
   const [error, setError] = useState(null);
   const muted = useRef([]);
   const [chat, setChat] = useState(false);
+  const [addingContact, setAddingContact] = useState(false);
   const [convo, setConvo] = useState(() => sessionStorage.getItem(`email-chat:${id}`) || null);
   const [newTag, setNewTag] = useState('');
   const [addingNewTag, setAddingNewTag] = useState(false);
@@ -431,6 +446,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
   useEffect(() => {
     setConvo(sessionStorage.getItem(`email-chat:${id}`) || null);
     setChat(false);
+    setAddingContact(false);
     setProposedInvoice(null);
     setInvoiceSaved(null);
     setStatementResult(null);
@@ -552,17 +568,20 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
       <Card>
         <button type="button" className="mb-3 text-sm text-muted hover:text-ink lg:hidden" onClick={() => navigate('/email')}>← Email</button>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-start gap-2.5">
+            {e.known_contact && <a href={`#/contact/${e.known_contact.id}`} className="rounded-full hover:ring-2 hover:ring-teal/30"><KnownContact contact={e.known_contact} /></a>}
+            <div className="min-w-0">
             <h2 className="break-words font-display text-lg font-bold leading-snug tracking-tight">{e.subject || '(no subject)'}</h2>
             <p className="mt-1 text-sm text-muted">
               {e.direction === 'out' && 'To '}
-              {e.contact_id && (e.direction !== 'out' || e.to_addresses.includes(e.contact_email)) ?
-                <a className="text-teal underline" href={`#/contact/${e.contact_id}`}>{e.contact_name || e.from_name || e.from_address}</a>
+              {e.known_contact ?
+                <a className="text-teal underline" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
                 : (e.direction === 'out' ? e.to_addresses.join(', ') : e.from_name || e.from_address)}
               {' · '}{new Date(e.received_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
               {e.domain_type && <> · {e.domain_type}</>}
             </p>
             {e.received_by && <p className="text-sm text-muted">{e.direction === 'out' ? 'From' : 'To'} <span className="font-medium text-ink">{e.received_by}</span></p>}
+            </div>
           </div>
           <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
             {emailTags.map((t) => (
@@ -577,6 +596,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                 <button type="button" aria-label="Clear reminder" className="ml-1 opacity-70 hover:opacity-100" onClick={() => patch({ remind_at: null })}>×</button>
               </Tag>
             )}
+            {!e.known_contact && e.counterpart && <Button size="sm" variant="accent" onClick={() => setAddingContact(true)}>Add Contact</Button>}
             {e.status === 'done'
               ? <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>
               : <Button size="sm" onClick={() => patch({ status: 'done' })}>Archive</Button>}
@@ -768,6 +788,11 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
         )}
       </Modal>
 
+      {addingContact && (
+        <AddContactModal email={e} onClose={() => setAddingContact(false)}
+          onSaved={() => { setAddingContact(false); detail.reload(); onChanged(); }} />
+      )}
+
       {chat && (
         <Card title="Ask AI about this email">
           <Conversation compact conversationId={convo} context={context} placeholder="Ask about this email, or ask for a reply."
@@ -799,6 +824,46 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
         </Card>
       )}
     </div>
+  );
+}
+
+/** Adds the person an email is with to Contacts, after a look at the details. */
+function AddContactModal({ email, onClose, onSaved }) {
+  const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
+  const found = useLoad(() => api.get('/api/email/capture-contact', { email: email.counterpart }), `capture:${email.counterpart}`);
+  const kinds = lists.data?.contact_kinds || ['Other'];
+  const [form, setForm] = useState({ name: (email.direction !== 'out' && email.from_name) || '', kind: null, company: null, phone: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const kind = form.kind ?? (kinds.includes(email.domain_type) ? email.domain_type : 'Other');
+  const company = form.company ?? (found.data?.company?.name || '');
+  const save = async (ev) => {
+    ev.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(`/api/email/${email.id}/contact`, { name: form.name, kind, company, phone: form.phone });
+      onSaved();
+    } catch (x) {
+      setError(x);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal open title="Add contact" onClose={onClose}
+      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="add-contact" disabled={busy || !form.name.trim()}>{busy ? 'Adding…' : 'Add Contact'}</Button></>}>
+      <form id="add-contact" className="space-y-3" onSubmit={save}>
+        <ErrorNotice error={error} />
+        <p className="break-words text-sm text-muted">{email.counterpart}</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextInput label="Name" value={form.name} onChange={(name) => set({ name })} />
+          <Select label="Type" value={kind} onChange={(v) => set({ kind: v })} options={[...new Set([...kinds, kind])].map((k) => ({ value: k, label: k }))} />
+          <TextInput label="Company (optional)" value={company} onChange={(v) => set({ company: v })} />
+          <TextInput label="Phone (optional)" type="tel" value={form.phone} onChange={(phone) => set({ phone })} />
+        </div>
+      </form>
+    </Modal>
   );
 }
 

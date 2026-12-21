@@ -336,6 +336,9 @@ FreeAgent card on Finance › Profit and loss).
 - Email: `received_by` (own address in To/Cc from `email.accounts` (older: `email.ownAddresses`) + `email_logging.ownAddresses`, else `mailbox`),
   `maintenance` flag from list `maintenance_words`; `GET /api/email` also filters by `contact_id`, `domain`, `property_id`;
   `POST /api/email/:id/maintenance {property_id?, name?}` starts a Maintenance project linked to the email (`data.emailId`).
+  `GET /api/email` and `/:id` give `counterpart` (who the email is with) and `known_contact` (`{id,name}` from Contacts, by
+  address, or null). `POST /api/email/:id/contact {name?, kind?, company?, phone?}` adds that person (a signed-in owner only)
+  and `linkContactEmails()` links their earlier emails, files and timeline; so does saving a contact's email in Contacts.
   `GET /api/email/capture-contact?email=` returns `{ email, domain, freeDomain, contact, company }` (what NectarOS has for
   that address; `freeDomain` from setting `contact_capture.freeEmailDomains`). `POST /api/email/capture-contact
   { contact: { name, email, phone, jobTitle, otherPhone, linkedin, notes }, company?: { name, website, phone, address } }`

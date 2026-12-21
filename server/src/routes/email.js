@@ -20,6 +20,7 @@ import { badRequest } from '../domain/errors.js';
 //   POST  /api/email/drafts/:id/reject {feedback?}            taught to later drafts
 //   POST  /api/email/:id/maintenance {property_id?, name?}    start a Maintenance project from it
 //   GET   /api/email/capture-contact?email=     what NectarOS has for a sender (Chrome extension in Gmail)
+//   POST  /api/email/:id/contact {name?, kind?, company?, phone?}   Add Contact on an email (a person only)
 //   POST  /api/email/capture-contact {contact, company?}      add or complete the contact and company
 import {mailSync,latestSync} from '../domain/mailSync.js';
 import {MAIL_SYNC_RESOURCE} from '../domain/resources.js';
@@ -28,6 +29,7 @@ import { forbidden } from '../domain/access.js';
 import { aiConfig } from '../domain/statements.js';
 import { askAgent,defaultAgentFor } from '../domain/hermes.js';
 import {
+  addContactFromEmail, linkContactEmails,
   classifyEmailAttention, classifyPendingAttention, contactInbox, clipEmail, confirmInvoiceFromEmail, createDraft, discardDraft, emailCounts,
   emailSettings, extractInvoiceFromEmail, extractStatementFromEmail, getEmail, ingestEmail, ingestN8nEmail, listEmails, listEmailTags,
   bulkUpdateEmails, maintenanceFromEmail, sendingAddresses, setFollowedSender, setIgnoredSender, rejectDraft, editReply, emailTargets, sendDraft, sendersByDomain, updateEmail, writeDraft,
@@ -121,7 +123,11 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
   });
   app.get('/api/email/capture-contact', async (req) => lookupCapture(db, { email: req.query.email }));
   app.post('/api/email/capture-contact', async (req, reply) => {
-    const out = await captureContact(db, req.body || {}, { actor: actorOf(req) });
+    const out = await db.transaction(async (tx) => {
+      const saved = await captureContact(tx, req.body || {}, { actor: actorOf(req) });
+      await linkContactEmails(tx, saved.contact_id, { actor: actorOf(req) });
+      return saved;
+    });
     if (out.contact_added || out.company_added) reply.code(201);
     return out;
   });
@@ -170,6 +176,12 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
   app.post('/api/email/:id/classify-attention', async (req) => {
     const classification = await classifyEmailAttention(db, req.params.id, { ai: statementAi, env, fetchImpl, persist: true, actor: actorOf(req), resolveAi: true });
     return { ...(await getEmail(db, req.params.id)), classification };
+  });
+  app.post('/api/email/:id/contact', async (req, reply) => {
+    human(req);
+    const out = await db.transaction((tx) => addContactFromEmail(tx, req.params.id, req.body || {}, { actor: actorOf(req) }));
+    if (out.contact_added) reply.code(201);
+    return out;
   });
   app.post('/api/email/:id/maintenance', async (req, reply) => {
     reply.code(201);

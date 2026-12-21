@@ -188,7 +188,7 @@ function RulesCard({ form, set, canEdit, types }) {
         </section>
 
         <section>
-          <h3 className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-ink">Domains <Info>All mail from these domains and their subdomains. The type labels the sender in Contacts.</Info></h3>
+          <h3 className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-ink">Domains <Info>All mail from these domains and their subdomains. The type labels the email, and the sender if you add them to Contacts.</Info></h3>
           <ul className="space-y-2">
             {form.domains.map((r, i) => (
               <li key={i} className="rounded-lg border border-line p-2.5">
@@ -199,7 +199,6 @@ function RulesCard({ form, set, canEdit, types }) {
                 </div>
                 <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5">
                   <Toggle label="Draft replies" checked={r.autoDraft !== false} onChange={(v) => canEdit && setRow(i, { autoDraft: v })} />
-                  <Toggle label="Add senders to Contacts" checked={r.addContacts !== false} onChange={(v) => canEdit && setRow(i, { addContacts: v })} />
                   <Toggle label="Offer to file attachments" checked={r.attachPdfs !== false} onChange={(v) => canEdit && setRow(i, { attachPdfs: v })} />
                   {/letting/i.test(r.type || '') && <Toggle label="Read statements" checked={r.readStatements !== false} onChange={(v) => canEdit && setRow(i, { readStatements: v })} />}
                 </div>

@@ -74,7 +74,7 @@ export async function lookupCapture(db, { email }) {
   return { email: address, domain, freeDomain, contact: brief(contact), company: brief(company) };
 }
 
-export async function captureContact(db, body, { actor = 'extension' } = {}) {
+export async function captureContact(db, body, { actor = 'extension', tags = ['from email', 'gmail'], via = 'gmail-capture' } = {}) {
   const c = body?.contact || {};
   const email = addressesIn(c.email)[0];
   if (!email) throw badRequest('contact.email must hold a valid email address');
@@ -102,7 +102,7 @@ export async function captureContact(db, body, { actor = 'extension' } = {}) {
         [id, coName, clip(co.kind, 80), fields.website, fields.email, fields.phone, fields.address, ['from email']],
       )).rows[0];
       companyAdded = true;
-      await audit(db, { actor, action: 'create', recordType: 'companies', recordId: id, after: { name: coName, website: fields.website, via: 'gmail-capture' } });
+      await audit(db, { actor, action: 'create', recordType: 'companies', recordId: id, after: { name: coName, website: fields.website, via } });
     } else {
       const set = Object.entries(fields).filter(([k, v]) => v && !company[k]);
       if (set.length) {
@@ -131,10 +131,10 @@ export async function captureContact(db, body, { actor = 'extension' } = {}) {
     const notes = [userNotes, ...extraLines].filter(Boolean).join('\n') || null;
     contact = (await db.query(
       `INSERT INTO contacts (id, kind, name, company, company_id, email, phone, notes, tags) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-      [id, clip(c.kind, 80) || 'Other', name, company?.name || null, company?.id || null, email, clip(c.phone, 60), notes, ['from email', 'gmail']],
+      [id, clip(c.kind, 80) || 'Other', name, company?.name || null, company?.id || null, email, clip(c.phone, 60), notes, tags],
     )).rows[0];
     contactAdded = true;
-    await audit(db, { actor, action: 'create', recordType: 'contacts', recordId: id, after: { email, company_id: company?.id || null, via: 'gmail-capture' } });
+    await audit(db, { actor, action: 'create', recordType: 'contacts', recordId: id, after: { email, company_id: company?.id || null, via } });
   } else {
     const fields = { phone: clip(c.phone, 60), company: company?.name || null, company_id: company?.id || null };
     if (!contact.name || contact.name === contact.email) fields.name = name;

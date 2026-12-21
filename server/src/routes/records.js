@@ -14,6 +14,7 @@ import { setting } from '../domain/settings.js';
 
 import { FULL_ACCESS, assertCan, requireOwner } from '../domain/access.js';
 import { moveTask } from '../domain/taskMove.js';
+import { linkContactEmails } from '../domain/email.js';
 
 export const accessOf = (req) => req.access || FULL_ACCESS;
 export const actorOf = (req) => accessOf(req).actor;
@@ -156,12 +157,22 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
   app.post('/api/:type', async (req, reply) => {
     reply.code(201);
     if (req.params.type === 'tasks') return db.transaction(tx => createRecord(tx, 'tasks', req.body || {}, {access:accessOf(req)}));
+    if (req.params.type === 'contacts' && req.body?.email) return db.transaction(async (tx) => {
+      const contact = await createRecord(tx, 'contacts', req.body, { access: accessOf(req) });
+      await linkContactEmails(tx, contact.id, { actor: actorOf(req) });
+      return contact;
+    });
     return createRecord(db, req.params.type, req.body || {}, { access: accessOf(req) });
   });
   app.patch('/api/:type/:id', async (req) => {
     const opts = { access: accessOf(req) };
     if (req.params.type === 'tasks')
       return db.transaction((tx) => updateProjectTask(tx, req.params.id, req.body || {}, opts));
+    if (req.params.type === 'contacts' && req.body?.email) return db.transaction(async (tx) => {
+      const contact = await updateRecord(tx, 'contacts', req.params.id, req.body, opts);
+      await linkContactEmails(tx, contact.id, { actor: actorOf(req) });
+      return contact;
+    });
     return updateRecord(db, req.params.type, req.params.id, req.body || {}, opts);
   });
   app.delete('/api/:type/:id', async (req) =>

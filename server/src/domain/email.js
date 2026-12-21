@@ -1,10 +1,10 @@
 // Email section. Hermes (or n8n) reads the owner's mailboxes and posts messages from the domains
 // listed in Settings > Email. Each domain has a type (letting agent, tenant, gas engineer...).
 // For each message the app:
-//   - adds the sender (and colleagues on the same domain in copy) to Contacts, and logs the email
-//     on their timeline;
+//   - links the sender when they are already in Contacts, and logs the email on their timeline.
+//     Nobody is added to Contacts from received mail: the owner presses Add Contact on the email;
 //   - guesses the property it is about;
-//   - keeps attachments on the sender's contact and proposes filing them on the property;
+//   - keeps attachments on the sender's contact (or the email, for unknown senders) and proposes filing them on the property;
 //   - reads letting agent statements and proposes posting them; proposes money lines Hermes read;
 //   - drafts a reply (Hermes, or one Hermes sent with the message) for the owner to accept or reject.
 // The owner can also ask for a draft with an instruction, edit, save and send. Sending is an
@@ -19,7 +19,7 @@ import { setting } from './settings.js';
 import { audit } from './audit.js';
 import { addressesIn, logEmail, normalizeTags, parseEmailSearchQuery } from './emails.js';
 import { createApproval, decide } from './approvals.js';
-import { freeEmailDomains, isFreeDomain } from './contactCapture.js';
+import { captureContact, freeEmailDomains, isFreeDomain } from './contactCapture.js';
 import { indexAttachment } from './documents.js';
 import { createStatement, deleteStatement } from './statements.js';
 import { pdfToText } from './statementParser.js';
@@ -71,7 +71,7 @@ export async function emailSettings(db) {
   const s = (await setting(db, 'email')) || {};
   const accounts = emailAccounts(s);
   return {
-    domains: [], contacts: [], addContacts: true, autoDraft: true, sendVia: 'hermes', lookbackDays: 2, examples: 6,
+    domains: [], contacts: [], autoDraft: true, sendVia: 'hermes', lookbackDays: 2, examples: 6,
     replyInstructions: '', signature: '', followUpDays: 0, aiTriage: false, triageNotes: '', ignoreDomains: [], ignoreSenders: [], remindAt: '09:00', ...s,
     accounts,
     ownAddresses: accounts.map((a) => a.address),
@@ -130,20 +130,76 @@ async function contactKind(db, type) {
   return kinds.includes(type) ? type : 'Other';
 }
 
-/** Finds the contact for an address, adding one when the settings allow. */
-async function contactFor(db, address, { name, rule, settings, actor }) {
-  const existing = (await db.query('SELECT id, email FROM contacts WHERE deleted_at IS NULL AND email ILIKE $1', [`%${address}%`])).rows
-    .find((c) => addressesIn(c.email).includes(address));
-  if (existing) return { id: existing.id, added: false };
-  if (!settings.addContacts || rule?.addContacts === false) return null;
-  const id = newId();
-  const company = rule?.company || domainOf(address);
-  await db.query(
-    'INSERT INTO contacts (id, kind, name, company, email, tags) VALUES ($1, $2, $3, $4, $5, $6)',
-    [id, await contactKind(db, rule?.type), name || nameFromAddress(address), company, address, ['from email']],
+/** Current contacts by email address: Map(address -> { id, name }). */
+async function contactsByAddress(db, addresses) {
+  const wanted = new Set(addresses.map(lower).filter(Boolean));
+  const found = new Map();
+  if (!wanted.size) return found;
+  const { rows } = await db.query(
+    'SELECT id, name, email FROM contacts WHERE deleted_at IS NULL AND email ILIKE ANY($1::text[]) ORDER BY created_at, id',
+    [[...wanted].map((a) => `%${a}%`)],
   );
-  await audit(db, { actor, action: 'create', recordType: 'contacts', recordId: id, after: { email: address, via: 'email' } });
-  return { id, added: true };
+  for (const c of rows) {
+    for (const a of addressesIn(c.email)) if (wanted.has(a) && !found.has(a)) found.set(a, { id: c.id, name: c.name });
+  }
+  return found;
+}
+
+/** Who an email is with: its sender, or the only outside recipient of a sent one. */
+function counterpartOf(email, own) {
+  if (email.direction !== 'out') return lower(email.from_address);
+  const to = externalRecipients(email, own);
+  return to.length === 1 ? to[0] : null;
+}
+
+/** Adds counterpart (address) and known_contact ({ id, name } or null) to each email. */
+async function withContacts(db, emails, own) {
+  const parties = emails.map((e) => counterpartOf(e, own));
+  const known = await contactsByAddress(db, parties.filter(Boolean));
+  return emails.map((e, i) => ({ ...e, counterpart: parties[i], known_contact: known.get(parties[i]) || null }));
+}
+
+/**
+ * Gives a contact the emails that arrived before they were in Contacts: links them, moves files
+ * waiting on those emails to the contact and logs the latest 200 on their timeline.
+ */
+export async function linkContactEmails(db, contactId, { actor }) {
+  const contact = (await db.query('SELECT email FROM contacts WHERE id = $1 AND deleted_at IS NULL', [contactId])).rows[0];
+  const addresses = addressesIn(contact?.email);
+  if (!addresses.length) return 0;
+  const own = await ownAddresses(db);
+  const unlinked = (await db.query(
+    `SELECT e.id, e.message_id, e.direction, e.from_address, e.from_name, e.mailbox, e.to_addresses, e.cc_addresses, e.subject, e.received_at,
+            left(e.body_text, 4000) AS body_text
+       FROM emails e LEFT JOIN contacts c ON c.id = e.contact_id AND c.deleted_at IS NULL
+      WHERE c.id IS NULL AND (lower(e.from_address) = ANY($1::text[]) OR e.direction = 'out')
+      ORDER BY e.received_at DESC`, [addresses],
+  )).rows.filter((e) => addresses.includes(counterpartOf(e, own)));
+  if (!unlinked.length) return 0;
+  const ids = unlinked.map((e) => e.id);
+  await db.query('UPDATE emails SET contact_id = $2 WHERE id = ANY($1::text[])', [ids, contactId]);
+  await db.query("UPDATE attachments SET record_type = 'contact', record_id = $2 WHERE record_type = 'email' AND record_id = ANY($1::text[])", [ids, contactId]);
+  for (const e of unlinked.slice(0, 200)) {
+    await logEmail(db, { messageId: e.message_id, from: e.from_address, to: e.to_addresses, cc: e.cc_addresses, subject: e.subject, text: e.body_text, date: e.received_at }, { actor, ownAddresses: own });
+  }
+  return ids.length;
+}
+
+/** Add Contact on an email: the owner adds the person it is with, after checking the details. */
+export async function addContactFromEmail(db, id, body, { actor }) {
+  const { email } = await getEmail(db, id);
+  if (!email.counterpart) throw badRequest('This email went to several people. Add them in Contacts.');
+  const known = email.known_contact;
+  if (known) return { contact_id: known.id, contact_added: false, linked: await linkContactEmails(db, known.id, { actor }) };
+  const name = clip(String(body.name || '').trim(), 200);
+  const out = await captureContact(db, {
+    contact: {
+      email: email.counterpart, phone: body.phone, kind: body.kind || await contactKind(db, email.domain_type),
+      name: name || (email.direction !== 'out' && email.from_name) || nameFromAddress(email.counterpart),
+    },
+    ...(String(body.company || '').trim() ? { company: { name: body.company } } : {}),
+  }, { actor, tags: ['from email'], via: 'email' });
+  return { ...out, linked: await linkContactEmails(db, out.contact_id, { actor }) };
 }
 
 /** The property an email is most likely about: a postcode or the property's name in the text. */
@@ -219,18 +275,9 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
 
   const muted = !outgoing && alwaysIgnored(settings, from);
   const text = clip(body.text, MAX_BODY) || '';
-  // A sent message belongs to the external contact. Never create a contact
-  // for the owner or guess who a group email belongs to.
-  const contact = counterpart ? await contactFor(db, counterpart, {
-    name: outgoing ? null : displayName(body.from) || body.from_name,
-    rule, settings: muted || (outgoing && !rule) ? { ...settings, addContacts: false } : settings, actor,
-  }) : null;
-  // Colleagues copied in from the same domain join Contacts too.
-  if (rule && !_forceRule && !muted) {
-    for (const a of cc.concat(to)) {
-      if (a !== counterpart && !own.includes(a) && ruleFor(settings, a) === rule) await contactFor(db, a, { name: null, rule, settings, actor });
-    }
-  }
+  // A sent message belongs to the external contact; a group email belongs to nobody. Unknown
+  // people are never added here: the owner decides with Add Contact.
+  const contact = counterpart ? (await contactsByAddress(db, [counterpart])).get(lower(counterpart)) || null : null;
 
   const files = !body.sent_copy && Array.isArray(body.attachments) ? body.attachments.slice(0, 20) : [];
   const decoded = files.map((f) => ({
@@ -255,12 +302,11 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
   if (!inserted.rows.length) return { duplicate:true, id:(await duplicateEmail(db,messageId,mailbox)).id };
   await logEmail(db, { messageId, from: body.from, to: body.to, cc: body.cc, subject: body.subject, text, date: body.date }, { actor, ownAddresses: own });
 
-  // Attachments live on the sender's contact until filed on a property.
+  // Attachments live on the sender's contact, or on the email when the sender isn't one, until filed.
   const saved = [];
   for (const f of decoded) {
-    if (!contact && !propertyId) break;
-    const ownerType = contact ? 'contact' : 'property';
-    const ownerId = contact ? contact.id : propertyId;
+    const ownerType = contact ? 'contact' : 'email';
+    const ownerId = contact ? contact.id : id;
     const attId = newId();
     const filename = String(f.filename || 'file').replace(/[^\w.\- ]+/g, '_').slice(0, 200) || 'file';
     const mime = String(f.content_type || (/\.pdf$/i.test(filename) ? 'application/pdf' : 'application/octet-stream')).slice(0, 100);
@@ -284,7 +330,7 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
   if (muted) {
     // Kept for searches. Nothing is proposed, drafted or flagged.
     await audit(db, { actor, action: 'receive', recordType: 'emails', recordId: id, after: { from, subject: body.subject, always_ignored: true } });
-    return { id, contact_id: contact?.id || null, contact_added: false, property_id: propertyId, proposed: [], draft_id: null, always_ignored: true };
+    return { id, contact_id: contact?.id || null, property_id: propertyId, proposed: [], draft_id: null, always_ignored: true };
   }
   const proposed = [];
   const propose = async (a) => proposed.push(await createApproval(db, { ...a, record_type: 'email', record_id: id }, { actor, notify }));
@@ -372,7 +418,7 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
     // Non-fatal: attention triage falls back cleanly.
   }
   await audit(db, { actor, action: 'receive', recordType: 'emails', recordId: id, after: { from, subject: body.subject, attachments: saved.length } });
-  return { id, contact_id: contact?.id || null, contact_added: !!contact?.added, property_id: propertyId, proposed: proposed.map((a) => a.id), draft_id: draft?.id || null };
+  return { id, contact_id: contact?.id || null, property_id: propertyId, proposed: proposed.map((a) => a.id), draft_id: draft?.id || null };
 }
 
 /**
@@ -523,7 +569,7 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
       ask: null,
       ai: null,
       fetchImpl,
-      _forceRule: rule || { domain: domainOf(from), type: matchedType || 'Other', autoDraft: false, addContacts: settings.addContacts !== false },
+      _forceRule: rule || { domain: domainOf(from), type: matchedType || 'Other', autoDraft: false },
       _tracked: tracked,
       _skipDraft: true,
       _propertyHint: propertyId,
@@ -1031,7 +1077,7 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
   const own = await ownAddresses(db);
   const words = await maintenanceWords(db);
   await conversationStates(db,rows);
-  return rows.map(({ scan_text, ...e }) => ({
+  return (await withContacts(db, rows, own)).map(({ scan_text, ...e }) => ({
     ...e, tags: e.tags || [], received_by: receivedBy(e, own), maintenance: maintenanceHits(`${e.subject || ''}\n${scan_text || ''}`, words).length > 0,
   }));
 }
@@ -1074,8 +1120,10 @@ export async function getEmail(db, id) {
   ]);
   const words = maintenanceHits(`${email.subject || ''}\n${email.body_text || ''}`, await maintenanceWords(db));
   const projects = (await maintenanceJobs(db,email)).map(({id,name,stage})=>({id,name,stage}));
+  const own = await ownAddresses(db);
+  const [withContact] = await withContacts(db, [email], own);
   return {
-    email: { ...email, tags: email.tags || [], received_by: receivedBy(email, await ownAddresses(db)), always_ignored: email.direction === 'in' && alwaysIgnored(await emailSettings(db), email.from_address) },
+    email: { ...withContact, tags: email.tags || [], received_by: receivedBy(email, own), always_ignored: email.direction === 'in' && alwaysIgnored(await emailSettings(db), email.from_address) },
     maintenance: { words, projects, suggestions:projects.length ? [] : await suggestedJobs(db,email) },
     attachments: attachments.rows, drafts: drafts.rows, thread: thread.rows,
   };
@@ -1573,7 +1621,7 @@ export async function syncDraftWithApproval(db, a) {
   }
 }
 
-/** Approved "file this document on a property": moves the attachment from the contact. */
+/** Approved "file this document on a property": moves the attachment from the contact or email. */
 export async function fileDocument(db, a) {
   const { attachmentId, property_id: propertyId } = a.payload || {};
   if (!propertyId) return { ok: false, result: { error: 'Pick a property first' } };
