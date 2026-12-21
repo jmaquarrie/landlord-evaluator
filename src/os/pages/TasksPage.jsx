@@ -225,7 +225,7 @@ function Workspace({projectId,taskId}) {
     <PageHeader title="Projects & tasks" actions={<>
       <span className="hidden text-xs tabular-nums text-muted lg:inline">{rows.filter(t=>!t.done_at).length} open · {rows.filter(due).length} overdue · {rows.filter(t=>t.done_at).length} done</span>
       <Segmented size="sm" label="View" value={view} onChange={v=>{setView(v);sessionStorage.setItem('nectar:taskView',v);}}
-        options={['List','Board','Calendar','Gantt'].map(v=>({value:v,label:<span className="inline-flex items-center gap-1"><Icon name={v}/>{v}</span>}))}/>
+        options={['List','Board','Calendar','Gantt'].map(v=>({value:v,label:<span className="inline-flex items-center gap-1"><Icon name={v}/><span className="sr-only sm:not-sr-only">{v}</span></span>}))}/>
       {!!entities.length && <Button size="sm" variant="accent" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>+ New project</Button>}
     </>}/>
     {current && <div className="flex items-center justify-between gap-3 text-xs font-medium text-teal">
@@ -233,13 +233,13 @@ function Workspace({projectId,taskId}) {
       <a href={'#/project/'+current.id} className="hover:underline">Project details →</a>
     </div>}
     <ErrorNotice error={error || contacts.error || propertiesLoad.error}/>
-    {scope.length>0 && <div className="flex items-center gap-2 overflow-x-auto pb-1 md:flex-wrap">
-      <input className={box+' min-w-32 flex-1 basis-48'} type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
-      <select className={box} aria-label="Filter status" value={status} onChange={e=>setStatus(e.target.value)}>
+    {scope.length>0 && <div className="flex flex-wrap items-center gap-2">
+      <input className={box+' flex-1 basis-full md:basis-48'} type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
+      <select className={box+' flex-1 md:flex-none'} aria-label="Filter status" value={status} onChange={e=>setStatus(e.target.value)}>
         <option value="">All statuses</option><option value="open">Open</option><option value="late">Overdue</option>
         {Object.entries(states).map(([k,v])=><option key={k} value={k}>{v}</option>)}
       </select>
-      <select className={box+' max-w-[180px]'} aria-label="Filter assignee" value={owner} onChange={e=>setOwner(e.target.value)}>
+      <select className={box+' flex-1 md:max-w-[180px] md:flex-none'} aria-label="Filter assignee" value={owner} onChange={e=>setOwner(e.target.value)}>
         <option value="">All assignees</option>{session.me?.user?.id && <option value="me">Me</option>}<option value="none">Unassigned</option>
         {[...new Set(rows.map(t=>t.owner_contact_id).filter(Boolean))].map(id=><option key={id} value={id}>{people.get(id)||'Contact'}</option>)}
       </select>

@@ -73,7 +73,7 @@ export default function InboxPage() {
       <PageHeader title="Pipeline"
         info={<>Drag a card to change its stage. Use ⋯ on a column to rename, move or remove it. The <a className="underline" href="#/buy-box">buy box</a> decides which deals pass.</>}
         actions={<>
-          <span className="text-xs text-muted tabular-nums"><strong className="text-ink">{activeCount}</strong> active</span>
+          <span className="hidden text-xs text-muted tabular-nums sm:inline"><strong className="text-ink">{activeCount}</strong> active</span>
           <Chip active={onlyPassing} count={passing} onClick={() => setOnlyPassing(!onlyPassing)}>Pass buy box</Chip>
           <Segmented size="sm" label="Layout" value={layout} onChange={setLayout}
             options={[{ value: 'board', label: 'Board' }, { value: 'map', label: 'Map' }, { value: 'table', label: 'Table' }]} />
