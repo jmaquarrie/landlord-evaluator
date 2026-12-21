@@ -39,19 +39,21 @@ export async function recordDelivery(db, receipt, payload, actor) {
   const message = receipt?.rfcMessageId || receipt?.messageId;
   const property = original?.property_id || (payload.runId &&
     (await db.query('SELECT property_id FROM recipe_runs WHERE id=$1',[payload.runId])).rows[0]?.property_id);
-  const thread = original?.thread_ref || receipt?.threadId || payload.threadId || message || original?.message_id;
+  // Provider thread IDs are scoped to the sending inbox. Keep the RFC reply header across accounts.
+  const switched = mailbox && original?.mailbox && mailbox !== original.mailbox.toLowerCase();
+  const thread = (!switched && original?.thread_ref) || receipt?.threadId || payload.threadId || message || original?.message_id;
   const to = addressesIn(payload.to);
   if (!thread || !to.length) return;
-  if (original) {
+  if (original && !switched) {
     await db.query(`UPDATE emails SET thread_ref=$2,following=true,resolved=false,updated_at=now()
       WHERE id=$1 OR (thread_ref=$2 AND lower(mailbox)=lower($3))`,[original.id,thread,original.mailbox]);
   }
   const id = newId();
   const result = await db.query(`INSERT INTO emails
-    (id,message_id,thread_ref,mailbox,direction,from_address,to_addresses,subject,body_text,property_id,status,following,provider_thread)
-    VALUES ($1,$2,$3,$4,'out',$5,$6,$7,$8,$9,'read',true,$10)
+    (id,message_id,thread_ref,mailbox,direction,from_address,to_addresses,subject,body_text,property_id,status,following,provider_thread,deal_id,candidate_id)
+    VALUES ($1,$2,$3,$4,'out',$5,$6,$7,$8,$9,'read',true,$10,$11,$12)
     ON CONFLICT DO NOTHING RETURNING id`,
     [id,message || 'delivery-'+(payload.approvalId || id),thread,mailbox,mailbox || 'Hermes',to,
-      payload.subject,payload.body,property || null,receipt?.threadId || null]);
+      payload.subject,payload.body,property || null,receipt?.threadId || null,original?.deal_id || null,original?.candidate_id || null]);
   if (result.rows.length) await audit(db,{actor,action:'create',recordType:'emails',recordId:id,after:{direction:'out',following:true}});
 }

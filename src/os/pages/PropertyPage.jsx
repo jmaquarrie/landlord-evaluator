@@ -1,3 +1,4 @@
+import { emailText } from '../../lib/emailView.js';
 import { tenancyFlags } from '../summaries.js';
 import PropertyPlan from '../plan/PropertyPlan.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
@@ -350,7 +351,7 @@ function PropertyEmails({ p }) {
                 {isOpen && (
                   <div className="mt-2 rounded-lg border border-line bg-paper p-2.5 text-xs text-ink">
                     <p className="whitespace-pre-wrap break-words leading-relaxed">
-                      {bodies[e.id] ?? e.snippet ?? '(no message text)'}
+                      {emailText(bodies[e.id] ?? e.snippet) || '(no message text)'}
                     </p>
                   </div>
                 )}

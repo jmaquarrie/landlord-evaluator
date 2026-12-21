@@ -1,3 +1,4 @@
+import { emailText, replyMailbox, targetName } from '../../lib/emailView.js';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
@@ -57,7 +58,7 @@ function Email({ id }) {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [undo, setUndo] = useState(null);
   const [version, setVersion] = useState(0);
-  const prefs = useLoad(() => api.get('/api/email/settings').catch(() => ({})), 'email-prefs');
+  const prefs = useLoad(() => api.get('/api/email/settings'), 'email-prefs');
 
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t); }, [q]);
   const list = useLoad(
@@ -93,7 +94,8 @@ function Email({ id }) {
     const timer = setInterval(() => { if (!document.hidden) { list.reload(); counts.reload(); } }, 60000);
     return () => clearInterval(timer);
   }, [list.reload, counts.reload]);
-  const sync=useLoad(()=>api.get('/api/email/sync'),'mail-sync');
+  const showHermesCheck = prefs.data?.accounts?.length === 0;
+  const sync = useLoad(() => showHermesCheck ? api.get('/api/email/sync') : null, showHermesCheck);
   const [starting,setStarting]=useState(false);
   const [problem,setProblem]=useState(null);
   const run=sync.data?.run;
@@ -224,13 +226,13 @@ function Email({ id }) {
     <>
       <div className={selected ? 'hidden lg:block' : ''}>
       <PageHeader title="Email" info="Mail from your properties, tenants, agents and followed senders. Tick emails to archive them or set a reminder; hold shift to tick a run."
-        actions={<>
+        actions={showHermesCheck && <>
           {run && <span role="status" title={run.error || undefined} className={cx('hidden text-xs sm:inline', run.error ? 'text-rose-700' : 'text-muted')}>
             {running ? `${run.agent} is checking…` : `${run.error ? 'Last check failed' : 'Checked'} ${when(run.finished_at)}${run.added ? ` · ${run.added} new` : ''}`}
           </span>}
           <Button size="sm" disabled={starting||running} onClick={start}>{starting||running?'Checking…':'Check with Hermes'}</Button>
         </>} />
-      <ErrorNotice error={problem||sync.error} onRetry={sync.reload}/>
+      <ErrorNotice error={problem || sync.error} onRetry={showHermesCheck ? sync.reload : reloadAll}/>
       {run?.error && !running && <p className="mb-2 text-xs text-rose-700">{run.error}</p>}
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <Segmented
@@ -398,7 +400,7 @@ function Email({ id }) {
             </ul>
           )}
         </Card>
-        {selected ? <EmailDetail id={selected} version={version} remindAt={prefs.data?.remindAt} onChanged={reloadAll} /> : (
+        {selected ? <EmailDetail accounts={prefs.data?.accounts} accountError={prefs.error} id={selected} version={version} remindAt={prefs.data?.remindAt} onChanged={reloadAll} /> : (
           <div className="hidden min-h-[240px] items-center justify-center self-start rounded-xl border border-dashed border-line text-sm text-muted lg:flex">Pick an email to read it here</div>
         )}
       </div>
@@ -406,12 +408,12 @@ function Email({ id }) {
   );
 }
 
-function EmailDetail({ id, version, remindAt, onChanged }) {
+function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged }) {
   const detail = useLoad(() => api.get(`/api/email/${id}`), `email/${id}`);
   // The list's tick boxes may have changed the email that is open.
   const { reload: reloadDetail } = detail;
   useEffect(() => { if (version) reloadDetail(); }, [version, reloadDetail]);
-  const props = useLoad(() => api.get('/api/properties', { sort: 'name' }), 'props');
+  const targets = useLoad(() => api.get('/api/email/property-options'), 'email-targets');
   const tagChoices = useLoad(() => api.get('/api/email/tags').catch(() => []), 'email-tags');
   const [error, setError] = useState(null);
   const muted = useRef([]);
@@ -445,7 +447,7 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
     page: `#/email/${id}`, recordType: 'email', recordId: id, title: d.email.subject || '(no subject)',
     text: `From: ${d.email.from_name || ''} <${d.email.from_address}>\nSubject: ${d.email.subject || ''}\n\n${(d.email.body_text || '').slice(0, 7000)}`,
   } : null), [d, id]);
-  if (detail.loading) return <Card className="min-h-[320px]"><Loading /></Card>;
+  if (detail.loading && !d) return <Card className="min-h-[320px]"><Loading /></Card>;
   if (detail.error) return <Card><ErrorNotice error={detail.error} onRetry={detail.reload} /></Card>;
   const e = d.email;
   const emailTags = e.tags || [];
@@ -562,7 +564,13 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
             </p>
             {e.received_by && <p className="text-sm text-muted">{e.direction === 'out' ? 'From' : 'To'} <span className="font-medium text-ink">{e.received_by}</span></p>}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+            {emailTags.map((t) => (
+              <Tag key={t} tone={tagTone(t)}>
+                <span>#{t}</span>
+                <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
+              </Tag>
+            ))}
             {e.remind_at && ['new', 'read'].includes(e.status) && (
               <Tag tone="accent">
                 {new Date(e.remind_at) > new Date() ? `Later · ${remindLabel(e.remind_at)}` : 'Reminder'}
@@ -573,12 +581,59 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
               ? <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>
               : <Button size="sm" onClick={() => patch({ status: 'done' })}>Archive</Button>}
             <RemindMenu remindAt={remindAt} onPick={(at) => patch({ remind_at: at })} />
-            <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm">
-            <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
-            {e.status !== 'ignored'
-              ? <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>
-              : <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>}
-            </RecordRecipe>
+            <div className="inline-flex items-center gap-1.5">
+              <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm">
+                <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
+                {e.status !== 'ignored'
+                  ? <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>
+                  : <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>}
+              </RecordRecipe>
+              {!addingNewTag && (
+                <select
+                  aria-label="Add email tag"
+                  value=""
+                  onChange={(ev) => {
+                    const v = ev.target.value;
+                    if (v === '__add_new__') {
+                      setAddingNewTag(true);
+                    } else if (v) {
+                      addTag(v);
+                    }
+                  }}
+                  className="h-7 min-h-[30px] w-20 rounded-md sm:min-h-0 border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none"
+                >
+                  <option value="">Tags</option>
+                  {[...new Set([...(Array.isArray(tagChoices.data) ? tagChoices.data : []), ...QUICK_TAGS])]
+                    .filter((t) => !emailTags.includes(t))
+                    .map((t) => (
+                      <option key={t} value={t}>#{t}</option>
+                    ))}
+                  <option value="__add_new__">+ Add new…</option>
+                </select>
+              )}
+            </div>
+            {addingNewTag && (
+              <form
+                className="flex items-center gap-1"
+                onSubmit={(ev) => {
+                  ev.preventDefault();
+                  if (newTag.trim()) addTag(newTag);
+                  setAddingNewTag(false);
+                }}
+              >
+                <input
+                  type="text"
+                  autoFocus
+                  aria-label="New email tag"
+                  placeholder="New tag…"
+                  value={newTag}
+                  onChange={(ev) => setNewTag(ev.target.value)}
+                  className="h-7 w-28 rounded-md border border-line bg-white px-2 text-xs focus:border-teal focus:outline-none"
+                />
+                <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
+                <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
+              </form>
+            )}
             {e.direction !== 'out' && (e.always_ignored ? (
               <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-paper px-2.5 text-xs text-muted">
                 Sender always ignored
@@ -593,7 +648,7 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <ConversationTag email={e}/>
           {e.resolved ?
             <Button size="sm" onClick={()=>patch({resolved:false,following:true})}>Reopen conversation</Button> :
@@ -604,7 +659,23 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
           {e.reply_kind==='bounce' && <span className="text-sm text-muted">Check the address and review any scheduled chasers.</span>}
           {d.maintenance?.suggestions?.map(job=>
             <Button size="sm" key={job.id} onClick={()=>patch({linkProject:job.id})}>Link to {job.name}?</Button>)}
+          <div className="flex flex-wrap gap-1.5 empty:hidden">
+            {emailTags.includes('invoice') && (
+              <Button size="sm" variant="accent" disabled={extractingInvoice} onClick={extractInvoice}>
+                {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
+              </Button>
+            )}
+            {emailTags.includes('statement') && (
+              <Button size="sm" variant="accent" disabled={extractingStatement} onClick={extractStatement}>
+                {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
+              </Button>
+            )}
+          </div>
+          <div className="flex min-w-0 max-w-full flex-1 basis-40 justify-end">
+            <PropertySelect email={e} options={targets.data} onChange={patch} />
+          </div>
         </div>
+        <ErrorNotice error={targets.error} onRetry={targets.reload} />
         {e.needs_attention && !e.resolved && (
           <div className="mt-3">
             <Notice tone={e.attention_level === 'urgent' ? 'danger' : 'warning'}>
@@ -621,72 +692,6 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
           </div>
         )}
 
-        {/* Condensed tags editor & Extraction triggers */}
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <PropertySelect value={e.property_id} options={props.data} onChange={(v) => patch({ property_id: v || null })} />
-          {emailTags.map((t) => (
-            <Tag key={t} tone={tagTone(t)}>
-              <span>#{t}</span>
-              <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
-            </Tag>
-          ))}
-          {addingNewTag ? (
-            <form
-              className="flex items-center gap-1"
-              onSubmit={(ev) => {
-                ev.preventDefault();
-                if (newTag.trim()) addTag(newTag);
-                setAddingNewTag(false);
-              }}
-            >
-              <input
-                type="text"
-                autoFocus
-                aria-label="New email tag"
-                placeholder="New tag…"
-                value={newTag}
-                onChange={(ev) => setNewTag(ev.target.value)}
-                className="h-7 w-28 rounded-md border border-line bg-white px-2 text-xs focus:border-teal focus:outline-none"
-              />
-              <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
-              <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
-            </form>
-          ) : (
-            <select
-              aria-label="Add email tag"
-              value=""
-              onChange={(ev) => {
-                const v = ev.target.value;
-                if (v === '__add_new__') {
-                  setAddingNewTag(true);
-                } else if (v) {
-                  addTag(v);
-                }
-              }}
-              className="h-7 rounded-md border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none"
-            >
-              <option value="">+ Add tag…</option>
-              {[...new Set([...(Array.isArray(tagChoices.data) ? tagChoices.data : []), ...QUICK_TAGS])]
-                .filter((t) => !emailTags.includes(t))
-                .map((t) => (
-                  <option key={t} value={t}>#{t}</option>
-                ))}
-              <option value="__add_new__">+ Add new…</option>
-            </select>
-          )}
-          <div className="ml-auto flex flex-wrap gap-1.5">
-            {emailTags.includes('invoice') && (
-              <Button size="sm" variant="accent" disabled={extractingInvoice} onClick={extractInvoice}>
-                {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
-              </Button>
-            )}
-            {emailTags.includes('statement') && (
-              <Button size="sm" variant="accent" disabled={extractingStatement} onClick={extractStatement}>
-                {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
-              </Button>
-            )}
-          </div>
-        </div>
 
         <ErrorNotice error={error} />
 
@@ -711,7 +716,7 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
         )}
 
         <MaintenanceBar email={e} maintenance={d.maintenance} onCreated={() => { detail.reload(); onChanged(); }} />
-        <div className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-paper p-4 text-sm leading-relaxed">{e.body_text || '(no text)'}</div>
+        <div className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-paper p-4 text-sm leading-relaxed">{emailText(e.body_text) || '(no text)'}</div>
         {d.attachments.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-2">
             {d.attachments.map((a) => (
@@ -750,7 +755,7 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
             <div className="grid gap-3 sm:grid-cols-2">
               <TextInput label="Reference" value={proposedInvoice.reference} onChange={(v) => setProposedInvoice({ ...proposedInvoice, reference: v })} />
               <Select label="Property" value={proposedInvoice.property_id} onChange={(v) => setProposedInvoice({ ...proposedInvoice, property_id: v })}
-                options={[{ value: '', label: 'Select property…' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))]} />
+                options={[{ value: '', label: 'Select property…' }, ...(targets.data?.properties || []).map((p) => ({ value: p.id, label: p.name }))]} />
             </div>
             <TextInput label="Description" value={proposedInvoice.description} onChange={(v) => setProposedInvoice({ ...proposedInvoice, description: v })} />
             <TextArea label="Notes" rows={2} value={proposedInvoice.notes} onChange={(v) => setProposedInvoice({ ...proposedInvoice, notes: v })} />
@@ -769,14 +774,16 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
             onConversation={(cid) => { sessionStorage.setItem(`email-chat:${id}`, cid); setConvo(cid); }} />
         </Card>
       )}
-      <DraftCard key={active?.id || 'none'} email={e} draft={active} onChanged={() => { detail.reload(); onChanged(); }} />
+      <ErrorNotice error={accountError} />
+      <DraftCard accounts={accounts} key={active?.id || 'none'} email={e} draft={active} onChanged={() => { detail.reload(); onChanged(); }} />
       {done.length > 0 && (
         <Card title="Replies">
           <ul className="space-y-3">
             {done.map((x) => (
               <li key={x.id} className="text-sm">
                 <Tag tone={DRAFT_TAG[x.status][0]}>{DRAFT_TAG[x.status][1]}</Tag>
-                <p className="mt-1 whitespace-pre-wrap text-muted">{x.body}</p>
+                 {x.from_mailbox && <span className="ml-2 text-xs text-muted">From {x.from_mailbox}</span>}
+                <p className="mt-1 whitespace-pre-wrap break-words text-muted">{emailText(x.body)}</p>
               </li>
             ))}
           </ul>
@@ -795,15 +802,34 @@ function EmailDetail({ id, version, remindAt, onChanged }) {
   );
 }
 
-function PropertySelect({ value, options, onChange }) {
+function PropertySelect({ email, options, onChange }) {
+  const groups = [
+    { label: 'MY PROPERTIES', key: 'property_id', rows: options?.properties, path: 'property' },
+    { label: 'OPPORTUNITIES', key: 'deal_id', rows: options?.deals, path: 'deal' },
+    { label: 'PROSPECTS', key: 'candidate_id', rows: options?.candidates, path: 'deal-inbox' },
+  ];
+  const current = groups.find(g => email[g.key]);
+  const id = current && email[current.key];
+  const select = value => {
+    const group = groups.find(g => value.startsWith(g.key + ':'));
+    onChange(group ? { [group.key]: value.slice(group.key.length + 1) } : { property_id: null });
+  };
   return (
     <span className="inline-flex max-w-full items-center gap-1.5">
-      <select aria-label="Property" value={value || ''} onChange={(ev) => onChange(ev.target.value)}
+      <select aria-label="Property" value={current ? current.key + ':' + id : ''} disabled={!options}
+        onChange={ev => select(ev.target.value)}
         className="h-7 min-w-0 max-w-[220px] rounded-md border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none">
+        {groups.map(g => (
+          <optgroup key={g.key} label={g.label}>
+            {g.rows?.map(row => <option key={row.id} value={g.key + ':' + row.id}>{targetName(row)}</option>)}
+            {g === current && !g.rows?.some(row => row.id === id) &&
+              <option value={g.key + ':' + id}>{email.property_name || 'Linked listing'}</option>}
+          </optgroup>
+        ))}
         <option value="">No property</option>
-        {(options || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
-      {value && <a className="whitespace-nowrap text-xs font-medium text-teal hover:underline" href={`#/property/${value}/activity`}>Open</a>}
+      {current && <a className="whitespace-nowrap text-xs font-medium text-teal hover:underline"
+        href={'#/' + current.path + '/' + encodeURIComponent(id) + (current.key === 'property_id' ? '/activity' : '')}>Open</a>}
     </span>
   );
 }
@@ -847,7 +873,10 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
   );
 }
 
-function DraftCard({ email, draft, onChanged }) {
+function DraftCard({ email, accounts, draft, onChanged }) {
+  const [sender, setSender] = useState('');
+  const mailbox = sender || replyMailbox(email, accounts || [], draft?.from_mailbox);
+  const needsSender = !accounts || (!!accounts.length && !mailbox) || (!!draft?.from_mailbox && !mailbox);
   const [form, setForm] = useState(() => ({ to: (draft?.to_addresses || []).join(', '), subject: draft?.subject || '', body: draft?.body || '' }));
   const [instruction, setInstruction] = useState('');
   const [busy, setBusy] = useState(null);
@@ -860,7 +889,7 @@ function DraftCard({ email, draft, onChanged }) {
     setError(null);
     try { await fn(); onChanged(); } catch (e) { setError(e); } finally { setBusy(null); }
   };
-  const body = { to: form.to.split(/[,;\s]+/).filter(Boolean), subject: form.subject, body: form.body };
+  const body = { ...(mailbox ? { mailbox } : {}), to: form.to.split(/[,;\s]+/).filter(Boolean), subject: form.subject, body: form.body };
   const ask = () => run('ai', () => api.post(`/api/email/${email.id}/drafts`, { instruction: instruction.trim() || undefined }));
 
   if (!draft) {
@@ -881,13 +910,20 @@ function DraftCard({ email, draft, onChanged }) {
       <ErrorNotice error={error} />
       <div className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
+          {!!accounts?.length && <Select label="From" className="min-w-0 sm:col-span-2" value={mailbox}
+            onChange={v => { setSender(v); setSaved(false); }} disabled={!!busy}
+            options={[...(!mailbox ? [{ value:'', label:'Choose a sending inbox…' }] : []),
+              ...accounts.map(a => ({ value:a.address, label:a.label ? a.label+' · '+a.address : a.address }))]} />}
+          {accounts?.length === 0 && <a className="text-xs text-teal sm:col-span-2" href="#/settings/email">
+            Add sending inboxes in Settings › Email{!draft.from_mailbox && (email.mailbox ? ' · Using '+email.mailbox : ' · Using the default sender')}
+          </a>}
           <TextInput label="To" value={form.to} onChange={(v) => { setForm({ ...form, to: v }); setSaved(false); }} />
           <TextInput label="Subject" value={form.subject} onChange={(v) => { setForm({ ...form, subject: v }); setSaved(false); }} />
         </div>
-        <TextArea label="Message" rows={10} value={form.body} onChange={(v) => { setForm({ ...form, body: v }); setSaved(false); }} />
+        <TextArea label="Message" rows={15} style={{ height: 'auto' }} value={form.body} onChange={(v) => { setForm({ ...form, body: v }); setSaved(false); }} />
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" disabled={!!busy || !form.body.trim() || !form.to.trim()} onClick={() => run('send', () => api.post(`/api/email/drafts/${draft.id}/send`, body))}>{busy === 'send' ? 'Sending…' : 'Send'}</Button>
-          <Button disabled={!!busy} onClick={() => run('save', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); setSaved(true); })}>{saved ? 'Saved' : 'Save draft'}</Button>
+          <Button variant="primary" disabled={!!busy || needsSender || !form.body.trim() || !form.to.trim()} onClick={() => run('send', () => api.post(`/api/email/drafts/${draft.id}/send`, body))}>{busy === 'send' ? 'Sending…' : 'Send'}</Button>
+          <Button disabled={!!busy} onClick={() => run('save', async () => { await api.patch(`/api/email/drafts/${draft.id}`, body); window.dispatchEvent(new Event('nectar:approvals')); setSaved(true); })}>{saved ? 'Saved' : 'Save draft'}</Button>
           <Button
             variant="danger"
             disabled={!!busy}

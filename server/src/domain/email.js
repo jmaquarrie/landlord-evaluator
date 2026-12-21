@@ -805,7 +805,7 @@ export async function maintenanceFromEmail(db, id, body = {}, { access }) {
     template_id: tpl.id, name, start_on: startOn, entity_id: entityId, property_id: propertyId,
     data: { emailId: id, reportedBy: email.from_address, description: String(email.body_text || '').slice(0, 2000) },
   }, { access });
-  if (!email.property_id) await db.query('UPDATE emails SET property_id = $2, updated_at = now() WHERE id = $1', [id, propertyId]);
+  if (!email.property_id) await db.query('UPDATE emails SET property_id = $2, deal_id=NULL, candidate_id=NULL, updated_at = now() WHERE id = $1', [id, propertyId]);
   if (email.contact_id) {
     await db.query('INSERT INTO record_links (id, contact_id, record_type, record_id, role) VALUES ($1, $2, $3, $4, $5)',
       [newId(), email.contact_id, 'project', out.project.id, 'Reported by']);
@@ -1010,13 +1010,14 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
   }
   params.push(Math.min(500, Number(limit) || 100));
   const rows = (await db.query(
-    `SELECT e.id, e.following, e.resolved, e.reply_kind, e.from_address, e.from_name, e.subject, e.received_at, e.domain, e.domain_type, e.status, e.direction, e.property_id, e.contact_id,
+    `SELECT e.id, e.following, e.resolved, e.reply_kind, e.from_address, e.from_name, e.subject, e.received_at, e.domain, e.domain_type, e.status, e.direction, e.property_id, e.deal_id, e.candidate_id, e.contact_id,
             e.mailbox, e.to_addresses, e.cc_addresses, e.tags, e.needs_attention, e.attention_level, e.attention_reason, e.remind_at,
-            left(e.body_text, 180) AS snippet, left(e.body_text, 4000) AS scan_text, p.name AS property_name,
+            left(e.body_text, 180) AS snippet, left(e.body_text, 4000) AS scan_text, coalesce(p.name, d.data->>'address', dc.listing->>'address') AS property_name,
             (SELECT count(*)::int FROM attachments a WHERE a.email_id = e.id) AS files,
             (SELECT d.status FROM email_drafts d WHERE d.email_id = e.id ORDER BY CASE WHEN d.status IN ('draft', 'proposed', 'failed') THEN 0 ELSE 1 END, d.updated_at DESC LIMIT 1) AS draft_status,
             (SELECT left(d.body, 140) FROM email_drafts d WHERE d.email_id = e.id AND d.status IN ('draft', 'proposed', 'failed') ORDER BY d.updated_at DESC LIMIT 1) AS draft_snippet
        FROM emails e LEFT JOIN properties p ON p.id = e.property_id
+       LEFT JOIN deals d ON d.id=e.deal_id LEFT JOIN deal_candidates dc ON dc.id=e.candidate_id
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
       ORDER BY
         ${effectiveStatus === 'later' ? 'e.remind_at ASC,' : ''}
@@ -1040,9 +1041,22 @@ export async function listEmailTags(db) {
   return rows.map((r) => r.tag).filter(Boolean);
 }
 
+// Only the address fields needed by the picker. Include every pipeline stage and both active inbox tabs.
+export async function emailTargets(db) {
+  const [properties, deals, candidates] = await Promise.all([
+    db.query('SELECT id, name, postcode FROM properties ORDER BY name'),
+    db.query(`SELECT id, data->>'address' AS name, data->>'postcode' AS postcode FROM deals
+      WHERE data->>'sample' IS DISTINCT FROM 'true' ORDER BY name`),
+    db.query(`SELECT id, listing->>'address' AS name, listing->>'postcode' AS postcode FROM deal_candidates
+      WHERE status IN ('new','shortlisted') ORDER BY name`),
+  ]);
+  return { properties: properties.rows, deals: deals.rows, candidates: candidates.rows };
+}
+
 export async function getEmail(db, id) {
   const email = (await db.query(
-    `SELECT e.*, p.name AS property_name, c.name AS contact_name, lower(c.email) AS contact_email FROM emails e
+    `SELECT e.*, coalesce(p.name, d.data->>'address', dc.listing->>'address') AS property_name, c.name AS contact_name, lower(c.email) AS contact_email FROM emails e
+       LEFT JOIN deals d ON d.id=e.deal_id LEFT JOIN deal_candidates dc ON dc.id=e.candidate_id
        LEFT JOIN properties p ON p.id = e.property_id LEFT JOIN contacts c ON c.id = e.contact_id WHERE e.id = $1`, [id],
   )).rows[0];
   if (!email) throw notFound('Email not found');
@@ -1074,7 +1088,16 @@ export async function updateEmail(db, id, body, { actor }) {
   let remindAt = body.remind_at === undefined ? before.remind_at : reminderTime(body.remind_at);
   if (body.remind_at && ['done', 'ignored'].includes(status) && !body.status) status = 'read';
   if (['done', 'ignored'].includes(status)) remindAt = null;
-  const propertyId = body.property_id === undefined ? before.property_id : body.property_id || null;
+  const relink = ['property_id','deal_id','candidate_id'].some(key => body[key] !== undefined);
+  const {property_id:propertyId=null, deal_id:dealId=null, candidate_id:candidateId=null} = relink ? body : before;
+  if (relink) {
+    const ids = [propertyId, dealId, candidateId].filter(v => v !== null);
+    if (ids.length > 1 || ids.some(v => typeof v !== 'string' || !v.trim())) throw badRequest('Choose one property, opportunity or prospect.');
+    if (propertyId && !(await db.query('SELECT id FROM properties WHERE id=$1',[propertyId])).rows.length) throw badRequest('Property not found.');
+    if (dealId && !(await db.query('SELECT id FROM deals WHERE id=$1',[dealId])).rows.length) throw badRequest('Opportunity not found.');
+    if (candidateId && !(await db.query("SELECT id FROM deal_candidates WHERE id=$1 AND status IN ('new','shortlisted')",[candidateId])).rows.length)
+      throw badRequest('Choose a current prospect from the deal inbox.');
+  }
   let tags = Array.isArray(before.tags) ? [...before.tags] : [];
   if (body.tags !== undefined) {
     tags = normalizeTags(body.tags);
@@ -1108,13 +1131,13 @@ export async function updateEmail(db, id, body, { actor }) {
       WHERE id=$1 OR (thread_ref=nullif($4,'') AND lower(mailbox)=lower($5))`,[id,following,resolved,before.thread_ref,before.mailbox]);
   }
   await db.query(
-    'UPDATE emails SET status = $2, property_id = $3, tags = $4, linked_project_id=$5, needs_attention=$6, attention_level=$7, attention_reason=$8, remind_at=$9, updated_at = now() WHERE id = $1',
-    [id, status, propertyId, tags, project, Boolean(needsAttention), attentionLevel, attentionReason, remindAt],
+    'UPDATE emails SET status = $2, property_id = CASE WHEN $12 THEN $3 ELSE property_id END, deal_id = CASE WHEN $12 THEN $10 ELSE deal_id END, candidate_id = CASE WHEN $12 THEN $11 ELSE candidate_id END, tags = $4, linked_project_id=$5, needs_attention=$6, attention_level=$7, attention_reason=$8, remind_at=$9, updated_at = now() WHERE id = $1',
+    [id, status, propertyId, tags, project, Boolean(needsAttention), attentionLevel, attentionReason, remindAt, dealId, candidateId, relink],
   );
   await audit(db, {
     actor, action: 'update', recordType: 'emails', recordId: id,
-    before: { following:before.following,resolved:before.resolved,project:before.linked_project_id,status: before.status, property_id: before.property_id, tags: before.tags || [], needs_attention: before.needs_attention, remind_at: before.remind_at },
-    after: { following,resolved,project,status, property_id: propertyId, tags, needs_attention: Boolean(needsAttention), remind_at: remindAt },
+    before: { following:before.following,resolved:before.resolved,project:before.linked_project_id,status: before.status, property_id: before.property_id, deal_id: before.deal_id, candidate_id: before.candidate_id, tags: before.tags || [], needs_attention: before.needs_attention, remind_at: before.remind_at },
+    after: { following,resolved,project,status, property_id: propertyId, deal_id:dealId, candidate_id:candidateId, tags, needs_attention: Boolean(needsAttention), remind_at: remindAt },
   });
   // Done: the suggested reply is no longer wanted. Ignored: nothing from this email is.
   if (status !== before.status && status === 'ignored') await withdrawForEmail(db, id, { actor, note: 'Email ignored' });
@@ -1274,7 +1297,7 @@ export async function confirmInvoiceFromEmail(db, id, body = {}, { actor = 'owne
 
     const nextTags = normalizeTags([...(email.tags || []), 'invoice']);
     await tx.query(
-      'UPDATE emails SET property_id = coalesce($2, property_id), tags = $3, updated_at = now() WHERE id = $1',
+      'UPDATE emails SET property_id = coalesce($2, property_id), deal_id=CASE WHEN $2::text IS NULL THEN deal_id END, candidate_id=CASE WHEN $2::text IS NULL THEN candidate_id END, tags = $3, updated_at = now() WHERE id = $1',
       [id, propertyId, nextTags],
     );
     await audit(tx, { actor, action: 'extract-invoice', recordType: 'invoices', recordId: invId, after: { email_id: id, supplier, total_value: rounded, property_id: propertyId, attached: attached.length } });
@@ -1428,7 +1451,8 @@ export async function createDraft(db, emailId, { body, subject = null, to = null
 
 const sendPayload = (draft, email, settings) => ({
   action: 'send_email', draftId: draft.id, emailId: email.id, to: draft.to_addresses, subject: draft.subject, body: draft.body,
-  inReplyTo: email.message_id, mailbox: email.mailbox, via: settings.sendVia,
+  inReplyTo: email.message_id, mailbox: draft.from_mailbox || email.mailbox,
+  ...(draft.from_mailbox ? { account: draft.from_mailbox } : {}), via: settings.sendVia,
 });
 
 /** An AI draft waiting for the owner (status proposed), also shown on Today as an approval. */
@@ -1452,12 +1476,33 @@ async function getDraft(db, id) {
 export async function saveDraft(db, id, body, { actor }) {
   const d = await getDraft(db, id);
   if (!['draft', 'proposed', 'failed'].includes(d.status)) throw badRequest(`This draft is ${d.status}`);
+  const mailbox = body.mailbox === undefined ? d.from_mailbox : lower(body.mailbox);
+  if (mailbox !== null && !sendingAddresses(await emailSettings(db)).includes(mailbox))
+    throw badRequest('Choose a sending inbox configured in Settings > Email.');
   const row = (await db.query(
-    'UPDATE email_drafts SET body = $2, subject = $3, to_addresses = $4, updated_at = now() WHERE id = $1 RETURNING *',
-    [id, body.body != null ? String(body.body) : d.body, body.subject != null ? clip(body.subject, 500) : d.subject, body.to != null ? addressesIn(body.to) : d.to_addresses],
+    'UPDATE email_drafts SET body = $2, subject = $3, to_addresses = $4, from_mailbox = $5, updated_at = now() WHERE id = $1 RETURNING *',
+    [id, body.body != null ? String(body.body) : d.body, body.subject != null ? clip(body.subject, 500) : d.subject, body.to != null ? addressesIn(body.to) : d.to_addresses, mailbox],
   )).rows[0];
-  await audit(db, { actor, action: 'update', recordType: 'email_drafts', recordId: id });
+  await audit(db, { actor, action: 'update', recordType: 'email_drafts', recordId: id,
+    before: { from_mailbox: d.from_mailbox }, after: { from_mailbox: row.from_mailbox } });
   return row;
+}
+
+// When a suggested draft is edited, Today must show and approve the same message and sender.
+export async function editReply(db, id, body, {actor}) {
+  return db.transaction(async tx => {
+    const draft = await saveDraft(tx,id,body,{actor});
+    if (draft.status === 'proposed' && draft.approval_id) {
+      const email = (await tx.query('SELECT id,message_id,mailbox FROM emails WHERE id=$1',[draft.email_id])).rows[0];
+      const payload = sendPayload(draft,email,await emailSettings(tx));
+      const result = await tx.query(`UPDATE approvals SET payload=$2, summary=$3, updated_at=now()
+        WHERE id=$1 AND status='pending' AND payload->>'draftId'=$4 RETURNING id`,
+        [draft.approval_id,JSON.stringify(payload),draft.body.slice(0,4000),draft.id]);
+      if (!result.rows.length) throw badRequest('The approval has changed. Reopen the email.');
+      await audit(tx,{actor,action:'update',recordType:'approvals',recordId:draft.approval_id,after:{draftId:id,mailbox:payload.mailbox}});
+    }
+    return draft;
+  });
 }
 
 /** The owner presses Send: that is the approval. Hermes or n8n sends it and reports back. */

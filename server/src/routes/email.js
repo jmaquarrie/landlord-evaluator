@@ -30,7 +30,7 @@ import { askAgent,defaultAgentFor } from '../domain/hermes.js';
 import {
   classifyEmailAttention, classifyPendingAttention, contactInbox, clipEmail, confirmInvoiceFromEmail, createDraft, discardDraft, emailCounts,
   emailSettings, extractInvoiceFromEmail, extractStatementFromEmail, getEmail, ingestEmail, ingestN8nEmail, listEmails, listEmailTags,
-  bulkUpdateEmails, maintenanceFromEmail, sendingAddresses, setFollowedSender, setIgnoredSender, rejectDraft, saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
+  bulkUpdateEmails, maintenanceFromEmail, sendingAddresses, setFollowedSender, setIgnoredSender, rejectDraft, editReply, emailTargets, sendDraft, sendersByDomain, updateEmail, writeDraft,
 } from '../domain/email.js';
 import { accessOf, actorOf } from './records.js';
 import { captureContact, lookupCapture } from '../domain/contactCapture.js';
@@ -131,6 +131,7 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
     tag: req.query.tag || null, hasAttachment: req.query.hasAttachment ?? req.query.has_attachment ?? null, from: req.query.from || null,
     needsAttention: req.query.needs_attention ?? req.query.needsAttention ?? null,
   }));
+  app.get('/api/email/property-options', async () => emailTargets(db));
   app.get('/api/email/counts', async () => emailCounts(db));
   app.get('/api/email/tags', async () => listEmailTags(db));
   app.get('/api/email/settings', async () => {
@@ -222,7 +223,10 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
     reply.code(201);
     return createDraft(db, req.params.id, { body: '', source: 'owner' }, { actor: actorOf(req) });
   });
-  app.patch('/api/email/drafts/:id', async (req) => saveDraft(db, req.params.id, req.body || {}, { actor: actorOf(req) }));
+  app.patch('/api/email/drafts/:id', async (req) => {
+    human(req);
+    return editReply(db, req.params.id, req.body || {}, { actor: actorOf(req) });
+  });
   app.delete('/api/email/drafts/:id', async (req) => discardDraft(db, req.params.id, { actor: actorOf(req) }));
   app.post('/api/email/drafts/:id/send', async (req) => {
     // Pressing Send is the owner's approval, so the automation token can't do it.

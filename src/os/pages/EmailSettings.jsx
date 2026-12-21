@@ -316,7 +316,7 @@ function HermesJobCard({ form, set, canEdit }) {
   const [copied, setCopied] = useState(false);
   const command = `hermes cron create "${schedule}" "${hermesPrompt.replace(/"/g, '\\"')}" --name "NectarOS email"`;
   return (
-    <Card title="Hermes reads mail instead (optional)" info="Only if you don't use n8n. Also used by Check with Hermes on the Email page"
+    <Card title="Hermes reads mail instead (optional)" info="Only if you don't use n8n. Check with Hermes appears on the Email page only when no email accounts are configured"
       actions={<button type="button" className="text-sm text-teal underline" onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : 'Show'}</button>}>
       {open && (
         <>
