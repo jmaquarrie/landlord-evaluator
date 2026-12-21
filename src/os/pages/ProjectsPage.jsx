@@ -85,15 +85,8 @@ export default function ProjectsPage() {
 }
 
 /** Progress summary for a project from its tasks. */
-export function projectProgress(tasks) {
-  const total = tasks.length;
-  const done = tasks.filter((t) => t.done_at).length;
-  const open = tasks.filter((t) => !t.done_at).sort((a, b) => (a.due_on || '9').localeCompare(b.due_on || '9'));
-  const next = open.find(t=>!(t.depends_on||[]).some(id=>open.some(d=>d.id===id))) || open[0] || null;
-  const late = open.filter((t) => t.due_on && daysUntil(t.due_on) < 0);
-  const behind = late.length ? Math.max(...late.map((t) => -daysUntil(t.due_on))) : 0;
-  return { total, done, next, late: late.length, behind, stage: next?.stage ?? (total ? 'Complete' : '—') };
-}
+export { projectProgress } from '../summaries.js';
+import { projectProgress } from '../summaries.js';
 
 function Projects() {
   const session = useSession();

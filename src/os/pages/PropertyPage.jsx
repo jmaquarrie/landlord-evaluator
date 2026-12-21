@@ -1,3 +1,4 @@
+import { tenancyFlags } from '../summaries.js';
 import PropertyPlan from '../plan/PropertyPlan.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -39,6 +40,7 @@ const TABS = [
   { id: 'documents', label: 'Documents' },
 ];
 
+export { tenancyFlags };
 export default function PropertyPage({ id, tab }) {
   return (
     <RequireServer title="Property">
@@ -108,23 +110,6 @@ function Property({ id, tab }) {
     </>
   );
 }
-
-// Tenancy summary. The letting agent runs the tenancy; this is your record of it, used to check
-// rent on statements and to remind you before the fixed term ends.
-function tenancyFlags(t, alerts = {}) {
-  const flags = [];
-  if (t.status === 'ended') return flags;
-  const protectDays = alerts.depositProtectDays ?? 30;
-  if (Number(t.deposit) > 0 && !t.deposit_protected_on) {
-    flags.push({ tone: t.start_on && daysSince(t.start_on) > protectDays ? 'danger' : 'warning', text: 'Deposit protection not recorded' });
-  }
-  if (Number(t.deposit) > 0 && !t.prescribed_info_on) flags.push({ tone: 'warning', text: 'Prescribed information date not recorded' });
-  if (t.fixed_term_end && t.status === 'current' && daysUntil(t.fixed_term_end) <= (alerts.fixedTermEndingDays ?? 60)) {
-    flags.push({ tone: dueTone(t.fixed_term_end, 30), text: `Fixed term ${daysUntil(t.fixed_term_end) < 0 ? 'ended' : 'ends'} ${dayMonth(t.fixed_term_end)}: renew, go periodic or review the rent` });
-  }
-  return flags;
-}
-const daysSince = (iso) => -daysUntil(iso);
 
 function Tenancy({ p, canWrite }) {
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
@@ -1082,7 +1067,6 @@ function Money({ p }) {
   );
 }
 
-export { tenancyFlags };
 export { Stat };
 
 /** UK tax year containing `iso`: 6 April to 5 April. */
