@@ -15,7 +15,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { inspectRecords } from '../domain/agentRecords.js';
 import { forbidden, requireOwner } from '../domain/access.js';
 import { badRequest } from '../domain/errors.js';
-import { combineNotifiers, complete, createApproval, decide, homeAssistantNotifier, listApprovals, webhookNotifier } from '../domain/approvals.js';
+import { combineNotifiers, complete, createApproval, decide, homeAssistantNotifier, listApprovals, snoozeDecision, webhookNotifier } from '../domain/approvals.js';
 import { runAppExecutor } from '../domain/executors.js';
 import { afterRejected } from '../domain/freeagentBooks.js';
 import { freeagentConfig } from '../domain/freeagent.js';
@@ -87,9 +87,19 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     return a;
   });
 
+  const todayAccount = req => req.user ? 'user:' + req.user.id : 'local-owner';
+
+  app.patch('/api/approvals/:id/snooze', async req => {
+    const access = accessOf(req);
+    requireOwner(access);
+    if (access.automation) throw forbidden('Only a person can hide a decision on Today.');
+    return snoozeDecision(db, req.params.id, todayAccount(req), req.body?.until, actorOf(req));
+  });
+
   app.get('/api/approvals', async (req) => {
     requireOwner(accessOf(req));
-    return listApprovals(db, { status: req.query.status || null, executor: req.query.executor || null, limit: req.query.limit });
+    return listApprovals(db, { status: req.query.status || null, executor: req.query.executor || null, limit: req.query.limit,
+      todayAccount: req.query.view === 'today' && !accessOf(req).automation ? todayAccount(req) : null });
   });
 
   // A person decides. The automation token alone may not (so an assistant can't approve itself);

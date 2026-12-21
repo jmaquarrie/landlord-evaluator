@@ -342,6 +342,26 @@ describe('per-entity access', () => {
     expect((await call('PATCH','/api/auth/preferences',{todayCards:{...todayCards,hidden:[{}]}},'owner')).status).toBe(400);
   });
 
+  it('snoozes pending decisions for Today only and respects expiry and access', async () => {
+    const item = (await call('POST','/api/approvals',{title:'Check draft',expiresInHours:2},'owner')).body;
+    const path = '/api/approvals/'+item.id;
+    const patch = (until,who='owner') => call('PATCH',path+'/snooze',{until},who);
+    const until = new Date(Date.now()+3600000).toISOString();
+    for (const who of ['spouse','automation-secret']) expect((await patch(until,who)).status).toBe(403);
+    for (const bad of ['invalid','2020-01-01',new Date(Date.now()+10800000).toISOString()])
+      expect((await patch(bad)).status).toBe(400);
+    const read = async (view='today') => (await call('GET','/api/approvals?status=pending&view='+view,null,'owner')).body.find(x=>x.id===item.id);
+    expect((await patch(until)).status).toBe(200);
+    expect(await read()).toMatchObject({status:'pending',snoozed_until:until});
+    expect(await read('history')).not.toHaveProperty('snoozed_until');
+    expect((await patch(null)).status).toBe(200);
+    expect((await read()).snoozed_until).toBeNull();
+    await patch(until);
+    expect((await call('POST',path+'/decide',{decision:'reject'},'owner')).status).toBe(200);
+    expect(await read()).toBeUndefined();
+    expect((await patch(until)).status).toBe(409);
+  });
+
   it('stores per-account mobile nav preferences independently and validates input', async () => {
     const ownerPatch = await call('PATCH', '/api/auth/preferences', { mobileNav: ['today', 'portfolio', 'projects', 'finance'] }, 'owner');
     expect(ownerPatch.status).toBe(200);

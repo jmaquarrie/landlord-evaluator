@@ -3,6 +3,7 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] Explain pending decisions on Today, expand supporting details, and snooze individual decisions until a UK date and time with early restore.
 - [x] Draw [property floor plans](FLOOR-PLANS.md) on a metre grid, label rooms, record finishes and track project tasks and dated repairs by wall or square.
 - [x] F-248–F-270. One section bar on every list page (title, its pages, related settings), linked breadcrumbs, full-width pages, parent menu items open their first page, Recipes under Deliver and Workflows under Assistant, household selector at the bottom of the menu, one Actions dropdown style and header bubbles as tall as buttons, Edit project, move a task to another project, attach emails and contacts to a task, past Area finder searches, Contacts column picker. [Checks for the owner](DEC21-UAT.md#f-248f-270).
 - [x] F-193–F-225. Simplify Today and record actions, add calendar filters and shortcuts, improve task and Gantt editing on phones, capture business contacts and add recipe routing and live action countdowns. [Checks for the owner](DEC21-UAT.md).

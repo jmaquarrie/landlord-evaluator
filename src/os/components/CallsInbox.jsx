@@ -1,3 +1,4 @@
+import { DecisionClock, DecisionDetails, DecisionSnooze, decisionDate } from './DecisionDetails.jsx';
 import EventLink from './EventLink.jsx';
 import { ActivityButton, ActivityList } from '../components/Activity.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
@@ -140,10 +141,12 @@ function optionDetail(opt) {
  * Renders null when there are no pending approvals.
  */
 export function PendingApprovalsStrip({ onChanged, cards }) {
-  const list = useLoad(() => api.get('/api/approvals', { status: 'pending', limit: 100 }), 'pending-approvals-strip');
+  const list = useLoad(() => api.get('/api/approvals', { status: 'pending', view: 'today', limit: 500 }), 'pending-approvals-strip');
   const [choices, setChoices] = useState({});
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState(null);
+  const [snooze, setSnooze] = useState(null);
+  const [now, setNow] = useState(Date.now);
   const skipSelfEventRef = useRef(false);
 
   const reload = useCallback(() => {
@@ -162,8 +165,39 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
     return () => window.removeEventListener('nectar:approvals', onApprovalsEvent);
   }, [reload]);
 
-  const items = list.data || [];
-  if (!list.loading && !list.error && items.length === 0) return null;
+  // Reload at the next reminder or expiry, and when returning from a background tab.
+  useEffect(() => {
+    const wake = () => { setNow(Date.now()); reload(); };
+    const deadlines = (list.data || []).flatMap(a => [Date.parse(a.snoozed_until), Date.parse(a.expires_at)])
+      .filter(time => time > now);
+    const timer = deadlines.length ? setTimeout(wake, Math.min(86400000, Math.max(1, Math.min(...deadlines) - Date.now()))) : null;
+    window.addEventListener('focus', wake);
+    return () => { clearTimeout(timer); window.removeEventListener('focus', wake); };
+  }, [list.data, now, reload]);
+
+  async function changeSnooze(item, time) {
+    setBusyId(item.id);
+    setError(null);
+    try {
+      const result = await api.patch('/api/approvals/' + item.id + '/snooze', {
+        until: time === null ? null : new Date(time).toISOString(),
+      });
+      list.setData(rows => rows?.map(row => row.id === item.id ? {...row, ...result} : row));
+      setNow(Date.now());
+      setSnooze(null);
+      reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const pending = (list.data || []).filter(a => !a.expires_at || Date.parse(a.expires_at) > now);
+  const sleeping = pending.filter(a => Date.parse(a.snoozed_until) > now)
+    .sort((a,b) => Date.parse(a.snoozed_until) - Date.parse(b.snoozed_until));
+  const items = pending.filter(a => !(Date.parse(a.snoozed_until) > now));
+  if (!list.loading && !list.error && pending.length === 0) return null;
   if (list.loading && !list.data) return null;
 
   const decide = async (approval, decision) => {
@@ -192,7 +226,7 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
     }
   };
 
-  if (list.error && items.length === 0) {
+  if (list.error && pending.length === 0) {
     return <ErrorNotice error={list.error} onRetry={reload} />;
   }
 
@@ -208,6 +242,7 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
             {cards?.hidden.includes('approvals')?'▸':'▾'} Needs your decision
           </button>
           <Tag tone="warning" className="tabular-nums">{items.length}</Tag>
+          {!!sleeping.length && <span className="text-xs text-muted">{sleeping.length} snoozed</span>}
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <a href="#/settings/recipes" className="text-amber-900/75 hover:text-ink hover:underline">
@@ -219,7 +254,10 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
         </div>
       </div>
 
-      {error && (
+      {snooze && pending.some(a => a.id === snooze.id) &&
+        <DecisionSnooze item={snooze} busy={!!busyId} error={error} save={changeSnooze}
+          close={() => { setSnooze(null); setError(null); }} />}
+      {!snooze && error && (
         <div className="mb-2">
           <ErrorNotice error={error} />
         </div>
@@ -229,7 +267,7 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
         {items.map((a) => {
           const options = Array.isArray(a.payload?.options) && a.payload.options.length > 0 ? a.payload.options : null;
           const activeChoice = options ? (choices[a.id] ?? optionKey(options[0], 0)) : undefined;
-          const question = a.payload?.question && a.payload.question !== a.title ? a.payload.question : null;
+          const question = typeof a.payload?.question === 'string' && a.payload.question !== a.title ? a.payload.question : null;
           const isBusy = busyId === a.id;
 
           return (
@@ -238,7 +276,7 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
               className="rounded-lg border border-amber-200/90 bg-white px-2.5 py-2 shadow-card"
             >
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 break-words">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[13px] font-semibold leading-snug text-ink">{a.title}</span>
                     {a.kind && <Tag tone="warning">{a.kind}</Tag>}
@@ -252,13 +290,10 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
                     )}
                   </div>
                   {question && <p className="mt-0.5 text-[13px] font-medium leading-snug text-ink/90">{question}</p>}
-                  {a.summary && (
-                    <p className="mt-0.5 whitespace-pre-wrap text-xs leading-snug text-muted">
-                      {a.summary}
-                    </p>
-                  )}
+                  <DecisionDetails item={a}/>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <DecisionClock item={a} disabled={!!busyId} onClick={() => { setError(null); setSnooze(a); }} />
                   <Button
                     size="sm"
                     variant="primary"
@@ -320,6 +355,21 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
           );
         })}
       </div>
+      {!!sleeping.length && (
+        <details className="mt-2 text-xs">
+          <summary className="w-fit cursor-pointer py-1 font-semibold">Snoozed until {decisionDate(sleeping[0].snoozed_until)} · UK time</summary>
+          {sleeping.map(a => (
+            <div key={a.id} className="mt-1 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white p-2">
+              <div className="min-w-0 flex-1 basis-40 break-words">
+                <strong>{a.title}</strong>
+                <p className="text-muted">{decisionDate(a.snoozed_until)}</p>
+              </div>
+              <DecisionClock item={a} disabled={!!busyId} onClick={() => { setError(null); setSnooze(a); }} />
+              <Button size="sm" disabled={!!busyId} onClick={() => changeSnooze(a,null)}>Show now</Button>
+            </div>
+          ))}
+        </details>
+      )}
     </section>
   );
 }
