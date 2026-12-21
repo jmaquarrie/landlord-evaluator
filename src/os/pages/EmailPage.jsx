@@ -564,7 +564,13 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
             </p>
             {e.received_by && <p className="text-sm text-muted">{e.direction === 'out' ? 'From' : 'To'} <span className="font-medium text-ink">{e.received_by}</span></p>}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+            {emailTags.map((t) => (
+              <Tag key={t} tone={tagTone(t)}>
+                <span>#{t}</span>
+                <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
+              </Tag>
+            ))}
             {e.remind_at && ['new', 'read'].includes(e.status) && (
               <Tag tone="accent">
                 {new Date(e.remind_at) > new Date() ? `Later · ${remindLabel(e.remind_at)}` : 'Reminder'}
@@ -628,12 +634,6 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                 <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
               </form>
             )}
-            {emailTags.map((t) => (
-              <Tag key={t} tone={tagTone(t)}>
-                <span>#{t}</span>
-                <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
-              </Tag>
-            ))}
             {e.direction !== 'out' && (e.always_ignored ? (
               <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-paper px-2.5 text-xs text-muted">
                 Sender always ignored
@@ -648,7 +648,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <ConversationTag email={e}/>
           {e.resolved ?
             <Button size="sm" onClick={()=>patch({resolved:false,following:true})}>Reopen conversation</Button> :
@@ -659,7 +659,23 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
           {e.reply_kind==='bounce' && <span className="text-sm text-muted">Check the address and review any scheduled chasers.</span>}
           {d.maintenance?.suggestions?.map(job=>
             <Button size="sm" key={job.id} onClick={()=>patch({linkProject:job.id})}>Link to {job.name}?</Button>)}
+          <div className="flex flex-wrap gap-1.5 empty:hidden">
+            {emailTags.includes('invoice') && (
+              <Button size="sm" variant="accent" disabled={extractingInvoice} onClick={extractInvoice}>
+                {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
+              </Button>
+            )}
+            {emailTags.includes('statement') && (
+              <Button size="sm" variant="accent" disabled={extractingStatement} onClick={extractStatement}>
+                {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
+              </Button>
+            )}
+          </div>
+          <div className="flex min-w-0 max-w-full flex-1 basis-40 justify-end">
+            <PropertySelect email={e} options={targets.data} onChange={patch} />
+          </div>
         </div>
+        <ErrorNotice error={targets.error} onRetry={targets.reload} />
         {e.needs_attention && !e.resolved && (
           <div className="mt-3">
             <Notice tone={e.attention_level === 'urgent' ? 'danger' : 'warning'}>
@@ -676,23 +692,6 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
           </div>
         )}
 
-        {/* Property link and extraction actions */}
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <PropertySelect email={e} options={targets.data} onChange={patch} />
-          <ErrorNotice error={targets.error} onRetry={targets.reload} />
-          <div className="ml-auto flex flex-wrap gap-1.5">
-            {emailTags.includes('invoice') && (
-              <Button size="sm" variant="accent" disabled={extractingInvoice} onClick={extractInvoice}>
-                {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
-              </Button>
-            )}
-            {emailTags.includes('statement') && (
-              <Button size="sm" variant="accent" disabled={extractingStatement} onClick={extractStatement}>
-                {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
-              </Button>
-            )}
-          </div>
-        </div>
 
         <ErrorNotice error={error} />
 
