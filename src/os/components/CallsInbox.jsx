@@ -1,4 +1,5 @@
-import {ActivityButton} from '../components/Activity.jsx';
+import { ActivityButton, ActivityList } from '../components/Activity.jsx';
+import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
@@ -22,7 +23,7 @@ export function formatLondonDateTime(iso, options) {
   });
 }
 
-function formatCallShortTime(iso) {
+export function formatCallShortTime(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
@@ -38,14 +39,14 @@ function formatCallShortTime(iso) {
   });
 }
 
-function formatDuration(sec) {
+export function formatDuration(sec) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
   const m = Math.floor(s / 60);
   const rem = s % 60;
   return `${m}:${String(rem).padStart(2, '0')}`;
 }
 
-function formatAtSec(sec) {
+export function formatAtSec(sec) {
   if (sec == null || Number.isNaN(Number(sec))) return '00:00';
   const s = Math.max(0, Math.floor(Number(sec)));
   const m = Math.floor(s / 60);
@@ -53,13 +54,13 @@ function formatAtSec(sec) {
   return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
-const URGENCY_TONE = {
+export const URGENCY_TONE = {
   urgent: 'solidDanger',
   normal: 'neutral',
   low: 'neutral',
 };
 
-const CATEGORY_TONE = {
+export const CATEGORY_TONE = {
   booking: 'info',
   trade: 'warning',
   agent: 'accent',
@@ -79,7 +80,7 @@ const MOCK_SCENARIOS = [
   { id: 'guest', label: 'Guest enquiry' },
 ];
 
-function DirectionIcon({ direction }) {
+export function DirectionIcon({ direction }) {
   const inbound = direction !== 'outbound';
   return (
     <span
@@ -340,7 +341,7 @@ function EmailIcon({ urgent }) {
   );
 }
 
-function SparkleGlyph() {
+export function SparkleGlyph() {
   return (
     <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" fill="currentColor" aria-hidden="true">
       <path d="M10 2.25 11.75 7.5 17 9.25l-5.25 1.75L10 16.25 8.25 11 3 9.25 8.25 7.5 10 2.25ZM15.5 13.25l.75 2 2 .75-2 .75-.75 2-.75-2-2-.75 2-.75.75-2Z" />
@@ -414,7 +415,7 @@ function buildOneShotSteps(title, summary, actions, fallbackContactName) {
   return { steps, count: valid.length };
 }
 
-function CreateTaskModal({ call = null, email = null, onClose, onCreated }) {
+export function CreateTaskModal({ call = null, email = null, onClose, onCreated }) {
   const isEmail = Boolean(email && !call);
   const item = call || email;
   const projects = useLoad(() => api.get('/api/projects', { limit: 100 }), `task-projects-${isEmail ? 'email' : 'call'}`);
@@ -510,7 +511,7 @@ function CreateTaskModal({ call = null, email = null, onClose, onCreated }) {
   );
 }
 
-function AiNextStepModal({ kind, item, onClose, onCompleted }) {
+export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
   const isEmail = kind === 'email';
   const [instruction, setInstruction] = useState('');
   const [loading, setLoading] = useState(true);
@@ -1039,7 +1040,7 @@ function AiNextStepModal({ kind, item, onClose, onCompleted }) {
   );
 }
 
-function RunRecipePickerModal({ call = null, email = null, onClose, onStarted }) {
+export function RunRecipePickerModal({ call = null, email = null, onClose, onStarted }) {
   const isEmail = Boolean(email && !call);
   const recipes = useLoad(() => api.get('/api/recipes',{is_one_shot:false}), 'call-run-recipes');
   const [pickedRecipeId, setPickedRecipeId] = useState(null);
@@ -1250,8 +1251,16 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   Run recipe…
                 </Button>
                 <Button size="sm" disabled={!!busyAction} onClick={handleCallback}>
-                  {busyAction === 'callback' ? 'Calling…' : 'Call back'}
+                  {busyAction === 'callback' ? 'Calling…' : 'AI callback'}
                 </Button>
+                {callerNumber && (
+                  <a
+                    href={`tel:${String(callerNumber).replace(/[^\d+]/g, '')}`}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-ink transition hover:border-teal hover:text-teal"
+                  >
+                    Call from device
+                  </a>
+                )}
                 {call.inbox_state !== 'archived' && (
                   <Button size="sm" disabled={!!busyAction} onClick={handleArchive}>
                     {busyAction === 'archive' ? 'Archiving…' : 'Archive'}
@@ -1298,6 +1307,15 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                       </span>
                       {call.status && call.status !== 'completed' && <span>· {call.status.replace('_', ' ')}</span>}
                     </div>
+                    {(call.resolved_initiated_by || call.assistant_name || call.provider) && (
+                      <div className="mt-0.5 text-[11px] text-muted">
+                        {call.direction === 'inbound' ? 'Answered by' : 'Made by'}{' '}
+                        <span className="font-medium text-ink">
+                          {call.assistant_name || call.resolved_initiated_by || call.provider}
+                        </span>
+                        {call.provider && <span className="uppercase"> · {call.provider}</span>}
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1">
@@ -1307,7 +1325,15 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   <Tag tone={CATEGORY_TONE[category] || 'neutral'} className="text-[10px] uppercase tracking-wider">
                     {category}
                   </Tag>
-                  {call.forwarded_to && <Tag tone="accent" title={`Forwarded to ${call.forwarded_to}`}>Forwarded</Tag>}
+                  {call.resolved_company_id && (
+                    <a
+                      href={`#/company/${encodeURIComponent(call.resolved_company_id)}`}
+                      onClick={onClose}
+                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                    >
+                      {call.company_name || 'Company'}
+                    </a>
+                  )}
                   {call.property_id && (
                     <a
                       href={`#/property/${encodeURIComponent(call.property_id)}`}
@@ -1315,6 +1341,15 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                       className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
                     >
                       {call.property_name || 'Property'}
+                    </a>
+                  )}
+                  {call.resolved_deal_id && (
+                    <a
+                      href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`}
+                      onClick={onClose}
+                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                    >
+                      {call.deal_title || 'Deal'}
                     </a>
                   )}
                   {call.run_id && (
@@ -1326,6 +1361,13 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                       {call.run_recipe_name || 'Recipe run'} →
                     </a>
                   )}
+                  <a
+                    href={`#/calls/${encodeURIComponent(call.id)}`}
+                    onClick={onClose}
+                    className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink/75 hover:border-teal hover:text-teal"
+                  >
+                    Open in Calls →
+                  </a>
                 </div>
               </div>
 
@@ -1391,24 +1433,22 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
 
               <div>
                 <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Transcript</h3>
-                {transcript.length === 0 ? (
-                  <p className="text-sm text-muted">No transcript available for this call.</p>
-                ) : (
-                  <ol className="max-h-72 space-y-2 overflow-y-auto rounded-md border border-line bg-paper/30 p-3">
-                    {transcript.map((turn, idx) => (
-                      <li key={idx} className="flex gap-2.5 text-sm">
-                        <span className="mt-0.5 shrink-0 font-mono text-[11px] tabular-nums text-muted">
-                          {formatAtSec(turn.atSec)}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <span className="font-semibold text-ink">{turn.speaker || 'Speaker'}: </span>
-                          <span className="whitespace-pre-wrap text-ink/90">{turn.text}</span>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                )}
+                <TranscriptBubbles
+                  transcript={transcript}
+                  contactName={callerTitle}
+                  assistantName={call.assistant_name || 'AI Assistant'}
+                  maxHeightClass="max-h-72"
+                />
               </div>
+
+              <details className="rounded-xl border border-line bg-white p-3">
+                <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-muted hover:text-ink">
+                  Notes & activity
+                </summary>
+                <div className="mt-3">
+                  <ActivityList type="call" id={call.id} />
+                </div>
+              </details>
             </>
           )}
         </div>
@@ -1989,7 +2029,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
 
 export const CallsAndEmailsPanel = CallsInboxPanel;
 
-function CallbackBuilder({call,close}) {
+export function CallbackBuilder({call,close}) {
   const [when,setWhen]=useState('');
   const [goal,setGoal]=useState('');
   const [busy,setBusy]=useState(false);

@@ -37,6 +37,7 @@ const ProjectPage = lazy(() => import('./os/pages/ProjectPage.jsx'));
 const FinancePage = lazy(() => import('./os/pages/FinancePage.jsx'));
 const DashboardsPage = lazy(() => import('./os/pages/DashboardsPage.jsx'));
 const ReportBuilderPage = lazy(() => import('./os/pages/ReportBuilderPage.jsx'));
+const CallsInboxPage = lazy(() => import('./os/pages/CallsInboxPage.jsx'));
 const HistoryPage = lazy(() => import('./os/pages/HistoryPage.jsx'));
 const StatementPage = lazy(() => import('./os/pages/StatementsPage.jsx'));
 const SettingsPage = lazy(() => import('./os/pages/SettingsPage.jsx'));
@@ -62,6 +63,7 @@ const NAV = [
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M3 12h4l3-8 4 16 3-8h4" />) },
   { id: 'dashboards', label: 'Dashboards', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
   { id: 'reports', label: 'Reports', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
+  { id: 'calls', label: 'Calls', href: '#/calls', icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
   { id: 'history', label: 'History', href: '#/history', icon: icon(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>) },
   { id: 'deal-inbox', label: 'Opportunities', href: '#/deal-inbox', icon: icon(<><path d="M3 12h4l2 3h6l2-3h4" /><path d="M5.4 5h13.2a2 2 0 0 1 2 1.7L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l1.4-5.3A2 2 0 0 1 5.4 5Z" /></>) },
   { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
@@ -80,10 +82,10 @@ const NAV = [
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
-const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','history'].includes(id);
+const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','calls','history'].includes(id);
 
 const GROUPS = [
-  { label: null, ids: ['today', 'dashboards', 'reports', 'email', 'history'] },
+  { label: null, ids: ['today', 'dashboards', 'reports', 'email', 'calls', 'history'] },
   { label: 'Deals', ids: ['deals', 'deal-inbox', 'viewings'] },
   { label: 'Deliver', ids: ['projects'] },
   { label: 'Manage', ids: ['portfolio'] },
@@ -94,7 +96,7 @@ const GROUPS = [
 ];
 
 const SECTION_NAV = {
-  'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', calendar: 'viewings', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
+  'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', calendar: 'viewings', areas: 'deals', rents: 'deals', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects', tasks: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
@@ -106,6 +108,7 @@ const BREADCRUMB_LABELS = {
   today: ['Home', 'Today'],
   dashboards: ['Home', 'Dashboards'],
   reports: ['Home', 'Custom Reports'],
+  calls: ['Home', 'Calls'],
   history: ['Home', 'History'],
   deals: ['Acquire', 'Deals'],
   deal: ['Acquire', 'Deal'],
@@ -1154,6 +1157,7 @@ const SHORTCUT_CHORDS = [
   { key: 'p', id: 'projects', path: '/tasks', label: 'Projects & Tasks' },
   { key: 'o', id: 'portfolio', path: '/portfolio', label: 'Portfolio' },
   { key: 'e', id: 'email', path: '/email', label: 'Email' },
+  { key: 'v', id: 'calls', path: '/calls', label: 'Calls Inbox' },
   { key: 'r', id: 'recipes', path: '/recipes', label: 'Recipes' },
   { key: 'b', id: 'reports', path: '/reports', label: 'Custom Reports' },
   { key: 'h', id: 'history', path: '/history', label: 'History' },
@@ -1468,6 +1472,7 @@ function Shell() {
     case 'finance': page = <FinancePage tab={id} />; break;
     case 'dashboards': page = <DashboardsPage id={id} />; break;
     case 'reports': page = <ReportBuilderPage id={id} />; break;
+    case 'calls': page = <CallsInboxPage id={id} />; break;
     case 'history': page = <HistoryPage />; break;
     case 'statement': page = <StatementPage id={id} />; break;
     case 'settings': page = <SettingsPage section={id} />; break;
@@ -1532,7 +1537,7 @@ function Shell() {
       )}
       <div className="lg:ml-[216px]"><TopBar section={section} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
       <main className={cx('lg:ml-[216px]', fullBleed ? 'p-0' : 'main-mobile-pad px-3.5 py-3 sm:px-5 sm:py-3.5 lg:px-6 lg:py-4')}>
-        <div className={cx('mx-auto', fullBleed ? 'max-w-none' : section === 'deals' || section === 'dashboards' || section === 'contacts' || section === 'companies' || section === 'recipes' ? 'max-w-[1640px]' : 'max-w-[1440px]')}>
+        <div className={cx('mx-auto', fullBleed ? 'max-w-none' : section === 'deals' || section === 'dashboards' || section === 'contacts' || section === 'companies' || section === 'recipes' || section === 'calls' ? 'max-w-[1640px]' : 'max-w-[1440px]')}>
           {dealArea && section !== 'deal' && !(section === 'outreach' && id) && <DealsSubnav section={section} />}
           {server.status === 'error' && <div role="alert" className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Deals could not be saved. {server.error}</div>}
           <PageErrorBoundary key={route.join('/')}>
