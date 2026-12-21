@@ -3,6 +3,7 @@ import {ActivityButton} from '../components/Activity.jsx';
 import { hashQuery } from '../../router.js';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
+import { describeStepRun } from '../../lib/stepSummary.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
@@ -3310,6 +3311,22 @@ function RunTimelineView({ runId }) {
 
                   {sr.error && <Notice tone="danger">{sr.error}</Notice>}
 
+                  {(() => {
+                    const summary = describeStepRun(sr, {
+                      stepType: def?.type,
+                      stepName: stepName(sr.step_id),
+                      emails: stepEmails,
+                      calls: stepCalls,
+                      dryRun: Boolean(run?.dry_run),
+                    });
+                    return (
+                      <div className="rounded-lg border border-line/80 bg-paper/70 px-3 py-2 text-xs">
+                        <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Simplified Output</div>
+                        <p className="mt-0.5 leading-snug text-ink">{summary}</p>
+                      </div>
+                    );
+                  })()}
+
                   {sr.resolved_config && (
                     <details className="text-xs">
                       <summary className="cursor-pointer font-medium text-muted hover:text-ink">Resolved config</summary>
@@ -3318,8 +3335,8 @@ function RunTimelineView({ runId }) {
                   )}
 
                   {sr.output && (
-                    <details className="text-xs" open>
-                      <summary className="cursor-pointer font-medium text-muted hover:text-ink">Output</summary>
+                    <details className="text-xs">
+                      <summary className="cursor-pointer font-medium text-muted hover:text-ink">Raw output (JSON)</summary>
                       <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-paper p-2 font-mono text-[11px]">{JSON.stringify(sr.output, null, 2)}</pre>
                     </details>
                   )}
