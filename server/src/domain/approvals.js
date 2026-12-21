@@ -74,16 +74,47 @@ async function insertApproval(db, body, actor, cfg) {
   return a;
 }
 
-export async function listApprovals(db, { status = null, executor = null, limit = 100 } = {}) {
+export async function listApprovals(db, { status = null, executor = null, limit = 100, todayAccount = null } = {}) {
   await expireOld(db);
   const where = [];
   const params = [];
   if (status) { params.push(String(status).split(',')); where.push(`status = ANY($${params.length})`); }
   if (executor) { params.push(executor); where.push(`executor = $${params.length}`); }
+  const join = todayAccount
+    ? 'LEFT JOIN decision_snoozes s ON s.approval_id = a.id AND s.account_key = $' + params.push(todayAccount)
+    : '';
+  const extra = todayAccount ? ', s.until_at AS snoozed_until' : '';
+  const order = todayAccount ? 'COALESCE(s.until_at > now(), false), ' : '';
   return (await db.query(
-    `SELECT * FROM approvals ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC LIMIT ${Math.min(500, Number(limit) || 100)}`,
+    `SELECT a.*${extra} FROM approvals a ${join} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+      ORDER BY ${order}created_at DESC LIMIT ${Math.min(500, Number(limit) || 100)}`,
     params,
   )).rows;
+}
+
+export async function snoozeDecision(db, id, account, until, actor) {
+  const time = typeof until === 'string' ? Date.parse(until) : NaN;
+  if (until !== null && (!Number.isFinite(time) || time <= Date.now()))
+    throw badRequest('Choose a future date and time.');
+  return db.transaction(async tx => {
+    const { rows: [item] } = await tx.query('SELECT status, expires_at FROM approvals WHERE id=$1 FOR UPDATE', [id]);
+    if (!item) throw notFound('Approval not found');
+    const expiry = item.expires_at && +new Date(item.expires_at);
+    if (item.status !== 'pending' || (expiry && expiry <= Date.now())) throw conflict('This decision is no longer pending.');
+    if (expiry && time >= expiry) throw badRequest('Choose a time before this decision expires.');
+    const keys = [id, account];
+    const before = (await tx.query('SELECT until_at FROM decision_snoozes WHERE approval_id=$1 AND account_key=$2', keys)).rows[0];
+    const snoozed_until = until === null ? null : new Date(time).toISOString();
+    if (snoozed_until) {
+      await tx.query(`INSERT INTO decision_snoozes (approval_id,account_key,until_at) VALUES ($1,$2,$3)
+        ON CONFLICT (approval_id,account_key) DO UPDATE SET until_at=excluded.until_at`, [...keys, snoozed_until]);
+    } else {
+      await tx.query('DELETE FROM decision_snoozes WHERE approval_id=$1 AND account_key=$2', keys);
+    }
+    await audit(tx, { actor, action: snoozed_until ? 'snooze' : 'restore', recordType:'approvals',
+      recordId:id, before, after:{until_at:snoozed_until} });
+    return { snoozed_until };
+  });
 }
 
 async function get(db, id) {
