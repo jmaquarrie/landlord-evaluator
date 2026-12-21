@@ -861,7 +861,7 @@ function CustomDashboardTile({
     <div className={cx('min-w-0', isFull && 'xl:col-span-2')}>
       <Card
         title={report.name}
-        subtitle={result ? `${result.objectLabel} · ${(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} records` : report.description || undefined}
+        subtitle={result ? `${result.objectLabel} · ${(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} records` : undefined}
         actions={editingLayout ? (
           <div className="flex flex-wrap items-center gap-1">
             <Button size="sm" variant="ghost" disabled={busy || isFirst} onClick={onMoveLeft} aria-label="Move earlier">←</Button>
@@ -895,6 +895,11 @@ function CustomDashboardTile({
           <ErrorNotice error={runLoad.error} onRetry={runLoad.reload} />
         ) : (
           <ReportChart result={result} height={isFull ? 280 : 230} compact={!isFull} />
+        )}
+        {report.description?.trim() && (
+          <p className="mt-2.5 border-t border-line/70 pt-2 text-xs leading-relaxed text-muted">
+            {report.description}
+          </p>
         )}
       </Card>
     </div>
