@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Modal, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
 import { calendarDay } from '../../lib/calendar.js';
+import { locationName } from '../../lib/floorPlan.js';
 import { api } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
 import { useSession } from '../session.jsx';
@@ -162,6 +163,10 @@ function FixDialog({ item, close, refresh }) {
 }
 
 export function Maintenance({ data, canWrite, refresh, spot }) {
+  const placed = (loc) => {
+    const floor = data.floors.find((f) => f.id === loc.floorId);
+    return !!floor && !!locationName(floor, loc.key);
+  };
   const [edit, setEdit] = useState(null);
   const [filter, setFilter] = useState('All');
   const [query, setQuery] = useState('');
@@ -227,6 +232,7 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
               const loc = item.location || item.plan_location;
               const taskId = item.fixed_on ? item.task_id : item.id;
               const title = item.title || item.name;
+              const created = item.fixed_on ? item.task_created_at : item.created_at;
               return (
                 <article
                   key={item.id}
@@ -249,11 +255,17 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
                     <p className="text-xs text-muted">
                       {item.project_name}
                       {item.archived_at ? ' · Archived' : ''}
+                      {created && (item.project_name ? ' · ' : '') + 'Created ' + dateLabel(created)}
                     </p>
                     {!spot && loc && (
                       <a className="text-xs font-semibold text-teal hover:underline" href={planUrl(loc)}>
                         {loc.label} →
                       </a>
+                    )}
+                    {!spot && loc && !placed(loc) && (
+                      <p className="text-xs text-orange-800">
+                        {group === 'Open' ? 'Not placed: removed from the plan' : 'Since removed from the plan'}
+                      </p>
                     )}
                     {(item.notes || item.description) && (
                       <p className="mt-1 whitespace-pre-wrap break-words">{item.notes || item.description}</p>

@@ -288,6 +288,8 @@ export function RecordFiles({
   canWrite = true,
   title = 'Documents and photos',
   compact = false,
+  tag = null, // only show files with this tag, and add it to new ones
+  empty = 'No files or Drive folders attached yet.',
 }) {
   const session = useSession();
   const files = useLoad(() => api.get(`/api/attachments/${recordType}/${recordId}`), `${recordType}/${recordId}`);
@@ -334,11 +336,9 @@ export function RecordFiles({
     };
   }, [q, recordType, recordId]);
 
-  const parsedTags = () =>
-    tags
-      .split(',')
-      .map((x) => x.trim())
-      .filter(Boolean);
+  const parsedTags = () => [...new Set([tag, ...tags.split(',').map((x) => x.trim())].filter(Boolean))];
+  const rows = (files.data || []).filter((a) => !tag || a.tags?.includes(tag));
+  const found = tag ? hits?.filter((h) => rows.some((a) => a.id === h.id)) : hits;
 
   const upload = async (list) => {
     if (!list?.length) return;
@@ -347,7 +347,7 @@ export function RecordFiles({
     try {
       const form = new FormData();
       for (const f of list) form.append('file', f, f.name);
-      const qs = tags.trim() ? `?tags=${encodeURIComponent(tags)}` : '';
+      const qs = parsedTags().length ? `?tags=${encodeURIComponent(parsedTags().join(','))}` : '';
       await api.post(`/api/attachments/${recordType}/${recordId}${qs}`, form);
       files.reload();
     } catch (e) {
@@ -467,7 +467,7 @@ export function RecordFiles({
     }
   };
 
-  const count = files.data?.length || 0;
+  const count = rows.length;
   const wrapperClass = compact
     ? 'rounded-lg border border-line bg-white p-2.5'
     : 'rounded-lg border border-line bg-white p-2.5 sm:p-3';
@@ -627,10 +627,10 @@ export function RecordFiles({
       )}
 
       <div className="mt-2">
-        {hits ? (
-          hits.length ? (
+        {found ? (
+          found.length ? (
             <ul className="divide-y divide-line">
-              {hits.map((h) => (
+              {found.map((h) => (
                 <li key={h.id} className="py-1.5">
                   <button
                     type="button"
@@ -657,7 +657,7 @@ export function RecordFiles({
           <div className="py-2"><Spinner label="Loading…" /></div>
         ) : count > 0 ? (
           <ul className="divide-y divide-line">
-            {files.data.map((a) =>
+            {rows.map((a) =>
               isDriveFolder(a) ? (
                 <FolderRow
                   key={a.id}
@@ -678,7 +678,7 @@ export function RecordFiles({
                     {a.filename}
                   </button>
                   <div className="flex shrink-0 items-center gap-1">
-                    {a.tags?.map((t) => (
+                    {a.tags?.filter((t) => t !== tag).map((t) => (
                       <Tag key={t} className="px-1.5 py-0 text-[10px]">{t}</Tag>
                     ))}
                     {a.storage === 'gdrive-link' ? (
@@ -719,7 +719,7 @@ export function RecordFiles({
             )}
           </ul>
         ) : (
-          <p className="text-xs text-muted">No files or Drive folders attached yet.</p>
+          <p className="text-xs text-muted">{empty}</p>
         )}
       </div>
 

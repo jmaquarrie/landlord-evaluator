@@ -265,6 +265,27 @@ describe('attachments', () => {
     expect((await call('GET', '/api/attachments/property/p1')).body).toHaveLength(0);
   });
 
+  it('sets a main photo only from that property, and clears it when the file goes', async () => {
+    const entity = (await call('POST', '/api/entities', { name: 'Photo Sample Ltd', kind: 'ltd_company' })).body;
+    const [own, other] = [
+      (await call('POST', '/api/properties', { entity_id: entity.id, name: '14 Sample Street' })).body,
+      (await call('POST', '/api/properties', { entity_id: entity.id, name: '16 Sample Street' })).body,
+    ];
+    const upload = async (id) => {
+      const res = await app.inject({
+        method: 'POST', url: `/api/attachments/property/${id}?tags=photo`,
+        payload: '--x\r\nContent-Disposition: form-data; name="file"; filename="front.jpg"\r\nContent-Type: image/jpeg\r\n\r\njpg\r\n--x--\r\n',
+        headers: { 'content-type': 'multipart/form-data; boundary=x' },
+      });
+      return JSON.parse(res.body)[0].id;
+    };
+    const [mine, theirs] = [await upload(own.id), await upload(other.id)];
+    expect((await call('PATCH', `/api/properties/${own.id}`, { photo_id: theirs })).status).toBe(400);
+    expect((await call('PATCH', `/api/properties/${own.id}`, { photo_id: mine })).body.photo_id).toBe(mine);
+    await call('DELETE', `/api/attachments/file/${mine}`);
+    expect((await call('GET', `/api/properties/${own.id}`)).body.photo_id).toBeNull();
+  });
+
   it('refuses unknown record types', async () => {
     const res = await app.inject({ method: 'POST', url: '/api/attachments/spaceship/1', payload: '', headers: { 'content-type': 'multipart/form-data; boundary=x' } });
     expect(res.statusCode).toBe(400);

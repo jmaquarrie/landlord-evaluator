@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { extent, locationName, overlaps, validOpenings, wallLength } from '../../../src/lib/floorPlan.js';
+import { extent, locationName, overlaps, validOpenings, wallLength, withOpeningIds } from '../../../src/lib/floorPlan.js';
 import { calendarDay } from '../../../src/lib/calendar.js';
 import { audit } from './audit.js';
 import { badRequest } from './errors.js';
@@ -10,6 +10,7 @@ const coord = z.number().min(0).max(extent);
 const point = z.object({ x: coord, y: coord });
 const label = z.string().trim().min(1).max(100);
 const opening = z.object({
+  id: id.optional(),
   type: z.enum(['door', 'window']),
   t: z.number().min(0).max(1),
   width: z.number().min(0.1).max(extent),
@@ -35,16 +36,18 @@ const unique = (items) => new Set(items.map((item) => item.id)).size === items.l
 export function parseFloors(raw) {
   const result = z.array(floor).min(1).max(50).safeParse(raw);
   if (!result.success || !unique(result.data)) throw badRequest('Check floor names, wall positions and finishes.');
-  for (const f of result.data) {
+  const floors = withOpeningIds(result.data);
+  for (const f of floors) {
     if (!unique(f.walls)) throw badRequest('Duplicate wall reference.');
+    if (!unique(f.walls.flatMap((w) => w.openings))) throw badRequest('Duplicate door or window reference.');
     for (const [i, w] of f.walls.entries()) {
       if (wallLength(w) < 0.1 || !validOpenings(w)) throw badRequest('Check wall length and door or window spacing.');
       if (f.walls.slice(0, i).some((other) => overlaps(w, other))) throw badRequest('Two walls overlap.');
     }
     for (const key of Object.keys(f.notes))
-      if (!locationName(f, key)) throw badRequest('Select a valid square or wall.');
+      if (!locationName(f, key)) throw badRequest('Select a valid square, wall, door or window.');
   }
-  return result.data;
+  return floors;
 }
 
 // Called in the task update transaction, for every editor and automation.

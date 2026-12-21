@@ -169,6 +169,8 @@ function Project({ id }) {
             <RecordRecipe type="project" record={p}>
               {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
             </RecordRecipe>
+            {canWrite && <Button onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>+ Add task</Button>}
+            {canWrite && <EventLink size="md" label="+ Add event" />}
             <Tag tone={overallPct === 100 && prog.total > 0 ? 'solidSuccess' : overallPct > 0 ? 'accent' : 'neutral'} className="tabular-nums">
               {overallPct}% complete · {prog.done}/{prog.total}
             </Tag>
@@ -231,12 +233,6 @@ function Project({ id }) {
             { value: 'gantt', label: 'Gantt' },
           ]}
         />
-        {canWrite && (
-          <Button size="sm" onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>
-            + Add task
-          </Button>
-        )}
-        {canWrite && <EventLink/>}
       </div>
 
       {taskView !== 'list' && (

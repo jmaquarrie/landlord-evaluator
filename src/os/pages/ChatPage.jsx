@@ -636,15 +636,15 @@ function agentLabel(agent, connections = []) {
 
 // ---------------------------------------------------------------- panel on every page
 
-/** "Ask Hermes": in the top bar on desktop (slot), a round button above the menu on phones. */
-export function ChatLauncher({ slot, hideFloating }) {
+/** "Ask 🤖": a chat bubble at the bottom right of every page, above the menu on phones (F-281). */
+export function ChatLauncher({ hideOnPhone }) {
   const session = useSession();
   if (session.status !== 'ready' || !session.isOwner) return null;
   // A record change starts with a fresh thread and a fresh sharing choice.
-  return <ContextChat key={[session.me?.user?.id,session.entityId,window.location.hash].join('/')} slot={slot} hideFloating={hideFloating}/>;
+  return <ContextChat key={[session.me?.user?.id,session.entityId,window.location.hash].join('/')} hideOnPhone={hideOnPhone}/>;
 }
 
-function ContextChat({ slot, hideFloating }) {
+function ContextChat({ hideOnPhone }) {
   const [task,setTask] = useState(null);
   const [reviewPlan,setReviewPlan] = useState(false);
   const [problem,setProblem] = useState(null);
@@ -672,13 +672,10 @@ function ContextChat({ slot, hideFloating }) {
   const launch = () => { if (task) setConvo(null); setTask(null); setReviewPlan(false); setOpen(true); };
   return (
     <Fragment>
-      {slot && createPortal(
-        <Button size="sm" aria-expanded={open} onClick={() => (open ? setOpen(false) : launch())}><span className="h-2 w-2 rounded-full bg-lime ring-1 ring-ink/20" aria-hidden="true" />Ask Hermes</Button>,
-        slot,
-      )}
-      {!open && !keyboardOpen && !hideFloating && createPortal(
-        <button type="button" onClick={launch} className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 flex h-11 w-11 items-center justify-center rounded-full bg-ink text-white shadow-float hover:bg-ink-soft lg:hidden no-print" aria-label="Ask Hermes">
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>
+      {!open && !keyboardOpen && createPortal(
+        <button type="button" onClick={launch} aria-label="Ask Hermes" title="Ask Hermes"
+          className={cx('fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 h-11 items-center justify-center gap-1.5 rounded-full rounded-br-md bg-ink px-4 text-[13px] font-semibold text-white shadow-float hover:bg-ink-soft lg:bottom-4 no-print', hideOnPhone ? 'hidden lg:flex' : 'flex')}>
+          Ask <span className="text-lg leading-none" aria-hidden="true">🤖</span>
         </button>,
         document.body,
       )}
@@ -838,7 +835,7 @@ export function HermesSettings() {
             <pre className="mt-2 overflow-x-auto rounded-lg bg-ink p-3 text-xs text-white">{setup.data?.mcp}</pre>
           </li>
           <li>Add the Hermes address and the <code>API_SERVER_KEY</code> above, press <strong>Find my agents</strong> and pick one.</li>
-          <li>Ask something from the <a className="font-medium underline" href="#/chat">Chat</a> page or the <strong>Ask Hermes</strong> button on any page.</li>
+          <li>Ask something from the <a className="font-medium underline" href="#/chat">Chat</a> page or the <strong>Ask 🤖</strong> bubble on any page.</li>
         </ol>
       </Card>
     </div>

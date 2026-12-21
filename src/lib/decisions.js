@@ -80,3 +80,38 @@ export function decisionReason(item) {
   if (Object.hasOwn(reasons, item.kind)) return reasons[item.kind];
   return item.summary || (typeof p.question === 'string' && p.question) || 'The requester needs your permission to proceed and supplied no further reason.';
 }
+
+const recordPages = {
+  email: '/email/',
+  property: '/property/',
+  project: '/project/',
+  contact: '/contact/',
+  company: '/company/',
+  entity: '/entity/',
+  deal: '/deal/',
+  statement: '/statement/',
+  viewing: '/viewings/',
+  call: '/calls/',
+  recipe_run: '/recipes/runs/',
+};
+/** The page of the record a decision is about, or null when it names none that has a page. */
+export function decisionHref(item) {
+  const p = item.payload || {};
+  if (p.action === 'record_change' && typeof p.path === 'string') return p.path;
+  const refs = p.references || {};
+  const candidates = [
+    [item.record_type, item.record_id],
+    ['email', p.emailId],
+    ['contact', p.contactId],
+    ['project', p.project_id || refs.project_id?.id],
+    ['property', p.property_id || refs.property_id?.id],
+    ['deal', refs.deal_id?.id],
+    ['contact', refs.contact_id?.id],
+    ['recipe_run', p.runId],
+  ];
+  for (const [type, id] of candidates)
+    if (id && Object.hasOwn(recordPages, type)) return '#' + recordPages[type] + encodeURIComponent(id);
+  if (item.record_type === 'workshop_agent') return '#/workshop';
+  if (item.record_type === 'recipe_preview') return '#/settings/recipes';
+  return item.entity_id ? '#/entity/' + encodeURIComponent(item.entity_id) : null;
+}

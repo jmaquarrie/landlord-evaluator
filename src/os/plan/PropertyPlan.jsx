@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Button, Card, Modal, TextArea, TextInput, cx } from '../../components/ui.jsx';
-import { locationName, overlaps, validOpenings, wallKey, wallLength } from '../../lib/floorPlan.js';
+import {
+  findOpening,
+  locationName,
+  openingKey,
+  overlaps,
+  removeItem,
+  unplacedTasks,
+  validOpenings,
+  wallKey,
+  wallLength,
+  withOpeningIds,
+} from '../../lib/floorPlan.js';
 import { uid } from '../../lib/format.js';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
@@ -10,7 +21,7 @@ import { endpoint, Maintenance, TaskDialog } from './Maintenance.jsx';
 import PlanCanvas from './PlanCanvas.jsx';
 
 const tools = {
-  select: ['Select', 'M5 3l15 10-7 1-4 7Z', 'Choose a wall or square for finishes and maintenance. Drag to pan.'],
+  select: ['Select', 'M5 3l15 10-7 1-4 7Z', 'Choose a wall, door, window or square for finishes and maintenance. Drag to pan, scroll to zoom, right-click a door to open it the other way.'],
   pan: [
     'Pan',
     'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3',
@@ -21,14 +32,20 @@ const tools = {
     'M3 18V4h18v4H7v10Z',
     'Tap two points or drag to draw. Continue from the last corner or finish the run.',
   ],
-  door: ['Door', 'M2 20h4V5a15 15 0 0 1 15 15h-2', 'Tap a wall to add a door. Adjust the swing in the wall details.'],
+  door: ['Door', 'M2 20h4V5a15 15 0 0 1 15 15h-2', 'Tap a wall to add a door. Right-click a door to open it the other way.'],
   window: ['Window', 'M2 12h20M6 8h12v8H6Z', 'Tap a wall to add a window.'],
   room: ['Room', 'M4 6V4h16v2M12 4v16M8 20h8', 'Tap inside a room to name it, or tap its name to edit it.'],
+  bulldoze: [
+    'Bulldoze',
+    'M4 16h11v-5h-3l-2-5H5v10M15 14h3M18 9c0 5 1 8 4 10h-4V9M5 11h5M6 21a2.5 2.5 0 0 1 0-5h7a2.5 2.5 0 0 1 0 5Z',
+    'Tap a wall, door, window or room label to remove it. Open maintenance moves to the left edge. Undo brings it back.',
+  ],
 };
 const blank = (name) => ({ id: uid(), name, walls: [], rooms: [], notes: {} });
 function restore(key) {
   try {
-    return JSON.parse(window.sessionStorage.getItem(key));
+    const saved = JSON.parse(window.sessionStorage.getItem(key));
+    return saved && withOpeningIds(saved);
   } catch {
     return null;
   }
@@ -80,7 +97,9 @@ function Editor({ property, canWrite, data, refresh, updated }) {
     key: selection,
     label: floor.name + ' · ' + locationName(floor, selection),
   };
-  const wall = floor.walls.find((w) => wallKey(w.id) === selection);
+  const found = findOpening(floor, selection);
+  const wall = found?.wall || floor.walls.find((w) => wallKey(w.id) === selection);
+  const waiting = unplacedTasks(floor, data.tasks);
   const markers = {};
   for (const { location: l } of data.repairs) if (l.floorId === floor.id) markers[l.key] = 0;
   for (const { plan_location: l, done_at } of data.tasks)
@@ -133,6 +152,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
     select(null);
     choose('select');
   }
+  // Returns the saved plan, or null when it could not be saved.
   async function save(createTask = false) {
     setBusy(true);
     try {
@@ -148,8 +168,37 @@ function Editor({ property, canWrite, data, refresh, updated }) {
       setFuture([]);
       choose('select');
       if (createTask) setTask(true);
+      return result;
     } catch (e) {
       setError(e);
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+  // Attach a waiting job to a square, wall, door or window. Anything newly drawn has to be saved first.
+  async function place(item, key) {
+    const stored = baseline.find((f) => f.id === floor.id);
+    let current = revision;
+    if (!stored || !locationName(stored, key)) {
+      const result = await save();
+      if (!result) return false;
+      current = result.revision;
+    }
+    setBusy(true);
+    try {
+      const { plan_location } = await api.patch(endpoint(property.id) + '/tasks/' + item.id, {
+        floorId: floor.id,
+        key,
+        revision: current,
+      });
+      updated({ tasks: data.tasks.map((t) => (t.id === item.id ? { ...t, plan_location } : t)) });
+      choose('select');
+      select(key);
+      return true;
+    } catch (e) {
+      setError(e);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -170,7 +219,23 @@ function Editor({ property, canWrite, data, refresh, updated }) {
     edit({ walls: floor.walls.map((item) => (item === w ? next : item)) });
     return true;
   }
+  function flip({ wall: w, opening }) {
+    openings(
+      w,
+      w.openings.map((o) => (o === opening ? { ...o, flip: !o.flip } : o)),
+    );
+  }
+  function remove(key) {
+    change(floors.map((f) => (f === floor ? removeItem(floor, key) : f)));
+    if (key === selection || !locationName(removeItem(floor, key), selection || '')) select(null);
+  }
   function pick(hit) {
+    if (tool === 'bulldoze') {
+      if (!hit) return setError(new Error('Tap a wall, door, window or room label to remove it.'));
+      if (hit.key) remove(hit.key);
+      else edit({ rooms: floor.rooms.filter((_, i) => i !== hit.room) });
+      return;
+    }
     if (tool === 'room') return show({ title: 'Room name', ...hit, name: floor.rooms[hit.room]?.name || '' });
     if (tool === 'door' || tool === 'window') {
       if (!hit?.wall) return setError(new Error('Choose a wall for this ' + tool + '.'));
@@ -178,8 +243,10 @@ function Editor({ property, canWrite, data, refresh, updated }) {
       const width = tool === 'door' ? 0.9 : 1.2;
       const margin = width / 2 / wallLength(w);
       const t = Math.max(margin, Math.min(hit.t, 1 - margin));
-      if (!openings(w, [...w.openings, { type: tool, t, width }])) return;
+      const id = uid();
+      if (!openings(w, [...w.openings, { id, type: tool, t, width }])) return;
       choose('select');
+      return select(openingKey(id));
     }
     select(hit?.key || null);
     setError(null);
@@ -202,13 +269,12 @@ function Editor({ property, canWrite, data, refresh, updated }) {
     } else edit({ name });
     show(null);
   }
-  function finish(values, remove = false) {
+  function finish(values) {
     const notes = { ...floor.notes };
     const note = { colour: null, description: '', ...notes[selection], ...values };
-    if (remove || (!note.description && !note.colour)) delete notes[selection];
+    if (!note.description && !note.colour) delete notes[selection];
     else notes[selection] = note;
-    edit(remove ? { notes, walls: floor.walls.filter((w) => w !== wall) } : { notes });
-    if (remove) select(null);
+    edit({ notes });
   }
 
   return (
@@ -323,17 +389,20 @@ function Editor({ property, canWrite, data, refresh, updated }) {
           <div className={cx('min-w-0 lg:h-[var(--plan-height)]', expanded ? 'h-[64vh]' : 'h-[48vh]')}>
             <PlanCanvas
               key={floor.id}
-              {...{ floor, tool, selection, start, setStart, step, markers }}
+              {...{ floor, tool, selection, start, setStart, step, markers, waiting, busy, canWrite }}
               focus={query.floor === floor.id ? selection : null}
               onDraw={draw}
               onPick={pick}
+              onFlip={flip}
+              onPlace={place}
             />
           </div>
           <aside className="min-w-0 space-y-4 overflow-auto border-line p-4 text-sm lg:max-h-[var(--plan-height)] lg:border-l">
             {spot ? (
               <Inspector
-                {...{ wall, finish, canWrite, openings }}
-                linked={selection in markers}
+                {...{ wall, finish, canWrite, openings, remove, select }}
+                opening={found?.opening}
+                linked={markers[selection] > 0}
                 label={locationName(floor, selection)}
                 note={floor.notes[selection]}
               />
@@ -353,11 +422,30 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                     {room.name}
                   </button>
                 ))}
-                <p className="text-sm text-muted">Select a wall or square to see paint colours, notes and repairs.</p>
+                <p className="text-sm text-muted">Select a wall, door, window or square to see paint colours, notes and repairs.</p>
                 <p className="text-xs">
                   <span className="text-orange-700">● Open work</span>　<span className="text-teal">✓ Fixed</span>
                 </p>
               </div>
+            )}
+            {waiting.length > 0 && (
+              <section className="rounded-lg border border-orange-200 bg-orange-50 p-2 text-xs">
+                <h3 className="font-semibold text-orange-800">Not placed · {waiting.length}</h3>
+                <p className="mb-1">
+                  {canWrite
+                    ? 'Drag each ! from the left edge onto a square, wall, door or window.'
+                    : 'The wall, door or window was removed.'}
+                </p>
+                {waiting.map((t) => (
+                  <a
+                    key={t.id}
+                    className="block break-words py-0.5 font-semibold text-teal hover:underline"
+                    href={'#/tasks/' + t.project_id + '/' + t.id}
+                  >
+                    {t.name} →
+                  </a>
+                ))}
+              </section>
             )}
             {spot && (
               <>
@@ -420,7 +508,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
   );
 }
 
-function Inspector({ label, note, wall, linked, canWrite, finish, openings }) {
+function Inspector({ label, note, wall, opening, linked, canWrite, finish, openings, remove, select }) {
   return (
     <>
       <h3 className="font-semibold">{label}</h3>
@@ -464,14 +552,14 @@ function Inspector({ label, note, wall, linked, canWrite, finish, openings }) {
             ))}
           </div>
         )}
-        {wall?.openings.map((o, i) => {
+        {(opening ? [opening] : wall?.openings || []).map((o) => {
           const update = (patch) =>
             openings(
               wall,
               wall.openings.map((v) => (v === o ? { ...o, ...patch } : v)),
             );
           return (
-            <div key={i} className="space-y-2 rounded-lg bg-paper p-2 text-xs">
+            <div key={o.id} className="space-y-2 rounded-lg bg-paper p-2 text-xs">
               <div className="flex items-center justify-between">
                 <strong className="first-letter:uppercase">
                   {o.type} · {o.width} m
@@ -480,12 +568,7 @@ function Inspector({ label, note, wall, linked, canWrite, finish, openings }) {
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() =>
-                      openings(
-                        wall,
-                        wall.openings.filter((v) => v !== o),
-                      )
-                    }
+                    onClick={() => remove(openingKey(o.id))}
                   >
                     Remove
                   </Button>
@@ -518,15 +601,19 @@ function Inspector({ label, note, wall, linked, canWrite, finish, openings }) {
             </div>
           );
         })}
-        {wall &&
-          canWrite &&
-          (linked ? (
-            <p className="text-xs text-muted">This wall is kept for its maintenance records.</p>
-          ) : (
-            <Button variant="danger" size="sm" onClick={() => finish({}, true)}>
-              Remove wall
-            </Button>
-          ))}
+        {opening && (
+          <Button size="sm" onClick={() => select(wallKey(wall.id))}>
+            Show wall
+          </Button>
+        )}
+        {wall && !opening && canWrite && (
+          <Button variant="danger" size="sm" onClick={() => remove(wallKey(wall.id))}>
+            Remove wall
+          </Button>
+        )}
+        {wall && canWrite && linked && (
+          <p className="text-xs text-muted">If you remove this, its open maintenance moves to the left edge.</p>
+        )}
       </fieldset>
     </>
   );

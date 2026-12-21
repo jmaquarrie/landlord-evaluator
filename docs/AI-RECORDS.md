@@ -1,6 +1,6 @@
 # Working across NectarOS with Hermes
 
-Use **Ask Hermes** from a workspace screen, **Ask AI** on a message or the full Chat page. A saved task has its own Ask Hermes button. The assistant sees the saved record, not unsaved form edits. Turn off page sharing to leave the page out of your next question. This does not revoke the connector's portfolio access.
+Use the **Ask 🤖** bubble from a workspace screen, **Ask AI** on a message or the full Chat page. A saved task has its own Ask Hermes button. The assistant sees the saved record, not unsaved form edits. Turn off page sharing to leave the page out of your next question. This does not revoke the connector's portfolio access.
 
 Try these requests with your own records.
 

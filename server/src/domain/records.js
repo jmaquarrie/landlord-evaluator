@@ -150,6 +150,7 @@ export async function createRecord(db, path, body, { access = FULL_ACCESS, purch
     if (row.deal_id) requireOwner(access);
     if (row.data?.baseline && !purchase) throw badRequest('Use the purchase form to save an appraisal.');
   }
+  if (path === 'properties' && row.photo_id) throw badRequest('Upload the photo after creating the property.');
   if (path === 'ledger' && row.source === 'freeagent') throw badRequest('Sync this transaction from FreeAgent.');
   for (const col of r.required || []) {
     if (row[col] === undefined || row[col] === null || row[col] === '') throw badRequest(`${col} is required`);
@@ -228,6 +229,10 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, a
     }
   }
   if (path === 'ledger') await checkProjectLine(db, { ...before, ...patch }, access);
+  if (path === 'properties' && patch.photo_id) {
+    const { rows } = await db.query("SELECT 1 FROM attachments WHERE id=$1 AND record_type='property' AND record_id=$2", [patch.photo_id, id]);
+    if (!rows.length) throw badRequest('Choose a photo uploaded to this property.');
+  }
   if (r.beforeWrite) patch = await r.beforeWrite(db, patch, before);
   await assertCan(db, r, access, { ...before, ...patch }, 'write');
   if (path === 'tasks' && before.plan_location && before.done_at && patch.done_at === null) patch.fix_notes = null;
