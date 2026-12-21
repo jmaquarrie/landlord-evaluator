@@ -1,8 +1,7 @@
 import {ActivityList} from '../components/Activity.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
-import RecordRecipe from '../components/RecordRecipe.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag, Toggle } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Tag } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -28,28 +27,6 @@ export default function ContactPage({ id }) {
       <Contact id={id} />
     </RequireServer>
   );
-}
-
-function InboxFollow({id}) {
-  const url='/api/email/follow/'+id;
-  const list=useLoad(()=>api.get(url),url);
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState(null);
-  const update=async (address,follow)=>{
-    if(busy)return;
-    setBusy(true);
-    try { setError(null); list.setData(await api.put(url,{address,follow})); }
-    catch(e){setError(e);}
-    finally {setBusy(false);}
-  };
-  return <div className="mt-2 space-y-1 text-left text-xs">
-    <ErrorNotice error={error || list.error}/>
-    {list.data?.map(({address,follow,domain})=><div key={address}>
-      <Toggle label={list.data.length>1?'Follow '+address:'Follow email'} checked={follow} onChange={v=>update(address,v)}/>
-      {domain && <p className="text-muted">The domain is also followed.</p>}
-    </div>)}
-    <a href="#/settings/email" className="text-teal">Email rules</a>
-  </div>;
 }
 
 const StartRunModal = lazy(() => import('./RecipesPage.jsx').then((m) => ({ default: m.StartRunModal })));
@@ -550,7 +527,7 @@ function Timeline({ contactId, canWrite, kinds, onLogged }) {
 }
 
 function ContactEmail({contact,close}) {
-  const settings=useLoad(()=>api.get('/api/config/settings').then(s=>s.email?.ownAddresses || []),'sender-addresses');
+  const settings=useLoad(()=>api.get('/api/email/settings').then(s=>(s.accounts || []).map(a=>a.address)),'sender-addresses');
   const addresses=contact.email.toLowerCase().match(/[\w.+-]+@[\w.-]+\.[a-z]+/g) || [];
   const [to,setTo]=useState(addresses[0]);
   const [from,setFrom]=useState('');
@@ -579,9 +556,9 @@ function ContactEmail({contact,close}) {
   </>}>
     {sent ? <Notice tone="success">Queued for delivery from {mailbox}.</Notice> : <div className="space-y-3">
       <ErrorNotice error={error || settings.error}/>
-      {error && <a href="#/settings/assistant" className="text-sm underline">AI settings</a>}
+      {error && <a href="#/settings/ai" className="text-sm underline">AI settings</a>}
       <Select label="From" value={mailbox} onChange={setFrom} options={(settings.data || []).map(a=>({value:a.trim().toLowerCase(),label:a}))}/>
-      {!mailbox && <a href="#/settings/email" className="text-sm underline">Add your connected addresses in Email settings</a>}
+      {!mailbox && <a href="#/settings/email" className="text-sm underline">Add your email accounts in Settings › Email</a>}
       <Select label="To" value={to} onChange={setTo} options={addresses.map(a=>({value:a,label:a}))}/>
       <input aria-label="Subject" className="w-full rounded border border-line p-2" placeholder="Subject" value={subject} onChange={e=>setSubject(e.target.value)}/>
       <textarea aria-label="Message" className="w-full rounded border border-line p-2" rows={9} placeholder="Write your message or give AI a topic" value={body} onChange={e=>setBody(e.target.value)}/>

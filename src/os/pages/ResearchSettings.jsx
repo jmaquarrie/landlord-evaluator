@@ -377,7 +377,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
           {!list.length && !agents.loading && (
             <p className="text-sm">
               No agents found.{' '}
-              <a className={link} href="#/settings/hermes">
+              <a className={link} href="#/settings/ai">
                 Connect Hermes
               </a>
             </p>
@@ -385,7 +385,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
           <p className="text-xs text-muted">
             Use a dedicated profile with read-only web tools. It receives the postcode, filters and a selected site on
             each call. Provider charges may apply.{' '}
-            <a className={link} href="#/settings/assistant">
+            <a className={link} href="#/settings/ai">
               AI spending
             </a>
           </p>
@@ -712,7 +712,7 @@ export default function ResearchSettings() {
             Opportunities · {newCount} new →
           </a>
           <span className="text-muted">{jobs.filter((j) => j.enabled).length} scheduled</span>
-          <a className={link} href="#/settings/hermes">
+          <a className={link} href="#/settings/ai">
             Hermes connections
           </a>
         </div>

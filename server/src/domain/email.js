@@ -26,18 +26,61 @@ import { pdfToText } from './statementParser.js';
 import { projectFromTemplate, templateOfType } from './projects.js';
 import { ownerOn } from './records.js';
 import { chatJson } from './ai.js';
-import { defaultAgentFor, researchAgent, resolveAiForFunction } from './hermes.js';
+import { triageEmail } from './emailTriage.js';
+import { resolveAiForFunction } from './hermes.js';
 
 const MAX_BODY = 100000;
 const MAX_FILE = 25 * 1024 * 1024;
 
+const ADDRESS = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+const lower = (a) => String(a || '').trim().toLowerCase();
+
+/**
+ * The owner's connected mailboxes, one row each: { address, label, importAll, sent }.
+ *   importAll: every email to this address is property mail (a dedicated mailbox or a plus alias)
+ *   sent:      the Sent folder is read too, to track conversations
+ * Older settings kept these as ownAddresses, includeSent, dedicatedMailbox and propertyInbox: they
+ * are read here until the owner saves Settings > Email, which writes accounts.
+ */
+export function emailAccounts(raw = {}) {
+  const seen = new Map();
+  const add = (a) => {
+    const address = lower(a.address);
+    if (!ADDRESS.test(address) || address.length > 200) return;
+    const prev = seen.get(address) || {};
+    seen.set(address, {
+      address,
+      label: String(a.label || prev.label || '').slice(0, 80),
+      importAll: !!(a.importAll || prev.importAll),
+      sent: !!(a.sent || prev.sent),
+    });
+  };
+  if (Array.isArray(raw.accounts)) {
+    raw.accounts.forEach((a) => add(typeof a === 'string' ? { address: a } : a || {}));
+    return [...seen.values()];
+  }
+  const own = (raw.ownAddresses || []).map(lower);
+  const all = new Set([lower(raw.dedicatedMailbox), lower(raw.propertyInbox)].filter(Boolean));
+  for (const address of own) add({ address, importAll: all.has(address), sent: raw.includeSent === true });
+  for (const address of all) add({ address, importAll: true });
+  return [...seen.values()];
+}
+
+/** Settings > Email with defaults, accounts resolved and the older fields derived from them. */
 export async function emailSettings(db) {
   const s = (await setting(db, 'email')) || {};
+  const accounts = emailAccounts(s);
   return {
     domains: [], contacts: [], addContacts: true, autoDraft: true, sendVia: 'hermes', lookbackDays: 2, examples: 6,
-    replyInstructions: '', signature: '', includeSent: false, followUpDays: 0, ...s,
+    replyInstructions: '', signature: '', followUpDays: 0, aiTriage: false, triageNotes: '', ignoreDomains: [], ...s,
+    accounts,
+    ownAddresses: accounts.map((a) => a.address),
+    includeSent: accounts.some((a) => a.sent),
   };
 }
+
+/** Accounts whose every email counts as property mail. */
+const importAllAddresses = (settings) => (settings.accounts || []).filter((a) => a.importAll).map((a) => a.address);
 
 export const domainOf = (address) => String(address || '').toLowerCase().split('@')[1] || '';
 
@@ -120,14 +163,13 @@ export async function guessProperty(db, text) {
 const clip = (s, n) => (s == null ? null : String(s).slice(0, n));
 
 function sentAllowed(settings, body, own, tracked) {
-  const boxes = sendingAddresses(settings);
-  const mailbox = String(body.mailbox || '').trim().toLowerCase();
+  const mailbox = lower(body.mailbox);
+  const account = (settings.accounts || []).find((a) => a.address === mailbox);
   const recipients = addressesIn(body.to);
-  const dedicated = mailbox === String(settings.dedicatedMailbox || '').trim().toLowerCase();
-  return settings.includeSent === true && boxes.includes(mailbox) && boxes.includes(addressesIn(body.from)[0])
-    && recipients.some(a=>!own.includes(a)) && mailbox.length <= 200
+  return !!account?.sent && sendingAddresses(settings).includes(addressesIn(body.from)[0])
+    && recipients.some(a=>!own.includes(a))
     && typeof body.thread_ref === 'string' && !!body.thread_ref.trim() && body.thread_ref.length <= 500
-    && (dedicated || tracked || [...recipients,...addressesIn(body.cc)].every(a=>own.includes(a) || ruleFor(settings,a)));
+    && (account.importAll || tracked || [...recipients,...addressesIn(body.cc)].every(a=>own.includes(a) || ruleFor(settings,a)));
 }
 
 async function duplicateEmail(db,id,box) {
@@ -141,7 +183,7 @@ async function duplicateEmail(db,id,box) {
  *   attachments?: [{filename, content_type, data_base64}], property_id?, summary?, tags?,
  *   reply?: {body, subject?, to?}, money_lines?: [{date, amount, category, description?, property_id?}]}
  */
-export async function ingestEmail(db, body, { storage, actor = 'automation', notify = null, ask = null, ai = null, fetchImpl, _forceRule = null, _skipDraft = false, _propertyHint = null, _tracked } = {}) {
+export async function ingestEmail(db, body, { storage, actor = 'automation', notify = null, ask = null, ai = null, fetchImpl, _forceRule = null, _skipDraft = false, _propertyHint = null, _tracked, _attention = null } = {}) {
   const settings = await emailSettings(db);
   const from = addressesIn(body?.from)[0];
   if (!from) throw badRequest('from must hold an email address');
@@ -304,11 +346,16 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
     }
   }
   try {
-    await classifyEmailAttention(
+    if (_attention && !outgoing) {
+      await db.query('UPDATE emails SET needs_attention=$2, attention_level=$3, attention_reason=$4 WHERE id=$1',
+        [id, _attention.needs_attention, _attention.urgent ? 'urgent' : 'normal', _attention.needs_attention ? _attention.reason : null]);
+    } else {
+      await classifyEmailAttention(
       db,
       { id, direction: outgoing ? 'out' : 'in', reply_kind: kind, subject: clip(body.subject, 500), body_text: text, status: outgoing ? 'read' : 'new', resolved: false },
       { ai, fetchImpl, persist: true, actor },
-    );
+      );
+    }
   } catch {
     // Non-fatal: attention triage falls back cleanly.
   }
@@ -320,7 +367,7 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
  * Direct n8n email ingestion (F-54): checks property/tenant/letting-agent/followed-domain/contact
  * relevance and stores relevant mail without ever invoking Hermes.
  */
-export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify = null, ai = null, fetchImpl } = {}) {
+export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify = null, ai = null, env = process.env, fetchImpl } = {}) {
   const from = addressesIn(String(body?.from || '').match(/<([^<>]+)>\s*$/)?.[1] || body?.from)[0];
   if (!from) throw badRequest('from must hold an email address');
   const fromName = clip(body.fromName ?? body.from_name ?? displayName(body?.from), 200);
@@ -348,7 +395,9 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
     }
     matchedBy.push('sent');
   }
-  if (mailbox && mailbox.toLowerCase()===String(settings.dedicatedMailbox || '').trim().toLowerCase()) matchedBy.push('dedicated_mailbox');
+  const importAll = importAllAddresses(settings);
+  if (mailbox && importAll.includes(mailbox.toLowerCase())) matchedBy.push('dedicated_mailbox');
+  else if (importAll.some((a) => addressesIn([body.to, body.cc, body.deliveredTo]).includes(a))) matchedBy.push('property_inbox');
   const rule = ruleFor(settings, from);
   if (rule) {
     matchedBy.push(rule.fromContactList ? 'followed_contact' : 'followed_domain');
@@ -360,8 +409,6 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
     if (p) { propertyId = p.id; matchedBy.push('property'); }
   }
   const combined = `${subject}\n${bodyText}`;
-  const alias = String(settings.propertyInbox || '').trim().toLowerCase();
-  if (alias && addressesIn([body.to,body.cc,body.deliveredTo]).includes(alias)) matchedBy.push('property_inbox');
   const phrases = String(settings.propertyPhrases || '').split(/[,\n]/).map(s=>s.trim()).filter(s=>s.length>=4);
   if (phrases.length && maintenanceHits(combined,phrases).length) matchedBy.push('property_phrase');
   if (!propertyId) {
@@ -424,8 +471,21 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
     }
   }
 
+  // Never-import domains win over everything but a conversation the owner follows.
+  const blocked = !tracked && (settings.ignoreDomains || []).some((d) => {
+    const x = lower(d).replace(/^\*?\.|^@/, '');
+    return x && (domainOf(from) === x || domainOf(from).endsWith(`.${x}`));
+  });
+  if (blocked) return { ignored: true, relevant: false, reason: 'Sender domain is on the never-import list.' };
+
+  // Rules decide first; AI looks at incoming mail the rules miss and sets how urgent it is.
+  let verdict = null;
+  if (settings.aiTriage === true && !matchedBy.includes('sent')) {
+    verdict = await triageEmail(db, { messageId, mailbox, from, fromName, to: body.to, subject, text: bodyText }, settings, { ai, env, fetchImpl, actor });
+    if (!matchedBy.length && verdict.property) matchedBy.push('ai');
+  }
   if (!matchedBy.length) {
-    return { ignored: true, relevant: false, reason: 'Email did not match any property, tenant, letting agent, or followed domain/contact.' };
+    return { ignored: true, relevant: false, reason: verdict?.reason || 'Email did not match any property, tenant, letting agent, or followed domain/contact.' };
   }
 
   // First pass from n8n carries no binary files and never writes to the inbox.
@@ -455,6 +515,7 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
       _tracked: tracked,
       _skipDraft: true,
       _propertyHint: propertyId,
+      _attention: verdict?.method === 'ai' ? verdict : null,
     },
   );
   return { ...out, relevant: true, matched_by: [...new Set(matchedBy)] };
@@ -560,15 +621,14 @@ export async function clipEmail(db, body, { actor = 'extension' } = {}) {
 // Aliases in the contact timeline are useful for excluding the owner from To,
 // but should never grant permission to inspect another mailbox.
 export function sendingAddresses(settings) {
-  const addresses = Array.isArray(settings.ownAddresses) ? settings.ownAddresses : [];
-  return [...new Set(addresses.map((a) => String(a).trim().toLowerCase()).filter((a) => addressesIn(a)[0] === a))];
+  const accounts = settings.accounts || emailAccounts(settings);
+  return accounts.map((a) => a.address);
 }
 
-/** Every address the owner receives mail at (Settings > Email and the contact timeline setting). */
+/** Every address the owner receives mail at: email accounts plus older timeline-only addresses. */
 export async function ownAddresses(db) {
-  const a = (await setting(db, 'email')) || {};
-  const b = (await setting(db, 'email_logging')) || {};
-  return [...new Set([...(a.ownAddresses || []), ...(b.ownAddresses || [])].map((x) => String(x).toLowerCase().trim()).filter(Boolean))];
+  const logging = (await setting(db, 'email_logging')) || {};
+  return [...new Set([...sendingAddresses(await emailSettings(db)), ...(logging.ownAddresses || []).map(lower)].filter(Boolean))];
 }
 
 // The only safe default for a group follow-up is an empty To field.

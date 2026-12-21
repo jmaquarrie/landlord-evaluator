@@ -77,7 +77,7 @@ export function AreaReport({ data, onUseEpc, canWrite = false }) {
 
       <Card title="Local rents" subtitle={data.location?.district ? `ONS private rents · ${data.location.district}` : 'ONS private rents'}>
         {!data.rents ? (
-          <p className="text-sm text-muted">No ONS rents for this area yet. Import the ONS "Price index of private rents" file in <a className="underline" href="#/settings/import">Settings › Import</a>.</p>
+          <p className="text-sm text-muted">No ONS rents for this area yet. Import the ONS "Price index of private rents" file in <a className="underline" href="#/settings/server">Settings › Import</a>.</p>
         ) : (
           <div className="flex flex-wrap gap-6 text-sm">
             {data.rents.byBeds.map((r) => (

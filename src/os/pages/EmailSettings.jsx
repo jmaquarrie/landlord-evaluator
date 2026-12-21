@@ -1,0 +1,354 @@
+// Settings > Email: one page for the owner's email accounts, what counts as property mail
+// (rules first, then optional AI triage), replies, and the optional Hermes mailbox job.
+// Server: emailSettings() / emailAccounts() in server/src/domain/email.js, AI triage in
+// server/src/domain/emailTriage.js. n8n template: connectors/hermes-workshop/n8n-email-ingest.json.
+import { useEffect, useMemo, useState } from 'react';
+import inboxWorkflow from '../../../connectors/hermes-workshop/n8n-email-ingest.json?url';
+import { Button, Card, Select, TextArea, TextInput, Toggle } from '../../components/ui.jsx';
+import { api, useLoad } from '../api.js';
+import { useSession } from '../session.jsx';
+import { ErrorNotice, Loading } from '../components.jsx';
+
+const ADDRESS = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+// Older keys the accounts list replaces. Dropped when the page is saved.
+const LEGACY = ['ownAddresses', 'includeSent', 'dedicatedMailbox', 'propertyInbox', 'agent'];
+const splitList = (text) => [...new Set(String(text || '').split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))];
+const emailOf = (c) => String(typeof c === 'string' ? c : c?.email || '').trim().toLowerCase();
+const ago = (ts) => {
+  if (!ts) return 'No email yet';
+  const days = Math.floor((Date.now() - new Date(ts).getTime()) / 86400000);
+  return days <= 0 ? 'Email today' : days === 1 ? 'Email yesterday' : `Last email ${days} days ago`;
+};
+
+function formFrom(all, accounts) {
+  const em = all.email || {};
+  const extra = (all.email_logging?.ownAddresses || []).map(emailOf).filter((a) => ADDRESS.test(a) && !accounts.some((x) => x.address === a));
+  return {
+    ...Object.fromEntries(Object.entries(em).filter(([k]) => !LEGACY.includes(k))),
+    accounts: [...accounts.map(({ last_email, ...a }) => a), ...extra.map((address) => ({ address, label: '', importAll: false, sent: false }))],
+    domains: em.domains || [],
+    contacts: [...new Set((em.contacts || []).map(emailOf).filter(Boolean))],
+    ignoreDomains: em.ignoreDomains || [],
+  };
+}
+
+export default function EmailSettingsSection() {
+  const session = useSession();
+  const canEdit = session.isOwner;
+  const all = useLoad(() => api.get('/api/config/settings'), 'email-settings-all');
+  const resolved = useLoad(() => api.get('/api/email/settings'), 'email-settings-resolved');
+  const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
+  const [form, setForm] = useState(null);
+  const [saved, setSaved] = useState(null);
+  const [error, setError] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (all.data && resolved.data && !form) {
+      const f = formFrom(all.data, resolved.data.accounts || []);
+      setForm(f);
+      setSaved(JSON.stringify(f));
+    }
+  }, [all.data, resolved.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (all.loading || resolved.loading || !form) return <><ErrorNotice error={all.error || resolved.error} /><Loading /></>;
+  const dirty = JSON.stringify(form) !== saved;
+  const set = (patch) => { setForm((f) => ({ ...f, ...patch })); setMsg(null); };
+  const lastEmail = Object.fromEntries((resolved.data.accounts || []).map((a) => [a.address, a.last_email]));
+
+  const save = async () => {
+    setError(null);
+    setSaving(true);
+    try {
+      const accounts = form.accounts.map((a) => ({ ...a, address: emailOf(a.address) })).filter((a) => a.address);
+      const bad = accounts.find((a) => !ADDRESS.test(a.address));
+      if (bad) throw new Error(`"${bad.address}" is not a full email address.`);
+      if (!Number.isSafeInteger(form.followUpDays ?? 0) || form.followUpDays < 0) throw new Error('Use a whole number of days from zero upwards.');
+      const domains = form.domains
+        .map((r) => ({ ...r, domain: String(r.domain || '').trim().toLowerCase().replace(/^.*@/, '') }))
+        .filter((r) => r.domain);
+      const raw = all.data.email || {};
+      const value = { ...Object.fromEntries(Object.entries(raw).filter(([k]) => !LEGACY.includes(k) || k === 'agent')), ...form, accounts, domains };
+      await api.put('/api/config/settings/email', { value });
+      const next = { ...form, accounts, domains };
+      setForm(next);
+      setSaved(JSON.stringify(next));
+      setMsg('Saved');
+      resolved.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3 pb-16 sm:space-y-4">
+      <ErrorNotice error={error} />
+      <AccountsCard form={form} set={set} canEdit={canEdit} lastEmail={lastEmail} />
+      <RulesCard form={form} set={set} canEdit={canEdit} types={lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other']} />
+      {form.aiTriage && <SkippedCard onFollow={(address) => set({ contacts: [...new Set([...form.contacts, address])] })} />}
+      <RepliesCard form={form} set={set} canEdit={canEdit} />
+      <HermesJobCard form={form} set={set} canEdit={canEdit} />
+      <TimelineCard settings={all.data} canEdit={canEdit} onSaved={all.reload} />
+      {canEdit && (dirty || msg) && (
+        <div className="sticky bottom-3 z-10 flex items-center justify-end gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5 shadow-card">
+          {msg && !dirty ? <span className="text-sm text-muted">{msg}</span> : <span className="text-sm text-muted">Unsaved changes</span>}
+          {dirty && <Button variant="primary" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save email settings'}</Button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AccountsCard({ form, set, canEdit, lastEmail }) {
+  const [adding, setAdding] = useState('');
+  const [guide, setGuide] = useState(false);
+  const setRow = (i, patch) => set({ accounts: form.accounts.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
+  const add = (e) => {
+    e.preventDefault();
+    const address = emailOf(adding);
+    if (!ADDRESS.test(address) || form.accounts.some((a) => a.address === address)) return;
+    set({ accounts: [...form.accounts, { address, label: '', importAll: false, sent: false }] });
+    setAdding('');
+  };
+  return (
+    <Card title="Email accounts" subtitle="Every address you use. n8n reads each one and sends its mail here"
+      actions={<button type="button" className="text-sm text-teal underline" onClick={() => setGuide((g) => !g)}>{guide ? 'Hide setup' : 'How to connect'}</button>}>
+      {guide && <ConnectGuide />}
+      {form.accounts.length === 0 ? (
+        <p className="text-sm text-muted">No accounts yet. Add the addresses n8n reads.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {form.accounts.map((a, i) => (
+            <li key={a.address} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5 lg:grid lg:grid-cols-[minmax(0,1fr)_8.5rem_auto_auto_4.5rem]">
+              <div className="min-w-[180px] flex-1">
+                <div className="text-sm font-medium text-ink">{a.address}</div>
+                <div className="text-xs text-muted">{ago(lastEmail[a.address])}</div>
+              </div>
+              <TextInput className="w-36 lg:w-auto" aria-label={`Name for ${a.address}`} placeholder="Name, e.g. Ltd" disabled={!canEdit} value={a.label || ''} onChange={(label) => setRow(i, { label })} />
+              <Toggle label="Import every email" checked={!!a.importAll} onChange={(importAll) => canEdit && setRow(i, { importAll })} />
+              <Toggle label="Track sent mail" checked={!!a.sent} onChange={(sent) => canEdit && setRow(i, { sent })} />
+              {canEdit && <Button size="sm" variant="ghost" onClick={() => set({ accounts: form.accounts.filter((_, j) => j !== i) })}>Remove</Button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canEdit && (
+        <form className="mt-3 flex items-end gap-2" onSubmit={add}>
+          <TextInput className="min-w-0 flex-1 sm:max-w-sm" label="Add account" placeholder="you@example.com" value={adding} onChange={setAdding} />
+          <Button type="submit" disabled={!ADDRESS.test(adding.trim())}>Add</Button>
+        </form>
+      )}
+      <p className="mt-3 text-xs text-muted">
+        Import every email: for a property-only mailbox or a plus alias such as name+property@gmail.com. Track sent mail: n8n also reads the Sent folder so replies you are waiting on show on Today.
+      </p>
+    </Card>
+  );
+}
+
+function ConnectGuide() {
+  return (
+    <div className="mb-4 rounded-lg border border-line bg-paper/60 p-3">
+      <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink/90">
+        <li><a className="font-semibold text-teal underline" download="nectaros-inbox.json" href={inboxWorkflow}>Download the n8n workflow</a> and import it into your n8n.</li>
+        <li>Connect <b>Incoming mail</b> to the mailbox by IMAP (Gmail: imap.gmail.com, port 993, TLS, app password). Leave messages unread.</li>
+        <li>In <b>Screen text only</b>, set <code>account</code> to the address as listed here. Make one copy of the workflow per account.</li>
+        <li>On both HTTP nodes set the header <code>Authorization: Bearer &lt;API_TOKEN&gt;</code> and your NectarOS address.</li>
+        <li>For Track sent mail, copy the workflow again for the Sent folder and set <code>sentCopy</code> to true.</li>
+      </ol>
+      <p className="mt-2 text-xs text-muted">n8n sends every message to NectarOS. The rules below (and AI, if on) decide what is kept. Misses are dropped. Details: docs/AUTOMATIONS.md, section 17.</p>
+    </div>
+  );
+}
+
+function RulesCard({ form, set, canEdit, types }) {
+  const contactsLoad = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 5000 }).catch(() => []), 'email-contacts-list');
+  const contactEmails = useMemo(() => [...new Set((contactsLoad.data || []).map(emailOf).filter((e) => ADDRESS.test(e)))], [contactsLoad.data]);
+  const [newContact, setNewContact] = useState('');
+  const [ignoreText, setIgnoreText] = useState((form.ignoreDomains || []).join(', '));
+  const setRow = (i, patch) => set({ domains: form.domains.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  const addContact = (e) => {
+    e.preventDefault();
+    const items = splitList(newContact).filter((a) => ADDRESS.test(a));
+    if (!items.length) return;
+    set({ contacts: [...new Set([...form.contacts, ...items])] });
+    setNewContact('');
+  };
+  return (
+    <Card title="What counts as property mail" subtitle="Mail that matches any rule comes in. Known properties, tenants and letting agents always count">
+      <div className="space-y-5">
+        <section className="rounded-lg border border-line p-3">
+          <Toggle label="Let AI decide for everything else" checked={form.aiTriage === true} onChange={(aiTriage) => canEdit && set({ aiTriage })} />
+          <p className="mt-1 text-xs text-muted">
+            AI reads mail the rules miss, keeps what is about your property business and flags what is urgent. Uses the agent for Email scraping &amp; triage in <a className="text-teal underline" href="#/settings/ai">AI and Hermes</a>. If no agent is set, unmatched mail is skipped.
+          </p>
+          {form.aiTriage && (
+            <TextArea className="mt-3" rows={3} label="Tell the AI what else counts (optional)" disabled={!canEdit}
+              placeholder="I also run a short-let at the coast. Mail from my accountant and my broker counts. Ignore my football club."
+              value={form.triageNotes || ''} onChange={(triageNotes) => set({ triageNotes })} />
+          )}
+        </section>
+
+        <section>
+          <h3 className="text-sm font-semibold text-ink">Domains</h3>
+          <p className="mb-2 text-xs text-muted">All mail from these domains and their subdomains. The type labels the sender in Contacts.</p>
+          <ul className="space-y-2">
+            {form.domains.map((r, i) => (
+              <li key={i} className="rounded-lg border border-line p-2.5">
+                <div className="flex flex-wrap items-end gap-2">
+                  <TextInput className="min-w-[180px] flex-1" placeholder="lettingagent.co.uk" disabled={!canEdit} value={r.domain || ''} onChange={(domain) => setRow(i, { domain })} />
+                  <Select disabled={!canEdit} value={r.type || types[0]} onChange={(type) => setRow(i, { type })} options={types.map((t) => ({ value: t, label: t }))} />
+                  {canEdit && <Button size="sm" variant="ghost" onClick={() => set({ domains: form.domains.filter((_, j) => j !== i) })}>Remove</Button>}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5">
+                  <Toggle label="Draft replies" checked={r.autoDraft !== false} onChange={(v) => canEdit && setRow(i, { autoDraft: v })} />
+                  <Toggle label="Add senders to Contacts" checked={r.addContacts !== false} onChange={(v) => canEdit && setRow(i, { addContacts: v })} />
+                  <Toggle label="Offer to file attachments" checked={r.attachPdfs !== false} onChange={(v) => canEdit && setRow(i, { attachPdfs: v })} />
+                  {/letting/i.test(r.type || '') && <Toggle label="Read statements" checked={r.readStatements !== false} onChange={(v) => canEdit && setRow(i, { readStatements: v })} />}
+                </div>
+              </li>
+            ))}
+          </ul>
+          {canEdit && <Button className="mt-2" size="sm" onClick={() => set({ domains: [...form.domains, { domain: '', type: types[0] }] })}>Add domain</Button>}
+        </section>
+
+        <section>
+          <h3 className="text-sm font-semibold text-ink">People</h3>
+          <p className="mb-2 text-xs text-muted">Single addresses, without their whole domain.</p>
+          {form.contacts.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {form.contacts.map((email) => (
+                <span key={email} className="inline-flex items-center gap-1 rounded-full border border-line bg-paper/60 py-1 pl-3 pr-1.5 text-xs">
+                  {email}
+                  {canEdit && <button type="button" aria-label={`Remove ${email}`} className="rounded-full px-1.5 text-muted hover:bg-white hover:text-rose-700"
+                    onClick={() => set({ contacts: form.contacts.filter((c) => c !== email) })}>×</button>}
+                </span>
+              ))}
+            </div>
+          )}
+          {canEdit && (
+            <form className="flex items-end gap-2" onSubmit={addContact}>
+              <TextInput className="min-w-0 flex-1 sm:max-w-sm" placeholder="Type an address or pick a contact" list="email-contacts" value={newContact} onChange={setNewContact} />
+              <datalist id="email-contacts">{contactEmails.filter((e) => !form.contacts.includes(e)).map((e) => <option key={e} value={e} />)}</datalist>
+              <Button type="submit" disabled={!newContact.trim()}>Add</Button>
+            </form>
+          )}
+        </section>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextInput label="Phrases" placeholder="mortgage offer, gas safety certificate" disabled={!canEdit}
+            hint="Comma separated, four characters or more. Matches subject or body"
+            value={form.propertyPhrases || ''} onChange={(propertyPhrases) => set({ propertyPhrases })} />
+          <TextInput label="Never import from" placeholder="newsletter.example.com" disabled={!canEdit}
+            hint="Domains to always drop, even if AI or a phrase matches"
+            value={ignoreText} onChange={(v) => { setIgnoreText(v); set({ ignoreDomains: splitList(v).map((d) => d.replace(/^.*@/, '')) }); }} />
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function SkippedCard({ onFollow }) {
+  const skipped = useLoad(() => api.get('/api/email/skipped', { limit: 20 }), 'email-skipped');
+  const rows = skipped.data || [];
+  return (
+    <Card title="Recently skipped by AI" subtitle="Sender and subject only. Follow a sender to always import them"
+      actions={<Button size="sm" onClick={skipped.reload} disabled={skipped.loading}>Refresh</Button>}>
+      <ErrorNotice error={skipped.error} />
+      {skipped.loading ? <Loading /> : rows.length === 0 ? <p className="text-sm text-muted">Nothing skipped in the last 30 days.</p> : (
+        <ul className="divide-y divide-line">
+          {rows.map((r) => (
+            <li key={`${r.message_id}|${r.mailbox}`} className="flex flex-wrap items-center gap-3 py-2">
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm text-ink">{r.subject || '(no subject)'}</div>
+                <div className="truncate text-xs text-muted">{r.from_address} · {r.reason || r.method} · {new Date(r.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</div>
+              </div>
+              {r.from_address && <Button size="sm" onClick={() => onFollow(r.from_address.toLowerCase())}>Follow sender</Button>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function RepliesCard({ form, set, canEdit }) {
+  return (
+    <Card title="Replies and follow-ups">
+      <div className="space-y-3">
+        <Toggle label="Draft a reply to each new email" checked={form.autoDraft !== false} onChange={(autoDraft) => canEdit && set({ autoDraft })} />
+        <Toggle label="Propose a maintenance project when the linked letting agent reports a repair"
+          checked={!!form.proposeMaintenance} onChange={(proposeMaintenance) => canEdit && set({ proposeMaintenance })} />
+        <TextArea label="How replies should sound" rows={3} disabled={!canEdit} value={form.replyInstructions || ''} onChange={(replyInstructions) => set({ replyInstructions })} />
+        <TextArea label="Signature" rows={2} disabled={!canEdit} value={form.signature || ''} onChange={(signature) => set({ signature })} />
+        <div className="grid gap-3 sm:grid-cols-3">
+          <TextInput label="Learn from last" type="number" min={0} disabled={!canEdit} hint="replies you sent"
+            value={String(form.examples ?? 6)} onChange={(v) => set({ examples: Number(v) || 0 })} />
+          <TextInput label="Follow up after (days)" type="number" min={0} step={1} disabled={!canEdit} hint="Shows on Today when no one has replied"
+            value={String(form.followUpDays ?? 0)} onChange={(v) => set({ followUpDays: Number(v) })} />
+          <Select label="Approved emails sent by" disabled={!canEdit} value={form.sendVia || 'hermes'} onChange={(sendVia) => set({ sendVia })}
+            options={[{ value: 'n8n', label: 'n8n' }, { value: 'hermes', label: 'Hermes' }]} />
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+const hermesPrompt = `Every run: first call nectaros email_settings and use the accounts, domains (with their types), contacts and lookbackDays it returns. Never use a fixed list, it changes. In each of my mailboxes, find emails from the last lookbackDays days sent from any of those domains, their subdomains, or listed contact addresses, and every email in an account with importAll. For each one, call nectaros submit_email once with the message id, sender, recipients, mailbox (the address of the mailbox it is in), stable thread_ref, subject, date, plain text and any attachments (base64). Only for accounts with sent true, check the sent folder for that date range. Skip a sent message unless at least one To address is on a followed domain/contact and every To and Cc address is on a followed domain/contact or one of my accounts. Set sent_copy to true, include mailbox and thread_ref and omit attachments, money_lines and drafts for sent messages. For incoming messages only, if an attachment is an invoice, bill or statement, read it and add money_lines (money out negative). If you are sure which property it is about, add property_id from list_properties. Then call emails_to_send and send each approved reply from the right mailbox exactly as written, as a reply to inReplyTo, and call report_sent. Never send anything that is not in emails_to_send.`;
+
+function HermesJobCard({ form, set, canEdit }) {
+  const [open, setOpen] = useState(false);
+  const [schedule, setSchedule] = useState('daily at 7am');
+  const [copied, setCopied] = useState(false);
+  const command = `hermes cron create "${schedule}" "${hermesPrompt.replace(/"/g, '\\"')}" --name "NectarOS email"`;
+  return (
+    <Card title="Hermes reads mail instead (optional)" subtitle="Only if you don't use n8n. Also used by Check with Hermes on the Email page"
+      actions={<button type="button" className="text-sm text-teal underline" onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : 'Show'}</button>}>
+      {open && (
+        <>
+          <div className="mb-3 grid gap-3 sm:grid-cols-2">
+            <TextInput label="Look back (days)" type="number" disabled={!canEdit} value={String(form.lookbackDays ?? 2)} onChange={(v) => set({ lookbackDays: Number(v) || 1 })} />
+            <Select label="How often" value={schedule} onChange={(v) => { setSchedule(v); setCopied(false); }}
+              options={[{ value: 'daily at 7am', label: 'Daily at 7am' }, { value: 'every 2h', label: 'Every 2 hours' }, { value: 'weekdays at 8am', label: 'Weekdays at 8am' }]} />
+          </div>
+          <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-paper p-3 text-xs">{command}</pre>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button size="sm" onClick={async () => { await navigator.clipboard?.writeText(command); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
+            <span className="text-xs text-muted">Run on the Hermes machine. Needs the NectarOS tools in Hermes. The agent is the one for Email scraping &amp; triage.</span>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** Contact timelines and the Chrome extension: two short domain lists kept in their own settings. */
+function TimelineCard({ settings, canEdit, onSaved }) {
+  const [logText, setLogText] = useState((settings.email_logging?.ignoreDomains || []).join(', '));
+  const [freeText, setFreeText] = useState((settings.contact_capture?.freeEmailDomains || []).join(', '));
+  const [error, setError] = useState(null);
+  const [done, setDone] = useState(false);
+  const save = async () => {
+    setError(null);
+    try {
+      await api.put('/api/config/settings/email_logging', { value: { ...(settings.email_logging || {}), ignoreDomains: splitList(logText) } });
+      await api.put('/api/config/settings/contact_capture', { value: { ...(settings.contact_capture || {}), freeEmailDomains: splitList(freeText) } });
+      setDone(true);
+      onSaved();
+    } catch (e) { setError(e); }
+  };
+  return (
+    <Card title="Contacts from email" actions={canEdit && <Button size="sm" onClick={save}>{done ? 'Saved' : 'Save'}</Button>}>
+      <ErrorNotice error={error} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TextInput label="Don't log on contact timelines" hint="Domains, e.g. property portal alerts" disabled={!canEdit}
+          value={logText} onChange={(v) => { setLogText(v); setDone(false); }} />
+        <TextInput label="Personal email providers" hint="No company is added for these (Chrome extension)" disabled={!canEdit}
+          value={freeText} onChange={(v) => { setFreeText(v); setDone(false); }} />
+      </div>
+    </Card>
+  );
+}
+

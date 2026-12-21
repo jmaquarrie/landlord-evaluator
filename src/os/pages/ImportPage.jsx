@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button, Card, Notice, Select, Tag, TextInput, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
-import { ErrorNotice, Loading } from '../components.jsx';
+import { ErrorNotice } from '../components.jsx';
 import { money } from '../fields.js';
 import { dayMonth } from '../format.js';
 
@@ -171,55 +171,6 @@ export function LearnedWording() {
   );
 }
 
-/** Finance > Capital or revenue: costs with no choice yet, with a suggestion each. */
-export function ClassifyCosts() {
-  const list = useLoad(() => api.get('/api/ledger/to-classify'), 'classify');
-  const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const save = async (items) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.post('/api/ledger/classify', { items });
-      list.reload();
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-  if (list.loading) return <Loading />;
-  const rows = list.data || [];
-  const withGuess = rows.filter((r) => r.suggestion.value);
-  return (
-    <Card title="Capital or revenue?" subtitle="Revenue cuts profit now; capital cuts the gain on sale"
-      actions={withGuess.length > 0 && <Button variant="primary" disabled={busy} onClick={() => save(withGuess.map((r) => ({ id: r.id, value: r.suggestion.value })))}>Accept {withGuess.length} suggestion{withGuess.length === 1 ? '' : 's'}</Button>}>
-      <ErrorNotice error={error || list.error} />
-      {!rows.length ? <p className="text-sm text-muted">Every cost has a choice. New ones appear here.</p> : (
-        <div className="-mx-3.5 overflow-x-auto sm:-mx-4">
-          <table className="w-full text-sm">
-            <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted"><th className="px-3 sm:px-4 py-1.5 font-medium">Date</th><th className="font-medium">Property</th><th className="font-medium">Description</th><th className="text-right font-medium">Amount</th><th className="pl-4 font-medium">Suggestion</th><th className="pr-5" /></tr></thead>
-            <tbody>{rows.map((r) => (
-              <tr key={r.id} className="border-b border-line">
-                <td className="px-3 sm:px-4 py-2 tabular-nums">{dayMonth(r.date)}</td>
-                <td>{r.property_name || '—'}</td>
-                <td>{r.description || r.category}<div className="text-xs text-muted">{r.category}</div></td>
-                <td className="text-right tabular-nums">{money(r.amount)}</td>
-                <td className="pl-4 text-xs">{r.suggestion.value ? <Tag tone={r.suggestion.value === 'capital' ? 'accent' : 'neutral'}>{r.suggestion.value}</Tag> : null} <span className="text-muted">{r.suggestion.reason}</span></td>
-                <td className="pr-5 text-right">
-                  <span className="flex justify-end gap-1.5">
-                    <Button size="sm" disabled={busy} onClick={() => save([{ id: r.id, value: 'revenue' }])}>Revenue</Button>
-                    <Button size="sm" disabled={busy} onClick={() => save([{ id: r.id, value: 'capital' }])}>Capital</Button>
-                  </span>
-                </td>
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
-      )}
-    </Card>
-  );
-}
 
 /** A setting whose values are lists of words: one comma-separated box per list. */
 export function ListSettingCard({ title, subtitle, value = {}, lists, canEdit, onSave }) {
