@@ -1,3 +1,5 @@
+import { tenancyFlags } from '../summaries.js';
+import PropertyPlan from '../plan/PropertyPlan.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
@@ -23,6 +25,8 @@ import { TranscriptModal, formatLondonDateTime } from '../components/CallsInbox.
 const TABS = [
   { id:'activity', label:'Activity' },
   { id: 'overview', label: 'Overview' },
+  { id: 'floor-plan', label: 'Floor plan' },
+  { id: 'maintenance', label: 'Property maintenance' },
   { id: 'tenancy', label: 'Tenancy' },
   { id: 'compliance', label: 'Compliance' },
   { id: 'value', label: 'Value' },
@@ -36,6 +40,7 @@ const TABS = [
   { id: 'documents', label: 'Documents' },
 ];
 
+export { tenancyFlags };
 export default function PropertyPage({ id, tab }) {
   return (
     <RequireServer title="Property">
@@ -51,6 +56,7 @@ function Property({ id, tab }) {
   if (prop.error) return <ErrorNotice error={prop.error} />;
   const p = prop.data;
   const canWrite = session.canWrite(p.entity_id);
+  const planning = tab === 'floor-plan' || tab === 'maintenance';
   return (
     <>
       <a href="#/portfolio/properties" className="text-sm text-muted hover:text-ink">← Portfolio</a>
@@ -60,11 +66,12 @@ function Property({ id, tab }) {
         switcher={false}
         actions={<><RecordRecipe type="property" record={p}/>{<EntityChip id={p.entity_id} />}</>}
       />
-      {p.postcode && <div className="-mt-2 mb-4"><AreaFlags postcode={p.postcode} /></div>}
+      {!planning && p.postcode && <div className="-mt-2 mb-4"><AreaFlags postcode={p.postcode} /></div>}
       <div className="mb-5">
         <Tabs tabs={session.isOwner ? TABS : TABS.filter((t) => t.id !== 'activity' && t.id !== 'emails')} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
       </div>
-      {session.isOwner && tab !== 'money' && <Journey p={p} activity={tab==='activity'}/>}
+      {planning && <PropertyPlan key={id+tab} property={p} canWrite={canWrite} historyOnly={tab==='maintenance'} />}
+      {!planning && session.isOwner && tab !== 'money' && <Journey p={p} activity={tab==='activity'}/>}
       {tab === 'activity' && <PropertyLogCard propertyId={p.id} />}
       {tab === 'overview' && <Overview p={p} canWrite={canWrite} reload={prop.reload} />}
       {tab === 'tenancy' && <Tenancy p={p} canWrite={canWrite} />}
@@ -103,23 +110,6 @@ function Property({ id, tab }) {
     </>
   );
 }
-
-// Tenancy summary. The letting agent runs the tenancy; this is your record of it, used to check
-// rent on statements and to remind you before the fixed term ends.
-function tenancyFlags(t, alerts = {}) {
-  const flags = [];
-  if (t.status === 'ended') return flags;
-  const protectDays = alerts.depositProtectDays ?? 30;
-  if (Number(t.deposit) > 0 && !t.deposit_protected_on) {
-    flags.push({ tone: t.start_on && daysSince(t.start_on) > protectDays ? 'danger' : 'warning', text: 'Deposit protection not recorded' });
-  }
-  if (Number(t.deposit) > 0 && !t.prescribed_info_on) flags.push({ tone: 'warning', text: 'Prescribed information date not recorded' });
-  if (t.fixed_term_end && t.status === 'current' && daysUntil(t.fixed_term_end) <= (alerts.fixedTermEndingDays ?? 60)) {
-    flags.push({ tone: dueTone(t.fixed_term_end, 30), text: `Fixed term ${daysUntil(t.fixed_term_end) < 0 ? 'ended' : 'ends'} ${dayMonth(t.fixed_term_end)}: renew, go periodic or review the rent` });
-  }
-  return flags;
-}
-const daysSince = (iso) => -daysUntil(iso);
 
 function Tenancy({ p, canWrite }) {
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
@@ -1077,7 +1067,6 @@ function Money({ p }) {
   );
 }
 
-export { tenancyFlags };
 export { Stat };
 
 /** UK tax year containing `iso`: 6 April to 5 April. */

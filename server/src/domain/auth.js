@@ -48,8 +48,27 @@ export async function userFromToken(db, token) {
   return rows[0] ?? null;
 }
 
+/** The signed-in user and their entity access in one round trip (runs on every API call). */
+export async function sessionFromToken(db, token) {
+  const { rows } = await db.query(
+    `SELECT u.*, COALESCE((SELECT json_agg(json_build_object('entity_id', a.entity_id, 'level', a.level))
+        FROM user_entity_access a WHERE a.user_id = u.id), '[]'::json) AS _access
+       FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = $1 AND s.expires_at > now() AND NOT u.disabled`,
+    [sha256(token)],
+  );
+  if (!rows[0]) return null;
+  const { _access, ...user } = rows[0];
+  const list = typeof _access === 'string' ? JSON.parse(_access) : _access;
+  return { user, access: accessFromRows(user, list) };
+}
+
 export async function accessFor(db, user) {
   const { rows } = await db.query('SELECT entity_id, level FROM user_entity_access WHERE user_id = $1', [user.id]);
+  return accessFromRows(user, rows);
+}
+
+function accessFromRows(user, rows) {
   const read = new Set(rows.map((r) => r.entity_id));
   const write = new Set(rows.filter((r) => r.level === 'write').map((r) => r.entity_id));
   return { actor: user.email, userId: user.id, isOwner: user.role === 'owner', read, write };

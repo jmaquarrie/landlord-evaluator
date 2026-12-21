@@ -380,6 +380,52 @@ describe('per-entity access', () => {
     expect((await call('GET', '/api/notifications', null, 'owner')).body.items.some((i) => i.record_id === taskCompany)).toBe(true);
   });
 
+  describe('property plans and location-linked maintenance',()=>{
+    const floor={id:'ground',name:'Ground',rooms:[{x:2,y:2,name:'Kitchen'}],
+      walls:[{id:'north',a:{x:0,y:0},b:{x:4,y:0},openings:[{type:'door',width:0.9,t:0.5}]}],
+      notes:{'wall-north':{description:'Eggshell',colour:'#ddaa11'}}};
+    it('keeps plans scoped, rejects stale edits and preserves fixes through reopening and project deletion',async()=>{
+      const path='/api/properties/'+ids.houseA+'/floor-plan';
+      const save={revision:0,floors:[floor]};
+      const b='/api/properties/'+ids.houseB+'/floor-plan';
+      expect((await call('GET',path,null,'accountant')).status).toBe(403);
+      expect((await call('GET',b,null,'accountant')).status).toBe(200);
+      for(const [method,suffix] of [['PUT',''],['POST','/tasks'],['PATCH','/repairs/foo']])
+        expect((await call(method,b+suffix,save,'accountant')).status).toBe(403);
+      const put=await call('PUT',path,save,'spouse');
+      expect(put.body.revision,JSON.stringify(put.body)).toBe(1);
+      expect((await call('PUT',path,save,'owner')).status).toBe(409);
+      expect((await call('GET',path,null,'spouse')).body.floors).toEqual([floor]);
+      const pj=(await call('POST','/api/projects',{name:'Touch ups',property_id:ids.houseA},'owner')).body;
+      const input={name:'Paint',floorId:'ground',revision:1,key:'wall-north',projectId:pj.id};
+      for(const invalid of [{projectId:ids.project},{key:'cell-88-1'},{key:'wall-missing'}])
+        expect((await call('POST',path+'/tasks',{...input,...invalid},'owner')).status).toBe(400);
+      const linked=await call('POST',path+'/tasks',input,'spouse');
+      expect(linked.body.plan_location?.propertyId,JSON.stringify(linked.body)).toBe(ids.houseA);
+      expect((await call('POST',path+'/tasks',{...input,key:'cell-2-1'},'spouse')).body.plan_location.key).toBe('cell-2-1');
+      expect((await call('PATCH','/api/projects/'+pj.id,{property_id:ids.houseB,entity_id:ids.company},'owner')).status).toBe(400);
+      const task='/api/tasks/'+linked.body.id;
+      expect((await call('PATCH',task,{done_at:'2099-01-01T12:00:00Z'},'owner')).status).toBe(400);
+      expect((await call('PATCH',task,{plan_location:{}},'spouse')).status).toBe(400);
+      const fix={done_at:'2025-07-12T23:30:00Z',fix_notes:'Two coats'};
+      for(let i=0;i<2;i++) expect((await call('PATCH',task,fix,'spouse')).status).toBe(200);
+      const read=async()=> (await call('GET',path,null,'spouse')).body.repairs;
+      const repairs=await read();
+      expect(repairs).toHaveLength(1);
+      expect(repairs[0]).toMatchObject({fixed_on:'2025-07-13',notes:'Two coats',location:{key:'wall-north'}});
+      const change={fixed_on:'2025-07-12',notes:'Primer and two coats'};
+      expect((await call('PATCH',b+'/repairs/'+repairs[0].id,change,'owner')).status).toBe(404);
+      expect((await call('PATCH',path+'/repairs/'+repairs[0].id,change,'spouse')).status).toBe(200);
+      await call('PATCH',task,{done_at:null},'spouse');
+      await call('PATCH',task,fix,'spouse');
+      expect(await read()).toHaveLength(2);
+      await call('DELETE','/api/projects/'+pj.id,null,'owner');
+      await call('DELETE','/api/projects/'+pj.id+'?permanent=true',null,'owner');
+      expect(await read()).toContainEqual(expect.objectContaining({...change,task_id:null}));
+      expect((await call('PUT',path,{revision:1,floors:[{...floor,walls:[],notes:{}}]},'spouse')).status).toBe(400);
+    });
+  });
+
   it('ends sessions when a user is disabled, and stops self-lockout', async () => {
     const list = (await call('GET', '/api/users', null, 'owner')).body;
     const acc = list.find((u) => u.email === 'accountant@example.com');

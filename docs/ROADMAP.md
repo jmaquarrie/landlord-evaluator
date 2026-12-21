@@ -3,6 +3,7 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] Draw [property floor plans](FLOOR-PLANS.md) on a metre grid, label rooms, record finishes and track project tasks and dated repairs by wall or square.
 - [x] F-193–F-225. Simplify Today and record actions, add calendar filters and shortcuts, improve task and Gantt editing on phones, capture business contacts and add recipe routing and live action countdowns. [Checks for the owner](DEC21-UAT.md).
 - [x] [Record activity](AI-RECORDS.md#activity-calls-and-recipe-history). Link notes, changes, calls, one-shot and reusable recipe outcomes to the relevant records.
 - [x] [Cross-screen Hermes changes](AI-RECORDS.md). Look up supported records and custom fields, review changes on Today and apply approved edits through the existing domain rules.
@@ -279,4 +280,5 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] One Email settings page: a single list of email accounts (import every email, track sent mail, last email seen), one card for what counts as property mail, replies, the optional Hermes job and the contact lists that were in Rules. The n8n setup guide moved here from the Email page.
 - [x] AI triage for n8n importing every email: rules first, then the email agent decides property-related and urgent; skipped mail listed for review (migration 047, `domain/emailTriage.js`).
 - [x] Optimisation: Settings sections and the Drive picker load on demand (Settings chunk 155 kB to 86 kB, first load 326 kB to 306 kB); removed unused screens and duplicate email settings code.
+- [x] Speed pass: API replies are gzip/brotli compressed (@fastify/compress), the build writes .br/.gz copies that the server sends as they are, hashed files under assets/ are cached for a year (index.html is checked every visit), sign-in check is one query, identical GETs in flight share one request (`src/os/api.js`), Today no longer downloads the Projects, Property, Growth pages or the chart library before it shows (`src/os/summaries.js`), and long task lists skip off-screen layout. First visit on a 20 Mbit/s link: 1.6 s to 0.5 s; data sent across all screens 9.9 MB to 1.2 MB.
 

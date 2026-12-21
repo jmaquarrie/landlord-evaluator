@@ -146,14 +146,8 @@ export default function Investor() {
 
 // Reports read saved data. Leaving a deal immediately after an edit can beat
 // its debounced autosave. Reuse the store's queue before requesting a report.
-export function useDealReport(path, query = {}) {
-  const { server, syncNow } = useStore();
-  const connected = Boolean(server.lastSync);
-  return useLoad(async () => {
-    if (connected) await syncNow(false);
-    return api.get(path, query);
-  }, JSON.stringify([path, query, connected]));
-}
+export { useDealReport } from '../summaries.js';
+import { useDealReport } from '../summaries.js';
 
 export function Business({ compact = false }) {
   const session = useSession();
