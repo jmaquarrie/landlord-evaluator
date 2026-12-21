@@ -8,6 +8,7 @@ import { Button, Card, Notice, Select, Tag, cx, Stat } from '../../components/ui
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityChip, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
+import { hashQuery } from '../../router.js';
 import { dayMonth, todayIso } from '../format.js';
 
 export const INCOME = '#0B7A5E'; // teal: money in
@@ -26,7 +27,16 @@ export function taxYears(n = 4) {
   return Array.from({ length: n }, (_, i) => ({ value: String(y - i), label: `${y - i}/${String(y - i + 1).slice(2)}` }));
 }
 
-/** "From FreeAgent · fetched 3 Dec 09:10 · Fetch now". Owners can fetch; everyone sees the age. */
+function CogIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+    </svg>
+  );
+}
+
+/** Condensed 1-line FreeAgent sync bar: updated date/time, sync button, settings cog. */
 export function SyncBar({ books, onSynced }) {
   const session = useSession();
   const [busy, setBusy] = useState(false);
@@ -55,16 +65,31 @@ export function SyncBar({ books, onSynced }) {
   const errors = connected.filter((c) => c.last_error);
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white px-4 py-2.5 text-sm">
-        <span className="flex flex-wrap items-center gap-2">
-          <span className={cx('h-2 w-2 rounded-full', connected.length ? 'bg-teal' : 'bg-muted/40')} aria-hidden="true" />
-          {connected.length
-            ? <span><span className="font-medium">From FreeAgent</span><span className="text-muted"> · {connected.length} account{connected.length === 1 ? '' : 's'} · fetched {when(last)}</span></span>
-            : <span className="text-muted">No FreeAgent account connected yet</span>}
+      <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-3 py-1.5 text-xs">
+        <span className="flex min-w-0 items-center gap-2 truncate">
+          <span className={cx('h-2 w-2 shrink-0 rounded-full', connected.length ? 'bg-teal' : 'bg-muted/40')} aria-hidden="true" />
+          <span className="truncate text-muted">
+            {connected.length
+              ? `FreeAgent · Updated ${when(last)}`
+              : 'FreeAgent · Not connected'}
+          </span>
         </span>
-        <span className="flex items-center gap-2">
-          {connected.length > 0 && session.isOwner && <Button size="sm" variant="primary" disabled={busy} onClick={fetchNow}>{busy ? 'Fetching…' : 'Fetch now'}</Button>}
-          {session.isOwner && <a href="#/settings/freeagent" className="text-xs font-medium text-teal underline">{connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'}</a>}
+        <span className="flex shrink-0 items-center gap-1.5">
+          {connected.length > 0 && session.isOwner && (
+            <Button size="sm" variant="primary" disabled={busy} onClick={fetchNow}>
+              {busy ? 'Syncing…' : 'Sync'}
+            </Button>
+          )}
+          {session.isOwner && (
+            <a
+              href="#/settings/freeagent"
+              aria-label={connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'}
+              title={connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-white text-muted transition hover:border-teal/40 hover:bg-paper hover:text-ink"
+            >
+              <CogIcon />
+            </a>
+          )}
         </span>
       </div>
       <ErrorNotice error={error} />
@@ -121,11 +146,22 @@ export function CategoryList({ rows, limit = 8 }) {
   const max = Math.max(1, ...costs.map((c) => -c.amount));
   if (!costs.length) return <p className="text-sm text-muted">No costs this year.</p>;
   return (
-    <ul className="space-y-2.5">
+    <ul className="space-y-1">
       {costs.map((c) => (
         <li key={c.category}>
-          <div className="flex justify-between text-sm"><span>{c.category}</span><span className="tabular-nums">{gbp2(-c.amount)}</span></div>
-          <div className="mt-1 h-1.5 rounded-full bg-paper"><div className="h-1.5 rounded-full" style={{ width: `${(-c.amount / max) * 100}%`, background: COSTS }} /></div>
+          <a
+            href={`#/finance/transactions?dir=out&category=${encodeURIComponent(c.category)}`}
+            className="block rounded-lg px-2 py-1.5 transition hover:bg-paper"
+            title={`View ${c.category} costs`}
+          >
+            <div className="flex justify-between gap-2 text-sm">
+              <span className="truncate font-medium text-ink">{c.category}</span>
+              <span className="shrink-0 tabular-nums">{gbp2(-c.amount)}</span>
+            </div>
+            <div className="mt-1 h-1.5 rounded-full bg-paper">
+              <div className="h-1.5 rounded-full" style={{ width: `${(-c.amount / max) * 100}%`, background: COSTS }} />
+            </div>
+          </a>
         </li>
       ))}
     </ul>
@@ -148,7 +184,9 @@ export function BooksOverview({ filter }) {
       <div className="flex justify-end"><Select value={year} onChange={setYear} options={taxYears()} aria-label="Tax year" /></div>
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <KpiTile label={`Money in ${b.label}`} value={gbp(b.totals.income)} />
-        <KpiTile label="Costs" value={gbp(b.totals.costs)} />
+        <a href="#/finance/transactions?dir=out" className="block rounded-xl transition hover:ring-1 hover:ring-teal/40">
+          <KpiTile label="Costs" value={gbp(b.totals.costs)} />
+        </a>
         <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint="Before tax, revenue only" />
         <KpiTile label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint={debt ? `Borrowing ${gbp(debt)}` : `${b.bank.length} account${b.bank.length === 1 ? '' : 's'}`} />
       </div>
@@ -176,17 +214,35 @@ export function KpiTile(props) {
 
 /** Finance > Transactions: every bank line FreeAgent has, with its category. Read-only. */
 export function Transactions({ filter }) {
+  const initialQuery = hashQuery();
   const [year, setYear] = useState(taxYears()[0].value);
   const [status, setStatus] = useState('');
-  const [q, setQ] = useState('');
-  const [term, setTerm] = useState('');
+  const [dir, setDir] = useState(() => (initialQuery.dir === 'out' || initialQuery.dir === 'in' ? initialQuery.dir : ''));
+  const [category, setCategory] = useState(() => initialQuery.category || '');
+  const [q, setQ] = useState(() => initialQuery.q || '');
+  const [term, setTerm] = useState(() => (initialQuery.q || '').trim());
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t); }, [q]);
+  useEffect(() => {
+    const sync = () => {
+      const next = hashQuery();
+      setDir(next.dir === 'out' || next.dir === 'in' ? next.dir : '');
+      setCategory(next.category || '');
+    };
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
   const from = `${year}-04-06`;
   const to = `${Number(year) + 1}-04-05`;
   const key = `${JSON.stringify(filter)}-${year}-${status}-${term}`;
   const lines = useLoad(() => api.get('/api/reports/bank-lines', { ...filter, from, to, status: status || undefined, q: term || undefined, limit: 5000 }), `bank-${key}`);
   const books = useBooks(filter, year);
-  const rows = lines.data || [];
+  const rawRows = lines.data || [];
+  const rows = rawRows.filter((r) => {
+    if (dir === 'out' && !(Number(r.amount) < 0)) return false;
+    if (dir === 'in' && !(Number(r.amount) > 0)) return false;
+    if (category && String(r.category || '').toLowerCase() !== category.toLowerCase()) return false;
+    return true;
+  });
   const inSum = rows.filter((r) => r.amount > 0).reduce((t, r) => t + Number(r.amount), 0);
   const outSum = rows.filter((r) => r.amount < 0).reduce((t, r) => t - Number(r.amount), 0);
   return (
@@ -196,9 +252,18 @@ export function Transactions({ filter }) {
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description or category" aria-label="Search transactions"
             className="h-9 min-w-0 w-full rounded-lg border border-line bg-white px-3 text-sm focus:border-teal focus:outline-none sm:min-w-[220px] sm:flex-1" />
+          <Select value={dir} onChange={setDir} aria-label="Direction" options={[{ value: '', label: 'All flows' }, { value: 'out', label: 'Costs (out)' }, { value: 'in', label: 'Income (in)' }]} />
           <Select value={status} onChange={setStatus} aria-label="Status" options={[{ value: '', label: 'All lines' }, { value: 'explained', label: 'Explained' }, { value: 'unexplained', label: 'To explain in FreeAgent' }]} />
           <Select value={year} onChange={setYear} aria-label="Tax year" options={taxYears()} />
         </div>
+        {(dir || category) && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-paper/50 px-4 py-2 text-xs">
+            <span className="font-medium text-muted">Filtered:</span>
+            {dir && <Tag tone="accent">{dir === 'out' ? 'Costs only' : 'Income only'}</Tag>}
+            {category && <Tag tone="accent">Category: {category}</Tag>}
+            <Button size="sm" variant="ghost" onClick={() => { setDir(''); setCategory(''); }}>Clear</Button>
+          </div>
+        )}
         <ErrorNotice error={lines.error} onRetry={lines.reload} />
         {lines.loading ? <Loading /> : (
           <Table rows={rows}

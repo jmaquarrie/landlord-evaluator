@@ -28,7 +28,6 @@ export default function TodayPage() {
       <PageHeader
         eyebrow={`${date}${session.entity ? ` · ${session.entity.name}` : ''}`}
         title={`${greeting()}${name ? `, ${name}` : ''}.`}
-        subtitle={session.status === 'ready' ? 'Your concise daily overview — open any card or report below for full detail.' : undefined}
       />
       {session.status === 'ready' ? <Dashboard /> : (
         <div className="space-y-2.5">

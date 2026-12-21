@@ -380,7 +380,9 @@ function FinanceDashboardView() {
           {on('kpis') && (
             <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
               <KpiTile label={`Money in ${b.label}`} value={gbp(b.totals.income)} />
-              <KpiTile label="Costs" value={gbp(b.totals.costs)} />
+              <a href="#/finance/transactions?dir=out" className="block rounded-xl transition hover:ring-1 hover:ring-teal/40">
+                <KpiTile label="Costs" value={gbp(b.totals.costs)} />
+              </a>
               <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint={b.totals.income ? `${Math.round((b.totals.net / b.totals.income) * 100)}% margin` : 'Before tax'} />
               <KpiTile label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint="FreeAgent balances" />
               <KpiTile label="Portfolio value" value={h ? gbp(h.value) : '—'} hint={h?.ltv != null ? `LTV ${h.ltv}%` : 'Add valuations'} />

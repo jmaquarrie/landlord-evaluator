@@ -1031,16 +1031,16 @@ function CalendarView({ initialId = null }) {
       <ErrorNotice error={data.error} onRetry={data.reload} />
 
       <Card padded={false}>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2 border-b border-line px-2.5 py-2 sm:px-4 sm:py-2.5">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-2">
             <Button size="sm" onClick={() => setMonth((m) => shiftMonth(m, -1))} aria-label="Previous month">
-              ← Prev
+              ←<span className="hidden sm:inline"> Prev</span>
             </Button>
-            <h2 className="min-w-[160px] text-center font-display text-base font-semibold text-ink">
+            <h2 className="min-w-0 truncate text-center font-display text-sm font-semibold text-ink sm:min-w-[160px] sm:text-base">
               {formatMonthTitle(month)}
             </h2>
             <Button size="sm" onClick={() => setMonth((m) => shiftMonth(m, 1))} aria-label="Next month">
-              Next →
+              <span className="hidden sm:inline">Next </span>→
             </Button>
           </div>
           <Button size="sm" variant="ghost" onClick={() => setMonth(todayIso.slice(0, 7))}>
@@ -1051,82 +1051,95 @@ function CalendarView({ initialId = null }) {
         {data.loading && !data.data ? (
           <Loading />
         ) : (
-          <div className="overflow-x-auto">
-            <div className="min-w-[680px]">
-              <div className="grid grid-cols-7 border-b border-line bg-paper text-center text-[11px] font-semibold uppercase tracking-wide text-muted">
-                {WEEKDAYS.map((d) => (
-                  <div key={d} className="py-2">
-                    {d}
-                  </div>
-                ))}
-              </div>
-              <div className="grid grid-cols-7">
-                {cells.map((cell) => {
-                  const list = byDate[cell.iso] || [];
-                  const isToday = cell.iso === todayIso;
-                  return (
-                    <div
-                      key={cell.iso}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => setScheduleDate(cell.iso)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setScheduleDate(cell.iso);
-                        }
-                      }}
-                      className={cx(
-                        'min-h-[108px] cursor-pointer border-b border-r border-line p-1.5 text-left transition hover:bg-paper/70 [&:nth-child(7n)]:border-r-0',
-                        !cell.inMonth && 'bg-paper/40 text-muted',
-                      )}
-                    >
-                      <div className="mb-1 flex items-center justify-between">
-                        <span
-                          className={cx(
-                            'inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium',
-                            isToday ? 'bg-ink text-lime font-semibold' : cell.inMonth ? 'text-ink' : 'text-muted',
-                          )}
-                        >
-                          {cell.day}
-                        </span>
-                        {list.length > 0 && <span className="text-[10px] text-muted">{list.length}</span>}
-                      </div>
-                      <div className="space-y-1">
-                        {list.map((v) => {
-                          const isEvent = v.event_type === 'event';
-                          return (
-                            <button
-                              key={v.id}
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setActiveId(v.id);
-                              }}
-                              className={cx(
-                                'block w-full truncate rounded border px-1.5 py-1 text-left text-xs transition',
-                                v.status === 'cancelled'
-                                  ? 'border-line bg-paper text-muted line-through'
-                                  : v.status === 'completed'
-                                    ? 'border-teal/30 bg-teal-soft text-teal'
-                                    : isEvent
-                                      ? 'border-sky-200 bg-sky-50/70 text-ink hover:border-teal'
-                                      : 'border-line bg-white text-ink hover:border-teal',
-                              )}
-                            >
-                              <span className="font-semibold tabular-nums">
-                                {new Date(v.scheduled_for).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
-                              </span>{' '}
-                              {v.calendar_target === 'personal' && <span className="text-[10px] font-semibold text-indigo-700">[P] </span>}
-                              {v.title}
-                            </button>
-                          );
-                        })}
-                      </div>
+          <div className="w-full overflow-hidden">
+            <div className="grid grid-cols-7 border-b border-line bg-paper text-center text-[10px] font-semibold uppercase tracking-wide text-muted sm:text-[11px]">
+              {WEEKDAYS.map((d) => (
+                <div key={d} className="py-1.5 sm:py-2">
+                  <span className="sm:hidden">{d.slice(0, 1)}</span>
+                  <span className="hidden sm:inline">{d}</span>
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-7">
+              {cells.map((cell) => {
+                const list = byDate[cell.iso] || [];
+                const isToday = cell.iso === todayIso;
+                return (
+                  <div
+                    key={cell.iso}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setScheduleDate(cell.iso)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setScheduleDate(cell.iso);
+                      }
+                    }}
+                    className={cx(
+                      'min-w-0 min-h-[54px] cursor-pointer border-b border-r border-line p-1 text-left transition hover:bg-paper/70 sm:min-h-[108px] sm:p-1.5 [&:nth-child(7n)]:border-r-0',
+                      !cell.inMonth && 'bg-paper/40 text-muted',
+                    )}
+                  >
+                    <div className="mb-0.5 flex items-center justify-between sm:mb-1">
+                      <span
+                        className={cx(
+                          'inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-medium sm:h-6 sm:w-6 sm:text-xs',
+                          isToday ? 'bg-ink text-lime font-semibold' : cell.inMonth ? 'text-ink' : 'text-muted',
+                        )}
+                      >
+                        {cell.day}
+                      </span>
+                      {list.length > 0 && <span className="hidden text-[10px] text-muted sm:inline">{list.length}</span>}
                     </div>
-                  );
-                })}
-              </div>
+                    {list.length > 0 && (
+                      <div className="flex flex-wrap gap-0.5 px-0.5 sm:hidden">
+                        {list.slice(0, 3).map((v) => (
+                          <span
+                            key={v.id}
+                            className={cx(
+                              'h-1.5 w-1.5 rounded-full',
+                              v.status === 'cancelled' ? 'bg-muted/40' : v.event_type === 'event' ? 'bg-sky-500' : 'bg-teal',
+                            )}
+                          />
+                        ))}
+                        {list.length > 3 && <span className="text-[9px] leading-none text-muted">+{list.length - 3}</span>}
+                      </div>
+                    )}
+                    <div className="hidden space-y-1 sm:block">
+                      {list.map((v) => {
+                        const isEvent = v.event_type === 'event';
+                        return (
+                          <button
+                            key={v.id}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveId(v.id);
+                            }}
+                            className={cx(
+                              'block w-full truncate rounded border px-1.5 py-1 text-left text-xs transition',
+                              v.status === 'cancelled'
+                                ? 'border-line bg-paper text-muted line-through'
+                                : v.status === 'completed'
+                                  ? 'border-teal/30 bg-teal-soft text-teal'
+                                  : isEvent
+                                    ? 'border-sky-200 bg-sky-50/70 text-ink hover:border-teal'
+                                    : 'border-line bg-white text-ink hover:border-teal',
+                            )}
+                          >
+                            <span className="font-semibold tabular-nums">
+                              {new Date(v.scheduled_for).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                            </span>{' '}
+                            {v.calendar_target === 'personal' && <span className="text-[10px] font-semibold text-indigo-700">[P] </span>}
+                            {v.title}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

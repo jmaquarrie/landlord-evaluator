@@ -126,7 +126,7 @@ function InboxPin({ count, status }) {
   );
 }
 
-function InboxMapPopup({ rows, search, buyBox, onConvert, busyId }) {
+function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
   return (
     <div className="max-h-60 divide-y divide-line overflow-y-auto text-ink">
       {rows.map((item) => {
@@ -156,7 +156,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, busyId }) {
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <Button
                 size="sm"
-                onClick={() => navigate('/deal-inbox?item=' + encodeURIComponent(item.id))}
+                onClick={() => navigate('/deal-inbox/' + encodeURIComponent(item.id))}
               >
                 Inspect
               </Button>
@@ -165,14 +165,24 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, busyId }) {
                   Open deal →
                 </a>
               ) : item.status !== 'dismissed' ? (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={busyId === item.id}
-                  onClick={() => onConvert(item)}
-                >
-                  {busyId === item.id ? 'Saving…' : 'Save to pipeline'}
-                </Button>
+                <>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={busyId === item.id}
+                    onClick={() => onConvert(item)}
+                  >
+                    {busyId === item.id ? 'Saving…' : 'Save to pipeline'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busyId === item.id}
+                    onClick={() => onDismiss(item)}
+                  >
+                    Dismiss
+                  </Button>
+                </>
               ) : null}
               {l.url && (
                 <a href={l.url} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-teal underline">
@@ -324,6 +334,24 @@ function DealInboxMap({ items, search, reload }) {
     }
   };
 
+  const dismissItem = async (item) => {
+    setBusyId(item.id);
+    setActionError(null);
+    try {
+      await api.patch('/api/research/inbox/' + item.id, {
+        updated_at: item.updated_at,
+        status: 'dismissed',
+      });
+      setPreview(null);
+      window.dispatchEvent(new Event('nectar:inbox'));
+      await reload();
+    } catch (e) {
+      setActionError(e);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <Card padded={false} className="overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
@@ -333,7 +361,7 @@ function DealInboxMap({ items, search, reload }) {
               ? 'Locating listings…'
               : `${items.length - missing.length} of ${items.length} listings on the map`}
           </h2>
-          <p className="text-xs text-muted">Click a marker to inspect, open the listing, or save straight to your pipeline.</p>
+          <p className="text-xs text-muted">Click a marker to inspect, open the listing, dismiss, or save straight to your pipeline.</p>
         </div>
       </div>
       {actionError && (
@@ -387,6 +415,7 @@ function DealInboxMap({ items, search, reload }) {
                   search={search}
                   buyBox={buyBox}
                   onConvert={convertToPipeline}
+                  onDismiss={dismissItem}
                   busyId={busyId}
                 />,
                 popupContainer,

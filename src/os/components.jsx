@@ -395,7 +395,7 @@ function Review({ attachment, entity_id, projectId, config }) {
   );
 }
 
-export function AttachmentsPanel({ recordType, recordId, canWrite = true, title = 'Documents and photos' }) {
+export function AttachmentsPanel({ recordType, recordId, canWrite = true, title = 'Documents and photos', compact = false }) {
   const files = useLoad(() => api.get(`/api/attachments/${recordType}/${recordId}`), `${recordType}/${recordId}`);
   const session = useSession();
   const hasText = session.isOwner && files.data?.some(a => ['ok','ocr'].includes(a.text_status));
@@ -477,9 +477,19 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
     }
   };
   return (
-    <Card title={title} subtitle="Certificates, invoices and photos">
+    <Card
+      title={title}
+      subtitle={compact ? undefined : 'Certificates, invoices and photos'}
+      actions={compact && canWrite ? (
+        <div className="flex items-center gap-1.5">
+          <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Uploading…' : '+ Upload'}</Button>
+          {canDrive && <Button size="sm" variant="ghost" disabled={busy} onClick={fromDrive}>Drive</Button>}
+          <input ref={input} type="file" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
+        </div>
+      ) : undefined}
+    >
       <ErrorNotice error={error || files.error} />
-      {canWrite && (
+      {!compact && canWrite && (
         <div
           className="mb-3 rounded-lg border border-dashed border-line bg-paper/50 p-3 text-center"
           onDragOver={(e) => e.preventDefault()}
@@ -506,7 +516,7 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
           <input ref={input} type="file" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
         </div>
       )}
-      {(files.data?.length > 0 || q) && (
+      {!compact && (files.data?.length > 0 || q) && (
         <input type="search" aria-label="Search inside documents" placeholder="Search inside documents" value={q} onChange={(e) => setQ(e.target.value)}
           className="mb-3 h-10 w-full rounded-full border border-line bg-paper px-4 text-sm placeholder:text-muted/70 focus:border-ink/30 focus:outline-none" />
       )}
@@ -527,24 +537,36 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
       ) : files.data?.length ? (
         <ul className="divide-y divide-line">
           {files.data.map((a) => (
-            <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5">
-              <Thumb att={a} />
-              <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium text-teal hover:underline" onClick={() => open(a).catch(setError)}>
+            <li key={a.id} className={cx('flex items-center gap-2', compact ? 'py-1.5 text-xs' : 'flex-wrap gap-3 py-2.5')}>
+              {!compact && <Thumb att={a} />}
+              <button type="button" className={cx('min-w-0 flex-1 truncate text-left font-medium text-teal hover:underline', compact ? 'text-xs' : 'text-sm')} onClick={() => open(a).catch(setError)}>
                 {a.filename}
               </button>
-              {a.tags?.map((t) => <Tag key={t}>{t}</Tag>)}
-              {a.storage === 'gdrive-link' ? <Tag tone="accent" title="Linked from your Google Drive">From Drive</Tag> : a.drive_file_id && <Tag tone="success" title="A copy is in Google Drive">Drive</Tag>}
+              {!compact && a.tags?.map((t) => <Tag key={t}>{t}</Tag>)}
+              {a.storage === 'gdrive-link' ? <Tag tone="accent" title="Linked from your Google Drive">{compact ? 'Drive' : 'From Drive'}</Tag> : !compact && a.drive_file_id && <Tag tone="success" title="A copy is in Google Drive">Drive</Tag>}
               {a.text_status === 'ocr_pending' && <Tag title="Reading the text from this scan">Reading…</Tag>}
-              {a.text_status === 'no_text' && <Tag title="No text found, so it won't show in searches">No text</Tag>}
-              <span className="text-xs text-muted">{Math.max(1, Math.round((a.size || 0) / 1024))} KB · {a.created_at?.slice(0, 10)}</span>
-              {session.isOwner && reviewConfig.data?.aiAvailable && ['ok','ocr'].includes(a.text_status) &&
+              {a.text_status === 'no_text' && !compact && <Tag title="No text found, so it won't show in searches">No text</Tag>}
+              <span className="shrink-0 text-[11px] text-muted">{compact ? a.created_at?.slice(5, 10) : `${Math.max(1, Math.round((a.size || 0) / 1024))} KB · ${a.created_at?.slice(0, 10)}`}</span>
+              {!compact && session.isOwner && reviewConfig.data?.aiAvailable && ['ok','ocr'].includes(a.text_status) &&
                 <div className="order-last w-full"><Insights config={reviewConfig.data} attachment={a.id} projectId={recordType==='project'?recordId:null}/></div>}
-              {canWrite && <Button size="sm" variant="ghost" onClick={() => remove(a)} aria-label={`Delete ${a.filename}`}>Delete</Button>}
+              {canWrite && (
+                compact ? (
+                  <button type="button" onClick={() => remove(a)} aria-label={`Delete ${a.filename}`} className="shrink-0 text-xs text-muted hover:text-rose-700">×</button>
+                ) : (
+                  <Button size="sm" variant="ghost" onClick={() => remove(a)} aria-label={`Delete ${a.filename}`}>Delete</Button>
+                )
+              )}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted">No files yet.</p>
+        <div
+          className={cx('text-muted', compact ? 'rounded-md border border-dashed border-line bg-paper/40 px-2.5 py-2 text-center text-xs' : 'text-sm')}
+          onDragOver={compact && canWrite ? (e) => e.preventDefault() : undefined}
+          onDrop={compact && canWrite ? (e) => { e.preventDefault(); upload(e.dataTransfer.files); } : undefined}
+        >
+          {compact ? 'No files yet — drop here or click + Upload' : 'No files yet.'}
+        </div>
       )}
     </Card>
   );

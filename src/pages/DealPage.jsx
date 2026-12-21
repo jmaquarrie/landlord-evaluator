@@ -160,7 +160,7 @@ export default function DealPage({ id, tab = 'brr' }) {
       </ol>
 
       {a.needsAppraisal?<Notice tone="warning">
-        <a href={'#/deal/'+deal.id+'/brr'} className="font-semibold underline">Finish the appraisal</a> · Enter {a.missing.map(k=>({purchasePrice:'purchase price',rent:'monthly rent',arv:'value after works',refurbCost:'refurb cost',monthsToRefi:'months to refinance'})[k]).join(', ')}.
+        <a href={'#/deal/'+deal.id+'/brr'} className="font-semibold underline">Finish the appraisal</a> · Enter {a.missing.map(k=>({purchasePrice:'purchase price',rent:'monthly rent',arv:'value after works',refurbCost:'refurb cost',monthsToRefi:'months to refinance (under BRR › Deal inputs, or select direct mortgage)'})[k]).join(', ')}.
         {' '}Check any missing listing details before making an offer.
       </Notice>:<div className="grid grid-cols-2 gap-4 md:grid-cols-5">
         <Stat
