@@ -1,0 +1,206 @@
+// Settings > Notifications: choose which item types appear in the Notification Center
+// and manage dismissed (hidden) notifications.
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Card, Notice, Tag, Toggle } from '../../components/ui.jsx';
+import { NOTIFICATION_GROUPS, availableNotificationTypes } from '../../lib/notifications.js';
+import { api, useLoad } from '../api.js';
+import { ErrorNotice, Loading } from '../components.jsx';
+import { useNotificationCenter } from '../components/NotificationCenter.jsx';
+import { useSession } from '../session.jsx';
+
+export default function NotificationSettings() {
+  const session = useSession();
+  const nc = useNotificationCenter();
+  const available = useMemo(() => availableNotificationTypes(session.isOwner), [session.isOwner]);
+  const settingsLoad = useLoad(
+    () => api.get('/api/notifications/settings'),
+    `notification-settings-${session.me?.user?.id || 'owner'}`,
+  );
+
+  const [disabledTypes, setDisabledTypes] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState(null);
+  const [error, setError] = useState(null);
+  const [restoring, setRestoring] = useState(false);
+
+  useEffect(() => {
+    if (settingsLoad.data) {
+      setDisabledTypes(settingsLoad.data.disabledTypes || []);
+    }
+  }, [settingsLoad.data]);
+
+  const disabledSet = useMemo(() => new Set(disabledTypes), [disabledTypes]);
+  const enabledCount = available.filter((t) => !disabledSet.has(t.id)).length;
+  const dismissedCount = nc?.data?.dismissedCount || 0;
+
+  const persist = async (nextDisabled, message) => {
+    const prev = disabledTypes;
+    setDisabledTypes(nextDisabled);
+    setSaving(true);
+    setError(null);
+    setStatus(null);
+    try {
+      const res = await api.put('/api/notifications/settings', { disabledTypes: nextDisabled });
+      setDisabledTypes(res?.disabledTypes || nextDisabled);
+      settingsLoad.setData(res);
+      window.dispatchEvent(new Event('nectar:notifications'));
+      setStatus(message);
+    } catch (err) {
+      setDisabledTypes(prev);
+      setError(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleType = (typeId, nextEnabled) => {
+    const next = nextEnabled
+      ? disabledTypes.filter((id) => id !== typeId)
+      : [...disabledTypes.filter((id) => id !== typeId), typeId];
+    persist(next, nextEnabled ? 'Added back to notifications.' : 'Removed from notifications.');
+  };
+
+  const enableAll = () => {
+    persist([], 'All notification item types enabled.');
+  };
+
+  const disableAll = () => {
+    persist(
+      available.map((t) => t.id),
+      'All notification item types turned off.',
+    );
+  };
+
+  const restoreDismissed = async () => {
+    setRestoring(true);
+    setError(null);
+    setStatus(null);
+    try {
+      const res = await api.del('/api/notifications/dismiss');
+      window.dispatchEvent(new Event('nectar:notifications'));
+      setStatus(
+        res?.restored > 0
+          ? `Restored ${res.restored} dismissed notification${res.restored === 1 ? '' : 's'}.`
+          : 'No dismissed notifications to restore.',
+      );
+    } catch (err) {
+      setError(err);
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  const grouped = useMemo(
+    () =>
+      NOTIFICATION_GROUPS.map((group) => ({
+        ...group,
+        items: available.filter((t) => t.group === group.id),
+      })).filter((g) => g.items.length > 0),
+    [available],
+  );
+
+  return (
+    <div className="space-y-3 sm:space-y-4">
+      <Card
+        title="Notification center"
+        subtitle="Choose which attention item types appear in the top-right notifications panel and badge count. Turning a type off only removes it from notifications; the underlying records stay unchanged."
+        actions={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Tag tone={enabledCount === 0 ? 'neutral' : 'accent'} className="tabular-nums">
+              {enabledCount} of {available.length} enabled
+            </Tag>
+            {nc && (
+              <Button size="sm" onClick={() => nc.setOpen(true)}>
+                Open panel
+              </Button>
+            )}
+          </div>
+        }
+      >
+        <ErrorNotice error={error || settingsLoad.error} onRetry={settingsLoad.reload} />
+        {status && (
+          <div className="mb-3">
+            <Notice tone="success">{status}</Notice>
+          </div>
+        )}
+
+        {settingsLoad.loading && !settingsLoad.data ? (
+          <Loading />
+        ) : (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={saving || enabledCount === available.length}
+                onClick={enableAll}
+              >
+                Enable all
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={saving || enabledCount === 0}
+                onClick={disableAll}
+              >
+                Disable all
+              </Button>
+              {saving && <span className="text-xs text-muted">Saving…</span>}
+            </div>
+
+            {grouped.map((group) => (
+              <div key={group.id} className="space-y-2">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  {group.label}
+                </h3>
+                <div className="divide-y divide-line rounded-xl border border-line bg-paper/35">
+                  {group.items.map((item) => {
+                    const isEnabled = !disabledSet.has(item.id);
+                    return (
+                      <div key={item.id} className="flex items-start justify-between gap-3 px-3.5 py-2.5">
+                        <div className="min-w-0 flex-1">
+                          <Toggle
+                            checked={isEnabled}
+                            onChange={(checked) => toggleType(item.id, checked)}
+                            label={
+                              <span className="font-medium text-ink">{item.label}</span>
+                            }
+                            hint={item.description}
+                          />
+                        </div>
+                        <Tag tone={isEnabled ? item.tone : 'neutral'} className="mt-0.5 shrink-0">
+                          {isEnabled ? 'Shown' : 'Hidden'}
+                        </Tag>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <Card
+        title="Dismissed notifications"
+        subtitle="Dismissing a notification only hides it from your notifications list. Restore them anytime if you want to see them again."
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <p className="text-muted">
+            {dismissedCount > 0
+              ? `You currently have ${dismissedCount} dismissed notification${dismissedCount === 1 ? '' : 's'} hidden from the panel.`
+              : 'No active notifications are currently hidden.'}
+          </p>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={restoring || dismissedCount === 0}
+            onClick={restoreDismissed}
+          >
+            {restoring ? 'Restoring…' : 'Restore all dismissed'}
+          </Button>
+        </div>
+      </Card>
+    </div>
+  );
+}

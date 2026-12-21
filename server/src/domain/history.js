@@ -75,6 +75,8 @@ const RECORD_LABELS = {
   area_lookups: 'area lookup',
   call_records: 'call',
   call: 'call',
+  notifications: 'notification',
+  notification_settings: 'notification setting',
 };
 
 const AI_JOB_LABELS = {
@@ -102,6 +104,7 @@ const VERB_PAST = {
   update: 'Updated',
   delete: 'Deleted',
   archive: 'Archived',
+  dismiss: 'Dismissed',
   restore: 'Restored',
   transfer: 'Transferred',
   purge: 'Purged',

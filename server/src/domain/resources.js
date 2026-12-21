@@ -153,7 +153,7 @@ export const RESOURCES = {
   tasks: {
     scope: { via: 'projects', col: 'project_id' },
     table: 'tasks',
-    columns: ['project_id', 'name', 'stage', 'owner_contact_id', 'depends_on', 'offset_days', 'due_on', 'done_at', 'data',
+    columns: ['project_id', 'name', 'stage', 'owner_contact_id', 'depends_on', 'offset_days', 'start_on', 'due_on', 'done_at', 'data',
       'parent_id', 'work_state', 'priority', 'description', 'tags', 'checklist'],
     json: ['data', 'checklist'],
     arrays: ['depends_on', 'tags'],

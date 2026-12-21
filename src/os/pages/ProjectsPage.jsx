@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../state/store.jsx';
 import { money } from '../fields.js';
 import { Button, Modal, Segmented, Select, Tag, TextInput, cx } from '../../components/ui.jsx';
@@ -9,6 +9,8 @@ import { entityFilter, useSession } from '../session.jsx';
 import { RefurbHistoryCard } from './ReviewPage.jsx';
 import { EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty } from '../components.jsx';
 import { dayMonth, daysUntil, todayIso } from '../format.js';
+import GanttChart from '../components/GanttChart.jsx';
+import TaskEditorModal from '../components/TaskEditorModal.jsx';
 
 const DEFAULT_KANBAN_COLUMNS = [
   { id: 'planning', label: 'Planning' },
@@ -95,18 +97,22 @@ export function projectProgress(tasks) {
 
 function Projects() {
   const session = useSession();
+  const { syncNow } = useStore();
   const hasServer = serverConfigured();
   const filter = { ...entityFilter(session), property_id: session.property?.id };
   const data = useLoad(async () => {
     const [projects, tasks] = await Promise.all([api.get('/api/projects', filter), api.get('/api/tasks', { limit: 5000 })]);
     return { projects, tasks };
   }, JSON.stringify(filter));
+  const contacts = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 2000 }), 'contacts');
+  const people = useMemo(() => new Map((contacts.data || []).map((c) => [c.id, c.name])), [contacts.data]);
   const [adding, setAdding] = useState(false);
+  const [editingTask, setEditingTask] = useState(null);
   const [type, setType] = useState('');
   const [view, setViewState] = useState(() => {
     try {
       const saved = localStorage.getItem(VIEW_STORAGE_KEY);
-      return ['list', 'kanban', 'calendar'].includes(saved) ? saved : 'list';
+      return ['list', 'kanban', 'calendar', 'gantt'].includes(saved) ? saved : 'list';
     } catch {
       return 'list';
     }
@@ -128,6 +134,29 @@ function Projects() {
 
   const templates = useLoad(() => api.get('/api/config/templates', { kind: 'project', all: 'true' }), 'tpl-all');
   const writable = session.entities.filter((e) => session.canWrite(e.id));
+
+  const replaceTask = (saved) => {
+    data.setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            tasks: prev.tasks.some((x) => x.id === saved.id)
+              ? prev.tasks.map((x) => (x.id === saved.id ? saved : x))
+              : [saved, ...prev.tasks],
+          }
+        : prev,
+    );
+  };
+
+  const saveTask = async (task, patch) => {
+    setActionError(null);
+    const saved = task.id ? await api.patch(`/api/tasks/${task.id}`, patch) : await api.post('/api/tasks', patch);
+    replaceTask(saved);
+    if (saved.done_at && session.isOwner && ['completion', 'refi', 'refi-complete'].includes(saved.data?.key)) {
+      syncNow().catch(() => {});
+    }
+    return saved;
+  };
 
   useEffect(() => {
     if (!hasServer || session.status !== 'ready') return undefined;
@@ -254,6 +283,7 @@ function Projects() {
                 { value: 'list', label: 'List' },
                 { value: 'kanban', label: 'Kanban' },
                 { value: 'calendar', label: 'Calendar' },
+                { value: 'gantt', label: 'Gantt' },
               ]}
             />
             {view === 'kanban' && session.isOwner && (
@@ -286,8 +316,16 @@ function Projects() {
       )}
       {data.loading ? <Loading /> : cards.length === 0 ? (
         <SectionEmpty title="No projects yet" body="Start with a blank project or choose a template with scheduled tasks." action={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New project</Button>} />
+      ) : view === 'gantt' ? (
+        <GanttChart
+          cards={cards}
+          people={people}
+          canWriteProject={(proj) => session.canWrite(proj.entity_id)}
+          onTaskClick={setEditingTask}
+          onUpdateTask={(task, patch) => saveTask(task, patch)}
+        />
       ) : view === 'calendar' ? (
-        <ProjectsCalendar cards={cards} />
+        <ProjectsCalendar cards={cards} onTask={setEditingTask} />
       ) : view === 'list' ? (
         <div className="w-full space-y-2">
           {cards.map(({ p, prog, colId }) => {
@@ -525,6 +563,32 @@ function Projects() {
       )}
       {session.isOwner && <div className="mt-3"><RefurbHistoryCard /></div>}
       {adding && <NewProjectModal entities={writable} defaultEntity={session.entity?.id} onClose={() => setAdding(false)} onSaved={(p) => navigate(`/tasks/${p.id}`)} />}
+      {editingTask && (
+        <TaskEditorModal
+          key={editingTask.id || 'new'}
+          task={editingTask}
+          projects={all}
+          rows={data.data?.tasks || []}
+          people={people}
+          canWrite={(() => {
+            const proj = all.find((x) => x.id === editingTask.project_id);
+            return proj ? session.canWrite(proj.entity_id) : false;
+          })()}
+          isOwner={session.isOwner}
+          onOneShot={editingTask.id ? () => navigate('/recipes/new?once=task&target=' + encodeURIComponent(editingTask.id)) : null}
+          onClose={() => setEditingTask(null)}
+          onSave={async (patch) => {
+            if (Object.keys(patch).length) await saveTask(editingTask, patch);
+            setEditingTask(null);
+          }}
+          onDelete={async () => {
+            await api.del(`/api/tasks/${editingTask.id}`);
+            data.setData((prev) => (prev ? { ...prev, tasks: prev.tasks.filter((t) => t.id !== editingTask.id) } : prev));
+            setEditingTask(null);
+          }}
+          onComment={replaceTask}
+        />
+      )}
       {colModal && (
         <Modal
           open
