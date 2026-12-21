@@ -5,6 +5,7 @@
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { FULL_ACCESS, forbidden, requireOwner } from './access.js';
+import { audit } from './audit.js';
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -1844,6 +1845,13 @@ export async function createCustomReport(db, body, { access = FULL_ACCESS } = {}
       await db.query('UPDATE custom_reports SET pinned_to_dashboard = $2 WHERE id = $1', [id, rows[0].pinned_to_dashboard]);
     }
   }
+  await audit(db, {
+    actor: access?.actor || 'owner',
+    action: 'create',
+    recordType: 'custom_reports',
+    recordId: id,
+    after: { id, name, object_type: objectType },
+  });
   const [enriched] = await attachReportDashboards(db, rows, access);
   return enriched;
 }
@@ -1876,6 +1884,14 @@ export async function updateCustomReport(db, id, body, { access = FULL_ACCESS } 
      WHERE id = $1 RETURNING *`,
     [id, name, description, objectType, JSON.stringify(config), pinned, pos, ownerOnly],
   );
+  await audit(db, {
+    actor: access?.actor || 'owner',
+    action: 'update',
+    recordType: 'custom_reports',
+    recordId: id,
+    before: { name: before.name, description: before.description, object_type: before.object_type },
+    after: { name, description, object_type: objectType },
+  });
   const [enriched] = await attachReportDashboards(db, rows, access);
   return enriched;
 }
@@ -1899,8 +1915,15 @@ export async function duplicateCustomReport(db, id, { access = FULL_ACCESS } = {
 
 export async function deleteCustomReport(db, id, { access = FULL_ACCESS } = {}) {
   requireOwner(access);
-  await getCustomReport(db, id, { access });
+  const before = await getCustomReport(db, id, { access });
   await db.query('DELETE FROM custom_reports WHERE id = $1', [id]);
+  await audit(db, {
+    actor: access?.actor || 'owner',
+    action: 'delete',
+    recordType: 'custom_reports',
+    recordId: id,
+    before: { id, name: before.name, object_type: before.object_type },
+  });
   return { ok: true, id };
 }
 
@@ -2000,6 +2023,13 @@ export async function createCustomDashboard(db, body, { access = FULL_ACCESS } =
         }
       }
     }
+    await audit(tx, {
+      actor: access?.actor || 'owner',
+      action: 'create',
+      recordType: 'custom_dashboards',
+      recordId: id,
+      after: { id, name, description, is_default: isDefault },
+    });
   };
   if (typeof db.transaction === 'function') await db.transaction(run);
   else await run(db);
@@ -2028,6 +2058,14 @@ export async function updateCustomDashboard(db, id, body, { access = FULL_ACCESS
         WHERE id = $1`,
       [id, name, description, isDefault, ownerOnly],
     );
+    await audit(tx, {
+      actor: access?.actor || 'owner',
+      action: 'update',
+      recordType: 'custom_dashboards',
+      recordId: id,
+      before: { name: before.name, description: before.description, is_default: before.is_default },
+      after: { name, description, is_default: isDefault },
+    });
   };
   if (typeof db.transaction === 'function') await db.transaction(run);
   else await run(db);
@@ -2056,6 +2094,13 @@ export async function duplicateCustomDashboard(db, id, { access = FULL_ACCESS } 
         [newDashId, r.id, r.position ?? i, Number(r.width) === 2 ? 2 : 1],
       );
     }
+    await audit(tx, {
+      actor: access?.actor || 'owner',
+      action: 'duplicate',
+      recordType: 'custom_dashboards',
+      recordId: newDashId,
+      after: { id: newDashId, name: copyName, source_id: id },
+    });
   };
   if (typeof db.transaction === 'function') await db.transaction(run);
   else await run(db);
@@ -2065,15 +2110,22 @@ export async function duplicateCustomDashboard(db, id, { access = FULL_ACCESS } 
 
 export async function deleteCustomDashboard(db, id, { access = FULL_ACCESS } = {}) {
   requireOwner(access);
-  const { rows } = await db.query('SELECT id FROM custom_dashboards WHERE id = $1', [id]);
+  const { rows } = await db.query('SELECT id, name FROM custom_dashboards WHERE id = $1', [id]);
   if (!rows[0]) throw notFound('Dashboard not found');
   await db.query('DELETE FROM custom_dashboards WHERE id = $1', [id]);
+  await audit(db, {
+    actor: access?.actor || 'owner',
+    action: 'delete',
+    recordType: 'custom_dashboards',
+    recordId: id,
+    before: { id, name: rows[0].name },
+  });
   return { ok: true, id };
 }
 
 export async function addReportToDashboard(db, dashboardId, body, { access = FULL_ACCESS } = {}) {
   requireOwner(access);
-  const { rows: dRows } = await db.query('SELECT id FROM custom_dashboards WHERE id = $1', [dashboardId]);
+  const { rows: dRows } = await db.query('SELECT id, name FROM custom_dashboards WHERE id = $1', [dashboardId]);
   if (!dRows[0]) throw notFound('Dashboard not found');
   const reportId = String(body?.report_id || '').trim();
   if (!reportId) throw badRequest('report_id is required');
@@ -2097,24 +2149,38 @@ export async function addReportToDashboard(db, dashboardId, body, { access = FUL
     );
   }
   await db.query('UPDATE custom_dashboards SET updated_at = now() WHERE id = $1', [dashboardId]);
+  await audit(db, {
+    actor: access?.actor || 'owner',
+    action: 'add_report',
+    recordType: 'custom_dashboards',
+    recordId: dashboardId,
+    after: { name: dRows[0].name, report_id: reportId, width },
+  });
   return getCustomDashboard(db, dashboardId, { access });
 }
 
 export async function removeReportFromDashboard(db, dashboardId, reportId, { access = FULL_ACCESS } = {}) {
   requireOwner(access);
-  const { rows: dRows } = await db.query('SELECT id FROM custom_dashboards WHERE id = $1', [dashboardId]);
+  const { rows: dRows } = await db.query('SELECT id, name FROM custom_dashboards WHERE id = $1', [dashboardId]);
   if (!dRows[0]) throw notFound('Dashboard not found');
   await db.query(
     'DELETE FROM custom_dashboard_reports WHERE dashboard_id = $1 AND report_id = $2',
     [dashboardId, reportId],
   );
   await db.query('UPDATE custom_dashboards SET updated_at = now() WHERE id = $1', [dashboardId]);
+  await audit(db, {
+    actor: access?.actor || 'owner',
+    action: 'remove_report',
+    recordType: 'custom_dashboards',
+    recordId: dashboardId,
+    after: { name: dRows[0].name, report_id: reportId },
+  });
   return getCustomDashboard(db, dashboardId, { access });
 }
 
 export async function updateDashboardLayout(db, dashboardId, body, { access = FULL_ACCESS } = {}) {
   requireOwner(access);
-  const { rows: dRows } = await db.query('SELECT id FROM custom_dashboards WHERE id = $1', [dashboardId]);
+  const { rows: dRows } = await db.query('SELECT id, name FROM custom_dashboards WHERE id = $1', [dashboardId]);
   if (!dRows[0]) throw notFound('Dashboard not found');
 
   const run = async (tx) => {
@@ -2173,6 +2239,16 @@ export async function updateDashboardLayout(db, dashboardId, body, { access = FU
       throw badRequest('Provide items or report_ids to update dashboard layout');
     }
     await tx.query('UPDATE custom_dashboards SET updated_at = now() WHERE id = $1', [dashboardId]);
+    await audit(tx, {
+      actor: access?.actor || 'owner',
+      action: 'update_layout',
+      recordType: 'custom_dashboards',
+      recordId: dashboardId,
+      after: {
+        name: dRows[0].name,
+        ...(Array.isArray(body?.items) ? { tile_count: body.items.length } : { report_count: body.report_ids.length }),
+      },
+    });
   };
 
   if (typeof db.transaction === 'function') await db.transaction(run);

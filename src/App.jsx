@@ -37,6 +37,7 @@ const ProjectPage = lazy(() => import('./os/pages/ProjectPage.jsx'));
 const FinancePage = lazy(() => import('./os/pages/FinancePage.jsx'));
 const DashboardsPage = lazy(() => import('./os/pages/DashboardsPage.jsx'));
 const ReportBuilderPage = lazy(() => import('./os/pages/ReportBuilderPage.jsx'));
+const HistoryPage = lazy(() => import('./os/pages/HistoryPage.jsx'));
 const StatementPage = lazy(() => import('./os/pages/StatementsPage.jsx'));
 const SettingsPage = lazy(() => import('./os/pages/SettingsPage.jsx'));
 const LenderPackPage = lazy(() => import('./os/pages/LendingPage.jsx'));
@@ -61,6 +62,7 @@ const NAV = [
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M3 12h4l3-8 4 16 3-8h4" />) },
   { id: 'dashboards', label: 'Dashboards', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
   { id: 'reports', label: 'Reports', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
+  { id: 'history', label: 'History', href: '#/history', icon: icon(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>) },
   { id: 'deal-inbox', label: 'Opportunities', href: '#/deal-inbox', icon: icon(<><path d="M3 12h4l2 3h6l2-3h4" /><path d="M5.4 5h13.2a2 2 0 0 1 2 1.7L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l1.4-5.3A2 2 0 0 1 5.4 5Z" /></>) },
   { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
   { id: 'viewings', label: 'Calendar', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>) },
@@ -78,10 +80,10 @@ const NAV = [
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
-const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call'].includes(id);
+const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','history'].includes(id);
 
 const GROUPS = [
-  { label: null, ids: ['today', 'dashboards', 'reports', 'email'] },
+  { label: null, ids: ['today', 'dashboards', 'reports', 'email', 'history'] },
   { label: 'Deals', ids: ['deals', 'deal-inbox', 'viewings'] },
   { label: 'Deliver', ids: ['projects'] },
   { label: 'Manage', ids: ['portfolio'] },
@@ -96,7 +98,7 @@ const SECTION_NAV = {
   project: 'projects', projects: 'projects', tasks: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
-  growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', reports: 'reports', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email',
+  growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email',
 };
 
 const BREADCRUMB_LABELS = {
@@ -104,6 +106,7 @@ const BREADCRUMB_LABELS = {
   today: ['Home', 'Today'],
   dashboards: ['Home', 'Dashboards'],
   reports: ['Home', 'Custom Reports'],
+  history: ['Home', 'History'],
   deals: ['Acquire', 'Deals'],
   deal: ['Acquire', 'Deal'],
   'deal-inbox': ['Deals', 'Opportunities'],
@@ -1153,6 +1156,7 @@ const SHORTCUT_CHORDS = [
   { key: 'e', id: 'email', path: '/email', label: 'Email' },
   { key: 'r', id: 'recipes', path: '/recipes', label: 'Recipes' },
   { key: 'b', id: 'reports', path: '/reports', label: 'Custom Reports' },
+  { key: 'h', id: 'history', path: '/history', label: 'History' },
   { key: 'l', id: 'call', path: '/call', label: 'One-shot Call' },
   { key: 's', id: 'settings', path: '/settings', label: 'Settings' },
 ];
@@ -1464,6 +1468,7 @@ function Shell() {
     case 'finance': page = <FinancePage tab={id} />; break;
     case 'dashboards': page = <DashboardsPage id={id} />; break;
     case 'reports': page = <ReportBuilderPage id={id} />; break;
+    case 'history': page = <HistoryPage />; break;
     case 'statement': page = <StatementPage id={id} />; break;
     case 'settings': page = <SettingsPage section={id} />; break;
     default: page = <TodayPage />;
