@@ -90,6 +90,10 @@ function TaskAddMenu({ taskName, canSubtask, canOneShot, onSubtask, onOneShot })
   );
 }
 
+// Property groups below the fold skip layout and paint until they are scrolled near, which
+// keeps a long task list quick to open.
+const OFFSCREEN = { contentVisibility: 'auto', containIntrinsicSize: 'auto 640px' };
+
 export default function TasksPage(props) {
   const session = useSession();
   return <RequireServer title="Tasks"><Workspace key={JSON.stringify([session.me?.user?.id,session.entityId,session.property?.id,props.projectId])} {...props}/></RequireServer>;
@@ -285,7 +289,7 @@ function Workspace({projectId,taskId}) {
       {propertyBuckets.map(({ pid, property, cards: propCards }) => {
         const openCount = propCards.reduce((s, c) => s + (c.prog.total - c.prog.done), 0);
         return (
-          <section key={pid} className="rounded-xl border border-line bg-paper/45 p-2.5 sm:p-3">
+          <section key={pid} className="rounded-xl border border-line bg-paper/45 p-2.5 sm:p-3" style={OFFSCREEN}>
             <header className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-1">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-ink text-xs font-bold text-white" aria-hidden="true">

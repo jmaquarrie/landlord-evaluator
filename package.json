@@ -13,6 +13,7 @@
     "start": "npm run build && node server/src/index.js"
   },
   "dependencies": {
+    "@fastify/compress": "^9.4.2",
     "@fastify/multipart": "^10.1.10",
     "@fastify/static": "^11.0.0",
     "@modelcontextprotocol/sdk": "^1.32.2",

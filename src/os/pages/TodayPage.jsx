@@ -1,6 +1,5 @@
-import { MonthsChart } from './Books.jsx';
 import {calendarRows,calendarDay,weekOf} from '../../lib/calendar.js';
-import { createContext,useContext,useEffect,useState } from 'react';
+import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
 import { Button, Card as BaseCard, Notice, Tag, cx } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, loadAll, useLoad } from '../api.js';
@@ -8,12 +7,12 @@ import { entityFilter, useSession } from '../session.jsx';
 import { ConnectPanel, EntityChip, ErrorNotice, Loading, PageHeader } from '../components.jsx';
 import { addDays, dayMonth, daysUntil, dueLabel, dueTone } from '../format.js';
 import { money } from '../fields.js';
-import { projectProgress } from './ProjectsPage.jsx';
-import { tenancyFlags } from './PropertyPage.jsx';
+import { projectProgress, tenancyFlags, useDealReport } from '../summaries.js';
 import { isInactiveDeal, milestoneStage } from '../../lib/defaults.js';
 import { useResearchSummary } from '../research.js';
-import { useDealReport } from './Investor.jsx';
-import { PendingApprovalsStrip } from '../components/CallsInbox.jsx';
+// The chart library and the approvals strip load after the first paint, not before it.
+const MonthsChart = lazy(() => import('./Books.jsx').then((m) => ({ default: m.MonthsChart })));
+const PendingApprovalsStrip = lazy(() => import('../components/CallsInbox.jsx').then((m) => ({ default: m.PendingApprovalsStrip })));
 
 const DayContext=createContext(null);
 function TodayLayout({children}) {
@@ -402,7 +401,7 @@ function WeeklySummaryCard() {
           </span>
         </div>
       )}
-      {!!s?.months?.length && <div className="mt-2"><MonthsChart months={s.months} height={175} /></div>}
+      {!!s?.months?.length && <div className="mt-2"><Suspense fallback={<div style={{ height: 175 }} />}><MonthsChart months={s.months} height={175} /></Suspense></div>}
       {detail && <MoneyLines detail={detail} day={day} entity={session.property?.entity_id||session.entity?.id} property={session.property?.id}/>}
     </Card>
   );
@@ -649,7 +648,7 @@ function Dashboard() {
 
   return (
     <div className="space-y-3.5 sm:space-y-4">
-      {session.isOwner && <PendingApprovalsStrip cards={cards} onChanged={data.reload} />}
+      {session.isOwner && <Suspense fallback={null}><PendingApprovalsStrip cards={cards} onChanged={data.reload} /></Suspense>}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <KpiLink
           href={urgentEmailCount > 0 ? '#/email' : '#/dashboards'}
