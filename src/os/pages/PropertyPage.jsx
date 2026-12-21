@@ -1,3 +1,4 @@
+import PropertyPlan from '../plan/PropertyPlan.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
@@ -23,6 +24,8 @@ import { TranscriptModal, formatLondonDateTime } from '../components/CallsInbox.
 const TABS = [
   { id:'activity', label:'Activity' },
   { id: 'overview', label: 'Overview' },
+  { id: 'floor-plan', label: 'Floor plan' },
+  { id: 'maintenance', label: 'Property maintenance' },
   { id: 'tenancy', label: 'Tenancy' },
   { id: 'compliance', label: 'Compliance' },
   { id: 'value', label: 'Value' },
@@ -51,6 +54,7 @@ function Property({ id, tab }) {
   if (prop.error) return <ErrorNotice error={prop.error} />;
   const p = prop.data;
   const canWrite = session.canWrite(p.entity_id);
+  const planning = tab === 'floor-plan' || tab === 'maintenance';
   return (
     <>
       <a href="#/portfolio/properties" className="text-sm text-muted hover:text-ink">← Portfolio</a>
@@ -60,11 +64,12 @@ function Property({ id, tab }) {
         switcher={false}
         actions={<><RecordRecipe type="property" record={p}/>{<EntityChip id={p.entity_id} />}</>}
       />
-      {p.postcode && <div className="-mt-2 mb-4"><AreaFlags postcode={p.postcode} /></div>}
+      {!planning && p.postcode && <div className="-mt-2 mb-4"><AreaFlags postcode={p.postcode} /></div>}
       <div className="mb-5">
         <Tabs tabs={session.isOwner ? TABS : TABS.filter((t) => t.id !== 'activity' && t.id !== 'emails')} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
       </div>
-      {session.isOwner && tab !== 'money' && <Journey p={p} activity={tab==='activity'}/>}
+      {planning && <PropertyPlan key={id+tab} property={p} canWrite={canWrite} historyOnly={tab==='maintenance'} />}
+      {!planning && session.isOwner && tab !== 'money' && <Journey p={p} activity={tab==='activity'}/>}
       {tab === 'activity' && <PropertyLogCard propertyId={p.id} />}
       {tab === 'overview' && <Overview p={p} canWrite={canWrite} reload={prop.reload} />}
       {tab === 'tenancy' && <Tenancy p={p} canWrite={canWrite} />}

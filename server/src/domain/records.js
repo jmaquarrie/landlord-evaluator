@@ -1,3 +1,5 @@
+import { calendarDay } from '../../../src/lib/calendar.js';
+import { recordRepair } from './floorPlan.js';
 import { checkTaskLinks, checkTaskDeletion } from './taskLinks.js';
 // Generic create/read/update/delete for the resources in resources.js.
 import { setting } from './settings.js';
@@ -140,7 +142,7 @@ async function checkProjectLine(db, row, access) {
     throw badRequest('The project and transaction must belong to the same buyer and property.');
 }
 
-export async function createRecord(db, path, body, { access = FULL_ACCESS, purchase = false } = {}) {
+export async function createRecord(db, path, body, { access = FULL_ACCESS, purchase = false, planLocation = null } = {}) {
   const { actor } = access;
   const r = resource(path);
   let row = pick(r, body);
@@ -158,6 +160,7 @@ export async function createRecord(db, path, body, { access = FULL_ACCESS, purch
   if (r.beforeWrite) row = await r.beforeWrite(db, row);
   row = await checkOwnership(db, r, row);
   if (path === 'ledger') await checkProjectLine(db, row, access);
+  if (path === 'tasks' && planLocation) row.plan_location = planLocation;
   const id = body.id || newId();
   await assertCan(db, r, access, { ...row, id }, 'write');
   if (path === 'tasks') await checkTaskLinks(db, {...row,id});
@@ -182,6 +185,8 @@ export async function createRecord(db, path, body, { access = FULL_ACCESS, purch
 export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, allocation = false, purchase = false } = {}) {
   const { actor } = access;
   const r = resource(path);
+  // Serialise completion so two screens cannot log the same transition twice.
+  if (path === 'tasks' && body?.done_at) await db.query('SELECT id FROM tasks WHERE id=$1 FOR UPDATE',[id]);
   const before = await getRecord(db, path, id, { access, internal: true });
   await assertCan(db, r, access, before, 'write');
   let patch = pick(r, body);
@@ -214,9 +219,25 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, a
     const merged = await checkOwnership(db, r, { ...before, ...patch });
     patch.entity_id = merged.entity_id;
   }
+  if (path === 'projects' && ['property_id', 'entity_id'].some(k => k in patch && patch[k] !== before[k])) {
+    await db.query('SELECT id FROM projects WHERE id=$1 FOR UPDATE', [id]);
+    const { rows } = await db.query('SELECT plan_location FROM tasks WHERE project_id=$1 AND plan_location IS NOT NULL', [id]);
+    if (rows.some(t => patch.entity_id !== before.entity_id ||
+        (patch.property_id && patch.property_id !== t.plan_location.propertyId))) {
+      throw badRequest('Keep this project with the owner and property of its floor plan tasks.');
+    }
+  }
   if (path === 'ledger') await checkProjectLine(db, { ...before, ...patch }, access);
   if (r.beforeWrite) patch = await r.beforeWrite(db, patch, before);
   await assertCan(db, r, access, { ...before, ...patch }, 'write');
+  if (path === 'tasks' && before.plan_location && before.done_at && patch.done_at === null) patch.fix_notes = null;
+  if (path === 'tasks' && before.plan_location && patch.done_at && !before.done_at) {
+    const project=await getRecord(db,'projects',before.project_id,{access});
+    const date=new Date(patch.done_at);
+    if(!Number.isFinite(+date) || calendarDay(date)>calendarDay(Date.now()) ||
+        await ownerOn(db,before.plan_location.propertyId,calendarDay(date))!==project.entity_id)
+      throw badRequest('Choose a date fixed within the property ownership period, up to today.');
+  }
   if (path === 'tasks') await checkTaskLinks(db, {...before,...patch}, before);
   const cols = Object.keys(patch);
   if (!cols.length) return hidePrivate(r, access, before);
@@ -226,6 +247,8 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, a
     `UPDATE ${r.table} SET ${sets.join(', ')} WHERE id = $1 RETURNING *`,
     [id, ...cols.map((c) => toParam(r, c, patch[c]))],
   );
+  if (path === 'tasks' && rows[0].plan_location && !before.done_at && rows[0].done_at)
+    await recordRepair(db,rows[0],actor);
   await audit(db, { actor, action: 'update', recordType: path, recordId: id, before, after: rows[0] });
   return hidePrivate(r, access, rows[0]);
 }
