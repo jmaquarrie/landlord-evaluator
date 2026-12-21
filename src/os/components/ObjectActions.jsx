@@ -39,9 +39,9 @@ export default function ObjectActions({children,label='Actions'}){
     });
   }
   return <span ref={trigger} className="inline-flex">
-    <Button size="sm" aria-expanded={!!position} onClick={toggle}>{label} ▾</Button>
+    <Button aria-expanded={!!position} aria-haspopup="true" onClick={toggle}>{label}<svg viewBox="0 0 16 16" className="h-3 w-3 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></Button>
     {createPortal(<div ref={panel} style={position||{display:'none'}} role="group" aria-label="Record actions"
-      className="fixed z-[115] flex w-[264px] max-w-[calc(100vw-20px)] flex-col gap-1 overflow-auto rounded-xl border border-line bg-white p-2 text-sm shadow-float [&>button]:h-auto [&>button]:justify-start [&>button]:py-2 [&>button]:whitespace-normal [&>button]:text-left"
+      className="action-menu fixed z-[115] flex w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-auto rounded-xl border border-line bg-white p-1.5 text-[13px] shadow-float"
       onClick={e=>{if(e.target.closest('button,a')) setPosition(null);}}>{children}</div>,document.body)}
   </span>;
 }

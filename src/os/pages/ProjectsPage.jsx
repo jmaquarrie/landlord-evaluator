@@ -580,6 +580,7 @@ function Projects() {
             setEditingTask(null);
           }}
           onComment={replaceTask}
+          onMoved={() => data.reload()}
         />
       )}
       {colModal && (

@@ -177,7 +177,6 @@ function Email({ id }) {
       <div className={selected ? 'hidden lg:block' : ''}>
       <PageHeader title="Email" subtitle="Property mail and followed senders" switcher={false}
         actions={<div className="flex flex-wrap items-center gap-3">
-<a href="#/settings/email" className="text-sm text-teal underline">Accounts and rules</a>
           <Button disabled={starting||running} variant="primary" onClick={start}>{starting||running?'Syncing…':'Check with Hermes (AI)'}</Button>
         </div>} />
       <ErrorNotice error={problem||sync.error} onRetry={sync.reload}/>

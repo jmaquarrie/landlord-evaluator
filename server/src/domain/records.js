@@ -275,8 +275,12 @@ export async function deleteRecord(db, path, id, { access = FULL_ACCESS, permane
     requireOwner(access);
     const removed = await db.query('DELETE FROM tasks WHERE project_id=$1 RETURNING *', [id]);
     for (const task of removed.rows) await audit(db, {actor, action:'delete',recordType:'tasks',recordId:task.id,before:task});
+    await db.query("DELETE FROM record_links WHERE record_type='task' AND record_id = ANY($1)", [removed.rows.map((t) => t.id)]);
   }
-  if (path === 'tasks') await checkTaskDeletion(db, before);
+  if (path === 'tasks') {
+    await checkTaskDeletion(db, before);
+    await db.query("DELETE FROM record_links WHERE record_type='task' AND record_id = $1", [id]);
+  }
   if (path === 'contacts') await unlinkContact(db, id);
   if (path === 'properties') await db.query('DELETE FROM property_ownership WHERE property_id = $1', [id]);
   await db.query(`DELETE FROM ${r.table} WHERE id = $1`, [id]);

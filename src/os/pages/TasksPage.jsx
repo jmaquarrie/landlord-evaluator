@@ -5,7 +5,7 @@ import { navigate } from '../../router.js';
 import { useStore } from '../../state/store.jsx';
 import { api, loadAll, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { ErrorNotice, Loading, RequireServer } from '../components.jsx';
+import { ErrorNotice, Loading, RequireServer, useTitleInBar } from '../components.jsx';
 import { dayMonth, daysUntil, initials } from '../format.js';
 import { NewProjectModal, ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
 import { states, priorities, groupBy, outline, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
@@ -100,6 +100,7 @@ export default function TasksPage(props) {
 }
 
 function Workspace({projectId,taskId}) {
+  const titleInBar = useTitleInBar('Projects & tasks');
   const session = useSession();
   const {syncNow} = useStore();
   const filter = {...entityFilter(session),property_id:session.property?.id};
@@ -175,6 +176,7 @@ function Workspace({projectId,taskId}) {
     setEditor({project_id:project.id,parent_id:parent?.id || null, stage:parent?.stage || project.stage || 'Tasks', work_state:state});
   }
   function replace(t) {
+    if (projectId && t.project_id !== projectId) return tasks.setData(list=>list.filter(x=>x.id!==t.id));
     tasks.setData(list=>list.some(x=>x.id===t.id) ? list.map(x=>x.id===t.id ? t : x) : [t,...list]);
   }
   async function save(task,patch) {
@@ -223,7 +225,7 @@ function Workspace({projectId,taskId}) {
   return <div className="space-y-2 md:space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 className="font-display text-lg md:text-2xl font-bold tracking-tight">Projects &amp; Tasks</h1>
+        {!titleInBar && <h1 className="font-display text-lg md:text-2xl font-bold tracking-tight">Projects &amp; Tasks</h1>}
         <p className="text-sm text-muted">{rows.filter(t=>!t.done_at).length} open · {rows.filter(t=>t.done_at).length} completed · {rows.filter(due).length} overdue</p>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -424,6 +426,6 @@ function Workspace({projectId,taskId}) {
       onClose={close}
       onSave={async patch=>{if (Object.keys(patch).length) await save(edit,patch);close();}}
       onDelete={async()=>{await api.del('/api/tasks/'+edit.id);tasks.setData(list=>list.filter(t=>t.id!==edit.id));close();}}
-      onComment={replace}/>}
+      onComment={replace} onMoved={()=>tasks.reload()}/>}
   </div>;
 }

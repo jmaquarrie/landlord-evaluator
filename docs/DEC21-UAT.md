@@ -8,3 +8,13 @@ Use a test account and a disposable project. Configure Assistant and AI → AI a
 - **F-204, F-218–F-220, F-223–F-225**. Scan a test card, check contact fields and actions, promote a new listing and check Actions → Listing contact. Try a retrospective lookup and verify the record tags in a recipe.
 - **F-211, F-216, F-217, F-221, F-222**. Ask for an email, wait for a reply and branch. Select and deselect a route. Set the timeout to End recipe. Dry runs simulate mail. Live mail uses the Hermes approval queue unless Hermes mail and its webhook are enabled. Verify the intended account and recipient before a live test. A queued approval is not a delivery receipt.
 - With the recipe worker enabled, use a harmless log step to check the 20-second grace period, pause, resume, skip and cancellation. Check that another owner who neither created nor attached the recipe sees no countdown. Approvals must be resolved or the run cancelled. Resuming a paused countdown starts a fresh grace period.
+
+## F-248–F-270
+
+- **F-259, F-260, F-263, F-264, F-266, F-269, F-270**. Open each menu group: clicking the name opens its first page and the arrow shows the rest. Check the bar under the top bar on Deals, Research, Deliver, Finance, Relationships, Assistant, Email, Calls and Calendar, and click every breadcrumb. Recipes now sit under Deliver, Workflows under Assistant. The household selector is above History; the pencil (edit menu) is to the right of Settings. A saved custom menu keeps its order; the old Sales group disappears.
+- **F-258**. Pages now fill the screen width on a wide monitor.
+- **F-248, F-250, F-252, F-253**. Open Actions on an email, a project and a task: borderless rows, one text size, no New recipe. Header bubbles (progress, entity) match the button height on desktop and stay small on a phone.
+- **F-251, F-254, F-255**. Project Actions → Edit project. In a task, change Project and save: the task and its subtasks move, and dependencies on tasks left behind are dropped. Under Attachments, attach an email (five most recent, or search) and a contact; the contact page lists the task.
+- **F-256, F-257**. Area finder controls line up; each successful search appears under Past searches to run again (kept in this browser).
+- **F-261, F-262**. Contacts: trade chips show only on the Trades view; + Column lists hidden fields; hover a column header and click × to hide it.
+- **F-265, F-267, F-268**. History category reads AI. Today shows one "This week and coming up" card, tasks left and calendar right. + New → New one-shot has a sparkle icon.

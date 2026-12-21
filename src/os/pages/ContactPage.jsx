@@ -19,6 +19,7 @@ const LINKABLE = {
   project: { path: 'projects', label: 'Project', href: (id) => `#/project/${id}` },
   deal: { path: 'deals', label: 'Deal', href: (id) => `#/deal/${id}`, name: (r) => r.data?.address || r.data?.title || r.id },
   entity: { path: 'entities', label: 'Entity', href: (id) => `#/entity/${id}` },
+  task: { path: 'tasks', label: 'Task', pickable: false, href: (id, r) => (r?.project_id ? `#/project/${r.project_id}?task=${encodeURIComponent(id)}` : '#/tasks') },
 };
 
 export default function ContactPage({ id }) {
@@ -419,7 +420,7 @@ function LinkedName({ link }) {
   const def = LINKABLE[link.record_type];
   const rec = useLoad(() => (def ? api.get(`/api/${def.path}/${link.record_id}`) : Promise.resolve(null)), link.record_id);
   const name = rec.data ? (def.name ? def.name(rec.data) : rec.data.name) : rec.error ? '(no access)' : '…';
-  return def ? <span className="inline-flex items-center gap-2"><a className="font-medium text-teal hover:underline" href={def.href(link.record_id)}>{name}</a>
+  return def ? <span className="inline-flex items-center gap-2"><a className="font-medium text-teal hover:underline" href={def.href(link.record_id, rec.data)}>{name}</a>
     {link.record_type==='property' && <PropertyEdit property={rec.data} onSaved={rec.reload}/>}</span> : <span>{link.record_id}</span>;
 }
 
@@ -443,7 +444,7 @@ function LinkModal({ contactId, onClose, onSaved }) {
     <Modal open title="Link to a record" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!recordId} onClick={save}>Link</Button></>}>
       <div className="space-y-3">
         <ErrorNotice error={error || options.error} />
-        <Select label="Type" value={type} onChange={(v) => { setType(v); setRecordId(''); }} options={Object.entries(LINKABLE).filter(([key]) => key !== 'deal' || isOwner).map(([k, v]) => ({ value: k, label: v.label }))} />
+        <Select label="Type" value={type} onChange={(v) => { setType(v); setRecordId(''); }} options={Object.entries(LINKABLE).filter(([key, v]) => v.pickable !== false && (key !== 'deal' || isOwner)).map(([k, v]) => ({ value: k, label: v.label }))} />
         <Select label={def.label} value={recordId} onChange={setRecordId}
           options={[{ value: '', label: 'Choose…' }, ...(options.data || []).map((r) => ({ value: r.id, label: def.name ? def.name(r) : r.name }))]} />
         <Select label="Role" value={role} onChange={setRole}

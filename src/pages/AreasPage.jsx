@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { addAreaSearch, readAreaSearches, removeAreaSearch } from '../lib/areaSearches.js';
 import { useStore } from '../state/store.jsx';
 import { salesByDistrict } from '../lib/data/landRegistry.js';
 import { postcodeSector, rankSectors } from '../lib/evidence.js';
@@ -38,17 +39,28 @@ export default function AreasPage() {
   const [state, setState] = useState({ status: 'idle' });
   const [selected, setSelected] = useState(null);
 
-  const search = async () => {
-    const districts = input.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+  const [history, setHistory] = useState(readAreaSearches);
+
+  // Every search is kept as a line you can open again (F-257).
+  const search = async (opts = {}) => {
+    const q = { input: opts.input ?? input, months: opts.months ?? months, type: opts.type ?? type };
+    if (opts.input !== undefined) {
+      setInput(q.input);
+      setMonths(q.months);
+      setType(q.type);
+    }
+    const districts = q.input.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
     if (!districts.length) return;
     setState({ status: 'loading', districts });
     setSelected(null);
     const since = new Date();
-    since.setMonth(since.getMonth() - months);
+    since.setMonth(since.getMonth() - q.months);
     try {
       const results = await Promise.all(districts.map((d) => salesByDistrict(d, since.toISOString().slice(0, 10))));
       const empty = districts.filter((_, i) => !results[i].length);
-      setState({ status: 'ready', districts, sales: results.flat(), empty });
+      const sales = results.flat();
+      setState({ status: 'ready', districts, sales, empty });
+      setHistory(addAreaSearch({ input: districts.join(', '), months: q.months, type: q.type, sales: sales.length }));
     } catch (e) {
       setState({ status: 'error', message: e.message });
     }
@@ -89,14 +101,17 @@ export default function AreasPage() {
       <p className="text-sm text-muted">Sectors where tired houses sell well below done-up ones.</p>
 
       <Card>
+        {/* Labels on top, every control on one centred line (F-256). */}
         <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_auto_auto_auto] md:items-end">
-          <Field label="Councils (comma-separated)" hint="Land Registry names, e.g. WYRE, BLACKPOOL">
+          <Field label="Councils (comma-separated)">
             {(id) => (
               <>
                 <input
                   id={id}
                   list="districts"
                   value={input}
+                  title="Land Registry names, e.g. WYRE, BLACKPOOL"
+                  placeholder="e.g. WYRE, BLACKPOOL"
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && search()}
                   className="h-9 w-full rounded-lg border border-line px-3 text-sm uppercase focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal/20"
@@ -109,15 +124,35 @@ export default function AreasPage() {
               </>
             )}
           </Field>
-          <Field label="Sold in the last">{() => <Segmented size="sm" value={months} onChange={setMonths} options={PERIODS} />}</Field>
-          <Field label="House type">{() => <Segmented size="sm" value={type} onChange={setType} options={TYPES} />}</Field>
-          <Button variant="primary" onClick={search} disabled={state.status === 'loading'}>
+          <Field label="Sold in the last">{() => <div className="flex h-9 items-center"><Segmented size="sm" value={months} onChange={setMonths} options={PERIODS} /></div>}</Field>
+          <Field label="House type">{() => <div className="flex h-9 items-center"><Segmented size="sm" value={type} onChange={setType} options={TYPES} /></div>}</Field>
+          <Button variant="primary" className="h-9" onClick={() => search()} disabled={state.status === 'loading'}>
             {state.status === 'loading' ? 'Searching…' : 'Find areas'}
           </Button>
         </div>
+        <p className="mt-1.5 text-[11px] text-muted">Use Land Registry council names; the list suggests them as you type.</p>
       </Card>
 
-      {state.status === 'idle' && <EmptyState title="Pick the councils you invest in" body="Uses every house sale recorded by HM Land Registry. Larger councils take a few seconds." action={<Button variant="primary" onClick={search}>Find areas</Button>} />}
+      {history.length > 0 && (
+        <Card title="Past searches" subtitle="Open one to run it again with today's data">
+          <ul className="divide-y divide-line">
+            {history.map((h) => (
+              <li key={h.id} className="flex items-center gap-3 py-1.5 text-[13px]">
+                <button type="button" onClick={() => search(h)} disabled={state.status === 'loading'}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left hover:text-teal disabled:opacity-50">
+                  <span className="min-w-0 flex-1 truncate font-medium">{h.input}</span>
+                  <span className="shrink-0 text-xs text-muted">{h.months} months · {TYPES.find((t) => t.value === h.type)?.label || h.type}{h.sales != null ? ` · ${h.sales.toLocaleString('en-GB')} sales` : ''}</span>
+                  <span className="hidden shrink-0 text-xs tabular-nums text-muted sm:inline">{new Date(h.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                </button>
+                <button type="button" aria-label={`Remove ${h.input} from past searches`} onClick={() => setHistory(removeAreaSearch(h.id))}
+                  className="shrink-0 text-xs text-muted hover:text-rose-700">×</button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {state.status === 'idle' && <EmptyState title="Pick the councils you invest in" body="Uses every house sale recorded by HM Land Registry. Larger councils take a few seconds." action={<Button variant="primary" onClick={() => search()}>Find areas</Button>} />}
       {state.status === 'loading' && <Spinner label={`Loading sales for ${state.districts.join(', ')}`} />}
       {state.status === 'error' && <Notice tone="danger">Couldn't reach Land Registry ({state.message}). Try again in a moment.</Notice>}
       {state.status === 'ready' && state.empty.length > 0 && (

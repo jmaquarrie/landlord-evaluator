@@ -294,6 +294,29 @@ describe('per-entity access', () => {
     expect((await call('DELETE','/api/tasks/'+child.id,null,'spouse')).status).toBe(200);
   });
 
+  it('moves a task with its subtasks to another project the user can write to', async () => {
+    const make = async (name) => (await call('POST','/api/projects',{name,entity_id:ids.joint},'spouse')).body;
+    const a = await make('Move from'), b = await make('Move to');
+    const create = async (name, extra={}) => (await call('POST','/api/tasks',{name,project_id:a.id,...extra},'spouse')).body;
+    const stay = await create('Stays');
+    const top = await create('Top');
+    const sub = await create('Sub',{parent_id:top.id});
+    await call('PATCH','/api/tasks/'+top.id,{depends_on:[stay.id]},'spouse');
+    const waits = await create('Waits',{depends_on:[sub.id]});
+    const move = (task, project_id, who='spouse') => call('POST','/api/tasks/'+task.id+'/move',{project_id},who);
+    expect((await move(top, ids.project)).status).toBe(403);
+    expect((await move(top, a.id, 'accountant')).status).toBe(403);
+    const res = await move(top, b.id);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({moved:2, task:{project_id:b.id, depends_on:[]}});
+    const inB = (await call('GET','/api/tasks?project_id='+b.id,null,'spouse')).body;
+    expect(inB.map((t) => t.name).sort()).toEqual(['Sub','Top']);
+    expect(inB.find((t) => t.id === sub.id).parent_id).toBe(top.id);
+    const left = (await call('GET','/api/tasks/'+waits.id,null,'spouse')).body;
+    expect(left).toMatchObject({project_id:a.id, depends_on:[]});
+    expect((await call('PATCH','/api/tasks/'+top.id,{project_id:a.id},'spouse')).status).toBe(400);
+  });
+
   it('hides archived project tasks, restores the tree and reserves permanent deletion for owners',async()=>{
     const project=(await call('POST','/api/projects',{name:'Archive check',entity_id:ids.joint},'owner')).body;
     const path='/api/projects/'+project.id;

@@ -1,6 +1,6 @@
 import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
 import { Button, Card, cx, EmptyState, Notice, Select, Spinner, Tag, TextInput, Toggle } from '../components/ui.jsx';
 // Drive picker loads only when opened, keeping it out of the first page load.
 const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
@@ -27,14 +27,35 @@ export function EntityChip({ id }) {
   const e = entityById[id];
   if (!e) return <span className="text-sm text-muted">—</span>;
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-white px-2.5 py-0.5 text-xs font-medium text-ink">
+    <span className="chip inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-white px-2.5 py-0.5 text-xs font-medium text-ink">
       <EntityDot entity={e} />
       {e.name}
     </span>
   );
 }
 
+/** Set by the app shell when a section bar (title + page tabs) is shown above the page. */
+export const SectionBarContext = createContext(null);
+
+/** True when the section bar above the page already shows this title, so the page need not repeat it. */
+export function useTitleInBar(title) {
+  const bar = useContext(SectionBarContext);
+  if (!bar || typeof title !== 'string') return false;
+  const t = title.trim().toLowerCase();
+  return t === String(bar.title || '').toLowerCase() || t === String(bar.tab || '').toLowerCase();
+}
+
 export function PageHeader({ eyebrow, title, subtitle, actions }) {
+  const inBar = useTitleInBar(title);
+  if (inBar) {
+    if (!subtitle && !actions) return null;
+    return (
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        {subtitle ? <p className="min-w-0 break-words text-xs text-muted">{subtitle}</p> : <span />}
+        {actions && <div className="action-row flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+    );
+  }
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:mb-3.5">
       <div className="min-w-0">
@@ -43,7 +64,7 @@ export function PageHeader({ eyebrow, title, subtitle, actions }) {
         {subtitle && <p className="break-words text-xs text-muted">{subtitle}</p>}
       </div>
       {actions && (
-        <div className="flex max-w-full flex-wrap items-center gap-2">
+        <div className="action-row flex max-w-full flex-wrap items-center gap-2">
           {actions}
         </div>
       )}

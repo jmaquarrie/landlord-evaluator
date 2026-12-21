@@ -460,60 +460,86 @@ function UrgentAttentionBar({ runs }) {
   );
 }
 
-function ComingUpCard({ items }) {
+function DueRow({ i }) {
+  return (
+    <li>
+      <a href={i.href} className="group -mx-1 flex items-center justify-between gap-2 rounded-lg px-1 py-1.5 transition hover:bg-paper/70">
+        <span className="flex min-w-0 items-center gap-2">
+          <span
+            aria-hidden="true"
+            className={cx(
+              'h-2 w-2 shrink-0 rounded-full',
+              i.tone === 'danger' ? 'bg-rose-500' : i.tone === 'warning' ? 'bg-amber-500' : i.tone === 'accent' ? 'bg-teal' : 'bg-line',
+            )}
+          />
+          <span className="min-w-0">
+            <span className="block truncate text-[13px] font-medium text-ink group-hover:text-teal">{i.title}</span>
+            {i.detail && <span className="block truncate text-[11px] text-muted">{i.detail}</span>}
+          </span>
+        </span>
+        <Tag tone={i.tone} className="shrink-0 tabular-nums">{i.when ? dueLabel(i.when) : 'missing'}</Tag>
+      </a>
+    </li>
+  );
+}
+
+/** One card for the week ahead: tasks and due dates on the left, calendar entries on the right (F-267). */
+function WeekAheadCard({ items, week, showCalendar }) {
   const [showAll, setShowAll] = useState(false);
-  const merged = [
-    ...(items || []).map((i) => ({ ...i, sortAt: i.when ? Date.parse(i.when) : 0 })),
-  ].sort((a, b) => (a.sortAt || 0) - (b.sortAt || 0));
-
-  const visible = showAll ? merged : merged.slice(0, 6);
-
+  const [showAllCal, setShowAllCal] = useState(false);
+  const visible = showAll ? items : items.slice(0, 6);
+  const cal = showAllCal ? week : week.slice(0, 6);
   return (
     <Card
-      title="Coming up"
-      subtitle="Tasks and due dates"
+      section="Coming up"
+      title="This week and coming up"
       actions={
         <div className="flex items-center gap-2 text-xs font-medium">
-          <a href="#/viewings" className="text-teal hover:underline">Calendar →</a>
           <a href="#/tasks" className="text-teal hover:underline">Tasks →</a>
+          {showCalendar && <a href="#/viewings" className="text-teal hover:underline">Calendar →</a>}
         </div>
       }
     >
-      {merged.length === 0 ? (
-        <p className="text-[13px] text-muted">Nothing due right now. Compliance dates and tasks appear here automatically.</p>
-      ) : (
-        <ul className="divide-y divide-line/80">
-          {visible.map((i) => (
-            <li key={i.id}>
-              <a href={i.href} className="group -mx-1 flex items-center justify-between gap-2 rounded-lg px-1 py-1.5 transition hover:bg-paper/70">
-                <span className="flex min-w-0 items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className={cx(
-                      'h-2 w-2 shrink-0 rounded-full',
-                      i.tone === 'danger' ? 'bg-rose-500' : i.tone === 'warning' ? 'bg-amber-500' : i.tone === 'accent' ? 'bg-teal' : 'bg-line',
-                    )}
-                  />
-                  <span className="min-w-0">
-                    <span className="block truncate text-[13px] font-medium text-ink group-hover:text-teal">{i.title}</span>
-                    {i.detail && <span className="block truncate text-[11px] text-muted">{i.detail}</span>}
-                  </span>
-                </span>
-                <Tag tone={i.tone} className="shrink-0 tabular-nums">{i.when ? dueLabel(i.when) : 'missing'}</Tag>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {merged.length > 6 && (
-        <button
-          type="button"
-          onClick={() => setShowAll((v) => !v)}
-          className="mt-2 text-xs font-semibold text-teal hover:underline"
-        >
-          {showAll ? 'Show less' : `Show all (${merged.length})`}
-        </button>
-      )}
+      <div className={cx('grid gap-x-5 gap-y-3', showCalendar && 'lg:grid-cols-2')}>
+        <div className="min-w-0">
+          <h3 className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-muted">Tasks and due dates</h3>
+          {items.length === 0 ? (
+            <p className="text-[13px] text-muted">Nothing due right now. Compliance dates and tasks appear here automatically.</p>
+          ) : (
+            <ul className="divide-y divide-line/80">{visible.map((i) => <DueRow key={i.id} i={i} />)}</ul>
+          )}
+          {items.length > 6 && (
+            <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 text-xs font-semibold text-teal hover:underline">
+              {showAll ? 'Show less' : `Show all (${items.length})`}
+            </button>
+          )}
+        </div>
+        {showCalendar && (
+          <div className="min-w-0 lg:border-l lg:border-line lg:pl-5">
+            <h3 className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-muted">Calendar this week</h3>
+            {week.length === 0 ? (
+              <p className="text-[13px] text-muted">No calendar entries this week.</p>
+            ) : (
+              <ul className="divide-y divide-line/80">
+                {cal.map((v) => (
+                  <li key={v.id}>
+                    <a href={v.href} className="group -mx-1 flex items-center gap-3 rounded-lg px-1 py-1.5 text-[13px] transition hover:bg-paper/70">
+                      <span className="w-12 shrink-0 text-xs tabular-nums text-muted">{dayMonth(calendarDay(v.scheduled_for))}</span>
+                      <span className="min-w-0 flex-1 truncate font-medium text-ink group-hover:text-teal">{v.title}</span>
+                      {v.category && <span className="shrink-0 text-[11px] text-teal">{v.category}</span>}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {week.length > 6 && (
+              <button type="button" onClick={() => setShowAllCal((v) => !v)} className="mt-2 text-xs font-semibold text-teal hover:underline">
+                {showAllCal ? 'Show less' : `Show all (${week.length})`}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </Card>
   );
 }
@@ -685,20 +711,8 @@ function Dashboard() {
         </div>
       )}
 
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-3">
-          {session.isOwner && <UrgentAttentionBar runs={runs} />}
-          <Card title="This week" actions={<a href="#/viewings" className="text-xs text-teal">Full calendar →</a>}>
-            {week.slice(0,5).map(v=><a key={v.id} href={v.href} className="flex gap-3 border-t border-line py-2 text-sm">
-              <span className="shrink-0 text-muted">{dayMonth(calendarDay(v.scheduled_for))}</span><span className="truncate">{v.title}</span>
-              <span className="ml-auto text-xs text-teal">{v.category}</span></a>)}
-            {!week.length && <p className="text-sm text-muted">No calendar entries this week.</p>}
-          </Card>
-        </div>
-        <div className="min-w-0 space-y-3">
-          <ComingUpCard items={items} />
-        </div>
-      </div>
+      {session.isOwner && <UrgentAttentionBar runs={runs} />}
+      <WeekAheadCard items={items} week={week} showCalendar />
 
       <QuickLinksStrip newListingsCount={newListingsCount} />
 
