@@ -1,0 +1,53 @@
+import {useState,useEffect} from 'react';
+import {api} from '../api.js';
+import {Button} from '../../components/ui.jsx';
+
+export default function Countdowns(){
+  const [items,setItems]=useState([]);
+  const [now,setNow]=useState(Date.now);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    let closed=false,timer;
+    async function poll(){
+      try{
+        const response=await api.get('/api/runs/countdowns');
+        if(!closed) setItems(response.rows.map(row=>({...row,end:Date.now()+Date.parse(row.countdown_until)-response.now})));
+      }catch{ if(!closed) setItems([]); }
+      if(!closed) timer=setTimeout(poll,2000);
+    }
+    poll();
+    return ()=>{closed=true;clearTimeout(timer);};
+  },[]);
+  useEffect(()=>{
+    if(!items.length) return;
+    const clock=setInterval(()=>setNow(Date.now()),250);
+    return ()=>clearInterval(clock);
+  },[items.length]);
+  async function control(id,action,stepRunId){
+    try{
+      await api.post('/api/runs/'+id+'/'+action,stepRunId ? {stepRunId} : {});
+      setItems(list=>list.filter(x=>stepRunId ? x.id!==stepRunId : x.run_id!==id));
+      setError('');
+    }catch(e){setError(e.message);}
+  }
+  if(!items.length) return null;
+  return <aside aria-label="Upcoming recipe actions" className="fixed bottom-16 right-3 z-[110] max-h-[55dvh] w-80 max-w-[calc(100vw-1.5rem)] space-y-2 overflow-auto sm:bottom-4">
+    {items.map(item=>{
+      const left=Math.max(0,item.end-now);
+      return <section key={item.id} className="rounded-xl border border-line bg-white p-3 text-sm shadow-float">
+        <details>
+          <summary className="cursor-pointer font-semibold">{item.step_type} · {left ? Math.ceil(left/1000)+'s' : 'Queued'}</summary>
+          <a className="block text-teal underline" href={'#/recipes/runs/'+item.run_id}>{item.name} · {item.step_id}</a>
+          <p className="break-words">{[item.recipient,item.subject].filter(Boolean).join(' · ')}</p>
+        </details>
+        <progress className="my-2 block h-1 w-full accent-teal" max="20000" value={left}/>
+        {error && <p role="alert">{error}</p>}
+        <div className="flex gap-2">
+          <Button size="sm" onClick={()=>control(item.run_id,'pause')}>Pause run</Button>
+          {item.step_type!=='approval.ask' && <Button size="sm" onClick={()=>control(item.run_id,'skip-step',item.id)}>Skip action</Button>}
+          <Button size="sm" variant="danger"  onClick={()=>control(item.run_id,'cancel')}>Cancel run</Button>
+        </div>
+      </section>;
+    })}
+  </aside>;
+}

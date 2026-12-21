@@ -347,7 +347,7 @@ function HistoryView() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+          <div className="flex min-w-0 basis-full flex-wrap items-center gap-1 sm:basis-auto">
             <button
               type="button"
               onClick={() => setCategory('all')}

@@ -343,7 +343,13 @@ export async function defaultAgentFor(db, role = null, explicit = null) {
   if (role) {
     const direct = pick(role);
     if (direct) return direct;
-    if (role === 'recipes_builder' && pick('recipes')) return pick('recipes');
+    const parent={
+      recipe_email:'recipes_builder',recipe_review:'recipes',call_next:'calls',
+      email:'email_drafts',listing_contact:'research',invoice:'finance',weekly:'finance',
+    }[role];
+    if(parent && pick(parent)) return pick(parent);
+    if (['recipe_email','recipes_builder','call_next'].includes(role) && pick('recipes')) return pick('recipes');
+    if (role==='email' && pick('email_sync')) return pick('email_sync');
     if (role === 'calls' && pick('recipes')) return pick('recipes');
     if (role === 'email_drafts' && pick('email_sync')) return pick('email_sync');
     if (role === 'deals' && pick('research')) return pick('research');

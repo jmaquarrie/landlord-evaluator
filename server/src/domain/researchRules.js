@@ -57,6 +57,20 @@ function number(v, label, { min = 0, max = 1000000000, decimal = false } = {}) {
   return Number(v);
 }
 
+// Only retain public business contact fields. Listing content is untrusted.
+export function agentFields(raw={}) {
+  const result={};
+  for (const key of ['agentName','agentAddress','agentPhone','agentEmail','agentWebsite']) {
+    let value=clean(raw?.[key],250);
+    if (!value || /^(unknown|null|n\/a)$/i.test(value)) continue;
+    if(key==='agentEmail' && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(value)) continue;
+    if(key==='agentPhone' && !/^\+?[\d ()-]{7,25}$/.test(value)) continue;
+    if(key==='agentWebsite') value=website(value)?.href;
+    if(value) result[key]=value;
+  }
+  return result;
+}
+
 export function normalizePostcodeChars(value) {
   return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
@@ -252,7 +266,7 @@ export function listingFrom(raw, site, on) {
     listedOn: age == null ? null : raw.listedOn,
     daysOnMarket,
     quote,
-    agent: clean(raw.agent, 120) || null,
+    agent: clean(raw.agent, 120) || null, ...agentFields(raw),
     ...(photoUrls.length ? { photoUrls } : {}),
   };
 }

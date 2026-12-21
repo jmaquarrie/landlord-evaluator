@@ -60,7 +60,8 @@ export default async function reportRoutes(app, { db }) {
   };
   app.get('/api/reports/books', async (req) => {
     const range = rangeOf(req.query);
-    return { ...(await booksReport(db, { from: range.from, to: range.to, entityIds: await readable(req) })), label: range.label };
+    return { ...(await booksReport(db, { from: range.from, to: range.to, entityIds: await readable(req),
+      detail:req.query.detail,propertyId:req.query.property_id })), label: range.label };
   });
   app.get('/api/reports/bank-lines', async (req) => {
     for (const k of ['from', 'to']) if (req.query[k] && !ISO.test(req.query[k])) throw badRequest(`${k} must be YYYY-MM-DD`);

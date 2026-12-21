@@ -22,7 +22,7 @@ import {MAIL_SYNC_RESOURCE} from '../domain/resources.js';
 import { requireOwner } from '../domain/access.js';
 import { forbidden } from '../domain/access.js';
 import { aiConfig } from '../domain/statements.js';
-import { askAgent } from '../domain/hermes.js';
+import { askAgent,defaultAgentFor } from '../domain/hermes.js';
 import {
   classifyEmailAttention, classifyPendingAttention, contactInbox, clipEmail, confirmInvoiceFromEmail, createDraft, discardDraft, emailCounts,
   emailSettings, extractInvoiceFromEmail, extractStatementFromEmail, getEmail, ingestEmail, ingestN8nEmail, listEmails, listEmailTags,
@@ -36,7 +36,7 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
   app.addHook('preHandler', async (req) => {
     if (req.url.startsWith('/api/email')) requireOwner(accessOf(req));
   });
-  const ask = ({ system, user, job }) => askAgent(db, { system, user, job }, { fetchImpl, env });
+  const ask = async ({ system, user, job }) => askAgent(db, { system, user, job,agent:await defaultAgentFor(db,'email_drafts') }, { fetchImpl, env });
 
   const manual=mailSync(db,{env,fetchImpl,logger:app.log});
   app.addHook('onClose',()=>manual.close());

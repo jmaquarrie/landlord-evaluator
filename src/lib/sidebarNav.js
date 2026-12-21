@@ -80,7 +80,10 @@ export function resolveEditableSidebarEntries(groups, byId, sidebarNav, canNavig
   const prefs = sanitizeSidebarNav(sidebarNav);
   const hiddenSet = new Set(prefs?.hidden || []);
   const base = buildDefaultEntries(groups, byId, canNavigate);
-  const ordered = sortByOrder(base, (e) => e.key, prefs?.order);
+  const order=[...(prefs?.order || [])];
+  // Existing custom menus stored Calendar inside Deals.
+  if(order.includes('group:Deals') && !order.includes('viewings')) order.splice(order.indexOf('group:Deals'),0,'viewings');
+  const ordered = sortByOrder(base, (e) => e.key, order);
   return ordered.map((entry) => {
     if (entry.kind === 'item') {
       return { ...entry, hidden: hiddenSet.has(entry.id) };

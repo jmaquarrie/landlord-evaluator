@@ -85,7 +85,7 @@ function Entity({ id }) {
         title={<span className="inline-flex items-center gap-3"><EntityDot entity={e} className="h-4 w-4" />{e.name}</span>}
         subtitle={`${kindLabel(e.kind)}${e.company_number ? ` · Company ${e.company_number}` : ''}${e.married_couple ? ' · married couple' : ''}`}
         switcher={false}
-        actions={<><RecordRecipe type="entity" record={e}/>{session.isOwner && <><Button onClick={() => setEditing(true)}>Edit</Button><Button variant="ghost" onClick={archive}>Archive</Button></>}</>}
+        actions={<><RecordRecipe type="entity" record={e}>{session.isOwner && <><Button onClick={() => setEditing(true)}>Edit</Button><Button variant="ghost" onClick={archive}>Archive</Button></>}</RecordRecipe></>}
       />
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-3 sm:space-y-4">

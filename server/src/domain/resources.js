@@ -142,7 +142,7 @@ export const RESOURCES = {
   },
   projects: {
     scope: { col: 'entity_id' },
-    table: 'projects',
+    table: 'projects', softDelete: true,
     columns: ['entity_id', 'property_id', 'deal_id', 'name', 'template_id', 'stage', 'data', 'custom'],
     json: ['data', 'custom'],
     custom: 'project',

@@ -121,7 +121,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Keep focus visible below the sticky navigation and allow pinch zoom. */
+/* Keep focus visible below the sticky navigation. */
 html { scroll-padding-top: 3.5rem; }
 :where(a, button, [tabindex="0"]):focus-visible {
   outline: 2px solid #0F8A6C;
@@ -129,6 +129,14 @@ html { scroll-padding-top: 3.5rem; }
 }
 @media (max-width: 639px) {
   input:not([type="checkbox"], [type="radio"]), textarea, select {
-    font-size: 16px;
+    font-size: 16px !important;
+    max-width: 100%;
+    min-width: 0;
   }
+  html { touch-action: pan-x pan-y; }
+  [role="dialog"] { max-width: 100vw; min-width: 0; overflow-wrap: anywhere; }
+  [role="dialog"] :is(form, fieldset, label, .grid > *) { min-width: 0; }
 }
+
+[data-folded="true"] > :not(:first-child) { display: none; }
+[data-folded="true"] > :first-child { margin-bottom: 0; }

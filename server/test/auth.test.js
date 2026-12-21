@@ -174,9 +174,11 @@ describe('per-entity access', () => {
 
   it('keeps recipes, runs, calls, settings and mock routes owner-only', async () => {
     expect((await call('POST', '/api/runs/run/bookings/event', {}, 'spouse')).status).toBe(403);
+    for(const path of ['/api/ai/scan-contact','/api/ai/listing-contact'])
+      expect((await call('POST',path,{},'spouse')).status).toBe(403);
     expect((await call('POST', '/api/recipes/email-template', { topic: 'Follow up' }, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/recipes/draft-sequence', { topic: 'Follow up' }, 'spouse')).status).toBe(403);
-    for (const path of ['/api/recipes/vapi/status', '/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/limits', '/api/settings/providers']) {
+    for (const path of ['/api/runs/countdowns','/api/recipes/vapi/status', '/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/limits', '/api/settings/providers']) {
       expect((await call('GET', path, null, 'spouse')).status).toBe(403);
     }
     expect((await call('POST', '/api/recipes', { name: 'Test', steps: [{ id: 'a', type: 'notify', config: {} }] }, 'spouse')).status).toBe(403);

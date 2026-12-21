@@ -604,6 +604,8 @@ export function validateRecipe(recipe) {
     }
     if (!step.id || !String(step.id).trim()) {
       addIssue('error', 'missing_step_id', 'Every step must have an id.');
+    } else if (step.id === '__end__') {
+      addIssue('error','reserved_id','Choose a different step ID.',step.id);
     } else if (stepIds.has(step.id)) {
       duplicateIds.add(step.id);
       addIssue('error', 'duplicate_step_id', `Duplicate step id "${step.id}".`, step.id);
@@ -647,6 +649,7 @@ export function validateRecipe(recipe) {
     const transitions = getStepTransitions(step, i, steps);
     const validTargets = [];
     for (const t of transitions) {
+      if (t.target === '__end__') continue;
       if (!stepIds.has(t.target)) {
         addIssue(
           'error',

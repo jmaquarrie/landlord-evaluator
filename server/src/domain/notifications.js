@@ -1,3 +1,4 @@
+import { calendarDay } from '../../../src/lib/calendar.js';
 // Unified Notification Center domain logic.
 // Aggregates items needing attention across NectarOS in reverse chronological order
 // (most recent first), filters by per-user disabled types and hide-only dismissals,
@@ -506,7 +507,7 @@ export async function listNotifications(
       `SELECT t.id, t.project_id, t.name, t.due_on, t.priority, t.created_at, t.updated_at,
               p.name AS project_name, p.entity_id
          FROM tasks t
-         JOIN projects p ON p.id = t.project_id
+         JOIN projects p ON p.id = t.project_id AND p.deleted_at IS NULL
         WHERE ${where.join(' AND ')}
         ORDER BY t.due_on DESC, t.updated_at DESC
         LIMIT 80`,
@@ -570,9 +571,12 @@ export async function listNotifications(
     );
     for (const v of rows) {
       const schedIso = toIso(v.scheduled_for, now.toISOString());
-      const schedDate = datePart(schedIso);
+      const schedDate = calendarDay(schedIso);
       const timeText = new Date(schedIso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
-      const whenLabel = schedDate === todayStr ? `Today at ${timeText}` : `Tomorrow at ${timeText}`;
+      const delta = diffDays(schedDate, calendarDay(now));
+      const day = delta === 0 ? 'Today' : delta === 1 ? 'Tomorrow' :
+        new Date(schedIso).toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short', timeZone:'Europe/London' });
+      const whenLabel = day + ' at ' + timeText;
       const href = `#/viewings/${encodeURIComponent(v.id)}`;
       rawItems.push(makeItem('viewing_upcoming', {
         id: `viewing_upcoming:${v.id}`,

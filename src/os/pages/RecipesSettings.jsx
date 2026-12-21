@@ -680,7 +680,7 @@ function ProvidersCard({ canEdit }) {
         {savedMsg && <Notice tone="success">{savedMsg}</Notice>}
         {allMock && (
           <Notice tone="neutral">
-            Safe mode active: all channels are set to <strong>mock</strong>. No real phone calls, SMS, or emails will be sent.
+            Calls, SMS and notifications are simulated. Live emails require Hermes approval. Dry runs simulate every channel.
           </Notice>
         )}
 
@@ -705,7 +705,7 @@ function ProvidersCard({ canEdit }) {
             disabled={!canEdit}
             value={form.email}
             onChange={(email) => { setForm({ ...form, email }); setSavedMsg(''); }}
-            options={[{ value: 'mock', label: 'Mock (simulated)' }, { value: 'hermes', label: 'Hermes mail' }]}
+            options={[{ value: 'mock', label: 'Hermes approval queue' }, { value: 'hermes', label: 'Hermes mail (connected)' }]}
           />
           <Select
             label="Notifications provider"

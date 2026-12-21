@@ -54,7 +54,7 @@ export async function calendarEvents(db, { baseUrl = '' } = {}) {
   for (const t of await q("SELECT t.*, p.name AS pname, p.calendar_target FROM tenancies t JOIN properties p ON p.id = t.property_id WHERE t.fixed_term_end IS NOT NULL AND t.status <> 'ended'")) {
     ev.push({ uid: `term-${t.id}`, date: t.fixed_term_end, title: `Fixed term ends · ${t.pname}`, url: link(`/property/${t.property_id}/tenancy`), event_type: 'event', calendar_target: t.calendar_target || null });
   }
-  for (const t of await q('SELECT t.*, pr.name AS project, p.calendar_target FROM tasks t JOIN projects pr ON pr.id = t.project_id LEFT JOIN properties p ON p.id = pr.property_id WHERE t.due_on IS NOT NULL AND t.done_at IS NULL')) {
+  for (const t of await q('SELECT t.*, pr.name AS project, p.calendar_target FROM tasks t JOIN projects pr ON pr.id = t.project_id AND pr.deleted_at IS NULL LEFT JOIN properties p ON p.id = pr.property_id WHERE t.due_on IS NOT NULL AND t.done_at IS NULL')) {
     ev.push({ uid: `task-${t.id}`, date: t.due_on, title: `${t.name} · ${t.project}`, url: link(`/project/${t.project_id}`), event_type: 'event', calendar_target: t.calendar_target || null });
   }
   for (const c of await q('SELECT id, name, next_follow_up_on FROM contacts WHERE next_follow_up_on IS NOT NULL AND deleted_at IS NULL')) {
@@ -167,7 +167,7 @@ export async function calendarSyncPayload(db, { baseUrl = '', days = 90, include
     const tRows = (await db.query(
       `SELECT t.*, pr.name AS project_name, pr.property_id, p.name AS property_name, c.name AS owner_name
          FROM tasks t
-         JOIN projects pr ON pr.id = t.project_id
+         JOIN projects pr ON pr.id = t.project_id AND pr.deleted_at IS NULL
          LEFT JOIN properties p ON p.id = pr.property_id
          LEFT JOIN contacts c ON c.id = t.owner_contact_id
         WHERE t.due_on IS NOT NULL

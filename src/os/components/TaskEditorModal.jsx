@@ -1,8 +1,11 @@
+import ObjectActions from './ObjectActions.jsx';
+import EventLink from './EventLink.jsx';
 // Shared popup modal for creating and editing tasks across TasksPage, ProjectPage,
 // ProjectsPage, Calendar, Kanban, and Gantt chart.
 import { useState } from 'react';
 import { Button, Modal, Select, TextArea, TextInput } from '../../components/ui.jsx';
 import { priorities, states, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
+import { useSession } from '../session.jsx';
 import { api } from '../api.js';
 import { AttachmentsPanel, ErrorNotice } from '../components.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -24,12 +27,14 @@ export default function TaskEditorModal({
   onDelete,
   onComment,
 }) {
+  const {me} = useSession();
+  const self = me?.user;
   const [form, setForm] = useState({
     project_id: task.project_id || projects[0]?.id || '',
     parent_id: task.parent_id || '',
     name: task.name || '',
     stage: task.stage || '',
-    owner_contact_id: task.owner_contact_id || '',
+    owner_contact_id: task.owner_contact_id || (self?.id && task.data?.ownerUserId === self.id ? 'me' : ''),
     start_on: task.start_on || '',
     due_on: task.due_on || '',
     priority: task.priority || 'normal',
@@ -72,7 +77,10 @@ export default function TaskEditorModal({
       parent_id: values.parent_id || null,
       start_on: values.start_on || null,
       due_on: values.due_on || null,
-      owner_contact_id: values.owner_contact_id || null,
+      owner_contact_id: values.owner_contact_id === 'me' ? null : values.owner_contact_id || null,
+      ...(values.owner_contact_id === 'me' || task.data?.ownerUserId ? {data:{...task.data,
+        ownerUserId: values.owner_contact_id === 'me' ? self.id : null,
+        owner: values.owner_contact_id === 'me' ? self.name || self.email : ''}} : {}),
       tags: [...new Set(tags.split(',').map((s) => s.trim()).filter(Boolean))],
       checklist: values.checklist.filter((c) => c.text.trim()),
       ...statusPatch(task, state),
@@ -113,6 +121,7 @@ export default function TaskEditorModal({
       onClose={close}
       footer={
         <>
+          {task.id && (canWrite || isOwner) && <ObjectActions>
           {task.id && canWrite && onDelete && (
             <Button className="mr-auto" variant="danger" disabled={busy} onClick={remove}>
               Delete
@@ -138,6 +147,7 @@ export default function TaskEditorModal({
               + 1-shot recipe
             </Button>
           )}
+          <EventLink/></ObjectActions>}
           <Button onClick={close}>{canWrite ? 'Cancel' : 'Close'}</Button>
           {canWrite && (
             <Button variant="primary" disabled={busy || !form.name.trim()} onClick={save}>
@@ -178,7 +188,8 @@ export default function TaskEditorModal({
               label="Assignee"
               {...field('owner_contact_id')}
               options={[
-                { value: '', label: task.data?.owner || 'Unassigned' },
+                { value: '', label: 'Unassigned' },
+                ...(self?.id ? [{value:'me',label:'Me'}] : []),
                 ...[...people].map(([value, label]) => ({ value, label })),
               ]}
             />

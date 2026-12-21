@@ -158,7 +158,7 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
     return updateRecord(db, req.params.type, req.params.id, req.body || {}, opts);
   });
   app.delete('/api/:type/:id', async (req) =>
-    req.params.type === 'tasks' ? db.transaction(tx => deleteRecord(tx, 'tasks', req.params.id, {access:accessOf(req)})) :
+    ['tasks','projects'].includes(req.params.type) ? db.transaction(tx => deleteRecord(tx, req.params.type, req.params.id, {access:accessOf(req),permanent:req.query.permanent==='true'})) :
     deleteRecord(db, req.params.type, req.params.id, { access: accessOf(req), permanent: req.query.permanent === 'true' }));
   // Archive (soft delete) for contacts: list with ?archived=true, bring back with restore.
   app.post('/api/:type/:id/restore', async (req) => restoreRecord(db, req.params.type, req.params.id, { access: accessOf(req) }));

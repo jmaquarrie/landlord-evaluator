@@ -92,6 +92,12 @@ export function validatePreferencesPatch(body = {}) {
       patch.mobileNav = cleaned;
     }
   }
+  if (body.todayCards) {
+    const {day,hidden}=body.todayCards;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Array.isArray(hidden) || hidden.length>20 ||
+      hidden.some(key=>typeof key!=='string'||key.length>50)) throw badRequest('Invalid Today preferences');
+    patch.todayCards={day,hidden};
+  }
   if (Object.prototype.hasOwnProperty.call(body, 'sidebarNav')) {
     const raw = body.sidebarNav;
     if (raw === null) {

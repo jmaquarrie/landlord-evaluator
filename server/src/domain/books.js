@@ -5,7 +5,7 @@ import { booksEntities, booksLines } from './freeagentMirror.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
-export async function booksReport(db, { from, to, entityIds }) {
+export async function booksReport(db, { from, to, entityIds, detail, propertyId }) {
   const ids = entityIds || (await db.query('SELECT id FROM entities')).rows.map((r) => r.id);
   const connected = await booksEntities(db);
   const lines = ids.length ? booksLines((await db.query(
@@ -73,6 +73,8 @@ export async function booksReport(db, { from, to, entityIds }) {
     bank: bank.map((b) => ({ ...b, current_balance: b.current_balance == null ? null : Number(b.current_balance) })),
     unexplained: { count: unexplained.n, total: round2(Number(unexplained.total)) },
     lineCount: lines.length,
+    ...(['income','costs'].includes(detail) && {lines:lines.filter(l=>
+      (!propertyId || l.property_id===propertyId) && l.capital_or_revenue!=='capital' && (Number(l.amount)>=0)===(detail==='income'))}),
   };
 }
 

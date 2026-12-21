@@ -1,3 +1,4 @@
+import EventLink from '../components/EventLink.jsx';
 // ClickUp-style interactive Gantt chart for projects & tasks.
 // Supports:
 //  - Dragging bars to reschedule (start_on & due_on)
@@ -178,7 +179,8 @@ export default function GanttChart({
         list.push({ kind: 'project', id: `proj:${p.id}`, project: p, count: pTasks.length });
         if (collapsedGroups.has(p.id)) continue;
       }
-      const outlined = outline(pTasks, new Set());
+      const rank = t => t.data?.ganttOrder ?? Date.parse(t.created_at);
+      const outlined = outline([...pTasks].sort((a,b)=>rank(a)-rank(b)), new Set());
       for (const { task, depth } of outlined) {
         list.push({
           kind: 'task',
@@ -191,6 +193,20 @@ export default function GanttChart({
     }
     return list;
   }, [cards, singleProject, collapsedGroups]);
+
+  // Moving a row preserves its parent and the schedule. Only the moved task is written.
+  const reorder = async (id,target) => {
+    const peers = rows.filter(r=>r.task && r.project.id===target.project.id && r.task.parent_id===target.task.parent_id);
+    const from = peers.findIndex(r=>r.id===id);
+    const to = peers.indexOf(target);
+    if(from<0 || to<0 || from===to) return;
+    const [moved] = peers.splice(from,1);
+    const rank = row => row.task.data?.ganttOrder ?? Date.parse(row.task.created_at);
+    const prev = peers[to-1], next = peers[to];
+    const ganttOrder = !prev ? rank(next)-1000 : !next ? rank(prev)+1000 : (rank(prev)+rank(next))/2;
+    try {await onUpdateTask(moved.task,{data:{...moved.task.data,ganttOrder}});}
+    catch(e){showToast(e.message);}
+  };
 
   // Apply live drag preview to the task being dragged so critical path & bars update smoothly
   const effectiveTasks = useMemo(() => {
@@ -346,7 +362,7 @@ export default function GanttChart({
     if (!el) return;
     const todayX = (bounds.todayDay - bounds.startDay) * dayWidth;
     const visibleTimeline = Math.max(200, el.clientWidth - leftPaneWidth);
-    const target = Math.max(0, todayX - visibleTimeline * 0.25);
+    const target = Math.max(0, todayX + (window.innerWidth<768 ? leftPaneWidth : 0) - visibleTimeline * 0.25);
     if (smooth && typeof el.scrollTo === 'function') {
       el.scrollTo({ left: target, behavior: 'smooth' });
     } else {
@@ -357,7 +373,7 @@ export default function GanttChart({
   useEffect(() => {
     if (initialScrolledRef.current) return;
     initialScrolledRef.current = true;
-    scrollToToday(false);
+    if(window.innerWidth>=768) scrollToToday(false);
   }, [scrollToToday]);
 
   const dragRef = useRef(null);
@@ -756,6 +772,7 @@ export default function GanttChart({
             </Button>
           )}
 
+          {singleProject && onAddTask && <EventLink/>}
           {/* Gantt settings popover */}
           <div ref={settingsRef} className="relative">
             <Button
@@ -917,7 +934,7 @@ export default function GanttChart({
           <div className="sticky top-0 z-30 flex border-b border-line bg-paper" style={{ height: HEADER_HEIGHT }}>
             {/* Top-left pinned columns header */}
             <div
-              className="sticky left-0 z-40 flex shrink-0 items-end border-r border-line bg-paper shadow-[2px_0_6px_-4px_rgba(15,26,22,0.16)]"
+              className="md:sticky md:left-0 z-40 flex shrink-0 items-end border-r border-line bg-paper shadow-[2px_0_6px_-4px_rgba(15,26,22,0.16)]"
               style={{ width: leftPaneWidth }}
             >
               {activeColumns.map((col, idx) => (
@@ -1000,7 +1017,7 @@ export default function GanttChart({
             <div className="relative flex" style={{ height: totalBodyHeight }}>
               {/* Left sticky table body */}
               <div
-                className="sticky left-0 z-20 shrink-0 border-r border-line bg-white shadow-[2px_0_6px_-4px_rgba(15,26,22,0.16)]"
+                className="md:sticky md:left-0 z-20 shrink-0 border-r border-line bg-white shadow-[2px_0_6px_-4px_rgba(15,26,22,0.16)]"
                 style={{ width: leftPaneWidth, height: totalBodyHeight }}
               >
                 {rowLayout.map((row) =>
@@ -1022,6 +1039,7 @@ export default function GanttChart({
                   ) : (
                     <div
                       key={row.id}
+                      data-gantt-row={row.id}
                       className="flex items-center border-b border-line/70 bg-white hover:bg-paper/45"
                       style={{ height: row.height }}
                     >
@@ -1034,6 +1052,14 @@ export default function GanttChart({
                           )}
                           style={{ width: col.width }}
                         >
+                          {idx===0 && onUpdateTask && canWriteProject(row.project) && <button
+                            className="mr-1 shrink-0 cursor-grab touch-none px-1 text-muted" aria-label={'Move '+row.task.name}
+                            onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
+                            onPointerUp={e=>{
+                              const id=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-gantt-row]')?.dataset.ganttRow;
+                              const target=rows.find(r=>r.id===id);
+                              if(target) reorder(row.id,target);
+                            }}>⠿</button>}
                           {renderLeftCell(col, row)}
                         </div>
                       ))}

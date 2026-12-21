@@ -1,3 +1,4 @@
+import {agentFields} from './researchRules.js';
 // Listing intake (portal alert emails -> deals) and rent comparables (to-let alerts).
 // n8n forwards each alert email to POST /api/intake/listings or /api/intake/rents, either as the
 // email ({subject, text, html}) for the built-in reader, or as listings it already pulled out.
@@ -117,7 +118,7 @@ export async function ingestListings(db, listings, { actor = 'intake', via = 'em
       price: cleanNum(raw.price ?? raw.askingPrice), beds: cleanNum(raw.beds), propertyType: cleanStr(raw.propertyType, 30),
       signals: Array.isArray(raw.signals) ? raw.signals.map((s) => String(s).slice(0, 40)).slice(0, 20) : [],
       description: cleanStr(raw.description, 2000), listedOn: /^\d{4}-\d{2}-\d{2}$/.test(raw.listedOn || '') ? raw.listedOn : null,
-      reduced: !!raw.reduced, agent: cleanStr(raw.agent, 120),
+      reduced: !!raw.reduced, agent: cleanStr(raw.agent, 120), ...agentFields(raw),
       tenure: ['freehold', 'leasehold', 'share-of-freehold'].includes(raw.tenure) ? raw.tenure : null,
       leaseYears: cleanNum(raw.leaseYears), floorArea: cleanNum(raw.floorArea), epc: /^[A-G]$/i.test(raw.epc || '') ? raw.epc.toUpperCase() : null,
       notes: cleanStr(raw.notes, 4000),
@@ -153,7 +154,7 @@ export async function ingestListings(db, listings, { actor = 'intake', via = 'em
       address: l.address || l.url, postcode: l.postcode || '', propertyType: l.propertyType || 'terraced', beds: l.beds ?? 3,
       askingPrice: l.price || 0, purchasePrice: l.price || 0, refurbCost: 0, arv: 0, rent: 0,
       signals: [...new Set([...l.signals, ...(l.reduced ? ['price-cut'] : []), ...detectSignals(l.description || '')])],
-      listedOn: l.listedOn || day, firstSeenOn: day, lastSeenOn: day, agent: l.agent,
+      listedOn: l.listedOn || day, firstSeenOn: day, lastSeenOn: day, agent: l.agent, ...agentFields(l),
       notes: l.notes ?? (l.description ? (via === 'email' ? `From ${l.portal || 'alert'} email: ${l.description}` : `From the ${l.portal || 'agent'} page: ${l.description}`) : ''),
       offers: [], refurbItems: [], monthsToRefi: 6, serviceCharge: 0, nation: l.nation || 'england', tenure: l.tenure || 'freehold', priceHistory: [],
       ...(l.leaseYears ? { leaseYears: l.leaseYears } : {}), ...(l.floorArea ? { floorArea: l.floorArea } : {}), ...(l.epc ? { epc: l.epc } : {}),
@@ -229,7 +230,7 @@ export async function parseAlertWithAi(email, { ai, db, fetchImpl, kind = 'sale'
   const json = await chatJson({
     ai, db, fetchImpl, actor, job: 'alert_email', maxTokens: 3000,
     system: 'You read UK property portal alert emails. Reply with JSON only.',
-    user: `List every ${kind === 'rent' ? 'property to rent' : 'property for sale'} in this email as JSON {"listings": [{"portal": "rightmove|zoopla|onthemarket|other", "listingId": string|null, "url": string|null, "address": string, "postcode": string|null, "price": number|null (${kind === 'rent' ? 'rent per month' : 'asking price'} in pounds), "beds": number|null, "propertyType": "terraced|semi|detached|flat|bungalow|other"|null, "reduced": boolean, "description": string|null}]}. Use only what the email says; null when not given.\n\nSubject: ${email.subject || ''}\n\n${text}`,
+    user: `List every ${kind === 'rent' ? 'property to rent' : 'property for sale'} in this email as JSON {"listings": [{"portal": "rightmove|zoopla|onthemarket|other", "listingId": string|null, "url": string|null, "address": string, "postcode": string|null, "price": number|null (${kind === 'rent' ? 'rent per month' : 'asking price'} in pounds), "beds": number|null, "propertyType": "terraced|semi|detached|flat|bungalow|other"|null, "reduced": boolean, "description": string|null,"agent":string|null,"agentName":string|null,"agentPhone":string|null,"agentEmail":string|null,"agentAddress":string|null,"agentWebsite":string|null}]}. Use only what the email says; null when not given.\n\nSubject: ${email.subject || ''}\n\n${text}`,
   });
   const list = Array.isArray(json?.listings) ? json.listings : [];
   return list.filter((l) => l && (l.url || l.address)).slice(0, 100).map((l) => (kind === 'rent' ? { ...l, rent: l.price } : l));

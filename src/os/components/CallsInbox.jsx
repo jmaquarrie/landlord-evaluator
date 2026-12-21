@@ -1,3 +1,4 @@
+import EventLink from './EventLink.jsx';
 import { ActivityButton, ActivityList } from '../components/Activity.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -138,7 +139,7 @@ function optionDetail(opt) {
  * High-visibility strip at the very top of Today for pending approvals.
  * Renders null when there are no pending approvals.
  */
-export function PendingApprovalsStrip({ onChanged }) {
+export function PendingApprovalsStrip({ onChanged, cards }) {
   const list = useLoad(() => api.get('/api/approvals', { status: 'pending', limit: 100 }), 'pending-approvals-strip');
   const [choices, setChoices] = useState({});
   const [busyId, setBusyId] = useState(null);
@@ -197,15 +198,15 @@ export function PendingApprovalsStrip({ onChanged }) {
 
   return (
     <section
-      aria-label="Pending approvals"
+      aria-label="Pending approvals" data-folded={cards?.hidden.includes('approvals')}
       className="rounded-xl border border-amber-300/80 bg-amber-50/70 p-2.5 shadow-card sm:p-3"
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex items-center gap-2">
           <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-amber-500 ring-2 ring-amber-200" aria-hidden="true" />
-          <h2 className="text-[13px] font-semibold text-ink sm:text-sm">
-            Needs your decision
-          </h2>
+          <button className="text-[13px] font-semibold text-ink sm:text-sm" aria-expanded={!cards?.hidden.includes('approvals')} onClick={()=>cards?.toggle('approvals')}>
+            {cards?.hidden.includes('approvals')?'▸':'▾'} Needs your decision
+          </button>
           <Tag tone="warning" className="tabular-nums">{items.length}</Tag>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -1239,7 +1240,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                 </Button>
                 <Button size="sm" disabled={!!busyAction} onClick={() => setTaskModalOpen(true)}>
                   Create task
-                </Button>
+                </Button><EventLink/>
                 <Button
                   size="sm"
                   disabled={!!busyAction}

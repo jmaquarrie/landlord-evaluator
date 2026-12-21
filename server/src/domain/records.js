@@ -112,6 +112,7 @@ export async function listRecords(db, path, query = {}, { access = FULL_ACCESS }
   }
   const scoped = scopeCondition(r, access, add);
   if (scoped) where.push(scoped);
+  if (path === 'tasks') where.push('project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL)');
   // Archived (soft-deleted) rows only show when asked for with archived=true.
   if (r.softDelete) where.push(query.archived === 'true' ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL');
   if (query.q && r.search?.length) {
@@ -247,6 +248,11 @@ export async function deleteRecord(db, path, id, { access = FULL_ACCESS, permane
     return rows[0];
   }
   if (r.softDelete && !before.deleted_at) throw badRequest('Archive it first; archived records can then be deleted for good');
+  if (path === 'projects') {
+    requireOwner(access);
+    const removed = await db.query('DELETE FROM tasks WHERE project_id=$1 RETURNING *', [id]);
+    for (const task of removed.rows) await audit(db, {actor, action:'delete',recordType:'tasks',recordId:task.id,before:task});
+  }
   if (path === 'tasks') await checkTaskDeletion(db, before);
   if (path === 'contacts') await unlinkContact(db, id);
   if (path === 'properties') await db.query('DELETE FROM property_ownership WHERE property_id = $1', [id]);
