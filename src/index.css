@@ -140,3 +140,52 @@ html { scroll-padding-top: 3.5rem; }
 
 [data-folded="true"] > :not(:first-child) { display: none; }
 [data-folded="true"] > :first-child { margin-bottom: 0; }
+
+/* Status bubbles beside header buttons are as tall as the buttons (F-253). Phones keep them small. */
+@media (min-width: 640px) {
+  .action-row .chip {
+    height: 2rem;
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    font-size: 12px;
+    line-height: 1;
+  }
+}
+
+/* One look for every Actions dropdown (F-248, F-250): borderless rows, the same text size. */
+.action-menu > button,
+.action-menu > a,
+.action-menu > span > button,
+.action-menu > span > a {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  box-shadow: none;
+  padding: 0.5rem 0.625rem;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: theme('colors.ink.DEFAULT');
+  text-align: left;
+  white-space: normal;
+  text-decoration: none;
+}
+.action-menu > button:hover,
+.action-menu > a:hover,
+.action-menu > span > button:hover,
+.action-menu > span > a:hover {
+  background: theme('colors.paper');
+}
+.action-menu > button.text-rose-700 {
+  color: theme('colors.rose.700');
+}
+.action-menu > hr {
+  margin: 0.25rem 0;
+}

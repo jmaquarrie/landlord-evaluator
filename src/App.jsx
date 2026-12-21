@@ -9,7 +9,8 @@ import { Button, Modal, Tag, TextInput, cx } from './components/ui.jsx';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
 import { AccountMenu } from './os/Account.jsx';
-import { SignInLink } from './os/components.jsx';
+import { SectionBarContext, SignInLink } from './os/components.jsx';
+import { sectionBarFor } from './lib/sectionNav.js';
 import { MOBILE_NAV_BY_ID, resolveMobileNavIds } from './lib/mobileNav.js';
 import {
   entriesToPreference,
@@ -104,12 +105,11 @@ const GROUPS = [
   { label: null, ids: ['today', 'dashboards', 'email', 'calls', 'viewings'] },
   { label: 'Deals', ids: ['deals', 'deal-inbox'] },
   { label: 'Research', ids: ['areas', 'rents'] },
-  { label: 'Deliver', ids: ['projects'] },
+  { label: 'Deliver', ids: ['projects', 'recipes'] },
   { label: 'Manage', ids: ['portfolio'] },
-  { label: 'Sales', ids: ['recipes', 'workflows'] },
   { label: 'Finance', ids: ['finance', 'growth'] },
   { label: 'Relationships', ids: ['contacts', 'companies'] },
-  { label: 'Assistant', ids: ['chat', 'ask', 'workshop'] },
+  { label: 'Assistant', ids: ['chat', 'ask', 'workshop', 'workflows'] },
 ];
 
 const SECTION_NAV = {
@@ -120,46 +120,69 @@ const SECTION_NAV = {
   growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', reports: 'dashboards', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email',
 };
 
+// Breadcrumbs: [label, href] pairs, every part a link (F-263). Record pages add the list they belong to.
+const GROUP_HOME = {
+  Home: '#/', Deals: '#/deals', Research: '#/areas', Deliver: '#/tasks', Manage: '#/portfolio',
+  Finance: '#/finance', Relationships: '#/contacts', Assistant: '#/chat', System: '#/settings', Dashboards: '#/dashboards',
+};
 const BREADCRUMB_LABELS = {
   '': ['Home', 'Today'],
   today: ['Home', 'Today'],
   dashboards: ['Home', 'Dashboards'],
-  reports: ['Dashboards', 'Custom Reports'],
+  reports: ['Dashboards', 'Custom reports'],
   calls: ['Home', 'Calls'],
   history: ['Home', 'History'],
-  deals: ['Acquire', 'Deals'],
-  deal: ['Acquire', 'Deal'],
+  deals: ['Deals', 'Pipeline'],
+  deal: ['Deals', 'Pipeline', 'Deal'],
   'deal-inbox': ['Deals', 'Opportunities'],
   viewings: ['Home', 'Calendar'],
   calendar: ['Home', 'Calendar'],
-  'buy-box': ['Acquire', 'Buy box'],
+  'buy-box': ['Deals', 'Buy box'],
   areas: ['Research', 'Area finder'],
   rents: ['Research', 'Rents'],
-  outreach: ['Acquire', 'Outreach'],
-  assumptions: ['Acquire', 'Assumptions'],
-  tasks: ['Deliver', 'Projects & Tasks'],
+  outreach: ['Deals', 'Outreach'],
+  assumptions: ['Deals', 'Assumptions'],
+  tasks: ['Deliver', 'Projects & tasks'],
   projects: ['Deliver', 'Projects'],
-  project: ['Deliver', 'Project'],
+  project: ['Deliver', 'Projects', 'Project'],
   portfolio: ['Manage', 'Portfolio'],
-  property: ['Manage', 'Property'],
-  entity: ['Manage', 'Entity'],
-  workflows: ['Sales', 'Workflows'],
-  recipes: ['Sales', 'Recipes'],
-  engagement: ['Sales', 'Engagement'],
-  call: ['Sales', 'Call'],
+  property: ['Manage', 'Portfolio', 'Property'],
+  entity: ['Manage', 'Portfolio', 'Entity'],
+  workflows: ['Assistant', 'Workflows'],
+  recipes: ['Deliver', 'Recipes'],
+  engagement: ['Deliver', 'Engagement'],
+  call: ['Deliver', 'Recipes', 'One-shot'],
   finance: ['Finance', 'Overview'],
-  statement: ['Finance', 'Statement'],
+  statement: ['Finance', 'Overview', 'Statement'],
   growth: ['Finance', 'Capital & growth'],
   contacts: ['Relationships', 'Contacts'],
-  contact: ['Relationships', 'Contact'],
+  contact: ['Relationships', 'Contacts', 'Contact'],
   companies: ['Relationships', 'Companies'],
-  company: ['Relationships', 'Company'],
-  email: ['Relationships', 'Email'],
+  company: ['Relationships', 'Companies', 'Company'],
+  email: ['Home', 'Email'],
   chat: ['Assistant', 'Chat'],
   ask: ['Assistant', 'Ask Docs'],
   workshop: ['Assistant', 'Agents'],
   settings: ['System', 'Settings'],
 };
+const CRUMB_HREF = {
+  Today: '#/', Dashboards: '#/dashboards', 'Custom reports': '#/reports', Calls: '#/calls', History: '#/history',
+  Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
+  Rents: '#/rents', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', Projects: '#/projects',
+  Portfolio: '#/portfolio', Workflows: '#/workflows', Recipes: '#/recipes', Engagement: '#/engagement', Overview: '#/finance',
+  'Capital & growth': '#/growth', Contacts: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
+  'Ask Docs': '#/ask', Agents: '#/workshop', Settings: '#/settings',
+};
+/** @returns {Array<[string, string]>} breadcrumb labels with links for a route */
+function breadcrumbs(section, id) {
+  const labels = BREADCRUMB_LABELS[section || ''] || ['Home', section || 'Today'];
+  return labels.map((label, i) => {
+    if (i === 0) return [label, GROUP_HOME[label] || '#/'];
+    // The last part of a record page links to the record itself.
+    if (i === labels.length - 1 && labels.length === 3) return [label, `#/${section}/${id || ''}`];
+    return [label, CRUMB_HREF[label] || `#/${section}`];
+  });
+}
 
 class PageErrorBoundary extends Component {
   constructor(props) {
@@ -306,9 +329,9 @@ function SidebarWorkspaceCard({ onNavigate }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label="Switch workspace or entity scope"
-        className="flex w-full items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-left text-xs font-medium text-white transition hover:border-white/25 hover:bg-white/10"
+        className="flex w-full items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2.5 text-left text-[13px] font-medium text-white transition hover:border-white/25 hover:bg-white/10"
       >
-        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-white/70" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-white/70" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M3 21h18" />
           <path d="M5 21V7l8-4v18" />
           <path d="M19 21V11l-6-4" />
@@ -324,7 +347,7 @@ function SidebarWorkspaceCard({ onNavigate }) {
         <div
           role="menu"
           aria-label="Workspace scope"
-          className="absolute left-1 right-1 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-xl border border-white/15 bg-ink-soft p-1 text-xs text-white shadow-float"
+          className="absolute bottom-full left-1 right-1 z-50 mb-1 max-h-72 overflow-y-auto rounded-xl border border-white/15 bg-ink-soft p-1 text-xs text-white shadow-float"
         >
           {hasEntities ? (
             <>
@@ -634,7 +657,6 @@ function Sidebar({ active, onNavigate }) {
   return (
     <div className="flex h-full flex-col gap-2 bg-ink px-2 py-2.5">
       <div className="px-1.5"><Logo small /></div>
-      <SidebarWorkspaceCard onNavigate={onNavigate} />
       <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-1 overflow-y-auto py-1">
         {entries.map((entry) => {
           if (entry.kind === 'item') return item(byId[entry.id]);
@@ -649,21 +671,34 @@ function Sidebar({ active, onNavigate }) {
               onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(null); }}
               onKeyDown={(e) => { if (e.key === 'Escape') { setMenu(null); e.currentTarget.firstElementChild.focus(); } }}
             >
-              <button
-                type="button"
-                aria-expanded={expanded}
+              <div
                 onMouseEnter={(e) => { if (window.matchMedia('(hover: hover)').matches) show(e.currentTarget); }}
-                onClick={(e) => { if (expanded && !window.matchMedia('(hover: hover)').matches) setMenu(null); else show(e.currentTarget); }}
                 className={cx(
-                  'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium text-white/80 transition hover:bg-white/10',
+                  'flex w-full items-center rounded-lg text-[13px] font-medium text-white/80 transition hover:bg-white/10',
                   (expanded || links.some((l) => l.id === active)) && 'bg-white/10 text-white',
                 )}
               >
-                {links[0].icon}
-                {entry.groupLabel}
-                {entry.groupLabel === 'Deals' && badge}
-                <span className="ml-auto">›</span>
-              </button>
+                {/* The parent opens its first page (F-260); the arrow shows the rest of the group. */}
+                <a
+                  href={links[0].href}
+                  aria-haspopup="true"
+                  onClick={() => { setMenu(null); onNavigate?.(); }}
+                  className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-2.5"
+                >
+                  {links[0].icon}
+                  <span className="truncate">{entry.groupLabel}</span>
+                  {entry.groupLabel === 'Deals' && badge}
+                </a>
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  aria-label={`Show ${entry.groupLabel} pages`}
+                  onClick={(e) => { if (expanded) setMenu(null); else show(e.currentTarget.parentElement); }}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-white/70 hover:text-white"
+                >
+                  <span aria-hidden="true" className={cx('transition', expanded && 'max-lg:rotate-90')}>›</span>
+                </button>
+              </div>
               {expanded && (
                 <div
                   style={{ '--menu-y': `${menu.top}px` }}
@@ -676,18 +711,19 @@ function Sidebar({ active, onNavigate }) {
           );
         })}
       </nav>
-      <div className="mt-auto flex flex-col gap-1 border-t border-white/10 pt-1.5">
-        <button
-          type="button"
-          title="Edit menu" aria-label="Edit menu" onClick={() => { setMenu(null); setEditOpen(true); }}
-          className="relative flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-white/70 transition hover:bg-white/[0.07] hover:text-white"
-        >
-          <span className="shrink-0 text-white/55">
-            {icon(<><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" /></>)}
-          </span>
-        </button>
+      <div className="mt-auto flex flex-col gap-1 border-t border-white/10 pt-2.5">
+        <SidebarWorkspaceCard onNavigate={onNavigate} />
         {session.isOwner && item(byId.history)}
-        {item(byId.settings)}
+        <div className="flex items-center gap-1">
+          <div className="min-w-0 flex-1">{item(byId.settings)}</div>
+          <button
+            type="button"
+            title="Edit menu" aria-label="Edit menu" onClick={() => { setMenu(null); setEditOpen(true); }}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white/55 transition hover:bg-white/[0.07] hover:text-white"
+          >
+            {icon(<><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" /></>)}
+          </button>
+        </div>
         <StatusCard />
       </div>
       <EditMenuModal
@@ -1268,7 +1304,7 @@ const QUICK_CREATE_ITEMS = [
   { id: 'task', label: 'New task', href: '#/tasks', icon: icon(<><path d="m9 11 3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>) },
   { id: 'project', label: 'New project', href: '#/projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'contact', label: 'New contact', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
-  { id: 'call', label: 'New one-shot', href: '#/call', ownerOnly: true, icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
+  { id: 'call', label: 'New one-shot', href: '#/call', ownerOnly: true, icon: icon(<><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>) },
   { id: 'recipe', label: 'New recipe', href: '#/recipes/new', ownerOnly: true, icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
   { id: 'report', label: 'New report', href: '#/reports/new', ownerOnly: true, icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
 ];
@@ -1389,15 +1425,24 @@ function ShortcutsModal({ open, onClose }) {
 }
 
 /** ClickUp 3.0 compact desktop top bar with breadcrumbs and centered ⌘K command bar. */
-function TopBar({ section, onOpenShortcuts }) {
-  const crumbs = BREADCRUMB_LABELS[section || ''] || ['Home', section || 'Today'];
+function TopBar({ section, id, onOpenShortcuts }) {
+  const crumbs = breadcrumbs(section, id);
   return (
     <div className="sticky top-0 z-20 hidden h-11 items-center gap-3 border-b border-line bg-white/95 px-4 backdrop-blur lg:flex lg:px-5 no-print">
-      <div className="flex min-w-0 shrink-0 items-center gap-1.5 text-[13px]">
-        <span className="text-muted">{crumbs[0]}</span>
-        <span className="text-muted/50">/</span>
-        <span className="font-semibold text-ink">{crumbs[1]}</span>
-      </div>
+      <nav aria-label="Breadcrumb" className="flex min-w-0 shrink-0 items-center gap-1.5 text-[13px]">
+        {crumbs.map(([label, href], i) => (
+          <span key={label + i} className="flex items-center gap-1.5">
+            {i > 0 && <span className="text-muted/50" aria-hidden="true">/</span>}
+            <a
+              href={href}
+              aria-current={i === crumbs.length - 1 ? 'page' : undefined}
+              className={cx('no-underline transition hover:text-teal', i === crumbs.length - 1 ? 'font-semibold text-ink' : 'text-muted')}
+            >
+              {label}
+            </a>
+          </span>
+        ))}
+      </nav>
       <div className="mx-auto flex w-full max-w-md justify-center">
         <SearchBox />
       </div>
@@ -1490,27 +1535,26 @@ function MobileBottomNav({ active, onOpenMore }) {
   );
 }
 
-function DealsSubnav({ section }) {
-  const session = useSession();
-  const items = [
-    { id: 'deals', label: 'Pipeline', href: '#/deals' },
-    { id: 'buy-box', label: 'Buy box & assumptions', href: '#/buy-box' },
-    { id: 'outreach', label: 'Outreach', href: '#/outreach' },
-  ];
+/** Section title, every page in the section, then related settings (F-259). Styled like the Deals bar. */
+function SectionBar({ bar }) {
   return (
     <div className="mb-3 rounded-xl border border-line bg-white px-2.5 pt-1 shadow-card sm:px-3 sm:pt-1.5 no-print">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-        <h1 className="hidden pb-1.5 font-display text-base font-bold tracking-tight text-ink sm:block">Deals</h1>
-        <nav aria-label="Deals" className="no-scrollbar flex flex-1 gap-0.5 overflow-x-auto">
-          {items.map((i) => {
-            const isTabActive = section === i.id || (i.id === 'viewings' && section === 'calendar');
-            return (
-            <a key={i.id} href={i.href} aria-current={isTabActive ? 'page' : undefined}
-              className={cx('-mb-px flex items-center gap-1 whitespace-nowrap border-b-2 px-2 py-1.5 text-[12.5px] font-semibold transition', isTabActive ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink')}>
-              {i.label}
+      <div className="flex items-center gap-x-3">
+        <h1 className="hidden shrink-0 pb-1.5 font-display text-base font-bold tracking-tight text-ink sm:block">{bar.title}</h1>
+        <nav aria-label={bar.title} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 overflow-x-auto">
+          {bar.tabs.map((t) => (
+            <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined}
+              className={cx('-mb-px flex items-center gap-1 whitespace-nowrap border-b-2 px-2 py-1.5 text-[12.5px] font-semibold transition', t.active ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink')}>
+              {t.label}
             </a>
-            );
-          })}
+          ))}
+          {bar.extras.map((x, i) => (
+            <a key={x.href} href={x.href}
+              className={cx('-mb-px flex items-center gap-1 whitespace-nowrap border-b-2 border-transparent px-2 py-1.5 text-[12px] font-medium text-muted transition hover:text-ink', i === 0 && 'ml-auto pl-4')}>
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>
+              {x.label}
+            </a>
+          ))}
         </nav>
       </div>
     </div>
@@ -1642,6 +1686,7 @@ function Shell() {
   const active = SECTION_NAV[section] ?? 'today';
   const dealArea = ['deal', 'deals', 'buy-box', 'deal-inbox', 'outreach', 'assumptions'].includes(section);
   const fullBleed = section === 'workflows';
+  const bar = fullBleed ? null : sectionBarFor(section, id, { canNavigate: (navId) => canNavigate(navId, session.isOwner), isOwner: session.status !== 'ready' || session.isOwner });
 
   return (
     <div className="min-h-screen min-h-[100dvh] bg-paper">
@@ -1675,14 +1720,17 @@ function Shell() {
           </div>
         </div>
       )}
-      <div className="lg:ml-[216px]"><TopBar section={section} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
+      <div className="lg:ml-[216px]"><TopBar section={section} id={id} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
       {session.isOwner && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
       <main className={cx('lg:ml-[216px]', fullBleed ? 'p-0' : 'main-mobile-pad px-3.5 py-3 sm:px-5 sm:py-3.5 lg:px-6 lg:py-4')}>
-        <div className={cx('mx-auto', fullBleed ? 'max-w-none' : section === 'deals' || section === 'dashboards' || section === 'contacts' || section === 'companies' || section === 'recipes' || section === 'calls' || section === 'tasks' || section === 'projects' || section === 'project' ? 'max-w-[1640px]' : 'max-w-[1440px]')}>
-          {dealArea && section !== 'deal' && !(section === 'outreach' && id) && <DealsSubnav section={section} />}
+        {/* Every page uses the full width (F-258). */}
+        <div className="w-full">
+          {bar && <SectionBar bar={bar} />}
           {server.status === 'error' && <div role="alert" className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Deals could not be saved. {server.error}</div>}
           <PageErrorBoundary key={route.join('/')}>
-            <Suspense fallback={<PageLoading />}>{page}</Suspense>
+            <SectionBarContext.Provider value={bar ? { title: bar.title, tab: bar.tabs.find((t) => t.active)?.label } : null}>
+              <Suspense fallback={<PageLoading />}>{page}</Suspense>
+            </SectionBarContext.Provider>
           </PageErrorBoundary>
           {dealArea && (
             <footer className="mt-4 text-[10.5px] leading-snug text-muted no-print">

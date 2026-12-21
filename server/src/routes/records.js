@@ -13,6 +13,7 @@ import { budgetVsActual } from '../domain/budgets.js';
 import { setting } from '../domain/settings.js';
 
 import { FULL_ACCESS, assertCan, requireOwner } from '../domain/access.js';
+import { moveTask } from '../domain/taskMove.js';
 
 export const accessOf = (req) => req.access || FULL_ACCESS;
 export const actorOf = (req) => accessOf(req).actor;
@@ -144,6 +145,10 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
     await audit(tx,{actor:access.actor,action:'comment',recordType:'tasks',recordId:task.id,after:comment});
     return rows[0];
   }));
+
+  // Move a task and its subtasks to another project.
+  app.post('/api/tasks/:id/move', async (req) =>
+    db.transaction((tx) => moveTask(tx, req.params.id, req.body?.project_id, { access: accessOf(req) })));
 
   // Generic CRUD for every type in domain/resources.js.
   app.get('/api/:type', async (req) => listRecords(db, req.params.type, req.query, { access: accessOf(req) }));

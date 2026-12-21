@@ -1,6 +1,6 @@
 // CRM table, HubSpot style: choose columns (custom fields included), sort, filter by trade,
 // star the core team, save views, act on many rows at once.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
@@ -83,6 +83,12 @@ function Contacts({ initialTab = 'contacts' }) {
   const [q, setQ] = useState('');
   const [trade, setTrade] = useState(null);
   const [picker, setPicker] = useState(false);
+  useEffect(() => {
+    if (!picker) return undefined;
+    const close = (e) => { if (!e.target.closest?.('[data-column-picker]')) setPicker(false); };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [picker]);
   const [selected, setSelected] = useState(new Set());
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState(null);
@@ -636,7 +642,8 @@ function Contacts({ initialTab = 'contacts' }) {
             </button>
           </div>
 
-          <div className="no-scrollbar mb-2 flex items-center gap-1 overflow-x-auto sm:flex-wrap">
+          {/* Trade chips only matter on the Trades view (F-261). */}
+          {(view.filter?.kinds?.includes('Tradesperson') || trade) && <div className="no-scrollbar mb-2 flex items-center gap-1 overflow-x-auto sm:flex-wrap">
             <span className="mr-1 shrink-0 text-xs font-medium text-muted">Trade</span>
             {trades.map((t) => (
               <button
@@ -657,7 +664,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 Edit
               </a>
             )}
-          </div>
+          </div>}
 
           <Card padded={false}>
             <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2.5 py-2">
@@ -681,31 +688,28 @@ function Contacts({ initialTab = 'contacts' }) {
                   { value: 'cards', label: 'Cards' },
                 ]}
               />
-              <Button className={contactLayout === 'table' ? '' : 'hidden'} size="sm" onClick={() => setPicker((p) => !p)} aria-expanded={picker}>
-                {picker ? 'Done' : '+ Column'}
-              </Button>
-            </div>
-            {picker && (
-              <div className="border-b border-line bg-paper/40 px-3 py-2.5">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-muted">Columns</span>
-                  {session.isOwner && (
-                    <a href="#/settings/fields" className="text-xs font-medium text-teal underline">
-                      + Create custom field
-                    </a>
+              {contactLayout === 'table' && (
+                <div className="relative" data-column-picker>
+                  <Button size="sm" onClick={() => setPicker((p) => !p)} aria-expanded={picker} aria-haspopup="true">+ Column</Button>
+                  {/* Add column: a dropdown of the fields not shown yet (F-262). */}
+                  {picker && (
+                    <div role="menu" aria-label="Add a column" className="absolute right-0 top-full z-30 mt-1 max-h-72 w-60 overflow-y-auto rounded-xl border border-line bg-white p-1.5 shadow-float">
+                      {allColumns.filter((c) => !view.columns.includes(c.key)).map((c) => (
+                        <button key={c.key} type="button" role="menuitem" onClick={() => { toggleColumn(c.key); setPicker(false); }}
+                          className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-ink hover:bg-paper">
+                          <span className="truncate">{c.label}</span>
+                          {c.def && <span className="rounded bg-violet-50 px-1.5 text-[10px] font-semibold text-violet-700">custom</span>}
+                        </button>
+                      ))}
+                      {allColumns.every((c) => view.columns.includes(c.key)) && <p className="px-2.5 py-1.5 text-xs text-muted">Every field is already shown.</p>}
+                      {session.isOwner && (
+                        <a href="#/settings/fields" className="mt-1 block border-t border-line px-2.5 pb-1 pt-2 text-xs font-medium text-teal">+ Create custom field</a>
+                      )}
+                    </div>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-                  {allColumns.map((c) => (
-                    <label key={c.key} className="inline-flex items-center gap-1.5 text-[13px]">
-                      <input type="checkbox" checked={view.columns.includes(c.key)} onChange={() => toggleColumn(c.key)} className="h-4 w-4 accent-teal" />
-                      {c.label}
-                      {c.def && <span className="rounded bg-violet-50 px-1.5 text-[10px] font-semibold text-violet-700">custom</span>}
-                    </label>
-                  ))}
-                </div>
-              </div>
-            )}
+              )}
+            </div>
             {selected.size > 0 && canWrite && (
               <div className="flex flex-wrap items-center gap-2 bg-ink px-3 py-2">
                 <span className="mr-1 text-xs font-semibold text-lime">{selected.size} selected</span>
@@ -882,13 +886,23 @@ function Contacts({ initialTab = 'contacts' }) {
                         <th
                           key={k}
                           scope="col"
-                          className="whitespace-nowrap px-2.5 py-1.5 font-semibold"
+                          className="group whitespace-nowrap px-2.5 py-1.5 font-semibold"
                           aria-sort={view.sort === k ? (view.dir === 'asc' ? 'ascending' : 'descending') : undefined}
                         >
-                          <button type="button" onClick={() => sortBy(k)} className="inline-flex items-center gap-1 hover:text-ink">
-                            {k === 'name' ? 'Name' : allColumns.find((c) => c.key === k)?.label}
-                            {view.sort === k && <span aria-hidden="true">{view.dir === 'asc' ? '↑' : '↓'}</span>}
-                          </button>
+                          <span className="flex items-center justify-between gap-2">
+                            <button type="button" onClick={() => sortBy(k)} className="inline-flex items-center gap-1 hover:text-ink">
+                              {k === 'name' ? 'Name' : allColumns.find((c) => c.key === k)?.label}
+                              {view.sort === k && <span aria-hidden="true">{view.dir === 'asc' ? '↑' : '↓'}</span>}
+                            </button>
+                            {/* Hide a column from its header (F-262). */}
+                            {k !== 'name' && (
+                              <button type="button" onClick={() => toggleColumn(k)} title="Hide column"
+                                aria-label={`Hide ${allColumns.find((c) => c.key === k)?.label} column`}
+                                className="flex h-5 w-5 items-center justify-center rounded text-muted opacity-0 transition hover:bg-paper hover:text-ink focus:opacity-100 group-hover:opacity-100">
+                                ×
+                              </button>
+                            )}
+                          </span>
                         </th>
                       ))}
                     </tr>

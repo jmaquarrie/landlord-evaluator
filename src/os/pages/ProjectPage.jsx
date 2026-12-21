@@ -3,7 +3,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Notice, Row, Segmented, Select, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -43,6 +43,7 @@ function Project({ id }) {
   const contacts = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 2000 }), 'contacts');
   const [revision,refresh]=useState(0);
   const [editingTask, setEditingTask] = useState(null);
+  const [editingProject, setEditingProject] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [collapsed, setCollapsed] = useState({});
@@ -115,6 +116,7 @@ function Project({ id }) {
   const toggleStage = (s) => setCollapsed((prev) => ({ ...prev, [s]: !prev[s] }));
 
   const replaceTask = (saved) => {
+    if (saved.project_id !== p.id) return tasks.setData((l) => (l || []).filter((x) => x.id !== saved.id));
     tasks.setData((l) => (l?.some((x) => x.id === saved.id) ? l.map((x) => (x.id === saved.id ? saved : x)) : [...(l || []), saved]));
   };
 
@@ -156,6 +158,7 @@ function Project({ id }) {
 
   return (
     <>
+      {editingProject && <EditProjectModal project={p} onClose={() => setEditingProject(false)} onSaved={(saved) => { project.setData(saved); setEditingProject(false); }} />}
       <a href="#/projects" className="mb-1 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-ink">← Projects</a>
       <PageHeader
         title={p.name}
@@ -163,7 +166,9 @@ function Project({ id }) {
         switcher={false}
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
-            <RecordRecipe type="project" record={p} />
+            <RecordRecipe type="project" record={p}>
+              {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
+            </RecordRecipe>
             <Tag tone={overallPct === 100 && prog.total > 0 ? 'solidSuccess' : overallPct > 0 ? 'accent' : 'neutral'} className="tabular-nums">
               {overallPct}% complete · {prog.done}/{prog.total}
             </Tag>
@@ -409,7 +414,7 @@ function Project({ id }) {
             <Row label="Planned finish" value={dayMonth(list.map((t) => t.due_on).filter(Boolean).sort().at(-1))} />
             <Row label="Tasks done" value={`${prog.done} of ${prog.total}`} />
           </Card>
-          <ProjectNotes key={p.id} project={p} canWrite={canWrite} reload={project.reload}/>
+          <ProjectNotes key={p.id + (p.updated_at || '')} project={p} canWrite={canWrite} reload={project.reload}/>
           <DriveFiles recordType="project" recordId={p.id} canWrite={canWrite} title="Photos and evidence" compact />
         </div>
       </div>
@@ -435,6 +440,7 @@ function Project({ id }) {
             setEditingTask(null);
           }}
           onComment={replaceTask}
+          onMoved={() => tasks.reload()}
         />
       )}
     </>
@@ -703,4 +709,54 @@ function ProjectNotes({project,canWrite,reload}) {
       <div className="mt-2 flex gap-2">{isOwner && <Button size="sm" disabled={busy} onClick={()=>submit(true)}>Help me draft</Button>}<Button size="sm" disabled={busy} onClick={()=>submit(false)}>Save</Button></div>
     </>}
   </Card>;
+}
+
+/** Actions > Edit project: rename it and change its details (F-251). The owning entity stays fixed. */
+function EditProjectModal({ project, onClose, onSaved }) {
+  const session = useSession();
+  const [form, setForm] = useState({
+    name: project.name || '',
+    stage: project.stage || '',
+    startOn: project.data?.startOn || '',
+    property_id: project.property_id || '',
+    description: project.data?.description || '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
+  const properties = (session.properties || []).filter((x) => x.entity_id === project.entity_id);
+  const save = async () => {
+    if (!form.name.trim()) return setError({ message: 'Give the project a name.' });
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = await api.patch(`/api/projects/${project.id}`, {
+        name: form.name.trim(),
+        stage: form.stage.trim() || null,
+        property_id: form.property_id || null,
+        data: { ...project.data, startOn: form.startOn || null, description: form.description },
+      });
+      onSaved(saved);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal open title="Edit project" onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save project'}</Button></>}>
+      <div className="space-y-3">
+        <ErrorNotice error={error} />
+        <TextInput label="Project name" value={form.name} onChange={set('name')} autoFocus />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextInput label="Stage" value={form.stage} onChange={set('stage')} placeholder="e.g. Refurb" />
+          <TextInput label="Start date" type="date" value={form.startOn} onChange={set('startOn')} />
+        </div>
+        <Select label="Property" value={form.property_id} onChange={set('property_id')}
+          options={[{ value: '', label: 'No property yet' }, ...properties.map((x) => ({ value: x.id, label: x.name }))]} />
+        <TextArea label="Description" rows={4} value={form.description} onChange={set('description')} />
+      </div>
+    </Modal>
+  );
 }

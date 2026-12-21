@@ -9,7 +9,7 @@ import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.j
 import { useSession } from '../session.jsx';
 
 const CATEGORY_META = {
-  ai: { short: 'AI', label: 'AI calls', cls: 'bg-violet-50 text-violet-700 border-violet-200/80' },
+  ai: { short: 'AI', label: 'AI', cls: 'bg-violet-50 text-violet-700 border-violet-200/80' },
   records: { short: 'Records', label: 'Records & CRM', cls: 'bg-slate-100 text-slate-700 border-slate-200/80' },
   comms: { short: 'Comms', label: 'Calls & Email', cls: 'bg-sky-50 text-sky-700 border-sky-200/80' },
   automation: { short: 'Auto', label: 'Recipes & Approvals', cls: 'bg-amber-50 text-amber-800 border-amber-200/80' },
@@ -420,7 +420,7 @@ function HistoryView() {
             <p className="mt-1 text-xs text-muted">
               {hasActiveFilters
                 ? 'Try widening the date range or clearing your filters.'
-                : 'Actions, automations, and AI calls will appear here as you use NectarOS.'}
+                : 'Actions, automations, and AI activity will appear here as you use NectarOS.'}
             </p>
             {hasActiveFilters && (
               <div className="mt-3">

@@ -2,11 +2,11 @@ import ObjectActions from './ObjectActions.jsx';
 import EventLink from './EventLink.jsx';
 // Shared popup modal for creating and editing tasks across TasksPage, ProjectPage,
 // ProjectsPage, Calendar, Kanban, and Gantt chart.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Modal, Select, TextArea, TextInput } from '../../components/ui.jsx';
 import { priorities, states, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
 import { useSession } from '../session.jsx';
-import { api } from '../api.js';
+import { api, useLoad } from '../api.js';
 import { AttachmentsPanel, ErrorNotice } from '../components.jsx';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActivityButton } from './Activity.jsx';
@@ -26,8 +26,10 @@ export default function TaskEditorModal({
   onSave,
   onDelete,
   onComment,
+  onMoved,
 }) {
-  const {me} = useSession();
+  const session = useSession();
+  const {me} = session;
   const self = me?.user;
   const [form, setForm] = useState({
     project_id: task.project_id || projects[0]?.id || '',
@@ -50,6 +52,19 @@ export default function TaskEditorModal({
   const [comment, setComment] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  // Kept current as emails are linked, so a later save never drops them.
+  const [taskData, setTaskData] = useState(task.data || {});
+  // Any project the user can write to, so an existing task can move (F-255).
+  const movable = useLoad(
+    () => (task.id && canWrite ? api.get('/api/projects', { sort: 'name', limit: 500 }) : Promise.resolve(null)),
+    'move-targets:' + (task.id || ''),
+  );
+  const projectChoices = (() => {
+    const byId = new Map(projects.map((p) => [p.id, p]));
+    for (const p of movable.data || []) if (!byId.has(p.id) && session.canWrite(p.entity_id)) byId.set(p.id, p);
+    return [...byId.values()];
+  })();
+  const moving = Boolean(task.id && form.project_id && form.project_id !== task.project_id);
 
   const set = (changes) => setForm((f) => ({ ...f, ...changes }));
   const same = rows.filter((t) => t.project_id === form.project_id && t.id !== task.id);
@@ -80,7 +95,7 @@ export default function TaskEditorModal({
       start_on: values.start_on || null,
       due_on: values.due_on || null,
       owner_contact_id: values.owner_contact_id === 'me' ? null : values.owner_contact_id || null,
-      ...(values.owner_contact_id === 'me' || task.data?.ownerUserId ? {data:{...task.data,
+      ...(values.owner_contact_id === 'me' || task.data?.ownerUserId ? {data:{...taskData,
         ownerUserId: values.owner_contact_id === 'me' ? self.id : null,
         owner: values.owner_contact_id === 'me' ? self.name || self.email : ''}} : {}),
       tags: [...new Set(tags.split(',').map((s) => s.trim()).filter(Boolean))],
@@ -90,6 +105,10 @@ export default function TaskEditorModal({
     };
     if (task.id) {
       delete patch.project_id;
+      if (moving) {
+        delete patch.parent_id;
+        delete patch.depends_on;
+      }
       for (const key of Object.keys(patch)) {
         if (JSON.stringify(patch[key]) === JSON.stringify(task[key])) delete patch[key];
       }
@@ -98,7 +117,13 @@ export default function TaskEditorModal({
         delete patch.done_at;
       }
     }
-    act(() => onSave(patch));
+    act(async () => {
+      if (moving) {
+        await api.post(`/api/tasks/${task.id}/move`, { project_id: form.project_id });
+        onMoved?.(form.project_id);
+      }
+      await onSave(patch);
+    });
   }
 
   async function remove() {
@@ -167,7 +192,7 @@ export default function TaskEditorModal({
             <Select
               label="Project"
               value={form.project_id}
-              disabled={!!task.id || !!task.parent_id || projects.length <= 1}
+              disabled={task.id ? projectChoices.length <= 1 : !!task.parent_id || projects.length <= 1}
               onChange={(id) =>
                 set({
                   project_id: id,
@@ -176,7 +201,7 @@ export default function TaskEditorModal({
                   stage: projects.find((p) => p.id === id)?.stage || 'Tasks',
                 })
               }
-              options={projects.map((p) => ({ value: p.id, label: p.name }))}
+              options={(task.id ? projectChoices : projects).map((p) => ({ value: p.id, label: p.name }))}
             />
             <Select
               label="Parent task"
@@ -184,6 +209,11 @@ export default function TaskEditorModal({
               options={[{ value: '', label: 'Top level' }, ...same.map((t) => ({ value: t.id, label: t.name }))]}
             />
           </div>
+          {moving && (
+            <p className="-mt-1 text-xs text-amber-800">
+              Saving moves this task and its subtasks to the new project. Links to tasks left behind are removed.
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <Select label="Status" {...field('state')} options={options(states)} />
             <Select label="Priority" {...field('priority')} options={options(priorities)} />
@@ -309,14 +339,149 @@ export default function TaskEditorModal({
                 </div>
               )}
             </section>
-            <details>
+            <details open={Boolean(taskData.emails?.length)}>
               <summary className="cursor-pointer text-sm font-semibold">Attachments</summary>
               <AttachmentsPanel recordType="task" recordId={task.id} canWrite={canWrite} />
+              {isOwner && (
+                <TaskEmails task={task} data={taskData} canWrite={canWrite}
+                  onChange={async (emails) => {
+                    const saved = await api.patch(`/api/tasks/${task.id}`, { data: { ...taskData, emails } });
+                    setTaskData(saved.data || {});
+                    onComment?.(saved);
+                  }} />
+              )}
+              <TaskContacts taskId={task.id} canWrite={canWrite} />
             </details>
           </>
         )}
         <ErrorNotice error={error} />
       </div>
     </Modal>
+  );
+}
+
+const pickRow = 'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-paper';
+const when = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
+
+/** Search box that shows a short list straight away and searches as you type. */
+function usePicker(load, open) {
+  const [q, setQ] = useState('');
+  const [term, setTerm] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(q.trim()), 200);
+    return () => clearTimeout(t);
+  }, [q]);
+  const hits = useLoad(() => (open ? load(term) : Promise.resolve([])), JSON.stringify([open, term]));
+  return { q, setQ, hits };
+}
+
+/** Emails attached to a task: the five most recent are offered, or search for any (F-254). */
+function TaskEmails({ data, canWrite, onChange }) {
+  const linked = data.emails || [];
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState(null);
+  const { q, setQ, hits } = usePicker(
+    (term) => api.get('/api/email', { ...(term ? { q: term } : {}), status: 'all', limit: 5 }),
+    open,
+  );
+  const save = async (next) => {
+    setError(null);
+    try { await onChange(next); } catch (e) { setError(e); }
+  };
+  const add = (e) => {
+    if (!linked.some((x) => x.id === e.id))
+      save([...linked, { id: e.id, subject: e.subject || '(no subject)', from: e.from_name || e.from_address || '', at: e.received_at }]);
+    setOpen(false);
+    setQ('');
+  };
+  return (
+    <section className="mt-3 border-t border-line pt-3">
+      <div className="mb-1.5 flex items-center justify-between">
+        <h4 className="text-xs font-semibold text-ink">Emails</h4>
+        {canWrite && <Button size="sm" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : '+ Attach email'}</Button>}
+      </div>
+      <ErrorNotice error={error} />
+      {linked.length === 0 && !open && <p className="text-xs text-muted">No emails attached.</p>}
+      <ul className="space-y-1">
+        {linked.map((e) => (
+          <li key={e.id} className="flex items-center gap-2 text-sm">
+            <a className="min-w-0 flex-1 truncate font-medium text-teal hover:underline" href={'#/email/' + e.id}>{e.subject}</a>
+            <span className="shrink-0 text-xs text-muted">{e.from}{e.at ? ' · ' + when(e.at) : ''}</span>
+            {canWrite && <button type="button" aria-label={'Remove ' + e.subject} className="shrink-0 text-xs text-muted hover:text-rose-700" onClick={() => save(linked.filter((x) => x.id !== e.id))}>×</button>}
+          </li>
+        ))}
+      </ul>
+      {open && (
+        <div className="mt-2 rounded-lg border border-line p-2">
+          <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search email by subject, sender or text"
+            aria-label="Search email" className="mb-1.5 h-8 w-full rounded-md border border-line px-2.5 text-sm" />
+          <p className="px-2 pb-1 text-[10.5px] font-semibold uppercase tracking-wide text-muted">{q.trim() ? 'Results' : 'Recent'}</p>
+          {hits.loading ? <p className="px-2 py-1 text-xs text-muted">Loading…</p> : (hits.data || []).length === 0 ? (
+            <p className="px-2 py-1 text-xs text-muted">No emails found.</p>
+          ) : (hits.data || []).map((e) => (
+            <button key={e.id} type="button" className={pickRow} onClick={() => add(e)}>
+              <span className="min-w-0 truncate">{e.subject || '(no subject)'}</span>
+              <span className="shrink-0 text-xs text-muted">{e.from_name || e.from_address} · {when(e.received_at)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Contacts linked to a task, stored as record links like contacts on a project (F-254). */
+function TaskContacts({ taskId, canWrite }) {
+  const links = useLoad(() => api.get('/api/record-links', { record_type: 'task', record_id: taskId }), 'task-links:' + taskId);
+  const ids = (links.data || []).map((l) => l.contact_id);
+  const names = useLoad(
+    () => (ids.length ? Promise.all(ids.map((id) => api.get('/api/contacts/' + id).catch(() => null))) : Promise.resolve([])),
+    ids.join(','),
+  );
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState(null);
+  const { q, setQ, hits } = usePicker((term) => api.get('/api/contacts', { ...(term ? { q: term } : { sort: 'name' }), limit: 6 }), open);
+  const contactOf = (id) => (names.data || []).find((c) => c?.id === id);
+  const act = async (fn) => {
+    setError(null);
+    try { await fn(); links.reload(); } catch (e) { setError(e); }
+  };
+  return (
+    <section className="mt-3 border-t border-line pt-3">
+      <div className="mb-1.5 flex items-center justify-between">
+        <h4 className="text-xs font-semibold text-ink">Contacts</h4>
+        {canWrite && <Button size="sm" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : '+ Attach contact'}</Button>}
+      </div>
+      <ErrorNotice error={error || links.error} />
+      {!links.loading && ids.length === 0 && !open && <p className="text-xs text-muted">No contacts attached.</p>}
+      <ul className="space-y-1">
+        {(links.data || []).map((l) => {
+          const c = contactOf(l.contact_id);
+          return (
+            <li key={l.id} className="flex items-center gap-2 text-sm">
+              <a className="min-w-0 flex-1 truncate font-medium text-teal hover:underline" href={'#/contact/' + l.contact_id}>{c?.name || '…'}</a>
+              <span className="shrink-0 text-xs text-muted">{[c?.kind, c?.phone || c?.email].filter(Boolean).join(' · ')}</span>
+              {canWrite && <button type="button" aria-label={'Remove ' + (c?.name || 'contact')} className="shrink-0 text-xs text-muted hover:text-rose-700"
+                onClick={() => act(() => api.del('/api/record-links/' + l.id))}>×</button>}
+            </li>
+          );
+        })}
+      </ul>
+      {open && (
+        <div className="mt-2 rounded-lg border border-line p-2">
+          <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search contacts"
+            aria-label="Search contacts" className="mb-1.5 h-8 w-full rounded-md border border-line px-2.5 text-sm" />
+          {hits.loading ? <p className="px-2 py-1 text-xs text-muted">Loading…</p> : (hits.data || []).filter((c) => !ids.includes(c.id)).length === 0 ? (
+            <p className="px-2 py-1 text-xs text-muted">No contacts found.</p>
+          ) : (hits.data || []).filter((c) => !ids.includes(c.id)).map((c) => (
+            <button key={c.id} type="button" className={pickRow}
+              onClick={() => { setOpen(false); setQ(''); act(() => api.post('/api/record-links', { contact_id: c.id, record_type: 'task', record_id: taskId })); }}>
+              <span className="min-w-0 truncate">{c.name}</span>
+              <span className="shrink-0 text-xs text-muted">{[c.kind, c.company].filter(Boolean).join(' · ')}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

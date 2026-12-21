@@ -7,7 +7,7 @@ import { Button, Card, EmptyState, Modal, Notice, Segmented, Select, Tag, cx } f
 import { gbp } from '../lib/format.js';
 import { filterName, marketAge, pointValid, postcodeOf, summariseRules } from '../lib/research.js';
 import { api, useLoad } from '../os/api.js';
-import { ErrorNotice, Loading, RequireServer } from '../os/components.jsx';
+import { ErrorNotice, Loading, RequireServer, useTitleInBar } from '../os/components.jsx';
 import { useResearch, whenResearch } from '../os/research.js';
 import { useSession } from '../os/session.jsx';
 import { hashQuery, navigate } from '../router.js';
@@ -741,6 +741,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
 }
 
 function Inbox({ item }) {
+  const titleInBar = useTitleInBar('Opportunities');
   const searches = useResearch();
   const query = hashQuery();
   const search = query.search || '';
@@ -837,7 +838,7 @@ function Inbox({ item }) {
   return (
     <div className="space-y-4">
       <Card
-        title="Opportunities"
+        title={titleInBar ? undefined : 'Opportunities'}
         subtitle="Review Hermes findings before adding a Lead. Check the listing for changes and missing details."
         actions={
           <>

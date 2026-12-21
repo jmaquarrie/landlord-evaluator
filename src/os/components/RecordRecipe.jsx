@@ -27,7 +27,6 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
       {enabled && !hideActivity && !['contact','company'].includes(type) && <ActivityButton type={type} id={record.id}/>}
       {enabled && allowRecipe && <>
         <Button size="sm" onClick={()=>setOpen(true)}>Attach recipe</Button>
-        <Button size="sm" onClick={()=>navigate('/recipes/new')}>New recipe</Button>
         <Button size="sm" onClick={()=>navigate('/recipes/new?once='+encodeURIComponent(type)+'&target='+encodeURIComponent(record.id))}>New one-shot</Button>
       </>}
     </ObjectActions>

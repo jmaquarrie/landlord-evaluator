@@ -31,7 +31,8 @@ export function scopeCondition(r, access, addParam) {
   const ids = addParam([...access.read]);
   if (scope === 'linked') return `((record_type='entity' AND record_id=ANY(${ids})) OR
     (record_type='property' AND record_id IN (SELECT id FROM properties WHERE entity_id=ANY(${ids}))) OR
-    (record_type='project' AND record_id IN (SELECT id FROM projects WHERE entity_id=ANY(${ids}))))`;
+    (record_type='project' AND record_id IN (SELECT id FROM projects WHERE entity_id=ANY(${ids}))) OR
+    (record_type='task' AND record_id IN (SELECT t.id FROM tasks t JOIN projects p ON p.id=t.project_id WHERE p.entity_id=ANY(${ids}))))`;
   if (scope.self) return `id = ANY(${ids})`;
   if (scope.via) return `${scope.col} IN (SELECT id FROM ${scope.via} WHERE entity_id = ANY(${ids}))`;
   return `${scope.col} = ANY(${ids})`;
@@ -42,6 +43,8 @@ export async function entityOfRow(db, r, row) {
   const scope = r.scope;
   if (scope === 'linked') {
     if (row.record_type === 'entity') return row.record_id;
+    if (row.record_type === 'task')
+      return (await db.query('SELECT p.entity_id FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=$1', [row.record_id])).rows[0]?.entity_id ?? null;
     if (!['project','property'].includes(row.record_type)) return null;
     const table = row.record_type === 'project' ? 'projects' : 'properties';
     return (await db.query(`SELECT entity_id FROM ${table} WHERE id=$1`, [row.record_id])).rows[0]?.entity_id ?? null;
