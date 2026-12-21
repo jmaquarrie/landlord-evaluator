@@ -479,7 +479,7 @@ export default function DealBoard({ rows }) {
               max={100}
               step={1}
               placeholder="e.g. 50"
-              hint="Optional progress percentage displayed on this column."
+              info="Optional progress percentage displayed on this column."
               value={colForm.completionPct}
               onChange={(v) => setColForm((f) => ({ ...f, completionPct: v }))}
             />

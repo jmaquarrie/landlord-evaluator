@@ -258,7 +258,6 @@ function Workshop() {
     <div className="space-y-4">
       <PageHeader
         title="Agents"
-        subtitle="Set up specialists for Chat and deal research"
         actions={
           !editing && (
             <div className="flex flex-wrap gap-2">

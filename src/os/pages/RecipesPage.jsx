@@ -5,19 +5,7 @@ import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { describeStepRun } from '../../lib/stepSummary.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Button,
-  Card,
-  EmptyState,
-  Modal,
-  Notice,
-  Select,
-  Tag,
-  TextArea,
-  TextInput,
-  Toggle,
-  cx,
-} from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Info, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -1159,7 +1147,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
             <div className="rounded-lg border border-teal/20 bg-teal-soft/40 p-3">
               <Select
                 label="Dry-run mock scenario"
-                hint="Only used when clicking Dry run — runs immediately with simulated replies and calls."
+                info="Only used when clicking Dry run — runs immediately with simulated replies and calls."
                 value={mockScenario}
                 onChange={setMockScenario}
                 options={MOCK_SCENARIOS}
@@ -2665,7 +2653,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 
       <ErrorNotice error={error} />
 
-      {recipe.is_one_shot && <Card title="One shot" subtitle="Select a single target. You can test as often as you like before one live run.">
+      {recipe.is_one_shot && <Card title="One shot" info="Select a single target. You can test as often as you like before one live run.">
         <RecordAttachmentField label="Target type" recordType={recipe.attached_record_type} recordId={recipe.attached_record_id}
           onChange={({recordType,recordId})=>updateRecipe({attached_record_type:recordType,attached_record_id:recordId})}/>
       </Card>}
@@ -3220,7 +3208,7 @@ function RunTimelineView({ runId }) {
 
       {/* Inline Pending Approvals */}
       {approvals.length > 0 && (
-        <Card title="Approvals" subtitle="Action required before the recipe proceeds">
+        <Card title="Approvals" info="Action required before the recipe proceeds">
           <div className="space-y-2">
             {approvals.map((a) => {
               const options = a.payload?.options || a.payload?.choices || [];
@@ -3542,7 +3530,7 @@ function RunsListView() {
         <button
           type="button"
           onClick={() => setStatusFilter('')}
-          className={cx('min-h-[30px] shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition sm:min-h-0', !statusFilter ? 'border-ink bg-ink text-white shadow-card' : 'border-line bg-white text-muted hover:text-ink')}
+          className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', !statusFilter ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink')}
         >
           All
         </button>
@@ -3551,7 +3539,7 @@ function RunsListView() {
             key={s}
             type="button"
             onClick={() => setStatusFilter(s)}
-            className={cx('min-h-[30px] shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition sm:min-h-0', statusFilter === s ? 'border-ink bg-ink text-white shadow-card' : 'border-line bg-white text-muted hover:text-ink')}
+            className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', statusFilter === s ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink')}
           >
             {s.replace(/_/g, ' ')}
           </button>
@@ -3635,14 +3623,14 @@ function OneShotsView({ onOpenRun }) {
 
   return (
     <div className="space-y-3">
-      <Card title="One shots" subtitle="Build a recipe for one record and run it once.">
+      <Card title="One shots" info="Build a recipe for one record and run it once.">
         <Button variant="primary" onClick={()=>navigate('/recipes/new?once=new')}>New one shot</Button>
         <ErrorNotice error={error}/>
       </Card>
 
       <Card
         title="Recent One Shots"
-        subtitle="Hidden automatically 90 days after launch"
+        info="Hidden automatically 90 days after launch"
         actions={
           <Toggle label="Show archived (>90 days)" checked={includeHidden} onChange={setIncludeHidden} />
         }
@@ -3766,7 +3754,7 @@ function AutomationsAsRecipesView({ onConverted }) {
       <Notice tone="info">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span>
-            Automations and Recipes are unified here. New automations are created as recipes so they inherit full safety gates, approvals, and live run timelines.
+            New automations are made as recipes, with approvals and a run timeline.
           </span>
           <Button size="sm" variant="primary" onClick={() => navigate('/recipes/new')}>+ New automation recipe</Button>
         </div>
@@ -3774,7 +3762,7 @@ function AutomationsAsRecipesView({ onConverted }) {
 
       <ErrorNotice error={error || rulesLoad.error} onRetry={rulesLoad.reload} />
 
-      <Card title="Automations (as recipes)" subtitle="Toggle legacy automation rules or convert any rule into an editable visual recipe">
+      <Card title="Automations (as recipes)" info="Toggle legacy automation rules or convert any rule into an editable visual recipe">
         {rulesLoad.loading ? (
           <Loading />
         ) : rules.length === 0 ? (
@@ -4029,7 +4017,6 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
       <div className="space-y-2.5 sm:space-y-3">
         <PageHeader
           title="Recipes"
-          subtitle="Build recipes, launch one-shots, and review automated runs."
           actions={
             <div className="flex flex-wrap items-center gap-1.5">
               {!killEnabled && !isEditor && !resolvedRunId && <SafetyGatePill />}
@@ -4047,12 +4034,6 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                 <span className={cx('h-2 w-2 rounded-full', !killSwitchLoad.data ? 'bg-muted' : killEnabled ? 'bg-rose-600' : 'bg-teal')} />
                 {killSwitchLoad.error ? 'Status unavailable' : !killSwitchLoad.data ? 'Checking status…' : killEnabled ? 'Resume automations' : 'Pause all automations'}
               </button>
-              <a
-                href="#/settings/recipes"
-                className="inline-flex h-8 min-h-[34px] items-center rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-teal shadow-card hover:bg-paper sm:min-h-0"
-              >
-                Settings →
-              </a>
             </div>
           }
         />
@@ -4207,8 +4188,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                   <section className="space-y-2">
                     <div className="flex items-center justify-between">
                       <div>
-                        <h2 className="font-display text-sm font-bold text-ink">Sample recipes ({sampleRecipes.length})</h2>
-                        <p className="text-xs text-muted">Disabled by default. Enable a sample or copy it to My recipes to customise.</p>
+                        <h2 className="flex items-center gap-1.5 text-sm font-semibold text-ink">Sample recipes ({sampleRecipes.length}) <Info>Off until you enable one. Copy a sample to My recipes to change it.</Info></h2>
                       </div>
                     </div>
                     <div className="grid gap-2">

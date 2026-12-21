@@ -261,12 +261,10 @@ function Projects() {
 
   return (
     <div className="w-full" onClick={() => setColMenu(null)}>
-      <a href="#/tasks" className="text-sm font-medium text-teal">← Tasks</a>
       <PageHeader
         title="Projects"
-        subtitle="Purchases, refurbs and maintenance"
         actions={
-          <div className="flex flex-wrap items-center gap-1.5">
+          <>
             <Segmented
               size="sm"
               label="Project view"
@@ -285,7 +283,7 @@ function Projects() {
               </Button>
             )}
             {writable.length > 0 && <Button size="sm" variant="primary" onClick={() => setAdding(true)}>+ New project</Button>}
-          </div>
+          </>
         }
       />
       <ErrorNotice error={actionError || data.error} onRetry={data.reload} />
@@ -298,8 +296,8 @@ function Projects() {
               aria-pressed={type === t}
               onClick={() => setType(t)}
               className={cx(
-                'shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition',
-                type === t ? 'border-ink bg-ink text-white shadow-card' : 'border-line bg-white text-muted hover:text-ink',
+                'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition',
+                type === t ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink',
               )}
             >
               {t || 'All'}

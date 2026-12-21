@@ -18,6 +18,7 @@ import { useSession, entityFilter } from '../session.jsx';
 import { api, openFile, useLoad } from '../api.js';
 import { Insights, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
 import { money } from '../fields.js';
+import { dayMonth } from '../format.js';
 import { DEFAULT_GROWTH_PLAN, projectGrowthScenarios } from '../../lib/investor.js';
 import { TranscriptModal } from '../components/CallsInbox.jsx';
 import PurchasePlanner from './PurchasePlanner.jsx';
@@ -29,7 +30,7 @@ import { RefurbHistoryCard } from './ReviewPage.jsx';
 const link = 'font-medium text-teal hover:underline';
 const line = 'flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-sm last:border-0';
 const cash = (n) => (n == null ? 'Unknown' : money(n));
-const date = (at) => new Date(at).toLocaleDateString('en-GB');
+const date = (at) => dayMonth(at);
 
 export function Journey({ p, activity }) {
   const session = useSession();
@@ -41,7 +42,7 @@ export function Journey({ p, activity }) {
   const { deals, projects, next, events, priorChecks = [] } = history.data;
   return (
     <Card
-      className="mb-4"
+      className="mb-3"
       title={activity ? 'Recent activity' : 'Investment'}
       actions={<Button onClick={() => setAdding(true)}>Start project</Button>}
     >
@@ -174,7 +175,7 @@ export function Business({ compact = false }) {
       {compact && (
         <Card
           title="Business briefing"
-          subtitle="Cash after reserves and estimated outstanding project costs"
+          info="Cash after reserves and estimated outstanding project costs"
           actions={
             <a className={link} href="#/growth">
               Model a purchase →
@@ -311,7 +312,7 @@ export function Business({ compact = false }) {
             <div className="space-y-4">
               <Card
                 title="Property health"
-                subtitle="Recorded exceptions only. Missing compliance records may need a separate review."
+                info="Recorded exceptions only. Missing compliance records may need a separate review."
               >
                 {health.map((h) => (
                   <div key={h.id} className={line}>
@@ -328,7 +329,7 @@ export function Business({ compact = false }) {
               </Card>
               <Card
                 title="Working preferences for Hermes"
-                subtitle="Describe locations, finance constraints, preferred suppliers and lessons to apply alongside your buy box."
+                info="Describe locations, finance constraints, preferred suppliers and lessons to apply alongside your buy box."
               >
                 <TextArea value={profile} onChange={setProfile} label="Investment profile" />
                 <Button
@@ -340,7 +341,7 @@ export function Business({ compact = false }) {
               </Card>
               <Card
                 title="People & delivery"
-                subtitle="Lateness includes overdue open tasks and tasks completed after their due date."
+                info="Lateness includes overdue open tasks and tasks completed after their due date."
               >
                 {people.map((c) => (
                   <a className={line} key={c.id} href={'#/contact/' + c.id}>
@@ -430,7 +431,6 @@ function MultiYearPlanner({ forecasts, netWorth }) {
     <div className="space-y-4">
       <Card
         title="Multi-year wealth & income planner"
-        subtitle="Compare adding BRR/BTL properties against holding cash or investing in an index fund"
         actions={(
           <div className="flex flex-wrap items-center gap-2">
             <Segmented
@@ -477,7 +477,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
                 checked={form.reinvestCashflow}
                 onChange={(v) => set({ reinvestCashflow: v })}
                 label="Reinvest cashflow & returns"
-                hint="Compound net rent, index returns and interest back into growth"
+                info="Compound net rent, index returns and interest back into growth"
               />
               {hasExisting && (
                 <Toggle
@@ -531,7 +531,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
                 suffix="%"
                 min={-10}
                 max={25}
-                hint="Expected average total annual return"
+                info="Expected average total annual return"
                 value={form.indexReturnPercent}
                 onChange={(v) => set({ indexReturnPercent: v })}
               />
@@ -541,7 +541,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
                 suffix="%"
                 min={0}
                 max={15}
-                hint="Used for annual passive income comparison"
+                info="Used for annual passive income comparison"
                 value={form.indexYieldPercent}
                 onChange={(v) => set({ indexYieldPercent: v })}
               />
@@ -649,7 +649,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
       )}
 
       <p className="text-xs text-muted">
-        Illustrative scenario planner before personal income tax, CGT, or corporation tax. Property purchase costs are modelled via your cash left in per deal.
+        Illustrative, before tax. Purchase costs come from your cash left in per deal.
       </p>
     </div>
   );

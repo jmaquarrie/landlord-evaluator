@@ -3,7 +3,7 @@
 // filterable by category, AI usage, status, date range, and search query, with
 // expandable verbose descriptions, field diffs, AI token/cost stats, and record links.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Segmented, Select, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Segmented, Select, Stat, Tag, cx } from '../../components/ui.jsx';
 import { api } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
@@ -256,7 +256,7 @@ function HistoryView() {
   if (!session.isOwner) {
     return (
       <div className="space-y-3">
-        <PageHeader eyebrow="Activity Log" title="History" subtitle="System-wide action and AI usage audit trail" />
+        <PageHeader title="History" />
         <Notice tone="info">The system-wide History log is only available to account owners.</Notice>
       </div>
     );
@@ -265,9 +265,7 @@ function HistoryView() {
   return (
     <div className="space-y-3">
       <PageHeader
-        eyebrow="Activity Log"
         title="History"
-        subtitle="Every action, automation, and AI call across NectarOS"
         actions={(
           <>
             <Button size="sm" onClick={() => fetchHistory({ append: false })} disabled={loading}>
@@ -285,49 +283,15 @@ function HistoryView() {
         )}
       />
 
-      {/* Compact KPI / Summary Strip */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <div className="rounded-xl border border-line bg-white px-3 py-2 shadow-card">
-          <div className="text-[11px] font-medium text-muted">Events shown</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">
-            {items.length.toLocaleString('en-GB')}{hasMore ? '+' : ''}
-          </div>
-          <div className="text-[10.5px] text-muted">{stats.matched.toLocaleString('en-GB')} matched in window</div>
-        </div>
-        <div className="rounded-xl border border-line bg-white px-3 py-2 shadow-card">
-          <div className="text-[11px] font-medium text-muted">AI actions</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-violet-700">
-            {(stats.aiCount || 0).toLocaleString('en-GB')}
-          </div>
-          <div className="text-[10.5px] text-muted">{(stats.aiCallCount || 0).toLocaleString('en-GB')} model calls</div>
-        </div>
-        <div className="rounded-xl border border-line bg-white px-3 py-2 shadow-card">
-          <div className="text-[11px] font-medium text-muted">AI usage</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">
-            {formatTokens(stats.aiTokens)} <span className="text-xs font-medium text-muted">tokens</span>
-          </div>
-          <div className="text-[10.5px] text-muted">£{(stats.aiCostGbp || 0).toFixed(4)} est. spend</div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setStatus((s) => (s === 'failed' ? 'all' : 'failed'))}
-          className={cx(
-            'rounded-xl border px-3 py-2 text-left shadow-card transition',
-            status === 'failed'
-              ? 'border-rose-300 bg-rose-50'
-              : 'border-line bg-white hover:border-rose-200',
-          )}
-        >
-          <div className="text-[11px] font-medium text-muted">Issues</div>
-          <div className={cx('font-display text-lg font-bold leading-tight tabular-nums', stats.errorCount > 0 ? 'text-rose-700' : 'text-ink')}>
-            {(stats.errorCount || 0).toLocaleString('en-GB')}
-          </div>
-          <div className="text-[10.5px] text-muted">{status === 'failed' ? 'Showing failures only' : 'Click to filter failures'}</div>
-        </button>
+        <Stat label="Events" value={stats.matched.toLocaleString('en-GB')} hint={`${items.length.toLocaleString('en-GB')} shown`} />
+        <Stat label="AI actions" value={(stats.aiCount || 0).toLocaleString('en-GB')} hint={`${(stats.aiCallCount || 0).toLocaleString('en-GB')} model calls`} />
+        <Stat label="AI tokens" value={formatTokens(stats.aiTokens)} hint={`£${(stats.aiCostGbp || 0).toFixed(2)} estimated`} />
+        <Stat label="Failures" value={(stats.errorCount || 0).toLocaleString('en-GB')} tone={stats.errorCount > 0 ? 'danger' : 'neutral'} />
       </div>
 
       {/* Filter Bar */}
-      <div className="space-y-2 rounded-2xl border border-line bg-white p-2.5 shadow-card">
+      <div className="space-y-2 rounded-xl border border-line bg-white p-2.5 shadow-card">
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="search"
@@ -352,9 +316,9 @@ function HistoryView() {
               type="button"
               onClick={() => setCategory('all')}
               className={cx(
-                'inline-flex h-7 shrink-0 items-center rounded-full border px-2.5 text-xs font-medium transition',
+                'inline-flex h-7 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium transition',
                 category === 'all'
-                  ? 'border-teal bg-teal-soft text-teal'
+                  ? 'border-teal/40 bg-teal-soft text-teal'
                   : 'border-line bg-white text-muted hover:text-ink',
               )}
             >
@@ -368,9 +332,9 @@ function HistoryView() {
                   type="button"
                   onClick={() => setCategory(cat.id)}
                   className={cx(
-                    'inline-flex h-7 shrink-0 items-center rounded-full border px-2.5 text-xs font-medium transition',
+                    'inline-flex h-7 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium transition',
                     active
-                      ? 'border-teal bg-teal-soft text-teal'
+                      ? 'border-teal/40 bg-teal-soft text-teal'
                       : 'border-line bg-white text-muted hover:text-ink',
                   )}
                 >
@@ -441,7 +405,7 @@ function HistoryView() {
                   {rows.length} {rows.length === 1 ? 'event' : 'events'}
                 </span>
               </div>
-              <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-card">
+              <div className="overflow-hidden rounded-xl border border-line bg-white shadow-card">
                 {rows.map((item) => {
                   const isOpen = expandedIds.has(item.id);
                   const meta = CATEGORY_META[item.category] || CATEGORY_META.records;

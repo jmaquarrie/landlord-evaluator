@@ -81,7 +81,6 @@ function ActiveRecipesCard({ contact, companyLabel }) {
     <>
       <Card
         title="Active recipes"
-        subtitle="Automations linked to this contact"
         actions={!contact.deleted_at && (
           <Button size="sm" onClick={() => { setSelectedRecipeId(null); setAttachOpen(true); }}>
             + Attach recipe
@@ -330,7 +329,7 @@ function Contact({ id }) {
             <div className="mt-4 flex flex-wrap justify-center gap-2.5">
               {quick.map((q) => {
                 const circleCls = q.active
-                  ? 'border-teal bg-teal-soft text-teal'
+                  ? 'border-teal/40 bg-teal-soft text-teal'
                   : q.label === 'Follow'
                     ? 'border-line bg-paper text-muted group-hover:border-teal group-hover:text-teal'
                     : 'border-line bg-paper text-ink group-hover:border-teal group-hover:text-teal';
@@ -371,7 +370,7 @@ function Contact({ id }) {
           <Timeline contactId={c.id} canWrite={canWrite} kinds={lists.data?.activity_kinds} onLogged={contact.reload} />
         </div>
         <div className="space-y-4 lg:col-start-2 xl:col-start-3">
-          <Card title="Works on" subtitle="Associated records" actions={canWrite && <Button size="sm" onClick={() => setLinking(true)}>+ Add</Button>}>
+          <Card title="Works on" actions={canWrite && <Button size="sm" onClick={() => setLinking(true)}>+ Add</Button>}>
             <ErrorNotice error={links.error} />
             {(links.data || []).length === 0 ? <p className="text-sm text-muted">Not linked to anything yet.</p> : (
               <ul className="divide-y divide-line">
@@ -480,7 +479,7 @@ function Timeline({ contactId, canWrite, kinds, onLogged }) {
     list.reload();
   };
   return (
-    <Card title="Timeline" subtitle="Calls, emails and meetings">
+    <Card title="Timeline">
       {canWrite && (
         <div className="mb-4 space-y-2 rounded-lg bg-paper p-3">
           <ErrorNotice error={error} />

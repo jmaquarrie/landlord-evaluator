@@ -56,7 +56,7 @@ export function AreaReport({ data, onUseEpc, canWrite = false }) {
           )}
         </Card>
 
-        <Card title="Planning" subtitle="planning.data.gov.uk · only what councils have published">
+        <Card title="Planning" info="planning.data.gov.uk · only what councils have published">
           {!data.planning ? <p className="text-sm text-muted">Not checked.</p> : data.planning.constraints.length === 0 ? (
             <p className="text-sm text-muted">No constraints recorded. Not every council publishes, so confirm before an HMO or extension.</p>
           ) : (
@@ -130,7 +130,7 @@ export function DealArea({ deal }) {
   const report = useLoad(() => (go && deal.postcode ? api.get('/api/area', { postcode: deal.postcode, address: deal.address, beds: deal.beds }) : Promise.resolve(null)), `area-${deal.id}-${go}`);
   if (session.status !== 'ready' || !deal.postcode) return null;
   return (
-    <Card title="Area data" subtitle="EPC, planning and ONS rents" actions={!go && <Button size="sm" onClick={() => setGo(true)}>Look up</Button>}>
+    <Card title="Area data" actions={!go && <Button size="sm" onClick={() => setGo(true)}>Look up</Button>}>
       {go && (report.loading ? <Loading /> : report.error ? <ErrorNotice error={report.error} onRetry={report.reload} /> : report.data && <AreaReport data={report.data} />)}
     </Card>
   );
@@ -154,7 +154,7 @@ export function OnsRentsImport() {
   };
   const readFile = async (f) => { if (f) setText(await f.text()); };
   return (
-    <Card title="ONS private rents" subtitle="ONS private rents CSV, by council and beds">
+    <Card title="ONS private rents" info="ONS private rents CSV, by council and beds">
       {msg && <Notice tone="success">{msg}</Notice>}
       <ErrorNotice error={error} />
       {session.isOwner && (

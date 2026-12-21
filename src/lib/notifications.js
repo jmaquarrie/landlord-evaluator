@@ -36,6 +36,15 @@ export const NOTIFICATION_TYPES = [
     tone: 'warning',
   },
   {
+    id: 'email_reminder',
+    label: 'Email reminders',
+    shortLabel: 'Reminder',
+    description: 'Emails you chose to be reminded about, once the time arrives.',
+    group: 'comms',
+    ownerOnly: true,
+    tone: 'accent',
+  },
+  {
     id: 'call_action',
     label: 'Calls needing action',
     shortLabel: 'Call action',

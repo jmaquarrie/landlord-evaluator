@@ -5,7 +5,7 @@ import EventLink from '../components/EventLink.jsx';
 // with chat-style transcript bubbles, caller attribution, related object links,
 // inline notes, follow-up tasks, AI next-step one-shots, AI callbacks, and tel: device calling.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -256,7 +256,7 @@ function CallsInboxView({ routeCallId }) {
   if (!session.isOwner) {
     return (
       <div className="space-y-3">
-        <PageHeader eyebrow="Voice & Vapi" title="Calls" subtitle="Call history, transcripts, and follow-ups" />
+        <PageHeader title="Calls" />
         <Notice tone="info">The Calls inbox is only available to account owners.</Notice>
       </div>
     );
@@ -265,19 +265,17 @@ function CallsInboxView({ routeCallId }) {
   return (
     <div className="space-y-3">
       <PageHeader
-        eyebrow="Voice & Vapi"
         title="Calls"
-        subtitle="Call history synced from Vapi, AI automations, and device calls"
         actions={(
           <>
             <Button size="sm" onClick={handleSyncVapi} disabled={syncing}>
-              {syncing ? 'Syncing Vapi…' : 'Sync from Vapi'}
+              {syncing ? 'Syncing…' : 'Sync'}
             </Button>
             <Button size="sm" onClick={() => setLogModalPrefill({})}>
-              + Log device call
+              + Log call
             </Button>
             <Button size="sm" variant="accent" onClick={() => navigate('/call')}>
-              + New AI call
+              + AI call
             </Button>
             <Button size="sm" variant="ghost" disabled={!items.length} onClick={() => exportCallsCsv(items)}>
               Export CSV
@@ -296,63 +294,16 @@ function CallsInboxView({ routeCallId }) {
       {notice && <Notice tone="success">{notice}</Notice>}
       <ErrorNotice error={error || callsLoad.error} onRetry={reloadAll} />
 
-      {/* Compact KPI Strip */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        <button
-          type="button"
-          onClick={() => setBucket('all')}
-          className="rounded-xl border border-line bg-white px-3 py-2 text-left shadow-card transition hover:border-teal/40"
-        >
-          <div className="text-[11px] font-medium text-muted">Total calls</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">{summary.total}</div>
-          <div className="text-[10.5px] text-muted">{summary.inbound} in · {summary.outbound} out</div>
-        </button>
-        <button
-          type="button"
-          onClick={() => setBucket('unread')}
-          className={cx(
-            'rounded-xl border px-3 py-2 text-left shadow-card transition',
-            bucket === 'unread' ? 'border-teal bg-teal-soft/50' : 'border-line bg-white hover:border-teal/40',
-          )}
-        >
-          <div className="text-[11px] font-medium text-muted">Unread</div>
-          <div className={cx('font-display text-lg font-bold leading-tight tabular-nums', summary.unread > 0 ? 'text-teal' : 'text-ink')}>
-            {summary.unread}
-          </div>
-          <div className="text-[10.5px] text-muted">New calls to review</div>
-        </button>
-        <button
-          type="button"
-          onClick={() => setBucket('urgent')}
-          className={cx(
-            'rounded-xl border px-3 py-2 text-left shadow-card transition',
-            bucket === 'urgent' ? 'border-rose-300 bg-rose-50' : 'border-line bg-white hover:border-rose-200',
-          )}
-        >
-          <div className="text-[11px] font-medium text-muted">Urgent</div>
-          <div className={cx('font-display text-lg font-bold leading-tight tabular-nums', summary.urgent > 0 ? 'text-rose-700' : 'text-ink')}>
-            {summary.urgent}
-          </div>
-          <div className="text-[10.5px] text-muted">Active urgent calls</div>
-        </button>
-        <div className="rounded-xl border border-line bg-white px-3 py-2 shadow-card">
-          <div className="text-[11px] font-medium text-muted">Talk time</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">
-            {formatTotalDuration(summary.totalDurationSec)}
-          </div>
-          <div className="text-[10.5px] text-muted">{summary.device} device · {summary.mock} sim</div>
-        </div>
-        <div className="col-span-2 rounded-xl border border-line bg-white px-3 py-2 shadow-card sm:col-span-1">
-          <div className="text-[11px] font-medium text-muted">Vapi synced</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">{summary.vapi}</div>
-          <div className="truncate text-[10.5px] text-muted">
-            {summary.lastSyncedAt ? `Last: ${formatCallShortTime(summary.lastSyncedAt)}` : 'Not synced yet'}
-          </div>
-        </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Stat label="Calls" value={summary.total} hint={`${summary.inbound} in · ${summary.outbound} out`} />
+        <Stat label="Unread" value={summary.unread} tone={summary.unread > 0 ? 'accent' : 'neutral'} />
+        <Stat label="Urgent" value={summary.urgent} tone={summary.urgent > 0 ? 'danger' : 'neutral'} />
+        <Stat label="Talk time" value={formatTotalDuration(summary.totalDurationSec)}
+          hint={summary.lastSyncedAt ? `Synced ${formatCallShortTime(summary.lastSyncedAt)}` : 'Not synced yet'} />
       </div>
 
       {/* Filter Bar */}
-      <div className="space-y-2 rounded-2xl border border-line bg-white p-2.5 shadow-card">
+      <div className="space-y-2 rounded-xl border border-line bg-white p-2 shadow-card">
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="search"
@@ -388,8 +339,8 @@ function CallsInboxView({ routeCallId }) {
                 type="button"
                 onClick={() => setBucket(tab.id)}
                 className={cx(
-                  'inline-flex h-7 shrink-0 items-center rounded-full border px-2.5 text-xs font-medium transition',
-                  bucket === tab.id ? 'border-teal bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink',
+                  'inline-flex h-7 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium transition',
+                  bucket === tab.id ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink',
                 )}
               >
                 {tab.label}
@@ -412,7 +363,7 @@ function CallsInboxView({ routeCallId }) {
       <div className="grid gap-3 lg:grid-cols-[380px_minmax(0,1fr)]">
         {/* LEFT PANE: Call list */}
         <aside className={cx('min-w-0', selectedId && 'hidden lg:block')}>
-          <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-card lg:max-h-[calc(100vh-260px)] lg:overflow-y-auto">
+          <div className="overflow-hidden rounded-xl border border-line bg-white shadow-card lg:max-h-[calc(100vh-260px)] lg:overflow-y-auto">
             {callsLoad.loading && !callsLoad.data ? (
               <div className="p-4"><Loading /></div>
             ) : items.length === 0 ? (
@@ -511,10 +462,7 @@ function CallsInboxView({ routeCallId }) {
           {!selectedId ? (
             <Card>
               <div className="py-16 text-center">
-                <p className="font-display text-sm font-bold text-ink">Select a call to view transcript and actions</p>
-                <p className="mt-1 text-xs text-muted">
-                  Inspect chat-style transcripts, notes, related objects, AI automations, and callback options.
-                </p>
+                <p className="font-display text-sm font-bold text-ink">Pick a call to read it here</p>
               </div>
             </Card>
           ) : (

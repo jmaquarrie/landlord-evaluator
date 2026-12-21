@@ -59,7 +59,7 @@ export function ImportSection() {
 
   return (
     <>
-      <Card title="Import from a spreadsheet (CSV)" subtitle="Preview first; duplicates are skipped">
+      <Card title="Import from a spreadsheet (CSV)" info="Preview first; duplicates are skipped">
         <ErrorNotice error={error} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Select label="What is in the file" value={kind} onChange={(v) => { setKind(v); setPreview(null); setMapping({}); }} options={KINDS} />
@@ -96,7 +96,7 @@ export function ImportSection() {
               </label>
             ))}
           </div>
-          <div className="-mx-3.5 overflow-x-auto sm:-mx-4">
+          <div className="-mx-3 overflow-x-auto sm:-mx-3.5">
             <table className="w-full text-sm">
               <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted"><th className="px-3 sm:px-4 py-1.5 font-medium">Line</th><th className="font-medium">Property</th><th className="font-medium">What it becomes</th><th className="pr-5 font-medium">Problems</th></tr></thead>
               <tbody>
@@ -113,7 +113,7 @@ export function ImportSection() {
           </div>
         </Card>
       )}
-      <Card title="Templates" subtitle="Recognised column names">
+      <Card title="Templates" info="Recognised column names">
         <ul className="space-y-1 text-sm">
           <li><strong>Money lines:</strong> Date, Description, Amount (or Paid in and Paid out), Category, Property</li>
           <li><strong>Certificates:</strong> Property (name or postcode), Certificate (e.g. Gas safety, EICR), Issued, Expiry, Notes</li>
@@ -146,7 +146,7 @@ export function LearnedWording() {
   };
   if (list.loading) return null;
   return (
-    <Card title="Wording learned from your corrections" subtitle="Phrases learned from your fixes">
+    <Card title="Wording learned from your corrections" info="Phrases learned from your fixes">
       <ErrorNotice error={error || list.error} />
       {!list.data?.length ? <p className="text-sm text-muted">Nothing yet. Fix a category or a property on a statement line and it shows here.</p> : (
         <table className="w-full text-sm">

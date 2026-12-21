@@ -3,12 +3,13 @@ import { useStore } from '../state/store.jsx';
 import { requiredIcr } from '../lib/finance/deal.js';
 import { marginalRate } from '../lib/finance/tax.js';
 import { pct } from '../lib/format.js';
+import { PageHeader } from '../os/components.jsx';
 import { confirmDialog } from '../os/ConfirmDialog.jsx';
 import { Button, Card, NumberInput, Segmented, Select, Tag, TextInput, Toggle } from '../components/ui.jsx';
 
-function Section({ title, subtitle, children }) {
+function Section({ title, info, children }) {
   return (
-    <Card title={title} subtitle={subtitle}>
+    <Card title={title} info={info}>
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">{children}</div>
     </Card>
   );
@@ -18,10 +19,10 @@ export function BuyBoxPage() {
   const { buyBox, setBuyBox } = useStore();
   return (
     <div className="space-y-4">
-      <Section title="Buy box" subtitle="Deals that meet all of these are marked as passing.">
+      <Section title="Buy box" info="Deals that meet all of these are marked as passing.">
         <NumberInput label="Max asking price" kind="money" value={buyBox.maxPrice} onChange={(v) => setBuyBox({ maxPrice: v })} />
-        <NumberInput label="Max money left in" kind="money" value={buyBox.maxLeftIn} onChange={(v) => setBuyBox({ maxLeftIn: v })} hint="Also the target for max offer" />
-        <NumberInput label="Min gross yield" kind="percent" value={buyBox.minYield} onChange={(v) => setBuyBox({ minYield: v })} hint="Rent ÷ purchase price" />
+        <NumberInput label="Max money left in" kind="money" value={buyBox.maxLeftIn} onChange={(v) => setBuyBox({ maxLeftIn: v })} info="Also the target for max offer" />
+        <NumberInput label="Min gross yield" kind="percent" value={buyBox.minYield} onChange={(v) => setBuyBox({ minYield: v })} info="Rent ÷ purchase price" />
         <NumberInput label="Min cashflow after tax" kind="money" suffix="/mo" value={buyBox.minCashflow} onChange={(v) => setBuyBox({ minCashflow: v })} />
         <div className="sm:col-span-2">
           <div className="mb-1 text-xs font-medium text-muted">Areas</div>
@@ -83,9 +84,8 @@ export default function AssumptionsPage() {
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">Defaults for every deal. Changes apply straight away.</p>
-        <Button variant="ghost" onClick={async () => {
+      <PageHeader title="Buy box & assumptions" info="Defaults for every deal. Changes apply straight away." actions={
+        <Button size="sm" variant="ghost" onClick={async () => {
           if (!(await confirmDialog({
             title: 'Reset assumptions',
             message: 'Reset all assumptions to the defaults? Your deals and buy box are kept.',
@@ -97,10 +97,10 @@ export default function AssumptionsPage() {
         }}>
           Reset to defaults
         </Button>
-      </div>
+      } />
 
       <BuyBoxPage />
-      <Card title="Buyer" subtitle="Drives stamp duty, tax and lender rental cover.">
+      <Card title="Buyer" info="Drives stamp duty, tax and lender rental cover.">
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-4">
             <Segmented
@@ -144,12 +144,12 @@ export default function AssumptionsPage() {
                   </Button>
                 )}
               </div>
-              <Toggle checked={A.buyer.ownsOtherHome} onChange={(v) => set('buyer', { ownsOtherHome: v })} label="I already own a home" hint="Triggers the additional-property surcharge on stamp duty" />
+              <Toggle checked={A.buyer.ownsOtherHome} onChange={(v) => set('buyer', { ownsOtherHome: v })} label="I already own a home" info="Triggers the additional-property surcharge on stamp duty" />
               <Toggle
                 checked={A.buyer.propertyRates2027}
                 onChange={(v) => set('buyer', { propertyRates2027: v })}
                 label="Use 2027 property income tax rates"
-                hint="22/42/47% on rental profit from April 2027"
+                info="22/42/47% on rental profit from April 2027"
               />
             </>
           )}
@@ -157,8 +157,8 @@ export default function AssumptionsPage() {
       </Card>
 
       <Section title="Cash">
-        <NumberInput label="Cash pot available" kind="money" value={settings.cashPot} onChange={(v) => setSettings({ cashPot: v })} hint="Used to show how many deals you can fund" />
-        <NumberInput label="Refurb price factor" value={settings.regionFactor} step={0.05} onChange={(v) => setSettings({ regionFactor: v })} hint="1 = North West. London ~1.5, North East ~0.9" />
+        <NumberInput label="Cash pot available" kind="money" value={settings.cashPot} onChange={(v) => setSettings({ cashPot: v })} info="Used to show how many deals you can fund" />
+        <NumberInput label="Refurb price factor" value={settings.regionFactor} step={0.05} onChange={(v) => setSettings({ regionFactor: v })} info="1 = North West. London ~1.5, North East ~0.9" />
       </Section>
 
       <Section title="Buying and bridging">
@@ -166,7 +166,7 @@ export default function AssumptionsPage() {
         <NumberInput label="Survey" kind="money" value={A.purchase.survey} onChange={(v) => set('purchase', { survey: v })} />
         <NumberInput label="Other fees (sourcing, auction)" kind="money" value={A.purchase.otherFees} onChange={(v) => set('purchase', { otherFees: v })} />
         <div className="flex items-end pb-1 sm:col-span-2 lg:col-span-3">
-          <Toggle checked={A.bridging.use} onChange={(v) => set('bridging', { use: v })} label="Buy with bridging finance" hint="Off = buy with cash" />
+          <Toggle checked={A.bridging.use} onChange={(v) => set('bridging', { use: v })} label="Buy with bridging finance" info="Off = buy with cash" />
         </div>
         {A.bridging.use && (
           <>
@@ -180,13 +180,13 @@ export default function AssumptionsPage() {
 
       <Section title="Refurb">
         <NumberInput label="Contingency" kind="percent" value={A.refurb.contingencyPct} onChange={(v) => set('refurb', { contingencyPct: v })} />
-        <NumberInput label="Holding costs while empty" kind="money" suffix="/mo" value={A.refurb.holdingPerMonth} onChange={(v) => set('refurb', { holdingPerMonth: v })} hint="Council tax, insurance, utilities" />
+        <NumberInput label="Holding costs while empty" kind="money" suffix="/mo" value={A.refurb.holdingPerMonth} onChange={(v) => set('refurb', { holdingPerMonth: v })} info="Council tax, insurance, utilities" />
       </Section>
 
       <Section title="Refinance">
         <NumberInput label="LTV" kind="percent" value={A.refi.ltv} onChange={(v) => set('refi', { ltv: v })} />
         <NumberInput label="Mortgage rate" kind="percent" value={A.refi.rate} onChange={(v) => set('refi', { rate: v })} />
-        <NumberInput label="Lender stress rate" kind="percent" value={A.refi.icrStressRate} onChange={(v) => set('refi', { icrStressRate: v })} hint="Used for rental cover" />
+        <NumberInput label="Lender stress rate" kind="percent" value={A.refi.icrStressRate} onChange={(v) => set('refi', { icrStressRate: v })} info="Used for rental cover" />
         <Select
           label="Mortgage type"
           value={A.refi.repayment}
@@ -205,17 +205,17 @@ export default function AssumptionsPage() {
 
       <Section title="Running costs">
         <NumberInput label="Voids" kind="percent" value={A.operating.voidPct} onChange={(v) => set('operating', { voidPct: v })} />
-        <NumberInput label="Letting and management" kind="percent" value={A.operating.managementPct} onChange={(v) => set('operating', { managementPct: v })} hint="Of rent collected, incl. VAT" />
+        <NumberInput label="Letting and management" kind="percent" value={A.operating.managementPct} onChange={(v) => set('operating', { managementPct: v })} info="Of rent collected, incl. VAT" />
         <NumberInput label="Maintenance" kind="percent" value={A.operating.maintenancePct} onChange={(v) => set('operating', { maintenancePct: v })} />
         <NumberInput label="Insurance" kind="money" suffix="/yr" value={A.operating.insurance} onChange={(v) => set('operating', { insurance: v })} />
-        <NumberInput label="Compliance and licensing" kind="money" suffix="/yr" value={A.operating.compliance} onChange={(v) => set('operating', { compliance: v })} hint="Gas safety, EICR, licence, landlord database" />
+        <NumberInput label="Compliance and licensing" kind="money" suffix="/yr" value={A.operating.compliance} onChange={(v) => set('operating', { compliance: v })} info="Gas safety, EICR, licence, landlord database" />
         <NumberInput label="Other" kind="money" suffix="/yr" value={A.operating.other} onChange={(v) => set('operating', { other: v })} />
       </Section>
 
       <Section title="Growth and selling">
         <NumberInput label="House price growth" kind="percent" value={A.growth.housePrice} onChange={(v) => set('growth', { housePrice: v })} />
         <NumberInput label="Rent growth" kind="percent" value={A.growth.rent} onChange={(v) => set('growth', { rent: v })} />
-        <NumberInput label="Index fund return" kind="percent" value={A.growth.indexFund} onChange={(v) => set('growth', { indexFund: v })} hint="Long-run global equity ~7%" />
+        <NumberInput label="Index fund return" kind="percent" value={A.growth.indexFund} onChange={(v) => set('growth', { indexFund: v })} info="Long-run global equity ~7%" />
         <NumberInput label="Fixed rate length" suffix="yrs" value={A.growth.fixYears} onChange={(v) => set('growth', { fixYears: v })} />
         <NumberInput label="Rate after the fix" kind="percent" value={A.growth.rateAfterFix} onChange={(v) => set('growth', { rateAfterFix: v })} />
         <NumberInput label="Selling costs" kind="percent" value={A.exit.sellingPct} onChange={(v) => set('exit', { sellingPct: v })} />
@@ -223,7 +223,7 @@ export default function AssumptionsPage() {
 
       <ServerSync />
 
-      <Card title="Backup" subtitle="Download a backup">
+      <Card title="Backup">
         <div className="flex flex-wrap gap-2">
           <Button onClick={exportData}>Download backup</Button>
           <Button onClick={() => fileRef.current?.click()}>Restore from backup</Button>
@@ -237,7 +237,7 @@ export default function AssumptionsPage() {
 function ServerSync() {
   const { server } = useStore();
   return (
-    <Card title="Server sync" subtitle="Keep deals on your own server and use them on any device.">
+    <Card title="Server sync" info="Keep deals on your own server and use them on any device.">
       <p className="text-sm text-muted">
         {server.url ? `Connected: ${server.status === 'synced' ? 'synced' : server.status}.` : 'Not connected: deals are saved in this browser only.'}{' '}
         <a href="#/settings/server" className="font-medium text-teal underline">Server settings</a>

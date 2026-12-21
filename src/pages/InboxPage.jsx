@@ -3,11 +3,12 @@ import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { gbpK } from '../lib/format.js';
 import { dealStages, inactiveFrom, isInactiveDeal } from '../lib/defaults.js';
-import { Button, Card, EmptyState, Segmented, Select, Tag, Toggle, cx } from '../components/ui.jsx';
+import { Button, Card, Chip, EmptyState, Segmented, Select, Tag, cx } from '../components/ui.jsx';
 import DealBoard from '../components/DealBoard.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import AddDealModal from '../components/AddDealModal.jsx';
 import { navigate } from '../router.js';
+import { PageHeader } from '../os/components.jsx';
 
 const DealMap = lazy(() => import('../components/DealMap.jsx'));
 
@@ -69,37 +70,15 @@ export default function InboxPage() {
 
   return (
     <div className="space-y-2 sm:space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-2.5 py-1.5 shadow-card">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="text-xs font-medium text-muted tabular-nums">
-            <span className="font-semibold text-ink">{activeCount}</span> active deals ·{' '}
-            <span className="font-semibold text-teal">{passing}</span> pass buy box
-          </p>
-          <span className="hidden h-4 w-px bg-line sm:inline-block" aria-hidden="true" />
-          <div className="flex items-center gap-2">
-            <Toggle checked={onlyPassing} onChange={setOnlyPassing} label="Only deals that pass" />
-            <a href="#/buy-box" className="text-xs font-medium text-teal hover:underline" title="Configure buy box pass criteria">
-              Buy box settings
-            </a>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Segmented
-            size="sm"
-            label="Layout"
-            value={layout}
-            onChange={setLayout}
-            options={[
-              { value: 'board', label: 'Board' },
-              { value: 'map', label: 'Map' },
-              { value: 'table', label: 'Table' },
-            ]}
-          />
-          <Button size="sm" variant="primary" onClick={() => setAdding(true)}>
-            + Add deal
-          </Button>
-        </div>
-      </div>
+      <PageHeader title="Pipeline"
+        info={<>Drag a card to change its stage. Use ⋯ on a column to rename, move or remove it. The <a className="underline" href="#/buy-box">buy box</a> decides which deals pass.</>}
+        actions={<>
+          <span className="text-xs text-muted tabular-nums"><strong className="text-ink">{activeCount}</strong> active</span>
+          <Chip active={onlyPassing} count={passing} onClick={() => setOnlyPassing(!onlyPassing)}>Pass buy box</Chip>
+          <Segmented size="sm" label="Layout" value={layout} onChange={setLayout}
+            options={[{ value: 'board', label: 'Board' }, { value: 'map', label: 'Map' }, { value: 'table', label: 'Table' }]} />
+          <Button size="sm" variant="primary" onClick={() => setAdding(true)}>+ Add deal</Button>
+        </>} />
 
       {map && (
         <Suspense fallback={<p className="text-sm text-muted">Loading map…</p>}>
@@ -109,9 +88,6 @@ export default function InboxPage() {
 
       {board && (
         <div className="space-y-1.5">
-          <div className="flex items-center justify-end px-0.5">
-            <span className="text-[11px] text-muted">Drag a card to change its stage · ⋯ on a column to rename, move, configure or remove it</span>
-          </div>
           <DealBoard rows={visible} />
         </div>
       )}

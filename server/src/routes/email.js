@@ -4,13 +4,15 @@ import { badRequest } from '../domain/errors.js';
 // Email section (owner only). Hermes or n8n posts messages to /api/email/intake with the automation
 // token; the owner reads them, drafts, sends (an approval Hermes/n8n carries out) and files documents.
 //   POST  /api/email/intake                    one message (see domain/email.js ingestEmail)
-//   GET   /api/email?status=open|new|read|done|ignored&type=&q=&contact_id=&domain=&property_id=
+//   GET   /api/email?status=open|later|new|read|done|ignored&type=&q=&contact_id=&domain=&property_id=
 //   GET   /api/email/settings                  domains to read and how (for Hermes)
 //   GET   /api/email/senders                   who has written, per domain
 //   GET   /api/email/skipped                   what AI triage left out lately (sender and subject only)
 //   POST  /api/email/follow-address {address, follow?}  follow one sender (e.g. one AI skipped)
 //   GET   /api/email/:id                        the email, its files, drafts and earlier mail
-//   PATCH /api/email/:id {status?, property_id?}
+//   POST  /api/email/ignore-address {address, ignore?}  "Always ignore": the sender never reaches To do
+//   POST  /api/email/bulk {ids, action: archive|later|reopen, remind_at?} or {action: restore, items}
+//   PATCH /api/email/:id {status?, property_id?, remind_at?}
 //   POST  /api/email/:id/drafts {instruction?}  AI draft (Hermes), saved as a draft
 //   POST  /api/email/:id/drafts/blank           an empty draft to write yourself
 //   PATCH /api/email/drafts/:id {to?, subject?, body?}
@@ -28,7 +30,7 @@ import { askAgent,defaultAgentFor } from '../domain/hermes.js';
 import {
   classifyEmailAttention, classifyPendingAttention, contactInbox, clipEmail, confirmInvoiceFromEmail, createDraft, discardDraft, emailCounts,
   emailSettings, extractInvoiceFromEmail, extractStatementFromEmail, getEmail, ingestEmail, ingestN8nEmail, listEmails, listEmailTags,
-  maintenanceFromEmail, sendingAddresses, setFollowedSender, rejectDraft, saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
+  bulkUpdateEmails, maintenanceFromEmail, sendingAddresses, setFollowedSender, setIgnoredSender, rejectDraft, saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
 } from '../domain/email.js';
 import { accessOf, actorOf } from './records.js';
 import { captureContact, lookupCapture } from '../domain/contactCapture.js';
@@ -139,7 +141,7 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
     )).rows;
     const last = new Map(seen.map((r) => [r.mailbox, r.last_email]));
     return { accounts: s.accounts.map((a) => ({ ...a, last_email: last.get(a.address) || null })),
-      domains: s.domains, contacts: s.contacts || [], lookbackDays: s.lookbackDays, sendVia: s.sendVia, autoDraft: s.autoDraft,
+      domains: s.domains, contacts: s.contacts || [], ignoreSenders: s.ignoreSenders || [], remindAt: s.remindAt, lookbackDays: s.lookbackDays, sendVia: s.sendVia, autoDraft: s.autoDraft,
       aiTriage: s.aiTriage === true, includeSent: sent.length > 0, ownAddresses: sent };
   });
   app.get('/api/email/skipped', async (req) => skippedByAi(db, { limit: req.query.limit }));
@@ -148,6 +150,16 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
     const address = addressesIn(req.body?.address)[0];
     if (!address) throw badRequest('Enter a full email address.');
     return setFollowedSender(db, address, req.body?.follow !== false, actorOf(req));
+  });
+  app.post('/api/email/ignore-address', async (req) => {
+    human(req);
+    const address = addressesIn(req.body?.address)[0];
+    if (!address) throw badRequest('Enter a full email address.');
+    return setIgnoredSender(db, address, req.body?.ignore !== false, actorOf(req));
+  });
+  app.post('/api/email/bulk', async (req) => {
+    human(req);
+    return bulkUpdateEmails(db, req.body || {}, { actor: actorOf(req) });
   });
   app.get('/api/email/senders', async () => sendersByDomain(db));
   app.post('/api/email/classify-attention', async (req) => classifyPendingAttention(db, {

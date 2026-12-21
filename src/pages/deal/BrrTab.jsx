@@ -105,7 +105,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <Card title="Deal inputs" subtitle="Change any figure and everything updates.">
+        <Card title="Deal inputs" info="Change any figure and everything updates.">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <div className="mb-1 text-[11px] font-medium text-muted">Purchase financing mode</div>
@@ -200,7 +200,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
           )}
         </Card>
 
-        {needsAppraisal ? <Card title="Before modelling returns" subtitle="Complete the deal inputs to see your cashflow, maximum offer and stress test.">
+        {needsAppraisal ? <Card title="Before modelling returns" info="Complete the deal inputs to see your cashflow, maximum offer and stress test.">
           <ul className="space-y-2 text-sm text-teal">
             <li><a href={'#/deal/'+deal.id+'/evidence'}>Check local sold prices and the EPC →</a></li>
             <li><a href="#/rents">Compare asking rents →</a></li>
@@ -285,7 +285,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
       </div>
 
       {!needsAppraisal && <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
-        <Card title="Stress test" subtitle="Does the deal survive when things go wrong?">
+        <Card title="Stress test" info="Does the deal survive when things go wrong?">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-muted">

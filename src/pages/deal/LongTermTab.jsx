@@ -60,7 +60,7 @@ export default function LongTermTab({ deal, a, update }) {
           <Slider label="Sell in year" min={2} max={25} value={exitYear} onChange={(v) => update({ exitYear: v })} format={(v) => `Yr ${v}`} />
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-          <Toggle checked={reinvest} onChange={setReinvest} label="Reinvest cashflow in the index fund" hint="Property's monthly profit is invested each year instead of spent" />
+          <Toggle checked={reinvest} onChange={setReinvest} label="Reinvest cashflow in the index fund" info="Property's monthly profit is invested each year instead of spent" />
           {overrides.growth && (
             <button type="button" className="text-xs font-medium text-teal hover:underline" onClick={() => update({ overrides: { ...overrides, growth: undefined } })}>
               Reset growth to my defaults

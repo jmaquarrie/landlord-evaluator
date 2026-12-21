@@ -95,7 +95,7 @@ export function RefurbHistoryCard() {
   if (h.loading || h.error || !h.data?.projects) return null;
   const x = h.data;
   return (
-    <Card title="What your refurbs cost" subtitle="Real prices, used by the refurb estimator">
+    <Card title="What your refurbs cost" info="Real prices, used by the refurb estimator">
       <div className="flex flex-wrap gap-2 text-sm">
         {x.perM2 != null && <Tag tone="accent">{g(x.perM2)}/m² typical</Tag>}
         {x.overrunPercent != null && <Tag tone={x.overrunPercent > 0 ? 'warning' : 'success'}>{x.overrunPercent > 0 ? `${x.overrunPercent}% over plan` : `${Math.abs(x.overrunPercent)}% under plan`} typical</Tag>}
@@ -162,7 +162,7 @@ export function Incorporation() {
         ))}
       </div>
       {ok.length === 0 && <Notice>Add values and tenancies to the properties above to compare.</Notice>}
-      <Notice>{x.notes.join(' ')} A guide for a conversation with your accountant, not tax advice.</Notice>
+      <p className="text-xs text-muted">{x.notes.join(' ')} A guide for a conversation with your accountant, not tax advice.</p>
     </div>
   );
 }
@@ -181,7 +181,7 @@ export function ViewingChecklistEditor() {
     viewingChecklist: rows.filter((q) => q.label?.trim()).map((q, i) => ({ ...q, key: q.key || `q${Date.now().toString(36)}${i}`, label: q.label.trim(), section: q.section?.trim() || 'Checks' })),
   });
   return (
-    <Card title="Viewing checklist" subtitle="Asked on every viewing"
+    <Card title="Viewing checklist"
       actions={dirty && <Button variant="primary" onClick={save}>Save checklist</Button>}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">

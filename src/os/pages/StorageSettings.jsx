@@ -29,7 +29,7 @@ export function StorageSettings() {
   };
   const save = (patch) => run('save', () => api.put('/api/config/settings/storage', { value: { mode: s.mode, keepLocalCopy: s.keepLocalCopy, folderName: 'NectarOS', ...patch } }));
   return (
-    <Card title="Google Drive" subtitle="Attach files from Drive, and keep copies of uploads there">
+    <Card title="Google Drive" info="Attach files from Drive, and keep copies of uploads there">
       {q.drive === 'connected' && <Notice tone="success">Google Drive is connected.</Notice>}
       {q.drive_error && <Notice tone="danger">Google sign-in did not finish: {q.drive_error}</Notice>}
       {msg && <Notice tone="success">{msg}</Notice>}
@@ -55,7 +55,7 @@ export function StorageSettings() {
               <p className="break-all font-mono text-xs">{window.location.origin}/*</p>
               <TextInput label="Google Cloud project number" inputMode="numeric" value={appId} onChange={setAppId}/>
               <TextInput type="password" autoComplete="off" label="New Picker browser API key" value={apiKey} onChange={setApiKey}
-                hint="Use a browser key, never the OAuth client secret." />
+                info="Use a browser key, never the OAuth client secret." />
               <div className="flex flex-wrap gap-2">
                 <Button disabled={!!busy || !apiKey || !appId} onClick={() => run('key',async () => {
                   await api.put('/api/storage/gdrive/picker',{apiKey,appId});
@@ -67,7 +67,7 @@ export function StorageSettings() {
           </details>
           <Toggle checked={s.mode === 'gdrive'} onChange={(v) => save({ mode: v ? 'gdrive' : 'local' })} label="Copy new files to Google Drive" />
           <Toggle checked={s.keepLocalCopy} onChange={(v) => save({ keepLocalCopy: v })} label="Keep a copy on this server too"
-            hint="Off saves disk; files come back from Drive" />
+            info="Off saves disk; files come back from Drive" />
           <div className="flex flex-wrap gap-2">
             {s.mode === 'gdrive' && s.files > s.in_drive && (
               <Button disabled={!!busy} onClick={() => run('p', async () => { const r = await api.post('/api/storage/gdrive/push'); setMsg(`Copied ${r.copied} file${r.copied === 1 ? '' : 's'} to Drive${r.failed ? `, ${r.failed} failed` : ''}${r.tidied ? `; removed ${r.tidied} local copies` : ''}.`); })}>

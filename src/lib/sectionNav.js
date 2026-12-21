@@ -3,6 +3,7 @@
 // property, project...) have their own record header instead, so they get no bar.
 // Each tab: { id (menu/nav id used for access checks), label, href, sections: route sections it is
 // active on, when?(id) optional extra check on the route id }.
+// An extra with `sections` only shows on those tabs, so a bar never carries two gears.
 
 export const SECTION_BARS = [
   {
@@ -34,13 +35,13 @@ export const SECTION_BARS = [
       { id: 'recipes', label: 'Recipes', href: '#/recipes', sections: ['recipes', 'engagement', 'call'] },
     ],
     extras: [
-      { label: 'Project templates', href: '#/settings/templates', ownerOnly: true },
-      { label: 'Recipe settings', href: '#/settings/recipes', ownerOnly: true },
+      { label: 'Project templates', href: '#/settings/templates', ownerOnly: true, sections: ['tasks', 'projects'] },
+      { label: 'Recipe settings', href: '#/settings/recipes', ownerOnly: true, sections: ['recipes', 'engagement', 'call'] },
     ],
   },
   {
     key: 'manage',
-    title: 'Manage',
+    title: 'Portfolio',
     tabs: [{ id: 'portfolio', label: 'Portfolio', href: '#/portfolio', sections: ['portfolio'] }],
     extras: [{ label: 'Rules and thresholds', href: '#/settings/rules', ownerOnly: true }],
   },
@@ -126,7 +127,7 @@ export function sectionBarFor(section, id, { canNavigate = () => true, isOwner =
       key: bar.key,
       title: bar.title,
       tabs: tabs.map((t) => ({ label: t.label, href: t.href, active: t === active })),
-      extras: bar.extras.filter((x) => isOwner || !x.ownerOnly),
+      extras: bar.extras.filter((x) => (isOwner || !x.ownerOnly) && (!x.sections || x.sections.includes(key))),
     };
   }
   return null;

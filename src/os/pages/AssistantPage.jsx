@@ -39,7 +39,7 @@ function Ask() {
   const ai = cfg.data?.aiAvailable;
   return (
     <>
-      <PageHeader title="Ask Docs" subtitle="Searches your uploaded documents" switcher={false} />
+      <PageHeader title="Ask Docs" info="Searches your uploaded documents" switcher={false} />
       <Card>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(true); }}>
           <input aria-label="Question" className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-white px-4 text-base" placeholder="When does the gas certificate at 12 Sample Street run out?" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -122,7 +122,7 @@ export function ChaserSettings() {
     }
   };
   return (
-    <Card title="Chasers to the letting agent" subtitle="Drafts to the letting agent, sent after approval"
+    <Card title="Chasers to the letting agent" info="Drafts to the letting agent, sent after approval"
       actions={<><Button size="sm" onClick={() => run(true)}>Preview</Button><Button size="sm" variant="primary" onClick={() => run(false)}>Draft now</Button></>}>
       <ErrorNotice error={error} />
       {msg && <Notice>{msg}</Notice>}

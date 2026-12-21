@@ -182,7 +182,7 @@ function TodayBriefing() {
   return (
     <Card
       title="Business briefing"
-      subtitle="Cash reconciled with Finance & property net worth"
+      info="Cash reconciled with Finance & property net worth"
       actions={<a href="#/finance/bank" className="text-xs font-medium text-teal hover:underline">Finance &amp; bank →</a>}
     >
       {!forecasts.length ? (

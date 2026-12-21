@@ -72,7 +72,7 @@ export async function emailSettings(db) {
   const accounts = emailAccounts(s);
   return {
     domains: [], contacts: [], addContacts: true, autoDraft: true, sendVia: 'hermes', lookbackDays: 2, examples: 6,
-    replyInstructions: '', signature: '', followUpDays: 0, aiTriage: false, triageNotes: '', ignoreDomains: [], ...s,
+    replyInstructions: '', signature: '', followUpDays: 0, aiTriage: false, triageNotes: '', ignoreDomains: [], ignoreSenders: [], remindAt: '09:00', ...s,
     accounts,
     ownAddresses: accounts.map((a) => a.address),
     includeSent: accounts.some((a) => a.sent),
@@ -81,6 +81,12 @@ export async function emailSettings(db) {
 
 /** Accounts whose every email counts as property mail. */
 const importAllAddresses = (settings) => (settings.accounts || []).filter((a) => a.importAll).map((a) => a.address);
+
+/** Settings > Email "Always ignore": this sender's mail is kept but never reaches To do. */
+export const alwaysIgnored = (settings, address) => (settings?.ignoreSenders || []).some((a) => lower(a) === lower(address));
+
+/** An email put off with "Remind me later" whose time has not come yet. */
+const LATER = '(e.remind_at IS NOT NULL AND e.remind_at > now())';
 
 export const domainOf = (address) => String(address || '').toLowerCase().split('@')[1] || '';
 
@@ -211,15 +217,16 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
   const dup = await duplicateEmail(db,messageId,mailbox);
   if (dup) return { duplicate: true, id: dup.id };
 
+  const muted = !outgoing && alwaysIgnored(settings, from);
   const text = clip(body.text, MAX_BODY) || '';
   // A sent message belongs to the external contact. Never create a contact
   // for the owner or guess who a group email belongs to.
   const contact = counterpart ? await contactFor(db, counterpart, {
     name: outgoing ? null : displayName(body.from) || body.from_name,
-    rule, settings: outgoing && !rule ? { ...settings, addContacts: false } : settings, actor,
+    rule, settings: muted || (outgoing && !rule) ? { ...settings, addContacts: false } : settings, actor,
   }) : null;
   // Colleagues copied in from the same domain join Contacts too.
-  if (rule && !_forceRule) {
+  if (rule && !_forceRule && !muted) {
     for (const a of cc.concat(to)) {
       if (a !== counterpart && !own.includes(a) && ruleFor(settings, a) === rule) await contactFor(db, a, { name: null, rule, settings, actor });
     }
@@ -243,7 +250,7 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
        body_text, domain, domain_type, contact_id, property_id, summary, status, tags, following, reply_kind)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) ON CONFLICT DO NOTHING RETURNING id`,
     [id, messageId, clip(thread, 500), clip(mailbox, 200), outgoing ? 'out' : 'in', from, clip(displayName(body.from) || body.from_name, 200),
-      to, cc, clip(body.subject, 500), when, text, domainOf(counterpart), rule?.type || null, contact?.id || null, propertyId, clip(body.summary, 2000), outgoing ? 'read' : 'new', tags, outgoing || !!tracked, kind],
+      to, cc, clip(body.subject, 500), when, text, domainOf(counterpart), rule?.type || null, contact?.id || null, propertyId, clip(body.summary, 2000), outgoing ? 'read' : muted ? 'ignored' : 'new', tags, outgoing || !!tracked, kind],
   );
   if (!inserted.rows.length) return { duplicate:true, id:(await duplicateEmail(db,messageId,mailbox)).id };
   await logEmail(db, { messageId, from: body.from, to: body.to, cc: body.cc, subject: body.subject, text, date: body.date }, { actor, ownAddresses: own });
@@ -274,6 +281,11 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
     if (propertyId) await db.query('UPDATE emails SET property_id = $2 WHERE id = $1', [id, propertyId]);
   }
   const propName = propertyId ? (await db.query('SELECT name FROM properties WHERE id = $1', [propertyId])).rows[0]?.name : null;
+  if (muted) {
+    // Kept for searches. Nothing is proposed, drafted or flagged.
+    await audit(db, { actor, action: 'receive', recordType: 'emails', recordId: id, after: { from, subject: body.subject, always_ignored: true } });
+    return { id, contact_id: contact?.id || null, contact_added: false, property_id: propertyId, proposed: [], draft_id: null, always_ignored: true };
+  }
   const proposed = [];
   const propose = async (a) => proposed.push(await createApproval(db, { ...a, record_type: 'email', record_id: id }, { actor, notify }));
 
@@ -480,7 +492,7 @@ export async function ingestN8nEmail(db, body, { storage, actor = 'n8n', notify 
 
   // Rules decide first; AI looks at incoming mail the rules miss and sets how urgent it is.
   let verdict = null;
-  if (settings.aiTriage === true && !matchedBy.includes('sent')) {
+  if (settings.aiTriage === true && !matchedBy.includes('sent') && !alwaysIgnored(settings, from)) {
     verdict = await triageEmail(db, { messageId, mailbox, from, fromName, to: body.to, subject, text: bodyText }, settings, { ai, env, fetchImpl, actor });
     if (!matchedBy.length && verdict.property) matchedBy.push('ai');
   }
@@ -538,6 +550,76 @@ export async function setFollowedSender(db,address,follow,actor) {
     }
     return {address,follow};
   });
+}
+
+/**
+ * "Always ignore" on or off for one sender (the ignoreSenders list in Settings > Email). Turning it
+ * on also ignores the sender's mail already in To do. Returns `previous` so the change can be undone.
+ */
+export async function setIgnoredSender(db, address, ignore, actor) {
+  const own = await ownAddresses(db);
+  if (ignore && own.includes(address)) throw badRequest('That is one of your own addresses.');
+  await db.transaction(async (tx) => {
+    const { rows: [row] } = await tx.query(`SELECT effective_from, value FROM settings
+      WHERE key='email' AND effective_from <= $1 ORDER BY effective_from DESC LIMIT 1 FOR UPDATE`, [today()]);
+    const cur = row?.value || {};
+    const list = (cur.ignoreSenders || []).map(lower).filter(Boolean);
+    if (list.includes(address) === ignore) return;
+    const ignoreSenders = ignore ? [...list, address] : list.filter((a) => a !== address);
+    await tx.query(`INSERT INTO settings (key,effective_from,value) VALUES ('email',$1,$2)
+      ON CONFLICT (key,effective_from) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`,
+    [row?.effective_from || '1900-01-01', JSON.stringify({ ...cur, ignoreSenders })]);
+    await audit(tx, { actor, action: 'update', recordType: 'settings', recordId: 'email', after: { address, always_ignore: ignore } });
+  });
+  const previous = [];
+  if (ignore) {
+    const { rows } = await db.query(
+      `SELECT id, status, remind_at, needs_attention, attention_level, attention_reason FROM emails
+        WHERE direction = 'in' AND lower(from_address) = $1 AND status IN ('new', 'read')`, [address]);
+    for (const e of rows) {
+      await updateEmail(db, e.id, { status: 'ignored' }, { actor });
+      previous.push(e);
+    }
+  }
+  return { address, ignored: ignore, previous };
+}
+
+/**
+ * One change to several emails from the inbox tick boxes.
+ * archive | later (needs remind_at) | reopen, or restore with items from an earlier `previous`.
+ */
+export async function bulkUpdateEmails(db, body, { actor }) {
+  const { action } = body || {};
+  const items = action === 'restore'
+    ? (Array.isArray(body.items) ? body.items : []).filter((i) => i && typeof i.id === 'string')
+    : [...new Set((Array.isArray(body?.ids) ? body.ids : []).filter((i) => typeof i === 'string'))].map((id) => ({ id }));
+  if (!items.length) throw badRequest('Pick at least one email.');
+  if (items.length > MAX_BULK) throw badRequest(`Pick up to ${MAX_BULK} emails at a time.`);
+  const change = {
+    archive: () => ({ status: 'done' }),
+    later: () => ({ remind_at: body.remind_at }),
+    reopen: () => ({ status: 'read', remind_at: null }),
+    restore: ({ status, remind_at, needs_attention, attention_level, attention_reason }) =>
+      ({ status, remind_at: remind_at && new Date(remind_at) > new Date() ? remind_at : null, needs_attention, attention_level, attention_reason }),
+  }[action];
+  if (!change) throw badRequest('action must be archive, later, reopen or restore');
+  if (action === 'later') reminderTime(body.remind_at, { required: true });
+  const previous = (await db.query(
+    'SELECT id, status, remind_at, needs_attention, attention_level, attention_reason FROM emails WHERE id = ANY($1)', [items.map((i) => i.id)],
+  )).rows;
+  const found = new Set(previous.map((e) => e.id));
+  for (const item of items) if (found.has(item.id)) await updateEmail(db, item.id, change(item), { actor });
+  return { updated: previous.length, previous };
+}
+
+const MAX_BULK = 500;
+
+/** A "Remind me later" time as ISO, or null to clear it. */
+function reminderTime(value, { required = false } = {}) {
+  if (!value && !required) return null;
+  const t = new Date(value || NaN);
+  if (Number.isNaN(t.getTime()) || t <= new Date()) throw badRequest('Pick a reminder time in the future.');
+  return t.toISOString();
 }
 
 export async function contactInbox(db,id,body,actor) {
@@ -879,10 +961,11 @@ export async function emailCounts(db) {
   const { rows: [row] } = await db.query(
     `SELECT
        (SELECT count(DISTINCT d.email_id)::int FROM email_drafts d WHERE d.status IN ('draft', 'proposed', 'failed')) AS drafts,
-       (SELECT count(*)::int FROM emails e WHERE e.needs_attention = true AND NOT e.resolved AND e.status NOT IN ('done', 'ignored')) AS attention,
-       (SELECT count(*)::int FROM emails e WHERE e.status IN ('new', 'read')) AS open`,
+       (SELECT count(*)::int FROM emails e WHERE e.needs_attention = true AND NOT e.resolved AND e.status NOT IN ('done', 'ignored') AND NOT ${LATER}) AS attention,
+       (SELECT count(*)::int FROM emails e WHERE e.status IN ('new', 'read') AND ${LATER}) AS later,
+       (SELECT count(*)::int FROM emails e WHERE e.status IN ('new', 'read') AND NOT ${LATER}) AS open`,
   );
-  return row || { drafts: 0, attention: 0, open: 0 };
+  return row || { drafts: 0, attention: 0, later: 0, open: 0 };
 }
 
 export async function listEmails(db, { status = null, type = null, q = null, limit = 100, contactId = null, domain = null, propertyId = null, tag = null, hasAttachment = null, from = null, needsAttention = null } = {}) {
@@ -898,11 +981,12 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
 
   const where = [];
   const params = [];
-  if (effectiveStatus === 'open') where.push("e.status IN ('new', 'read')");
+  if (effectiveStatus === 'open') where.push(`e.status IN ('new', 'read') AND NOT ${LATER}`);
+  else if (effectiveStatus === 'later') where.push(`e.status IN ('new', 'read') AND ${LATER}`);
   else if (effectiveStatus === 'drafts') where.push("EXISTS (SELECT 1 FROM email_drafts d WHERE d.email_id = e.id AND d.status IN ('draft', 'proposed', 'failed'))");
   else if (effectiveStatus && effectiveStatus !== 'all') { params.push(effectiveStatus); where.push(`e.status = $${params.length}`); }
   if (needsAttention === true || needsAttention === 'true' || needsAttention === '1') {
-    where.push("e.needs_attention = true AND NOT e.resolved AND e.status NOT IN ('done', 'ignored')");
+    where.push(`e.needs_attention = true AND NOT e.resolved AND e.status NOT IN ('done', 'ignored')${effectiveStatus === 'later' ? '' : ` AND NOT ${LATER}`}`);
   } else if (needsAttention === false || needsAttention === 'false' || needsAttention === '0') {
     where.push('e.needs_attention = false');
   }
@@ -927,7 +1011,7 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
   params.push(Math.min(500, Number(limit) || 100));
   const rows = (await db.query(
     `SELECT e.id, e.following, e.resolved, e.reply_kind, e.from_address, e.from_name, e.subject, e.received_at, e.domain, e.domain_type, e.status, e.direction, e.property_id, e.contact_id,
-            e.mailbox, e.to_addresses, e.cc_addresses, e.tags, e.needs_attention, e.attention_level, e.attention_reason,
+            e.mailbox, e.to_addresses, e.cc_addresses, e.tags, e.needs_attention, e.attention_level, e.attention_reason, e.remind_at,
             left(e.body_text, 180) AS snippet, left(e.body_text, 4000) AS scan_text, p.name AS property_name,
             (SELECT count(*)::int FROM attachments a WHERE a.email_id = e.id) AS files,
             (SELECT d.status FROM email_drafts d WHERE d.email_id = e.id ORDER BY CASE WHEN d.status IN ('draft', 'proposed', 'failed') THEN 0 ELSE 1 END, d.updated_at DESC LIMIT 1) AS draft_status,
@@ -935,8 +1019,10 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
        FROM emails e LEFT JOIN properties p ON p.id = e.property_id
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
       ORDER BY
+        ${effectiveStatus === 'later' ? 'e.remind_at ASC,' : ''}
         (e.needs_attention AND NOT e.resolved) DESC,
         CASE WHEN e.needs_attention AND NOT e.resolved AND e.attention_level = 'urgent' THEN 0 ELSE 1 END ASC,
+        (e.status IN ('new', 'read') AND e.remind_at IS NOT NULL) DESC,
         e.received_at DESC
       LIMIT $${params.length}`,
     params,
@@ -975,7 +1061,7 @@ export async function getEmail(db, id) {
   const words = maintenanceHits(`${email.subject || ''}\n${email.body_text || ''}`, await maintenanceWords(db));
   const projects = (await maintenanceJobs(db,email)).map(({id,name,stage})=>({id,name,stage}));
   return {
-    email: { ...email, tags: email.tags || [], received_by: receivedBy(email, await ownAddresses(db)) },
+    email: { ...email, tags: email.tags || [], received_by: receivedBy(email, await ownAddresses(db)), always_ignored: email.direction === 'in' && alwaysIgnored(await emailSettings(db), email.from_address) },
     maintenance: { words, projects, suggestions:projects.length ? [] : await suggestedJobs(db,email) },
     attachments: attachments.rows, drafts: drafts.rows, thread: thread.rows,
   };
@@ -983,7 +1069,11 @@ export async function getEmail(db, id) {
 
 export async function updateEmail(db, id, body, { actor }) {
   const before = (await getEmail(db, id)).email;
-  const status = body.status && ['new', 'read', 'done', 'ignored'].includes(body.status) ? body.status : before.status;
+  let status = body.status && ['new', 'read', 'done', 'ignored'].includes(body.status) ? body.status : before.status;
+  // Archived or ignored mail needs no reminder. Setting one puts the email back in play.
+  let remindAt = body.remind_at === undefined ? before.remind_at : reminderTime(body.remind_at);
+  if (body.remind_at && ['done', 'ignored'].includes(status) && !body.status) status = 'read';
+  if (['done', 'ignored'].includes(status)) remindAt = null;
   const propertyId = body.property_id === undefined ? before.property_id : body.property_id || null;
   let tags = Array.isArray(before.tags) ? [...before.tags] : [];
   if (body.tags !== undefined) {
@@ -1018,13 +1108,13 @@ export async function updateEmail(db, id, body, { actor }) {
       WHERE id=$1 OR (thread_ref=nullif($4,'') AND lower(mailbox)=lower($5))`,[id,following,resolved,before.thread_ref,before.mailbox]);
   }
   await db.query(
-    'UPDATE emails SET status = $2, property_id = $3, tags = $4, linked_project_id=$5, needs_attention=$6, attention_level=$7, attention_reason=$8, updated_at = now() WHERE id = $1',
-    [id, status, propertyId, tags, project, Boolean(needsAttention), attentionLevel, attentionReason],
+    'UPDATE emails SET status = $2, property_id = $3, tags = $4, linked_project_id=$5, needs_attention=$6, attention_level=$7, attention_reason=$8, remind_at=$9, updated_at = now() WHERE id = $1',
+    [id, status, propertyId, tags, project, Boolean(needsAttention), attentionLevel, attentionReason, remindAt],
   );
   await audit(db, {
     actor, action: 'update', recordType: 'emails', recordId: id,
-    before: { following:before.following,resolved:before.resolved,project:before.linked_project_id,status: before.status, property_id: before.property_id, tags: before.tags || [], needs_attention: before.needs_attention },
-    after: { following,resolved,project,status, property_id: propertyId, tags, needs_attention: Boolean(needsAttention) },
+    before: { following:before.following,resolved:before.resolved,project:before.linked_project_id,status: before.status, property_id: before.property_id, tags: before.tags || [], needs_attention: before.needs_attention, remind_at: before.remind_at },
+    after: { following,resolved,project,status, property_id: propertyId, tags, needs_attention: Boolean(needsAttention), remind_at: remindAt },
   });
   // Done: the suggested reply is no longer wanted. Ignored: nothing from this email is.
   if (status !== before.status && status === 'ignored') await withdrawForEmail(db, id, { actor, note: 'Email ignored' });

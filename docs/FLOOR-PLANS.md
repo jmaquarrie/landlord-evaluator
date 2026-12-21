@@ -9,6 +9,6 @@ Open a property in **Portfolio**, choose **Floor plan**, then **Full screen**.
 3. Choose **Select** and tap a wall or square. Pick a colour and describe the finish, for example a paint code. Add another floor if needed. **Save plan** saves all floors together and clears the undo history.
 4. Choose **+ Maintenance task** at that location. Choose a project linked to this property or a general project under the same owner, or create one. The task also appears in Tasks and its project.
 5. Use **Mark fixed** to choose the date and enter repair notes. Completing the task in its project also records the fix. Choose **Edit log** to add details later. Reopening and completing a task again adds another dated entry.
-6. Open **Property maintenance** to search all floors or filter by Open or Fixed. Select a location to return to it. An orange number shows how many jobs remain open. A green tick means the location has repairs on file and no open jobs.
+6. Open **Maintenance** to search all floors or filter by Open or Fixed. Select a location to return to it. An orange number shows how many jobs remain open. A green tick means the location has repairs on file and no open jobs.
 
 Walls with maintenance records are protected from removal. If two people edit the same plan, the second save is blocked. Copy any unsaved notes before reloading.

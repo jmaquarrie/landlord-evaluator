@@ -28,7 +28,7 @@ function TypeIcon({ type, tone }) {
           : 'bg-paper text-muted';
 
   let path;
-  if (type === 'email_urgent' || type === 'email_attention') {
+  if (type === 'email_urgent' || type === 'email_attention' || type === 'email_reminder') {
     path = (
       <>
         <rect x="3" y="5" width="18" height="14" rx="2" />
@@ -241,7 +241,7 @@ export function NotificationBellButton({ mobile = false }) {
           : cx(
               'h-8 w-8 border shadow-card',
               nc.open
-                ? 'border-teal bg-teal-soft text-teal'
+                ? 'border-teal/40 bg-teal-soft text-teal'
                 : 'border-line bg-white text-muted hover:border-teal/40 hover:bg-paper hover:text-ink',
             ),
       )}

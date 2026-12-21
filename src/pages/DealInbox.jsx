@@ -3,11 +3,11 @@ import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../components/dealMap.css';
-import { Button, Card, EmptyState, Modal, Notice, Segmented, Select, Tag, cx } from '../components/ui.jsx';
+import { Button, Card, Chip, EmptyState, Modal, Notice, Segmented, Select, Tag, cx } from '../components/ui.jsx';
 import { gbp } from '../lib/format.js';
 import { filterName, marketAge, pointValid, postcodeOf, summariseRules } from '../lib/research.js';
 import { api, useLoad } from '../os/api.js';
-import { ErrorNotice, Loading, RequireServer, useTitleInBar } from '../os/components.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer } from '../os/components.jsx';
 import { useResearch, whenResearch } from '../os/research.js';
 import { useSession } from '../os/session.jsx';
 import { hashQuery, navigate } from '../router.js';
@@ -361,7 +361,6 @@ function DealInboxMap({ items, search, reload }) {
               ? 'Locating listings…'
               : `${items.length - missing.length} of ${items.length} listings on the map`}
           </h2>
-          <p className="text-xs text-muted">Click a marker to inspect, open the listing, dismiss, or save straight to your pipeline.</p>
         </div>
       </div>
       {actionError && (
@@ -741,7 +740,6 @@ function Candidate({ item, search, reload, onBlacklisted }) {
 }
 
 function Inbox({ item }) {
-  const titleInBar = useTitleInBar('Opportunities');
   const searches = useResearch();
   const query = hashQuery();
   const search = query.search || '';
@@ -837,9 +835,9 @@ function Inbox({ item }) {
 
   return (
     <div className="space-y-4">
-      <Card
-        title={titleInBar ? undefined : 'Opportunities'}
-        subtitle="Review Hermes findings before adding a Lead. Check the listing for changes and missing details."
+      <PageHeader
+        title="Opportunities"
+        info="Review Hermes findings before adding a Lead. Check the listing for changes and missing details."
         actions={
           <>
             {!item && (
@@ -862,33 +860,20 @@ function Inbox({ item }) {
             <Button size="sm" disabled={items.loading} onClick={reload}>
               Refresh
             </Button>
-            <a className={cx(link, 'text-sm')} href="#/settings/research">
-              Manage searches →
-            </a>
           </>
         }
-      >
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="flex flex-wrap gap-1" role="group" aria-label="Review status">
+      />
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Review status">
             {tabs.map(([key, name]) => (
-              <button
-                type="button"
-                key={key}
-                aria-pressed={key === (item ? items.data?.items[0]?.status : status)}
-                onClick={() => go({ status: key })}
-                className={cx(
-                  'rounded-md px-2.5 py-1.5 text-sm font-medium transition',
-                  (item ? items.data?.items[0]?.status : status) === key
-                    ? 'bg-ink text-white'
-                    : 'text-muted hover:bg-paper',
-                )}
-              >
-                {name} <span className="ml-1 text-xs tabular-nums">{counts[key] || 0}</span>
-              </button>
+              <Chip key={key} active={key === (item ? items.data?.items[0]?.status : status)} count={counts[key] || 0} onClick={() => go({ status: key })}>
+                {name}
+              </Chip>
             ))}
           </div>
           <Select
-            label="Postcode search"
+            aria-label="Postcode search"
             className="w-full min-w-0 sm:w-72"
             value={search}
             options={[

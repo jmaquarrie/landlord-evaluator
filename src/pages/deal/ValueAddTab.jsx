@@ -185,7 +185,7 @@ export default function ValueAddTab({ deal, a, update, evidence, assumptions, bu
             <NumberInput label="Months to refinance" value={current.monthsToRefi} onChange={(v) => editOption({ monthsToRefi: v })} suffix="mo" />
             {current.id !== 'base' && (
               <div className="sm:col-span-2">
-                <Toggle checked={current.hmo} onChange={(v) => editOption({ hmo: v })} label="Let as an HMO" hint="Adds bills, 15% management, licence and fire-safety costs" />
+                <Toggle checked={current.hmo} onChange={(v) => editOption({ hmo: v })} label="Let as an HMO" info="Adds bills, 15% management, licence and fire-safety costs" />
               </div>
             )}
             {current.hmo && <NumberInput label="Bills you pay per month" kind="money" value={current.billsPerMonth} onChange={(v) => editOption({ billsPerMonth: v })} />}

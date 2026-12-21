@@ -12,7 +12,7 @@ import EventLink from '../components/EventLink.jsx';
 //  - Full-screen mode (Esc to exit) and Day / Week / Month zoom scales.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Segmented, Tag, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Info, Segmented, Tag, Toggle, cx } from '../../components/ui.jsx';
 import {
   DEFAULT_GANTT_SETTINGS,
   GANTT_COLUMNS,
@@ -760,9 +760,7 @@ export default function GanttChart({
               </span>
             )}
           </button>
-          <span className="hidden text-[11px] text-muted xl:inline">
-            Drag bars to reschedule · Drag bar edges to resize · Drag end dots to link dependencies · Click bar to edit
-          </span>
+          <Info>Drag a bar to reschedule it, its edges to resize, or its end dots to link dependencies. Click a bar to edit.</Info>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -799,7 +797,7 @@ export default function GanttChart({
                         checked={settings.showCriticalPath}
                         onChange={(v) => updateSettings({ showCriticalPath: v })}
                         label="Highlight critical path"
-                        hint="Marks zero-slack tasks & driving dependencies in red"
+                        info="Marks zero-slack tasks & driving dependencies in red"
                       />
                       <Toggle
                         checked={settings.showDependencies}

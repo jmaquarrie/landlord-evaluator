@@ -22,7 +22,7 @@ function RedirectCheck({ uri, environment }) {
   const here = window.location.origin;
   const mismatch = host && host !== here;
   return (
-    <Card title="Redirect address" subtitle="Must match the app at dev.freeagent.com exactly">
+    <Card title="Redirect address" info="Must match the app at dev.freeagent.com exactly">
       <div className="flex flex-wrap items-center gap-2">
         <code className="min-w-0 flex-1 truncate rounded-lg bg-paper px-3 py-2 text-xs">{uri}</code>
         <Button size="sm" onClick={async () => { await navigator.clipboard?.writeText(uri); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
@@ -97,7 +97,7 @@ export function FreeAgentSettings() {
       <ErrorNotice error={error} />
       {result && <Notice tone="success">{result}</Notice>}
       {!s.configured ? (
-        <Card title="Set up FreeAgent" subtitle="Free. Takes about five minutes, once.">
+        <Card title="Set up FreeAgent" info="Free. Takes about five minutes, once.">
           <ol className="list-decimal space-y-1.5 pl-5 text-sm">
             <li>Sign in at <a className="text-teal underline" href="https://dev.freeagent.com" target="_blank" rel="noreferrer">dev.freeagent.com</a> and create an app.</li>
             <li>Add this redirect address to the app: <code>{window.location.origin}/api/freeagent/callback</code></li>
@@ -140,7 +140,7 @@ export function FreeAgentSettings() {
       {s.configured && <RedirectCheck uri={s.redirectUri} environment={s.environment} />}
       {s.connections.map((c) => <PropertyLinks key={c.entity_id} entityId={c.entity_id} name={session.entityById[c.entity_id]?.name || c.company_name} />)}
       {s.configured && s.connections.length > 0 && <CategoryMapping />}
-      <Card title="Schedule" subtitle="Fetch every morning with n8n">
+      <Card title="Schedule" info="Fetch every morning with n8n">
         <p className="text-sm text-muted">Call <code>POST /api/freeagent/sync-all</code> with the automation token each morning. See docs/AUTOMATIONS.md.</p>
       </Card>
     </>
@@ -169,7 +169,7 @@ function CategoryMapping() {
   return (
     <>
       <ErrorNotice error={error} />
-      <Card title="Explaining bank lines" subtitle="Split agent payments by category, with approval">
+      <Card title="Explaining bank lines" info="Split agent payments by category, with approval">
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={cfg.data?.explainAfterPosting !== false} disabled={!session.isOwner} onChange={(e) => toggleAuto(e.target.checked)} />
           After each fetch, put matched agent payments in the approval queue to explain
@@ -254,7 +254,7 @@ export function BankReconciliation() {
       {note && <Notice tone="success">{note}</Notice>}
       {!rows.some((r) => r.connected) && <Notice>Connect FreeAgent in <a className="underline" href="#/settings/freeagent">Settings › FreeAgent</a> to check agent payments against the bank.</Notice>}
       <Card padded={false}>
-        <TableHeader title="Agent payments" subtitle="Did each owner get paid?" />
+        <TableHeader title="Agent payments" info="Did each owner get paid?" />
         <Table rows={rows} rowKey={(r) => `${r.statement_id}-${r.entity_id}`}
           empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No posted statements yet.</p>}
           columns={[
@@ -272,7 +272,7 @@ export function BankReconciliation() {
           ]} />
       </Card>
       <Card padded={false}>
-        <TableHeader title="Money in to check" subtitle="Not yet tied to a statement" />
+        <TableHeader title="Money in to check" info="Not yet tied to a statement" />
         <Table rows={tx.data || []} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">Nothing to check.</p>}
           columns={[
             { key: 'dated_on', label: 'Date', render: (t) => dayMonth(t.dated_on) },
@@ -297,7 +297,7 @@ export function BankReconciliation() {
           ]} />
       </Card>
       <Card padded={false}>
-        <TableHeader title="Money out to explain" subtitle="Pick a category to explain" />
+        <TableHeader title="Money out to explain" info="Pick a category to explain" />
         <Table rows={(out.data || []).slice(0, 50)} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">Nothing to explain.</p>}
           columns={[
             { key: 'dated_on', label: 'Date', render: (t) => dayMonth(t.dated_on) },

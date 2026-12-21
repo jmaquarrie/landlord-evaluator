@@ -95,7 +95,7 @@ export function AddPropertyModal({ entities, defaultEntity, onClose, onSaved }) 
           <Select label="Nation" value={form.nation} onChange={(v) => set({ nation: v })} options={NATIONS} />
           <Select label="Strategy" value={form.strategy || 'single_let'} onChange={(v) => set({ strategy: v })} options={STRATEGIES} />
           <Select label="Tenure" value={form.tenure} onChange={(v) => set({ tenure: v })} options={[{ value: 'freehold', label: 'Freehold' }, { value: 'leasehold', label: 'Leasehold' }, { value: 'share_of_freehold', label: 'Share of freehold' }]} />
-          <TextInput label="Bought on" type="date" hint="Starts the ownership history" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
+          <TextInput label="Bought on" type="date" info="Starts the ownership history" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
         </div>
         <CustomFieldInputs defs={defs.data} value={form.custom} onChange={(custom) => set({ custom })} />
       </div>
@@ -178,10 +178,10 @@ export function EntityModal({ entity, onClose, onSaved }) {
           <TextInput label="Name" placeholder="Joint holding A, or Example Properties Ltd" value={form.name} onChange={(v) => set({ name: v })} />
           <Select label="Type" value={form.kind} onChange={(v) => set({ kind: v })} options={ENTITY_KINDS} />
           {['ltd_company', 'llp'].includes(form.kind) && <TextInput label="Company number" value={form.company_number} onChange={(v) => set({ company_number: v })} />}
-          <TextInput label="FreeAgent account" hint="Which FreeAgent login holds this entity's books" value={form.freeagent_account} onChange={(v) => set({ freeagent_account: v })} />
+          <TextInput label="FreeAgent account" info="Which FreeAgent login holds this entity's books" value={form.freeagent_account} onChange={(v) => set({ freeagent_account: v })} />
         </div>
         {form.kind === 'joint' && (
-          <Toggle label="Held by a married couple or civil partners" hint="Split 50/50 unless a Form 17 date is recorded" checked={form.married_couple} onChange={(v) => set({ married_couple: v })} />
+          <Toggle label="Held by a married couple or civil partners" info="Split 50/50 unless a Form 17 date is recorded" checked={form.married_couple} onChange={(v) => set({ married_couple: v })} />
         )}
         <div>
           <div className="mb-1 text-xs font-medium text-muted">Colour</div>
@@ -204,7 +204,7 @@ function PeopleTab() {
   const people = useLoad(() => api.get('/api/people', { sort: 'name' }), 'people');
   const [editing, setEditing] = useState(null);
   return (
-    <Card title="People" subtitle="Shareholders and owners" actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>Add person</Button>}>
+    <Card title="People" actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>Add person</Button>}>
       <ErrorNotice error={people.error} />
       {people.loading ? <Loading /> : (
         <Table rows={people.data} onRowClick={session.isOwner ? setEditing : undefined}
@@ -234,7 +234,7 @@ export function PersonModal({ person, onClose, onSaved }) {
         <TextInput label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
         <TextInput label="Email" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} />
         <TextInput label="Phone" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} />
-        <TextInput label="Other taxable income a year (£)" inputMode="decimal" hint="Salary, pensions and other profits" value={String(form.other_income ?? '')} onChange={(v) => setForm({ ...form, other_income: v })} />
+        <TextInput label="Other taxable income a year (£)" inputMode="decimal" info="Salary, pensions and other profits" value={String(form.other_income ?? '')} onChange={(v) => setForm({ ...form, other_income: v })} />
         <TextInput label="Notes" value={form.notes} onChange={(v) => setForm({ ...form, notes: v })} />
       </div>
     </Modal>

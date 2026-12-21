@@ -556,7 +556,6 @@ function Contacts({ initialTab = 'contacts' }) {
       <>
         <PageHeader
           title="Companies"
-          subtitle="Agencies, firms, lenders and contractors"
           actions={
             canWrite && (
               <Button size="sm" variant="primary" onClick={() => setEditingCompany({})}>
@@ -584,7 +583,6 @@ function Contacts({ initialTab = 'contacts' }) {
     <>
       <PageHeader
         title="Contacts"
-        subtitle="Everyone you work with"
         actions={
           <>
             <Button size="sm" onClick={() => setShowArchive((a) => !a)} aria-pressed={showArchive}>
@@ -1189,7 +1187,7 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
             <TextInput
               label="Company name"
               list="contact-company-options"
-              hint="Matches existing company or creates a new one automatically"
+              info="Matches existing company or creates a new one automatically"
               value={form.company}
               onChange={(v) => {
                 const match = companyList.find((x) => x.name?.trim().toLowerCase() === v.trim().toLowerCase());
@@ -1214,8 +1212,8 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
             ]}
           />
           <TextInput label="Tags" hint="Separate with commas" value={form.tags} onChange={(v) => set({ tags: v })} />
-          {isEdit && <><TextInput label="Follow up every (days)" hint="Blank uses the cadence for this type (Settings > Rules)" inputMode="numeric" value={String(form.follow_up_days ?? '')} onChange={(v) => set({ follow_up_days: v.replace(/[^0-9]/g, '') })} />
-          <TextInput label="Next follow-up on" type="date" hint="Overrides the cadence once" value={form.next_follow_up_on} onChange={(v) => set({ next_follow_up_on: v })} /></>}
+          {isEdit && <><TextInput label="Follow up every (days)" info="Blank uses the cadence for this type (Settings > Rules)" inputMode="numeric" value={String(form.follow_up_days ?? '')} onChange={(v) => set({ follow_up_days: v.replace(/[^0-9]/g, '') })} />
+          <TextInput label="Next follow-up on" type="date" info="Overrides the cadence once" value={form.next_follow_up_on} onChange={(v) => set({ next_follow_up_on: v })} /></>}
         </div>
         <fieldset>
           <legend className="mb-1 text-xs font-medium text-muted">Trades</legend>
@@ -1231,8 +1229,8 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
             })}
           </div>
         </fieldset>
-        <Toggle label="Core team" hint="People you use again and again. Starred in the table." checked={form.core_team} onChange={(v) => set({ core_team: v })} />
-        <Toggle label="Do not call (hard block)" hint="Blocks automated outbound calls to this contact." checked={form.do_not_call} onChange={(v) => set({ do_not_call: v })} />
+        <Toggle label="Core team" info="People you use again and again. Starred in the table." checked={form.core_team} onChange={(v) => set({ core_team: v })} />
+        <Toggle label="Do not call (hard block)" info="Blocks automated outbound calls to this contact." checked={form.do_not_call} onChange={(v) => set({ do_not_call: v })} />
         <CustomFieldInputs defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
       </div>
     </Modal>

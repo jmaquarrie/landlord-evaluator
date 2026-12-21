@@ -41,14 +41,14 @@ export default function ViewingTab({ deal, update }) {
                 {list.filter((q) => (q.section || 'Checks') === section).map((q) => {
                   const a = answers[q.key] || {};
                   return (
-                    <li key={q.key} className="py-3 first:pt-0 last:pb-0">
+                    <li key={q.key} className="py-2 first:pt-0 last:pb-0">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-medium">{q.label}</span>
+                        <span className="text-[13px] font-medium">{q.label}</span>
                         <div role="radiogroup" aria-label={q.label} className="flex gap-1.5">
                           {VIEWING_ANSWERS.map((o) => (
                             <button key={o.value} type="button" role="radio" aria-checked={a.value === o.value}
                               onClick={() => answer(q.key, { value: a.value === o.value ? null : o.value })}
-                              className={cx('min-h-[40px] rounded-full px-3.5 text-sm font-medium ring-1 transition',
+                              className={cx('h-10 rounded-lg px-3 text-sm font-medium sm:h-8 sm:px-2.5 sm:text-xs ring-1 transition',
                                 a.value === o.value ? ANSWER_STYLE[o.value] : 'bg-white text-ink ring-line hover:ring-ink/40')}>
                               {o.label}
                             </button>
@@ -58,7 +58,7 @@ export default function ViewingTab({ deal, update }) {
                       {(a.value === 'issue' || a.value === 'unknown' || a.note) && (
                         <input aria-label={`Note on ${q.label}`} placeholder="What did you see?" value={a.note || ''}
                           onChange={(e) => answer(q.key, { note: e.target.value })}
-                          className="mt-2 h-10 w-full rounded-lg border border-line bg-white px-3 text-sm" />
+                          className="mt-2 h-10 w-full sm:h-8 rounded-lg border border-line bg-white px-3 text-sm" />
                       )}
                     </li>
                   );

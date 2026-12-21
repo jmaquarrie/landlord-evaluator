@@ -87,7 +87,7 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
           {fields.map((fd) => {
             const label = `${fd.label}${fd.required ? ' *' : ''}`;
             if (fd.type === 'select') {
-              return <Select key={fd.key} label={label} hint={fd.hint} value={form[fd.key]} onChange={(v) => set(fd.key, v)} options={fd.options} />;
+              return <Select key={fd.key} label={label} info={fd.hint} value={form[fd.key]} onChange={(v) => set(fd.key, v)} options={fd.options} />;
             }
             if (fd.type === 'textarea') {
               return <TextArea key={fd.key} label={label} className="sm:col-span-2" rows={3} value={form[fd.key]} onChange={(v) => set(fd.key, v)} />;
@@ -96,7 +96,8 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
               <TextInput
                 key={fd.key}
                 label={label}
-                hint={fd.hint ?? (fd.type === 'list' ? 'Separate with commas' : undefined)}
+                info={fd.hint}
+                placeholder={fd.type === 'list' ? 'Separate with commas' : undefined}
                 type={fd.type === 'date' ? 'date' : 'text'}
                 inputMode={['number', 'money', 'percent'].includes(fd.type) ? 'decimal' : undefined}
                 value={form[fd.key]}
@@ -116,7 +117,7 @@ export function RecordModal({ title, path, record, fields, defaults = {}, custom
  * columns: Table columns. Custom fields for `customType` are added as extra columns automatically
  * when `showCustom` is true.
  */
-export function RecordSection({ title, subtitle, path, query, fields, defaults, customType, columns, canWrite = true, addLabel = 'Add', showCustom = false, empty = 'Nothing yet.', onChange }) {
+export function RecordSection({ title, subtitle, info, path, query, fields, defaults, customType, columns, canWrite = true, addLabel = 'Add', showCustom = false, empty = 'Nothing yet.', onChange }) {
   const list = useLoad(() => api.get(`/api/${path}`, query), JSON.stringify([path, query]));
   const defs = useFieldDefs(showCustom && customType ? customType : null);
   const [editing, setEditing] = useState(null);
@@ -130,11 +131,11 @@ export function RecordSection({ title, subtitle, path, query, fields, defaults, 
   };
   return (
     <Card padded={false}>
-      <TableHeader title={title} subtitle={subtitle} actions={canWrite && <Button variant="primary" onClick={() => setEditing({})}>{addLabel}</Button>} />
+      <TableHeader title={title} subtitle={subtitle} info={info} actions={canWrite && <Button size="sm" variant="primary" onClick={() => setEditing({})}>{addLabel}</Button>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
       {list.loading ? <Loading /> : (
         <Table rows={list.data} onRowClick={canWrite ? setEditing : undefined} columns={[...columns, ...customCols]}
-          empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">{empty}</p>} />
+          empty={<p className="px-3 sm:px-4 pb-3 text-[13px] text-muted">{empty}</p>} />
       )}
       {editing && (
         <RecordModal

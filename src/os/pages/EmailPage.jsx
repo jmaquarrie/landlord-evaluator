@@ -2,11 +2,14 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
 import { api, openAttachment, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { Insights, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import RemindMenu from '../components/RemindMenu.jsx';
 import { navigate } from '../../router.js';
+import { remindLabel } from '../../lib/remind.js';
+import { toggleSelection } from '../../lib/selection.js';
 import { Conversation } from './ChatPage.jsx';
 
 const when = (ts) => {
@@ -49,6 +52,12 @@ function Email({ id }) {
   const [builderOpen, setBuilderOpen] = useState(false);
   const [qb, setQb] = useState({ domain: '', hasAttachment: false, from: '', tag: '', status: '' });
   const [actionBusy, setActionBusy] = useState(null);
+  const [ticked, setTicked] = useState(() => new Set());
+  const anchor = useRef(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [undo, setUndo] = useState(null);
+  const [version, setVersion] = useState(0);
+  const prefs = useLoad(() => api.get('/api/email/settings').catch(() => ({})), 'email-prefs');
 
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t); }, [q]);
   const list = useLoad(
@@ -61,7 +70,7 @@ function Email({ id }) {
     }),
     `email:${status}:${attentionOnly}:${type}:${tag}:${term}`,
   );
-  const counts = useLoad(() => api.get('/api/email/counts').catch(() => ({ drafts: 0, attention: 0, open: 0 })), 'email-counts');
+  const counts = useLoad(() => api.get('/api/email/counts').catch(() => ({ drafts: 0, attention: 0, later: 0, open: 0 })), 'email-counts');
   const allTags = useLoad(() => api.get('/api/email/tags'), 'email-tags');
   useEffect(()=>{
     const controller=new AbortController();
@@ -79,6 +88,11 @@ function Email({ id }) {
     wait();
     return ()=>{controller.abort();clearTimeout(timer);};
   },[list.reload,allTags.reload,counts.reload]);
+  // Reminders fall due without a new email arriving, so look again now and then.
+  useEffect(() => {
+    const timer = setInterval(() => { if (!document.hidden) { list.reload(); counts.reload(); } }, 60000);
+    return () => clearInterval(timer);
+  }, [list.reload, counts.reload]);
   const sync=useLoad(()=>api.get('/api/email/sync'),'mail-sync');
   const [starting,setStarting]=useState(false);
   const [problem,setProblem]=useState(null);
@@ -109,6 +123,7 @@ function Email({ id }) {
   const types = useLoad(() => api.get('/api/config/lists'), 'lists');
   const rows = useMemo(() => {
     const items = list.data || [];
+    if (status === 'later') return items;
     return [...items].sort((a, b) => {
       const aAttn = a.needs_attention && !a.resolved ? 1 : 0;
       const bAttn = b.needs_attention && !b.resolved ? 1 : 0;
@@ -116,9 +131,11 @@ function Email({ id }) {
       const aUrgent = aAttn && a.attention_level === 'urgent' ? 1 : 0;
       const bUrgent = bAttn && b.attention_level === 'urgent' ? 1 : 0;
       if (aUrgent !== bUrgent) return bUrgent - aUrgent;
+      const due = (e) => (e.remind_at && ['new', 'read'].includes(e.status) ? 1 : 0);
+      if (due(a) !== due(b)) return due(b) - due(a);
       return new Date(b.received_at || 0).getTime() - new Date(a.received_at || 0).getTime();
     });
-  }, [list.data]);
+  }, [list.data, status]);
   const selected = id || null;
 
   const filterTags = useMemo(() => {
@@ -169,62 +186,77 @@ function Email({ id }) {
     }
   };
 
+  // Tick boxes: shift picks everything between this row and the last one ticked.
+  const picked = rows.filter((e) => ticked.has(e.id));
+  const tick = (emailId, shift) => {
+    const from = anchor.current;
+    setTicked((now) => toggleSelection(now, rows.map((e) => e.id), emailId, { shift, anchor: from }));
+    anchor.current = emailId;
+  };
+  useEffect(() => { setTicked(new Set()); anchor.current = null; }, [status, attentionOnly, type, tag, term]);
+  useEffect(() => {
+    if (!undo) return undefined;
+    const t = setTimeout(() => setUndo(null), 12000);
+    return () => clearTimeout(t);
+  }, [undo]);
+  const bulk = async (body, message) => {
+    setBulkBusy(true);
+    setProblem(null);
+    try {
+      const out = await api.post('/api/email/bulk', body);
+      setUndo(body.action === 'restore' ? null : { message: `${out.updated} ${message}`, items: out.previous });
+      setTicked(new Set());
+      setVersion((v) => v + 1);
+      reloadAll();
+    } catch (e) {
+      setProblem(e);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+  const pickedIds = picked.map((e) => e.id);
+  const laterCount = counts.data?.later || 0;
+
   const draftsCount = counts.data?.drafts || 0;
   const attentionCount = counts.data?.attention || 0;
 
   return (
     <>
       <div className={selected ? 'hidden lg:block' : ''}>
-      <PageHeader title="Email" subtitle="Property mail and followed senders" switcher={false}
-        actions={<div className="flex flex-wrap items-center gap-3">
-          <Button disabled={starting||running} variant="primary" onClick={start}>{starting||running?'Syncing…':'Check with Hermes (AI)'}</Button>
-        </div>} />
+      <PageHeader title="Email" info="Mail from your properties, tenants, agents and followed senders. Tick emails to archive them or set a reminder; hold shift to tick a run."
+        actions={<>
+          {run && <span role="status" title={run.error || undefined} className={cx('hidden text-xs sm:inline', run.error ? 'text-rose-700' : 'text-muted')}>
+            {running ? `${run.agent} is checking…` : `${run.error ? 'Last check failed' : 'Checked'} ${when(run.finished_at)}${run.added ? ` · ${run.added} new` : ''}`}
+          </span>}
+          <Button size="sm" disabled={starting||running} onClick={start}>{starting||running?'Checking…':'Check with Hermes'}</Button>
+        </>} />
       <ErrorNotice error={problem||sync.error} onRetry={sync.reload}/>
-      {run && <div className="mb-3 text-sm" role="status">
-        {running ? <p className="text-muted">{run.agent} is checking followed domains. You can leave this page.</p> :
-        <span className={run.error?'text-rose-700':'text-muted'}>{run.error||'Last sync'} · {when(run.finished_at)} · {run.added} new during sync</span>}
-      </div>}
+      {run?.error && !running && <p className="mb-2 text-xs text-rose-700">{run.error}</p>}
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <Segmented
           value={status}
           onChange={setStatus}
           options={[
             { value: 'open', label: 'To do' },
+            { value: 'later', label: laterCount > 0 ? `Later (${laterCount})` : 'Later' },
             { value: 'drafts', label: draftsCount > 0 ? `Drafts (${draftsCount})` : 'Drafts' },
-            { value: 'done', label: 'Done' },
+            { value: 'done', label: 'Archived' },
             { value: 'all', label: 'All' },
           ]}
         />
-        <button
-          type="button"
-          aria-pressed={attentionOnly}
-          onClick={() => setAttentionOnly((v) => !v)}
-          className={cx(
-            'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition',
-            attentionOnly
-              ? 'border-amber-600 bg-amber-500 text-white'
-              : 'border-line bg-white text-ink hover:bg-paper',
-          )}
-        >
-          <span>Needs attention</span>
-          {attentionCount > 0 && (
-            <span className={cx('rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums', attentionOnly ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800')}>
-              {attentionCount}
-            </span>
-          )}
-        </button>
-        <select aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} className="h-8 rounded-md border border-line bg-white px-3 text-sm">
+        <Chip active={attentionOnly} count={attentionCount || undefined} onClick={() => setAttentionOnly((v) => !v)}>Needs attention</Chip>
+        <select aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} className="h-8 rounded-lg border border-line bg-white px-2 text-xs">
           <option value="">Every sender</option>
           {(types.data?.email_domain_types || []).map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
         <select aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}
-          className="h-8 max-w-full rounded-md border border-line bg-white px-3 text-sm">
+          className="h-8 max-w-full rounded-lg border border-line bg-white px-2 text-xs">
           <option value="">All tags</option>
           {filterTags.map(t => <option key={t} value={t}>#{t}</option>)}
         </select>
         <div className="relative flex min-w-0 basis-full items-center gap-1.5 lg:min-w-[260px] lg:flex-1">
           <input type="search" aria-label="Search email" placeholder="Search email" value={q} onChange={(e) => setQ(e.target.value)}
-            className="h-8 min-w-0 flex-1 rounded-md border border-line bg-white px-2.5 text-sm placeholder:text-muted/70" />
+            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-white px-2.5 text-xs placeholder:text-muted/70" />
           <Button size="sm" onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>
             Filters
           </Button>
@@ -238,7 +270,7 @@ function Email({ id }) {
               <TextInput label="from:" placeholder="Sender name or address" value={qb.from} onChange={(v) => setQb({ ...qb, from: v })} />
               <TextInput label="tag:" placeholder="e.g. invoice, statement" value={qb.tag} onChange={(v) => setQb({ ...qb, tag: v })} />
               <Select label="status:" value={qb.status} onChange={(v) => setQb({ ...qb, status: v })}
-                options={[{ value: '', label: 'Any status' }, { value: 'new', label: 'New' }, { value: 'read', label: 'Read' }, { value: 'done', label: 'Done' }, { value: 'ignored', label: 'Ignored' }]} />
+                options={[{ value: '', label: 'Any status' }, { value: 'new', label: 'New' }, { value: 'read', label: 'Read' }, { value: 'later', label: 'Later' }, { value: 'done', label: 'Archived' }, { value: 'ignored', label: 'Ignored' }]} />
               <label className="flex cursor-pointer items-center gap-2 text-xs text-ink pt-1">
                 <input type="checkbox" checked={qb.hasAttachment} onChange={(e) => setQb({ ...qb, hasAttachment: e.target.checked })} className="rounded border-line" />
                 <span>has:attachment (only emails with files)</span>
@@ -255,7 +287,31 @@ function Email({ id }) {
       </div>
       <ErrorNotice error={list.error} onRetry={list.reload} />
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
-        <Card padded={false} className={cx(selected && 'hidden lg:block')}>
+        <Card padded={false} className={cx('self-start lg:sticky lg:top-14 lg:max-h-[calc(100dvh-4.5rem)] lg:overflow-y-auto', selected && 'hidden lg:block')}>
+          {rows.length > 0 && (
+            <div className="sticky top-0 z-10 flex min-h-[42px] flex-wrap items-center gap-2 rounded-t-xl border-b border-line bg-white px-3 py-1.5">
+              <input type="checkbox" aria-label="Select every email in the list" className="h-4 w-4 accent-teal"
+                checked={picked.length === rows.length} ref={(el) => { if (el) el.indeterminate = picked.length > 0 && picked.length < rows.length; }}
+                onChange={() => setTicked(picked.length === rows.length ? new Set() : new Set(rows.map((e) => e.id)))} />
+              {picked.length > 0 ? (
+                <>
+                  <span className="text-xs font-semibold tabular-nums text-ink">{picked.length}<span className="sr-only"> selected</span></span>
+                  {status === 'done'
+                    ? <Button size="sm" disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'reopen' }, 'moved to To do')}>Move to To do</Button>
+                    : <Button size="sm" disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'archive' }, 'archived')}>Archive</Button>}
+                  <RemindMenu disabled={bulkBusy} remindAt={prefs.data?.remindAt}
+                    onPick={(at) => bulk({ ids: pickedIds, action: 'later', remind_at: at }, `put off until ${remindLabel(at)}`)} />
+                  <button type="button" className="ml-auto px-1 text-muted hover:text-ink" aria-label="Clear selection" onClick={() => setTicked(new Set())}>✕</button>
+                </>
+              ) : <span className="text-xs text-muted">{rows.length} email{rows.length === 1 ? '' : 's'}</span>}
+            </div>
+          )}
+          {undo && (
+            <div role="status" className="flex items-center justify-between gap-2 border-b border-line bg-teal-soft px-3 py-1.5 text-xs text-ink">
+              <span>{undo.message}</span>
+              <button type="button" className="font-semibold text-teal hover:underline" disabled={bulkBusy} onClick={() => bulk({ action: 'restore', items: undo.items })}>Undo</button>
+            </div>
+          )}
           {list.loading ? <div className="p-3 sm:p-4"><Loading /></div> : rows.length === 0 ? (
             <p className="p-3 sm:p-4 text-sm text-muted">
               {filtered
@@ -263,10 +319,12 @@ function Email({ id }) {
                 : status === 'drafts'
                   ? 'No saved or suggested drafts.'
                   : status === 'open'
-                    ? 'No emails to do. Select All to see other messages.'
-                    : status === 'done'
-                      ? 'No completed emails.'
-                      : 'No emails yet. Manage domains and sync to bring in mail.'}
+                    ? 'All done.'
+                    : status === 'later'
+                      ? 'No reminders set.'
+                      : status === 'done'
+                        ? 'Nothing archived yet.'
+                        : 'No emails yet. Add your accounts in Settings › Email.'}
             </p>
           ) : (
             <ul className="divide-y divide-line">
@@ -277,19 +335,22 @@ function Email({ id }) {
                   <li
                     key={e.id}
                     className={cx(
-                      'transition',
-                      urgent
-                        ? 'border-l-4 border-l-rose-500 bg-rose-50/40'
-                        : attentionActive
-                          ? 'border-l-4 border-l-amber-400 bg-amber-50/30'
-                          : '',
-                      selected === e.id && 'bg-paper',
+                      'relative border-l-[3px] transition',
+                      urgent ? 'border-l-rose-500' : attentionActive ? 'border-l-amber-400' : 'border-l-transparent',
+                      ticked.has(e.id) ? 'bg-teal-soft/60' : selected === e.id && 'bg-paper',
                     )}
                   >
+                    <label className="absolute inset-y-0 left-0 z-[1] flex w-9 cursor-pointer justify-center pt-3"
+                      onMouseDown={(ev) => { if (ev.shiftKey) ev.preventDefault(); }}>
+                      <input type="checkbox" aria-label={`Select ${e.subject || 'email'}`} checked={ticked.has(e.id)} className="h-4 w-4 accent-teal"
+                        onChange={(ev) => tick(e.id, ev.nativeEvent.shiftKey)} />
+                    </label>
                     <button
                       type="button"
-                      onClick={() => navigate(`/email/${e.id}`)}
-                      className="block w-full px-3.5 py-2.5 text-left hover:bg-paper/70"
+                      onMouseDown={(ev) => { if (ev.shiftKey) ev.preventDefault(); }}
+                      onClick={(ev) => (ev.shiftKey || ev.ctrlKey || ev.metaKey ? tick(e.id, ev.shiftKey) : navigate(`/email/${e.id}`))}
+                      aria-current={selected === e.id ? 'true' : undefined}
+                      className="block w-full py-2 pl-9 pr-3 text-left hover:bg-paper/70"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className={cx('truncate text-sm', e.status === 'new' ? 'font-semibold' : 'font-medium')}>
@@ -298,7 +359,6 @@ function Email({ id }) {
                         <span className="shrink-0 text-xs text-muted">{when(e.received_at)}</span>
                       </div>
                       <div className="truncate text-sm">{e.subject || '(no subject)'}</div>
-                      {e.received_by && <div className="truncate text-xs text-muted">{e.direction === 'out' ? 'From' : 'To'} {e.received_by}</div>}
                       {status === 'drafts' && e.draft_snippet && (
                         <div className="mt-0.5 truncate text-xs text-muted">Draft: {e.draft_snippet}</div>
                       )}
@@ -308,6 +368,7 @@ function Email({ id }) {
                             {urgent ? 'Urgent' : 'Needs attention'}
                           </Tag>
                         )}
+                        {e.remind_at && ['new', 'read'].includes(e.status) && <Tag tone="accent">{status === 'later' ? remindLabel(e.remind_at) : new Date(e.remind_at) > new Date() ? `Later · ${remindLabel(e.remind_at)}` : 'Reminder'}</Tag>}
                         <ConversationTag email={e}/>
                         {e.domain_type && <Tag>{e.domain_type}</Tag>}
                         {e.draft_status && DRAFT_TAG[e.draft_status] && <Tag tone={DRAFT_TAG[e.draft_status][0]}>{DRAFT_TAG[e.draft_status][1]}</Tag>}
@@ -315,10 +376,11 @@ function Email({ id }) {
                         {(e.tags || []).map((t) => <Tag key={t} tone={tagTone(t)}>#{t}</Tag>)}
                         {e.files > 0 && <span className="text-xs text-muted">{e.files} file{e.files === 1 ? '' : 's'}</span>}
                         {e.property_name && <span className="truncate text-xs text-muted">{e.property_name}</span>}
+                        {e.received_by && <span className="truncate text-xs text-muted">{e.direction === 'out' ? 'from' : 'to'} {e.received_by}</span>}
                       </div>
                     </button>
                     {attentionActive && (
-                      <div className="flex items-center justify-between gap-2 px-3.5 pb-2 text-[11px]">
+                      <div className="flex items-center justify-between gap-2 pb-1.5 pl-9 pr-3 text-[11px]">
                         <span className="truncate text-muted" title={e.attention_reason || ''}>{e.attention_reason || 'Flagged for review'}</span>
                         <Button
                           size="sm"
@@ -336,19 +398,23 @@ function Email({ id }) {
             </ul>
           )}
         </Card>
-        {selected ? <EmailDetail id={selected} onChanged={reloadAll} /> : (
-          <Card className="hidden lg:block"><p className="text-sm text-muted">Pick an email.</p></Card>
+        {selected ? <EmailDetail id={selected} version={version} remindAt={prefs.data?.remindAt} onChanged={reloadAll} /> : (
+          <div className="hidden min-h-[240px] items-center justify-center self-start rounded-xl border border-dashed border-line text-sm text-muted lg:flex">Pick an email to read it here</div>
         )}
       </div>
     </>
   );
 }
 
-function EmailDetail({ id, onChanged }) {
+function EmailDetail({ id, version, remindAt, onChanged }) {
   const detail = useLoad(() => api.get(`/api/email/${id}`), `email/${id}`);
+  // The list's tick boxes may have changed the email that is open.
+  const { reload: reloadDetail } = detail;
+  useEffect(() => { if (version) reloadDetail(); }, [version, reloadDetail]);
   const props = useLoad(() => api.get('/api/properties', { sort: 'name' }), 'props');
   const tagChoices = useLoad(() => api.get('/api/email/tags').catch(() => []), 'email-tags');
   const [error, setError] = useState(null);
+  const muted = useRef([]);
   const [chat, setChat] = useState(false);
   const [convo, setConvo] = useState(() => sessionStorage.getItem(`email-chat:${id}`) || null);
   const [newTag, setNewTag] = useState('');
@@ -367,6 +433,7 @@ function EmailDetail({ id, onChanged }) {
     setInvoiceSaved(null);
     setStatementResult(null);
     setError(null);
+    muted.current = [];
   }, [id]);
 
   const d = detail.data;
@@ -378,13 +445,23 @@ function EmailDetail({ id, onChanged }) {
     page: `#/email/${id}`, recordType: 'email', recordId: id, title: d.email.subject || '(no subject)',
     text: `From: ${d.email.from_name || ''} <${d.email.from_address}>\nSubject: ${d.email.subject || ''}\n\n${(d.email.body_text || '').slice(0, 7000)}`,
   } : null), [d, id]);
-  if (detail.loading) return <Card><Loading /></Card>;
+  if (detail.loading) return <Card className="min-h-[320px]"><Loading /></Card>;
   if (detail.error) return <Card><ErrorNotice error={detail.error} onRetry={detail.reload} /></Card>;
   const e = d.email;
   const emailTags = e.tags || [];
   const patch = async (body) => {
     setError(null);
     try { await api.patch(`/api/email/${id}`, body); detail.reload(); onChanged(); } catch (x) { setError(x); }
+  };
+
+  const alwaysIgnore = async (ignore) => {
+    setError(null);
+    try {
+      const out = await api.post('/api/email/ignore-address', { address: e.from_address, ignore });
+      // Undo also puts back the sender's other emails that were in To do.
+      if (!ignore && muted.current.length) await api.post('/api/email/bulk', { action: 'restore', items: muted.current });
+      muted.current = out.previous;
+      detail.reload(); onChanged(); } catch (x) { setError(x); }
   };
 
   const extractInvoice = async () => {
@@ -469,12 +546,12 @@ function EmailDetail({ id, onChanged }) {
   const active = d.drafts.find((x) => ['proposed', 'draft', 'failed'].includes(x.status));
   const done = d.drafts.filter((x) => ['queued', 'sent'].includes(x.status));
   return (
-    <div className="min-w-0 space-y-3 sm:space-y-4">
+    <div className="min-w-0 space-y-3">
       <Card>
         <button type="button" className="mb-3 text-sm text-muted hover:text-ink lg:hidden" onClick={() => navigate('/email')}>← Email</button>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-display text-2xl font-bold tracking-tight">{e.subject || '(no subject)'}</h2>
+            <h2 className="break-words font-display text-lg font-bold leading-snug tracking-tight">{e.subject || '(no subject)'}</h2>
             <p className="mt-1 text-sm text-muted">
               {e.direction === 'out' && 'To '}
               {e.contact_id && (e.direction !== 'out' || e.to_addresses.includes(e.contact_email)) ?
@@ -485,12 +562,34 @@ function EmailDetail({ id, onChanged }) {
             </p>
             {e.received_by && <p className="text-sm text-muted">{e.direction === 'out' ? 'From' : 'To'} <span className="font-medium text-ink">{e.received_by}</span></p>}
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
-            <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'}>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {e.remind_at && ['new', 'read'].includes(e.status) && (
+              <Tag tone="accent">
+                {new Date(e.remind_at) > new Date() ? `Later · ${remindLabel(e.remind_at)}` : 'Reminder'}
+                <button type="button" aria-label="Clear reminder" className="ml-1 opacity-70 hover:opacity-100" onClick={() => patch({ remind_at: null })}>×</button>
+              </Tag>
+            )}
+            {e.status === 'done'
+              ? <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>
+              : <Button size="sm" onClick={() => patch({ status: 'done' })}>Archive</Button>}
+            <RemindMenu remindAt={remindAt} onPick={(at) => patch({ remind_at: at })} />
+            <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm">
             <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
-            {e.status !== 'done' ? <Button size="sm" onClick={() => patch({ status: 'done' })}>Done</Button> : <Button size="sm" onClick={() => patch({ status: 'read' })}>Reopen</Button>}
-            {e.status !== 'ignored' && <Button size="sm" variant="ghost" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>}
+            {e.status !== 'ignored'
+              ? <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>
+              : <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>}
             </RecordRecipe>
+            {e.direction !== 'out' && (e.always_ignored ? (
+              <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-paper px-2.5 text-xs text-muted">
+                Sender always ignored
+                <button type="button" className="font-semibold text-teal hover:underline" onClick={() => alwaysIgnore(false)}>Undo</button>
+              </span>
+            ) : e.status === 'ignored' && (
+              <span role="status" title={`Mail from ${e.from_address} will never show in To do`} className="inline-flex h-8 items-center gap-2 rounded-lg border border-teal/40 bg-teal-soft pl-2.5 pr-1 text-xs font-medium text-ink">
+                Always ignore?
+                <Button size="sm" variant="primary" className="!h-6 !min-h-0 !px-2" onClick={() => alwaysIgnore(true)}>Yes</Button>
+              </span>
+            ))}
           </div>
         </div>
 
@@ -523,8 +622,8 @@ function EmailDetail({ id, onChanged }) {
         )}
 
         {/* Condensed tags editor & Extraction triggers */}
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-paper/60 px-2.5 py-2">
-          <span className="mr-0.5 text-xs font-medium text-muted">Tags:</span>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <PropertySelect value={e.property_id} options={props.data} onChange={(v) => patch({ property_id: v || null })} />
           {emailTags.map((t) => (
             <Tag key={t} tone={tagTone(t)}>
               <span>#{t}</span>
@@ -589,11 +688,6 @@ function EmailDetail({ id, onChanged }) {
           </div>
         </div>
 
-        <div className="mt-3 max-w-xs">
-          <Select label="Property" value={e.property_id || ''} onChange={(v) => patch({ property_id: v || null })}
-            options={[{ value: '', label: 'Not linked' }, ...(props.data || []).map((p) => ({ value: p.id, label: p.name }))]} />
-        </div>
-        {e.property_id && <a className="mt-2 inline-block text-sm font-medium text-teal underline" href={'#/property/' + e.property_id + '/activity'}>Open property activity →</a>}
         <ErrorNotice error={error} />
 
         {invoiceSaved && (
@@ -698,6 +792,19 @@ function EmailDetail({ id, onChanged }) {
         </Card>
       )}
     </div>
+  );
+}
+
+function PropertySelect({ value, options, onChange }) {
+  return (
+    <span className="inline-flex max-w-full items-center gap-1.5">
+      <select aria-label="Property" value={value || ''} onChange={(ev) => onChange(ev.target.value)}
+        className="h-7 min-w-0 max-w-[220px] rounded-md border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none">
+        <option value="">No property</option>
+        {(options || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+      {value && <a className="whitespace-nowrap text-xs font-medium text-teal hover:underline" href={`#/property/${value}/activity`}>Open</a>}
+    </span>
   );
 }
 

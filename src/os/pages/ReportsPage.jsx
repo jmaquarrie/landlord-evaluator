@@ -38,7 +38,7 @@ export function ProfitAndLoss({ filter }) {
         <div className="flex flex-wrap gap-1" role="group" aria-label="Tax year">
           {years.map((y) => (
             <button key={y} type="button" aria-pressed={y === year} onClick={() => setYear(y)}
-              className={cx('rounded-full border px-3 py-1 text-sm', y === year ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink')}>
+              className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', y === year ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink')}>
               {label(y)}
             </button>
           ))}
@@ -87,7 +87,7 @@ function Report({ r }) {
       {r.entities.every((e) => !e.properties.length) && <Card><p className="text-sm text-muted">No money recorded in {r.label}. Post agent statements or add lines in Money in and out.</p></Card>}
       {r.persons.length > 0 && (
         <Card padded={false}>
-          <TableHeader title="Per person" subtitle="Self Assessment property pages, per person" />
+          <TableHeader title="Per person" info="Self Assessment property pages, per person" />
           <Table rows={r.persons} rowKey={(p) => p.person_id}
             columns={[
               { key: 'name', label: 'Person', render: (p) => <div><div className="font-medium">{p.name}</div><div className="text-xs text-muted">{p.entities.map((x) => `${x.name} ${Math.round(x.share * 1000) / 10}%`).join(' · ')}</div></div> },
@@ -106,7 +106,7 @@ function Report({ r }) {
 function Mtd({ m }) {
   return (
     <Card padded={false}>
-      <TableHeader title={`Making Tax Digital, ${m.taxYear}`} subtitle="To check FreeAgent's quarterly updates" />
+      <TableHeader title={`Making Tax Digital, ${m.taxYear}`} info="To check FreeAgent's quarterly updates" />
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -167,7 +167,7 @@ export function NetWorth({ filter }) {
       {missingCash.length>0 && <Notice tone="warning">Equity and cash totals exclude unknown balances for {missingCash.join(', ')}.</Notice>}
       {unvalued.length > 0 && <Notice tone="warning">No value for {unvalued.join(', ')}. Add a valuation or the purchase price on the property's Value tab.</Notice>}
       <Card padded={false}>
-        <TableHeader title="By property" subtitle="Latest valuation, else price paid" />
+        <TableHeader title="By property" info="Latest valuation, else price paid" />
         <Table rows={r.entities.flatMap((e) => e.properties.map((p) => ({ ...p, entity: e })))} rowKey={(p) => p.property_id}
           empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No properties.</p>}
           columns={[
@@ -180,7 +180,7 @@ export function NetWorth({ filter }) {
           ]} />
       </Card>
       <Card padded={false}>
-        <TableHeader title="By owner" subtitle="Including cash and loans" />
+        <TableHeader title="By owner" info="Including cash and loans" />
         <Table rows={r.entities} rowKey={(e) => e.entity_id}
           columns={[
             { key: 'name', label: 'Entity', render: (e) => <span className="flex items-center gap-2"><EntityDot entity={e} />{e.name}</span> },
@@ -192,7 +192,7 @@ export function NetWorth({ filter }) {
       </Card>
       {r.persons.length > 0 && (
         <Card padded={false}>
-          <TableHeader title="By person" subtitle="Company equity before extraction tax" />
+          <TableHeader title="By person" info="Company equity before extraction tax" />
           <Table rows={r.persons} rowKey={(p) => p.person_id}
             columns={[
               { key: 'name', label: 'Person', render: (p) => <div><div className="font-medium">{p.name}</div><div className="text-xs text-muted">{p.parts.map((x) => `${x.name} ${Math.round(x.share * 1000) / 10}%`).join(' · ')}</div></div> },

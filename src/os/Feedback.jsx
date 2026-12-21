@@ -179,7 +179,7 @@ export default function FeedbackTab({ route, mobileSlot }) {
         </button>, mobileSlot)}
       {!open && (
         <button type="button" onClick={() => setOpen(true)} aria-label={`Feedback${openCount ? `, ${openCount} open on this page` : ''}`}
-          className="fixed right-0 top-1/2 z-40 hidden lg:flex -translate-y-1/2 flex-col items-center gap-2 rounded-l-lg bg-ink px-1.5 py-3 text-xs font-semibold text-white shadow-lg hover:bg-ink-soft no-print">
+          className="fixed right-0 top-1/2 z-40 hidden lg:flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-l-lg bg-ink px-0.5 py-2.5 text-[11px] font-semibold text-white shadow-lg hover:bg-ink-soft no-print">
           <span className="[writing-mode:vertical-rl] rotate-180 tracking-wide">Feedback</span>
           {openCount > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-lime px-1 text-[11px] text-ink">{openCount}</span>}
         </button>

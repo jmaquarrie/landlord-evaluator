@@ -159,7 +159,7 @@ function Project({ id }) {
   return (
     <>
       {editingProject && <EditProjectModal project={p} onClose={() => setEditingProject(false)} onSaved={(saved) => { project.setData(saved); setEditingProject(false); }} />}
-      <a href="#/projects" className="mb-1 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-ink">← Projects</a>
+      <a href="#/projects" className="mb-1 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-ink lg:hidden">← Projects</a>
       <PageHeader
         title={p.name}
         subtitle={`Started ${dayMonth(p.data?.startOn)}${template.data ? ` · template "${template.data.name}" v${template.data.version}` : ''}`}
@@ -182,10 +182,10 @@ function Project({ id }) {
         {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion →</a>}
         {p.property_id && <a className="font-medium hover:underline" href={'#/property/'+p.property_id}>Property ↗</a>}
         {p.data?.emailId && <a className="font-medium hover:underline" href={'#/email/'+p.data.emailId}>Source email ↗</a>}
-        {p.data?.baseline && <span className="text-muted">Appraisal saved {p.data.baseline.on} · {money(p.data.baseline.brr.cashIn)} required · {p.data.baseline.monthly == null ? 'Rent or valuation missing' : money(p.data.baseline.monthly)+'/mo estimated'}</span>}
+        {p.data?.baseline && <span className="text-muted">Appraisal saved {dayMonth(p.data.baseline.on)} · {money(p.data.baseline.brr.cashIn)} required · {p.data.baseline.monthly == null ? 'Rent or valuation missing' : money(p.data.baseline.monthly)+'/mo estimated'}</span>}
       </div>
       {prog.next && (
-        <Card className="mb-2.5" title={'Next · '+prog.next.name} subtitle={[prog.next.stage,prog.next.due_on,contactName(prog.next.owner_contact_id)||prog.next.data?.owner].filter(Boolean).join(' · ')}>
+        <Card className="mb-2.5" title={'Next · '+prog.next.name} subtitle={[prog.next.stage,prog.next.due_on && dayMonth(prog.next.due_on),contactName(prog.next.owner_contact_id)||prog.next.data?.owner].filter(Boolean).join(' · ')}>
           {p.property_id && (
             <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs font-medium text-teal">
               <a className="hover:underline" href={'#/property/'+p.property_id+'/compliance'}>Check certificates</a>
@@ -356,16 +356,16 @@ function Project({ id }) {
                             <div className={cx('truncate text-[13px] font-medium leading-snug', t.done_at ? 'text-muted line-through' : 'text-ink')}>{t.name}</div>
                             {t.data?.evidence?.length > 0 && <div className="truncate text-[11px] text-muted">Needs: {t.data.evidence.join(', ')}</div>}
                           </button>
-                          <select className="max-w-28 rounded-full bg-teal-soft px-2 py-1 text-xs text-teal" disabled={!canWrite||busy}
+                          <select className="w-[104px] shrink-0 rounded-full bg-teal-soft px-2 py-1 text-xs text-teal" disabled={!canWrite||busy}
                             aria-label={'Status of '+t.name} value={statusOf(t)} onChange={e=>changeTaskStatus(t,e.target.value)}>
                             {Object.entries(states).map(([key,label])=><option key={key} value={key}>{label}</option>)}
                           </select>
-                          {assignee && (
+                          {!assignee ? <span className="hidden w-[130px] shrink-0 md:inline" /> : (
                             t.owner_contact_id ? (
                               <a
                                 href={'#/contact/'+t.owner_contact_id}
                                 title={assignee}
-                                className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-medium text-muted hover:text-teal"
+                                className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-medium text-muted hover:text-teal md:w-[130px]"
                               >
                                 <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[10px] font-bold text-teal ring-1 ring-teal/15">
                                   {initials(assignee)}
@@ -373,7 +373,7 @@ function Project({ id }) {
                                 <span className="hidden max-w-[110px] truncate md:inline">{assignee}</span>
                               </a>
                             ) : (
-                              <span title={assignee} className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] text-muted">
+                              <span title={assignee} className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] text-muted md:w-[130px]">
                                 <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-paper text-[10px] font-bold text-muted ring-1 ring-line">
                                   {initials(assignee)}
                                 </span>
@@ -383,7 +383,7 @@ function Project({ id }) {
                           )}
                           <span
                             className={cx(
-                              'inline-flex w-[54px] shrink-0 items-center justify-center rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums',
+                              'inline-flex w-[78px] shrink-0 whitespace-nowrap items-center justify-center rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums',
                               late
                                 ? 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20'
                                 : dueSoon
@@ -609,7 +609,7 @@ function Budget({ p, canWrite, changed, onLinked }) {
           </details>
         )}
       </Card>
-      <RecordSection title="Budget lines" subtitle="What you plan to spend, per category" path="project-budget" query={{ project_id: p.id, sort: 'position' }}
+      <RecordSection title="Budget lines" path="project-budget" query={{ project_id: p.id, sort: 'position' }}
         fields={[
           { key: 'category', label: 'Category', type: 'select', required: true, options: catOptions },
           { key: 'description', label: 'What for', hint: 'e.g. kitchen, rewire, skip hire' },
@@ -622,7 +622,7 @@ function Budget({ p, canWrite, changed, onLinked }) {
           { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'What for', render: (b) => b.description || '—' },
           { key: 'amount', label: 'Budget', align: 'right', render: (b) => money(b.amount) },
         ]} />
-      {adding && <Card title="Allocate FreeAgent payments" subtitle="Select only costs and refunds for this project. Amounts stay in FreeAgent.">
+      {adding && <Card title="Allocate FreeAgent payments" info="Select only costs and refunds for this project. Amounts stay in FreeAgent.">
         <ErrorNotice error={problem} />
         {!effectivePropertyId && (
           p.data?.baseline && p.deal_id ? (

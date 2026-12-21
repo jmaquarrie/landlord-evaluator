@@ -221,7 +221,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
     <form onSubmit={save} className="space-y-4">
       <Card
         title={initial.id ? 'Edit postcode search' : 'New postcode search'}
-        subtitle="Each search has its own websites, filters, agent and schedule."
+        info="Each search has its own websites, filters, agent and schedule."
         actions={
           <Button size="sm" onClick={onClose}>
             Cancel
@@ -334,12 +334,8 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
       </Card>
       <Card
         title="Property criteria"
-        subtitle="Leave a filter blank to accept any value. Set both limits to the same number for an exact match."
+        info="Leave a filter blank to accept any value. Set both limits to the same number for an exact match. Tick Ignore if not found to include listings missing that detail."
       >
-        <p className="text-xs text-muted">
-          For each active filter, tick “Ignore if not found” to include listings missing that detail. Known values must
-          still match.
-        </p>
         {filters.slice(1).map((f) => (
           <Rule
             key={f.key}
@@ -352,7 +348,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
       </Card>
       <Card
         title="Agent and schedule"
-        subtitle="Choose a web-enabled Hermes profile for this search. Your chat agent stays unchanged."
+        info="Choose a web-enabled Hermes profile for this search. Your chat agent stays unchanged."
       >
         <div className="space-y-4">
           <div className="flex flex-wrap items-end gap-2">
@@ -424,14 +420,14 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
             step={1}
             label="Minutes per website"
             value={config.timeoutMinutes ?? 3}
-            hint="Default is 3 minutes (180 seconds) per website, adjustable from 1 to 30 minutes. For a slow portal, try 3–5 results and paste the public search results URL."
+            info="Default is 3 minutes (180 seconds) per website, adjustable from 1 to 30 minutes. For a slow portal, try 3–5 results and paste the public search results URL."
             onChange={(timeoutMinutes) => update({ timeoutMinutes })}
           />
           <Toggle
             label="Run automatically"
             checked={enabled}
             onChange={setEnabled}
-            hint="When off, run the search manually. Scheduled searches require the NectarOS server to be running."
+            info="When off, run the search manually. Scheduled searches require the NectarOS server to be running."
           />
           {enabled && (
             <TextInput
@@ -439,7 +435,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
               label="Next run (local time)"
               value={start}
               onChange={setStart}
-              hint="Leave blank to start on the next check. Repeats use elapsed time, at least 15 minutes apart."
+              info="Leave blank to start on the next check. Repeats use elapsed time, at least 15 minutes apart."
             />
           )}
           {initial.running_id && (
@@ -700,7 +696,7 @@ export default function ResearchSettings() {
     <>
       <Card
         title="Deal research"
-        subtitle="Search by postcode. New listings stay in your inbox until you choose to create a deal."
+        info="Search by postcode. New listings stay in your inbox until you choose to create a deal."
         actions={
           <Button variant="primary" onClick={() => edit({})}>
             + New search
