@@ -734,7 +734,7 @@ export function HermesSettings() {
   const save = async (patch, note) => {
     setError(null);
     try {
-      await api.put('/api/config/settings/ai_chat', { value: { ...value, ...patch } });
+      await api.put('/api/config/settings/hermes_chat', { value: { ...value, ...patch } });
       setMsg(note || 'Saved.');
       setting.reload();
       cfg.reload();
@@ -768,7 +768,7 @@ export function HermesSettings() {
   ];
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <>
       {msg && <Notice tone="success">{msg}</Notice>}
       {error && <ErrorNotice error={error} />}
       <Card title="Agent">
@@ -838,6 +838,6 @@ export function HermesSettings() {
           <li>Ask something from the <a className="font-medium underline" href="#/chat">Chat</a> page or the <strong>Ask 🤖</strong> bubble on any page.</li>
         </ol>
       </Card>
-    </div>
+    </>
   );
 }

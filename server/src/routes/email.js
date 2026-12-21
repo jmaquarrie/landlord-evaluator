@@ -4,7 +4,9 @@ import { badRequest } from '../domain/errors.js';
 // Email section (owner only). Hermes or n8n posts messages to /api/email/intake with the automation
 // token; the owner reads them, drafts, sends (an approval Hermes/n8n carries out) and files documents.
 //   POST  /api/email/intake                    one message (see domain/email.js ingestEmail)
-//   GET   /api/email?status=open|later|new|read|done|ignored&type=&q=&contact_id=&domain=&property_id=
+//   GET   /api/email?status=open|later|new|read|done|ignored&type=&q=&contact_id=&domain=&property_id=&inbox=
+//   GET   /api/email/:id/files/:fileId/text      what an attachment says (PDF, Word, Excel, text, scans)
+//   POST  /api/email/:id/files/:fileId/details {refresh?}   AI: what it is, key facts, what to do
 //   GET   /api/email/settings                  domains to read and how (for Hermes)
 //   GET   /api/email/senders                   who has written, per domain
 //   GET   /api/email/skipped                   what AI triage left out lately (sender and subject only)
@@ -37,6 +39,7 @@ import {
 import { accessOf, actorOf } from './records.js';
 import { captureContact, lookupCapture } from '../domain/contactCapture.js';
 import { createTaskFromEmail, planEmailNextStep } from '../domain/nextStepAi.js';
+import { emailFileDetails, emailFileText } from '../domain/emailFiles.js';
 import { skippedByAi } from '../domain/emailTriage.js';
 
 export default async function emailRoutes(app, { db, storage, notify = null, fetchImpl = fetch, env = process.env, statementAi = aiConfig() }) {
@@ -135,6 +138,7 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
     status: req.query.status || null, type: req.query.type || null, q: req.query.q || null, limit: req.query.limit,
     contactId: req.query.contact_id || null, domain: req.query.domain || null, propertyId: req.query.property_id || null,
     tag: req.query.tag || null, hasAttachment: req.query.hasAttachment ?? req.query.has_attachment ?? null, from: req.query.from || null,
+    inbox: req.query.inbox || null,
     needsAttention: req.query.needs_attention ?? req.query.needsAttention ?? null,
   }));
   app.get('/api/email/property-options', async () => emailTargets(db));
@@ -147,7 +151,10 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
       "SELECT lower(mailbox) AS mailbox, max(received_at) AS last_email FROM emails WHERE mailbox IS NOT NULL GROUP BY 1",
     )).rows;
     const last = new Map(seen.map((r) => [r.mailbox, r.last_email]));
-    return { accounts: s.accounts.map((a) => ({ ...a, last_email: last.get(a.address) || null })),
+    // Every inbox mail was read from, for the filter on the Email page: accounts first, then older ones.
+    const inboxes = [...s.accounts.map(({ address, label }) => ({ address, label })),
+      ...[...new Set(seen.flatMap((r) => addressesIn(r.mailbox)))].filter((a) => !s.accounts.some((x) => x.address === a)).map((address) => ({ address, label: '' }))];
+    return { inboxes, accounts: s.accounts.map((a) => ({ ...a, last_email: last.get(a.address) || null })),
       domains: s.domains, contacts: s.contacts || [], ignoreSenders: s.ignoreSenders || [], remindAt: s.remindAt, lookbackDays: s.lookbackDays, sendVia: s.sendVia, autoDraft: s.autoDraft,
       aiTriage: s.aiTriage === true, includeSent: sent.length > 0, ownAddresses: sent };
   });
@@ -211,7 +218,7 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
       reply.code(201);
       return out;
     }
-    return extractInvoiceFromEmail(db, req.params.id, { storage, ai: statementAi, env, fetchImpl, actor: actorOf(req) });
+    return extractInvoiceFromEmail(db, req.params.id, { attachmentId: req.body?.attachment_id ? String(req.body.attachment_id) : null, storage, ai: statementAi, env, fetchImpl, actor: actorOf(req) });
   });
   app.post('/api/email/:id/confirm-invoice', async (req, reply) => {
     if (accessOf(req).automation) throw forbidden('Confirming an invoice needs a person');
@@ -219,6 +226,10 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
     reply.code(201);
     return out;
   });
+  app.get('/api/email/:id/files/:fileId/text', async (req) => emailFileText(db, req.params.id, req.params.fileId, { storage }));
+  app.post('/api/email/:id/files/:fileId/details', async (req) => emailFileDetails(db, req.params.id, req.params.fileId, {
+    storage, ai: statementAi, env, fetchImpl, actor: actorOf(req), refresh: req.body?.refresh === true,
+  }));
   app.post('/api/email/:id/extract-statement', async (req, reply) => {
     const out = await extractStatementFromEmail(db, req.params.id, { storage, ai: statementAi, fetchImpl, actor: actorOf(req) });
     if (!out.alreadyExists) reply.code(201);

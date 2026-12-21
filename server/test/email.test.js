@@ -1,7 +1,7 @@
 // Email section: intake from listed domains, contacts, filing documents, money lines, AI drafts
 // that learn, sending through the approval queue; scoped document search.
 import { afterAll, beforeAll, describe, expect, it,vi } from 'vitest';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { connectMemory, connectPostgres, migrate } from '../src/db.js';
@@ -23,6 +23,10 @@ const fakeFetch = async (url, init = {}) => {
       const verdict=/roof/i.test(subject)?{property:true,needs_attention:true,urgent:true,reason:'Roof leak at a let property'}:{property:false,reason:'Shopping receipt'};
       return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(verdict)}}],usage:{prompt_tokens:10,completion_tokens:5}}),{headers:{'content-type':'application/json'}});
     }
+    const file = body.messages[0].content.includes('You read one document') ? { type: 'Invoice', is_invoice: true, summary: 'Damp works.',
+      fields: [{ label: 'Total', value: '£1,245.00' }, { label: 'VAT', value: '£207.50' }, { label: 'Empty', value: '' }], actions: ['Pay by 1 January'] }
+      : body.messages[0].content.includes('You extract supplier invoice details') ? { supplier: 'Sample Damp Co Ltd', amount: 1245, date: '2026-12-18' } : null;
+    if (file) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(file) } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }), { headers: { 'content-type': 'application/json' } });
     return new Response(JSON.stringify({ choices: [{ message: { content: 'Thanks, please send the gas certificate.' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }), { headers: { 'content-type': 'application/json' } });
   }
   return new Response('not found', { status: 404 });
@@ -559,5 +563,81 @@ describe('Email property links and reply accounts', () => {
     await call('POST','/api/approvals/'+draft.approval_id+'/complete',{ok:true,result:{messageId:'new-sent',threadId:'new-thread'}});
     expect((await db.query("SELECT * FROM emails WHERE message_id='new-sent'")).rows[0]).toMatchObject({mailbox:second,thread_ref:'new-thread',deal_id:'pipeline-test'});
     expect((await call('GET',url)).body.email).toMatchObject({mailbox:first,thread_ref:'source-thread'});
+  });
+});
+
+describe('Inboxes and files on an email (F-289, F-290)', () => {
+  const file = async (name) => (await readFile(new URL(`./fixtures/${name}`, import.meta.url))).toString('base64');
+  let other;
+  beforeAll(async () => {
+    const entity = (await call('GET', '/api/entities')).body[0];
+    other = (await call('POST', '/api/properties', { entity_id: entity.id, name: '7 Example Terrace', postcode: 'ZZ9 9ZZ' })).body;
+    await call('PUT', '/api/config/settings/email', { value: { accounts: [
+      { address: 'lets@owner.test', label: 'Lets', propertyId: other.id }, { address: 'me@owner.test' }, { address: 'old@owner.test', propertyId: 'gone' },
+    ], domains: [{ domain: 'agent.example', type: 'Letting agent', autoDraft: false }] } });
+  });
+  const intake = async (id, extra) => (await call('POST', '/api/email/intake', { message_id: id, from: 'a@agent.example', subject: id, text: 'Hello', ...extra })).body;
+  const subjects = async (inbox) => (await call('GET', `/api/email?status=all&domain=agent.example&inbox=${encodeURIComponent(inbox)}`)).body.map((e) => e.subject).filter((x) => x.startsWith('inbox-')).sort();
+
+  it('links the default property of the inbox only when the email names no other', async () => {
+    expect((await intake('inbox-1', { to: ['lets@owner.test'], mailbox: 'lets@owner.test' })).property_id).toBe(other.id);
+    expect((await intake('inbox-2', { to: ['lets@owner.test'], mailbox: 'lets@owner.test', text: 'About 12 Sample Street' })).property_id).toBe(property.id);
+    expect((await intake('inbox-3', { to: ['me@owner.test'], mailbox: 'me@owner.test' })).property_id).toBe(null);
+    expect((await intake('inbox-4', { to: ['old@owner.test'], mailbox: 'old@owner.test' })).property_id).toBe(null);
+    expect((await call('GET', '/api/email/settings')).body.inboxes.slice(0, 2)).toEqual([{ address: 'lets@owner.test', label: 'Lets' }, { address: 'me@owner.test', label: '' }]);
+  });
+
+  it('filters by the inbox an email was sent to, matching the address shown on it', async () => {
+    // Sent to two inboxes: each mailbox has its own copy.
+    await intake('inbox-5', { to: ['me@owner.test', 'lets@owner.test'], mailbox: 'lets@owner.test' });
+    // Forwarded in, and addressed to an alias NectarOS does not know.
+    await intake('inbox-6', { to: ['alias@elsewhere.test'], mailbox: 'Me <Me@Owner.test>' });
+    await intake('inbox-7', { to: ['x@elsewhere.test'], cc: ['ME@owner.test'], mailbox: 'lets@owner.test' });
+    expect(await subjects('lets@owner.test')).toEqual(['inbox-1', 'inbox-2', 'inbox-5']);
+    expect(await subjects('me@owner.test')).toEqual(['inbox-3', 'inbox-6', 'inbox-7']);
+    const all = (await call('GET', '/api/email?status=all&limit=500')).body;
+    for (const inbox of new Set(all.map((e) => e.received_by).filter(Boolean))) {
+      const got = (await call('GET', `/api/email?status=all&limit=500&inbox=${encodeURIComponent(inbox)}`)).body.map((e) => e.id).sort();
+      expect(got).toEqual(all.filter((e) => e.received_by === inbox).map((e) => e.id).sort());
+    }
+  });
+
+  it('reads Word and Excel files, and finds the property inside them', async () => {
+    const mail = await intake('files-1', { mailbox: 'me@owner.test', attachments: [
+      { filename: 'invoice.docx', content_type: 'application/octet-stream', data_base64: await file('sample-invoice.docx') },
+      { filename: 'quote.xlsx', data_base64: await file('sample-quote.xlsx') },
+      { filename: 'old.doc', data_base64: b64('binary') },
+      { filename: 'broken.docx', data_base64: b64('not a zip at all, only some words') },
+    ] });
+    expect(mail.property_id).toBe(property.id);
+    const files = (await call('GET', `/api/email/${mail.id}`)).body.attachments;
+    const text = async (name) => (await call('GET', `/api/email/${mail.id}/files/${files.find((f) => f.filename === name).id}/text`)).body;
+    const doc = await text('invoice.docx');
+    expect(doc.text).toContain('Damp proof course & replaster    1    £1,150.00');
+    expect(doc.text.match(/Sample Damp Co Ltd/g)).toHaveLength(1);
+    expect((await text('quote.xlsx')).text).toMatch(/Date {3}2026-12-18\nWorks {3}1150\.5\nTotal {3}2301/);
+    expect(await text('old.doc')).toMatchObject({ text: '', problem: expect.stringContaining('older Office file') });
+    expect(await text('broken.docx')).toMatchObject({ text: '', status: 'failed', problem: expect.stringContaining('could not be opened') });
+    expect((await call('GET', '/api/documents/search?q=replaster')).body.map((r) => r.filename)).toContain('invoice.docx');
+    // A file belongs to one email.
+    expect((await call('GET', `/api/email/${(await intake('files-2', {})).id}/files/${files[0].id}/text`)).status).toBe(404);
+  });
+
+  it('keeps the AI details of a file, marks values the file does not contain, and offers it as an invoice', async () => {
+    const mail = await intake('files-3', { mailbox: 'me@owner.test', attachments: [{ filename: 'invoice.docx', data_base64: await file('sample-invoice.docx') }] });
+    const [att] = (await call('GET', `/api/email/${mail.id}`)).body.attachments;
+    // A file that arrived before Word files could be read is read when it is opened.
+    await db.query("UPDATE attachments SET text_content = NULL, text_status = 'no_text' WHERE id = $1", [att.id]);
+    const before = asked.length;
+    const url = `/api/email/${mail.id}/files/${att.id}/details`;
+    const out = (await call('POST', url)).body;
+    expect(out.details).toMatchObject({ type: 'Invoice', invoice: true, actions: ['Pay by 1 January'] });
+    expect(out.details.fields).toEqual([{ label: 'Total', value: '£1,245.00', found: true }, { label: 'VAT', value: '£207.50', found: false }]);
+    expect(JSON.parse(asked[before].messages[1].content).text).toContain('Total due: £1,245.00');
+    expect((await call('POST', url)).body.details.read_at).toBe(out.details.read_at);
+    expect(asked.length).toBe(before + 1);
+    expect((await call('GET', `/api/email/${mail.id}`)).body.attachments[0].details.type).toBe('Invoice');
+    const invoice = (await call('POST', `/api/email/${mail.id}/extract-invoice`, { attachment_id: att.id })).body;
+    expect(invoice).toMatchObject({ unread: [], proposed: { supplier: 'Sample Damp Co Ltd', amount: 1245, property_id: property.id, attachment_id: att.id } });
   });
 });

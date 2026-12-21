@@ -39,6 +39,7 @@ export default function EmailSettingsSection() {
   const all = useLoad(() => api.get('/api/config/settings'), 'email-settings-all');
   const resolved = useLoad(() => api.get('/api/email/settings'), 'email-settings-resolved');
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
+  const properties = useLoad(() => api.get('/api/properties', { sort: 'name', limit: 1000 }), 'email-inbox-properties');
   const [form, setForm] = useState(null);
   const [saved, setSaved] = useState(null);
   const [error, setError] = useState(null);
@@ -87,7 +88,7 @@ export default function EmailSettingsSection() {
   return (
     <div className="space-y-3 pb-16 sm:space-y-4">
       <ErrorNotice error={error} />
-      <AccountsCard form={form} set={set} canEdit={canEdit} lastEmail={lastEmail} />
+      <AccountsCard form={form} set={set} canEdit={canEdit} lastEmail={lastEmail} properties={properties} />
       <RulesCard form={form} set={set} canEdit={canEdit} types={lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other']} />
       {form.aiTriage && <SkippedCard onFollow={(address) => set({ contacts: [...new Set([...form.contacts, address])] })} />}
       <RepliesCard form={form} set={set} canEdit={canEdit} />
@@ -103,7 +104,7 @@ export default function EmailSettingsSection() {
   );
 }
 
-function AccountsCard({ form, set, canEdit, lastEmail }) {
+function AccountsCard({ form, set, canEdit, lastEmail, properties }) {
   const [adding, setAdding] = useState('');
   const [guide, setGuide] = useState(false);
   const setRow = (i, patch) => set({ accounts: form.accounts.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
@@ -115,20 +116,25 @@ function AccountsCard({ form, set, canEdit, lastEmail }) {
     setAdding('');
   };
   return (
-    <Card title="Email accounts" info="Every address you use. n8n reads each one and sends its mail here. Import every email suits a property-only mailbox or a plus alias such as name+property@gmail.com. Track sent mail also reads the Sent folder, so replies you are waiting on show on Today."
+    <Card title="Email accounts" info="Every address you use. n8n reads each one and sends its mail here. Import every email suits a property-only mailbox or a plus alias such as name+property@gmail.com. Track sent mail also reads the Sent folder, so replies you are waiting on show on Today. Default property links new email to that property when nothing in it names another one."
       actions={<button type="button" className="text-sm text-teal underline" onClick={() => setGuide((g) => !g)}>{guide ? 'Hide setup' : 'How to connect'}</button>}>
+      <ErrorNotice error={properties.error} onRetry={properties.reload} />
       {guide && <ConnectGuide />}
       {form.accounts.length === 0 ? (
         <p className="text-sm text-muted">No accounts yet. Add the addresses n8n reads.</p>
       ) : (
         <ul className="divide-y divide-line">
           {form.accounts.map((a, i) => (
-            <li key={a.address} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5 lg:grid lg:grid-cols-[minmax(0,1fr)_8.5rem_auto_auto_4.5rem]">
+            <li key={a.address} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5 lg:grid lg:grid-cols-[minmax(0,1fr)_7.5rem_11rem_auto_auto_4.5rem]">
               <div className="min-w-[180px] flex-1">
                 <div className="text-sm font-medium text-ink">{a.address}</div>
                 <div className="text-xs text-muted">{ago(lastEmail[a.address])}</div>
               </div>
               <TextInput className="w-36 lg:w-auto" aria-label={`Name for ${a.address}`} placeholder="Name, e.g. Ltd" disabled={!canEdit} value={a.label || ''} onChange={(label) => setRow(i, { label })} />
+              <Select className="w-44 lg:w-auto" aria-label={`Default property for ${a.address}`} disabled={!canEdit || !properties.data} value={a.propertyId || ''}
+                onChange={(propertyId) => setRow(i, { propertyId: propertyId || undefined })}
+                options={[{ value: '', label: 'No default property' }, ...(properties.data || []).map((p) => ({ value: p.id, label: p.name })),
+                  ...(a.propertyId && !(properties.data || []).some((p) => p.id === a.propertyId) ? [{ value: a.propertyId, label: properties.data ? 'Deleted property' : 'Loading…' }] : [])]} />
               <Toggle label="Import every email" checked={!!a.importAll} onChange={(importAll) => canEdit && setRow(i, { importAll })} />
               <Toggle label="Track sent mail" checked={!!a.sent} onChange={(sent) => canEdit && setRow(i, { sent })} />
               {canEdit && <Button size="sm" variant="ghost" onClick={() => set({ accounts: form.accounts.filter((_, j) => j !== i) })}>Remove</Button>}

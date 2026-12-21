@@ -27,3 +27,13 @@ Use a test account and a disposable project. Configure Assistant and AI → AI a
 - **F-277, F-278**. Overview no longer shows Investment (project links and Start project are on Activity). Add a photo in the right-hand panel, or open one under Photos and choose Use as main photo.
 - **F-279, F-280, F-281**. On a project, + Add task and + Add event sit beside Actions at the same height. Ask 🤖 is at the bottom right of every page and gone from the top bar.
 - **F-282**. On Today, click a decision: an attachment opens its email, a recipe its run, and so on. Approve, Reject and Details still work in place.
+
+## F-283–F-290
+
+- **F-283**. Settings › AI and Hermes: every block has the same gap, and Approval history folds like the rest. Change the Chat agent, reload, and check it stays.
+- **F-284, F-285**. On a project's Gantt, scroll the timeline sideways: bars go under the table. Drag a row by its dots: it follows the pointer, a green slot shows where it lands, and its subtasks move with it. Esc cancels.
+- **F-286**. Edit a task and type in Project stage: matching stages are listed, with Create at the end for a new name.
+- **F-287**. Drag a stage in the strip at the top of a project, or by the dots on its heading in the List view. Reload: the order stays.
+- **F-288**. Open an email: its tags and + Add tag are under the message and files.
+- **F-289**. Open an email with a Word invoice. View text shows what it says; Read with AI lists the key facts, and Save as invoice opens the usual form to confirm. Amber "check this" marks a value that is not in the file word for word. Older .doc files are not read.
+- **F-290**. Pick an inbox in the Email filters. In Settings › Email give an account a default property: new email to it is linked there unless it names another property.

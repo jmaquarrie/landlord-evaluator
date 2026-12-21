@@ -2,7 +2,7 @@ import EventLink from '../components/EventLink.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -18,6 +18,9 @@ import { ProjectReview } from './ReviewPage.jsx';
 import GanttChart from '../components/GanttChart.jsx';
 import TaskBoard from '../components/TaskBoard.jsx';
 import TaskEditorModal from '../components/TaskEditorModal.jsx';
+import { measure, useDragSort } from '../useDragSort.js';
+import { moveItem } from '../../lib/reorder.js';
+import { moveStage, projectStages, stageLabel } from '../../lib/projectStages.js';
 
 export default function ProjectPage({ id }) {
   return (
@@ -69,10 +72,10 @@ function Project({ id }) {
   useEffect(() => {
     if (!tasks.data || autoInitKey === id) return;
     const targetTaskId = hashQuery().task;
-    const names = [...new Set([...(template.data?.body?.stages?.map((s) => s.name) || []), ...tasks.data.map((t) => t.stage)])];
+    const names = [...new Set([...(template.data?.body?.stages?.map((s) => s.name) || []), ...tasks.data.map(stageLabel)])];
     const initial = {};
     for (const s of names) {
-      const ts = tasks.data.filter((t) => t.stage === s);
+      const ts = tasks.data.filter((t) => stageLabel(t) === s);
       const allDone = ts.length > 0 && ts.every((t) => t.done_at);
       const hasTarget = targetTaskId && ts.some((t) => t.id === targetTaskId);
       if (allDone && !hasTarget) initial[s] = true;
@@ -80,6 +83,14 @@ function Project({ id }) {
     setCollapsed(initial);
     setAutoInitKey(id);
   }, [tasks.data, template.data, id, autoInitKey]);
+
+  // Stages can be dragged in the strip at the top and in the task list. Both save the same order.
+  const stripRef = useRef(null);
+  const sectionsRef = useRef(null);
+  const stageDrop = useRef(null);
+  const onStageDrop = (from, to, shown) => stageDrop.current?.(from, to, shown);
+  const strip = useDragSort({ axis: 'x', onDrop: onStageDrop });
+  const sections = useDragSort({ axis: 'y', onDrop: onStageDrop });
 
   if (project.loading) return <Loading />;
   if (project.error) return <ErrorNotice error={project.error} />;
@@ -105,9 +116,35 @@ function Project({ id }) {
   const overallPct = prog.total ? Math.round((prog.done / prog.total) * 100) : 0;
   const original=p.data?.baseline?.brr;
   const monthlyCarry=original?.months?(original.bridgeInterest+original.holding)/original.months:null;
-  const stageNames = [...new Set([...(template.data?.body?.stages?.map(s=>s.name)||[]),...list.map(t=>t.stage)])];
+  const stageNames = projectStages({ order: p.data?.stageOrder, template: template.data, tasks: list.map((t) => ({ stage: stageLabel(t) })) });
+  const listedStages = stageNames.filter((s) => list.some((t) => stageLabel(t) === s));
+  const saveStageOrder = async (from, to, shown) => {
+    const stageOrder = moveStage(stageNames, shown, from, to);
+    const data = { ...(p.data || {}), stageOrder };
+    setError(null);
+    project.setData((now) => ({ ...now, data }));
+    try {
+      const saved = await api.patch(`/api/projects/${p.id}`, { data });
+      project.setData((now) => ({ ...now, data: saved.data }));
+    } catch (e) {
+      setError(e);
+      project.setData((now) => ({ ...now, data: { ...now.data, stageOrder: p.data?.stageOrder } }));
+    }
+  };
+  stageDrop.current = saveStageOrder;
+  const startStageDrag = (event, sort, ref, axis, shown, name) => {
+    const items = [...ref.current.querySelectorAll('[data-stage]')];
+    sort.start(event, { ids: shown, id: name, blocks: measure(items, axis), scroller: axis === 'x' ? ref.current : null });
+  };
+  const nudgeStage = (event, shown, name, back, forward) => {
+    const step = { [back]: -1, [forward]: 1 }[event.key];
+    const from = shown.indexOf(name);
+    if (!step || !shown[from + step]) return;
+    event.preventDefault();
+    saveStageOrder(from, from + step, shown);
+  };
   const stageState = (name) => {
-    const ts = list.filter((t) => t.stage === name);
+    const ts = list.filter((t) => stageLabel(t) === name);
     if (ts.length && ts.every((t) => t.done_at)) return 'Done';
     if (ts.some((t) => t.done_at) || prog.stage === name) return 'In progress';
     return 'Next';
@@ -200,14 +237,31 @@ function Project({ id }) {
       )}
       {stageNames.length > 0 && (
         <section className="mb-2.5 rounded-xl border border-line bg-white p-2.5 shadow-card">
-          <ol className="no-scrollbar grid gap-2 overflow-x-auto" style={{ gridTemplateColumns: `repeat(${Math.max(stageNames.length, 1)}, minmax(92px, 1fr))` }}>
-            {stageNames.map((s, i) => {
+          <ol ref={stripRef} className={cx('no-scrollbar -m-1 grid gap-2 overflow-x-auto p-1', strip.drag && 'select-none')} style={{ gridTemplateColumns: `repeat(${Math.max(stageNames.length, 1)}, minmax(92px, 1fr))` }}>
+            {stageNames.map((s) => {
+              const place = (strip.drag ? moveItem(stageNames, strip.drag.from, strip.drag.to) : stageNames).indexOf(s) + 1;
               const st = stageState(s);
+              const dragged = strip.drag?.id === s;
+              const movable = canWrite && stageNames.length > 1;
               return (
-                <li key={s} className="min-w-0">
+                <li key={s} data-stage={s}
+                  onPointerDown={movable ? (e) => { if (e.pointerType === 'mouse') startStageDrag(e, strip, stripRef, 'x', stageNames, s); } : undefined}
+                  style={{ transform: strip.drag ? `translateX(${strip.shift(s)}px)` : undefined }}
+                  className={cx('min-w-0 rounded-md bg-white', movable && (dragged ? 'cursor-grabbing' : 'cursor-grab'),
+                    dragged ? 'relative z-10 shadow-float ring-2 ring-teal' : strip.drag && 'transition-transform duration-150')}>
                   <div className={cx('h-1.5 rounded-full', st === 'Done' ? 'bg-emerald-600' : st === 'In progress' ? 'bg-teal' : 'bg-line')} />
-                  <div className="mt-1.5 truncate text-[11.5px] font-semibold leading-tight text-ink">{i + 1}. {s}</div>
-                  <div className={cx('text-[10.5px] font-medium', st === 'Done' ? 'text-emerald-700' : st === 'In progress' ? 'text-teal' : 'text-muted')}>{st}</div>
+                  <div className="mt-1.5 flex items-start gap-1">
+                    <div className="min-w-0 flex-1">
+                      <div title={s} className="truncate text-[11.5px] font-semibold leading-tight text-ink">{place}. {s}</div>
+                      <div className={cx('text-[10.5px] font-medium', st === 'Done' ? 'text-emerald-700' : st === 'In progress' ? 'text-teal' : 'text-muted')}>{st}</div>
+                    </div>
+                    {movable && (
+                      <button type="button" aria-label={`Move stage ${s}`} title="Drag to move this stage (or use the left and right keys)"
+                        className="shrink-0 cursor-[inherit] touch-none rounded px-1 text-xs leading-none text-muted/70 hover:text-ink"
+                        onKeyDown={(e) => nudgeStage(e, stageNames, s, 'ArrowLeft', 'ArrowRight')}
+                        onPointerDown={(e) => { if (e.pointerType !== 'mouse') startStageDrag(e, strip, stripRef, 'x', stageNames, s); }}>⠿</button>
+                    )}
+                  </div>
                 </li>
               );
             })}
@@ -285,22 +339,29 @@ function Project({ id }) {
 
       <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-2.5">
-          {taskView === 'list' && stageNames.map((s) => {
-            const ts = list.filter((t) => t.stage === s);
-            if (!ts.length) return null;
+          {taskView === 'list' && listedStages.length > 0 && <div ref={sectionsRef} className="space-y-2.5">{listedStages.map((s) => {
+            const ts = list.filter((t) => stageLabel(t) === s);
             const doneCount = ts.filter((t) => t.done_at).length;
             const pct = Math.round((doneCount / ts.length) * 100);
             const isCollapsed = !!collapsed[s];
             return (
-              <section key={s} className="overflow-hidden rounded-xl border border-line bg-white shadow-card">
+              <section key={s} data-stage={s}
+                style={{ transform: sections.drag ? `translateY(${sections.shift(s)}px)` : undefined }}
+                className={cx('overflow-hidden rounded-xl border bg-white',
+                  sections.drag?.id === s ? 'relative z-20 border-teal shadow-float ring-2 ring-teal/60' : 'border-line shadow-card',
+                  sections.drag && 'select-none', sections.drag && sections.drag.id !== s && 'transition-transform duration-150')}>
+                <div className={cx('flex items-stretch', !isCollapsed && 'border-b border-line bg-paper/35')}>
+                {canWrite && listedStages.length > 1 && (
+                  <button type="button" aria-label={`Move stage ${s} in the list`} title="Drag to move this stage (or use the up and down keys)"
+                    className={cx('shrink-0 touch-none pl-2 pr-0.5 text-muted hover:text-ink', sections.drag?.id === s ? 'cursor-grabbing' : 'cursor-grab')}
+                    onKeyDown={(e) => nudgeStage(e, listedStages, s, 'ArrowUp', 'ArrowDown')}
+                    onPointerDown={(e) => startStageDrag(e, sections, sectionsRef, 'y', listedStages, s)}>⠿</button>
+                )}
                 <button
                   type="button"
                   onClick={() => toggleStage(s)}
                   aria-expanded={!isCollapsed}
-                  className={cx(
-                    'flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition hover:bg-paper/60',
-                    !isCollapsed && 'border-b border-line bg-paper/35',
-                  )}
+                  className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2 text-left transition hover:bg-paper/60"
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="w-3 shrink-0 text-[11px] text-muted" aria-hidden="true">
@@ -322,6 +383,7 @@ function Project({ id }) {
                     )}
                   </div>
                 </button>
+                </div>
                 {!isCollapsed && (
                   <ul className="divide-y divide-line/80">
                     {ts.map((t) => {
@@ -398,7 +460,7 @@ function Project({ id }) {
                 )}
               </section>
             );
-          })}
+          })}</div>}
           {!p.data?.hideBudget && <Budget changed={()=>refresh(v=>v+1)} p={p} canWrite={canWrite} onLinked={project.reload} />}
           {!p.data?.hideReview && <ProjectReview key={revision} p={p} canWrite={canWrite} onSaved={project.reload} />}
         </div>

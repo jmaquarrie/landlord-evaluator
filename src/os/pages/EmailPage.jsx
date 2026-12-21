@@ -4,9 +4,10 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
-import { api, openAttachment, useLoad } from '../api.js';
+import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { Insights, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import EmailFiles from '../components/EmailFiles.jsx';
 import RemindMenu from '../components/RemindMenu.jsx';
 import { initials } from '../format.js';
 import { navigate } from '../../router.js';
@@ -59,6 +60,7 @@ function Email({ id }) {
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [type, setType] = useState('');
   const [tag, setTag] = useState('');
+  const [inbox, setInbox] = useState('');
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
   const [builderOpen, setBuilderOpen] = useState(false);
@@ -78,9 +80,10 @@ function Email({ id }) {
       needs_attention: attentionOnly ? 'true' : undefined,
       type: type || undefined,
       tag: tag || undefined,
+      inbox: inbox || undefined,
       q: term || undefined,
     }),
-    `email:${status}:${attentionOnly}:${type}:${tag}:${term}`,
+    `email:${status}:${attentionOnly}:${type}:${tag}:${inbox}:${term}`,
   );
   const counts = useLoad(() => api.get('/api/email/counts').catch(() => ({ drafts: 0, attention: 0, later: 0, open: 0 })), 'email-counts');
   const allTags = useLoad(() => api.get('/api/email/tags'), 'email-tags');
@@ -175,11 +178,12 @@ function Email({ id }) {
     setTerm('');
     setType('');
     setTag('');
+    setInbox('');
     setAttentionOnly(false);
     setBuilderOpen(false);
   };
 
-  const filtered = Boolean(q || type || tag || attentionOnly);
+  const filtered = Boolean(q || type || tag || inbox || attentionOnly);
   const reloadAll = () => {
     list.reload();
     allTags.reload();
@@ -206,7 +210,7 @@ function Email({ id }) {
     setTicked((now) => toggleSelection(now, rows.map((e) => e.id), emailId, { shift, anchor: from }));
     anchor.current = emailId;
   };
-  useEffect(() => { setTicked(new Set()); anchor.current = null; }, [status, attentionOnly, type, tag, term]);
+  useEffect(() => { setTicked(new Set()); anchor.current = null; }, [status, attentionOnly, type, tag, inbox, term]);
   useEffect(() => {
     if (!undo) return undefined;
     const t = setTimeout(() => setUndo(null), 12000);
@@ -258,6 +262,13 @@ function Email({ id }) {
           ]}
         />
         <Chip active={attentionOnly} count={attentionCount || undefined} onClick={() => setAttentionOnly((v) => !v)}>Needs attention</Chip>
+        {(prefs.data?.inboxes?.length > 1 || inbox) && (
+          <select aria-label="Inbox" title="Show email sent to one of your inboxes" value={inbox} onChange={(e) => setInbox(e.target.value)}
+            className="h-8 max-w-[240px] rounded-lg border border-line bg-white px-2 text-xs">
+            <option value="">All inboxes</option>
+            {(prefs.data?.inboxes || []).map((a) => <option key={a.address} value={a.address}>{a.label ? `${a.label} · ${a.address}` : a.address}</option>)}
+          </select>
+        )}
         <select aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} className="h-8 rounded-lg border border-line bg-white px-2 text-xs">
           <option value="">Every sender</option>
           {(types.data?.email_domain_types || []).map((t) => <option key={t} value={t}>{t}</option>)}
@@ -482,11 +493,11 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
       detail.reload(); onChanged(); } catch (x) { setError(x); }
   };
 
-  const extractInvoice = async () => {
+  const extractInvoice = async (fileId) => {
     setError(null);
     setExtractingInvoice(true);
     try {
-      const res = await api.post(`/api/email/${id}/extract-invoice`, {});
+      const res = await api.post(`/api/email/${id}/extract-invoice`, typeof fileId === 'string' ? { attachment_id: fileId } : {});
       setProposedInvoice({
         supplier: res.proposed?.supplier || '',
         amount: res.proposed?.amount != null ? String(res.proposed.amount) : '',
@@ -497,6 +508,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
         notes: res.proposed?.notes || '',
         attachment_id: res.proposed?.attachment_id || null,
         attachments: res.proposed?.attachments || [],
+        unread: res.unread || [],
       });
     } catch (x) {
       setError(x);
@@ -584,12 +596,6 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
             </div>
           </div>
           <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-            {emailTags.map((t) => (
-              <Tag key={t} tone={tagTone(t)}>
-                <span>#{t}</span>
-                <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
-              </Tag>
-            ))}
             {e.remind_at && ['new', 'read'].includes(e.status) && (
               <Tag tone="accent">
                 {new Date(e.remind_at) > new Date() ? `Later · ${remindLabel(e.remind_at)}` : 'Reminder'}
@@ -608,52 +614,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                   ? <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>
                   : <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>}
               </RecordRecipe>
-              {!addingNewTag && (
-                <select
-                  aria-label="Add email tag"
-                  value=""
-                  onChange={(ev) => {
-                    const v = ev.target.value;
-                    if (v === '__add_new__') {
-                      setAddingNewTag(true);
-                    } else if (v) {
-                      addTag(v);
-                    }
-                  }}
-                  className="h-7 min-h-[30px] w-20 rounded-md sm:min-h-0 border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none"
-                >
-                  <option value="">Tags</option>
-                  {[...new Set([...(Array.isArray(tagChoices.data) ? tagChoices.data : []), ...QUICK_TAGS])]
-                    .filter((t) => !emailTags.includes(t))
-                    .map((t) => (
-                      <option key={t} value={t}>#{t}</option>
-                    ))}
-                  <option value="__add_new__">+ Add new…</option>
-                </select>
-              )}
             </div>
-            {addingNewTag && (
-              <form
-                className="flex items-center gap-1"
-                onSubmit={(ev) => {
-                  ev.preventDefault();
-                  if (newTag.trim()) addTag(newTag);
-                  setAddingNewTag(false);
-                }}
-              >
-                <input
-                  type="text"
-                  autoFocus
-                  aria-label="New email tag"
-                  placeholder="New tag…"
-                  value={newTag}
-                  onChange={(ev) => setNewTag(ev.target.value)}
-                  className="h-7 w-28 rounded-md border border-line bg-white px-2 text-xs focus:border-teal focus:outline-none"
-                />
-                <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
-                <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
-              </form>
-            )}
             {e.direction !== 'out' && (e.always_ignored ? (
               <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-paper px-2.5 text-xs text-muted">
                 Sender always ignored
@@ -737,18 +698,61 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
 
         <MaintenanceBar email={e} maintenance={d.maintenance} onCreated={() => { detail.reload(); onChanged(); }} />
         <div className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-paper p-4 text-sm leading-relaxed">{emailText(e.body_text) || '(no text)'}</div>
-        {d.attachments.length > 0 && (
-          <ul className="mt-3 flex flex-wrap gap-2">
-            {d.attachments.map((a) => (
-              <li key={a.id}>
-                <button type="button" onClick={() => openAttachment(a).catch(setError)} className="rounded-md border border-line bg-white px-2 py-1 text-xs font-medium hover:border-ink/30">
-                  {a.filename}{a.record_type === 'property' ? ' · filed' : ''}
-                </button>
-                {['ok','ocr'].includes(a.text_status) && <Insights attachment={a.id}/>}
-              </li>
-            ))}
-          </ul>
-        )}
+        <EmailFiles key={id} emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} />
+        <div role="group" aria-label="Tags" className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-line pt-3">
+          <span className="text-xs font-semibold text-muted">Tags</span>
+          {emailTags.map((t) => (
+            <Tag key={t} tone={tagTone(t)}>
+              <span>#{t}</span>
+              <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
+            </Tag>
+          ))}
+          {!addingNewTag && (
+            <select
+              aria-label="Add email tag"
+              value=""
+              onChange={(ev) => {
+                const v = ev.target.value;
+                if (v === '__add_new__') {
+                  setAddingNewTag(true);
+                } else if (v) {
+                  addTag(v);
+                }
+              }}
+              className="h-7 min-h-[30px] w-32 rounded-md sm:w-24 sm:min-h-0 border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none"
+            >
+              <option value="">+ Add tag</option>
+              {[...new Set([...(Array.isArray(tagChoices.data) ? tagChoices.data : []), ...QUICK_TAGS])]
+                .filter((t) => !emailTags.includes(t))
+                .map((t) => (
+                  <option key={t} value={t}>#{t}</option>
+                ))}
+              <option value="__add_new__">+ Add new…</option>
+            </select>
+          )}
+          {addingNewTag && (
+            <form
+              className="flex items-center gap-1"
+              onSubmit={(ev) => {
+                ev.preventDefault();
+                if (newTag.trim()) addTag(newTag);
+                setAddingNewTag(false);
+              }}
+            >
+              <input
+                type="text"
+                autoFocus
+                aria-label="New email tag"
+                placeholder="New tag…"
+                value={newTag}
+                onChange={(ev) => setNewTag(ev.target.value)}
+                className="h-7 w-28 rounded-md border border-line bg-white px-2 text-xs focus:border-teal focus:outline-none"
+              />
+              <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
+              <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
+            </form>
+          )}
+        </div>
       </Card>
 
       <Modal
@@ -767,6 +771,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
         {proposedInvoice && (
           <div className="space-y-3">
             <ErrorNotice error={error} />
+            {proposedInvoice.unread?.length > 0 && <Notice tone="warning">Could not read {proposedInvoice.unread.join(', ')}, so check the details against the file.</Notice>}
             <TextInput label="Supplier" value={proposedInvoice.supplier} onChange={(v) => setProposedInvoice({ ...proposedInvoice, supplier: v })} />
             <div className="grid gap-3 sm:grid-cols-2">
               <TextInput label="Amount (£)" type="number" step="0.01" value={proposedInvoice.amount} onChange={(v) => setProposedInvoice({ ...proposedInvoice, amount: v })} />

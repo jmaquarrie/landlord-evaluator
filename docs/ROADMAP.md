@@ -280,6 +280,7 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 
 ## Owner requests from 21 December 2026
 
+- [x] F-283–F-290. Email attachments: Word, Excel, PDF, text and scans are read, "Read with AI" lists the key facts of a file (kept in `attachments.details`, migration 051) and an invoice can be saved from there. Inbox filter on Email and a default property per inbox in Settings › Email. Tags sit at the bottom of an email. Gantt bars pass under the table and rows show where they will land. Project stages can be dragged and the task's stage box offers the existing ones. Even gaps on AI and Hermes. Fixed: Chat agent and Hermes server changes were saved under the wrong setting name since PR 45. [Checks for the owner](DEC21-UAT.md#f-283f-290).
 - [x] Simplify Settings: grouped menu (You, Connections, Workspace, Automation, Admin). Hermes chat and Assistant merged into AI and Hermes; Import moved into Server, data and import. Old links still open the right page.
 - [x] One Email settings page: a single list of email accounts (import every email, track sent mail, last email seen), one card for what counts as property mail, replies, the optional Hermes job and the contact lists that were in Rules. The n8n setup guide moved here from the Email page.
 - [x] AI triage for n8n importing every email: rules first, then the email agent decides property-related and urgent; skipped mail listed for review (migration 047, `domain/emailTriage.js`).

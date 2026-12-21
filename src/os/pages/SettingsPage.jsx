@@ -1386,7 +1386,7 @@ function AssistantSettingsSection() {
   };
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <>
       <AgentDefaultsCard />
       <ErrorNotice error={budget.error || settings.error} onRetry={budget.reload} />
       {b && (
@@ -1495,8 +1495,7 @@ function AssistantSettingsSection() {
         </div>
       </Card>
 
-      <Card padded={false}>
-        <TableHeader title="Approval history" />
+      <Card title="Approval history" padded={false}>
         <Table rows={history.data || []} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">Nothing yet.</p>}
           columns={[
             { key: 'title', label: 'What', render: (a) => <div><div className="font-medium">{a.title}</div><div className="text-xs text-muted">{KIND_LABEL[a.kind] || a.kind} · from {a.requested_by} · run by {a.executor}</div></div> },
@@ -1505,7 +1504,7 @@ function AssistantSettingsSection() {
             { key: 'decided_by', label: 'Decided', render: (a) => (a.decided_by ? `${a.decided_by}, ${whenIso(a.decided_at)}` : '—') },
           ]} />
       </Card>
-    </div>
+    </>
   );
 }
 
