@@ -292,6 +292,31 @@ describe('per-entity access', () => {
     expect((await call('DELETE','/api/tasks/'+child.id,null,'spouse')).status).toBe(200);
   });
 
+  it('hides archived project tasks, restores the tree and reserves permanent deletion for owners',async()=>{
+    const project=(await call('POST','/api/projects',{name:'Archive check',entity_id:ids.joint},'owner')).body;
+    const path='/api/projects/'+project.id;
+    const tasks='/api/tasks?project_id='+project.id;
+    const parent=(await call('POST','/api/tasks',{name:'Inspect',project_id:project.id},'owner')).body;
+    await call('POST','/api/tasks',{name:'Keys',project_id:project.id,parent_id:parent.id},'owner');
+    expect((await call('DELETE',path+'?permanent=true',null,'owner')).status).toBe(400);
+    expect((await call('DELETE',path,null,'owner')).body.deleted_at).toBeTruthy();
+    expect((await call('GET',tasks,null,'spouse')).body).toEqual([]);
+    expect((await call('DELETE',path+'?permanent=true',null,'spouse')).status).toBe(403);
+    await call('POST',path+'/restore',{},'owner');
+    expect((await call('GET',tasks,null,'owner')).body).toHaveLength(2);
+    await call('DELETE',path,null,'owner');
+    expect((await call('DELETE',path+'?permanent=true',null,'owner')).status).toBe(200);
+    expect((await call('GET',path,null,'owner')).status).toBe(404);
+  });
+
+  it('isolates daily Today cards by account',async()=>{
+    const todayCards={day:'2026-12-21',hidden:['weekly']};
+    expect((await call('PATCH','/api/auth/preferences',{todayCards},'owner')).status).toBe(200);
+    expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.todayCards).toEqual(todayCards);
+    expect((await call('GET','/api/auth/me',null,'spouse')).body.preferences.todayCards).toBeUndefined();
+    expect((await call('PATCH','/api/auth/preferences',{todayCards:{...todayCards,hidden:[{}]}},'owner')).status).toBe(400);
+  });
+
   it('stores per-account mobile nav preferences independently and validates input', async () => {
     const ownerPatch = await call('PATCH', '/api/auth/preferences', { mobileNav: ['today', 'portfolio', 'projects', 'finance'] }, 'owner');
     expect(ownerPatch.status).toBe(200);
