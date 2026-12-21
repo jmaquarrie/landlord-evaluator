@@ -574,12 +574,65 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
               ? <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>
               : <Button size="sm" onClick={() => patch({ status: 'done' })}>Archive</Button>}
             <RemindMenu remindAt={remindAt} onPick={(at) => patch({ remind_at: at })} />
-            <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm">
-            <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
-            {e.status !== 'ignored'
-              ? <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>
-              : <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>}
-            </RecordRecipe>
+            <div className="inline-flex items-center gap-1.5">
+              <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm">
+                <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
+                {e.status !== 'ignored'
+                  ? <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>
+                  : <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>}
+              </RecordRecipe>
+              {!addingNewTag && (
+                <select
+                  aria-label="Add email tag"
+                  value=""
+                  onChange={(ev) => {
+                    const v = ev.target.value;
+                    if (v === '__add_new__') {
+                      setAddingNewTag(true);
+                    } else if (v) {
+                      addTag(v);
+                    }
+                  }}
+                  className="h-7 min-h-[30px] w-20 rounded-md sm:min-h-0 border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none"
+                >
+                  <option value="">Tags</option>
+                  {[...new Set([...(Array.isArray(tagChoices.data) ? tagChoices.data : []), ...QUICK_TAGS])]
+                    .filter((t) => !emailTags.includes(t))
+                    .map((t) => (
+                      <option key={t} value={t}>#{t}</option>
+                    ))}
+                  <option value="__add_new__">+ Add new…</option>
+                </select>
+              )}
+            </div>
+            {addingNewTag && (
+              <form
+                className="flex items-center gap-1"
+                onSubmit={(ev) => {
+                  ev.preventDefault();
+                  if (newTag.trim()) addTag(newTag);
+                  setAddingNewTag(false);
+                }}
+              >
+                <input
+                  type="text"
+                  autoFocus
+                  aria-label="New email tag"
+                  placeholder="New tag…"
+                  value={newTag}
+                  onChange={(ev) => setNewTag(ev.target.value)}
+                  className="h-7 w-28 rounded-md border border-line bg-white px-2 text-xs focus:border-teal focus:outline-none"
+                />
+                <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
+                <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
+              </form>
+            )}
+            {emailTags.map((t) => (
+              <Tag key={t} tone={tagTone(t)}>
+                <span>#{t}</span>
+                <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
+              </Tag>
+            ))}
             {e.direction !== 'out' && (e.always_ignored ? (
               <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-paper px-2.5 text-xs text-muted">
                 Sender always ignored
@@ -622,60 +675,10 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
           </div>
         )}
 
-        {/* Condensed tags editor & Extraction triggers */}
+        {/* Property link and extraction actions */}
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <PropertySelect email={e} options={targets.data} onChange={patch} />
           <ErrorNotice error={targets.error} onRetry={targets.reload} />
-          {emailTags.map((t) => (
-            <Tag key={t} tone={tagTone(t)}>
-              <span>#{t}</span>
-              <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
-            </Tag>
-          ))}
-          {addingNewTag ? (
-            <form
-              className="flex items-center gap-1"
-              onSubmit={(ev) => {
-                ev.preventDefault();
-                if (newTag.trim()) addTag(newTag);
-                setAddingNewTag(false);
-              }}
-            >
-              <input
-                type="text"
-                autoFocus
-                aria-label="New email tag"
-                placeholder="New tag…"
-                value={newTag}
-                onChange={(ev) => setNewTag(ev.target.value)}
-                className="h-7 w-28 rounded-md border border-line bg-white px-2 text-xs focus:border-teal focus:outline-none"
-              />
-              <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
-              <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
-            </form>
-          ) : (
-            <select
-              aria-label="Add email tag"
-              value=""
-              onChange={(ev) => {
-                const v = ev.target.value;
-                if (v === '__add_new__') {
-                  setAddingNewTag(true);
-                } else if (v) {
-                  addTag(v);
-                }
-              }}
-              className="h-7 rounded-md border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none"
-            >
-              <option value="">+ Add tag…</option>
-              {[...new Set([...(Array.isArray(tagChoices.data) ? tagChoices.data : []), ...QUICK_TAGS])]
-                .filter((t) => !emailTags.includes(t))
-                .map((t) => (
-                  <option key={t} value={t}>#{t}</option>
-                ))}
-              <option value="__add_new__">+ Add new…</option>
-            </select>
-          )}
           <div className="ml-auto flex flex-wrap gap-1.5">
             {emailTags.includes('invoice') && (
               <Button size="sm" variant="accent" disabled={extractingInvoice} onClick={extractInvoice}>
