@@ -285,6 +285,8 @@ describe('per-entity access', () => {
     expect((await patch(leaf,{comments:[]})).status).toBe(400);
     expect((await patch(leaf,{done_at:new Date().toISOString()})).body.done_at).toBeTruthy();
     expect((await patch(leaf,{done_at:null,parent_id:null})).body.parent_id).toBeNull();
+    expect((await patch(leaf,{start_on:'2026-12-10',due_on:'2026-12-15'})).body).toMatchObject({start_on:'2026-12-10',due_on:'2026-12-15'});
+    expect((await patch(leaf,{start_on:'2026-12-20',due_on:'2026-12-15'})).status).toBe(400);
     expect((await call('DELETE','/api/tasks/'+child.id,null,'spouse')).status).toBe(200);
   });
 
@@ -313,6 +315,40 @@ describe('per-entity access', () => {
     expect(reset.status).toBe(200);
     expect(reset.body.preferences.mobileNav).toBeUndefined();
     expect((await call('GET', '/api/auth/me', null, 'owner')).body.preferences.mobileNav).toBeUndefined();
+  });
+
+  it('scopes Notification Center items, settings, and dismissals per user and entity access', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const projJoint = (await call('POST', '/api/projects', { name: 'Joint Notif Project', entity_id: ids.joint }, 'owner')).body.id;
+    const taskJoint = (await call('POST', '/api/tasks', { project_id: projJoint, name: 'Joint task due today', due_on: today }, 'owner')).body.id;
+    const taskCompany = (await call('POST', '/api/tasks', { project_id: ids.project, name: 'Company task due today', due_on: today }, 'owner')).body.id;
+    await db.query(
+      `INSERT INTO approvals (id, kind, title, executor, status) VALUES ('notif-auth-approval', 'email', 'Owner-only approval', 'n8n', 'pending')`,
+    );
+
+    const ownerNotifs = (await call('GET', '/api/notifications', null, 'owner')).body;
+    expect(ownerNotifs.items.some((i) => i.record_id === 'notif-auth-approval')).toBe(true);
+    expect(ownerNotifs.items.some((i) => i.record_id === taskJoint)).toBe(true);
+    expect(ownerNotifs.items.some((i) => i.record_id === taskCompany)).toBe(true);
+
+    // Accountant only has read access to Company B Ltd and no owner-only items
+    const accNotifs = (await call('GET', '/api/notifications', null, 'accountant')).body;
+    expect(accNotifs.items.some((i) => i.record_id === 'notif-auth-approval')).toBe(false);
+    expect(accNotifs.items.some((i) => i.record_id === taskJoint)).toBe(false);
+    expect(accNotifs.items.some((i) => i.record_id === taskCompany)).toBe(true);
+    expect(accNotifs.items.find((i) => i.record_id === taskCompany).can_write).toBe(false);
+
+    // Accountant can save their own notification settings and dismiss independently of owner
+    const accSettings = await call('PUT', '/api/notifications/settings', { disabledTypes: ['task_due'] }, 'accountant');
+    expect(accSettings.status).toBe(200);
+    expect((await call('GET', '/api/notifications', null, 'accountant')).body.items.some((i) => i.type === 'task_due')).toBe(false);
+    expect((await call('GET', '/api/notifications', null, 'owner')).body.items.some((i) => i.record_id === taskCompany)).toBe(true);
+
+    // Re-enable for accountant and verify per-user dismissal isolation
+    await call('PUT', '/api/notifications/settings', { disabledTypes: [] }, 'accountant');
+    await call('POST', '/api/notifications/dismiss', { item_key: `task_due:${taskCompany}` }, 'accountant');
+    expect((await call('GET', '/api/notifications', null, 'accountant')).body.items.some((i) => i.record_id === taskCompany)).toBe(false);
+    expect((await call('GET', '/api/notifications', null, 'owner')).body.items.some((i) => i.record_id === taskCompany)).toBe(true);
   });
 
   it('ends sessions when a user is disabled, and stops self-lockout', async () => {

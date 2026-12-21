@@ -1,18 +1,22 @@
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
-import { hashQuery } from '../../router.js';
-import { useEffect, useState } from 'react';
-import { Button, Card, Notice, Row, Select, Tag, cx } from '../../components/ui.jsx';
+import { hashQuery, navigate } from '../../router.js';
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Card, Notice, Row, Segmented, Select, Tag, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { EntityChip, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
-import { RecordModal, RecordSection } from '../records.jsx';
+import { RecordSection } from '../records.jsx';
 import { money } from '../fields.js';
 import { dayMonth, daysUntil } from '../format.js';
-import { projectProgress } from './ProjectsPage.jsx';
+import { statusOf, statusPatch } from '../../lib/taskWorkspace.js';
+import { ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
 import { ProjectReview } from './ReviewPage.jsx';
+import GanttChart from '../components/GanttChart.jsx';
+import TaskBoard from '../components/TaskBoard.jsx';
+import TaskEditorModal from '../components/TaskEditorModal.jsx';
 
 export default function ProjectPage({ id }) {
   return (
@@ -39,8 +43,26 @@ function Project({ id }) {
   const [revision,refresh]=useState(0);
   const [editingTask, setEditingTask] = useState(null);
   const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [collapsed, setCollapsed] = useState({});
   const [autoInitKey, setAutoInitKey] = useState(null);
+  const [taskView, setTaskViewState] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('nectar:projectTaskView');
+      return ['list', 'kanban', 'calendar', 'gantt'].includes(saved) ? saved : 'list';
+    } catch {
+      return 'list';
+    }
+  });
+  const setTaskView = (next) => {
+    setTaskViewState(next);
+    try {
+      sessionStorage.setItem('nectar:projectTaskView', next);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+  const people = useMemo(() => new Map((contacts.data || []).map((c) => [c.id, c.name])), [contacts.data]);
 
   useEffect(() => {
     if (!tasks.data || autoInitKey === id) return;
@@ -76,17 +98,45 @@ function Project({ id }) {
   const contactName = (cid) => contacts.data?.find((c) => c.id === cid)?.name;
   const toggleStage = (s) => setCollapsed((prev) => ({ ...prev, [s]: !prev[s] }));
 
+  const replaceTask = (saved) => {
+    tasks.setData((l) => (l?.some((x) => x.id === saved.id) ? l.map((x) => (x.id === saved.id ? saved : x)) : [...(l || []), saved]));
+  };
+
+  const saveTask = async (task, patch) => {
+    setError(null);
+    const saved = task.id
+      ? await api.patch(`/api/tasks/${task.id}`, patch)
+      : await api.post('/api/tasks', { project_id: p.id, ...patch });
+    if (session.isOwner && p.deal_id && saved.done_at && ['completion','refi-complete','refi'].includes(saved.data?.key))
+      syncNow().catch(() => {});
+    replaceTask(saved);
+    return saved;
+  };
+
   const toggle = async (t) => {
     setError(null);
     try {
-      const upd = await api.patch(`/api/tasks/${t.id}`, { done_at: t.done_at ? null : new Date().toISOString() });
-      if (session.isOwner && p.deal_id && upd.done_at && ['completion','refi-complete','refi'].includes(t.data?.key))
-        syncNow().catch(() => {});
-      tasks.setData((l) => l.map((x) => (x.id === t.id ? upd : x)));
+      await saveTask(t, { done_at: t.done_at ? null : new Date().toISOString() });
     } catch (e) {
       setError(e);
     }
   };
+
+  const changeTaskStatus = async (t, nextState) => {
+    if (!t || busy || !canWrite || statusOf(t) === nextState) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await saveTask(t, statusPatch(t, nextState));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const projectMap = new Map([[p.id, p]]);
+  const projectCard = [{ p, tasks: list, prog }];
 
   return (
     <>
@@ -145,9 +195,79 @@ function Project({ id }) {
         <div className="mb-2.5"><Notice tone="warning"><strong>{prog.behind} days behind plan.</strong> {prog.late} task{prog.late > 1 ? 's are' : ' is'} past due. {monthlyCarry>0&&!p.data?.review?.refinancedOn&&<>If this extends the bridge by the same period, the original finance and holding assumptions imply {money(monthlyCarry*prog.behind/30.44)} extra.</>}</Notice></div>
       )}
       <ErrorNotice error={error || tasks.error} />
+
+      {/* Task view switcher (List / Kanban / Calendar / Gantt) */}
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <Segmented
+          size="sm"
+          label="Project tasks view"
+          value={taskView}
+          onChange={setTaskView}
+          options={[
+            { value: 'list', label: 'List' },
+            { value: 'kanban', label: 'Kanban' },
+            { value: 'calendar', label: 'Calendar' },
+            { value: 'gantt', label: 'Gantt' },
+          ]}
+        />
+        {canWrite && (
+          <Button size="sm" onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>
+            + Add task
+          </Button>
+        )}
+      </div>
+
+      {taskView !== 'list' && (
+        <div className="mb-3">
+          {taskView === 'kanban' ? (
+            <TaskBoard
+              tasks={list}
+              allTasks={list}
+              projectById={projectMap}
+              people={people}
+              canWriteProject={() => canWrite}
+              busy={busy}
+              onTaskClick={(t) => setEditingTask(t)}
+              onStatusChange={changeTaskStatus}
+              onAddTask={
+                canWrite
+                  ? (workState) =>
+                      setEditingTask({
+                        project_id: p.id,
+                        stage: prog.next?.stage || stageNames[0] || 'Tasks',
+                        work_state: workState,
+                      })
+                  : null
+              }
+            />
+          ) : taskView === 'calendar' ? (
+            <ProjectsCalendar cards={projectCard} onTask={(t) => setEditingTask(t)} />
+          ) : (
+            <GanttChart
+              cards={projectCard}
+              people={people}
+              singleProject
+              canWriteProject={() => canWrite}
+              onTaskClick={(t) => setEditingTask(t)}
+              onUpdateTask={(task, patch) => saveTask(task, patch)}
+              onAddTask={
+                canWrite
+                  ? () =>
+                      setEditingTask({
+                        project_id: p.id,
+                        stage: prog.next?.stage || stageNames[0] || 'Tasks',
+                        work_state: 'todo',
+                      })
+                  : null
+              }
+            />
+          )}
+        </div>
+      )}
+
       <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-2.5">
-          {stageNames.map((s) => {
+          {taskView === 'list' && stageNames.map((s) => {
             const ts = list.filter((t) => t.stage === s);
             if (!ts.length) return null;
             const doneCount = ts.filter((t) => t.done_at).length;
@@ -210,7 +330,7 @@ function Project({ id }) {
                               className="h-4 w-4 cursor-pointer rounded accent-teal"
                             />
                           </label>
-                          <button type="button" disabled={!canWrite} onClick={() => setEditingTask(t)} className="min-w-0 flex-1 py-0.5 text-left">
+                          <button type="button" onClick={() => setEditingTask(t)} className="min-w-0 flex-1 py-0.5 text-left">
                             <div className={cx('truncate text-[13px] font-medium leading-snug', t.done_at ? 'text-muted line-through' : 'text-ink')}>{t.name}</div>
                             {t.data?.evidence?.length > 0 && <div className="truncate text-[11px] text-muted">Needs: {t.data.evidence.join(', ')}</div>}
                           </button>
@@ -264,9 +384,6 @@ function Project({ id }) {
               </section>
             );
           })}
-          {canWrite && (
-            <Button size="sm" onClick={() => setEditingTask({ stage: prog.next?.stage || stageNames[0] })}>+ Add task</Button>
-          )}
           {!p.data?.hideBudget && <Budget changed={()=>refresh(v=>v+1)} p={p} canWrite={canWrite} onLinked={project.reload} />}
           {!p.data?.hideReview && <ProjectReview key={revision} p={p} canWrite={canWrite} onSaved={project.reload} />}
         </div>
@@ -283,20 +400,26 @@ function Project({ id }) {
         </div>
       </div>
       {editingTask && (
-        <RecordModal
-          title={editingTask.id ? 'Edit task' : 'Add task'}
-          path="tasks"
-          record={editingTask.id ? editingTask : null}
-          defaults={editingTask.id ? { project_id: p.id } : { project_id: p.id, stage: editingTask.stage }}
-          fields={[
-            { key: 'name', label: 'Task', required: true },
-            { key: 'stage', label: 'Stage', type: 'select', options: stageNames.map((s) => ({ value: s, label: s })) },
-            { key: 'due_on', label: 'Due', type: 'date' },
-            { key: 'owner_contact_id', label: 'Who', type: 'select', options: [{ value: '', label: '—' }, ...(contacts.data || []).map((c) => ({ value: c.id, label: `${c.name}${c.trades?.length ? ` (${c.trades.join(', ')})` : ''}` }))] },
-          ]}
+        <TaskEditorModal
+          key={editingTask.id || 'new'}
+          task={editingTask}
+          projects={[p]}
+          rows={list}
+          people={people}
+          canWrite={canWrite}
+          isOwner={session.isOwner}
+          onOneShot={editingTask.id ? () => navigate('/recipes/new?once=task&target=' + encodeURIComponent(editingTask.id)) : null}
           onClose={() => setEditingTask(null)}
-          onSaved={() => { setEditingTask(null); tasks.reload(); }}
-          onDelete={() => { setEditingTask(null); tasks.reload(); }}
+          onSave={async (patch) => {
+            if (Object.keys(patch).length) await saveTask(editingTask, patch);
+            setEditingTask(null);
+          }}
+          onDelete={async () => {
+            await api.del(`/api/tasks/${editingTask.id}`);
+            tasks.setData((l) => (l || []).filter((t) => t.id !== editingTask.id));
+            setEditingTask(null);
+          }}
+          onComment={replaceTask}
         />
       )}
     </>

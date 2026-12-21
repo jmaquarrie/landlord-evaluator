@@ -14,6 +14,8 @@ Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 - [ ] Verify actual call outcomes, mail delivery receipts and calendar updates with production credentials. Add inspection evidence review, arrears escalation and broker packs to the existing workflows.
 - [x] Record sequences. Owners can build and enrol from incoming emails, contacts, companies, deals, properties, projects and entities. A single prompt drafts an editable timeline of emails, waits and AI calls. Calls and emails require approval. Review recent runs from Add recipe.
 - [x] Search pages and records by keyboard, browse large contact lists on phones, simplify inbox filters, restore run history navigation and reduce repeated dashboard lookups.
+- [x] Notification Center: top-right bell and expandable right panel showing attention items most recent first, hide-only dismissals, inline per-item actions, and Settings › Notifications to toggle any item type.
+- [x] Project task views and Gantt chart: List, Kanban, Calendar, and ClickUp-style Gantt chart inside projects and tasks views with bar drag/resize, drag-to-link dependencies, critical path highlighting, configurable left columns, full-screen mode, and popup task editor.
 
 Status key: `[x]` done · `[~]` partly done · `[ ]` not started.
 

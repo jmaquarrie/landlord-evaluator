@@ -19,6 +19,11 @@ import {
   writeLocalSidebarNav,
 } from './lib/sidebarNav.js';
 import { useMobileKeyboardOpen } from './os/useMobileKeyboard.js';
+import {
+  NotificationBellButton,
+  NotificationCenterPanel,
+  NotificationCenterProvider,
+} from './os/components/NotificationCenter.jsx';
 
 // Each page loads when first opened, so the first screen starts fast.
 import { useResearchSummary } from './os/research.js';
@@ -1138,6 +1143,7 @@ function RecordSearch({ autoFocus, onDone }) {
     { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › Assistant and AI', path: '/settings/assistant', ownerOnly: true, action: true },
     { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', ownerOnly: true, action: true },
     { id: 'act-telegram', title: 'Open Telegram approvals', sub: 'Settings › Recipes & calls', path: '/settings/recipes', ownerOnly: true, action: true },
+    { id: 'act-notifications', title: 'Notification settings', sub: 'Settings › Notifications', path: '/settings/notifications', action: true },
     { id: 'act-shortcuts', title: 'Show keyboard shortcuts', sub: 'Press ? anytime', onSelect: () => window.dispatchEvent(new Event('nectar:shortcuts')), action: true },
   ].filter((a) => !a.ownerOnly || session.status !== 'ready' || session.isOwner);
   const matchedActions = term.length < 2
@@ -1327,54 +1333,6 @@ function QuickCreateMenu() {
   );
 }
 
-function NotificationBell({ section }) {
-  const session = useSession();
-  const [pendingCount, setPendingCount] = useState(0);
-
-  useEffect(() => {
-    if (session.status !== 'ready' || !session.isOwner) {
-      setPendingCount(0);
-      return undefined;
-    }
-    let live = true;
-    const loadCount = () => {
-      api.get('/api/approvals', { status: 'pending', limit: 20 })
-        .then((rows) => {
-          if (live) setPendingCount(Array.isArray(rows) ? rows.length : 0);
-        })
-        .catch(() => {
-          if (live) setPendingCount(0);
-        });
-    };
-    loadCount();
-    window.addEventListener('nectar:approvals', loadCount);
-    return () => {
-      live = false;
-      window.removeEventListener('nectar:approvals', loadCount);
-    };
-  }, [session.status, session.isOwner, section]);
-
-  return (
-    <a
-      href="#/"
-      aria-label={pendingCount > 0 ? `${pendingCount} pending approvals` : 'Notifications'}
-      title={pendingCount > 0 ? `${pendingCount} pending approval${pendingCount === 1 ? '' : 's'} on Today` : 'Today & approvals'}
-      className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-muted shadow-card transition hover:border-teal/40 hover:bg-paper hover:text-ink"
-    >
-      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-        <path d="M13.7 21a2 2 0 0 1-3.4 0" />
-      </svg>
-      {pendingCount > 0 && (
-        <span
-          className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white"
-          aria-hidden="true"
-        />
-      )}
-    </a>
-  );
-}
-
 const SHORTCUT_CHORDS = [
   { key: 't', id: 'today', path: '/', label: 'Today' },
   { key: 'd', id: 'deals', path: '/deals', label: 'Deals pipeline' },
@@ -1444,7 +1402,7 @@ function TopBar({ section, onOpenShortcuts }) {
       </div>
       <div className="flex shrink-0 items-center gap-2 text-sm">
         <QuickCreateMenu />
-        <NotificationBell section={section} />
+        <NotificationBellButton />
         <button
           type="button"
           onClick={onOpenShortcuts}
@@ -1696,6 +1654,7 @@ function Shell() {
           <Logo small />
           <div className="ml-auto flex items-center gap-0.5">
             <div ref={setFeedbackSlot} />
+            <NotificationBellButton mobile />
             <button
               type="button"
               onClick={() => setSearchOpen((o) => !o)}
@@ -1719,7 +1678,7 @@ function Shell() {
       )}
       <div className="lg:ml-[216px]"><TopBar section={section} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
       <main className={cx('lg:ml-[216px]', fullBleed ? 'p-0' : 'main-mobile-pad px-3.5 py-3 sm:px-5 sm:py-3.5 lg:px-6 lg:py-4')}>
-        <div className={cx('mx-auto', fullBleed ? 'max-w-none' : section === 'deals' || section === 'dashboards' || section === 'contacts' || section === 'companies' || section === 'recipes' || section === 'calls' ? 'max-w-[1640px]' : 'max-w-[1440px]')}>
+        <div className={cx('mx-auto', fullBleed ? 'max-w-none' : section === 'deals' || section === 'dashboards' || section === 'contacts' || section === 'companies' || section === 'recipes' || section === 'calls' || section === 'tasks' || section === 'projects' || section === 'project' ? 'max-w-[1640px]' : 'max-w-[1440px]')}>
           {dealArea && section !== 'deal' && !(section === 'outreach' && id) && <DealsSubnav section={section} />}
           {server.status === 'error' && <div role="alert" className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Deals could not be saved. {server.error}</div>}
           <PageErrorBoundary key={route.join('/')}>
@@ -1736,6 +1695,7 @@ function Shell() {
       {!fullBleed && <MobileBottomNav active={active} onOpenMore={() => setMenuOpen(true)} />}
       {section !== 'chat' && !(section === 'email' && id) && <Suspense fallback={null}><ChatLauncher /></Suspense>}
       <Suspense fallback={null}><FeedbackTab route={route} mobileSlot={feedbackSlot} /></Suspense>
+      <NotificationCenterPanel />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
@@ -1745,9 +1705,11 @@ export default function App() {
   return (
     <StoreProvider>
       <SessionProvider>
-        <ConfirmProvider>
-          <Shell />
-        </ConfirmProvider>
+        <NotificationCenterProvider>
+          <ConfirmProvider>
+            <Shell />
+          </ConfirmProvider>
+        </NotificationCenterProvider>
       </SessionProvider>
     </StoreProvider>
   );

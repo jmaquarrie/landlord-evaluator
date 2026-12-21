@@ -12,6 +12,8 @@ export async function checkTaskLinks(db, task, before) {
     throw badRequest('Each checklist item needs text and a completion flag.');
   if (task.tags !== undefined && (!Array.isArray(task.tags) || task.tags.some(tag => typeof tag !== 'string')))
     throw badRequest('Use a list of tags.');
+  if (task.start_on && task.due_on && String(task.start_on).slice(0, 10) > String(task.due_on).slice(0, 10))
+    throw badRequest('Start date cannot be after due date.');
   if (!task.parent_id && !task.depends_on?.length) return;
   if (task.depends_on && !Array.isArray(task.depends_on)) throw badRequest('Choose tasks as dependencies.');
   await db.query('SELECT id FROM projects WHERE id=$1 FOR UPDATE', [task.project_id]);

@@ -1,22 +1,22 @@
-import {ActivityButton} from '../components/Activity.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, EmptyState, Modal, Notice, Segmented, Select, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Notice, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { AttachmentsPanel, ErrorNotice, Loading, RequireServer } from '../components.jsx';
-import { confirmDialog } from '../ConfirmDialog.jsx';
+import { ErrorNotice, Loading, RequireServer } from '../components.jsx';
 import { dayMonth, daysUntil, initials } from '../format.js';
 import { NewProjectModal, ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
 import { states, priorities, groupBy, outline, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
+import GanttChart from '../components/GanttChart.jsx';
+import TaskBoard from '../components/TaskBoard.jsx';
+import TaskEditorModal from '../components/TaskEditorModal.jsx';
 
 const tones = {
   todo:'bg-slate-100 text-slate-600', active:'bg-sky-100 text-sky-800',
   waiting:'bg-amber-100 text-amber-900', done:'bg-teal-soft text-teal',
 };
 const flags = {urgent:'text-rose-600',high:'text-orange-600',normal:'text-sky-700',low:'text-muted'};
-const options = obj => Object.entries(obj).map(([value,label]) => ({value,label}));
 const path = id => id ? '/tasks/'+encodeURIComponent(id) : '/tasks';
 const box = 'h-9 min-w-0 rounded-md border border-line bg-white px-2.5 text-sm focus:border-teal';
 const grid = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 md:grid-cols-[minmax(0,1fr)_115px_110px_88px_85px_auto]';
@@ -24,6 +24,7 @@ const shapes = {
   List:'M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1',
   Board:'M3 4h5v16H3zM11 4h4v10h-4zM18 4h4v13h-4z',
   Calendar:'M3 5h18v16H3zM7 3v5M17 3v5M3 10h18',
+  Gantt:'M3 5h8v3H3zM7 11h10v3H7zM12 17h9v3h-9z',
   Child:'M5 4v11h14m-5-5 5 5-5 5',
   Folder:'M3 6h7l2 2h9v12H3z',
   Flag:'M5 21V4c5-4 9 4 15 0v10c-6 4-10-4-15 0',
@@ -122,7 +123,6 @@ function Workspace({projectId,taskId}) {
   const setOneShotTask=task=>navigate('/recipes/new?once=task&target='+encodeURIComponent(task.id));
   const [error,setError] = useState(null);
   const [busy,setBusy] = useState(false);
-  const [drag,setDrag] = useState(null);
   const people = useMemo(()=>new Map((contacts.data || []).map(c=>[c.id,c.name])),[contacts.data]);
   const propById = useMemo(()=>new Map((propertiesLoad.data || []).map(pr=>[pr.id,pr])),[propertiesLoad.data]);
   const all = projects.data || [];
@@ -133,7 +133,6 @@ function Workspace({projectId,taskId}) {
   const entities = session.entities.filter(e=>session.canWrite(e.id));
   const rows = (tasks.data || []).filter(t=>byProject.has(t.project_id));
   const byId = new Map(rows.map(t=>[t.id,t]));
-  const children = groupBy(rows,'parent_id');
   const due = t => t.due_on && !t.done_at && daysUntil(t.due_on)<0;
   const person = t => people.get(t.owner_contact_id) || t.data?.owner;
   const blocked = t => t.depends_on?.some(id=>!byId.get(id)?.done_at);
@@ -237,7 +236,7 @@ function Workspace({projectId,taskId}) {
       <select className={box+' mb-2 max-w-full font-semibold'} aria-label="Project" value={projectId||''} onChange={e=>navigate(path(e.target.value))}>
         <option value="">All projects</option>{all.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
-      <div className="flex gap-1">{['List','Board','Calendar'].map(v=><button key={v} onClick={()=>{setView(v);sessionStorage.setItem('nectar:taskView',v);}} aria-pressed={view===v}
+      <div className="flex gap-1">{['List','Board','Calendar','Gantt'].map(v=><button key={v} onClick={()=>{setView(v);sessionStorage.setItem('nectar:taskView',v);}} aria-pressed={view===v}
         className={cx('flex items-center gap-1.5 border-b-2 px-3 py-3 text-sm font-medium',view===v?'border-teal text-teal':'border-transparent text-muted hover:text-ink')}><Icon name={v}/>{v}</button>)}</div>
       {current && <a href={'#/project/'+current.id} className="ml-auto mb-2 text-sm text-teal">Project details</a>}
     </div>
@@ -260,49 +259,36 @@ function Workspace({projectId,taskId}) {
     {!scope.length ? <EmptyState title="Start your first project" body={entities.length?'Create a blank project or use a template to schedule your tasks.':'A project needs an owning entity with write access.'}
       action={entities.length ? <Button variant="primary" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>New project</Button> : session.isOwner && <a href="#/settings/entities" className="text-teal underline">Manage entities</a>}/> :
     filtered && !matches.length ? <EmptyState title="No matching tasks" body="Try another search or clear the filters."/> :
+    view==='Gantt' ? <GanttChart
+      cards={cards}
+      people={people}
+      singleProject={Boolean(projectId)}
+      canWriteProject={(proj) => session.canWrite(proj.entity_id)}
+      onTaskClick={setEditor}
+      onUpdateTask={(task, patch) => save(task, patch)}
+      onAddTask={writable.length ? (proj) => add(proj) : null}
+    /> :
     view==='Calendar' ? <ProjectsCalendar cards={cards} onTask={setEditor}/> :
-    view==='Board' ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {Object.entries(states).map(([key,label])=>{
-        const items=matches.filter(t=>statusOf(t)===key);
-        return <section key={key} aria-label={label} onDragOver={e=>e.preventDefault()} onDrop={e=>{
-          e.preventDefault(); change(byId.get(drag),key);setDrag(null);
-        }} className={cx('min-h-32 rounded-xl bg-black/[.035] p-2',drag && 'ring-1 ring-teal/25')}>
-          <div className="mb-2 flex items-center gap-2 p-1">
-            <h2 className={cx('rounded-md px-2 py-1 text-xs font-semibold',tones[key])}>{label}</h2>
-            <span className="text-xs text-muted">{items.length}</span>
-            {writable.length>0 && key!=='done' && <button className="ml-auto px-2 text-lg text-muted" aria-label={'Add to '+label} onClick={()=>add(writable[0],null,key)}>+</button>}
-          </div>
-          {items.map(t=>{
-            const project=byProject.get(t.project_id);
-            const nested=children.get(t.id)||[];
-            return <article key={t.id} draggable={session.canWrite(project.entity_id)}
-              onDragStart={e=>{e.dataTransfer.setData('text/plain',t.id);setDrag(t.id);}} onDragEnd={()=>setDrag(null)}
-              className="mb-2 rounded-lg border border-line bg-white p-3 shadow-sm hover:border-teal/50">
-              <button className="block w-full space-y-2 text-left" onClick={()=>setEditor(t)}>
-                <span className="block truncate text-xs text-muted">{byId.get(t.parent_id)?.name || project.name}</span>
-                <span className="block break-words text-sm font-semibold">{t.name}</span>
-                {hints(t)}
-                {nested.length>0 && <span className="block text-xs text-muted">{nested.filter(x=>x.done_at).length}/{nested.length} subtasks</span>}
-                <span className="flex items-center justify-between">{flag(t)}{date(t)}</span>
-              </button>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-line pt-2">{avatar(t)}
-                <div className="flex items-center gap-1">
-                  <TaskAddMenu
-                    taskName={t.name}
-                    canSubtask={session.canWrite(project.entity_id)}
-                    canOneShot={session.isOwner}
-                    onSubtask={() => add(project, t)}
-                    onOneShot={() => setOneShotTask(t)}
-                  />
-                  {badge(t)}
-                </div>
-              </div>
-            </article>;
-          })}
-          {!items.length && <p className="py-4 text-center text-xs text-muted">No tasks</p>}
-        </section>;
-      })}
-    </div> :
+    view==='Board' ? <TaskBoard
+      tasks={matches}
+      allTasks={rows}
+      projectById={byProject}
+      people={people}
+      canWriteProject={(proj) => session.canWrite(proj.entity_id)}
+      busy={busy}
+      onTaskClick={setEditor}
+      onStatusChange={change}
+      onAddTask={writable.length ? (stateKey) => add(writable[0], null, stateKey) : null}
+      renderTaskMenu={(t, proj) => (
+        <TaskAddMenu
+          taskName={t.name}
+          canSubtask={proj ? session.canWrite(proj.entity_id) : false}
+          canOneShot={session.isOwner}
+          onSubtask={() => add(proj, t)}
+          onOneShot={() => setOneShotTask(t)}
+        />
+      )}
+    /> :
     <div className="space-y-4">
       {propertyBuckets.map(({ pid, property, cards: propCards }) => {
         const openCount = propCards.reduce((s, c) => s + (c.prog.total - c.prog.done), 0);
@@ -434,7 +420,7 @@ function Workspace({projectId,taskId}) {
     {creating && <NewProjectModal entities={entities} defaultEntity={creating.entity_id || entities.find(e=>e.id===session.entity?.id)?.id}
       defaults={creating.property_id ? { property_id: creating.property_id } : {}} onClose={()=>setCreating(null)}
       onSaved={()=>{setCreating(null); projects.reload();}}/>}
-    {edit && <TaskEditor key={edit.id||'new'} task={edit} projects={edit.id?scope:writable} rows={rows} people={people}
+    {edit && <TaskEditorModal key={edit.id||'new'} task={edit} projects={edit.id?scope:writable} rows={rows} people={people}
       canWrite={session.canWrite(byProject.get(edit.project_id).entity_id)} isOwner={session.isOwner}
       onOneShot={edit.id ? () => setOneShotTask(edit) : null}
       onClose={close}
@@ -442,122 +428,4 @@ function Workspace({projectId,taskId}) {
       onDelete={async()=>{await api.del('/api/tasks/'+edit.id);tasks.setData(list=>list.filter(t=>t.id!==edit.id));close();}}
       onComment={replace}/>}
   </div>;
-}
-
-function TaskEditor({task,projects,rows,people,canWrite,isOwner,onOneShot,onClose,onSave,onDelete,onComment}) {
-  const [form,setForm] = useState({
-    project_id:task.project_id, parent_id:task.parent_id||'', name:task.name||'', stage:task.stage||'',
-    owner_contact_id:task.owner_contact_id||'', due_on:task.due_on||'', priority:task.priority||'normal',
-    description:task.description||'', checklist:task.checklist||[], depends_on:task.depends_on||[],
-    state:statusOf(task), tags:(task.tags||[]).join(', '),
-  });
-  const [comments,setComments] = useState(task.comments||[]);
-  const [comment,setComment] = useState('');
-  const [error,setError] = useState(null);
-  const [busy,setBusy] = useState(false);
-  const set = changes => setForm(f=>({...f,...changes}));
-  const same = rows.filter(t=>t.project_id===form.project_id && t.id!==task.id);
-  const field = key => ({value:form[key],onChange:value=>set({[key]:value})});
-  async function act(fn) {
-    setBusy(true);setError(null);
-    try {await fn();} catch(e){setError(e);} finally {setBusy(false);}
-  }
-  function save() {
-    const {state,tags,...values}=form;
-    const patch = {...values, name:values.name.trim(), parent_id:values.parent_id||null,
-      due_on:values.due_on||null,owner_contact_id:values.owner_contact_id||null,
-      tags:[...new Set(tags.split(',').map(s=>s.trim()).filter(Boolean))],
-      checklist:values.checklist.filter(c=>c.text.trim()),...statusPatch(task,state)};
-    if (task.id) {
-      delete patch.project_id;
-      for (const key of Object.keys(patch)) {
-        if (JSON.stringify(patch[key])===JSON.stringify(task[key])) delete patch[key];
-      }
-      if (state===statusOf(task)) {delete patch.work_state; delete patch.done_at;}
-    }
-    act(()=>onSave(patch));
-  }
-  async function remove() {
-    if (await confirmDialog({title:'Delete task',message:'Delete “'+task.name+'” and its comments? This cannot be undone.'})) act(onDelete);
-  }
-  const close = () => {if(!busy) onClose();};
-  return <Modal open wide title={task.id ? 'Task details' : form.parent_id ? 'New subtask' : 'New task'} onClose={close}
-    footer={<>
-      {task.id && canWrite && <Button className="mr-auto" variant="danger" disabled={busy} onClick={remove}>Delete</Button>}
-      <ActivityButton type="task" id={task.id}/>
-      {task.id && isOwner && <Button disabled={busy} onClick={()=>window.dispatchEvent(new CustomEvent('nectar:ask-task',{detail:task.id}))}>Ask Hermes</Button>}
-      {task.id && isOwner && onOneShot && (
-        <Button disabled={busy} onClick={() => { close(); onOneShot(); }}>
-          + 1-shot recipe
-        </Button>
-      )}
-      <Button onClick={close}>{canWrite?'Cancel':'Close'}</Button>
-      {canWrite && <Button variant="primary" disabled={busy || !form.name.trim()} onClick={save}>{task.id?'Save changes':form.parent_id?'Create subtask':'Create task'}</Button>}
-    </>}>
-    <div className="space-y-4 text-left">
-      <fieldset disabled={busy || !canWrite} className="min-w-0 space-y-3">
-        <TextInput autoFocus label="Task name" placeholder="What needs doing?" {...field('name')}/>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Select label="Project" value={form.project_id} disabled={!!task.id || !!task.parent_id}
-            onChange={id=>set({project_id:id,parent_id:'',depends_on:[],stage:projects.find(p=>p.id===id)?.stage||'Tasks'})}
-            options={projects.map(p=>({value:p.id,label:p.name}))}/>
-          <Select label="Parent task" {...field('parent_id')} options={[{value:'',label:'Top level'},...same.map(t=>({value:t.id,label:t.name}))]}/>
-        </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Select label="Status" {...field('state')} options={options(states)}/>
-          <Select label="Priority" {...field('priority')} options={options(priorities)}/>
-          <Select label="Assignee" {...field('owner_contact_id')} options={[{value:'',label:task.data?.owner || 'Unassigned'},...[...people].map(([value,label])=>({value,label}))]}/>
-          <TextInput label="Due date" type="date" {...field('due_on')}/>
-        </div>
-        <TextArea rows={2} label="Description" placeholder="Add notes or instructions…" {...field('description')}/>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TextInput label="Tags" placeholder="Separate with commas" {...field('tags')}/>
-          <TextInput label="Project stage" {...field('stage')}/>
-        </div>
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-sm font-semibold">
-            Checklist · {form.checklist.filter(i=>i.done).length}/{form.checklist.length}
-            {canWrite && <Button size="sm" onClick={()=>set({checklist:[...form.checklist,{text:'',done:false}]})}>+ Add item</Button>}
-          </div>
-          {form.checklist.map((item,i)=>{
-            const change = patch=>set({checklist:form.checklist.map((v,j)=>i===j?{...v,...patch}:v)});
-            return <div key={i} className="flex items-center gap-2">
-              <input type="checkbox" aria-label={'Check item '+(i+1)} checked={item.done} onChange={e=>change({done:e.target.checked})}/>
-              <input className={box+' flex-1'} aria-label={'Checklist item '+(i+1)} value={item.text} onChange={e=>change({text:e.target.value})}/>
-              <Button variant="ghost" aria-label="Remove item" onClick={()=>set({checklist:form.checklist.filter((_,j)=>i!==j)})}>×</Button>
-            </div>;
-          })}
-        </div>
-        {same.length>0 && <details>
-          <summary className="cursor-pointer text-sm font-semibold">Dependencies · {form.depends_on.length}</summary>
-          <div className="mt-1 max-h-44 overflow-auto">
-            {same.map(t=><label key={t.id} className="flex items-center gap-2 py-1 text-sm">
-              <input type="checkbox" checked={form.depends_on.includes(t.id)} onChange={e=>set({depends_on:e.target.checked?[...form.depends_on,t.id]:form.depends_on.filter(id=>id!==t.id)})}/>
-              {t.name} {t.done_at?'✓':''}
-            </label>)}
-          </div>
-        </details>}
-      </fieldset>
-      {task.id && <>
-        <section className="space-y-2 border-t border-line pt-3 text-sm">
-          <h3 className="font-semibold">Comments</h3>
-          {comments.map((c,i)=><div key={i} className="rounded-md bg-paper p-2">
-            <p className="text-xs text-muted">{c.author} · {new Date(c.at).toLocaleString('en-GB')}</p>
-            <p className="whitespace-pre-wrap break-words">{c.text}</p>
-          </div>)}
-          {canWrite && <div className="flex gap-2">
-            <input className={box+' flex-1'} aria-label="Comment" placeholder="Write a comment…" value={comment} disabled={busy} onChange={e=>setComment(e.target.value)}/>
-            <Button disabled={busy || !comment.trim()} onClick={()=>act(async()=>{
-              const row=await api.post('/api/tasks/'+task.id+'/comments',{text:comment});
-              onComment(row);setComments(row.comments);setComment('');
-            })}>Post</Button>
-          </div>}
-        </section>
-        <details><summary className="cursor-pointer text-sm font-semibold">Attachments</summary>
-          <AttachmentsPanel recordType="task" recordId={task.id} canWrite={canWrite}/>
-        </details>
-      </>}
-      <ErrorNotice error={error}/>
-    </div>
-  </Modal>;
 }
