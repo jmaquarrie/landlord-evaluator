@@ -1,0 +1,200 @@
+// Notification Center API tests: aggregation, most-recent-first ordering,
+// hide-only dismissals, restore, per-type settings, and entity filtering.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { connectMemory, migrate } from '../src/db.js';
+import { buildApp } from '../src/app.js';
+
+let db;
+let app;
+const ids = {};
+
+const call = async (method, url, payload) => {
+  const res = await app.inject({ method, url, payload });
+  return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : null };
+};
+
+beforeAll(async () => {
+  db = await connectMemory();
+  await migrate(db);
+  app = await buildApp({ db, attachmentsDir: await mkdtemp(path.join(tmpdir(), 'notif-')) });
+
+  // Seed entities, properties, project, and tasks
+  ids.entA = (await call('POST', '/api/entities', { name: 'Alpha Ltd', kind: 'ltd_company' })).body.id;
+  ids.entB = (await call('POST', '/api/entities', { name: 'Beta Joint', kind: 'joint' })).body.id;
+  ids.propA = (await call('POST', '/api/properties', { entity_id: ids.entA, name: '12 Sample Street' })).body.id;
+  ids.propB = (await call('POST', '/api/properties', { entity_id: ids.entB, name: '34 Other Road' })).body.id;
+  ids.projA = (await call('POST', '/api/projects', { name: 'Boiler Refurb', entity_id: ids.entA, property_id: ids.propA })).body.id;
+  ids.projB = (await call('POST', '/api/projects', { name: 'Roof Repair', entity_id: ids.entB, property_id: ids.propB })).body.id;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const t1 = Date.now() - 40 * 60000;
+  const t2 = Date.now() - 30 * 60000;
+  const t3 = Date.now() - 20 * 60000;
+  const t4 = Date.now() - 10 * 60000;
+  const t5 = Date.now() - 2 * 60000;
+
+  // 1. Task due today (oldest of our 5 seeded timestamps via updated_at)
+  ids.taskToday = (await call('POST', '/api/tasks', { project_id: ids.projA, name: 'Book gas engineer', due_on: today })).body.id;
+  await db.query('UPDATE tasks SET created_at = $2, updated_at = $2 WHERE id = $1', [ids.taskToday, new Date(t1).toISOString()]);
+
+  // Task on entity B due today
+  ids.taskB = (await call('POST', '/api/tasks', { project_id: ids.projB, name: 'Check loft tiles', due_on: today })).body.id;
+  await db.query('UPDATE tasks SET created_at = $2, updated_at = $2 WHERE id = $1', [ids.taskB, new Date(t1 - 60000).toISOString()]);
+
+  // Future task (should NOT appear)
+  const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  ids.taskFuture = (await call('POST', '/api/tasks', { project_id: ids.projA, name: 'Future task', due_on: nextWeek })).body.id;
+
+  // 2. New transcript call (no urgent/action items, has transcript)
+  ids.callTranscript = 'call-transcript-1';
+  await db.query(
+    `INSERT INTO call_records (id, direction, provider, provider_call_id, from_number, property_id, started_at, status, transcript, summary, action_items, triage, inbox_state, created_at, updated_at)
+     VALUES ($1, 'inbound', 'mock', 'mock-t-1', '+447700900111', $2, $3, 'completed', $4::jsonb, 'Caller confirmed keys ready', '[]'::jsonb, '{"urgency":"normal","category":"agent","reasons":[]}'::jsonb, 'new', $3, $3)`,
+    [ids.callTranscript, ids.propA, new Date(t2).toISOString(), JSON.stringify([{ speaker: 'caller', text: 'Keys are ready to collect.', atSec: 4 }])],
+  );
+
+  // 3. Call needing action (action items + urgent)
+  ids.callAction = 'call-action-1';
+  await db.query(
+    `INSERT INTO call_records (id, direction, provider, provider_call_id, from_number, property_id, started_at, status, transcript, summary, action_items, triage, inbox_state, created_at, updated_at)
+     VALUES ($1, 'inbound', 'mock', 'mock-a-1', '+447700900222', $2, $3, 'completed', $4::jsonb, 'Boiler leak reported', $5::jsonb, '{"urgency":"urgent","category":"trade","reasons":["leak"]}'::jsonb, 'new', $3, $3)`,
+    [
+      ids.callAction,
+      ids.propA,
+      new Date(t3).toISOString(),
+      JSON.stringify([{ speaker: 'caller', text: 'There is water under the boiler.', atSec: 2 }]),
+      JSON.stringify(['Call plumber immediately']),
+    ],
+  );
+
+  // 4. Urgent email
+  ids.urgentEmail = 'email-urgent-1';
+  await db.query(
+    `INSERT INTO emails (id, message_id, direction, from_address, from_name, subject, received_at, property_id, status, needs_attention, attention_level, attention_reason, summary, created_at, updated_at)
+     VALUES ($1, '<urgent-1@example.com>', 'in', 'agent@sample.co.uk', 'Sarah Agent', 'Urgent: water leak at 12 Sample Street', $2, $3, 'new', true, 'urgent', 'Emergency leak requires approval', 'Tenant called about leak', $2, $2)`,
+    [ids.urgentEmail, new Date(t4).toISOString(), ids.propA],
+  );
+
+  // 5. Pending approval (most recent)
+  ids.approval = 'approval-1';
+  await db.query(
+    `INSERT INTO approvals (id, kind, title, summary, payload, entity_id, executor, status, created_at, updated_at)
+     VALUES ($1, 'email', 'Send emergency repair approval', 'Approve £240 callout', '{"action":"send_email"}'::jsonb, $2, 'n8n', 'pending', $3, $3)`,
+    [ids.approval, ids.entA, new Date(t5).toISOString()],
+  );
+});
+
+afterAll(async () => {
+  await app.close();
+  await db.close();
+});
+
+describe('Notification Center API', () => {
+  it('returns items needing attention ordered most recent first', async () => {
+    const res = await call('GET', '/api/notifications');
+    expect(res.status).toBe(200);
+    const { items, total, urgentCount } = res.body;
+
+    expect(total).toBe(6);
+    expect(urgentCount).toBeGreaterThanOrEqual(2); // urgent email + urgent call
+    expect(items.some((i) => i.record_id === ids.taskFuture)).toBe(false);
+
+    // Check types are all present
+    const types = items.map((i) => i.type);
+    expect(types).toContain('approval');
+    expect(types).toContain('email_urgent');
+    expect(types).toContain('call_action');
+    expect(types).toContain('call_transcript');
+    expect(types).toContain('task_due');
+
+    // Verify strict descending timestamp order (top = most recent)
+    for (let i = 1; i < items.length; i += 1) {
+      expect(Date.parse(items[i - 1].occurred_at)).toBeGreaterThanOrEqual(Date.parse(items[i].occurred_at));
+    }
+    expect(items[0].id).toBe(`approval:${ids.approval}`);
+    expect(items[1].id).toBe(`email_urgent:${ids.urgentEmail}`);
+    expect(items[2].id).toBe(`call_action:${ids.callAction}`);
+    expect(items[3].id).toBe(`call_transcript:${ids.callTranscript}`);
+  });
+
+  it('filters entity-scoped items when entity_id is passed', async () => {
+    const res = await call('GET', `/api/notifications?entity_id=${ids.entB}`);
+    expect(res.status).toBe(200);
+    const taskIds = res.body.items.filter((i) => i.type === 'task_due').map((i) => i.record_id);
+    expect(taskIds).toEqual([ids.taskB]);
+    expect(res.body.items.some((i) => i.record_id === ids.taskToday)).toBe(false);
+  });
+
+  it('dismisses an item by hiding it only without changing the underlying record', async () => {
+    const itemKey = `email_urgent:${ids.urgentEmail}`;
+    const dismiss = await call('POST', '/api/notifications/dismiss', { item_key: itemKey });
+    expect(dismiss.status).toBe(200);
+    expect(dismiss.body.dismissed).toEqual([itemKey]);
+
+    // Hidden from default feed
+    const after = await call('GET', '/api/notifications');
+    expect(after.body.items.some((i) => i.id === itemKey)).toBe(false);
+    expect(after.body.dismissedCount).toBe(1);
+
+    // Underlying email is completely untouched
+    const emailRow = (await db.query('SELECT status, needs_attention FROM emails WHERE id = $1', [ids.urgentEmail])).rows[0];
+    expect(emailRow.status).toBe('new');
+    expect(emailRow.needs_attention).toBe(true);
+
+    // Visible when include_dismissed=true
+    const withDismissed = await call('GET', '/api/notifications?include_dismissed=true');
+    const hiddenItem = withDismissed.body.items.find((i) => i.id === itemKey);
+    expect(hiddenItem).toBeTruthy();
+    expect(hiddenItem.dismissed).toBe(true);
+
+    // Restore brings it back
+    const restore = await call('DELETE', `/api/notifications/dismiss/${encodeURIComponent(itemKey)}`);
+    expect(restore.status).toBe(200);
+    expect(restore.body.restored).toBe(1);
+    const restoredFeed = await call('GET', '/api/notifications');
+    expect(restoredFeed.body.items.some((i) => i.id === itemKey)).toBe(true);
+    expect(restoredFeed.body.dismissedCount).toBe(0);
+  });
+
+  it('removes disabled item types via notification settings and validates unknown types', async () => {
+    const bad = await call('PUT', '/api/notifications/settings', { disabledTypes: ['made_up_type'] });
+    expect(bad.status).toBe(400);
+
+    const save = await call('PUT', '/api/notifications/settings', {
+      disabledTypes: ['email_urgent', 'task_due'],
+    });
+    expect(save.status).toBe(200);
+    expect(save.body.disabledTypes).toEqual(['email_urgent', 'task_due']);
+
+    const feed = await call('GET', '/api/notifications');
+    expect(feed.body.disabledTypes).toEqual(['email_urgent', 'task_due']);
+    expect(feed.body.items.some((i) => i.type === 'email_urgent')).toBe(false);
+    expect(feed.body.items.some((i) => i.type === 'task_due')).toBe(false);
+    expect(feed.body.items.some((i) => i.type === 'call_action')).toBe(true);
+    expect(feed.body.items.some((i) => i.type === 'call_transcript')).toBe(true);
+
+    // Re-enable all types
+    const reset = await call('PUT', '/api/notifications/settings', { disabledTypes: [] });
+    expect(reset.status).toBe(200);
+    expect(reset.body.disabledTypes).toEqual([]);
+  });
+
+  it('clears items naturally once relevant actions are taken', async () => {
+    // Mark task done
+    const doneTask = await call('PATCH', `/api/tasks/${ids.taskToday}`, {
+      done_at: new Date().toISOString(),
+    });
+    expect(doneTask.status).toBe(200);
+
+    // Mark call read
+    const readCall = await call('POST', `/api/calls/${ids.callTranscript}/read`);
+    expect(readCall.status).toBe(200);
+
+    const feed = await call('GET', '/api/notifications');
+    expect(feed.body.items.some((i) => i.record_id === ids.taskToday)).toBe(false);
+    expect(feed.body.items.some((i) => i.record_id === ids.callTranscript)).toBe(false);
+  });
+});

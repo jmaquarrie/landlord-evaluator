@@ -2,6 +2,7 @@
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { badRequest } from './errors.js';
+import { NOTIFICATION_TYPE_SET, normalizeDisabledNotificationTypes } from '../../../src/lib/notifications.js';
 
 const scrypt = promisify(scryptCb);
 const SESSION_DAYS = 30;
@@ -130,6 +131,25 @@ export function validatePreferencesPatch(body = {}) {
         }
       }
       patch.sidebarNav = { order, hidden, itemOrder };
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'notifications')) {
+    const raw = body.notifications;
+    if (raw === null) {
+      patch.notifications = null;
+    } else if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw badRequest('notifications must be an object or null');
+    } else {
+      const rawDisabled = raw.disabledTypes ?? [];
+      if (!Array.isArray(rawDisabled)) {
+        throw badRequest('notifications.disabledTypes must be an array');
+      }
+      for (const item of rawDisabled) {
+        if (typeof item !== 'string' || !NOTIFICATION_TYPE_SET.has(item)) {
+          throw badRequest(`Unknown notification type: ${String(item)}`);
+        }
+      }
+      patch.notifications = { disabledTypes: normalizeDisabledNotificationTypes(rawDisabled) };
     }
   }
   if (!Object.keys(patch).length) {

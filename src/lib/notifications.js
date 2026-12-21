@@ -1,0 +1,190 @@
+// Shared notification item type definitions and helpers used by both the server and UI.
+
+export const NOTIFICATION_GROUPS = [
+  { id: 'comms', label: 'Urgent & communications' },
+  { id: 'schedule', label: 'Tasks & schedule' },
+  { id: 'portfolio', label: 'Portfolio & finance' },
+  { id: 'automation', label: 'Deals & automation' },
+];
+
+export const NOTIFICATION_TYPES = [
+  {
+    id: 'approval',
+    label: 'Pending approvals',
+    shortLabel: 'Approval',
+    description: 'Proposals waiting for your approve or reject decision (emails, recipes, edits, and invoices).',
+    group: 'comms',
+    ownerOnly: true,
+    tone: 'warning',
+  },
+  {
+    id: 'email_urgent',
+    label: 'Urgent emails',
+    shortLabel: 'Urgent email',
+    description: 'Incoming emails flagged as urgent that have not yet been marked done or ignored.',
+    group: 'comms',
+    ownerOnly: true,
+    tone: 'danger',
+  },
+  {
+    id: 'email_attention',
+    label: 'Emails needing reply',
+    shortLabel: 'Email',
+    description: 'Open incoming emails flagged as needing attention or a reply.',
+    group: 'comms',
+    ownerOnly: true,
+    tone: 'warning',
+  },
+  {
+    id: 'call_action',
+    label: 'Calls needing action',
+    shortLabel: 'Call action',
+    description: 'Unread calls marked urgent, with action items, voicemails, or missed and failed calls.',
+    group: 'comms',
+    ownerOnly: true,
+    tone: 'danger',
+  },
+  {
+    id: 'call_transcript',
+    label: 'New call transcripts',
+    shortLabel: 'Transcript',
+    description: 'Unread calls with a new transcript ready to review in Calls Inbox.',
+    group: 'comms',
+    ownerOnly: true,
+    tone: 'accent',
+  },
+  {
+    id: 'task_due',
+    label: 'Tasks due today & overdue',
+    shortLabel: 'Task due',
+    description: 'Open project tasks due today or overdue.',
+    group: 'schedule',
+    ownerOnly: false,
+    tone: 'warning',
+  },
+  {
+    id: 'viewing_upcoming',
+    label: 'Upcoming viewings & events',
+    shortLabel: 'Calendar',
+    description: 'Scheduled viewings and calendar events happening today or tomorrow.',
+    group: 'schedule',
+    ownerOnly: true,
+    tone: 'accent',
+  },
+  {
+    id: 'follow_up',
+    label: 'Contact follow-ups due',
+    shortLabel: 'Follow-up',
+    description: 'Contacts due today or overdue for a follow-up.',
+    group: 'schedule',
+    ownerOnly: false,
+    tone: 'neutral',
+  },
+  {
+    id: 'compliance',
+    label: 'Compliance due or missing',
+    shortLabel: 'Compliance',
+    description: 'Missing certificates or compliance checks due within 30 days.',
+    group: 'portfolio',
+    ownerOnly: false,
+    tone: 'danger',
+  },
+  {
+    id: 'statement_draft',
+    label: 'Agent statements to review',
+    shortLabel: 'Statement',
+    description: 'Letting agent statements waiting to be checked and posted.',
+    group: 'portfolio',
+    ownerOnly: true,
+    tone: 'warning',
+  },
+  {
+    id: 'renewal_due',
+    label: 'Loans, insurance & filings due',
+    shortLabel: 'Renewal',
+    description: 'Upcoming loan fixed-rate or term ends, insurance renewals, tenancy alerts, and company filings.',
+    group: 'portfolio',
+    ownerOnly: false,
+    tone: 'warning',
+  },
+  {
+    id: 'recipe_attention',
+    label: 'Recipe runs needing review',
+    shortLabel: 'Recipe',
+    description: 'Automated recipe runs awaiting approval or flagged by AI review.',
+    group: 'automation',
+    ownerOnly: true,
+    tone: 'warning',
+  },
+  {
+    id: 'opportunity_new',
+    label: 'New deal opportunities',
+    shortLabel: 'Opportunity',
+    description: 'Newly discovered listings waiting for review in Opportunities.',
+    group: 'automation',
+    ownerOnly: true,
+    tone: 'accent',
+  },
+];
+
+export const NOTIFICATION_TYPE_BY_ID = Object.fromEntries(
+  NOTIFICATION_TYPES.map((t) => [t.id, t]),
+);
+
+export const NOTIFICATION_TYPE_IDS = NOTIFICATION_TYPES.map((t) => t.id);
+
+export const NOTIFICATION_TYPE_SET = new Set(NOTIFICATION_TYPE_IDS);
+
+/** Returns the notification types visible to a user based on role. */
+export function availableNotificationTypes(isOwner = true) {
+  return NOTIFICATION_TYPES.filter((t) => isOwner || !t.ownerOnly);
+}
+
+/** Sanitises a list of disabled notification type IDs into a deduplicated valid array. */
+export function normalizeDisabledNotificationTypes(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    if (typeof item !== 'string' || !NOTIFICATION_TYPE_SET.has(item)) continue;
+    if (!seen.has(item)) {
+      seen.add(item);
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+/** Formats an ISO timestamp into a concise UK relative or short date-time label. */
+export function formatNotificationTime(iso, nowMs = Date.now()) {
+  if (!iso) return '';
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '';
+  const diffSec = Math.round((nowMs - ts) / 1000);
+  if (diffSec < 60 && diffSec >= -60) return 'Just now';
+  if (diffSec >= 60 && diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec >= 3600 && diffSec < 6 * 3600) return `${Math.floor(diffSec / 3600)}h ago`;
+
+  const d = new Date(ts);
+  const now = new Date(nowMs);
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  const yesterday = new Date(nowMs - 86400000);
+  const isYesterday =
+    d.getFullYear() === yesterday.getFullYear() &&
+    d.getMonth() === yesterday.getMonth() &&
+    d.getDate() === yesterday.getDate();
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  if (sameDay) return `Today, ${time}`;
+  if (isYesterday) return `Yesterday, ${time}`;
+  const sameYear = d.getFullYear() === now.getFullYear();
+  return d.toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(sameYear ? {} : { year: 'numeric' }),
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}

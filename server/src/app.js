@@ -29,6 +29,7 @@ import storageRoutes from './routes/storage.js';
 import { createStorage } from './domain/storage.js';
 import importRoutes from './routes/imports.js';
 import recipeRoutes from './routes/recipes.js';
+import notificationRoutes from './routes/notifications.js';
 import { accessFor, userFromToken, usersExist } from './domain/auth.js';
 
 /**
@@ -163,6 +164,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
     notify: agent.notify,
     runRecipes,
   });
+  await app.register(notificationRoutes, { db });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
 
   if (staticDir && existsSync(staticDir)) {

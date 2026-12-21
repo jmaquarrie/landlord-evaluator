@@ -20,6 +20,7 @@ import { ImportSection, LearnedWording, ListSettingCard } from './ImportPage.jsx
 import { PasswordButton } from '../Account.jsx';
 import { WorkflowSettings } from './WorkflowsPage.jsx';
 import RecipesSettings from './RecipesSettings.jsx';
+import NotificationSettings from './NotificationSettings.jsx';
 import { EnhancementsSettings } from '../Feedback.jsx';
 import { FieldModal, RECORD_TYPE_LABELS, slugKey } from '../fieldDefs.jsx';
 import {
@@ -34,6 +35,7 @@ import {
 const SECTIONS = [
   { id: 'server', label: 'Server and data' },
   { id: 'account', label: 'My account' },
+  { id: 'notifications', label: 'Notifications' },
   { id: 'fields', label: 'Custom fields' },
   { id: 'lists', label: 'Lists' },
   { id: 'templates', label: 'Project templates' },
@@ -72,8 +74,9 @@ export default function SettingsPage({ section = 'server' }) {
         <div className="min-w-0 space-y-3 sm:space-y-4">
           {active === 'server' ? <ServerSection /> : session.status !== 'ready' ? <ConnectPanel /> : (
             <>
-              {!session.isOwner && active !== 'account' && <Notice>Only an owner can change settings. You can see them here.</Notice>}
+              {!session.isOwner && active !== 'account' && active !== 'notifications' && <Notice>Only an owner can change settings. You can see them here.</Notice>}
               {active === 'account' && <AccountSection />}
+              {active === 'notifications' && <NotificationSettings />}
               {active === 'drive' && <StorageSettings />}
               {active === 'fields' && <FieldsSection />}
               {active === 'lists' && <ListsSection />}
