@@ -167,17 +167,34 @@ export default function DealPage({ id, tab = 'brr' }) {
           dark
           label="Money left in"
           value={gbpK(a.brr.moneyLeftIn)}
-          tone={a.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'success' : 'danger'}
-          hint={`Target ≤ ${gbpK(buyBox.maxLeftIn)}`}
+          tone={a.brr.directMortgage ? 'neutral' : (a.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'success' : 'danger')}
+          hint={a.brr.directMortgage ? 'Day-1 mortgage (no refi)' : `Target ≤ ${gbpK(buyBox.maxLeftIn)}`}
         />
-        <Stat label="Capital recycled" value={pct(a.brr.recycledPct, 0)} hint={`${gbpK(a.brr.released)} of ${gbpK(a.brr.cashIn)} back`} />
-        <Stat label="Cashflow after refi" value={`${gbpK(a.monthly)}/mo`} tone={a.monthly >= buyBox.minCashflow ? 'success' : a.monthly >= 0 ? 'warning' : 'danger'} hint="After tax" />
-        <Stat
-          label="Max offer"
-          value={a.maxOffer ? gbpK(a.maxOffer) : '—'}
-          tone={a.maxOffer >= (deal.askingPrice || 0) ? 'success' : 'neutral'}
-          hint={deal.askingPrice ? `${a.maxOffer >= deal.askingPrice ? 'At or above' : pct(1 - a.maxOffer / deal.askingPrice, 0) + ' below'} asking` : ''}
-        />
+        {a.brr.directMortgage ? (
+          <Stat
+            label="Equity after works"
+            value={gbpK(a.brr.equityAfterRefi)}
+            hint={`${gbpK(a.brr.refiLoan)} day-1 loan`}
+          />
+        ) : (
+          <Stat label="Capital recycled" value={pct(a.brr.recycledPct, 0)} hint={`${gbpK(a.brr.released)} of ${gbpK(a.brr.cashIn)} back`} />
+        )}
+        <Stat label={a.brr.directMortgage ? 'Monthly cashflow' : 'Cashflow after refi'} value={`${gbpK(a.monthly)}/mo`} tone={a.monthly >= buyBox.minCashflow ? 'success' : a.monthly >= 0 ? 'warning' : 'danger'} hint="After tax" />
+        {a.brr.directMortgage ? (
+          <Stat
+            label="Gross yield"
+            value={pct(a.grossYield, 1)}
+            tone={a.grossYield >= buyBox.minYield ? 'success' : 'warning'}
+            hint={`Target ≥ ${pct(buyBox.minYield, 1)}`}
+          />
+        ) : (
+          <Stat
+            label="Max offer"
+            value={a.maxOffer ? gbpK(a.maxOffer) : '—'}
+            tone={a.maxOffer >= (deal.askingPrice || 0) ? 'success' : 'neutral'}
+            hint={deal.askingPrice ? `${a.maxOffer >= deal.askingPrice ? 'At or above' : pct(1 - a.maxOffer / deal.askingPrice, 0) + ' below'} asking` : ''}
+          />
+        )}
         <Stat label="Deal score" value={a.score} tone={scoreTone(a.score)} hint={a.ceiling.status === 'unknown' ? 'ARV not checked yet' : `ARV ${a.ceiling.status === 'over' ? 'over' : a.ceiling.status === 'near' ? 'near' : 'within'} street ceiling`} />
       </div>}
 

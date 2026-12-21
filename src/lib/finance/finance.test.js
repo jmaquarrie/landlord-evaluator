@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { corporationTax, gainsTax, incomeTax, personalPropertyTax, purchaseTax } from './tax.js';
 import { balanceAfter, brrOfferIrr, calcBrr, computeIrr, holdYear, maxOffer, modelOfferPoints, monthlyPayment, project, requiredIcr, stressTests, xirr } from './deal.js';
-import { DEFAULT_ASSUMPTIONS, mergeAssumptions } from '../defaults.js';
+import { DEFAULT_ASSUMPTIONS, DEFAULT_BUY_BOX, mergeAssumptions } from '../defaults.js';
+import { analyseDeal, dealInputs } from '../analyse.js';
 import { ceilingCheck, excludeBulk, rankSectors, streetStats, postcodeSector } from '../evidence.js';
 import { parseListing } from '../signals.js';
 
@@ -252,3 +253,81 @@ describe('listing parser', () => {
     expect(p.signals).toEqual(expect.arrayContaining(['price-cut', 'modernisation', 'cash-only', 'auction']));
   });
 });
+
+describe('analyseDeal direct mortgage mode', () => {
+  it('preserves purchaseMode mortgage and monthsToRefi 0 in dealInputs', () => {
+    const inp = dealInputs({
+      purchasePrice: 99950,
+      refurbCost: 5000,
+      arv: 120000,
+      rent: 950,
+      purchaseMode: 'mortgage',
+      monthsToRefi: 0,
+    });
+    expect(inp.purchaseMode).toBe('mortgage');
+    expect(inp.monthsToRefi).toBe(0);
+  });
+
+  it('infers mortgage mode for legacy monthsToRefi 0 and respects explicit refinance with 0 months', () => {
+    const legacy = dealInputs({ purchasePrice: 99950, refurbCost: 5000, arv: 120000, rent: 950, monthsToRefi: 0 });
+    expect(legacy.purchaseMode).toBe('mortgage');
+    expect(legacy.monthsToRefi).toBe(0);
+
+    const refi0 = dealInputs({
+      purchasePrice: 99950,
+      refurbCost: 5000,
+      arv: 120000,
+      rent: 950,
+      purchaseMode: 'refinance',
+      monthsToRefi: 0,
+    });
+    expect(refi0.purchaseMode).toBe('refinance');
+    expect(refi0.monthsToRefi).toBe(0);
+  });
+
+  it('analyses direct mortgage deals consistently without flagging monthsToRefi as missing', () => {
+    const res = analyseDeal(
+      {
+        purchasePrice: 99950,
+        refurbCost: 5000,
+        arv: 120000,
+        rent: 950,
+        purchaseMode: 'mortgage',
+        monthsToRefi: 0,
+        research: true,
+      },
+      A,
+      DEFAULT_BUY_BOX,
+    );
+    expect(res.brr.directMortgage).toBe(true);
+    expect(res.brr.months).toBe(0);
+    expect(res.brr.refiLoan).toBeCloseTo(99950 * 0.75, 4);
+    expect(res.brr.equityAfterRefi).toBeCloseTo(120000 - 99950 * 0.75, 4);
+    expect(res.missing).not.toContain('monthsToRefi');
+    expect(res.needsAppraisal).toBe(false);
+  });
+
+  it('computes the expected non-refinance max offer under £40k SDLT threshold vs refinance at ARV', () => {
+    const customA = mergeAssumptions(A, {
+      purchase: { legals: 1650, survey: 400, otherFees: 0 },
+      refurb: { contingencyPct: 0.03 },
+      refi: { productFeePct: 0 },
+    });
+    const directInputs = dealInputs({
+      purchasePrice: 99950,
+      refurbCost: 5000,
+      arv: 120000,
+      rent: 950,
+      purchaseMode: 'mortgage',
+      monthsToRefi: 0,
+    });
+    const directBrr = calcBrr(directInputs, customA);
+    expect(directBrr.cashIn).toBeCloseTo(37185, 0);
+    expect(directBrr.moneyLeftIn).toBeCloseTo(directBrr.cashIn, 4);
+    expect(maxOffer(directInputs, customA, 10000)).toBe(11000);
+
+    const refi1mInputs = { ...directInputs, purchaseMode: 'refinance', monthsToRefi: 1 };
+    expect(maxOffer(refi1mInputs, customA, 10000)).toBeGreaterThan(80000);
+  });
+});
+
