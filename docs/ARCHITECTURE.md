@@ -297,7 +297,7 @@ sends `from_date`. Categories are read automatically on the first fetch.
 and `booksReport()`. Routes (members see their entities): `GET /api/reports/books?tax_year=|from=&to=[&entity_id=]`
 (totals, months, categories, properties, bank balances, unexplained count) and
 `GET /api/reports/bank-lines?from=&to=&q=&status=explained|unexplained[&entity_id=]`.
-UI: `src/os/pages/Books.jsx` (SyncBar, BooksOverview, Transactions, PropertyLinks, chart colours), Finance tabs
+UI: `src/os/pages/Books.jsx` (SyncBar, Transactions, PropertyLinks, chart colours), Finance tabs
 Overview and Transactions (`#/finance/ledger` redirects), property Money tab (read-only), `src/os/pages/DashboardsPage.jsx`
 (`#/dashboards`, setting `dashboards.widgets`).
 
@@ -333,7 +333,7 @@ FreeAgent card on Finance › Profit and loss).
   (`src/os/pages/ContactFields.jsx`) lists every field, edits values, stars fields and adds new ones (`src/os/fieldDefs.jsx`).
 - Project template `tpl-maintenance-v1` (`body.type = "maintenance"`; `templateOfType()` in `domain/projects.js`).
   `projectFromTemplate()` is the shared code behind `POST /api/projects/from-template`.
-- Email: `received_by` (own address in To/Cc from `email.ownAddresses` + `email_logging.ownAddresses`, else `mailbox`),
+- Email: `received_by` (own address in To/Cc from `email.accounts` (older: `email.ownAddresses`) + `email_logging.ownAddresses`, else `mailbox`),
   `maintenance` flag from list `maintenance_words`; `GET /api/email` also filters by `contact_id`, `domain`, `property_id`;
   `POST /api/email/:id/maintenance {property_id?, name?}` starts a Maintenance project linked to the email (`data.emailId`).
   `GET /api/email/capture-contact?email=` returns `{ email, domain, freeDomain, contact, company }` (what NectarOS has for

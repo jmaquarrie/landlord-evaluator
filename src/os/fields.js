@@ -38,16 +38,6 @@ export function complianceFields(rules) {
   ];
 }
 
-export function ledgerFields(categories) {
-  return [
-    { key: 'date', label: 'Date', type: 'date', required: true },
-    { key: 'amount', label: 'Amount (£)', type: 'money', required: true, hint: 'Money in is positive, money out negative' },
-    { key: 'category', label: 'Category', type: 'select', required: true, options: [{ value: '', label: 'Choose…' }, ...categories.map((c) => ({ value: c, label: c }))] },
-    { key: 'capital_or_revenue', label: 'Capital or revenue', type: 'select', options: [{ value: '', label: 'Not set' }, { value: 'revenue', label: 'Revenue (running cost)' }, { value: 'capital', label: 'Capital (improvement, adds to base cost)' }] },
-    { key: 'description', label: 'Description' },
-    { key: 'source', label: 'Source', hint: 'e.g. agent statement Nov 2026, FreeAgent' },
-  ];
-}
 
 export const RENT_FREQUENCIES = [
   { value: 'monthly', label: 'Monthly' }, { value: 'weekly', label: 'Weekly' }, { value: 'four_weekly', label: 'Every 4 weeks' },

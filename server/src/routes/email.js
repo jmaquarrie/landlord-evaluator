@@ -7,6 +7,8 @@ import { badRequest } from '../domain/errors.js';
 //   GET   /api/email?status=open|new|read|done|ignored&type=&q=&contact_id=&domain=&property_id=
 //   GET   /api/email/settings                  domains to read and how (for Hermes)
 //   GET   /api/email/senders                   who has written, per domain
+//   GET   /api/email/skipped                   what AI triage left out lately (sender and subject only)
+//   POST  /api/email/follow-address {address, follow?}  follow one sender (e.g. one AI skipped)
 //   GET   /api/email/:id                        the email, its files, drafts and earlier mail
 //   PATCH /api/email/:id {status?, property_id?}
 //   POST  /api/email/:id/drafts {instruction?}  AI draft (Hermes), saved as a draft
@@ -26,11 +28,12 @@ import { askAgent,defaultAgentFor } from '../domain/hermes.js';
 import {
   classifyEmailAttention, classifyPendingAttention, contactInbox, clipEmail, confirmInvoiceFromEmail, createDraft, discardDraft, emailCounts,
   emailSettings, extractInvoiceFromEmail, extractStatementFromEmail, getEmail, ingestEmail, ingestN8nEmail, listEmails, listEmailTags,
-  maintenanceFromEmail, sendingAddresses, rejectDraft, saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
+  maintenanceFromEmail, sendingAddresses, setFollowedSender, rejectDraft, saveDraft, sendDraft, sendersByDomain, updateEmail, writeDraft,
 } from '../domain/email.js';
 import { accessOf, actorOf } from './records.js';
 import { captureContact, lookupCapture } from '../domain/contactCapture.js';
 import { createTaskFromEmail, planEmailNextStep } from '../domain/nextStepAi.js';
+import { skippedByAi } from '../domain/emailTriage.js';
 
 export default async function emailRoutes(app, { db, storage, notify = null, fetchImpl = fetch, env = process.env, statementAi = aiConfig() }) {
   app.addHook('preHandler', async (req) => {
@@ -105,7 +108,7 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
   app.post('/api/email/n8n-ingest', { bodyLimit: 60 * 1024 * 1024 }, async (req, reply) => {
     const access = accessOf(req);
     const actor = access.automation && !req.headers['x-actor'] ? 'n8n' : actorOf(req);
-    const out = await ingestN8nEmail(db, req.body || {}, { storage, actor, notify, ai: statementAi, fetchImpl });
+    const out = await ingestN8nEmail(db, req.body || {}, { storage, actor, notify, ai: statementAi, env, fetchImpl });
     if (out.id && !out.duplicate) {reply.code(201); for (const wake of listeners) wake();}
     return out;
   });
@@ -130,9 +133,21 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
   app.get('/api/email/tags', async () => listEmailTags(db));
   app.get('/api/email/settings', async () => {
     const s = await emailSettings(db);
-    const own = s.includeSent === true ? sendingAddresses(s) : [];
-    return { domains: s.domains, contacts: s.contacts || [], lookbackDays: s.lookbackDays, sendVia: s.sendVia, autoDraft: s.autoDraft,
-      includeSent: own.length > 0, ownAddresses: own };
+    const sent = s.accounts.filter((a) => a.sent).map((a) => a.address);
+    const seen = (await db.query(
+      "SELECT lower(mailbox) AS mailbox, max(received_at) AS last_email FROM emails WHERE mailbox IS NOT NULL GROUP BY 1",
+    )).rows;
+    const last = new Map(seen.map((r) => [r.mailbox, r.last_email]));
+    return { accounts: s.accounts.map((a) => ({ ...a, last_email: last.get(a.address) || null })),
+      domains: s.domains, contacts: s.contacts || [], lookbackDays: s.lookbackDays, sendVia: s.sendVia, autoDraft: s.autoDraft,
+      aiTriage: s.aiTriage === true, includeSent: sent.length > 0, ownAddresses: sent };
+  });
+  app.get('/api/email/skipped', async (req) => skippedByAi(db, { limit: req.query.limit }));
+  app.post('/api/email/follow-address', async (req) => {
+    human(req);
+    const address = addressesIn(req.body?.address)[0];
+    if (!address) throw badRequest('Enter a full email address.');
+    return setFollowedSender(db, address, req.body?.follow !== false, actorOf(req));
   });
   app.get('/api/email/senders', async () => sendersByDomain(db));
   app.post('/api/email/classify-attention', async (req) => classifyPendingAttention(db, {

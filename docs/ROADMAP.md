@@ -200,7 +200,7 @@ page or Home Assistant, with token spend under the monthly cap.
 - [x] Invoices in FreeAgent: create (Finance › Invoices and the property's Invoices tab), refresh, mark sent, open in FreeAgent
 - [x] Profit and loss shows the selected entity's FreeAgent figures beside the app's
 - [x] Maintenance project type; emails that read like maintenance offer "Create maintenance task"
-- [x] Email shows which of your addresses received it (set them in Settings › Email › Replies › My addresses)
+- [x] Email shows which of your addresses received it (set them in Settings › Email › Email accounts)
 - [x] Letting agent on the property (Overview › Edit) with all emails recorded from that agent
 - [x] Today's approval list drops emails once they're done, ignored or answered
 - [ ] Next: email an invoice from FreeAgent through the approval queue; contact table columns for starred fields
@@ -273,3 +273,11 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] F-12, F-23 · Create named agents from connected profiles and provider models, switch them in chat and research, approve page changes and publish to Hermes or n8n. See [Agent Workshop](WORKSHOP.md).
 - [x] F-13 · Request a manual Hermes mailbox check in Email and report actual arrivals.
 - [x] F-19 · Schedule contact workflows from Engagement with editable drafts, AI assistance, removable templates and owner approvals.
+
+## Owner requests from 21 December 2026
+
+- [x] Simplify Settings: grouped menu (You, Connections, Workspace, Automation, Admin). Hermes chat and Assistant merged into AI and Hermes; Import moved into Server, data and import. Old links still open the right page.
+- [x] One Email settings page: a single list of email accounts (import every email, track sent mail, last email seen), one card for what counts as property mail, replies, the optional Hermes job and the contact lists that were in Rules. The n8n setup guide moved here from the Email page.
+- [x] AI triage for n8n importing every email: rules first, then the email agent decides property-related and urgent; skipped mail listed for review (migration 047, `domain/emailTriage.js`).
+- [x] Optimisation: Settings sections and the Drive picker load on demand (Settings chunk 155 kB to 86 kB, first load 326 kB to 306 kB); removed unused screens and duplicate email settings code.
+
