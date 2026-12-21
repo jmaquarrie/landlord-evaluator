@@ -262,16 +262,10 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
   return (
     <div className="space-y-4">
       <PageHeader
-        eyebrow="Analytics"
-        title="Custom Reports"
-        subtitle={`Build cross-object charts, tables and pivots across ${schema.objects.length} NectarOS object types.`}
+        title="Custom reports"
+        info={`Charts, tables and pivots across ${schema.objects.length} kinds of record.`}
         actions={(
-          <>
-            <Button onClick={() => navigate('/dashboards')}>Dashboards</Button>
-            {session.isOwner && (
-              <Button variant="accent" onClick={onStartBlank}>+ Create custom report</Button>
-            )}
-          </>
+          session.isOwner && <Button size="sm" variant="accent" onClick={onStartBlank}>+ New report</Button>
         )}
       />
 
@@ -681,7 +675,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                 className={cx(
                   'inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-xs font-medium transition',
                   selectedDashboardIds.length > 0
-                    ? 'border-teal bg-teal-soft text-teal'
+                    ? 'border-teal/40 bg-teal-soft text-teal'
                     : 'border-line bg-white text-muted hover:text-ink',
                 )}
               >

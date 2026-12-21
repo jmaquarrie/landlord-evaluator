@@ -3,6 +3,7 @@ import { addAreaSearch, readAreaSearches, removeAreaSearch } from '../lib/areaSe
 import { useStore } from '../state/store.jsx';
 import { salesByDistrict } from '../lib/data/landRegistry.js';
 import { postcodeSector, rankSectors } from '../lib/evidence.js';
+import { PageHeader } from '../os/components.jsx';
 import { gbp, gbpK, pct } from '../lib/format.js';
 import { Button, Card, EmptyState, Field, Metric, NumberInput, Notice, Segmented, Spinner, Tag, cx } from '../components/ui.jsx';
 
@@ -98,8 +99,7 @@ export default function AreasPage() {
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      <p className="text-sm text-muted">Sectors where tired houses sell well below done-up ones.</p>
-
+      <PageHeader title="Area finder" info="Finds postcode sectors where tired houses sell well below done-up ones. Uses price, not £/m², so check streets on a deal's Evidence tab." />
       <Card>
         {/* Labels on top, every control on one centred line (F-256). */}
         <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_auto_auto_auto] md:items-end">
@@ -130,11 +130,10 @@ export default function AreasPage() {
             {state.status === 'loading' ? 'Searching…' : 'Find areas'}
           </Button>
         </div>
-        <p className="mt-1.5 text-[11px] text-muted">Use Land Registry council names; the list suggests them as you type.</p>
       </Card>
 
       {history.length > 0 && (
-        <Card title="Past searches" subtitle="Open one to run it again with today's data">
+        <Card title="Past searches" info="Open one to run it again with today's data">
           <ul className="divide-y divide-line">
             {history.map((h) => (
               <li key={h.id} className="flex items-center gap-3 py-1.5 text-[13px]">
@@ -180,7 +179,7 @@ export default function AreasPage() {
           </div>
 
           <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <Card title="Sector map" subtitle="Darker is better">
+            <Card title="Sector map" info="Darker is better">
               <div className="grid grid-cols-[repeat(auto-fill,minmax(78px,1fr))] gap-1.5">
                 {grid.map((s) => (
                   <button
@@ -214,7 +213,7 @@ export default function AreasPage() {
                   <Metric label="Gross yield" value={sel.yield ? pct(sel.yield, 1) : '—'} hint={sel.yield ? 'Rent ÷ tired price' : 'Add a typical rent below'} />
                 </div>
                 <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
-                  <NumberInput label="Typical rent for a done-up house" kind="money" suffix="/mo" value={sel.rent} onChange={(v) => setAreaRent(sel.sector, v)} hint="From local letting agents or portal asking rents" />
+                  <NumberInput label="Typical rent for a done-up house" kind="money" suffix="/mo" value={sel.rent} onChange={(v) => setAreaRent(sel.sector, v)} info="From local letting agents or portal asking rents" />
                   <Button
                     variant={inBox ? 'secondary' : 'primary'}
                     onClick={() => setBuyBox({ areas: inBox ? buyBox.areas.filter((x) => x !== sel.sector) : [...buyBox.areas, sel.sector] })}
@@ -266,9 +265,6 @@ export default function AreasPage() {
               </table>
             </div>
           </Card>
-          <p className="text-xs text-muted">
-            Uses price, not £/m². Check streets on a deal's Evidence tab.
-          </p>
         </>
       )}
     </div>

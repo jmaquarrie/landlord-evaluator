@@ -192,6 +192,10 @@ class PageErrorBoundary extends Component {
   static getDerivedStateFromError(error) {
     return { error };
   }
+  // A page that stays mounted between addresses gets another try at the next address.
+  componentDidUpdate(prev) {
+    if (this.state.error && prev.resetKey !== this.props.resetKey) this.setState({ error: null });
+  }
   componentDidCatch(error, info) {
     console.error('Page render error:', error, info);
   }
@@ -1425,7 +1429,7 @@ function ShortcutsModal({ open, onClose }) {
 }
 
 /** ClickUp 3.0 compact desktop top bar with breadcrumbs and centered ⌘K command bar. */
-function TopBar({ section, id, onOpenShortcuts }) {
+function TopBar({ section, id, setAskSlot, onOpenShortcuts }) {
   const crumbs = breadcrumbs(section, id);
   return (
     <div className="sticky top-0 z-20 hidden h-11 items-center gap-3 border-b border-line bg-white/95 px-4 backdrop-blur lg:flex lg:px-5 no-print">
@@ -1447,6 +1451,7 @@ function TopBar({ section, id, onOpenShortcuts }) {
         <SearchBox />
       </div>
       <div className="flex shrink-0 items-center gap-2 text-sm">
+        <span ref={setAskSlot} className="flex empty:hidden" />
         <QuickCreateMenu />
         <NotificationBellButton />
         <button
@@ -1536,29 +1541,53 @@ function MobileBottomNav({ active, onOpenMore }) {
 }
 
 /** Section title, every page in the section, then related settings (F-259). Styled like the Deals bar. */
-function SectionBar({ bar }) {
+const SettingsGlyph = () => (
+  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>
+);
+
+/**
+ * One bar per page: section title, its tabs, then the page's own (i) hint and buttons (PageHeader
+ * puts them in the two slots) and links to related settings.
+ */
+function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
+  const tabbed = bar.tabs.length > 1;
   return (
-    <div className="mb-3 rounded-xl border border-line bg-white px-2.5 pt-1 shadow-card sm:px-3 sm:pt-1.5 no-print">
-      <div className="flex items-center gap-x-3">
-        <h1 className="hidden shrink-0 pb-1.5 font-display text-base font-bold tracking-tight text-ink sm:block">{bar.title}</h1>
-        <nav aria-label={bar.title} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 overflow-x-auto">
+    <div className="mb-3 flex flex-wrap items-center gap-x-2 rounded-xl border border-line bg-white px-2.5 shadow-card sm:flex-nowrap sm:gap-x-3 sm:px-3 no-print">
+      <h1 className={cx('shrink-0 py-2 font-display text-base font-bold tracking-tight text-ink', tabbed && 'hidden sm:block')}>{bar.title}</h1>
+      {tabbed && (
+        <nav aria-label={bar.title} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
           {bar.tabs.map((t) => (
             <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined}
-              className={cx('-mb-px flex items-center gap-1 whitespace-nowrap border-b-2 px-2 py-1.5 text-[12.5px] font-semibold transition', t.active ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink')}>
+              className={cx('flex items-center whitespace-nowrap border-b-2 border-t-2 border-t-transparent px-2 py-2 text-[12.5px] font-semibold transition', t.active ? 'border-b-teal text-ink' : 'border-b-transparent text-muted hover:text-ink')}>
               {t.label}
             </a>
           ))}
-          {bar.extras.map((x, i) => (
-            <a key={x.href} href={x.href}
-              className={cx('-mb-px flex items-center gap-1 whitespace-nowrap border-b-2 border-transparent px-2 py-1.5 text-[12px] font-medium text-muted transition hover:text-ink', i === 0 && 'ml-auto pl-4')}>
-              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>
-              {x.label}
+        </nav>
+      )}
+      <span ref={setInfoSlot} className="flex shrink-0 items-center empty:hidden" />
+      <div ref={setActionsSlot} className={cx('action-row flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden sm:order-none sm:ml-auto sm:w-auto sm:py-1.5', tabbed ? 'order-last w-full pb-2' : 'ml-auto py-1.5')} />
+      {bar.extras.length > 0 && (
+        <span className={cx('flex shrink-0 items-center sm:ml-0 [div:empty+&]:ml-auto', tabbed && 'ml-auto')}>
+          {bar.extras.map((x) => (
+            <a key={x.href} href={x.href} title={x.label} aria-label={x.label}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-paper hover:text-ink">
+              <SettingsGlyph />
             </a>
           ))}
-        </nav>
-      </div>
+        </span>
+      )}
     </div>
   );
+}
+
+// Pages that open records or tabs inside themselves: they stay mounted, so filters, scroll and
+// half-typed text survive. Other pages start afresh when any part of the address changes.
+const KEEP_MOUNTED = ['email', 'finance', 'settings', 'portfolio'];
+function pageKey(route) {
+  const [section, id] = route;
+  if (KEEP_MOUNTED.includes(section)) return section;
+  if (['deal', 'property'].includes(section)) return `${section}/${id}`;
+  return route.join('/');
 }
 
 function Shell() {
@@ -1570,6 +1599,9 @@ function Shell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [feedbackSlot, setFeedbackSlot] = useState(null);
+  const [askSlot, setAskSlot] = useState(null);
+  const [infoSlot, setInfoSlot] = useState(null);
+  const [actionsSlot, setActionsSlot] = useState(null);
   useEffect(() => {
     let chordTimer = null;
     let awaitingGo = false;
@@ -1684,9 +1716,10 @@ function Shell() {
     default: page = <TodayPage />;
   }
   const active = SECTION_NAV[section] ?? 'today';
-  const dealArea = ['deal', 'deals', 'buy-box', 'deal-inbox', 'outreach', 'assumptions'].includes(section);
   const fullBleed = section === 'workflows';
   const bar = fullBleed ? null : sectionBarFor(section, id, { canNavigate: (navId) => canNavigate(navId, session.isOwner), isOwner: session.status !== 'ready' || session.isOwner });
+
+  const barContext = bar ? { title: bar.title, tab: bar.tabs.find((t) => t.active)?.label, infoSlot, actionsSlot } : null;
 
   return (
     <div className="min-h-screen min-h-[100dvh] bg-paper">
@@ -1720,28 +1753,27 @@ function Shell() {
           </div>
         </div>
       )}
-      <div className="lg:ml-[216px]"><TopBar section={section} id={id} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
+      <div className="lg:ml-[216px]"><TopBar section={section} id={id} setAskSlot={setAskSlot} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
       {session.isOwner && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
       <main className={cx('lg:ml-[216px]', fullBleed ? 'p-0' : 'main-mobile-pad px-3.5 py-3 sm:px-5 sm:py-3.5 lg:px-6 lg:py-4')}>
         {/* Every page uses the full width (F-258). */}
         <div className="w-full">
-          {bar && <SectionBar bar={bar} />}
+          {bar && <SectionBar bar={bar} setInfoSlot={setInfoSlot} setActionsSlot={setActionsSlot} />}
           {server.status === 'error' && <div role="alert" className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Deals could not be saved. {server.error}</div>}
-          <PageErrorBoundary key={route.join('/')}>
-            <SectionBarContext.Provider value={bar ? { title: bar.title, tab: bar.tabs.find((t) => t.active)?.label } : null}>
+          <PageErrorBoundary key={pageKey(route)} resetKey={route.join('/')}>
+            <SectionBarContext.Provider value={barContext}>
               <Suspense fallback={<PageLoading />}>{page}</Suspense>
             </SectionBarContext.Provider>
           </PageErrorBoundary>
-          {dealArea && (
+          {['deal', 'areas'].includes(section) && (
             <footer className="mt-4 text-[10.5px] leading-snug text-muted no-print">
-              Sold prices: HM Land Registry Price Paid Data, © Crown copyright, OGL v3.0. Postcodes: postcodes.io. Figures are estimates for
-              screening deals, not financial or tax advice.
+              Sold prices: HM Land Registry, © Crown copyright, OGL v3.0. Postcodes: postcodes.io. Estimates for screening, not financial or tax advice.
             </footer>
           )}
         </div>
       </main>
       {!fullBleed && <MobileBottomNav active={active} onOpenMore={() => setMenuOpen(true)} />}
-      {section !== 'chat' && !(section === 'email' && id) && <Suspense fallback={null}><ChatLauncher /></Suspense>}
+      {section !== 'chat' && <Suspense fallback={null}><ChatLauncher slot={askSlot} hideFloating={section === 'email' && !!id} /></Suspense>}
       <Suspense fallback={null}><FeedbackTab route={route} mobileSlot={feedbackSlot} /></Suspense>
       <NotificationCenterPanel />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />

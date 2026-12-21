@@ -661,7 +661,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
       <Funds f={f} projects={projects} releaseIds={releaseIds} pickRelease={(id) => include(toggle(releaseIds, id))} />
       <Card
         title="Stress test"
-        subtitle="Adjust the selected purchases and compare them with the saved deal assumptions."
+        info="Adjust the selected purchases and compare them with the saved deal assumptions."
         actions={
           changed && (
             <Button size="sm" onClick={() => setStress({})}>

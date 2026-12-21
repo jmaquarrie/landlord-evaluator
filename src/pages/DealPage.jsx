@@ -103,20 +103,20 @@ export default function DealPage({ id, tab = 'brr' }) {
   };
 
   return (
-    <div className="space-y-3 sm:space-y-4">
+    <div className="space-y-3">
       <div>
-        <a href="#/deals" className="text-sm text-muted hover:text-ink">
+        <a href="#/deals" className="mb-1 inline-block text-sm text-muted hover:text-ink lg:hidden">
           ← Deals
         </a>
-        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">{deal.address}</h1>
+              <h1 className="font-display text-lg font-bold leading-tight tracking-tight text-ink sm:text-xl">{deal.address}</h1>
 
               {deal.sample && <Tag title="Example deal with made-up figures. Delete it whenever you like.">Sample</Tag>}
               {a.needsAppraisal ? <Tag tone="warning">Needs appraisal</Tag> : a.passes ? <Tag tone="success">Passes buy box</Tag> : <Tag tone="danger">Misses buy box</Tag>}
             </div>
-            <p className="mt-1 text-sm text-muted">
+            <p className="mt-0.5 text-[13px] text-muted">
               {[deal.postcode, deal.beds != null && deal.beds+' bed', deal.baths != null && deal.baths+' bath',deal.propertyType,deal.floorArea && deal.floorArea+'m²','EPC '+(deal.epc||'—'),deal.tenure].filter(Boolean).join(' · ')}
               {deal.tenure === 'leasehold' && deal.leaseYears ? ` (${deal.leaseYears} yrs)` : ''} · asking {gbpK(deal.askingPrice)}
               {deal.listingUrl && (
@@ -128,7 +128,7 @@ export default function DealPage({ id, tab = 'brr' }) {
                 </>
               )}
             </p>
-            <div className="mt-2">
+            <div className="mt-1.5">
               <SignalTags deal={deal} />
             </div>
             {deal.research && <details className="mt-2 text-sm">
@@ -156,7 +156,7 @@ export default function DealPage({ id, tab = 'brr' }) {
         </div>
       </div>
 
-      <ol className="no-scrollbar flex items-center gap-1 overflow-x-auto text-sm" aria-label="Deal stage">
+      <ol className="no-scrollbar flex items-center gap-1 overflow-x-auto text-xs" aria-label="Deal stage">
         {stages.filter((s) => s !== 'Dropped').map((s, i) => (
           <li key={s} className="flex shrink-0 items-center gap-1">
             <button
@@ -164,7 +164,7 @@ export default function DealPage({ id, tab = 'brr' }) {
               onClick={() => update({ stage: s })}
               aria-current={deal.stage === s ? 'step' : undefined}
               className={cx(
-                'shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 font-medium transition',
+                'shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 font-medium transition',
                 deal.stage === s
                   ? 'border-ink bg-ink text-white'
                   : i < stageIndex && deal.stage !== 'Dropped'
@@ -181,7 +181,7 @@ export default function DealPage({ id, tab = 'brr' }) {
           <button
             type="button"
             onClick={() => update({ stage: deal.stage === 'Dropped' ? 'Lead' : 'Dropped' })}
-            className={cx('shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-sm font-medium', deal.stage === 'Dropped' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-transparent text-muted hover:text-rose-700')}
+            className={cx('shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 font-medium', deal.stage === 'Dropped' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-transparent text-muted hover:text-rose-700')}
           >
             {deal.stage === 'Dropped' ? 'Dropped · reopen' : 'Drop'}
           </button>
@@ -191,7 +191,7 @@ export default function DealPage({ id, tab = 'brr' }) {
       {a.needsAppraisal?<Notice tone="warning">
         <a href={'#/deal/'+deal.id+'/brr'} className="font-semibold underline">Finish the appraisal</a> · Enter {a.missing.map(k=>({purchasePrice:'purchase price',rent:'monthly rent',arv:'value after works',refurbCost:'refurb cost',monthsToRefi:'months to refinance (under BRR › Deal inputs, or select direct mortgage)'})[k]).join(', ')}.
         {' '}Check any missing listing details before making an offer.
-      </Notice>:<div className="grid grid-cols-2 gap-4 md:grid-cols-5">
+      </Notice>:<div className="grid grid-cols-2 gap-2 md:grid-cols-5">
         <Stat
           dark
           label="Money left in"

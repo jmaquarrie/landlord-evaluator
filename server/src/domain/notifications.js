@@ -348,12 +348,13 @@ export async function listNotifications(
   }
 
   // 2 & 3. Urgent emails and emails needing reply (owner only)
-  if (enabled('email_urgent') || enabled('email_attention')) {
+  if (enabled('email_urgent') || enabled('email_attention') || enabled('email_reminder')) {
     const params = [];
     const where = [
       "e.direction = 'in'",
       "e.status NOT IN ('done', 'ignored')",
-      'e.needs_attention = true',
+      '(e.needs_attention = true OR e.remind_at IS NOT NULL)',
+      '(e.remind_at IS NULL OR e.remind_at <= now())',
     ];
     if (scopedEntityIds) {
       params.push(scopedEntityIds);
@@ -361,18 +362,17 @@ export async function listNotifications(
     }
     const { rows } = await db.query(
       `SELECT e.id, e.subject, e.from_address, e.from_name, e.received_at, e.created_at,
-              e.attention_level, e.attention_reason, e.summary, e.property_id, e.contact_id,
+              e.needs_attention, e.attention_level, e.attention_reason, e.remind_at, e.summary, e.property_id, e.contact_id,
               p.name AS property_name, p.entity_id AS property_entity_id
          FROM emails e
          LEFT JOIN properties p ON p.id = e.property_id
         WHERE ${where.join(' AND ')}
-        ORDER BY e.received_at DESC
+        ORDER BY coalesce(e.remind_at, e.received_at) DESC
         LIMIT 60`,
       params,
     );
     for (const e of rows) {
-      const isUrgent = e.attention_level === 'urgent';
-      const typeId = isUrgent ? 'email_urgent' : 'email_attention';
+      const typeId = !e.needs_attention ? 'email_reminder' : e.attention_level === 'urgent' ? 'email_urgent' : 'email_attention';
       if (!enabled(typeId)) continue;
       const sender = e.from_name || e.from_address;
       const href = `#/email/${encodeURIComponent(e.id)}`;
@@ -381,7 +381,7 @@ export async function listNotifications(
         title: e.subject || '(no subject)',
         subtitle: [sender, e.property_name].filter(Boolean).join(' · '),
         detail: e.attention_reason || e.summary || '',
-        occurred_at: toIso(e.received_at || e.created_at, now.toISOString()),
+        occurred_at: toIso(e.remind_at || e.received_at || e.created_at, now.toISOString()),
         due_on: null,
         href,
         record_type: 'email',
@@ -399,7 +399,7 @@ export async function listNotifications(
         },
         actions: [
           { id: 'open', label: 'Open email', kind: 'navigate', href, variant: 'primary' },
-          { id: 'email_done', label: 'Mark done', kind: 'api', variant: 'secondary' },
+          { id: 'email_done', label: 'Archive', kind: 'api', variant: 'secondary' },
           { id: 'email_task', label: 'Create task', kind: 'modal', variant: 'ghost' },
         ],
       }));

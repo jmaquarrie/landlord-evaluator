@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {Button} from '../../components/ui.jsx';
 
 // Keep child dialogs mounted when a menu choice opens one.
-export default function ObjectActions({children,label='Actions'}){
+export default function ObjectActions({children,label='Actions',size,disabled}){
   const [position,setPosition]=useState(null);
   const trigger=useRef(null);
   const panel=useRef(null);
@@ -39,8 +39,8 @@ export default function ObjectActions({children,label='Actions'}){
     });
   }
   return <span ref={trigger} className="inline-flex">
-    <Button aria-expanded={!!position} aria-haspopup="true" onClick={toggle}>{label}<svg viewBox="0 0 16 16" className="h-3 w-3 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></Button>
-    {createPortal(<div ref={panel} style={position||{display:'none'}} role="group" aria-label="Record actions"
+    <Button size={size} disabled={disabled} aria-expanded={!!position} aria-haspopup="true" onClick={toggle}>{label}<svg viewBox="0 0 16 16" className="h-3 w-3 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></Button>
+    {createPortal(<div ref={panel} style={position||{display:'none'}} role="group" aria-label={label==='Actions'?'Record actions':label}
       className="action-menu fixed z-[115] flex w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-auto rounded-xl border border-line bg-white p-1.5 text-[13px] shadow-float"
       onClick={e=>{if(e.target.closest('button,a')) setPosition(null);}}>{children}</div>,document.body)}
   </span>;

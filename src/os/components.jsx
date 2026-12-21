@@ -1,7 +1,8 @@
 import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
+import { createPortal } from 'react-dom';
 import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
-import { Button, Card, cx, EmptyState, Notice, Select, Spinner, Tag, TextInput, Toggle } from '../components/ui.jsx';
+import { Button, Card, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle } from '../components/ui.jsx';
 // Drive picker loads only when opened, keeping it out of the first page load.
 const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
 import { useStore } from '../state/store.jsx';
@@ -45,22 +46,31 @@ export function useTitleInBar(title) {
   return t === String(bar.title || '').toLowerCase() || t === String(bar.tab || '').toLowerCase();
 }
 
-export function PageHeader({ eyebrow, title, subtitle, actions }) {
+/**
+ * Page title, one optional line of facts (subtitle), an (i) hint (info) and the page's buttons.
+ * On pages with a section bar the bar already shows the title, so the hint and buttons go into the
+ * bar and the header takes no space of its own.
+ */
+export function PageHeader({ eyebrow, title, subtitle, info, actions }) {
+  const bar = useContext(SectionBarContext);
   const inBar = useTitleInBar(title);
   if (inBar) {
-    if (!subtitle && !actions) return null;
     return (
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        {subtitle ? <p className="min-w-0 break-words text-xs text-muted">{subtitle}</p> : <span />}
-        {actions && <div className="action-row flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
-      </div>
+      <>
+        {info && bar.infoSlot && createPortal(<Info>{info}</Info>, bar.infoSlot)}
+        {actions && bar.actionsSlot && createPortal(actions, bar.actionsSlot)}
+        {subtitle && <p className="mb-2 min-w-0 break-words text-xs text-muted">{subtitle}</p>}
+      </>
     );
   }
   return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:mb-3.5">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <div className="min-w-0">
         {eyebrow && <div className="text-[10.5px] font-semibold uppercase tracking-wide text-teal">{eyebrow}</div>}
-        <h1 className="break-words font-display text-lg font-bold leading-tight tracking-tight text-ink sm:text-xl">{title}</h1>
+        <div className="flex items-center gap-1.5">
+          <h1 className="min-w-0 break-words font-display text-lg font-bold leading-tight tracking-tight text-ink sm:text-xl">{title}</h1>
+          {info && <Info>{info}</Info>}
+        </div>
         {subtitle && <p className="break-words text-xs text-muted">{subtitle}</p>}
       </div>
       {actions && (
@@ -100,11 +110,14 @@ export function Loading() {
 }
 
 /** Header row for a Card that holds a full-width table (Card padded={false}). */
-export function TableHeader({ title, subtitle, actions }) {
+export function TableHeader({ title, subtitle, info, actions }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4">
+    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-3.5">
       <div className="min-w-0">
-        <h2 className="text-[13px] font-semibold text-ink sm:text-sm">{title}</h2>
+        <div className="flex items-center gap-1.5">
+          <h2 className="min-w-0 text-[13px] font-semibold tracking-tight text-ink sm:text-sm">{title}</h2>
+          {info && <Info>{info}</Info>}
+        </div>
         {subtitle && <p className="text-[11px] text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
@@ -121,7 +134,7 @@ export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }
         <thead>
           <tr className="border-y border-line bg-paper/70 text-left text-[10.5px] font-semibold uppercase tracking-wide text-muted">
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={cx('whitespace-nowrap px-3 py-2 font-semibold', c.align === 'right' && 'text-right', c.className)}>
+              <th key={c.key} scope="col" className={cx('whitespace-nowrap px-3 py-1.5 font-semibold', c.align === 'right' && 'text-right', c.className)}>
                 {c.label}
               </th>
             ))}
@@ -139,7 +152,7 @@ export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }
               className={cx('border-b border-line/80 last:border-b-0', onRowClick && 'cursor-pointer hover:bg-paper/60')}
             >
               {columns.map((c) => (
-                <td key={c.key} className={cx('px-3 py-2 align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}>
+                <td key={c.key} className={cx('px-3 py-1.5 align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}>
                   {c.render ? c.render(r) : (r[c.key] ?? '—')}
                 </td>
               ))}
@@ -185,7 +198,7 @@ export function CustomFieldInputs({ defs, value = {}, onChange }) {
                     return (
                       <button key={o.value} type="button" aria-pressed={on}
                         onClick={() => set(d.key, on ? (v || []).filter((x) => x !== o.value) : [...(v || []), o.value])}
-                        className={cx('rounded-full border px-2.5 py-1 text-xs', on ? 'border-ink bg-ink text-white' : 'border-line bg-white')}>
+                        className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', on ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white')}>
                         {o.label}
                       </button>
                     );

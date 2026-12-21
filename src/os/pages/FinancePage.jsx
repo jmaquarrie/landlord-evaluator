@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Segmented, Select, Stat, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Info, Notice, Segmented, Select, Stat, Tag, cx } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -317,7 +317,7 @@ function Finance({ tab }) {
     <>
       <PageHeader
         title="Finance"
-        subtitle="Mirrored from FreeAgent"
+        info="Mirrored from FreeAgent"
         actions={(
           <div className="flex flex-wrap items-center gap-3">
             {tab === 'overview' && (
@@ -439,10 +439,10 @@ function FinanceOverview({ filter, year }) {
       </Card>
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
         <Card padded={false} className="lg:col-span-2">
-          <TableHeader title="Profit by property" subtitle="Link FreeAgent properties in Settings › FreeAgent" />
+          <TableHeader title="Profit by property" info="Link FreeAgent properties in Settings › FreeAgent" />
           <PropertyTable rows={b.properties} />
         </Card>
-        <Card title="Biggest costs" subtitle="By FreeAgent category"><CategoryList rows={b.categories} /></Card>
+        <Card title="Biggest costs" info="By FreeAgent category"><CategoryList rows={b.categories} /></Card>
       </div>
       <VacancyReportCard state={vacancies} label={b.label} />
     </div>
@@ -609,8 +609,8 @@ function BalanceSheet({ filter }) {
               aria-pressed={y === year}
               onClick={() => setYear(y)}
               className={cx(
-                'rounded-full border px-3 py-1 text-sm',
-                y === year ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink',
+                'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition',
+                y === year ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink',
               )}
             >
               {`${y}/${String(y + 1).slice(2)}`}
@@ -782,7 +782,7 @@ function BalanceSheet({ filter }) {
           />
         </Card>
       </div>
-      <p className="text-xs text-muted">Historical cash reverses FreeAgent bank transactions (or ledger movements) from today's balance; loan balances reflect current recorded balances.</p>
+      <p className="text-xs text-muted">Past cash works back from today's balance. Loans show today's recorded balance.</p>
     </div>
   );
 }
@@ -852,9 +852,6 @@ function LoansAndGuarantees({ filter, properties, propName }) {
 
   return (
     <div className="space-y-4">
-      {!session.entity && writableEntities.length > 0 && (
-        <Notice>Showing loans across all entities. Click Edit on any loan to update balances, rates, fixed dates, or guarantors.</Notice>
-      )}
       <Card padded={false}>
         <TableHeader
           title="Loans"
@@ -937,8 +934,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
       <div className="space-y-3 pt-1">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 className="font-display text-lg font-bold text-ink">Personal guarantees</h2>
-            <p className="text-xs text-muted">Exposure per person across all guaranteed loans. Edit a loan above to update guarantors.</p>
+            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-ink">Personal guarantees <Info>Exposure per person across all guaranteed loans. Edit a loan above to change its guarantors.</Info></h2>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
@@ -953,7 +949,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
           {!guaranteeStats.length && <Stat label="Personal guarantees" value="None" hint="No loan has a guarantor recorded" />}
         </div>
         <Card padded={false}>
-          <TableHeader title="Guaranteed loans" subtitle="Each guarantor can owe the whole balance" />
+          <TableHeader title="Guaranteed loans" info="Each guarantor can owe the whole balance" />
           <Table
             rows={guaranteed}
             empty={<p className="px-3 pb-5 text-sm text-muted sm:px-4">No guarantees recorded.</p>}
@@ -1156,9 +1152,6 @@ function LettingAgentsByCompany({ properties }) {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted">
-        Letting agents grouped by company, showing connected contacts, managed properties and 12-month statement performance.
-      </p>
       {groups.map((g) => (
         <Card key={g.key}>
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3">

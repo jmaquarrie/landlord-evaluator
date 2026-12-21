@@ -1,18 +1,68 @@
 import { createPortal } from 'react-dom';
+import { Info } from './Info.jsx';
+
+export { Info };
 // Shared UI building blocks — ClickUp 3.0 inspired density, crisp micro-borders and mobile-friendly touch targets.
-import { useEffect, useId, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 
 export function cx(...parts) {
   return parts.filter(Boolean).join(' ');
 }
 
-export function Card({ title, subtitle, actions, children, className, padded = true, onHeaderClick, collapsed }) {
+const FoldContext = createContext(null);
+
+/**
+ * A long settings page as a short list: every titled Card inside starts closed and opens in place.
+ * The box at the top finds a card by its title or hint.
+ */
+export function FoldingCards({ children, placeholder = 'Find a setting' }) {
+  const [query, setQuery] = useState('');
   return (
-    <section onClick={collapsed ? onHeaderClick : undefined} className={cx('rounded-2xl border border-line bg-white shadow-card', collapsed && 'cursor-pointer self-start', padded && 'p-3.5 sm:p-4', className)}>
+    <div className="space-y-1.5">
+      <input type="search" aria-label={placeholder} placeholder={placeholder} value={query} onChange={(e) => setQuery(e.target.value)}
+        className="h-8 w-full rounded-lg border border-line bg-white px-2.5 text-xs placeholder:text-muted/70 focus:border-teal focus:outline-none sm:w-72" />
+      <FoldContext.Provider value={{ query: query.trim().toLowerCase() }}>{children}</FoldContext.Provider>
+    </div>
+  );
+}
+
+function FoldedCard({ query, title, subtitle, info, actions, children, className, padded }) {
+  const [open, setOpen] = useState(false);
+  if (query && !`${title} ${typeof info === 'string' ? info : ''}`.toLowerCase().includes(query)) return null;
+  return (
+    <section className={cx('rounded-xl border border-line bg-white shadow-card', className)}>
+      <div className="flex items-center gap-1.5 pr-3">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left">
+          <svg viewBox="0 0 16 16" className={cx('h-3 w-3 shrink-0 text-muted transition', open && 'rotate-90')} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 4 4 4-4 4" /></svg>
+          <h2 className="shrink-0 text-[13px] font-semibold tracking-tight text-ink">{title}</h2>
+          {subtitle && <span className="min-w-0 truncate text-[11px] text-muted">{subtitle}</span>}
+        </button>
+        {info && <Info>{info}</Info>}
+        {open && actions}
+      </div>
+      {open && <FoldContext.Provider value={null}><div className={cx('border-t border-line', padded && 'p-3 sm:p-3.5')}>{children}</div></FoldContext.Provider>}
+    </section>
+  );
+}
+
+export function Card(props) {
+  const fold = useContext(FoldContext);
+  if (fold && typeof props.title === 'string' && !props.onHeaderClick) return <FoldedCard {...props} query={fold.query} padded={props.padded !== false} />;
+  return <PlainCard {...props} />;
+}
+
+function PlainCard({ title, subtitle, info, actions, children, className, padded = true, onHeaderClick, collapsed }) {
+  return (
+    <section onClick={collapsed ? onHeaderClick : undefined} className={cx('rounded-xl border border-line bg-white shadow-card', collapsed && 'cursor-pointer self-start', padded && 'p-3 sm:p-3.5', className)}>
       {(title || actions) && (
-        <header onClick={collapsed ? undefined : onHeaderClick} className={cx('flex flex-wrap items-center justify-between gap-x-2 gap-y-1',!collapsed && 'mb-2.5',onHeaderClick && 'cursor-pointer')}>
+        <header onClick={collapsed ? undefined : onHeaderClick} className={cx('flex flex-wrap items-center justify-between gap-x-2 gap-y-1',!collapsed && 'mb-2',onHeaderClick && 'cursor-pointer')}>
           <div className="min-w-0">
-            {title && <h2 className="text-[13px] font-semibold tracking-tight text-ink sm:text-sm">{title}</h2>}
+            {title && (
+              <div className="flex items-center gap-1.5">
+                <h2 className="min-w-0 text-[13px] font-semibold tracking-tight text-ink sm:text-sm">{title}</h2>
+                {info && <Info>{info}</Info>}
+              </div>
+            )}
             {subtitle && <p className="text-[11px] leading-snug text-muted">{subtitle}</p>}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
@@ -49,10 +99,13 @@ export const TONE_TEXT = {
 };
 
 /** Headline figure card, compact ClickUp bento style. All cards share a uniform white style (F-121). */
-export function Stat({ label, value, hint, dark: _dark, tone = 'neutral' }) {
+export function Stat({ label, value, hint, info, dark: _dark, tone = 'neutral' }) {
   return (
-    <div className="min-w-0 rounded-xl border border-line bg-white px-3 py-2.5 shadow-card sm:px-3.5 sm:py-2.5">
-      <div className="truncate text-[10.5px] font-semibold uppercase tracking-wide text-muted">{label}</div>
+    <div className="h-full min-w-0 rounded-xl border border-line bg-white px-3 py-2 shadow-card">
+      <div className="flex items-center gap-1">
+        <span className="truncate text-[10.5px] font-semibold uppercase tracking-wide text-muted">{label}</span>
+        {info && <Info>{info}</Info>}
+      </div>
       <div className={cx('mt-0.5 truncate font-display text-lg font-bold leading-tight tabular-nums sm:text-xl', TONE_TEXT[tone] || 'text-ink')}>{value}</div>
       {hint && <div className="truncate text-[11px] leading-tight text-muted" title={typeof hint === 'string' ? hint : undefined}>{hint}</div>}
     </div>
@@ -123,14 +176,15 @@ export function Segmented({ value, onChange, options, size = 'md', label }) {
   );
 }
 
-export function Field({ label, hint, children, className }) {
+export function Field({ label, hint, info, children, className }) {
   const id = useId();
   return (
     <div className={cx('flex flex-col gap-0.5', className)}>
       {label && (
-        <label htmlFor={id} className="text-[11px] font-medium text-muted">
-          {label}
-        </label>
+        <div className="flex items-center gap-1">
+          <label htmlFor={id} className="text-[11px] font-medium text-muted">{label}</label>
+          {info && <Info>{info}</Info>}
+        </div>
       )}
       {typeof children === 'function' ? children(id) : children}
       {hint && <p className="text-[11px] text-muted">{hint}</p>}
@@ -141,15 +195,15 @@ export function Field({ label, hint, children, className }) {
 const inputClass =
   'h-9 sm:h-8 w-full rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft';
 
-export function TextInput({ label, hint, value, onChange, className, ...props }) {
+export function TextInput({ label, hint, info, value, onChange, className, ...props }) {
   return (
-    <Field label={label} hint={hint} className={className}>
+    <Field label={label} hint={hint} info={info} className={className}>
       {(id) => <input id={id} className={inputClass} value={value ?? ''} onChange={(e) => onChange(e.target.value)} {...props} />}
     </Field>
   );
 }
 
-export function Select({ label, hint, value, onChange, options, className, disabled, 'aria-label': ariaLabel }) {
+export function Select({ label, hint, info, value, onChange, options, className, disabled, 'aria-label': ariaLabel }) {
   const hasGroups = options.some((o) => o.group);
   const grouped = hasGroups
     ? options.reduce((acc, o) => {
@@ -161,7 +215,7 @@ export function Select({ label, hint, value, onChange, options, className, disab
       }, [])
     : null;
   return (
-    <Field label={label} hint={hint} className={className}>
+    <Field label={label} hint={hint} info={info} className={className}>
       {(id) => (
         <select id={id} aria-label={ariaLabel} disabled={disabled} className={inputClass} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
           {grouped
@@ -193,9 +247,9 @@ export function Select({ label, hint, value, onChange, options, className, disab
   );
 }
 
-export function TextArea({ label, value, onChange, rows = 3, className, ...props }) {
+export function TextArea({ label, hint, info, value, onChange, rows = 3, className, ...props }) {
   return (
-    <Field label={label} className={className}>
+    <Field label={label} hint={hint} info={info} className={className}>
       {(id) => (
         <textarea
           id={id}
@@ -214,7 +268,7 @@ export function TextArea({ label, value, onChange, rows = 3, className, ...props
  * Number input that formats as you leave it. kind: 'money' | 'percent' | 'number'.
  * Percent values are stored as fractions (0.05) and shown as 5.
  */
-export function NumberInput({ label, hint, value, onChange, kind = 'number', step, min, max, className, suffix }) {
+export function NumberInput({ label, hint, info, value, onChange, kind = 'number', step, min, max, className, suffix }) {
   const toText = (v) => {
     if (!Number.isFinite(v)) return '';
     if (kind === 'percent') return String(Math.round(v * 10000) / 100);
@@ -238,7 +292,7 @@ export function NumberInput({ label, hint, value, onChange, kind = 'number', ste
   const prefix = kind === 'money' ? '£' : null;
   const unit = suffix ?? (kind === 'percent' ? '%' : null);
   return (
-    <Field label={label} hint={hint} className={className}>
+    <Field label={label} hint={hint} info={info} className={className}>
       {(id) => (
         <div className="relative">
           {prefix && <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] text-muted/70">{prefix}</span>}
@@ -280,9 +334,9 @@ export function Slider({ label, value, onChange, min, max, step = 1, format = (v
   );
 }
 
-export function Toggle({ checked, onChange, label, hint }) {
-  return (
-    <label className="flex cursor-pointer items-start gap-2.5">
+export function Toggle({ checked, onChange, label, hint, info }) {
+  const control = (
+    <label className="flex cursor-pointer items-start gap-2">
       <span className="relative mt-0.5 inline-flex shrink-0">
         <input type="checkbox" className="peer sr-only" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
         <span className="h-5 w-9 rounded-full bg-line transition peer-checked:bg-teal peer-focus-visible:ring-2 peer-focus-visible:ring-teal/40" />
@@ -293,6 +347,26 @@ export function Toggle({ checked, onChange, label, hint }) {
         {hint && <span className="block text-[11px] leading-snug text-muted">{hint}</span>}
       </span>
     </label>
+  );
+  return info ? <div className={cx('flex gap-1.5', hint ? 'items-start' : 'items-center')}>{control}<span className={hint ? 'mt-0.5' : undefined}><Info>{info}</Info></span></div> : control;
+}
+
+/** One filter or choice in a row of pills. Use for every "pick a view/filter" row that isn't a Segmented. */
+export function Chip({ active, count, className, children, ...props }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={!!active}
+      className={cx(
+        'inline-flex h-7 min-h-[30px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0',
+        active ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:border-teal/30 hover:text-ink',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      {count !== undefined && <span className="tabular-nums opacity-70">{count}</span>}
+    </button>
   );
 }
 
@@ -315,7 +389,7 @@ export function Tabs({ tabs, active, onChange }) {
           onClick={() => onChange(t.id)}
           aria-current={active === t.id ? 'page' : undefined}
           className={cx(
-            'whitespace-nowrap border-b-2 px-2.5 py-1.5 text-[13px] font-semibold transition',
+            'whitespace-nowrap border-b-2 px-2 py-1.5 text-[12.5px] font-semibold transition',
             active === t.id ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
           )}
         >
@@ -346,12 +420,13 @@ export function Notice({ tone = 'neutral', children }) {
   return <div className={cx('rounded-lg border px-2.5 py-1.5 text-xs leading-snug sm:text-[13px]', styles[tone])}>{children}</div>;
 }
 
-export function Row({ label, value, strong, tone, hint }) {
+export function Row({ label, value, strong, tone, hint, info }) {
   return (
     <div className={cx('flex items-baseline justify-between gap-2 border-t border-line/80 py-1 text-[13px] first:border-t-0', strong && 'font-semibold')}>
       <span className={strong ? 'text-ink' : 'text-muted'}>
         {label}
         {hint && <span className="ml-1 text-[11px] font-normal text-muted/70">{hint}</span>}
+        {info && <span className="ml-1"><Info>{info}</Info></span>}
       </span>
       <span className={cx('tabular-nums', tone ? TONE_TEXT[tone] : 'text-ink')}>{value}</span>
     </div>

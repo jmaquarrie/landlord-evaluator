@@ -50,6 +50,14 @@ Density (condensed pass, 2026-12-15; mobile first). Use the shared components so
 - Tables (`Table`) don't wrap cells and scroll sideways on phones; long text columns set `wrap`.
 - Phone header is 48px: menu, logo, search. Ask Hermes is a round icon button on phones.
 
+One bar per page (UI pass, 2026-12-21):
+- The section bar carries the title, tabs, (i) hint, page buttons and one settings gear. `PageHeader` puts `info` and `actions` there when its title matches the section or tab, so pages don't add a second header row. Records keep their own header; their back link shows on phones only (the breadcrumb does it on desktop).
+- Explanations go in an (i) hint (`info` on `Card`, `PageHeader`, `TableHeader`, `Field`, `Toggle`, or `<Info>`). `subtitle` is for facts that change, such as counts and dates. Keep warnings and anything needed to act on screen.
+- Filter rows use `Chip`, view switches use `Segmented`, headline figures use `Stat`.
+- Long settings pages wrap their cards in `FoldingCards`, which folds each card and adds a search.
+- `useLoad` keeps the old data while it reloads. Never show a full-page loader over data already on screen, and don't remount a list when a record opens (`KEEP_MOUNTED` in `App.jsx`).
+- Dates use `dayMonth`, never raw ISO dates.
+
 Charts: money in `#0B7A5E` (teal), costs/outgoings `#C2410C`; this pair passes the colour-blind
 checks (validated 2026-12-15). Bars have 4px rounded tops, a legend, and a tooltip; no dual axes.
 

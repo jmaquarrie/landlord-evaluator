@@ -349,7 +349,6 @@ function OneShotCallScreen() {
       <PageHeader
         eyebrow="Sales"
         title="Call"
-        subtitle="Place or schedule a one-shot AI phone call with guardrails, retry rules and live transcript."
         actions={
           <a href="#/recipes/runs" className="text-xs font-medium text-teal hover:underline">
             All recipe runs →
@@ -369,7 +368,7 @@ function OneShotCallScreen() {
 
       <form onSubmit={handleSubmit} className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-3">
-          <Card title="1. Recipient & context" subtitle="Choose an existing contact or create one inline">
+          <Card title="1. Recipient & context">
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Segmented
@@ -457,7 +456,6 @@ function OneShotCallScreen() {
 
           <Card
             title="2. Call goal & script"
-            subtitle="Describe your objective and let AI draft the exact call brief"
             actions={
               <Button size="sm" variant="accent" disabled={drafting || !goal.trim()} onClick={handleDraftWithAi}>
                 {drafting ? 'Drafting…' : '✦ Draft script with AI'}
@@ -484,7 +482,7 @@ function OneShotCallScreen() {
         </div>
 
         <div className="space-y-3">
-          <Card title="3. Guardrails" subtitle="Safety limits enforced on every call">
+          <Card title="3. Guardrails">
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2">
                 <TextInput
@@ -508,7 +506,7 @@ function OneShotCallScreen() {
                 checked={mayCommit}
                 onChange={setMayCommit}
                 label="May commit / book?"
-                hint="Allow auto-booking a confirmed calendar meeting when agreed on the call."
+                info="Allow auto-booking a confirmed calendar meeting when agreed on the call."
               />
               <div className="rounded-lg border border-teal/20 bg-teal-soft/50 p-2.5">
                 <div className="mb-1 flex items-center justify-between gap-2">
@@ -520,7 +518,7 @@ function OneShotCallScreen() {
             </div>
           </Card>
 
-          <Card title="4. Schedule & retry" subtitle="Run immediately or queue with automatic retries">
+          <Card title="4. Schedule & retry">
             <div className="space-y-3">
               <Segmented
                 label="Call timing"
@@ -577,7 +575,6 @@ function OneShotCallScreen() {
 
       <Card
         title="Recent one-shot calls"
-        subtitle="Live status, summaries, exact transcripts and autonomous actions"
         actions={
           <Button size="sm" onClick={data.reload} disabled={data.loading}>
             {data.loading ? 'Refreshing…' : '↻ Refresh'}

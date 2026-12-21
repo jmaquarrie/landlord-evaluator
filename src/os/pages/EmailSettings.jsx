@@ -4,7 +4,7 @@
 // server/src/domain/emailTriage.js. n8n template: connectors/hermes-workshop/n8n-email-ingest.json.
 import { useEffect, useMemo, useState } from 'react';
 import inboxWorkflow from '../../../connectors/hermes-workshop/n8n-email-ingest.json?url';
-import { Button, Card, Select, TextArea, TextInput, Toggle } from '../../components/ui.jsx';
+import { Button, Card, Info, Select, TextArea, TextInput, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -29,6 +29,7 @@ function formFrom(all, accounts) {
     domains: em.domains || [],
     contacts: [...new Set((em.contacts || []).map(emailOf).filter(Boolean))],
     ignoreDomains: em.ignoreDomains || [],
+    ignoreSenders: [...new Set((em.ignoreSenders || []).map(emailOf).filter(Boolean))],
   };
 }
 
@@ -114,7 +115,7 @@ function AccountsCard({ form, set, canEdit, lastEmail }) {
     setAdding('');
   };
   return (
-    <Card title="Email accounts" subtitle="Every address you use. n8n reads each one and sends its mail here"
+    <Card title="Email accounts" info="Every address you use. n8n reads each one and sends its mail here. Import every email suits a property-only mailbox or a plus alias such as name+property@gmail.com. Track sent mail also reads the Sent folder, so replies you are waiting on show on Today."
       actions={<button type="button" className="text-sm text-teal underline" onClick={() => setGuide((g) => !g)}>{guide ? 'Hide setup' : 'How to connect'}</button>}>
       {guide && <ConnectGuide />}
       {form.accounts.length === 0 ? (
@@ -141,9 +142,6 @@ function AccountsCard({ form, set, canEdit, lastEmail }) {
           <Button type="submit" disabled={!ADDRESS.test(adding.trim())}>Add</Button>
         </form>
       )}
-      <p className="mt-3 text-xs text-muted">
-        Import every email: for a property-only mailbox or a plus alias such as name+property@gmail.com. Track sent mail: n8n also reads the Sent folder so replies you are waiting on show on Today.
-      </p>
     </Card>
   );
 }
@@ -177,13 +175,11 @@ function RulesCard({ form, set, canEdit, types }) {
     setNewContact('');
   };
   return (
-    <Card title="What counts as property mail" subtitle="Mail that matches any rule comes in. Known properties, tenants and letting agents always count">
+    <Card title="What counts as property mail" info="Mail that matches any rule comes in. Known properties, tenants and letting agents always count">
       <div className="space-y-5">
         <section className="rounded-lg border border-line p-3">
-          <Toggle label="Let AI decide for everything else" checked={form.aiTriage === true} onChange={(aiTriage) => canEdit && set({ aiTriage })} />
-          <p className="mt-1 text-xs text-muted">
-            AI reads mail the rules miss, keeps what is about your property business and flags what is urgent. Uses the agent for Email scraping &amp; triage in <a className="text-teal underline" href="#/settings/ai">AI and Hermes</a>. If no agent is set, unmatched mail is skipped.
-          </p>
+          <Toggle label="Let AI decide for everything else" info={<>AI reads mail the rules miss, keeps what is about your property business and flags what is urgent. It uses the agent for Email scraping &amp; triage in <a className="underline" href="#/settings/ai">AI and Hermes</a>. With no agent set, unmatched mail is skipped.</>}
+            checked={form.aiTriage === true} onChange={(aiTriage) => canEdit && set({ aiTriage })} />
           {form.aiTriage && (
             <TextArea className="mt-3" rows={3} label="Tell the AI what else counts (optional)" disabled={!canEdit}
               placeholder="I also run a short-let at the coast. Mail from my accountant and my broker counts. Ignore my football club."
@@ -192,8 +188,7 @@ function RulesCard({ form, set, canEdit, types }) {
         </section>
 
         <section>
-          <h3 className="text-sm font-semibold text-ink">Domains</h3>
-          <p className="mb-2 text-xs text-muted">All mail from these domains and their subdomains. The type labels the sender in Contacts.</p>
+          <h3 className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-ink">Domains <Info>All mail from these domains and their subdomains. The type labels the sender in Contacts.</Info></h3>
           <ul className="space-y-2">
             {form.domains.map((r, i) => (
               <li key={i} className="rounded-lg border border-line p-2.5">
@@ -215,16 +210,11 @@ function RulesCard({ form, set, canEdit, types }) {
         </section>
 
         <section>
-          <h3 className="text-sm font-semibold text-ink">People</h3>
-          <p className="mb-2 text-xs text-muted">Single addresses, without their whole domain.</p>
+          <h3 className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-ink">People <Info>Single addresses, without their whole domain.</Info></h3>
           {form.contacts.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-1.5">
               {form.contacts.map((email) => (
-                <span key={email} className="inline-flex items-center gap-1 rounded-full border border-line bg-paper/60 py-1 pl-3 pr-1.5 text-xs">
-                  {email}
-                  {canEdit && <button type="button" aria-label={`Remove ${email}`} className="rounded-full px-1.5 text-muted hover:bg-white hover:text-rose-700"
-                    onClick={() => set({ contacts: form.contacts.filter((c) => c !== email) })}>×</button>}
-                </span>
+                <AddressPill key={email} email={email} onRemove={canEdit && (() => set({ contacts: form.contacts.filter((c) => c !== email) }))} />
               ))}
             </div>
           )}
@@ -237,12 +227,23 @@ function RulesCard({ form, set, canEdit, types }) {
           )}
         </section>
 
+        {form.ignoreSenders.length > 0 && (
+          <section>
+            <h3 className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-ink">Always ignored <Info>Added with Always ignore on an email. Their mail is kept but never shows in To do. Remove one to see its new mail again.</Info></h3>
+            <div className="flex flex-wrap gap-1.5">
+              {form.ignoreSenders.map((email) => (
+                <AddressPill key={email} email={email} onRemove={canEdit && (() => set({ ignoreSenders: form.ignoreSenders.filter((x) => x !== email) }))} />
+              ))}
+            </div>
+          </section>
+        )}
+
         <div className="grid gap-3 sm:grid-cols-2">
           <TextInput label="Phrases" placeholder="mortgage offer, gas safety certificate" disabled={!canEdit}
-            hint="Comma separated, four characters or more. Matches subject or body"
+            info="Comma separated, four characters or more. Matches subject or body"
             value={form.propertyPhrases || ''} onChange={(propertyPhrases) => set({ propertyPhrases })} />
           <TextInput label="Never import from" placeholder="newsletter.example.com" disabled={!canEdit}
-            hint="Domains to always drop, even if AI or a phrase matches"
+            info="Domains to always drop, even if AI or a phrase matches"
             value={ignoreText} onChange={(v) => { setIgnoreText(v); set({ ignoreDomains: splitList(v).map((d) => d.replace(/^.*@/, '')) }); }} />
         </div>
       </div>
@@ -250,11 +251,20 @@ function RulesCard({ form, set, canEdit, types }) {
   );
 }
 
+function AddressPill({ email, onRemove }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-line bg-paper/60 py-1 pl-3 pr-1.5 text-xs">
+      {email}
+      {onRemove && <button type="button" aria-label={`Remove ${email}`} className="rounded-full px-1.5 text-muted hover:bg-white hover:text-rose-700" onClick={onRemove}>×</button>}
+    </span>
+  );
+}
+
 function SkippedCard({ onFollow }) {
   const skipped = useLoad(() => api.get('/api/email/skipped', { limit: 20 }), 'email-skipped');
   const rows = skipped.data || [];
   return (
-    <Card title="Recently skipped by AI" subtitle="Sender and subject only. Follow a sender to always import them"
+    <Card title="Recently skipped by AI" info="Sender and subject only. Follow a sender to always import them"
       actions={<Button size="sm" onClick={skipped.reload} disabled={skipped.loading}>Refresh</Button>}>
       <ErrorNotice error={skipped.error} />
       {skipped.loading ? <Loading /> : rows.length === 0 ? <p className="text-sm text-muted">Nothing skipped in the last 30 days.</p> : (
@@ -283,11 +293,13 @@ function RepliesCard({ form, set, canEdit }) {
           checked={!!form.proposeMaintenance} onChange={(proposeMaintenance) => canEdit && set({ proposeMaintenance })} />
         <TextArea label="How replies should sound" rows={3} disabled={!canEdit} value={form.replyInstructions || ''} onChange={(replyInstructions) => set({ replyInstructions })} />
         <TextArea label="Signature" rows={2} disabled={!canEdit} value={form.signature || ''} onChange={(signature) => set({ signature })} />
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <TextInput label="Learn from last" type="number" min={0} disabled={!canEdit} hint="replies you sent"
             value={String(form.examples ?? 6)} onChange={(v) => set({ examples: Number(v) || 0 })} />
-          <TextInput label="Follow up after (days)" type="number" min={0} step={1} disabled={!canEdit} hint="Shows on Today when no one has replied"
+          <TextInput label="Follow up after (days)" type="number" min={0} step={1} disabled={!canEdit} info="Shows on Today when no one has replied"
             value={String(form.followUpDays ?? 0)} onChange={(v) => set({ followUpDays: Number(v) })} />
+          <TextInput label="Remind me at" type="time" disabled={!canEdit} info="Time of day used by Remind me later: tomorrow, next week and in a month"
+            value={form.remindAt || '09:00'} onChange={(remindAt) => set({ remindAt })} />
           <Select label="Approved emails sent by" disabled={!canEdit} value={form.sendVia || 'hermes'} onChange={(sendVia) => set({ sendVia })}
             options={[{ value: 'n8n', label: 'n8n' }, { value: 'hermes', label: 'Hermes' }]} />
         </div>
@@ -304,7 +316,7 @@ function HermesJobCard({ form, set, canEdit }) {
   const [copied, setCopied] = useState(false);
   const command = `hermes cron create "${schedule}" "${hermesPrompt.replace(/"/g, '\\"')}" --name "NectarOS email"`;
   return (
-    <Card title="Hermes reads mail instead (optional)" subtitle="Only if you don't use n8n. Also used by Check with Hermes on the Email page"
+    <Card title="Hermes reads mail instead (optional)" info="Only if you don't use n8n. Also used by Check with Hermes on the Email page"
       actions={<button type="button" className="text-sm text-teal underline" onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : 'Show'}</button>}>
       {open && (
         <>
@@ -343,9 +355,9 @@ function TimelineCard({ settings, canEdit, onSaved }) {
     <Card title="Contacts from email" actions={canEdit && <Button size="sm" onClick={save}>{done ? 'Saved' : 'Save'}</Button>}>
       <ErrorNotice error={error} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextInput label="Don't log on contact timelines" hint="Domains, e.g. property portal alerts" disabled={!canEdit}
+        <TextInput label="Don't log on contact timelines" info="Domains, e.g. property portal alerts" disabled={!canEdit}
           value={logText} onChange={(v) => { setLogText(v); setDone(false); }} />
-        <TextInput label="Personal email providers" hint="No company is added for these (Chrome extension)" disabled={!canEdit}
+        <TextInput label="Personal email providers" info="No company is added for these (Chrome extension)" disabled={!canEdit}
           value={freeText} onChange={(v) => { setFreeText(v); setDone(false); }} />
       </div>
     </Card>

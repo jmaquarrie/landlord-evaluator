@@ -418,3 +418,62 @@ describe('email accounts and AI triage',()=>{
     expect((await call('POST','/api/email/follow-address',{address:'nope'})).status).toBe(400);
   });
 });
+
+describe('inbox housekeeping',()=>{
+  const from='news@agent.example';
+  const receive=async(message_id,sender=from)=>(await call('POST','/api/email/intake',{message_id,from:sender,subject:'Weekly note '+message_id,text:'Hello'})).body;
+  const ids=async(query)=>(await call('GET','/api/email?limit=500&'+query)).body.map(e=>e.id);
+  const soon=()=>new Date(Date.now()+3600e3).toISOString();
+  beforeAll(()=>call('PUT','/api/config/settings/email',{value:{autoDraft:false,domains:[{domain:'agent.example',type:'Letting agent'}]}}));
+
+  it('archives several emails at once and can be undone',async()=>{
+    const a=(await receive('bulk-1')).id,b=(await receive('bulk-2')).id;
+    const out=await call('POST','/api/email/bulk',{ids:[a,b,a,'missing'],action:'archive'});
+    expect(out.body.updated).toBe(2);
+    expect(await ids('status=open')).not.toContain(a);
+    expect(await ids('status=done')).toEqual(expect.arrayContaining([a,b]));
+    await call('POST','/api/email/bulk',{action:'restore',items:out.body.previous});
+    expect(await ids('status=new')).toEqual(expect.arrayContaining([a,b]));
+  });
+
+  it('hides an email until its reminder, then brings it back to To do and the bell',async()=>{
+    const {id}=await receive('later-1');
+    const before=(await call('GET','/api/email/counts')).body;
+    expect((await call('POST','/api/email/bulk',{ids:[id],action:'later',remind_at:soon()})).body.updated).toBe(1);
+    expect(await ids('status=open')).not.toContain(id);
+    expect(await ids('status=later')).toContain(id);
+    expect((await call('GET','/api/email/counts')).body).toMatchObject({open:before.open-1,later:before.later+1});
+    await db.query("UPDATE emails SET remind_at=now()-interval '1 minute', needs_attention=false WHERE id=$1",[id]);
+    expect((await ids('status=open'))).toContain(id);
+    expect(await ids('status=later')).not.toContain(id);
+    const bell=(await call('GET','/api/notifications')).body;
+    expect(JSON.stringify(bell)).toContain('email_reminder:'+id);
+    await call('PATCH','/api/email/'+id,{status:'done'});
+    expect((await call('GET','/api/email/'+id)).body.email.remind_at).toBe(null);
+  });
+
+  it('reopens an archived email when a reminder is set, and refuses bad requests',async()=>{
+    const {id}=await receive('later-2');
+    await call('PATCH','/api/email/'+id,{status:'done'});
+    expect((await call('PATCH','/api/email/'+id,{remind_at:soon()})).body.email.status).toBe('read');
+    for(const body of [{ids:[],action:'archive'},{ids:[id],action:'delete'},{ids:[id],action:'later'},{ids:[id],action:'later',remind_at:'2020-01-01'}])
+      expect((await call('POST','/api/email/bulk',body)).status).toBe(400);
+  });
+
+  it('always ignores a sender: now, for later mail and over a followed domain, until turned off',async()=>{
+    const old=(await receive('mute-1','promo@agent.example')).id;
+    const out=(await call('POST','/api/email/ignore-address',{address:'Promo@agent.example'})).body;
+    expect(out.previous.map(e=>e.id)).toEqual([old]);
+    const next=await receive('mute-2','promo@agent.example');
+    expect(next).toMatchObject({always_ignored:true,proposed:[],draft_id:null});
+    const todo=await ids('status=open');
+    expect(todo).not.toContain(old);
+    expect(todo).not.toContain(next.id);
+    expect(await ids('status=ignored')).toEqual(expect.arrayContaining([old,next.id]));
+    expect((await call('GET','/api/email/settings')).body.ignoreSenders).toEqual(['promo@agent.example']);
+    await call('POST','/api/email/ignore-address',{address:'promo@agent.example',ignore:false});
+    const back=await receive('mute-3','promo@agent.example');
+    expect(await ids('status=open')).toContain(back.id);
+    expect((await call('POST','/api/email/ignore-address',{address:'nope'})).status).toBe(400);
+  });
+});

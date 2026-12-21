@@ -1,5 +1,5 @@
 // Field lists for the generic record forms (records.jsx). Labels are plain English.
-const money = (v) => (v === null || v === undefined || v === '' ? '—' : `${Number(v) < 0 ? '−' : ''}£${Math.abs(Number(v)).toLocaleString('en-GB', { maximumFractionDigits: 2 })}`);
+const money = (v) => (v === null || v === undefined || v === '' ? '—' : `${Number(v) < 0 ? '−' : ''}£${Math.abs(Number(v)).toLocaleString('en-GB', { minimumFractionDigits: Number.isInteger(Number(v)) ? 0 : 2, maximumFractionDigits: 2 })}`);
 export { money };
 
 export const LOAN_FIELDS = [

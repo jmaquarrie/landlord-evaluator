@@ -2,7 +2,7 @@
 // serviced accommodation let by the night. The numbers feed the BRR, cashflow and long-term tabs.
 import { STRATEGY_DEFAULTS, hmoIncome, saIncome, strategyOf } from '../../lib/finance/strategy.js';
 import { gbp, pct } from '../../lib/format.js';
-import { Button, Card, Metric, NumberInput, Notice, Row, Segmented, TextInput } from '../../components/ui.jsx';
+import { Button, Card, Metric, NumberInput, Row, Segmented, TextInput } from '../../components/ui.jsx';
 
 const OPTIONS = [
   { value: 'single', label: 'Single let' },
@@ -32,10 +32,7 @@ export default function StrategyTab({ deal, a, update }) {
     <div className="space-y-3 sm:space-y-4">
       <Segmented label="Strategy" value={strategy} onChange={choose} options={OPTIONS} />
       {strategy === 'single' && (
-        <Notice>
-          Work the deal room by room or night by night.
-          Check Article 4 and short-let limits first.
-        </Notice>
+        <p className="text-xs text-muted">Pick HMO or short let to work the deal by room or by night. Check Article 4 and short-let limits first.</p>
       )}
       {strategy === 'hmo' && <HmoCard hmo={hmo} setHmo={setHmo} a={a} />}
       {strategy === 'sa' && <SaCard sa={sa} setSa={setSa} a={a} longLet={Number(deal.rent) || 0} />}
@@ -49,7 +46,7 @@ function HmoCard({ hmo, setHmo, a }) {
   const setRoom = (i, patch) => setHmo({ rooms: rooms.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   return (
     <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
-      <Card title="Rooms" subtitle="Rent per room per month, bills included.">
+      <Card title="Rooms" info="Rent per room per month, bills included.">
         <div className="space-y-2">
           {rooms.map((r, i) => (
             <div key={i} className="grid grid-cols-[minmax(0,1fr)_140px_auto] items-end gap-2">
@@ -61,10 +58,10 @@ function HmoCard({ hmo, setHmo, a }) {
           <Button size="sm" onClick={() => setHmo({ rooms: [...rooms, { name: `Room ${rooms.length + 1}`, rent: inc.averageRoomRent || 450 }] })}>Add room</Button>
         </div>
         <div className="mt-5 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
-          <NumberInput label="Bills" kind="money" suffix="/mo" value={hmo.billsPerMonth} onChange={(v) => setHmo({ billsPerMonth: v })} hint="Energy, water, broadband, council tax" />
+          <NumberInput label="Bills" kind="money" suffix="/mo" value={hmo.billsPerMonth} onChange={(v) => setHmo({ billsPerMonth: v })} info="Energy, water, broadband, council tax" />
           <NumberInput label="HMO licence" kind="money" suffix="/yr" value={hmo.licencePerYear} onChange={(v) => setHmo({ licencePerYear: v })} />
           <NumberInput label="Fire safety" kind="money" suffix="/yr" value={hmo.fireSafetyPerYear} onChange={(v) => setHmo({ fireSafetyPerYear: v })} />
-          <NumberInput label="Furnishing (one-off)" kind="money" value={hmo.furnishing} onChange={(v) => setHmo({ furnishing: v })} hint="Added to the works" />
+          <NumberInput label="Furnishing (one-off)" kind="money" value={hmo.furnishing} onChange={(v) => setHmo({ furnishing: v })} info="Added to the works" />
           <NumberInput label="Empty rooms" kind="percent" value={hmo.voidPct} onChange={(v) => setHmo({ voidPct: v })} />
           <NumberInput label="Management" kind="percent" value={hmo.managementPct} onChange={(v) => setHmo({ managementPct: v })} />
         </div>
@@ -78,18 +75,18 @@ function SaCard({ sa, setSa, a, longLet }) {
   const inc = saIncome(sa);
   return (
     <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
-      <Card title="Nightly income" subtitle="Average across the year: high and low seasons together.">
+      <Card title="Nightly income" info="Average across the year: high and low seasons together.">
         <div className="grid gap-3 sm:grid-cols-2">
           <NumberInput label="Average nightly rate" kind="money" value={sa.nightlyRate} onChange={(v) => setSa({ nightlyRate: v })} />
           <NumberInput label="Occupancy" kind="percent" value={sa.occupancyPct} onChange={(v) => setSa({ occupancyPct: v })} hint={`${inc.nightsPerMonth.toFixed(1)} nights a month`} />
           <NumberInput label="Average stay" suffix="nights" value={sa.avgStayNights} onChange={(v) => setSa({ avgStayNights: v })} hint={`${inc.staysPerMonth.toFixed(1)} changeovers a month`} />
           <NumberInput label="Cleaning and laundry" kind="money" suffix="/stay" value={sa.cleaningPerStay} onChange={(v) => setSa({ cleaningPerStay: v })} />
           <NumberInput label="Platform fees" kind="percent" value={sa.platformFeePct} onChange={(v) => setSa({ platformFeePct: v })} />
-          <NumberInput label="Management" kind="percent" value={sa.managementPct} onChange={(v) => setSa({ managementPct: v })} hint="0 if you run it yourself" />
+          <NumberInput label="Management" kind="percent" value={sa.managementPct} onChange={(v) => setSa({ managementPct: v })} info="0 if you run it yourself" />
           <NumberInput label="Utilities and consumables" kind="money" suffix="/mo" value={sa.utilitiesPerMonth} onChange={(v) => setSa({ utilitiesPerMonth: v })} />
           <NumberInput label="Council tax or business rates" kind="money" suffix="/yr" value={sa.councilTaxOrRatesPerYear} onChange={(v) => setSa({ councilTaxOrRatesPerYear: v })} />
           <NumberInput label="Licence or registration" kind="money" suffix="/yr" value={sa.licencePerYear} onChange={(v) => setSa({ licencePerYear: v })} />
-          <NumberInput label="Furnishing (one-off)" kind="money" value={sa.furnishing} onChange={(v) => setSa({ furnishing: v })} hint="Added to the works" />
+          <NumberInput label="Furnishing (one-off)" kind="money" value={sa.furnishing} onChange={(v) => setSa({ furnishing: v })} info="Added to the works" />
           <NumberInput label="Rent the lender counts" kind="money" suffix="/mo" value={sa.lenderRent} onChange={(v) => setSa({ lenderRent: v })}
             hint={sa.lenderRent ? 'From the lender or broker' : `Blank uses the long-let rent (${gbp(longLet)})`} />
         </div>
@@ -110,7 +107,7 @@ function Summary({ a, gross, lines, extra }) {
         <Metric label="Money left in" value={gbp(a.brr.moneyLeftIn)} />
         <Metric label="Rent the lender counts" value={`${gbp(a.brr.refiRent)}/mo`} hint={a.brr.limitedBy === 'rent' ? 'Caps the refinance' : 'Value caps the refinance'} />
       </div>
-      <Card title="Extra running costs" subtitle="On top of your usual costs">
+      <Card title="Extra running costs" info="On top of your usual costs">
         {lines.map((l) => <Row key={l.label} label={l.label} value={l.yearly === null ? '' : `${gbp(l.yearly)}/yr`} />)}
       </Card>
     </div>

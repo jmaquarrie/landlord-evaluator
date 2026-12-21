@@ -80,7 +80,7 @@ function Entity({ id }) {
 
   return (
     <>
-      <a href="#/portfolio/entities" className="text-sm text-muted hover:text-ink">← Owning entities</a>
+      <a href="#/portfolio/entities" className="text-sm text-muted hover:text-ink lg:hidden">← Owning entities</a>
       <PageHeader
         title={<span className="inline-flex items-center gap-3"><EntityDot entity={e} className="h-4 w-4" />{e.name}</span>}
         subtitle={`${kindLabel(e.kind)}${e.company_number ? ` · Company ${e.company_number}` : ''}${e.married_couple ? ' · married couple' : ''}`}
@@ -118,7 +118,7 @@ function Entity({ id }) {
             />
           </Card>
           <Card padded={false}>
-            <TableHeader title="Properties" subtitle="Owned by this entity today" />
+            <TableHeader title="Properties" />
             <Table rows={properties.data} onRowClick={(p) => navigate(`/property/${p.id}`)}
               empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">None yet.</p>}
               columns={[{ key: 'name', label: 'Property' }, { key: 'postcode', label: 'Postcode' }, { key: 'acquired_on', label: 'Bought', render: (p) => dayMonth(p.acquired_on) }]} />
@@ -126,7 +126,7 @@ function Entity({ id }) {
           <AttachmentsPanel recordType="entity" recordId={e.id} canWrite={session.canWrite(e.id)} />
         </div>
         <div className="space-y-3 sm:space-y-4">
-          <Card title="Who owns what" subtitle="On a chosen date">
+          <Card title="Who owns what">
             <TextInput label="As at" type="date" value={at} onChange={(v) => v && setAt(v)} />
             {ownership.data && (
               <div className="mt-4 space-y-4">
@@ -237,7 +237,7 @@ function ShareModal({ entity, people, onClose, onSaved }) {
         <TextInput label="Share (%)" inputMode="decimal" placeholder="95" value={form.percent} onChange={(v) => set({ percent: v.replace(/[^0-9.]/g, '') })} />
         <Select label="Type" value={form.kind} onChange={(v) => set({ kind: v })} options={[{ value: 'beneficial', label: 'Beneficial interest' }, { value: 'shareholding', label: 'Shareholding' }]} />
         <TextInput label="From" type="date" value={form.effective_from} onChange={(v) => set({ effective_from: v })} />
-        {entity.married_couple && <TextInput label="Form 17 signed on (optional)" type="date" hint="Leave blank if no Form 17: income tax is then split 50/50" value={form.form17_signed_on} onChange={(v) => set({ form17_signed_on: v })} />}
+        {entity.married_couple && <TextInput label="Form 17 signed on (optional)" type="date" info="Leave blank if no Form 17: income tax is then split 50/50" value={form.form17_signed_on} onChange={(v) => set({ form17_signed_on: v })} />}
       </div>
       {newPerson && <PersonModal onClose={() => setNewPerson(false)} onSaved={async (p) => { setNewPerson(false); await people.reload(); set({ person_id: p.id }); }} />}
     </Modal>

@@ -301,7 +301,6 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
       </nav>
 
       <div className="flex shrink-0 items-center gap-1.5">
-        <Button size="sm" onClick={() => navigate('/reports')}>Custom reports</Button>
         {isOwner && (
           <Button size="sm" variant="accent" onClick={onNewDashboard}>+ New dashboard</Button>
         )}
@@ -319,7 +318,6 @@ function SalesDashboardView() {
       <PageHeader
         eyebrow="Built-in Dashboard"
         title="Sales dashboard"
-        subtitle="Pipeline completion, monthly won/lost deals and conversion rates"
         actions={<Button onClick={() => navigate('/deals')}>Open pipeline</Button>}
       />
       <MonthlySales meta={meta} />
@@ -357,7 +355,6 @@ function FinanceDashboardView() {
       <PageHeader
         eyebrow="Built-in Dashboard"
         title="Finance dashboard"
-        subtitle="Books, rental cashflow and profit by property"
         actions={<>
           <Select value={year} onChange={setYear} aria-label="Tax year" options={taxYears()} />
           {session.isOwner && <Button onClick={() => setCustomising((c) => !c)} aria-expanded={customising}>{customising ? 'Done' : 'Customise'}</Button>}
@@ -407,7 +404,7 @@ function FinanceDashboardView() {
                 <PropertyTable rows={b.properties} />
               </Card>
             )}
-            {on('costs_by_category') && <Card title="Biggest costs" subtitle="By FreeAgent category"><CategoryList rows={b.categories} /></Card>}
+            {on('costs_by_category') && <Card title="Biggest costs" info="By FreeAgent category"><CategoryList rows={b.categories} /></Card>}
           </div>
           <p className="text-xs text-muted">More: <a className="underline" href="#/reports">Custom report builder</a> · <a className="underline" href="#/finance/transactions">Transactions</a> · <a className="underline" href="#/finance/cashflow">Cashflow stress test</a> · <a className="underline" href="#/finance/networth">Net worth</a> · <a className="underline" href="#/finance/goals">Goals</a></p>
         </div>
@@ -463,7 +460,7 @@ function FreeAgentPnl({ connected, year }) {
   const data = useLoad(() => Promise.all(connected.map((c) => api.get('/api/freeagent/pnl', { entity_id: c.entity_id, from, to }).catch((e) => ({ entity_id: c.entity_id, error: e.message })))), `fa-pnl-${ids}-${year}`);
   return (
     <Card padded={false}>
-      <TableHeader title="Profit and loss in FreeAgent" subtitle="Straight from each account's P&L summary" />
+      <TableHeader title="Profit and loss in FreeAgent" info="Straight from each account's P&L summary" />
       {data.loading ? <Loading /> : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -511,7 +508,7 @@ function MonthlySales({meta}) {
       else if(stage.closed ?? closedByDefault(last.to)) row.lost++;
     }
   }
-  return <Card title="Deal performance" subtitle="Last 12 months · Last stage change per deal each month. Won value uses purchase price or asking price.">
+  return <Card title="Deal performance" info="Last 12 months · Last stage change per deal each month. Won value uses purchase price or asking price.">
     <div className="h-56"><ResponsiveContainer width="100%" height="100%"><BarChart data={data}>
       <XAxis dataKey="month" tick={AXIS}/><YAxis allowDecimals={false}/><Tooltip/><Legend/>
       <Bar dataKey="added" name="New" fill="#527ba5"/><Bar dataKey="won" name="Won" fill="#087963"/><Bar dataKey="lost" name="Lost" fill="#c65154"/>

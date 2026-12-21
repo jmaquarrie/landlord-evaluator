@@ -1,7 +1,7 @@
 // Letting agent statements: upload the monthly PDF, review what was read, post it to the ledger.
 // Server side: server/src/routes/statements.js. The n8n recipe in docs/AUTOMATIONS.md sends them in by email.
 import { useEffect, useRef, useState } from 'react';
-import { Button, Card, Notice, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Info, Notice, Tag, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, openFile, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -58,10 +58,7 @@ export function StatementsList() {
       <Card>
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="text-[17px] font-semibold text-ink">Add a statement</h2>
-            <p className="mt-0.5 text-sm text-muted">
-              Drop in the agent's PDF. Lines are matched and checked, then wait for you to post.
-            </p>
+            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-ink">Add a statement <Info>Drop in the agent's PDF. Lines are matched and checked, then wait for you to post.</Info></h2>
           </div>
           <label className="text-xs text-muted">
             Agent
@@ -219,7 +216,7 @@ function Statement({ id }) {
         )}
 
         <Card padded={false}>
-          <TableHeader title="Lines" subtitle="Saves as you go"
+          <TableHeader title="Lines"
             actions={editable && (
               <>
                 <Button size="sm" disabled={busy} onClick={() => act(() => api.post(`/api/statements/${id}/lines`, { amount: 0, description: 'New line' }))}>Add line</Button>

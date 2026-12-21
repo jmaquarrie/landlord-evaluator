@@ -1,11 +1,11 @@
 import EventLink from '../components/EventLink.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, EmptyState, Notice, cx } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Notice, Segmented, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { useStore } from '../../state/store.jsx';
 import { api, loadAll, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { ErrorNotice, Loading, RequireServer, useTitleInBar } from '../components.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { dayMonth, daysUntil, initials } from '../format.js';
 import { NewProjectModal, ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
 import { states, priorities, groupBy, outline, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
@@ -100,7 +100,6 @@ export default function TasksPage(props) {
 }
 
 function Workspace({projectId,taskId}) {
-  const titleInBar = useTitleInBar('Projects & tasks');
   const session = useSession();
   const {syncNow} = useStore();
   const filter = {...entityFilter(session),property_id:session.property?.id};
@@ -222,30 +221,25 @@ function Workspace({projectId,taskId}) {
     {t.tags?.map(tag=><span key={tag} className="rounded bg-violet-50 px-1.5 py-0.5 text-violet-800">{tag}</span>)}
   </span>;
 
-  return <div className="space-y-2 md:space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        {!titleInBar && <h1 className="font-display text-lg md:text-2xl font-bold tracking-tight">Projects &amp; Tasks</h1>}
-        <p className="text-sm text-muted">{rows.filter(t=>!t.done_at).length} open · {rows.filter(t=>t.done_at).length} completed · {rows.filter(due).length} overdue</p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {!!entities.length && <Button onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>+ New project</Button>}
-      </div>
-    </div>
-    <div className="flex flex-wrap items-center gap-3 border-b border-line">
-      {current && <a href="#/tasks" className="text-xs text-teal">← All projects</a>}
-      <div className="flex gap-1">{['List','Board','Calendar','Gantt'].map(v=><button key={v} onClick={()=>{setView(v);sessionStorage.setItem('nectar:taskView',v);}} aria-pressed={view===v}
-        className={cx('flex items-center gap-1.5 border-b-2 px-3 py-3 text-sm font-medium',view===v?'border-teal text-teal':'border-transparent text-muted hover:text-ink')}><Icon name={v}/>{v}</button>)}</div>
-      {current && <a href={'#/project/'+current.id} className="ml-auto mb-2 text-sm text-teal">Project details</a>}
-    </div>
+  return <div className="space-y-2 md:space-y-3">
+    <PageHeader title="Projects & tasks" actions={<>
+      <span className="hidden text-xs tabular-nums text-muted lg:inline">{rows.filter(t=>!t.done_at).length} open · {rows.filter(due).length} overdue · {rows.filter(t=>t.done_at).length} done</span>
+      <Segmented size="sm" label="View" value={view} onChange={v=>{setView(v);sessionStorage.setItem('nectar:taskView',v);}}
+        options={['List','Board','Calendar','Gantt'].map(v=>({value:v,label:<span className="inline-flex items-center gap-1"><Icon name={v}/><span className="sr-only sm:not-sr-only">{v}</span></span>}))}/>
+      {!!entities.length && <Button size="sm" variant="accent" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>+ New project</Button>}
+    </>}/>
+    {current && <div className="flex items-center justify-between gap-3 text-xs font-medium text-teal">
+      <a href="#/tasks" className="hover:underline">← All projects</a>
+      <a href={'#/project/'+current.id} className="hover:underline">Project details →</a>
+    </div>}
     <ErrorNotice error={error || contacts.error || propertiesLoad.error}/>
-    {scope.length>0 && <div className="flex items-center gap-2 overflow-x-auto pb-1 md:flex-wrap">
-      <input className={box+' min-w-32 flex-1 basis-48'} type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
-      <select className={box} aria-label="Filter status" value={status} onChange={e=>setStatus(e.target.value)}>
+    {scope.length>0 && <div className="flex flex-wrap items-center gap-2">
+      <input className={box+' flex-1 basis-full md:basis-48'} type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
+      <select className={box+' flex-1 md:flex-none'} aria-label="Filter status" value={status} onChange={e=>setStatus(e.target.value)}>
         <option value="">All statuses</option><option value="open">Open</option><option value="late">Overdue</option>
         {Object.entries(states).map(([k,v])=><option key={k} value={k}>{v}</option>)}
       </select>
-      <select className={box+' max-w-[180px]'} aria-label="Filter assignee" value={owner} onChange={e=>setOwner(e.target.value)}>
+      <select className={box+' flex-1 md:max-w-[180px] md:flex-none'} aria-label="Filter assignee" value={owner} onChange={e=>setOwner(e.target.value)}>
         <option value="">All assignees</option>{session.me?.user?.id && <option value="me">Me</option>}<option value="none">Unassigned</option>
         {[...new Set(rows.map(t=>t.owner_contact_id).filter(Boolean))].map(id=><option key={id} value={id}>{people.get(id)||'Contact'}</option>)}
       </select>

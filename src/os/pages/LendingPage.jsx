@@ -1,7 +1,7 @@
 // Lender pack (printable, #/lender-pack?entity=...) and Finance > Capital planner.
 // Server: server/src/domain/lending.js.
 import { useState } from 'react';
-import { Button, Card, Notice, NumberInput, Tag, cx, Stat } from '../../components/ui.jsx';
+import { Button, Card, NumberInput, Tag, cx, Stat } from '../../components/ui.jsx';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading, RequireServer, Table, TableHeader } from '../components.jsx';
@@ -220,7 +220,7 @@ export function CapitalPlanner({ filter }) {
             ]} />
         </Card>
       ))}
-      <Notice>A planning aid, not advice. Check with your broker and accountant.</Notice>
+      <p className="text-xs text-muted">A planning aid, not advice. Check with your broker and accountant.</p>
     </div>
   );
 }

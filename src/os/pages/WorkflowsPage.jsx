@@ -34,7 +34,7 @@ export function WorkflowSettings() {
     }
   }
   return (
-    <Card title="n8n editor" subtitle="Open your existing n8n editor from Workflows">
+    <Card title="n8n editor">
       <div className="space-y-3">
         <ErrorNotice error={error || config.error} />
         {value.startsWith('http://') && <Notice tone="warning">For Safari and remote access, serve n8n and NectarOS over HTTPS. Open the editor directly to sign in if Safari blocks embedded cookies. Secure cookies are configured on the n8n host.</Notice>}
@@ -49,7 +49,7 @@ export function WorkflowSettings() {
         />
         <Toggle
           label="Use built-in reverse proxy (/api/hermes/n8n-proxy/)"
-          hint="Strips X-Frame-Options and CSP frame-ancestors headers and accepts self-signed LAN TLS certificates."
+          info="Strips X-Frame-Options and CSP frame-ancestors headers and accepts self-signed LAN TLS certificates."
           checked={useProxy}
           onChange={(v) => {
             setProxy(v);

@@ -1,7 +1,7 @@
 // Everything configurable lives here: custom fields, lists, templates (versioned), rules and
 // thresholds (effective-dated), automations, users and access, and the server connection.
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
@@ -102,23 +102,17 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'fields' && <FieldsSection />}
               {active === 'lists' && <ListsSection />}
               {active === 'templates' && <TemplatesSection />}
-              {active === 'rules' && <RulesSection />}
+              {active === 'rules' && <FoldingCards><RulesSection /></FoldingCards>}
               {active === 'workflows' && session.isOwner && <><WorkflowSettings /><N8nHermesFrameworkCard /></>}
               {active === 'recipes' && (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm shadow-card">
-                    <span className="text-muted">Manage outbound call, SMS, and email recipe sequences</span>
-                    <a href="#/recipes" className="font-medium text-teal hover:underline">Open Recipes →</a>
-                  </div>
-                  <RecipesSettings />
-                </>
+                <RecipesSettings />
               )}
               {active === 'automations' && <AutomationsSection />}
               {active === 'users' && <UsersSection />}
               {active === 'freeagent' && <FreeAgentSettings />}
               {active === 'email' && <EmailSettingsSection />}
               {active === 'research' && <ResearchSettings />}
-              {active === 'ai' && <><HermesSettings /><AgentDefaultsCard /><AssistantSettingsSection /></>}
+              {active === 'ai' && <FoldingCards><HermesSettings /><AssistantSettingsSection /></FoldingCards>}
               {active === 'calendar' && <><CalendarSettings /><CalendarN8nSyncCard /></>}
               {active === 'enhancements' && session.isOwner && <EnhancementsSettings />}
             </>
@@ -136,7 +130,7 @@ function AccountSection() {
   const user = session.me?.user;
   return (
     <div className="space-y-3 sm:space-y-4">
-      <Card title="Profile and security" subtitle="Your sign-in details and access level">
+      <Card title="Profile and security">
         {user ? (
           <div className="space-y-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -267,7 +261,7 @@ function MobileBottomNavSettingsCard() {
   return (
     <Card
       title="Mobile bottom menu bar"
-      subtitle="Choose and order the menus shown in your mobile bottom bar. Saved to your account."
+      info="The menus in the bar at the bottom of your phone. More is always there, so every page stays in reach. Three or four fit best."
       actions={<Tag tone="neutral">{selected.length} / {MAX_MOBILE_NAV_ITEMS} selected</Tag>}
     >
       <div className="space-y-4">
@@ -301,7 +295,6 @@ function MobileBottomNavSettingsCard() {
               <span className="max-w-full truncate leading-tight">More</span>
             </div>
           </div>
-          <p className="mt-1 text-[11px] text-muted">The “More” button stays pinned on the right so every screen remains reachable. Recommended: 3–4 menus.</p>
         </div>
 
         {/* Ordered list of selected menus */}
@@ -373,7 +366,7 @@ function MobileBottomNavSettingsCard() {
                   onClick={() => toggleItem(item.id)}
                   className={cx(
                     'inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-0',
-                    active ? 'border-teal bg-teal-soft text-teal' : 'border-line bg-white text-ink hover:border-teal/50 hover:bg-paper',
+                    active ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-ink hover:border-teal/50 hover:bg-paper',
                   )}
                 >
                   <span>{active ? '✓' : '+'}</span>
@@ -442,7 +435,7 @@ function ServerSection() {
         </Card>
       )}
       {session.status === 'ready' && session.isOwner && (
-        <Card title="Settings file" subtitle="All settings as one file">
+        <Card title="Settings file">
           <ErrorNotice error={error} />
           {msg && <Notice tone="success">{msg}</Notice>}
           <div className="mt-2 flex flex-wrap gap-2">
@@ -452,7 +445,7 @@ function ServerSection() {
           </div>
         </Card>
       )}
-      <Card title="Backups" subtitle="Run on the server">
+      <Card title="Backups">
         <p className="text-sm text-muted">
           <code className="rounded bg-paper px-1">scripts/backup.sh</code> backs up nightly, encrypted, off-site.
           Restore: <code className="rounded bg-paper px-1">scripts/restore.sh</code>.
@@ -519,12 +512,12 @@ function FieldsSection() {
   };
   return (
     <Card padded={false}>
-      <TableHeader title="Custom fields" subtitle="Starred fields show by default"
+      <TableHeader title="Custom fields" info="Starred fields show by default"
         actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>Add field</Button>} />
       <div className="flex flex-wrap gap-1.5 px-3 sm:px-4 pb-4">
         {Object.entries(RECORD_TYPE_LABELS).map(([k, label]) => (
           <button key={k} type="button" onClick={() => setType(k)} aria-pressed={type === k}
-            className={cx('rounded-full border px-3 py-1 text-xs font-medium', type === k ? 'border-ink bg-ink text-white' : 'border-line bg-white')}>{label}</button>
+            className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', type === k ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white')}>{label}</button>
         ))}
       </div>
       <div className="px-3 sm:px-4"><ErrorNotice error={error || defs.error} /></div>
@@ -557,11 +550,14 @@ function FieldsSection() {
 }
 
 // ---------------------------------------------------------------- Lists
+const plainKey = (key) => { const t = key.replace(/_/g, ' '); return t[0].toUpperCase() + t.slice(1); };
 const LIST_LABELS = {
   trades: ['Trades', 'Tag contacts by trade, then filter the contacts table by them.'],
   contact_kinds: ['Contact types', 'The Type column in Contacts.'],
   cost_categories: ['Money categories', 'Categories for money in and out.'],
   entity_colors: ['Entity colours', 'Hex colours offered when you add an entity.'],
+  activity_kinds: ['Activity types', 'What you can log on a contact, such as a call or a meeting.'],
+  deposit_schemes: ['Deposit schemes', 'Offered on a tenancy.'],
   email_domain_types: ['Email sender types', 'The Type of each domain in Settings › Email.'],
   maintenance_words: ['Maintenance words', 'Emails with these get a Create maintenance task button.'],
 };
@@ -583,16 +579,18 @@ function ListsSection() {
   return (
     <>
       <ErrorNotice error={error || lists.error} />
-      {Object.entries(lists.data || {}).map(([key, items]) => (
-        <ListEditor key={key} name={key} items={items} canEdit={session.isOwner} onSave={(next) => save(key, next)} />
-      ))}
+      <div className="grid items-start gap-3 xl:grid-cols-2">
+        {Object.entries(lists.data || {}).map(([key, items]) => (
+          <ListEditor key={key} name={key} items={items} canEdit={session.isOwner} onSave={(next) => save(key, next)} />
+        ))}
+      </div>
     </>
   );
 }
 
 function ListEditor({ name, items, canEdit, onSave }) {
   const [adding, setAdding] = useState('');
-  const [label, hint] = LIST_LABELS[name] || [name, ''];
+  const [label, hint] = LIST_LABELS[name] || [plainKey(name), ''];
   const add = () => {
     const v = adding.trim();
     if (!v || items.includes(v)) return;
@@ -600,10 +598,10 @@ function ListEditor({ name, items, canEdit, onSave }) {
     setAdding('');
   };
   return (
-    <Card title={label} subtitle={hint}>
+    <Card title={label} info={hint || undefined}>
       <div className="flex flex-wrap gap-1.5">
         {items.map((it, i) => (
-          <span key={it} className="inline-flex items-center gap-1 rounded-full border border-line bg-paper/60 py-1 pl-3 pr-1 text-sm">
+          <span key={it} className="inline-flex items-center gap-1 rounded-full border border-line bg-paper/60 py-0.5 pl-2.5 pr-1 text-xs">
             {name === 'entity_colors' && <span className="h-3 w-3 rounded-full" style={{ background: it }} />}
             {it}
             {canEdit && (
@@ -627,10 +625,10 @@ function ListEditor({ name, items, canEdit, onSave }) {
         ))}
       </div>
       {canEdit && (
-        <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <form className="mt-2.5 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <input aria-label={`Add to ${label}`} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Add…"
-            className="h-9 w-64 rounded-lg border border-line px-3 text-sm focus:border-teal focus:outline-none" />
-          <Button type="submit">Add</Button>
+            className="h-8 w-48 min-w-0 rounded-lg border border-line px-2.5 text-xs focus:border-teal focus:outline-none" />
+          <Button size="sm" type="submit">Add</Button>
         </form>
       )}
     </Card>
@@ -659,7 +657,7 @@ function TemplatesSection() {
       <div className="flex flex-wrap items-center gap-2">
         {latest.map((t) => (
           <button key={t.name} type="button" onClick={() => setSelected(t.id)} aria-pressed={current?.name === t.name}
-            className={cx('rounded-full border px-3.5 py-1.5 text-sm font-medium', current?.name === t.name ? 'border-ink bg-ink text-white' : 'border-line bg-white')}>
+            className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', current?.name === t.name ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white')}>
             {t.name}
           </button>
         ))}
@@ -830,11 +828,11 @@ function RulesSection() {
         <StatementRules key={JSON.stringify(settings.data.statement_rules)} value={settings.data.statement_rules} canEdit={session.isOwner} onSave={(v) => save('statement_rules', v)} />
       )}
       <LearnedWording />
-      <ListSettingCard key={`cr${JSON.stringify(settings.data?.capital_revenue || {})}`} title="Capital or revenue suggestions" subtitle="Suggests capital or revenue"
+      <ListSettingCard key={`cr${JSON.stringify(settings.data?.capital_revenue || {})}`} title="Capital or revenue suggestions" info="How money lines are suggested as capital or revenue"
         value={settings.data?.capital_revenue || {}} canEdit={session.isOwner} onSave={(v) => save('capital_revenue', v)}
         lists={{ capitalCategories: 'Categories that are always capital', revenueCategories: 'Categories that are always revenue', capitalWords: 'Words that suggest capital (improvements)', revenueWords: 'Words that suggest revenue (repairs, running costs)' }} />
       {extra.map((key) => (
-        <Card key={key} title={key} subtitle="Stored setting"><pre className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{JSON.stringify(settings.data[key], null, 2)}</pre></Card>
+        <Card key={key} title={plainKey(key)}><pre className="overflow-x-auto rounded-lg bg-paper p-3 text-xs">{JSON.stringify(settings.data[key], null, 2)}</pre></Card>
       ))}
     </>
   );
@@ -855,12 +853,12 @@ function BrrTargetsRule({ value, canEdit, onSave }) {
     await onSave(next);
   };
   return (
-    <Card title="BRR targets" subtitle="Benchmark return used in BRR price offer modelling">
+    <Card title="BRR targets" info="Benchmark return used in BRR price offer modelling">
       <div className="max-w-xs">
         <TextInput
           label="Target 10-year IRR (%)"
           inputMode="decimal"
-          hint="Default 20%. Offers meeting or beating this IRR are highlighted on the BRR tab."
+          info="Default 20%. Offers meeting or beating this IRR are highlighted on the BRR tab."
           disabled={!canEdit}
           value={pctText}
           onChange={(v) => setPctText(v.replace(/[^0-9.]/g, ''))}
@@ -880,7 +878,7 @@ function RefurbHistoryRule({ value, canEdit, onSave }) {
   const next = text.split(',').map((s) => s.trim()).filter(Boolean);
   const dirty = JSON.stringify(next) !== JSON.stringify(value.excludeCategories || []);
   return (
-    <Card title="Refurb prices from past projects" subtitle="Not counted as refurb spend">
+    <Card title="Refurb prices from past projects" info="Not counted as refurb spend">
       <TextInput label="Leave out (comma separated)" disabled={!canEdit} value={text} onChange={setText} />
       {canEdit && dirty && <div className="mt-3"><Button variant="primary" onClick={() => onSave({ ...value, excludeCategories: next })}>Save</Button></div>}
     </Card>
@@ -892,14 +890,14 @@ function ThresholdCard({ name, meta, value, canEdit, history, onSave }) {
   const [from, setFrom] = useState('');
   const dirty = JSON.stringify(form) !== JSON.stringify(value);
   return (
-    <Card title={meta.label} subtitle={history.length > 1 ? `${history.length} dated values on file` : undefined}>
+    <Card title={meta.label} subtitle={history.length > 1 ? `${history.length} dated values` : undefined}>
       <div className="grid gap-3 sm:grid-cols-3">
         {Object.entries(meta.dynamic ? Object.fromEntries(Object.keys(value).map((k) => [k, k])) : meta.fields).map(([k, label]) => (
           meta.text?.includes(k)
             ? <TextInput key={k} label={label} disabled={!canEdit} value={form[k] ?? ''} onChange={(v) => setForm({ ...form, [k]: v })} />
             : <TextInput key={k} label={label} inputMode="decimal" disabled={!canEdit} value={form[k] ?? ''} onChange={(v) => setForm({ ...form, [k]: v === '' ? null : Number(v.replace(/[^0-9.]/g, '')) })} />
         ))}
-        {canEdit && <TextInput label="Applies from (optional)" type="date" hint="Blank: applies to all dates" value={from} onChange={setFrom} />}
+        {canEdit && <TextInput label="Applies from (optional)" type="date" info="Blank: applies to all dates" value={from} onChange={setFrom} />}
       </div>
       {canEdit && dirty && <div className="mt-3"><Button variant="primary" onClick={() => onSave(form, from)}>Save {name.replace(/_/g, ' ')}</Button></div>}
     </Card>
@@ -911,7 +909,7 @@ function ComplianceRules({ rules, canEdit, onSave }) {
   const dirty = JSON.stringify(rows) !== JSON.stringify(rules);
   const set = (i, patch) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   return (
-    <Card title="Compliance rules" subtitle="Checks per nation and strategy"
+    <Card title="Compliance rules" info="Checks per nation and strategy"
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave(rows)}>Save rules</Button>}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -927,7 +925,7 @@ function ComplianceRules({ rules, canEdit, onSave }) {
                     {NATIONS.map((n) => {
                       const on = (r.nations || []).includes(n.value);
                       return <button key={n.value} type="button" disabled={!canEdit} aria-pressed={on} onClick={() => set(i, { nations: on ? r.nations.filter((x) => x !== n.value) : [...(r.nations || []), n.value] })}
-                        className={cx('rounded-full border px-2 py-0.5 text-[11px]', on ? 'border-ink bg-ink text-white' : 'border-line')}>{n.label.split(' ')[0]}</button>;
+                        className={cx('inline-flex h-6 items-center rounded-md border px-1.5 text-[11px] font-medium', on ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line')}>{n.label.split(' ')[0]}</button>;
                     })}
                   </span>
                 </td>
@@ -936,7 +934,7 @@ function ComplianceRules({ rules, canEdit, onSave }) {
                     {STRATEGIES.filter((s) => s.value !== 'other').map((s) => {
                       const on = (r.strategies || []).includes(s.value);
                       return <button key={s.value} type="button" disabled={!canEdit} aria-pressed={on} onClick={() => set(i, { strategies: on ? r.strategies.filter((x) => x !== s.value) : [...(r.strategies || []), s.value] })}
-                        className={cx('rounded-full border px-2 py-0.5 text-[11px]', on ? 'border-teal bg-teal text-white' : 'border-line')}>{s.value === 'sa' ? 'SA' : s.label.split(' ')[0]}</button>;
+                        className={cx('inline-flex h-6 items-center rounded-md border px-1.5 text-[11px] font-medium', on ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line')}>{s.value === 'sa' ? 'SA' : s.label.split(' ')[0]}</button>;
                     })}
                   </span>
                 </td>
@@ -976,7 +974,7 @@ function StatementRules({ value, canEdit, onSave }) {
   const categories = lists.data?.cost_categories || [];
   const input = 'h-8 w-full rounded-md border border-line px-2 text-sm';
   return (
-    <Card title="Agent statement wording" subtitle="First match wins"
+    <Card title="Agent statement wording" info="First match wins"
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave({ ...merged, keywords: rows.filter((r) => r.match.trim()) })}>Save wording</Button>}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -1034,7 +1032,7 @@ function AutomationsSection() {
     }
   };
   return (
-    <Card title="Automations and approvals" subtitle="What your assistant may do alone">
+    <Card title="Automations and approvals">
       <ErrorNotice error={error || rules.error} />
       {rules.loading ? <Loading /> : (
         <ul className="divide-y divide-line">
@@ -1064,7 +1062,7 @@ function SignInLinksCard() {
     try { await api.put('/api/config/settings/sign_in', { value: { ...cfg.data, ...patch } }); cfg.reload(); } catch (e) { setError(e); }
   };
   return (
-    <Card title="Sign-in links" subtitle="Email sign-in links, sent by n8n">
+    <Card title="Sign-in links" info="Email sign-in links, sent by n8n">
       <ErrorNotice error={error} />
       <div className="flex flex-wrap items-end gap-4">
         <Toggle checked={cfg.data?.magicLinks === true} onChange={(v) => save({ magicLinks: v })} label="Allow sign-in links" />
@@ -1084,7 +1082,7 @@ function UsersSection() {
     <>
     <SignInLinksCard />
     <Card padded={false}>
-      <TableHeader title="People and access" subtitle="Logins for family, accountant or broker"
+      <TableHeader title="People and access"
         actions={<Button variant="primary" onClick={() => setEditing({})}>Add person</Button>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={users.error} /></div>
       {!session.me?.usersExist && <div className="px-3 sm:px-4 pb-4"><Notice tone="warning">Create the owner account first (sign-in screen) before adding others.</Notice></div>}
@@ -1168,7 +1166,7 @@ function UserModal({ user, onClose, onSaved }) {
             <p className="mt-2 text-xs text-muted">Contacts are shared with everyone who has an account. Deal Finder data, settings and the audit log are owner-only.</p>
           </div>
         )}
-        {user && <Toggle label="Disabled" hint="Signs them out and blocks sign-in" checked={form.disabled} onChange={(v) => set({ disabled: v })} />}
+        {user && <Toggle label="Disabled" info="Signs them out and blocks sign-in" checked={form.disabled} onChange={(v) => set({ disabled: v })} />}
       </div>
     </Modal>
   );
@@ -1262,7 +1260,7 @@ function AgentDefaultsCard() {
   return (
     <Card
       title="AI agents by function"
-      subtitle="Assign an Agent Workshop or Hermes agent to every part of NectarOS individually. Leave blank to fall back to the global default."
+      info="Assign an Agent Workshop or Hermes agent to every part of NectarOS individually. Leave blank to fall back to the global default."
       actions={
         <div className="flex flex-wrap items-center gap-1.5">
           <a href="#/workshop" className="inline-flex h-7 items-center rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-teal shadow-card hover:bg-paper">
@@ -1394,7 +1392,6 @@ function AssistantSettingsSection() {
       {b && (
         <Card
           title={`AI spend, ${new Date(`${b.month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`}
-          subtitle="Every AI call, from the app, Hermes and n8n"
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="min-w-0 rounded-lg bg-paper/70 px-3 py-2">
@@ -1483,7 +1480,7 @@ function AssistantSettingsSection() {
         onSaved={() => { settings.reload(); budget.reload(); }}
       />
 
-      <Card title="Connections" subtitle="Set on the server in .env; see docs/AUTOMATIONS.md">
+      <Card title="Connections" info="Set on the server in .env; see docs/AUTOMATIONS.md">
         <ul className="space-y-2 text-sm">
           <li className="flex flex-wrap items-center justify-between gap-2"><span>Approvals sent to n8n for phone buttons (APPROVAL_WEBHOOK_URL)</span><Tag tone={cfg.data?.approvalWebhook ? 'success' : 'neutral'}>{cfg.data?.approvalWebhook ? 'On' : 'Off'}</Tag></li>
           <li className="flex flex-wrap items-center justify-between gap-2"><span>Home Assistant notifications, if you use it (HA_URL, HA_TOKEN, HA_NOTIFY_SERVICE)</span><Tag tone={cfg.data?.homeAssistant ? 'success' : 'neutral'}>{cfg.data?.homeAssistant ? 'On' : 'Off'}</Tag></li>
@@ -1499,7 +1496,7 @@ function AssistantSettingsSection() {
       </Card>
 
       <Card padded={false}>
-        <TableHeader title="Approval history" subtitle="Last 50 proposals and what happened to them" />
+        <TableHeader title="Approval history" />
         <Table rows={history.data || []} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">Nothing yet.</p>}
           columns={[
             { key: 'title', label: 'What', render: (a) => <div><div className="font-medium">{a.title}</div><div className="text-xs text-muted">{KIND_LABEL[a.kind] || a.kind} · from {a.requested_by} · run by {a.executor}</div></div> },
@@ -1604,7 +1601,7 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
   return (
     <Card
       title="Model token costs"
-      subtitle="Cost per 1M input and output tokens (£ or $), synced from Hermes and AI logs"
+      info="Cost per 1M input and output tokens (£ or $), synced from Hermes and AI logs"
       actions={
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={hermesModels.reload} disabled={hermesModels.loading}>
@@ -1824,7 +1821,7 @@ function CalendarN8nSyncCard() {
   return (
     <Card
       title="n8n work calendar sync"
-      subtitle="Push scheduled viewings and open project tasks to your work calendar via n8n"
+      info="Push scheduled viewings and open project tasks to your work calendar via n8n"
       actions={
         canEdit && (
           <div className="flex flex-wrap gap-2">
@@ -1852,7 +1849,7 @@ function CalendarN8nSyncCard() {
           disabled={!canEdit}
           value={form.webhookUrl}
           onChange={(webhookUrl) => { setForm({ ...form, webhookUrl }); setMsg(null); }}
-          hint="Triggered when you click Sync now (POST /api/calendar/n8n-sync)."
+          info="Triggered when you click Sync now (POST /api/calendar/n8n-sync)."
         />
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           <Toggle
@@ -1990,7 +1987,7 @@ function N8nHermesFrameworkCard() {
   return (
     <Card
       title="Common n8n ↔ Hermes API & Webhook framework"
-      subtitle="Connect n8n workflows directly to Hermes agents and NectarOS records"
+      info="Connect n8n workflows directly to Hermes agents and NectarOS records"
     >
       <div className="space-y-4 text-sm">
         <div className="rounded-lg border border-line bg-paper/60 p-3">

@@ -102,7 +102,7 @@ export async function openFile(path) {
 
 /**
  * Loads data and reloads when `key` changes. `loader` returns a promise.
- * Returns { data, error, loading, reload, setData }.
+ * Returns { data, error, loading, refreshing, reload, setData }.
  */
 export function useLoad(loader, key) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
@@ -111,7 +111,11 @@ export function useLoad(loader, key) {
   const requestId = useRef(0);
   const run = useCallback(async () => {
     const id = ++requestId.current;
-    setState((s) => ({ ...s, key, data: Object.is(s.key, key) ? s.data : null, loading: true, error: null }));
+    // Loading means "nothing to show yet": a reload keeps the old data on screen, without a flash.
+    setState((s) => {
+      const kept = Object.is(s.key, key) ? s.data : null;
+      return { key, data: kept, loading: kept === null, refreshing: kept !== null, error: null };
+    });
     try {
       const data = await loaderRef.current();
       if (id === requestId.current) setState({ key, data, error: null, loading: false });

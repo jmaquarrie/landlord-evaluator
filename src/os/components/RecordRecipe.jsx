@@ -7,7 +7,7 @@ import { useSession } from '../session.jsx';
 
 const Run = lazy(() => import('../pages/RecipesPage.jsx').then(m => ({default:m.StartRunModal})));
 
-export default function RecordRecipe({type, record, hideActivity = false, children, allowRecipe=true}) {
+export default function RecordRecipe({type, record, hideActivity = false, children, allowRecipe=true, size}) {
   const {isOwner, status} = useSession();
   const [open,setOpen]=useState(false);
   const enabled=isOwner && status==='ready' && !record.deleted_at;
@@ -22,7 +22,7 @@ export default function RecordRecipe({type, record, hideActivity = false, childr
     propertyId: type === 'property' ? record.id : record.property_id,
   };
   return <>
-    <ObjectActions>
+    <ObjectActions size={size}>
       {children}
       {enabled && !hideActivity && !['contact','company'].includes(type) && <ActivityButton type={type} id={record.id}/>}
       {enabled && allowRecipe && <>

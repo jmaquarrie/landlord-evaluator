@@ -49,7 +49,7 @@ export default function WhoBuysTab({ deal, a }) {
           </Card>
         ))}
       </div>
-      <Notice>Uses each owner's other income. Not tax advice.</Notice>
+      <p className="text-xs text-muted">Uses each owner's other income. Not tax advice.</p>
     </div>
   );
 }

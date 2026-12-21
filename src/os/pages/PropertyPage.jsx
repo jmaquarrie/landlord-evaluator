@@ -26,7 +26,7 @@ const TABS = [
   { id:'activity', label:'Activity' },
   { id: 'overview', label: 'Overview' },
   { id: 'floor-plan', label: 'Floor plan' },
-  { id: 'maintenance', label: 'Property maintenance' },
+  { id: 'maintenance', label: 'Maintenance' },
   { id: 'tenancy', label: 'Tenancy' },
   { id: 'compliance', label: 'Compliance' },
   { id: 'value', label: 'Value' },
@@ -59,26 +59,26 @@ function Property({ id, tab }) {
   const planning = tab === 'floor-plan' || tab === 'maintenance';
   return (
     <>
-      <a href="#/portfolio/properties" className="text-sm text-muted hover:text-ink">← Portfolio</a>
+      <a href="#/portfolio/properties" className="text-sm text-muted hover:text-ink lg:hidden">← Portfolio</a>
       <PageHeader
         title={p.name}
         subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label, p.strategy && p.strategy !== 'single_let' ? STRATEGIES.find((s) => s.value === p.strategy)?.label : null].filter(Boolean).join(' · ')}
         switcher={false}
         actions={<><RecordRecipe type="property" record={p}/>{<EntityChip id={p.entity_id} />}</>}
       />
-      {!planning && p.postcode && <div className="-mt-2 mb-4"><AreaFlags postcode={p.postcode} /></div>}
-      <div className="mb-5">
+      {!planning && p.postcode && <div className="-mt-1.5 mb-3"><AreaFlags postcode={p.postcode} /></div>}
+      <div className="mb-3">
         <Tabs tabs={session.isOwner ? TABS : TABS.filter((t) => t.id !== 'activity' && t.id !== 'emails')} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
       </div>
       {planning && <PropertyPlan key={id+tab} property={p} canWrite={canWrite} historyOnly={tab==='maintenance'} />}
-      {!planning && session.isOwner && tab !== 'money' && <Journey p={p} activity={tab==='activity'}/>}
+      {session.isOwner && (tab === 'overview' || tab === 'activity') && <Journey p={p} activity={tab==='activity'}/>}
       {tab === 'activity' && <PropertyLogCard propertyId={p.id} />}
       {tab === 'overview' && <Overview p={p} canWrite={canWrite} reload={prop.reload} />}
       {tab === 'tenancy' && <Tenancy p={p} canWrite={canWrite} />}
       {tab === 'value' && <Value p={p} canWrite={canWrite} />}
       {tab === 'compliance' && <Compliance p={p} canWrite={canWrite} />}
       {tab === 'loans' && (
-        <RecordSection title="Loans" subtitle="Mortgages and bridging on this property" path="loans" query={{ property_id: id }}
+        <RecordSection title="Loans" path="loans" query={{ property_id: id }}
           fields={LOAN_FIELDS} defaults={{ property_id: id, entity_id: p.entity_id }} customType="loan" canWrite={canWrite} addLabel="Add loan" showCustom
           columns={[
             { key: 'lender', label: 'Lender', render: (l) => <div><div className="font-medium">{l.lender}</div><div className="text-xs text-muted">{l.product}</div></div> },
@@ -118,7 +118,7 @@ function Tenancy({ p, canWrite }) {
   const alerts = settings.data?.tenancy_alerts || {};
   const freq = (v) => RENT_FREQUENCIES.find((f) => f.value === v)?.label.toLowerCase() || v;
   return (
-    <RecordSection title="Tenancies" subtitle="Checked against agent statements"
+    <RecordSection title="Tenancies" info="Checked against agent statements"
       path="tenancies" query={{ property_id: p.id, sort: 'start_on', dir: 'desc' }} fields={tenancyFields(lists.data?.deposit_schemes || [], agents.data || [])}
       defaults={{ property_id: p.id, status: 'current', rent_frequency: 'monthly', agent_contact_id: p.letting_agent_id || '' }} customType="tenancy"
       canWrite={canWrite} addLabel="Add tenancy" showCustom
@@ -154,7 +154,7 @@ function Value({ p, canWrite }) {
           <Stat label="Capital gains base cost" value={money(x.baseCost)} hint={x.baseCost != null ? `Gain if sold at value ${money(x.gain)}` : 'Add the purchase price (Overview › Edit)'} />
         </div>
       )}
-      <RecordSection title="Valuations" subtitle="Latest drives equity and LTV" path="valuations"
+      <RecordSection title="Valuations" info="Latest drives equity and LTV" path="valuations"
         query={{ property_id: p.id, sort: 'valued_on', dir: 'desc' }} defaults={{ property_id: p.id, valued_on: todayIso(), source: 'estimate' }} canWrite={canWrite}
         addLabel="Add valuation" onChange={nw.reload}
         fields={[
@@ -170,7 +170,7 @@ function Value({ p, canWrite }) {
           { wrap: true, className: 'min-w-[200px]', key: 'notes', label: 'Notes', render: (v) => v.notes || '—' },
         ]} />
       {x && (
-        <Card title="Base cost for capital gains" subtitle="Working figure, check with your accountant">
+        <Card title="Base cost for capital gains" info="Working figure, check with your accountant">
           <Row label="Purchase price" value={money(p.purchase_price)} />
           <Row label="Buying costs (stamp duty, legal, survey)" value={money(p.purchase_costs)} />
           <Row label="Capital spend in the ledger" value={money(x.capitalSpend)} />
@@ -210,7 +210,7 @@ function Overview({ p, canWrite, reload }) {
       <div className="space-y-3 sm:space-y-4">
         <PropertyMapCard p={p} />
         <AgentCard p={p} agent={agent.data} canWrite={canWrite} onSet={() => setEditing(true)} />
-        <Card title="Ownership history" subtitle="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button size="sm" onClick={() => setTransferring(true)}>Transfer</Button>}>
+        <Card title="Ownership history" info="Money is booked to whoever owned the property on the day" actions={session.isOwner && <Button size="sm" onClick={() => setTransferring(true)}>Transfer</Button>}>
           <ErrorNotice error={history.error} />
           {(history.data || []).map((h) => (
             <div key={h.id} className="flex items-center justify-between gap-2 border-t border-line py-2 text-sm first:border-t-0">
@@ -388,7 +388,7 @@ function PropertyLogCard({ propertyId }) {
 
   return (
     <>
-      <Card title="Property log" subtitle="Automated recipe and call entries">
+      <Card title="Property log">
         <ErrorNotice error={log.error} onRetry={log.reload} />
         {log.loading ? (
           <Loading />
@@ -533,7 +533,7 @@ function PropertyMapCard({ p }) {
       {state.status === 'loading' && <Loading />}
       {state.status === 'error' && (
         <div className="space-y-2 text-sm text-muted">
-          <p>{state.error} Map unavailable offline or for unrecognised postcodes.</p>
+          <p>Map unavailable. Check the postcode or your connection.</p>
           {p.postcode && (
             <a
               href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(p.postcode)}`}
@@ -861,7 +861,7 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
           <TextInput label="Postcode" value={form.postcode} onChange={(v) => set({ postcode: v.toUpperCase() })} />
           <Select label="Nation" value={form.nation} onChange={(v) => set({ nation: v })} options={NATIONS} />
           <TextInput label="Tenure" value={form.tenure} onChange={(v) => set({ tenure: v })} />
-          <Select label="Strategy" hint="Decides which compliance checks apply" value={form.strategy} onChange={(v) => set({ strategy: v })} options={STRATEGIES} />
+          <Select label="Strategy" info="Decides which compliance checks apply" value={form.strategy} onChange={(v) => set({ strategy: v })} options={STRATEGIES} />
           <Select label="Status" value={form.status} onChange={(v) => set({ status: v })} options={['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((s) => ({ value: s, label: s.replace('_', ' ') }))} />
           <TextInput label="Bought on" type="date" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
           <TextInput label="UPRN" value={form.uprn} onChange={(v) => set({ uprn: v })} />
@@ -869,7 +869,7 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
             options={[{ value: '', label: 'None' }, ...(agents.data || []).map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name }))]} />
           <Select
             label="Calendar"
-            hint="Target calendar for viewings and events"
+            info="Target calendar for viewings and events"
             value={form.calendar_target}
             onChange={(v) => set({ calendar_target: v })}
             options={[
@@ -879,7 +879,7 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
             ]}
           />
           <TextInput label="Purchase price (£)" inputMode="decimal" value={form.purchase_price} onChange={(v) => set({ purchase_price: v.replace(/[^0-9.]/g, '') })} />
-          <TextInput label="Buying costs (£)" hint="Stamp duty, legal, survey" inputMode="decimal" value={form.purchase_costs} onChange={(v) => set({ purchase_costs: v.replace(/[^0-9.]/g, '') })} />
+          <TextInput label="Buying costs (£)" info="Stamp duty, legal, survey" inputMode="decimal" value={form.purchase_costs} onChange={(v) => set({ purchase_costs: v.replace(/[^0-9.]/g, '') })} />
         </div>
         <CustomFieldInputs defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
       </div>
@@ -950,7 +950,7 @@ function Compliance({ p, canWrite }) {
       <Card padded={false}>
         <TableHeader
           title="Compliance"
-          subtitle="Rules and intervals are set in Settings > Rules · expand a check for certificates and Drive folders"
+          info="Rules and intervals are set in Settings > Rules · expand a check for certificates and Drive folders"
           actions={canWrite && <Button variant="primary" onClick={() => setEditing({})}>Add check</Button>}
         />
         {items.loading ? (
@@ -959,7 +959,7 @@ function Compliance({ p, canWrite }) {
           <p className="px-3 pb-5 text-sm text-muted sm:px-4">Nothing yet.</p>
         ) : (
           <div className="divide-y divide-line border-t border-line">
-            <div className="hidden grid-cols-[minmax(0,1.6fr)_110px_130px_110px_auto] gap-3 bg-paper/60 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted sm:grid sm:px-4">
+            <div className="hidden grid-cols-[minmax(0,1.6fr)_110px_130px_110px_140px] gap-3 bg-paper/60 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted sm:grid sm:px-4">
               <span>Check</span>
               <span>Last done</span>
               <span>Next due</span>
@@ -970,7 +970,7 @@ function Compliance({ p, canWrite }) {
               const isOpen = !!expanded[c.id];
               return (
                 <div key={c.id}>
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:grid sm:grid-cols-[minmax(0,1.6fr)_110px_130px_110px_auto] sm:items-center sm:gap-3 sm:px-4 hover:bg-paper/40">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:grid sm:grid-cols-[minmax(0,1.6fr)_110px_130px_110px_140px] sm:items-center sm:gap-3 sm:px-4 hover:bg-paper/40">
                     <button
                       type="button"
                       onClick={() => toggleOpen(c.id)}

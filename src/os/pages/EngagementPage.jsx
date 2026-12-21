@@ -838,7 +838,6 @@ function Engagement() {
     <div className="space-y-4">
       <PageHeader
         title="Engagement"
-        subtitle="Keep in touch with your contacts"
         actions={
           !edit && (
             <>
@@ -880,7 +879,7 @@ function Engagement() {
         />
       ) : (
         <>
-          <Card title="Workflows" subtitle="Each email needs your approval. Pausing withdraws pending drafts.">
+          <Card title="Workflows" info="Each email needs your approval. Pausing withdraws pending drafts.">
             {!plans.length ? (
               <p className="text-sm text-muted">Choose a template below or start with a blank email.</p>
             ) : (

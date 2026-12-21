@@ -554,7 +554,7 @@ function ChatPageInner({ id }) {
 
   return (
     <>
-      <PageHeader title="Chat" subtitle="Your Hermes agent" switcher={false}
+      <PageHeader title="Chat" switcher={false}
         actions={<Button onClick={startNewChat}>New chat</Button>} />
       {cfg.loading ? <Loading /> : cfg.error ? <ErrorNotice error={cfg.error} onRetry={cfg.reload} /> : !cfg.data?.agent && !cfg.data?.connections?.length ? <NotSetUp /> : (
         <div className="grid gap-3 sm:gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
@@ -636,14 +636,15 @@ function agentLabel(agent, connections = []) {
 
 // ---------------------------------------------------------------- panel on every page
 
-export function ChatLauncher() {
+/** "Ask Hermes": in the top bar on desktop (slot), a round button above the menu on phones. */
+export function ChatLauncher({ slot, hideFloating }) {
   const session = useSession();
   if (session.status !== 'ready' || !session.isOwner) return null;
   // A record change starts with a fresh thread and a fresh sharing choice.
-  return <ContextChat key={[session.me?.user?.id,session.entityId,window.location.hash].join('/')}/>;
+  return <ContextChat key={[session.me?.user?.id,session.entityId,window.location.hash].join('/')} slot={slot} hideFloating={hideFloating}/>;
 }
 
-function ContextChat() {
+function ContextChat({ slot, hideFloating }) {
   const [task,setTask] = useState(null);
   const [reviewPlan,setReviewPlan] = useState(false);
   const [problem,setProblem] = useState(null);
@@ -668,12 +669,16 @@ function ContextChat() {
     return () => window.removeEventListener('nectar:plan-review',review);
   }, []);
   const keyboardOpen = useMobileKeyboardOpen();
+  const launch = () => { if (task) setConvo(null); setTask(null); setReviewPlan(false); setOpen(true); };
   return (
     <Fragment>
-      {!open && !keyboardOpen && createPortal(
-        <button type="button" onClick={() => {if(task)setConvo(null);setTask(null);setReviewPlan(false);setOpen(true);}} className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 flex h-11 w-11 items-center justify-center gap-2 rounded-full bg-ink text-sm font-semibold text-white shadow-float hover:bg-ink-soft lg:bottom-5 lg:right-5 lg:h-auto lg:w-auto lg:px-4 lg:py-2.5 no-print" aria-label="Ask Hermes">
-          <svg viewBox="0 0 24 24" className="h-5 w-5 sm:hidden" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>
-          <span className="hidden h-2 w-2 rounded-full bg-lime sm:block" aria-hidden="true" /><span className="hidden sm:inline">Ask Hermes</span>
+      {slot && createPortal(
+        <Button size="sm" aria-expanded={open} onClick={() => (open ? setOpen(false) : launch())}><span className="h-2 w-2 rounded-full bg-lime ring-1 ring-ink/20" aria-hidden="true" />Ask Hermes</Button>,
+        slot,
+      )}
+      {!open && !keyboardOpen && !hideFloating && createPortal(
+        <button type="button" onClick={launch} className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 flex h-11 w-11 items-center justify-center rounded-full bg-ink text-white shadow-float hover:bg-ink-soft lg:hidden no-print" aria-label="Ask Hermes">
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>
         </button>,
         document.body,
       )}
@@ -769,7 +774,7 @@ export function HermesSettings() {
     <div className="space-y-3 sm:space-y-4">
       {msg && <Notice tone="success">{msg}</Notice>}
       {error && <ErrorNotice error={error} />}
-      <Card title="Agent" subtitle="Which agent answers">
+      <Card title="Agent">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-0 w-full sm:min-w-[240px] sm:flex-1">
             <Select label="Chat with" value={value.agent || ''} onChange={(v) => save({ agent: v || null }, 'Agent chosen.')} options={agentOptions} />
@@ -780,7 +785,7 @@ export function HermesSettings() {
         {agents && !agents.agents.length && !agents.errors.length && <p className="mt-2 text-sm text-muted">No agents found.</p>}
         {!cfg.data.connections.length && <p className="mt-2 text-sm text-muted">Add a Hermes server below first.</p>}
         <div className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
-          <Toggle checked={value.sendPageContext !== false} onChange={(v) => save({ sendPageContext: v })} label="Tell Hermes which page I'm on" hint="So 'this property' works from the chat panel" />
+          <Toggle checked={value.sendPageContext !== false} onChange={(v) => save({ sendPageContext: v })} label="Tell Hermes which page I'm on" info="So 'this property' works from the chat panel" />
           <Select label="Messages of history sent each time" value={String(value.historyMessages || 20)} onChange={(v) => save({ historyMessages: Number(v) })}
             options={[6, 10, 20, 40].map((n) => ({ value: String(n), label: String(n) }))} />
         </div>
@@ -790,7 +795,7 @@ export function HermesSettings() {
           className="mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm" />
       </Card>
 
-      <Card title="Hermes servers" subtitle="One per Hermes profile">
+      <Card title="Hermes servers" info="One per Hermes profile">
         <div className="space-y-3">
           {cfg.data.connections.map((c) => (
             <div key={c.id} className="rounded-lg border border-line p-3">
@@ -822,7 +827,7 @@ export function HermesSettings() {
         </div>
       </Card>
 
-      <Card title="Set up Hermes" subtitle="Run once on the Hermes machine">
+      <Card title="Set up Hermes" info="Run once on the Hermes machine">
         <ol className="list-decimal space-y-3 pl-5 text-sm">
           <li>
             Switch on Hermes's API server: add these lines to <code>~/.hermes/.env</code> (or a profile's <code>.env</code> in <code>~/.hermes/profiles/&lt;name&gt;/</code>, with its own port), then run <code>hermes gateway</code>.

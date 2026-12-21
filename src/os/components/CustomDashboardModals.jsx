@@ -199,9 +199,6 @@ export function AddToDashboardModal({
     >
       <div className="space-y-3">
         <ErrorNotice error={error} />
-        <p className="text-xs text-muted">
-          Choose which custom dashboards should display this report. Saved reports remain in Custom Reports even if removed from a dashboard.
-        </p>
 
         {dashboards.length === 0 ? (
           <div className="rounded-xl border border-dashed border-line bg-paper/40 p-3 text-xs text-muted">

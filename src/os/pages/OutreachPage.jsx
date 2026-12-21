@@ -131,13 +131,13 @@ function Campaign({ id }) {
               if (o.value !== 'all' && !n) return null;
               return (
                 <button key={o.value} type="button" onClick={() => setFilter(o.value)} aria-pressed={filter === o.value}
-                  className={cx('rounded-full px-3 py-1 text-xs font-medium', filter === o.value ? 'bg-ink text-white' : 'bg-paper text-ink')}>
+                  className={cx('inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium', filter === o.value ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted')}>
                   {o.label} {n || 0}
                 </button>
               );
             })}
           </div>
-          <div className="-mx-3.5 -mb-3.5 overflow-x-auto sm:-mx-4 sm:-mb-4">
+          <div className="-mx-3 -mb-3 overflow-x-auto sm:-mx-3.5 sm:-mb-3.5">
             <table className="w-full text-sm">
               <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted"><th className="px-3 sm:px-4 py-2 font-medium">Address</th><th className="font-medium">Owner</th><th className="font-medium">Letters</th><th className="font-medium">Next</th><th className="font-medium">Status</th><th /></tr></thead>
               <tbody>
@@ -180,7 +180,7 @@ function Campaign({ id }) {
               </div>
             )}
           </Card>
-          <Card title="Letter" subtitle="Fields: {owner} {address} {postcode} {date} {sender_name} {sender_phone} {sender_email} {sender_address}">
+          <Card title="Letter" info="Fields: {owner} {address} {postcode} {date} {sender_name} {sender_phone} {sender_email} {sender_address}">
             <TextArea label="Letter" rows={14} value={letter ?? camp.letter} onChange={setLetter} />
             {letter != null && letter !== camp.letter && (
               <Button variant="primary" className="mt-2" onClick={() => run(async () => { const upd = await api.patch(`/api/outreach-campaigns/${id}`, { letter }); c.setData(upd); setLetter(null); setMsg('Letter saved.'); })}>Save letter</Button>

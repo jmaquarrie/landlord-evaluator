@@ -53,7 +53,7 @@ export function Goals() {
   const now = useLoad(() => api.get('/api/metrics'), 'metrics');
   return (
     <div className="space-y-3 sm:space-y-4">
-      <Card title="Progress" subtitle="Above the line is on pace">
+      <Card title="Progress" info="Above the line is on pace">
         <ErrorNotice error={g.error} onRetry={g.reload} />
         {g.loading ? <Loading /> : !g.data?.length ? <p className="text-sm text-muted">No goals yet. Add one below, for example 10 properties by 2030 or £2,000 a month after mortgages.</p>
           : <div className="divide-y divide-line">{g.data.map((x) => <GoalRow key={x.id} g={x} />)}</div>}
@@ -77,7 +77,7 @@ export function Goals() {
           { key: 'label', label: 'Goal' },
           { key: 'metric', label: 'Measure', render: (r) => METRICS.find((m) => m.value === r.metric)?.label },
           { key: 'target', label: 'Target', align: 'right', render: (r) => fmt(r.metric, Number(r.target)) },
-          { key: 'target_on', label: 'By' },
+          { key: 'target_on', label: 'By', render: (r) => dayMonth(r.target_on) },
         ]} />
     </div>
   );
@@ -132,9 +132,9 @@ export function SellOrHold({ p }) {
           </table>
         </div>
       </Card>
-      <Notice>
+      <p className="text-xs text-muted">
         {x.notes.join(' ')} Growth {x.cfg.houseGrowthPercent}% a year on value and {x.cfg.rentGrowthPercent}% on rent; change these in Settings › Rules › Sell or hold. A guide, not tax advice.
-      </Notice>
+      </p>
     </div>
   );
 }
@@ -169,7 +169,7 @@ export function AreaRulesEditor({ rules, canEdit, onSave }) {
   const set = (i, patch) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const input = 'h-8 w-full rounded-md border border-line bg-white px-2 text-sm';
   return (
-    <Card title="Licensing and Article 4 areas" subtitle="Per council, by district, sector or postcode"
+    <Card title="Licensing and Article 4 areas" info="Per council, by district, sector or postcode"
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave(rows.filter((r) => r.match))}>Save areas</Button>}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
@@ -203,7 +203,7 @@ export function DealStagesEditor() {
   const move = (i, d) => setRows((r) => { const x = [...r]; const [it] = x.splice(i, 1); x.splice(i + d, 0, it); return x; });
   const input = 'h-8 w-full rounded-md border border-line bg-white px-2 text-sm';
   return (
-    <Card title="Deal stages" subtitle="Lead first, Dropped last"
+    <Card title="Deal stages" info="Lead first, Dropped last"
       actions={dirty && <Button variant="primary" onClick={() => setSettings({ stages: rows.map((s) => s.trim()).filter(Boolean) })}>Save stages</Button>}>
       <ol className="space-y-1.5">
         <li className="text-sm text-muted">1. Lead</li>
@@ -223,7 +223,7 @@ export function DealStagesEditor() {
       <div className="mt-4 max-w-xs">
         {[['accepted', 'offer acceptance'], ['completion', 'completion'], ['refinance', 'refinance']].map(([event, label]) =>
           <Select key={event} label={'Deal stage after ' + label} value={milestoneStage(settings,event)} onChange={v=>setSettings({[event+'Stage']:v})} options={[{value:'',label:'Keep current stage'},...dealStages(settings).slice(1,-1).map(s=>({value:s,label:s}))]}/>)}
-        <Select label="Inactive from" hint="This stage and later are hidden from Deals by default"
+        <Select label="Inactive from" info="This stage and later are hidden from Deals by default"
           value={inactiveFrom(settings)} onChange={(v) => setSettings({ inactiveFrom: v })}
           options={dealStages(settings).slice(1).map((s) => ({ value: s, label: s }))} />
       </div>
@@ -247,7 +247,7 @@ export function CalendarSettings() {
   };
   if (link.loading) return <Loading />;
   return (
-    <Card title="Calendar feed" subtitle="Every due date, in your own calendar">
+    <Card title="Calendar feed">
       <ErrorNotice error={error || link.error} />
       {link.data && (
         <>

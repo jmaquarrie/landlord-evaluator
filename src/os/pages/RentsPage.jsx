@@ -1,11 +1,12 @@
 // Deals > Rents: asking rents from to-let alert emails (or typed in), and the estimate the
 // digest uses for each postcode sector and bed count. Server: server/src/domain/listings.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag } from '../../components/ui.jsx';
+import { Button, Card, Tag } from '../../components/ui.jsx';
 import { api } from '../api.js';
 import { RequireServer } from '../components.jsx';
 import { RecordSection } from '../records.jsx';
 import { money } from '../fields.js';
+import { dayMonth } from '../format.js';
 
 const FIELDS = [
   { key: 'address', label: 'Address' },
@@ -146,7 +147,7 @@ function Rents() {
     <div className="space-y-3 sm:space-y-4">
       <Card
         title="Rent estimate & public ONS/VOA lookup"
-        subtitle="Search by postcode area (FY), district (FY3), sector (FY3 7), or full postcode (FY3 7AA)."
+        info="Search by postcode area (FY), district (FY3), sector (FY3 7), or full postcode (FY3 7AA)."
       >
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs text-muted">
@@ -242,10 +243,10 @@ function Rents() {
         )}
         {pub?.error && <p className="mt-2 text-sm text-rose-700">{pub.error}</p>}
       </Card>
-      <Notice>Filled from forwarded to-rent alerts, public ONS/VOA benchmark lookups, or add your own.</Notice>
       <RecordSection
         key={refreshKey}
         title="Rent comparables"
+        info="Filled from forwarded to-rent alerts and public ONS/VOA lookups. You can add your own."
         path="rent-comparables"
         query={{ sort: 'seen_on', dir: 'desc', limit: 500 }}
         fields={FIELDS}
@@ -273,7 +274,7 @@ function Rents() {
           { key: 'postcode', label: 'Postcode' },
           { key: 'beds', label: 'Beds', align: 'right' },
           { key: 'rent_monthly', label: 'Rent pcm', align: 'right', render: (r) => money(r.rent_monthly) },
-          { key: 'seen_on', label: 'Seen', render: (r) => r.seen_on },
+          { key: 'seen_on', label: 'Seen', render: (r) => dayMonth(r.seen_on) },
           { key: 'source', label: 'From', render: (r) => (r.let_agreed ? `${r.source}, let agreed` : r.source) },
         ]}
       />

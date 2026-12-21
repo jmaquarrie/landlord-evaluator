@@ -103,7 +103,7 @@ export default function NotificationSettings() {
     <div className="space-y-3 sm:space-y-4">
       <Card
         title="Notification center"
-        subtitle="Choose which attention item types appear in the top-right notifications panel and badge count. Turning a type off only removes it from notifications; the underlying records stay unchanged."
+        info="Choose which attention item types appear in the top-right notifications panel and badge count. Turning a type off only removes it from notifications; the underlying records stay unchanged."
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
             <Tag tone={enabledCount === 0 ? 'neutral' : 'accent'} className="tabular-nums">
@@ -183,7 +183,7 @@ export default function NotificationSettings() {
 
       <Card
         title="Dismissed notifications"
-        subtitle="Dismissing a notification only hides it from your notifications list. Restore them anytime if you want to see them again."
+        info="Dismissing a notification only hides it from your notifications list. Restore them anytime if you want to see them again."
       >
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
           <p className="text-muted">

@@ -121,7 +121,7 @@ export default function AddDealModal({ open, onClose }) {
           <NumberInput label="Asking price" kind="money" value={form.askingPrice} onChange={(v) => set({ askingPrice: v })} />
           <Select label="Property type" value={form.propertyType} onChange={(v) => set({ propertyType: v })} options={PROPERTY_TYPES} />
           <NumberInput label="Bedrooms" value={form.beds} onChange={(v) => set({ beds: v })} min={0} max={12} />
-          <NumberInput label="Floor area" suffix="m²" value={form.floorArea} onChange={(v) => set({ floorArea: v })} hint="From the EPC or floorplan" />
+          <NumberInput label="Floor area" suffix="m²" value={form.floorArea} onChange={(v) => set({ floorArea: v })} info="From the EPC or floorplan" />
           <Select label="EPC rating" value={form.epc} onChange={(v) => set({ epc: v })} options={EPC_BANDS.map((b) => ({ value: b, label: b }))} />
           <Select
             label="Tenure"
@@ -167,7 +167,7 @@ export default function AddDealModal({ open, onClose }) {
             onChange={(v) => set({ refurbScope: v })}
             options={SCOPES.map((s) => ({ value: s.value, label: `${s.label} · ~£${(scopeEstimate(s.value, form.floorArea, settings.regionFactor) / 1000).toFixed(0)}k` }))}
           />
-          <NumberInput label="ARV (value after works)" kind="money" value={form.arv} onChange={(v) => set({ arv: v })} hint="Leave blank to estimate, then check the Evidence tab" />
+          <NumberInput label="ARV (value after works)" kind="money" value={form.arv} onChange={(v) => set({ arv: v })} info="Leave blank to estimate, then check the Evidence tab" />
           <NumberInput label="Rent per month" kind="money" value={form.rent} onChange={(v) => set({ rent: v })} />
         </div>
 

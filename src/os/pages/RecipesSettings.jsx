@@ -106,7 +106,7 @@ function KillSwitchCard({ canEdit }) {
   return (
     <Card
       title="Global kill switch"
-      subtitle="Immediately pauses all outbound calls, SMS, emails, and commits across every recipe"
+      info="Immediately pauses all outbound calls, SMS, emails, and commits across every recipe"
       actions={<Tag tone={enabled ? 'danger' : 'success'}>{enabled ? 'PAUSED' : 'Active'}</Tag>}
     >
       <div className="space-y-3">
@@ -116,7 +116,7 @@ function KillSwitchCard({ canEdit }) {
         <div className={cx('rounded-lg border p-3', enabled ? 'border-rose-200 bg-rose-50/70' : 'border-line bg-paper/40')}>
           <Toggle
             label="Pause all outbound recipe steps immediately"
-            hint="Active waiting runs stay paused safely until you switch this back off."
+            info="Active waiting runs stay paused safely until you switch this back off."
             checked={enabled}
             onChange={(v) => {
               if (!canEdit) return;
@@ -212,7 +212,7 @@ function SafetyLimitsCard({ canEdit }) {
   };
 
   return (
-    <Card title="Global safety limits" subtitle="Hard ceilings that apply to every recipe and run">
+    <Card title="Global safety limits" info="Hard ceilings that apply to every recipe and run">
       <form onSubmit={save} className="space-y-4">
         <ErrorNotice error={error || load.error} />
         {savedMsg && <Notice tone="success">{savedMsg}</Notice>}
@@ -230,7 +230,7 @@ function SafetyLimitsCard({ canEdit }) {
             label="Forwarding email"
             type="email"
             placeholder="owner@example.com"
-            hint="Personal email used when call triage rules forward calls or summaries."
+            info="Personal email used when call triage rules forward calls or summaries."
             disabled={!canEdit}
             value={form.forwardEmail}
             onChange={(forwardEmail) => { setForm({ ...form, forwardEmail }); setSavedMsg(''); }}
@@ -293,7 +293,7 @@ function SafetyLimitsCard({ canEdit }) {
             <TextInput
               label="Cottage / holiday let phone number"
               placeholder="+447..."
-              hint="Used to match inbound guest enquiry calls to the cottage recipe trigger."
+              info="Used to match inbound guest enquiry calls to the cottage recipe trigger."
               disabled={!canEdit}
               value={form.cottageNumber}
               onChange={(cottageNumber) => { setForm({ ...form, cottageNumber }); setSavedMsg(''); }}
@@ -420,7 +420,7 @@ function TriageRulesCard({ canEdit }) {
   return (
     <Card
       title="Call triage rules"
-      subtitle="Ordered list evaluated top-to-bottom — first match wins"
+      info="Ordered list evaluated top-to-bottom — first match wins"
       actions={
         canEdit && (
           <div className="flex gap-2">
@@ -673,7 +673,6 @@ function ProvidersCard({ canEdit }) {
   return (
     <Card
       title="Providers & Vapi + Twilio setup"
-      subtitle="Choose mock (safe testing) or live outbound providers"
     >
       <form onSubmit={save} className="space-y-5">
         <ErrorNotice error={error || load.error} />
@@ -892,7 +891,7 @@ function ProvidersCard({ canEdit }) {
             disabled={!canEdit}
             onChange={(telegramEnabled) => setForm({ ...form, telegramEnabled })}
             label="Enable Telegram approvals"
-            hint="Sends inline Approve / Reject buttons for recipe approvals and AI-flagged stage reviews."
+            info="Sends inline Approve / Reject buttons for recipe approvals and AI-flagged stage reviews."
           />
           <div className="grid gap-3 sm:grid-cols-3">
             <SecretInput
@@ -906,7 +905,7 @@ function ProvidersCard({ canEdit }) {
             <TextInput
               label="Owner chat ID"
               placeholder="e.g. 123456789"
-              hint="Numeric Telegram chat ID allowed to approve"
+              info="Numeric Telegram chat ID allowed to approve"
               disabled={!canEdit}
               value={form.telegramChatId}
               onChange={(telegramChatId) => setForm({ ...form, telegramChatId })}

@@ -1,6 +1,6 @@
 import { calendarDay, calendarRows } from '../../lib/calendar.js';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Chip, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
 import { VIEWING_ANSWERS, viewingChecklist } from '../../lib/viewing.js';
 import { api, loadAll, openAttachment, useLoad } from '../api.js';
@@ -921,8 +921,7 @@ function CalendarSyncModal({ settings, onClose, onSynced }) {
         <div className="space-y-3 rounded-lg border border-line bg-paper/50 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-ink">Inbound iCal / ICS feeds</h3>
-              <p className="text-xs text-muted">Import upcoming events from your Personal and Work calendars into NectarOS.</p>
+              <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">Calendar feeds to import <Info>Brings upcoming events from your personal and work calendars (iCal/ICS links) into NectarOS.</Info></h3>
             </div>
             <Toggle label="Enabled" checked={enabled} onChange={setEnabled} />
           </div>
@@ -1029,7 +1028,6 @@ function CalendarView({ initialId = null }) {
       <PageHeader
         eyebrow="Workspace"
         title="Calendar"
-        subtitle="Schedule property viewings and events, complete checklists and sync personal & work calendars."
         actions={
           <>
             <Button onClick={() => setSyncOpen(true)}>
@@ -1044,10 +1042,10 @@ function CalendarView({ initialId = null }) {
 
       <ErrorNotice error={data.error} onRetry={data.reload} />
 
-      <div className="flex flex-wrap gap-3 text-sm">
-        {['Tasks','Viewings','Synced','Manual'].map(key => <label key={key} className="flex items-center gap-1">
-          <input type="checkbox" checked={!hidden[key]} onChange={()=>setHidden({...hidden,[key]:!hidden[key]})}/>{key}
-        </label>)}
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show on the calendar">
+        {['Tasks', 'Viewings', 'Synced', 'Manual'].map((key) => (
+          <Chip key={key} active={!hidden[key]} onClick={() => setHidden({ ...hidden, [key]: !hidden[key] })}>{key}</Chip>
+        ))}
       </div>
       <Card padded={false}>
         <div className="flex items-center justify-between gap-2 border-b border-line px-2.5 py-2 sm:px-4 sm:py-2.5">

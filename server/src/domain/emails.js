@@ -37,7 +37,7 @@ export function parseEmailSearchQuery(raw) {
       else if (key === 'has' && /^no-?attachments?$/i.test(val)) result.hasAttachment = false;
       else if (key === 'from') result.from = val;
       else if (key === 'tag') result.tags.push(...normalizeTags([val]));
-      else if (key === 'status' && ['new', 'read', 'done', 'ignored', 'open', 'all'].includes(val.toLowerCase()))
+      else if (key === 'status' && ['new', 'read', 'done', 'ignored', 'open', 'later', 'all'].includes(val.toLowerCase()))
         result.status = val.toLowerCase();
     }
     last = m.index + m[0].length;

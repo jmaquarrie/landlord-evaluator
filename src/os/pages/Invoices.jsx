@@ -145,14 +145,14 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
             <Select className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="To" value={form.freeagent_contact} onChange={(v) => set({ freeagent_contact: v })}
               options={[{ value: '', label: faContacts.loading ? 'Loading…' : 'Choose…' }, ...(faContacts.data || []).map((c) => ({ value: c.url, label: c.email ? `${c.name} (${c.email})` : c.name }))]} />
           ) : (
-            <Select className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="To" hint="Added to FreeAgent if new" value={form.contact_id} onChange={(v) => set({ contact_id: v })}
+            <Select className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" label="To" info="Added to FreeAgent if new" value={form.contact_id} onChange={(v) => set({ contact_id: v })}
               options={[{ value: '', label: 'Choose…' }, ...(contacts.data || []).map((c) => ({ value: c.id, label: c.company ? `${c.name} · ${c.company}` : c.name }))]} />
           )}
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
           <TextInput label="Date" type="date" value={form.dated_on} onChange={(v) => set({ dated_on: v })} />
           <TextInput label="Due in (days)" inputMode="numeric" value={form.payment_terms_in_days} onChange={(v) => set({ payment_terms_in_days: v.replace(/[^0-9]/g, '') })} />
-          <TextInput label="Reference" hint="Blank: FreeAgent numbers it" value={form.reference} onChange={(v) => set({ reference: v })} />
+          <TextInput label="Reference" info="Blank: FreeAgent numbers it" value={form.reference} onChange={(v) => set({ reference: v })} />
         </div>
         <div className="space-y-2">
           {lines.map((l, i) => (
