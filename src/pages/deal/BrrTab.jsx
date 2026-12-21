@@ -60,6 +60,17 @@ export default function BrrTab({ deal, a, update, buyBox }) {
   );
   const b = useMemo(() => calcBrr(effectiveInputs, A), [effectiveInputs, A]);
   const effMaxOffer = useMemo(() => maxOffer(effectiveInputs, A, buyBox.maxLeftIn), [effectiveInputs, A, buyBox.maxLeftIn]);
+  const refiCompare = useMemo(() => {
+    if (!b.directMortgage || !(b.arv > b.price)) return null;
+    const refiInputs = { ...effectiveInputs, purchaseMode: 'refinance', monthsToRefi: 6 };
+    const refi1mInputs = { ...effectiveInputs, purchaseMode: 'refinance', monthsToRefi: 1 };
+    return {
+      brr1m: calcBrr(refi1mInputs, A),
+      max1m: maxOffer(refi1mInputs, A, buyBox.maxLeftIn),
+      brr6m: calcBrr(refiInputs, A),
+      max6m: maxOffer(refiInputs, A, buyBox.maxLeftIn),
+    };
+  }, [b.directMortgage, b.arv, b.price, effectiveInputs, A, buyBox.maxLeftIn]);
   const needsAppraisal = Boolean(
     deal.research && a.missing.some((k) => !(k === 'monthsToRefi' && (purchaseMode === 'mortgage' || effectiveMonths === 0))),
   );
@@ -209,7 +220,13 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               {b.works > 0 && <Row label="Refurb with contingency" value={gbp(b.works)} />}
               {b.mortgageFee > 0 && <Row label={`Mortgage arrangement fee (${pct(A.refi.productFeePct, 1)})`} value={gbp(b.mortgageFee)} />}
               <Row label="Total cash in" value={gbp(b.cashIn)} strong />
-              <Row label="Money left in" value={gbp(b.moneyLeftIn)} strong tone={b.moneyLeftIn <= buyBox.maxLeftIn ? 'success' : 'danger'} />
+              <Row label="Money left in" value={gbp(b.moneyLeftIn)} strong hint="No refinance — deposit and fees stay in" />
+              <Row
+                label="Equity after works"
+                value={gbp(b.equityAfterRefi)}
+                hint={`${gbpK(b.arv || b.price)} value − ${gbpK(b.refiLoan)} loan`}
+                tone="success"
+              />
             </>
           ) : (
             <>
@@ -227,14 +244,43 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               <Row label="Money left in" value={gbp(b.moneyLeftIn)} strong tone={b.moneyLeftIn <= buyBox.maxLeftIn ? 'success' : 'danger'} />
             </>
           )}
-          <div className="mt-3 rounded-lg bg-paper px-3 py-2 text-sm text-ink/80">
-            Max offer for ≤ {gbpK(buyBox.maxLeftIn)} left in: <strong className="tabular-nums">{effMaxOffer ? gbp(effMaxOffer) : 'not achievable at these numbers'}</strong>
-            {effMaxOffer > 0 && deal.purchasePrice !== effMaxOffer && (
-              <Button size="sm" variant="ghost" className="ml-2" onClick={() => update({ purchasePrice: effMaxOffer })}>
-                Use as purchase price
-              </Button>
-            )}
-          </div>
+          {b.directMortgage ? (
+            <div className="mt-3 space-y-2 rounded-lg bg-paper px-3 py-2 text-xs text-ink/80">
+              <p>
+                Day-1 BTL mortgages lend on purchase price (not ARV) with no refinance, so all{' '}
+                <strong className="tabular-nums">{gbp(b.cashIn)}</strong> stays in as equity (no-refi max offer for ≤{' '}
+                {gbpK(buyBox.maxLeftIn)} left in is{' '}
+                <strong className="tabular-nums">{effMaxOffer ? gbp(effMaxOffer) : 'not achievable'}</strong>).
+              </p>
+              {refiCompare && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2">
+                  <span>
+                    Refinance comparison ({gbpK(b.arv)} ARV): after 1 mo, cash back{' '}
+                    <strong className="tabular-nums">{gbp(refiCompare.brr1m.released)}</strong> · max offer{' '}
+                    <strong className="tabular-nums">{refiCompare.max1m ? gbp(refiCompare.max1m) : '—'}</strong> (or after 6 mo:{' '}
+                    <strong className="tabular-nums">{refiCompare.max6m ? gbp(refiCompare.max6m) : '—'}</strong>).
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button size="sm" variant="ghost" onClick={() => update({ purchaseMode: 'refinance', monthsToRefi: 1 })}>
+                      Switch to 1-mo refinance
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => update({ purchaseMode: 'refinance', monthsToRefi: 6 })}>
+                      Switch to 6-mo refinance
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="mt-3 rounded-lg bg-paper px-3 py-2 text-sm text-ink/80">
+              Max offer for ≤ {gbpK(buyBox.maxLeftIn)} left in: <strong className="tabular-nums">{effMaxOffer ? gbp(effMaxOffer) : 'not achievable at these numbers'}</strong>
+              {effMaxOffer > 0 && deal.purchasePrice !== effMaxOffer && (
+                <Button size="sm" variant="ghost" className="ml-2" onClick={() => update({ purchasePrice: effMaxOffer })}>
+                  Use as purchase price
+                </Button>
+              )}
+            </div>
+          )}
         </Card>}
       </div>
 

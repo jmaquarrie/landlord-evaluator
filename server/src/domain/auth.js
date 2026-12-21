@@ -91,6 +91,47 @@ export function validatePreferencesPatch(body = {}) {
       patch.mobileNav = cleaned;
     }
   }
+  if (Object.prototype.hasOwnProperty.call(body, 'sidebarNav')) {
+    const raw = body.sidebarNav;
+    if (raw === null) {
+      patch.sidebarNav = null;
+    } else if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw badRequest('sidebarNav must be an object or null');
+    } else {
+      const cleanList = (arr, max = 120) => {
+        if (arr === undefined) return [];
+        if (!Array.isArray(arr)) throw badRequest('sidebarNav lists must be arrays');
+        const seen = new Set();
+        const out = [];
+        for (const item of arr) {
+          if (typeof item !== 'string' || !item.trim() || item.length > 64) {
+            throw badRequest(`Invalid sidebar menu key: ${String(item)}`);
+          }
+          const k = item.trim();
+          if (!seen.has(k)) {
+            seen.add(k);
+            out.push(k);
+          }
+          if (out.length >= max) break;
+        }
+        return out;
+      };
+      const order = cleanList(raw.order);
+      const hidden = cleanList(raw.hidden).filter((k) => k !== 'settings');
+      const itemOrder = {};
+      if (raw.itemOrder !== undefined) {
+        if (!raw.itemOrder || typeof raw.itemOrder !== 'object' || Array.isArray(raw.itemOrder)) {
+          throw badRequest('sidebarNav.itemOrder must be an object');
+        }
+        for (const [k, list] of Object.entries(raw.itemOrder).slice(0, 40)) {
+          if (typeof k !== 'string' || !k.trim() || k.length > 64) continue;
+          const cleaned = cleanList(list, 60);
+          if (cleaned.length) itemOrder[k] = cleaned;
+        }
+      }
+      patch.sidebarNav = { order, hidden, itemOrder };
+    }
+  }
   if (!Object.keys(patch).length) {
     throw badRequest('No valid preferences provided');
   }

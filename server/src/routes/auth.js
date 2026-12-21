@@ -155,21 +155,17 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
   app.patch('/api/auth/preferences', async (req) => {
     const access = accessOf(req);
     const patch = validatePreferencesPatch(req.body || {});
+    const removeKeys = Object.keys(patch).filter((k) => patch[k] === null);
+    const setObj = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== null));
     if (req.user) {
-      let row;
-      if (patch.mobileNav === null) {
-        row = (await db.query(
-          `UPDATE users SET preferences = COALESCE(preferences, '{}'::jsonb) - 'mobileNav', updated_at = now()
-            WHERE id = $1 RETURNING *`,
-          [req.user.id],
-        )).rows[0];
-      } else {
-        row = (await db.query(
-          `UPDATE users SET preferences = COALESCE(preferences, '{}'::jsonb) || $2::jsonb, updated_at = now()
-            WHERE id = $1 RETURNING *`,
-          [req.user.id, JSON.stringify(patch)],
-        )).rows[0];
-      }
+      const row = (await db.query(
+        `UPDATE users
+            SET preferences = (COALESCE(preferences, '{}'::jsonb) - $2::text[]) || $3::jsonb,
+                updated_at = now()
+          WHERE id = $1
+          RETURNING *`,
+        [req.user.id, removeKeys, JSON.stringify(setObj)],
+      )).rows[0];
       const user = publicUser(row);
       return { ok: true, preferences: user.preferences, user };
     }
@@ -178,8 +174,8 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     }
     const current = (await setting(db, 'owner_account_preferences')) || {};
     const nextPrefs = { ...(typeof current === 'object' && !Array.isArray(current) ? current : {}) };
-    if (patch.mobileNav === null) delete nextPrefs.mobileNav;
-    else Object.assign(nextPrefs, patch);
+    for (const k of removeKeys) delete nextPrefs[k];
+    Object.assign(nextPrefs, setObj);
     await db.query(
       `INSERT INTO settings (key, effective_from, value) VALUES ('owner_account_preferences', '1900-01-01', $1)
        ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value`,
