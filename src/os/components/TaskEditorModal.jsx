@@ -44,6 +44,8 @@ export default function TaskEditorModal({
     state: statusOf(task),
     tags: (task.tags || []).join(', '),
   });
+  const loc = task.plan_location;
+  const [fixNotes, setFixNotes] = useState('');
   const [comments, setComments] = useState(task.comments || []);
   const [comment, setComment] = useState('');
   const [error, setError] = useState(null);
@@ -84,6 +86,7 @@ export default function TaskEditorModal({
       tags: [...new Set(tags.split(',').map((s) => s.trim()).filter(Boolean))],
       checklist: values.checklist.filter((c) => c.text.trim()),
       ...statusPatch(task, state),
+      ...(loc && state === 'done' && !task.done_at ? { fix_notes: fixNotes } : {}),
     };
     if (task.id) {
       delete patch.project_id;
@@ -196,6 +199,10 @@ export default function TaskEditorModal({
             <TextInput label="Start date" type="date" {...field('start_on')} />
             <TextInput label="Due date" type="date" {...field('due_on')} />
           </div>
+          {loc && <div className="space-y-2 text-sm">
+            <a className="font-semibold text-teal" onClick={close} href={'#/property/'+loc.propertyId+'/floor-plan?floor='+encodeURIComponent(loc.floorId)+'&spot='+encodeURIComponent(loc.key)}>{loc.label} →</a>
+            {form.state === 'done' && !task.done_at && <TextArea rows={3} label="Repair notes (optional)" value={fixNotes} onChange={setFixNotes}/>}
+          </div>}
           <TextArea rows={2} label="Description" placeholder="Add notes or instructions…" {...field('description')} />
           <div className="grid gap-3 sm:grid-cols-2">
             <TextInput label="Tags" placeholder="Separate with commas" {...field('tags')} />
