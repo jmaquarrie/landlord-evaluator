@@ -1,0 +1,161 @@
+// Shared helpers for customising (showing, hiding, and reordering) the left-hand sidebar menu.
+// Preference format saved under users.preferences.sidebarNav (and localStorage fallback):
+// { order: string[], hidden: string[], itemOrder: Record<string, string[]> }
+// Top-level keys are either an item id (for ungrouped items like 'today', 'email')
+// or `group:<label>` (for parent menu groups like 'group:Deals').
+
+export const SIDEBAR_NAV_STORAGE_KEY = 'nectaros:sidebarNav';
+export const groupKey = (label) => `group:${label}`;
+
+function cleanStringArray(arr, max = 100) {
+  if (!Array.isArray(arr)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const raw of arr) {
+    if (typeof raw !== 'string') continue;
+    const s = raw.trim();
+    if (!s || s.length > 64 || seen.has(s)) continue;
+    seen.add(s);
+    out.push(s);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** Normalise a saved sidebarNav preference object (or null if invalid/empty). */
+export function sanitizeSidebarNav(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const order = cleanStringArray(raw.order, 120);
+  const hidden = cleanStringArray(raw.hidden, 120).filter((k) => k !== 'settings');
+  const itemOrder = {};
+  if (raw.itemOrder && typeof raw.itemOrder === 'object' && !Array.isArray(raw.itemOrder)) {
+    for (const [k, list] of Object.entries(raw.itemOrder).slice(0, 40)) {
+      if (typeof k !== 'string' || !k.trim() || k.length > 64) continue;
+      const cleaned = cleanStringArray(list, 60);
+      if (cleaned.length) itemOrder[k] = cleaned;
+    }
+  }
+  if (!order.length && !hidden.length && !Object.keys(itemOrder).length) return null;
+  return { order, hidden, itemOrder };
+}
+
+/** Turn GROUPS + NAV lookup into canonical editable top-level entries. */
+export function buildDefaultEntries(groups, byId, canNavigate = () => true) {
+  const entries = [];
+  for (const g of groups) {
+    const allowedIds = g.ids.filter((id) => byId[id] && canNavigate(id));
+    if (!allowedIds.length) continue;
+    if (!g.label) {
+      for (const id of allowedIds) {
+        entries.push({ key: id, kind: 'item', id, label: byId[id].label });
+      }
+    } else {
+      entries.push({
+        key: groupKey(g.label),
+        kind: 'group',
+        groupLabel: g.label,
+        label: g.label,
+        itemIds: allowedIds,
+      });
+    }
+  }
+  return entries;
+}
+
+function sortByOrder(list, getKey, order) {
+  if (!order?.length) return list;
+  const rank = new Map(order.map((k, i) => [k, i]));
+  return [...list].sort((a, b) => {
+    const ra = rank.has(getKey(a)) ? rank.get(getKey(a)) : Number.MAX_SAFE_INTEGER;
+    const rb = rank.has(getKey(b)) ? rank.get(getKey(b)) : Number.MAX_SAFE_INTEGER;
+    return ra - rb;
+  });
+}
+
+/**
+ * Resolve sidebar entries for the Editor modal (includes hidden items with `hidden: true`)
+ * preserving any newly added default items not yet in saved `order`.
+ */
+export function resolveEditableSidebarEntries(groups, byId, sidebarNav, canNavigate = () => true) {
+  const prefs = sanitizeSidebarNav(sidebarNav);
+  const hiddenSet = new Set(prefs?.hidden || []);
+  const base = buildDefaultEntries(groups, byId, canNavigate);
+  const ordered = sortByOrder(base, (e) => e.key, prefs?.order);
+  return ordered.map((entry) => {
+    if (entry.kind === 'item') {
+      return { ...entry, hidden: hiddenSet.has(entry.id) };
+    }
+    const orderedIds = sortByOrder(entry.itemIds, (id) => id, prefs?.itemOrder?.[entry.groupLabel]);
+    const items = orderedIds.map((id) => ({
+      id,
+      label: byId[id].label,
+      hidden: hiddenSet.has(id),
+    }));
+    return {
+      ...entry,
+      hidden: hiddenSet.has(entry.key),
+      items,
+    };
+  });
+}
+
+/**
+ * Resolve visible sidebar entries for rendering in the left navigation.
+ * Hidden items/groups (and groups with zero visible children) are omitted.
+ */
+export function resolveVisibleSidebarEntries(groups, byId, sidebarNav, canNavigate = () => true) {
+  return resolveEditableSidebarEntries(groups, byId, sidebarNav, canNavigate)
+    .filter((entry) => !entry.hidden)
+    .map((entry) => {
+      if (entry.kind === 'item') return entry;
+      const visibleItems = entry.items.filter((it) => !it.hidden);
+      if (!visibleItems.length) return null;
+      return { ...entry, items: visibleItems };
+    })
+    .filter(Boolean);
+}
+
+/** Move an item inside an array by delta (-1 up, +1 down). */
+export function moveEntry(list, index, delta) {
+  const target = index + delta;
+  if (target < 0 || target >= list.length) return list;
+  const next = [...list];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
+/** Read localStorage fallback preference (used before sign-in / offline). */
+export function readLocalSidebarNav() {
+  try {
+    const raw = localStorage.getItem(SIDEBAR_NAV_STORAGE_KEY);
+    return raw ? sanitizeSidebarNav(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLocalSidebarNav(prefs) {
+  try {
+    if (!prefs) localStorage.removeItem(SIDEBAR_NAV_STORAGE_KEY);
+    else localStorage.setItem(SIDEBAR_NAV_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/** Convert editable state entries back into a minimal saveable sidebarNav object. */
+export function entriesToPreference(entries) {
+  const order = entries.map((e) => e.key);
+  const hidden = [];
+  const itemOrder = {};
+  for (const e of entries) {
+    if (e.hidden) hidden.push(e.key);
+    if (e.kind === 'group') {
+      itemOrder[e.groupLabel] = e.items.map((it) => it.id);
+      for (const it of e.items) {
+        if (it.hidden) hidden.push(it.id);
+      }
+    }
+  }
+  return { order, hidden, itemOrder };
+}

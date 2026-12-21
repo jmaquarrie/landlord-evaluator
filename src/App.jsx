@@ -10,6 +10,14 @@ import { SessionProvider, useSession } from './os/session.jsx';
 import { AccountMenu, WorkspaceSwitcher } from './os/Account.jsx';
 import { SignInLink } from './os/components.jsx';
 import { MOBILE_NAV_BY_ID, resolveMobileNavIds } from './lib/mobileNav.js';
+import {
+  entriesToPreference,
+  moveEntry,
+  readLocalSidebarNav,
+  resolveEditableSidebarEntries,
+  resolveVisibleSidebarEntries,
+  writeLocalSidebarNav,
+} from './lib/sidebarNav.js';
 import { useMobileKeyboardOpen } from './os/useMobileKeyboard.js';
 
 // Each page loads when first opened, so the first screen starts fast.
@@ -389,10 +397,206 @@ function SidebarWorkspaceCard({ onNavigate }) {
   );
 }
 
+function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
+  const session = useSession();
+  const [entries, setEntries] = useState([]);
+  const [expanded, setExpanded] = useState(() => new Set());
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const wasOpen = useRef(false);
+
+  useEffect(() => {
+    if (open && !wasOpen.current) {
+      setEntries(resolveEditableSidebarEntries(GROUPS, byId, currentPref, (id) => canNavigate(id, session.isOwner)));
+      setError(null);
+    }
+    wasOpen.current = open;
+  }, [open, byId, currentPref, session.isOwner]);
+
+  const toggleGroupExpand = (key) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const toggleEntryHidden = (idx) => {
+    setEntries((prev) => prev.map((e, i) => (i === idx ? { ...e, hidden: !e.hidden } : e)));
+  };
+
+  const moveTop = (idx, delta) => {
+    setEntries((prev) => moveEntry(prev, idx, delta));
+  };
+
+  const toggleChildHidden = (groupIdx, childId) => {
+    setEntries((prev) => prev.map((e, i) => (
+      i !== groupIdx ? e : { ...e, items: e.items.map((it) => (it.id === childId ? { ...it, hidden: !it.hidden } : it)) }
+    )));
+  };
+
+  const moveChild = (groupIdx, childIdx, delta) => {
+    setEntries((prev) => prev.map((e, i) => (
+      i !== groupIdx ? e : { ...e, items: moveEntry(e.items, childIdx, delta) }
+    )));
+  };
+
+  const persist = async (nextPref) => {
+    setSaving(true);
+    setError(null);
+    try {
+      writeLocalSidebarNav(nextPref);
+      if (session.status === 'ready' && (session.me?.user || session.isOwner)) {
+        await session.updatePreferences({ sidebarNav: nextPref });
+      }
+      onSaved(nextPref);
+      window.dispatchEvent(new Event('nectar:sidebar-nav'));
+      onClose();
+    } catch (e) {
+      setError(e?.message || 'Could not save menu layout.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReset = () => persist(null);
+  const handleSave = () => persist(entriesToPreference(entries));
+
+  return (
+    <Modal
+      open={open}
+      title="Edit menu"
+      onClose={onClose}
+      footer={(
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <Button size="sm" variant="ghost" disabled={saving} onClick={handleReset}>
+            Reset to default
+          </Button>
+          <div className="flex items-center gap-2">
+            <Button size="sm" disabled={saving} onClick={onClose}>Cancel</Button>
+            <Button size="sm" variant="primary" disabled={saving} onClick={handleSave}>
+              {saving ? 'Saving…' : 'Save menu'}
+            </Button>
+          </div>
+        </div>
+      )}
+    >
+      <div className="space-y-2.5 text-left">
+        <p className="text-xs text-muted">
+          Choose which menu items or groups to show, and use ↑ / ↓ to reorder them. Settings and Edit menu stay pinned at the bottom.
+        </p>
+        {error && (
+          <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            {error}
+          </div>
+        )}
+        <div className="max-h-[55vh] space-y-1.5 overflow-y-auto pr-0.5">
+          {entries.map((entry, idx) => {
+            const isGroup = entry.kind === 'group';
+            const isOpen = expanded.has(entry.key);
+            return (
+              <div key={entry.key} className="rounded-lg border border-line bg-white">
+                <div className="flex items-center gap-2 px-2.5 py-2">
+                  <input
+                    type="checkbox"
+                    aria-label={`Show ${entry.label}`}
+                    checked={!entry.hidden}
+                    onChange={() => toggleEntryHidden(idx)}
+                    className="h-4 w-4 shrink-0 accent-teal"
+                  />
+                  <span className={cx('min-w-0 flex-1 truncate text-xs font-semibold', entry.hidden ? 'text-muted line-through' : 'text-ink')}>
+                    {entry.label}
+                  </span>
+                  {isGroup && (
+                    <button
+                      type="button"
+                      onClick={() => toggleGroupExpand(entry.key)}
+                      aria-expanded={isOpen}
+                      className="rounded px-1.5 py-0.5 text-[11px] font-medium text-teal hover:bg-teal-soft"
+                    >
+                      {isOpen ? 'Hide items' : `${entry.items.length} items`}
+                    </button>
+                  )}
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => moveTop(idx, -1)}
+                      aria-label={`Move ${entry.label} up`}
+                      className="flex h-6 w-6 items-center justify-center rounded border border-line bg-paper text-xs text-ink transition hover:border-teal/40 disabled:opacity-35"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === entries.length - 1}
+                      onClick={() => moveTop(idx, 1)}
+                      aria-label={`Move ${entry.label} down`}
+                      className="flex h-6 w-6 items-center justify-center rounded border border-line bg-paper text-xs text-ink transition hover:border-teal/40 disabled:opacity-35"
+                    >
+                      ↓
+                    </button>
+                  </div>
+                </div>
+                {isGroup && isOpen && (
+                  <div className="space-y-1 border-t border-line bg-paper/45 px-2.5 py-2 pl-7">
+                    {entry.items.map((child, cIdx) => (
+                      <div key={child.id} className="flex items-center gap-2 rounded-md bg-white px-2 py-1 ring-1 ring-line/70">
+                        <input
+                          type="checkbox"
+                          aria-label={`Show ${child.label}`}
+                          checked={!child.hidden}
+                          onChange={() => toggleChildHidden(idx, child.id)}
+                          className="h-3.5 w-3.5 shrink-0 accent-teal"
+                        />
+                        <span className={cx('min-w-0 flex-1 truncate text-xs', child.hidden ? 'text-muted line-through' : 'text-ink')}>
+                          {child.label}
+                        </span>
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <button
+                            type="button"
+                            disabled={cIdx === 0}
+                            onClick={() => moveChild(idx, cIdx, -1)}
+                            aria-label={`Move ${child.label} up`}
+                            className="flex h-5 w-5 items-center justify-center rounded border border-line bg-paper text-[11px] text-ink hover:border-teal/40 disabled:opacity-35"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            disabled={cIdx === entry.items.length - 1}
+                            onClick={() => moveChild(idx, cIdx, 1)}
+                            aria-label={`Move ${child.label} down`}
+                            className="flex h-5 w-5 items-center justify-center rounded border border-line bg-paper text-[11px] text-ink hover:border-teal/40 disabled:opacity-35"
+                          >
+                            ↓
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function Sidebar({ active, onNavigate }) {
   const session = useSession();
   const [menu,setMenu]=useState(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const [localNav, setLocalNav] = useState(() => readLocalSidebarNav());
   useEffect(()=>setMenu(null),[active]);
+  useEffect(() => {
+    const sync = () => setLocalNav(readLocalSidebarNav());
+    window.addEventListener('nectar:sidebar-nav', sync);
+    return () => window.removeEventListener('nectar:sidebar-nav', sync);
+  }, []);
   const summary=useResearchSummary(session.isOwner);
   const count=summary.data?.newCount || 0;
   const badge=count>0 && <span className="ml-auto rounded-full bg-lime px-2 text-xs font-bold text-ink">{count}</span>;
@@ -416,20 +620,22 @@ function Sidebar({ active, onNavigate }) {
     </a>
   );
   const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
+  const sidebarPref = session.preferences?.sidebarNav ?? localNav;
+  const entries = resolveVisibleSidebarEntries(GROUPS, byId, sidebarPref, (id) => canNavigate(id, session.isOwner));
   return (
     <div className="flex h-full flex-col gap-1.5 bg-ink px-2 py-2">
       <div className="px-1.5"><Logo small /></div>
       <SidebarWorkspaceCard onNavigate={onNavigate} />
       <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-1 overflow-y-auto">
-        {GROUPS.map((g) => {
-          const links = g.ids.filter((id) => canNavigate(id, session.isOwner)).map((id) => byId[id]);
+        {entries.map((entry) => {
+          if (entry.kind === 'item') return item(byId[entry.id]);
+          const links = entry.items.map((it) => byId[it.id]).filter(Boolean);
           if (!links.length) return null;
-          if (!g.label) return links.map(item);
-          const expanded = menu?.label === g.label;
-          const show = (el) => setMenu({ label: g.label, top: Math.max(6, Math.min(el.getBoundingClientRect().top, window.innerHeight - 200)) });
+          const expanded = menu?.label === entry.groupLabel;
+          const show = (el) => setMenu({ label: entry.groupLabel, top: Math.max(6, Math.min(el.getBoundingClientRect().top, window.innerHeight - 200)) });
           return (
             <div
-              key={g.label}
+              key={entry.key}
               onMouseLeave={() => setMenu(null)}
               onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(null); }}
               onKeyDown={(e) => { if (e.key === 'Escape') { setMenu(null); e.currentTarget.firstElementChild.focus(); } }}
@@ -441,12 +647,12 @@ function Sidebar({ active, onNavigate }) {
                 onClick={(e) => { if (expanded && !window.matchMedia('(hover: hover)').matches) setMenu(null); else show(e.currentTarget); }}
                 className={cx(
                   'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] font-medium text-white/80 transition hover:bg-white/10',
-                  (expanded || g.ids.includes(active)) && 'bg-white/10 text-white',
+                  (expanded || links.some((l) => l.id === active)) && 'bg-white/10 text-white',
                 )}
               >
                 {links[0].icon}
-                {g.label}
-                {g.label === 'Deals' && badge}
+                {entry.groupLabel}
+                {entry.groupLabel === 'Deals' && badge}
                 <span className="ml-auto">›</span>
               </button>
               {expanded && (
@@ -462,9 +668,26 @@ function Sidebar({ active, onNavigate }) {
         })}
       </nav>
       <div className="mt-auto flex flex-col gap-1 border-t border-white/10 pt-1.5">
+        <button
+          type="button"
+          onClick={() => { setMenu(null); setEditOpen(true); }}
+          className="relative flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-[13px] font-medium text-white/70 transition hover:bg-white/[0.07] hover:text-white"
+        >
+          <span className="shrink-0 text-white/55">
+            {icon(<><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" /></>)}
+          </span>
+          <span className="min-w-0 flex-1 truncate">Edit menu</span>
+        </button>
         {item(byId.settings)}
         <StatusCard />
       </div>
+      <EditMenuModal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        byId={byId}
+        currentPref={sidebarPref}
+        onSaved={(nextPref) => setLocalNav(nextPref)}
+      />
     </div>
   );
 }
