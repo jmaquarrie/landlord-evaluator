@@ -560,9 +560,24 @@ describe('Email property links and reply accounts', () => {
     expect((await call('POST',path+'/send',{mailbox:'bad@other.test'})).status).toBe(400);
     expect((await call('POST',path+'/send',{})).body.status).toBe('queued');
     expect((await approval()).payload.mailbox).toBe(second);
+    const timeline = async id => (await call('GET','/api/email/'+id+'?timeline=1')).body.timeline;
+    expect(await timeline(emailId)).toContainEqual(expect.objectContaining({draft_id:draft.id,draft_status:'queued'}));
     await call('POST','/api/approvals/'+draft.approval_id+'/complete',{ok:true,result:{messageId:'new-sent',threadId:'new-thread'}});
     expect((await db.query("SELECT * FROM emails WHERE message_id='new-sent'")).rows[0]).toMatchObject({mailbox:second,thread_ref:'new-thread',deal_id:'pipeline-test'});
     expect((await call('GET',url)).body.email).toMatchObject({mailbox:first,thread_ref:'source-thread'});
+    const sent=(await timeline(emailId)).filter(row=>row.draft_id===draft.id);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({body_text:'Please confirm the date.',direction:'out',mailbox:second});
+    expect((await timeline(sent[0].id)).map(row=>row.id)).toContain(emailId);
+    await db.query(`INSERT INTO emails(id,message_id,thread_ref,mailbox,from_address,received_at,body_text)
+      SELECT 'part-'||n,'msg-'||n,'new-thread',CASE WHEN n=0 THEN 'unrelated@test.invalid' ELSE $1 END,
+        $2,now()+n*interval '1 minute',repeat('x',512) FROM generate_series(0,12) n`,[second,from]);
+    const all=await timeline(emailId);
+    expect(all).toHaveLength(14);
+    expect(all[0].id).toBe('part-12');
+    expect(all[0].body_text).toHaveLength(512);
+    expect(all.map(row=>row.id)).not.toContain('part-0');
+    expect(await timeline('part-1')).toEqual(all);
   });
 });
 
