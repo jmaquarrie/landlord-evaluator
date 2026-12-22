@@ -1,6 +1,6 @@
 import {useState,useEffect} from 'react';
 import {api} from '../api.js';
-import {Button} from '../../components/ui.jsx';
+import {Button,IconButton} from '../../components/ui.jsx';
 
 // An action waits 20 seconds before it runs, so a quiet screen still checks often enough to leave
 // time to pause one that started elsewhere. One started here shows at once (`nectar:actions`).
@@ -46,11 +46,14 @@ export default function Countdowns(){
     {items.map(item=>{
       const left=Math.max(0,item.end-now);
       return <section key={item.id} className="panel-pop p-3 text-sm">
-        <details>
+        <div className="flex items-start gap-2">
+        <details className="min-w-0 flex-1">
           <summary>{item.step_type} · {left ? Math.ceil(left/1000)+'s' : 'Queued'}</summary>
           <a className="block text-brand underline" href={'#/recipes/runs/'+item.run_id}>{item.name} · {item.step_id}</a>
           <p className="break-words">{[item.recipient,item.subject].filter(Boolean).join(' · ')}</p>
         </details>
+        <IconButton icon="play" label="Run now" disabled={!left} onClick={()=>control(item.run_id,'run-now',item.id)}/>
+        </div>
         <progress className="my-2 block h-1 w-full accent-brand" max="20000" value={left}/>
         {error && <p role="alert">{error}</p>}
         <div className="flex gap-2">

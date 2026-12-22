@@ -358,6 +358,7 @@ function VacancyReportCard({ state, label }) {
       <div className="px-3 sm:px-4">
         <ErrorNotice error={state.error} onRetry={state.reload} />
       </div>
+      {v?.untied > 0 && <div className="px-3 pb-3 sm:px-4"><Notice tone="warning">{gbp0(v.untied)} of income in FreeAgent isn't marked with a property, so it isn't counted as rent below. Choose the property on each line in FreeAgent, and check the links in <a className="underline" href="#/settings/freeagent">Settings › FreeAgent</a>.</Notice></div>}
       {state.loading && !v ? <Loading /> : v && (
         <Table
           rows={v.properties}

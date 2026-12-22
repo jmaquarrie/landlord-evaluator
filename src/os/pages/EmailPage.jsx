@@ -535,6 +535,8 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
     setExtractingInvoice(true);
     try {
       const res = await api.post(`/api/email/${id}/extract-invoice`, typeof fileId === 'string' ? { attachment_id: fileId } : {});
+      // A rent statement is money to you, so it goes to Finance as a statement, not a bill.
+      if (res.statement) return await extractStatement(res.attachment_id);
       setProposedInvoice({
         lines: res.proposed?.lines || [],
         supplier: res.proposed?.supplier || '',
@@ -582,11 +584,11 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
     }
   };
 
-  const extractStatement = async () => {
+  const extractStatement = async (fileId) => {
     setError(null);
     setExtractingStatement(true);
     try {
-      const res = await api.post(`/api/email/${id}/extract-statement`, {});
+      const res = await api.post(`/api/email/${id}/extract-statement`, typeof fileId === 'string' ? { attachment_id: fileId } : {});
       setStatementResult(res);
       detail.reload();
       onChanged();
@@ -628,7 +630,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
       </Notice>)}
       {sessionOwner && <PendingApprovalsStrip key={id} recordPath={`/email/${id}`} onChanged={()=>{detail.reload();onChanged();}} />}
       <EmailTimeline key={e.id} email={e} timeline={d.timeline} attachments={
-        <EmailFiles key={id} emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} />
+        <EmailFiles key={id} emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} onStatement={extractStatement} statementBusy={extractingStatement} />
       }>
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -808,7 +810,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
         {statementResult && (
           <div className="mt-3">
             <Notice tone="success">
-              {statementResult.alreadyExists ? 'Statement already linked' : `Statement queued (${statementResult.lines?.length || 0} lines read)`}:{' '}
+              {statementResult.alreadyExists ? 'Already read as a rent statement' : `Read as a rent statement (${statementResult.lines?.length || 0} lines). Check it, then post it`}:{' '}
               <strong>{statementResult.statement?.filename || 'Agent statement'}</strong>.{' '}
               <a className="underline" href={statementResult.url}>Review statement</a>{' · '}
               <a className="underline" href="#/finance/statements">All statements</a>

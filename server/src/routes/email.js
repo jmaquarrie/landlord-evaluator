@@ -240,7 +240,10 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
     storage, ai: statementAi, env, fetchImpl, actor: actorOf(req), refresh: req.body?.refresh === true,
   }));
   app.post('/api/email/:id/extract-statement', async (req, reply) => {
-    const out = await extractStatementFromEmail(db, req.params.id, { storage, ai: statementAi, fetchImpl, actor: actorOf(req) });
+    const out = await extractStatementFromEmail(db, req.params.id, { 
+      storage, ai: statementAi, env, fetchImpl, actor: actorOf(req),
+      attachmentId: req.body?.attachment_id ? String(req.body.attachment_id) : null, replaceInvoice: req.body?.replace_invoice === true && !accessOf(req).automation,
+    });
     if (!out.alreadyExists) reply.code(201);
     return out;
   });

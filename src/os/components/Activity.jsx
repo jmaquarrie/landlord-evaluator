@@ -58,12 +58,12 @@ export function ActivityList({type,id}) {
   </div>;
 }
 
-export function ActivityButton({type,id,label='Activity'}) {
+export function ActivityButton({type,id,label='Activity',size}) {
   const session=useSession();
   const [open,setOpen]=useState(false);
   if (!session.isOwner || !id || !historyType(type)) return null;
   return <>
-    <Button onClick={()=>setOpen(true)}>{label}</Button>
+    <Button size={size} onClick={()=>setOpen(true)}>{label}</Button>
     {open && <Modal open onClose={()=>setOpen(false)} title={'Activity · '+readable(historyType(type))}>
       <ActivityList key={type+id} type={type} id={id}/>
     </Modal>}

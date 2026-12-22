@@ -1,25 +1,22 @@
+// Following a repair from report to paid invoice (domain/maintenance.js). The project's own stages show
+// how far it has got (F-338), so this adds only what needs the owner, and the choices in the Actions menu.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Modal, Notice, TextInput, Toggle } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
-import { dayMonth } from '../format.js';
 
-const pounds = (n) => Number(n).toLocaleString('en-GB', { style: 'currency', currency: 'GBP' });
-
-/** A repair from report to paid invoice: where it is, what the app has read and what it needs. */
-export default function MaintenanceJob({ projectId, isOwner, onChange, revision }) {
-  const job = useLoad(() => api.get(`/api/maintenance/${projectId}`), `maintenance-${projectId}-${revision}`);
-  const [form, setForm] = useState({});
+/** The job's state and how to change it. `on` is false for a project that is not a repair. */
+export function useRepair(projectId, { on, revision, onChange }) {
+  const job = useLoad(() => (on ? api.get(`/api/maintenance/${projectId}`) : Promise.resolve(null)), `maintenance-${on}-${projectId}-${revision}`);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const j = job.data;
-  if (!j) return <ErrorNotice error={job.error} />;
+  const [asking, setAsking] = useState(null); // 'quote' or 'invoice'
   const send = async (method, body) => {
     setBusy(true);
     setError(null);
     try {
       job.setData(await api[method](`/api/maintenance/${projectId}`, body));
-      setForm({});
+      setAsking(null);
       onChange?.();
     } catch (e) {
       setError(e);
@@ -27,68 +24,60 @@ export default function MaintenanceJob({ projectId, isOwner, onChange, revision 
       setBusy(false);
     }
   };
-  if (!j.following) {
-    return isOwner ? (
-      <Card className="mb-2.5" title="Follow this repair" info="Reads the agent's emails, drafts the quote request, go-ahead and chasers for you to approve, then matches the invoice and payment."
-        actions={<Button disabled={busy} onClick={() => send('post', {})}>Follow repair</Button>}>
-        <ErrorNotice error={error} />
-      </Card>
-    ) : null;
-  }
-  const facts = [
-    j.quote && ['Quote', pounds(j.quote.amount) + (j.quote.plusVat ? ' plus VAT' : ''), j.accepted ? 'Accepted' : 'Not accepted yet', j.quote.emailId],
-    j.completion && ['Finished', dayMonth(j.completion.at), `${j.completion.photos} photo${j.completion.photos === 1 ? '' : 's'}`, j.completion.emailId],
-    j.invoice && ['Invoice', j.invoice.amount != null ? pounds(j.invoice.amount) : 'Check the total', j.invoice.filename, j.invoice.emailId],
-    j.payment && ['Paid', pounds(j.payment.amount), dayMonth(j.payment.on), null],
-  ].filter(Boolean);
-  const askQuote = isOwner && !j.closed_at && !j.accepted && !j.quote;
-  const askInvoice = isOwner && !j.closed_at && j.invoice?.unclear;
-  const differs = isOwner && !j.closed_at && /^Invoice is/.test(j.needs || '');
-  const status = j.closed_at ? `Closed ${dayMonth(j.closed_at)}` : j.paused ? 'Paused' : j.waiting ? `Waiting for ${j.waiting}` : null;
-  return (
-    <Card className="mb-2.5" title="Repair progress" subtitle={status}
-      info="Every email to the agent waits for your approval on Today. Days before chasing and photos needed are in Settings.">
-      <ErrorNotice error={error || job.error} />
-      <ol className="no-scrollbar flex gap-1.5 overflow-x-auto">
-        {j.steps.map((s) => (
-          <li key={s.key} className="min-w-[72px] flex-1">
-            <div className={cx('h-1.5 rounded-full', s.done_at ? 'bg-emerald-600' : s.key === j.steps.find((x) => !x.done_at)?.key ? 'bg-brand' : 'bg-line')} />
-            <div className="mt-1 text-2xs font-semibold text-ink">{s.label}</div>
-            <div className="text-2xs text-muted">{s.done_at ? dayMonth(s.done_at) : 'To do'}</div>
-          </li>
-        ))}
-      </ol>
-      {j.needs && <div className="mt-2.5"><Notice tone="warning">{j.needs}</Notice></div>}
-      {j.pending.map((p) => (
-        <div key={p.id} className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span className="min-w-0 flex-1 basis-48 break-words"><Tag tone="accent">To approve</Tag> {p.title}</span>
-          <Button size="sm" href="#/today">Review</Button>
-        </div>
-      ))}
-      {facts.length > 0 && (
-        <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
-          {facts.map(([label, value, hint, emailId]) => (
-            <div key={label} className="min-w-0">
-              <dt className="text-2xs font-medium text-muted">{label}</dt>
-              <dd className="text-sm font-semibold tabular-nums">{value}</dd>
-              <dd className="truncate text-2xs text-muted" title={hint || undefined}>{emailId ? <a className="text-brand hover:underline" href={`#/email/${emailId}`}>{hint || 'Open email'}</a> : hint}</dd>
+  return { job: job.data, busy, error: error || (on ? job.error : null), send, asking, setAsking };
+}
+
+/** Choices for the project's Actions menu. */
+export function repairActions({ job, busy, send, setAsking }) {
+  if (!job) return null;
+  if (!job.following) return <Button disabled={busy} title="Reads the agent's emails and drafts the quote request, go-ahead and chasers for you to approve" onClick={() => send('post', {})}>Follow repair by email</Button>;
+  if (job.closed_at) return null;
+  return <>
+    {!job.accepted && <Button onClick={() => setAsking('quote')}>{job.quote ? 'Change quote' : 'Record quote'}</Button>}
+    <Button disabled={busy} onClick={() => send('patch', { paused: !job.paused })}>{job.paused ? 'Resume chasing the agent' : 'Pause chasing the agent'}</Button>
+  </>;
+}
+
+/** Only what needs an answer: nothing shows when the job is running by itself. */
+export function RepairNeeds({ job, busy, error, send, asking, setAsking }) {
+  const open = job?.following && !job.closed_at;
+  const waiting = open ? job.pending : [];
+  const differs = open && /^Invoice is/.test(job.needs || '');
+  return <>
+    <ErrorNotice error={error} />
+    {open && (job.needs || waiting.length > 0) && (
+      <div className="mb-2.5"><Notice tone="warning">
+        <div className="space-y-2">
+          {job.needs && <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 flex-1 basis-48">{job.needs}</span>
+            {differs && <Button size="sm" disabled={busy} onClick={() => send('patch', { acceptInvoice: true })}>Accept invoice amount</Button>}
+            {job.invoice?.unclear && <Button size="sm" onClick={() => setAsking('invoice')}>Enter total</Button>}
+            {job.unclear && !job.quote && <Button size="sm" onClick={() => setAsking('quote')}>Enter quote</Button>}
+          </div>}
+          {waiting.map((p) => (
+            <div key={p.id} className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 flex-1 basis-48 break-words">To approve: {p.title}</span>
+              <Button size="sm" href="#/today">Review</Button>
             </div>
           ))}
-        </dl>
-      )}
-      {(askQuote || askInvoice) && (
-        <form className="mt-2.5 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); send('patch', askQuote ? { quote: form.amount, plusVat: !!form.plusVat } : { invoice: form.amount }); }}>
-          <TextInput label={askQuote ? 'Quote (£)' : 'Invoice total (£)'} type="number" min="0.01" step="0.01" className="w-32" value={form.amount || ''} onChange={(amount) => setForm({ ...form, amount })} />
-          {askQuote && <Toggle label="Plus VAT" checked={!!form.plusVat} onChange={(plusVat) => setForm({ ...form, plusVat })} />}
-          <Button type="submit" disabled={busy || !(form.amount > 0)}>Save</Button>
-        </form>
-      )}
-      {isOwner && !j.closed_at && (
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          {differs && <Button size="sm" disabled={busy} onClick={() => send('patch', { acceptInvoice: true })}>Accept invoice amount</Button>}
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => send('patch', { paused: !j.paused })}>{j.paused ? 'Resume' : 'Pause'}</Button>
         </div>
-      )}
-    </Card>
+      </Notice></div>
+    )}
+    {asking && <AmountModal what={asking} busy={busy} onClose={() => setAsking(null)} onSave={(body) => send('patch', body)} />}
+  </>;
+}
+
+function AmountModal({ what, busy, onClose, onSave }) {
+  const [amount, setAmount] = useState('');
+  const [plusVat, setPlusVat] = useState(false);
+  const quote = what === 'quote';
+  return (
+    <Modal open title={quote ? 'Record quote' : 'Invoice total'} onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !(amount > 0)} onClick={() => onSave(quote ? { quote: amount, plusVat } : { invoice: amount })}>Save</Button></>}>
+      <div className="space-y-3">
+        <TextInput label={quote ? 'Quote (£)' : 'Invoice total (£)'} type="number" min="0.01" step="0.01" value={amount} onChange={setAmount} autoFocus />
+        {quote && <Toggle label="Plus VAT" checked={plusVat} onChange={setPlusVat} />}
+      </div>
+    </Modal>
   );
 }

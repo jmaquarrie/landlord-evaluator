@@ -3,7 +3,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, Picker, TextBox, Glyph } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, Picker, TextBox, Toggle, Glyph } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -16,7 +16,9 @@ import { states, statusOf, statusPatch, statusTone } from '../../lib/taskWorkspa
 import { ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
 import { ProjectReview } from './ReviewPage.jsx';
 import GanttChart from '../components/GanttChart.jsx';
-import MaintenanceJob from '../components/MaintenanceJob.jsx';
+import { RepairNeeds, repairActions, useRepair } from '../components/MaintenanceJob.jsx';
+import TaskField from '../components/TaskField.jsx';
+import { useUndo } from '../components/UndoBar.jsx';
 import TaskBoard from '../components/TaskBoard.jsx';
 import TaskEditorModal from '../components/TaskEditorModal.jsx';
 import { measure, useDragSort } from '../useDragSort.js';
@@ -92,6 +94,11 @@ function Project({ id }) {
   const onStageDrop = (from, to, shown) => stageDrop.current?.(from, to, shown);
   const strip = useDragSort({ axis: 'x', onDrop: onStageDrop });
   const sections = useDragSort({ axis: 'y', onDrop: onStageDrop });
+  const [undoBar, offerUndo] = useUndo();
+  const repair = useRepair(id, {
+    on: project.data?.data?.type === 'maintenance' && !!project.data.property_id,
+    revision: (tasks.data || []).filter((t) => t.done_at).length, onChange: tasks.reload,
+  });
 
   if (project.loading) return <Loading />;
   if (project.error) return <ErrorNotice error={project.error} />;
@@ -169,25 +176,33 @@ function Project({ id }) {
     return saved;
   };
 
-  const toggle = async (t) => {
-    setError(null);
-    try {
-      await saveTask(t, { done_at: t.done_at ? null : new Date().toISOString() });
-    } catch (e) {
-      setError(e);
-    }
-  };
-
-  const changeTaskStatus = async (t, nextState) => {
-    if (!t || busy || !canWrite || statusOf(t) === nextState) return;
+  const saveField = async (t, patch) => {
+    if (!t || busy || !canWrite) return;
     setBusy(true);
     setError(null);
     try {
-      await saveTask(t, statusPatch(t, nextState));
+      await saveTask(t, patch);
+      if (patch.done_at) offerUndo(`“${t.name}” is done.`, () => saveField(t, statusPatch(t, t.work_state || 'todo')));
     } catch (e) {
       setError(e);
     } finally {
       setBusy(false);
+    }
+  };
+  const toggle = (t) => saveField(t, statusPatch(t, t.done_at ? 'todo' : 'done'));
+  const changeTaskStatus = (t, next) => t && statusOf(t) !== next && saveField(t, statusPatch(t, next));
+
+  // Budget and review show or hide for this project, whichever view its tasks are in (F-333, F-337).
+  const showPart = async (key, show) => {
+    setError(null);
+    const data = { ...(p.data || {}), [key]: !show };
+    project.setData((now) => ({ ...now, data }));
+    try {
+      const saved = await api.patch(`/api/projects/${p.id}`, { data });
+      project.setData((now) => ({ ...now, data: saved.data }));
+    } catch (e) {
+      setError(e);
+      project.setData((now) => ({ ...now, data: { ...now.data, [key]: show } }));
     }
   };
 
@@ -196,6 +211,7 @@ function Project({ id }) {
 
   return (
     <>
+      {undoBar}
       {editingProject && <EditProjectModal project={p} onClose={() => setEditingProject(false)} onSaved={(saved) => { project.setData(saved); setEditingProject(false); }} />}
       <BackLink className="lg:hidden" href="#/projects">Projects</BackLink>
       <PageHeader
@@ -211,6 +227,7 @@ function Project({ id }) {
             {canWrite && <EventLink size="md" />}
             <RecordRecipe type="project" record={p}>
               {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
+              {session.isOwner && repairActions(repair)}
             </RecordRecipe>
             {canWrite && <Button variant="primary" onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>Add task</Button>}
           </div>
@@ -224,7 +241,7 @@ function Project({ id }) {
         {p.data?.emailId && <a className="font-medium hover:underline" href={'#/email/'+p.data.emailId}>Source email</a>}
         {p.data?.baseline && <span className="text-muted">Appraisal saved {dayMonth(p.data.baseline.on)} · {money(p.data.baseline.brr.cashIn)} required · {p.data.baseline.monthly == null ? 'Rent or valuation missing' : money(p.data.baseline.monthly)+'/mo estimated'}</span>}
       </div>
-      {p.data?.type === 'maintenance' && p.property_id && <MaintenanceJob projectId={p.id} isOwner={session.isOwner} revision={prog.done} onChange={tasks.reload} />}
+      {session.isOwner && <RepairNeeds {...repair} />}
       {prog.next && (
         <Card className="mb-2.5" title={'Next · '+prog.next.name} subtitle={[prog.next.stage,prog.next.due_on && dayMonth(prog.next.due_on),contactName(prog.next.owner_contact_id)||prog.next.data?.owner].filter(Boolean).join(' · ')}>
           {p.property_id && (
@@ -289,6 +306,12 @@ function Project({ id }) {
             { value: 'gantt', label: 'Gantt' },
           ]}
         />
+        {canWrite && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <Toggle label="Show budget" checked={!p.data?.hideBudget} onChange={(on) => showPart('hideBudget', on)} />
+            <Toggle label="Show review" checked={!p.data?.hideReview} onChange={(on) => showPart('hideReview', on)} />
+          </div>
+        )}
       </div>
 
       {taskView !== 'list' && (
@@ -421,27 +444,17 @@ function Project({ id }) {
                             aria-label={'Status of '+t.name} value={statusOf(t)} onChange={e=>changeTaskStatus(t,e.target.value)}>
                             {Object.entries(states).map(([key,label])=><option className="bg-white text-ink" key={key} value={key}>{label}</option>)}
                           </Picker>
-                          {!assignee ? <span className="hidden w-[130px] shrink-0 md:inline" /> : (
-                            t.owner_contact_id ? (
-                              <a
-                                href={'#/contact/'+t.owner_contact_id}
-                                title={assignee}
-                                className="inline-flex shrink-0 items-center gap-1.5 text-2xs font-medium text-muted hover:text-brand md:w-[130px]"
-                              >
+                          <span className="hidden w-[130px] shrink-0 md:block">
+                            <TaskField field="assignee" task={t} people={people} canWrite={canWrite} onSave={saveField}>
+                              <span title={assignee || 'Unassigned'} className="inline-flex min-w-0 items-center gap-1.5 text-2xs font-medium text-muted">
                                 <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-soft text-2xs font-bold text-brand ring-1 ring-brand/15">
-                                  {initials(assignee)}
+                                  {assignee ? initials(assignee) : '–'}
                                 </span>
-                                <span className="hidden max-w-[110px] truncate md:inline">{assignee}</span>
-                              </a>
-                            ) : (
-                              <span title={assignee} className="inline-flex shrink-0 items-center gap-1.5 text-2xs text-muted md:w-[130px]">
-                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-paper text-2xs font-bold text-muted ring-1 ring-line">
-                                  {initials(assignee)}
-                                </span>
-                                <span className="hidden max-w-[110px] truncate md:inline">{assignee}</span>
+                                <span className="max-w-[96px] truncate">{assignee || 'Unassigned'}</span>
                               </span>
-                            )
-                          )}
+                            </TaskField>
+                          </span>
+                          <span className="w-[92px] shrink-0"><TaskField field="due_on" task={t} canWrite={canWrite} onSave={saveField}>
                           <span
                             className={cx(
                               'inline-flex w-[78px] shrink-0 whitespace-nowrap items-center justify-center rounded-md px-1.5 py-0.5 text-2xs font-medium tabular-nums',
@@ -454,8 +467,8 @@ function Project({ id }) {
                                     : 'bg-paper text-ink ring-1 ring-inset ring-line',
                             )}
                           >
-                            {dayMonth(t.due_on)}
-                          </span>
+                            {t.due_on ? dayMonth(t.due_on) : 'No date'}
+                          </span></TaskField></span>
                         </li>
                       );
                     })}
@@ -468,7 +481,7 @@ function Project({ id }) {
           {!p.data?.hideReview && <ProjectReview key={revision} p={p} canWrite={canWrite} onSaved={project.reload} />}
         </div>
         <div className="space-y-2.5">
-          <ProjectBudgetDonut projectId={p.id} revision={revision} />
+          {!p.data?.hideBudget && <ProjectBudgetDonut projectId={p.id} revision={revision} />}
           <Card title="Key dates">
             <Row label="Started" value={dayMonth(p.data?.startOn)} />
             <Row label="Next task due" value={prog.next ? dayMonth(prog.next.due_on) : '—'} />
@@ -751,14 +764,13 @@ function Budget({ p, canWrite, changed, onLinked }) {
 function ProjectNotes({project,canWrite,reload}) {
   const {isOwner} = useSession();
   const [description,setDescription]=useState(project.data?.description || '');
-  const [hidden,setHidden]=useState({hideBudget:!!project.data?.hideBudget,hideReview:!!project.data?.hideReview});
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(null);
   async function submit(ai) {
     setBusy(true);setError(null);
     try {
       if(ai) setDescription((await api.post('/api/recipes/project-description',{name:project.name,description})).description);
-      else {await api.patch('/api/projects/'+project.id,{data:{...project.data,...hidden,description}});reload();}
+      else {await api.patch('/api/projects/'+project.id,{data:{...project.data,description}});reload();}
     } catch(e){setError(e);} finally{setBusy(false);}
   }
   if(!canWrite && !description) return null;
@@ -766,7 +778,6 @@ function ProjectNotes({project,canWrite,reload}) {
     <ErrorNotice error={error}/>
     <TextBox disabled={!canWrite || busy} aria-label="Project description" rows={5} className="w-full" value={description} onChange={e=>setDescription(e.target.value)}/>
     {canWrite && <>
-      {Object.keys(hidden).map(k=><label className="mr-3 text-sm" key={k}><input type="checkbox" checked={!hidden[k]} onChange={()=>setHidden({...hidden,[k]:!hidden[k]})}/> Show {k.slice(4)}</label>)}
       <div className="mt-2 flex gap-2">{isOwner && <Button size="sm" disabled={busy} onClick={()=>submit(true)}>Help me draft</Button>}<Button size="sm" disabled={busy} onClick={()=>submit(false)}>Save</Button></div>
     </>}
   </Card>;

@@ -10,11 +10,6 @@ import { shortDate } from '../../lib/format.js';
 import { FreeAgentPnl } from './Invoices.jsx';
 
 const gbp = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Number(n)).toLocaleString('en-GB', { maximumFractionDigits: 0 })}`);
-// Income less every cost, finance included, to compare with FreeAgent's operating profit.
-const appProfitOf = (r, entityId) => {
-  const t = entityId && r?.entities?.find((e) => e.entity_id === entityId)?.totals;
-  return t ? Math.round((t.income - t.expenses - t.financeCosts) * 100) / 100 : null;
-};
 
 export function ProfitAndLoss({ filter,period }) {
   const session = useSession();
@@ -36,8 +31,7 @@ export function ProfitAndLoss({ filter,period }) {
       </div>
       <ErrorNotice error={error} />
       {session.isOwner && (
-        <FreeAgentPnl key={filter.entity_id || 'all'} entityId={filter.entity_id || null} from={from} to={to} report={pnl.data}
-          appProfit={appProfitOf(pnl.data, filter.entity_id)} />
+        <FreeAgentPnl key={filter.entity_id || 'all'} entityId={filter.entity_id || null} from={from} to={to} report={pnl.data} onSynced={() => { pnl.reload(); mtd.reload(); }} />
       )}
       {pnl.loading ? <Loading /> : pnl.error ? <ErrorNotice error={pnl.error} onRetry={pnl.reload} /> : <Report r={pnl.data} split={split} />}
       {mtd.data && <Mtd m={mtd.data} />}
@@ -50,10 +44,9 @@ function Report({ r, split }) {
   const fin = r.financeCategories.join(', ');
   return (
     <>
-      <p className="text-xs text-muted">NectarOS books · {r.entities.map(e=>e.name).join(', ')} · {r.label}. FreeAgent above covers one account. These figures use synchronised explanations, separating finance and capital costs.</p>
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <Big detail={'Revenue received · '+r.entities.map(e=>e.name+' '+gbp(e.totals.income)).join(' + ')} dark label="Income" value={gbp(r.household.income)} />
-        <Big detail={'Revenue spending '+gbp(r.household.expenses+r.household.financeCosts)+' less finance '+gbp(r.household.financeCosts)} label="Running costs" value={gbp(r.household.expenses)} hint="Revenue costs, before finance" />
+        <Big detail={'Revenue spending '+gbp(r.household.expenses+r.household.financeCosts)+' less finance '+gbp(r.household.financeCosts)} label="Running costs" value={gbp(r.household.expenses)} hint="Before finance costs" />
         <Big detail={'Revenue spending in '+fin} label="Finance costs" value={gbp(r.household.financeCosts)} hint={fin} />
         <Big detail={`${gbp(r.household.income)} income − ${gbp(r.household.expenses)} running costs − ${gbp(r.household.financeCosts)} finance`} label="Profit" value={gbp(r.household.profit)} hint={`Capital spend ${gbp(r.household.capital)} kept out`} />
       </div>
@@ -103,7 +96,7 @@ function Report({ r, split }) {
 function Mtd({ m }) {
   return (
     <Card padded={false}>
-      <TableHeader title={`Making Tax Digital, ${m.taxYear}`} info="To check FreeAgent's quarterly updates" />
+      <TableHeader title={`Making Tax Digital, ${m.taxYear}`} subtitle="Each person's share, added up from 6 April to the end of each quarter" info="From your FreeAgent figures and each person's share. Use it to check FreeAgent's quarterly updates" />
       <div className="overflow-x-auto">
         <DataTable>
           <thead>
@@ -116,10 +109,10 @@ function Mtd({ m }) {
           <tbody>
             {m.qualifying.map((p) => (
               <tr key={p.person_id}>
-                <td className="font-medium">{p.name}</td>
+                <td><div className="font-medium">{p.name}</div><div className="text-xs text-muted">{p.shares.map((s) => `${s.name} ${Math.round(s.share * 1000) / 10}%`).join(' · ')}</div></td>
                 {m.quarters.map((q) => {
                   const x = q.persons.find((y) => y.person_id === p.person_id);
-                  return <td key={q.q} className="text-right tabular-nums">{gbp(x?.income)}<div className="text-xs text-muted">costs {gbp((x?.expenses || 0) + (x?.financeCosts || 0))}</div></td>;
+                  return <td key={q.q} className="text-right tabular-nums">{!q.started ? <span className="text-muted">Not yet</span> : <>{gbp(x?.income ?? 0)}<div className="text-xs text-muted">costs {gbp((x?.expenses || 0) + (x?.financeCosts || 0))}</div></>}</td>;
                 })}
                 <td>
                   <Tag tone={p.overThreshold ? 'warning' : 'neutral'}>{p.overThreshold ? 'Over' : 'Under'} {gbp(p.threshold)}</Tag>
@@ -129,8 +122,15 @@ function Mtd({ m }) {
             ))}
           </tbody>
         </DataTable>
-        {!m.qualifying.length && <p className="px-3 sm:px-4 py-5 text-sm text-muted">No personally held property income this year.</p>}
+        {!m.qualifying.length && <p className="px-3 sm:px-4 py-5 text-sm text-muted">Nobody to show: no personally held property has ownership shares.</p>}
       </div>
+      {(m.noShares.length > 0 || m.sharesFrom.length > 0 || m.companies.length > 0) && (
+        <div className="space-y-1 border-t border-line px-3 py-3 text-xs text-muted sm:px-4">
+          {m.noShares.length > 0 && <p>Left out: {m.noShares.join(', ')} has no ownership shares. <a className="text-brand hover:underline" href="#/owners">Add them</a></p>}
+          {m.sharesFrom.map((s) => <p key={s.name}>{s.name}: shares are recorded from {shortDate(s.from)}, so those are used for earlier quarters.</p>)}
+          {m.companies.length > 0 && <p>{m.companies.join(', ')}: taxed as a company, so not part of this.</p>}
+        </div>
+      )}
     </Card>
   );
 }

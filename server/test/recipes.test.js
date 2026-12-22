@@ -827,8 +827,13 @@ describe('connected operations', () => {
     expect(activeList.status).toBe(200);
     expect(activeList.body.some((r) => r.id === launched.body.recipe.id)).toBe(true);
 
-    // Backdate hidden_after to simulate >90 days old
+    // Past its hide date but run today: still in use, so it stays on the page (F-354).
     await db.query("UPDATE recipes SET hidden_after = now() - interval '1 day' WHERE id = $1", [launched.body.recipe.id]);
+    const inUse = await req('GET', '/api/recipes?is_one_shot=true');
+    expect(inUse.body[0].id).toBe(launched.body.recipe.id);
+
+    // Not run for more than 90 days: hidden.
+    await db.query("UPDATE recipe_runs SET started_at = now() - interval '91 days' WHERE recipe_id = $1", [launched.body.recipe.id]);
 
     const hiddenByDefault = await req('GET', '/api/recipes?is_one_shot=true');
     expect(hiddenByDefault.body.some((r) => r.id === launched.body.recipe.id)).toBe(false);

@@ -4,7 +4,7 @@
 // This is a working view for you and your accountant, not tax advice.
 import { incomeTaxSplit, lookThrough, splitAmount } from './ownership.js';
 import { latestSettings } from './settings.js';
-import { booksEntities, booksLines } from './freeagentMirror.js';
+import { booksEntities, booksLines, isIncome } from './freeagentMirror.js';
 import { cashPositions } from './capital.js';
 import { today } from './ids.js';
 import { monthlyRent } from './tenancies.js';
@@ -41,7 +41,8 @@ function add(t, line, financeCats) {
     return;
   }
   t.byCategory[line.category] = round2((t.byCategory[line.category] || 0) + amount);
-  if (amount >= 0) t.income += amount;
+  // A refund of a cost lowers that cost, as FreeAgent shows it.
+  if (isIncome(line)) t.income += amount;
   else if (financeCats.includes(line.category)) t.financeCosts += -amount;
   else t.expenses += -amount;
 }
@@ -85,12 +86,18 @@ export async function profitAndLoss(db, { from, to, entityIds = null }) {
       add(total, l, financeCats);
     }
     const company = e.kind === 'ltd_company';
+    // Shares are often first recorded after the period being reported. Use those, and say so,
+    // rather than leaving the people blank.
+    const mineShares = shares.filter((s) => s.entity_id === e.id);
+    const first = mineShares.map((s) => s.effective_from).sort()[0];
+    const shareDay = first > to ? first : to;
     return {
       entity_id: e.id, name: e.name, kind: e.kind, color: e.color, company,
       properties: [...properties.values()].map(finish).sort((a, b) => (a.property_id ? 0 : 1) - (b.property_id ? 0 : 1) || a.name.localeCompare(b.name)),
       totals: finish(total),
-      taxSplit: incomeTaxSplit(e, shares.filter((s) => s.entity_id === e.id), to),
-      lookThrough: lookThrough(shares.filter((s) => s.entity_id === e.id), to),
+      taxSplit: incomeTaxSplit(e, mineShares, shareDay),
+      lookThrough: lookThrough(mineShares, shareDay),
+      sharesFrom: shareDay === to ? null : shareDay,
     };
   });
 
@@ -156,22 +163,32 @@ export async function profitAndLoss(db, { from, to, entityIds = null }) {
  * updates are), and the qualifying-income check. Qualifying income in one tax year decides
  * whether MTD applies two tax years later (e.g. 2024/25 income over £50,000 -> from April 2026).
  */
-export async function mtdPack(db, { startYear }) {
+export async function mtdPack(db, { startYear, asOfToday = today() }) {
   const settings = await latestSettings(db);
   const thresholds = settings.mtd_thresholds || { 2026: 50000, 2027: 30000, 2028: 20000 };
   const quarters = [];
+  const people = new Map();
+  let last = null;
   for (const q of mtdQuarters(startYear)) {
-    const pnl = await profitAndLoss(db, { from: `${startYear}-04-06`, to: q.to });
-    quarters.push({ ...q, cumulativeFrom: `${startYear}-04-06`, persons: pnl.persons.map((p) => ({ person_id: p.person_id, name: p.name, income: p.income, expenses: p.expenses, financeCosts: p.financeCosts })) });
+    const started = q.from <= asOfToday;
+    const pnl = started || !last ? await profitAndLoss(db, { from: `${startYear}-04-06`, to: q.to }) : null;
+    if (pnl) last = pnl;
+    // Company profit is taxed in the company, so it isn't part of anyone's MTD figures.
+    const persons = !started ? [] : pnl.persons.filter((p) => p.entities.some((e) => !/^company/.test(e.basis || '')))
+      .map((p) => ({ person_id: p.person_id, name: p.name, income: p.income, expenses: p.expenses, financeCosts: p.financeCosts, shares: p.entities.filter((e) => !/^company/.test(e.basis || '')).map((e) => ({ name: e.name, share: e.share })) }));
+    for (const p of persons) people.set(p.person_id, p);
+    quarters.push({ ...q, cumulativeFrom: `${startYear}-04-06`, started, persons });
   }
-  const full = quarters[3].persons;
   const appliesFrom = startYear + 2;
   const threshold = thresholds[appliesFrom] ?? thresholds[Math.max(...Object.keys(thresholds).map(Number).filter((y) => y <= appliesFrom))] ?? null;
   return {
     taxYear: `${startYear}/${String(startYear + 1).slice(2)}`,
     quarters,
-    qualifying: full.map((p) => ({
-      person_id: p.person_id, name: p.name, propertyIncome: p.income, appliesFromTaxYear: `${appliesFrom}/${String(appliesFrom + 1).slice(2)}`, threshold,
+    noShares: last.unattributed,
+    companies: last.entities.filter((e) => e.company).map((e) => e.name),
+    sharesFrom: last.entities.filter((e) => !e.company && e.sharesFrom).map((e) => ({ name: e.name, from: e.sharesFrom })),
+    qualifying: [...people.values()].map((p) => ({
+      person_id: p.person_id, name: p.name, propertyIncome: p.income, shares: p.shares, appliesFromTaxYear: `${appliesFrom}/${String(appliesFrom + 1).slice(2)}`, threshold,
       overThreshold: threshold !== null && p.income > threshold,
       note: 'Property income only. Add any self-employment income: MTD counts both, before expenses.',
     })),
@@ -427,7 +444,7 @@ export async function vacancyReport(db, { from, to, entityIds = null, asOfToday 
   const lookbackStart = `${Number(from.slice(0, 4)) - 1}${from.slice(4)}`;
   const allLines = booksLines(
     (await db.query(
-      'SELECT entity_id, property_id, date, amount, category, capital_or_revenue, source FROM ledger_lines WHERE entity_id = ANY($1) AND property_id = ANY($2) AND date >= $3 AND date <= $4 ORDER BY date',
+      'SELECT entity_id, property_id, date, amount, category, capital_or_revenue, source, flow FROM ledger_lines WHERE entity_id = ANY($1) AND (property_id = ANY($2) OR property_id IS NULL) AND date >= $3 AND date <= $4 ORDER BY date',
       [ids, pids, lookbackStart, evalEnd],
     )).rows,
     connected,
@@ -442,7 +459,7 @@ export async function vacancyReport(db, { from, to, entityIds = null, asOfToday 
   const isRentLine = (l) => l.property_id
     && l.capital_or_revenue !== 'capital'
     && Number(l.amount) > 0
-    && (/\brent/i.test(l.category || '') || incomeCats.has(`${l.entity_id}:${l.category}`));
+    && (l.flow === 'income' || l.category === 'Invoice receipts' || /\brent/i.test(l.category || '') || incomeCats.has(`${l.entity_id}:${l.category}`));
 
   const rows = properties.map((p) => {
     const ent = entityMap.get(p.entity_id) || {};
@@ -534,6 +551,8 @@ export async function vacancyReport(db, { from, to, entityIds = null, asOfToday 
   );
   totals.occupancyRate = totals.activeMonths ? round1((totals.occupiedMonths / totals.activeMonths) * 100) : null;
 
-  return { from, to, evaluatedTo: evalEnd, totals, properties: rows };
+  // Income in FreeAgent with no property on it can't count towards anyone's rent. Say so.
+  const untied = round2(allLines.filter((l) => !l.property_id && l.date >= from && l.date <= evalEnd && l.capital_or_revenue !== 'capital' && isIncome(l)).reduce((s, l) => s + Number(l.amount), 0));
+  return { from, to, evaluatedTo: evalEnd, totals, untied, properties: rows };
 }
 

@@ -539,7 +539,7 @@ function PropertyMapCard({ p }) {
       )}
       {state.status === 'ready' && (
         <div className="space-y-2">
-          <div ref={elRef} className="h-52 w-full overflow-hidden rounded-md border border-line bg-paper" />
+          <div ref={elRef} className="relative isolate h-52 w-full overflow-hidden rounded-md border border-line bg-paper" />
           {tileError && (
             <p className="text-xs text-muted">
               Map tiles could not load (offline or blocked). Coordinates: {state.loc.lat.toFixed(4)}, {state.loc.lon.toFixed(4)}.

@@ -29,6 +29,7 @@ import {
   saveGanttSettings,
   shiftTaskSpan,
 } from '../../lib/gantt.js';
+import TaskField from './TaskField.jsx';
 import { useDragSort } from '../useDragSort.js';
 import { rankOf, reorderRanks } from '../../lib/reorder.js';
 import { outline, priorities, states, statusOf } from '../../lib/taskWorkspace.js';
@@ -700,6 +701,11 @@ export default function GanttChart({
     const assignee = people.get(t.owner_contact_id) || t.data?.owner || '';
     const isCritical = settings.showCriticalPath && cpm.criticalTaskIds.has(t.id);
 
+    const edit = (field, shown) => (
+      <TaskField field={field} task={t} people={people} canWrite={Boolean(onUpdateTask) && canWriteProject(row.project)}
+        onSave={(task, patch) => Promise.resolve(onUpdateTask(task, patch)).catch((e) => showToast(e?.message || 'Could not save that change.', 'error'))}>{shown}</TaskField>
+    );
+
     switch (col.id) {
       case 'name':
         return (
@@ -728,13 +734,13 @@ export default function GanttChart({
           </div>
         );
       case 'status':
-        return (
+        return edit('status',
           <span className={cx('inline-flex truncate rounded-md px-1.5 py-0.5 text-2xs font-semibold', STATUS_BADGE_CLS[st] || STATUS_BADGE_CLS.todo)}>
             {states[st] || 'To do'}
-          </span>
+          </span>,
         );
       case 'assignee':
-        return assignee ? (
+        return edit('assignee', assignee ? (
           <span title={assignee} className="flex min-w-0 items-center gap-1.5 text-2xs text-ink">
             <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-soft text-2xs font-bold text-brand">
               {initials(assignee)}
@@ -743,19 +749,19 @@ export default function GanttChart({
           </span>
         ) : (
           <span className="text-2xs text-muted/60">—</span>
-        );
+        ));
       case 'start_on':
-        return (
+        return edit('start_on',
           <span className="text-2xs tabular-nums text-muted">
             {span.scheduled ? dayMonth(span.start) : '—'}
-          </span>
+          </span>,
         );
       case 'due_on': {
         const overdue = !t.done_at && t.due_on && daysUntil(t.due_on) < 0;
-        return (
+        return edit('due_on',
           <span className={cx('text-2xs tabular-nums', overdue ? 'font-semibold text-rose-700' : 'text-muted')}>
             {t.due_on ? dayMonth(t.due_on) : '—'}
-          </span>
+          </span>,
         );
       }
       case 'duration':
@@ -765,10 +771,10 @@ export default function GanttChart({
           </span>
         );
       case 'priority':
-        return (
+        return edit('priority',
           <span className={cx('text-2xs', PRIORITY_TONE[t.priority || 'normal'])}>
             {priorities[t.priority || 'normal'] || 'Normal'}
-          </span>
+          </span>,
         );
       case 'stage':
         return <span className="truncate text-2xs text-muted">{t.stage || '—'}</span>;

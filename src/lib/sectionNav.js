@@ -9,7 +9,7 @@ import { FINANCE_TABS, findSection } from './pageSections.js';
 
 const DEAL_PAGES = ['deals', 'deal-inbox', 'buy-box', 'assumptions', 'outreach'];
 const RECIPE_PAGES = ['recipes', 'engagement', 'call'];
-const RECIPE_LISTS = ['one-shots', 'automations', 'runs'];
+const RECIPE_LISTS = ['one-shots', 'runs'];
 const OWNER_IDS = ['entities', 'people'];
 const page = (id, label, href, sections, more = {}) => ({ id, label, pages: [{ label, href, sections, ...more }] });
 
@@ -98,7 +98,6 @@ export const SECTION_BARS = [
       { id: 'recipes', label: 'Recipes', pages: [
         { label: 'Recipes', href: '#/recipes', sections: ['recipes', 'engagement'], when: (id) => !RECIPE_LISTS.includes(id) },
         { label: 'One-shots', href: '#/recipes/one-shots', sections: ['recipes', 'call'], when: (id) => !id || id === 'one-shots' },
-        { label: 'Automations', href: '#/recipes/automations', sections: ['recipes'], when: (id) => id === 'automations' },
         { label: 'Runs', href: '#/recipes/runs', sections: ['recipes'], when: (id) => id === 'runs' },
       ] },
       page('workflows', 'Workflows', '#/workflows', ['workflows']),
