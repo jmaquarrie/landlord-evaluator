@@ -7,16 +7,21 @@ export default function Countdowns(){
   const [now,setNow]=useState(Date.now);
   const [error,setError]=useState('');
   useEffect(()=>{
-    let closed=false,timer;
+    let closed=false,timer,busy=false;
     async function poll(){
+      clearTimeout(timer);
+      if(document.hidden || busy || closed) return;
+      busy=true;
       try{
         const response=await api.get('/api/runs/countdowns');
         if(!closed) setItems(response.rows.map(row=>({...row,end:Date.now()+Date.parse(row.countdown_until)-response.now})));
       }catch{ if(!closed) setItems([]); }
-      if(!closed) timer=setTimeout(poll,2000);
+      busy=false;
+      if(!closed && !document.hidden) timer=setTimeout(poll,2000);
     }
+    document.addEventListener("visibilitychange",poll);
     poll();
-    return ()=>{closed=true;clearTimeout(timer);};
+    return ()=>{closed=true;clearTimeout(timer);document.removeEventListener("visibilitychange",poll);};
   },[]);
   useEffect(()=>{
     if(!items.length) return;
