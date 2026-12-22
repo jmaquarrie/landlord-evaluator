@@ -117,6 +117,11 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/lender-pack/download', { entity_id: 'x', files: [] }, 'accountant')).status).toBe(403);
     expect((await call('POST', '/api/lender-pack/files', { entity_id: 'x' }, 'accountant')).status).toBe(403);
     expect((await call('POST', '/api/contacts', { name: 'New' }, 'accountant')).status).toBe(403);
+    // Phone alerts are each person's own: automations can't add a device, and nobody sees another's (brief.test.js).
+    expect((await call('GET', '/api/push', null, 'automation-secret')).status).toBe(403);
+    expect((await call('POST', '/api/push/devices', {}, 'automation-secret')).status).toBe(403);
+    expect((await call('GET', '/api/push', null, 'accountant')).body.devices).toEqual([]);
+    expect((await call('GET', '/api/brief')).status).toBe(401);
   });
 
   it('lets writers change their own entity only', async () => {

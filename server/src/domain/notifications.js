@@ -61,7 +61,7 @@ function recentEventTime(candidates, nowMs) {
   return new Date(best || nowMs).toISOString();
 }
 
-function duePhrase(dueOn, todayStr) {
+export function duePhrase(dueOn, todayStr) {
   if (!dueOn) return '';
   const d = diffDays(dueOn, todayStr);
   if (d === null) return dueOn;

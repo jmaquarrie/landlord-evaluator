@@ -5,6 +5,7 @@ import { Button, Card, Notice, Tag, Toggle, Heading } from '../../components/ui.
 import { NOTIFICATION_GROUPS, availableNotificationTypes } from '../../lib/notifications.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
+import PhoneAlerts from '../components/PhoneAlerts.jsx';
 import { useNotificationCenter } from '../components/NotificationCenter.jsx';
 import { useSession } from '../session.jsx';
 
@@ -101,6 +102,7 @@ export default function NotificationSettings() {
 
   return (
     <div className="space-y-3 sm:space-y-4">
+      <PhoneAlerts />
       <Card
         title="Notification center"
         info="Choose which attention item types appear in the top-right notifications panel and badge count. Turning a type off only removes it from notifications; the underlying records stay unchanged."

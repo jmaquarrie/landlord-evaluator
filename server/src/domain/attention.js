@@ -172,7 +172,7 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
       const due = t.start_on ? addDays(t.start_on, w.depositProtectDays) : null;
       add('renewal_due', 'tenancy', t, {
         key: `renewal_tenancy:${t.id}`, due_on: due, title: `Unprotected deposit · ${t.property_name}`,
-        detail: 'Ask the agent for the deposit certificate', href, tone: !due || due < on ? 'danger' : 'warning', alert: true, open: 'Open tenancy',
+        detail: 'Ask the agent for the deposit certificate', href, tone: !due || due < on ? 'danger' : 'warning', alert: true, open: 'Open tenancy', deposit: true,
       });
     }
     if (t.status === 'current' && fixedTermsApply(t.nation, on) && within(t.fixed_term_end, w.fixedTermDays)) {
@@ -216,7 +216,7 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
     const due = p.period_end || p.received_on;
     add('payment_missing', 'statement', { id: p.statement_id, entity_id: p.entity_id }, {
       key: `payment_missing:${p.statement_id}:${p.entity_id}`, due_on: due, title: `Agent payment missing · ${p.entity_name}`,
-      detail: `£${Number(p.amount).toFixed(2)} on the statement, not in the bank`, href: '#/finance/bank', tone: 'danger', alert: true,
+      detail: `£${Number(p.amount).toFixed(2)} on the statement, not in the bank`, href: '#/finance/bank', tone: 'danger', alert: true, amount: Math.abs(Number(p.amount)) || 0,
     });
   }
   return items.sort((a, b) => (a.due_on || '').localeCompare(b.due_on || '') || a.title.localeCompare(b.title));

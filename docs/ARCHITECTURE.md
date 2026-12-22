@@ -470,3 +470,18 @@ dates, the sources and `checkedOn`) and `possession_grounds`. When you change on
 - **Fixed terms** are ignored for England from 1 May 2026 (`fixedTermsApply`).
 
 Routes are listed at the top of `routes/rentalLaw.js`. Members see and change only their own entities; drafting an email is for owners.
+
+## Daily brief and phone alerts
+
+`domain/brief.js` takes everything that needs attention (`attention.js`, urgent calls, the best gain from `advice.js`, details not recorded),
+gives each a score from `daily_brief.points` and returns the top few. Certificates at one property are one item. At most two of a kind show while
+something else is waiting, except legal ones. `brief_feedback` holds each person's “Not now” and “Not useful”, with the date it ends.
+
+`domain/push.js` sends to `push_devices`. `runAlerts()` runs every minute (`ALERT_WORKER=off` stops it): the brief from `briefAt` for four hours,
+then urgent things and decisions outside quiet hours, all in UK time. `push_sent` records each thing before it is sent, so two servers or a restart
+can't send it twice; if every device fails it is released and tried again. A device that answers 404 or 410 is marked stopped. The device's address
+and this server's key pair (`app_secrets`, `push:vapid`) are encrypted with `APP_SECRET`: if it changes, people switch alerts on again.
+Only the push services of Apple, Google, Mozilla and Microsoft are allowed as addresses, as the server posts to what a browser gives it.
+
+`public/sw.js` shows the alert and opens the page. It caches nothing. Signing out switches alerts off on that device.
+Routes are listed at the top of `routes/brief.js`. Members get only their own entities. Automations can read the brief but can't answer it or touch devices.

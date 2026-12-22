@@ -100,3 +100,8 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 94 | A lender pack covers one owner and is for the owner only. It is downloaded, never sent from the app | It holds ID, tax papers and bank statements |
 | 95 | Pack documents are found by where they are filed and by file name, not AI. The owner's choice is kept as a `pack:` tag on the file | The same answer every time, and every file is shown before it goes in |
 | 96 | If a ticked file can't be read, the download stops and names it | A pack that quietly lacks a document is worse than none |
+| 97 | The brief's order is a fixed sum: points for the kind of thing, its deadline and the money at stake (`daily_brief.points`). AI does not rank it | The same answer every time, and it can be explained and changed |
+| 98 | “Not useful” takes points off that kind for the person who said it, and can be reset. Anything with a legal deadline can only be put off, never past the deadline or hidden | Learning must not bury a fine |
+| 99 | Alerts go only to devices a signed-in person switched on for themselves, so they don't need approval each time. No action can be taken from the alert itself: it opens the app | Not contact with anyone else; a decision needs its details in view |
+| 100 | Alerts use Web Push (`web-push`), sent from this server and encrypted for each device. By default they carry no names or addresses, and no contact details go to the push services | Free, no extra account, and a lock screen can be read by anyone |
+| 101 | Each thing is sent once, and again only if its deadline passes. Overnight ones wait for the morning brief. Switching alerts on doesn't send what was already on the list | Too many alerts get switched off |

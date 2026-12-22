@@ -33,6 +33,7 @@ import { createStorage } from './domain/storage.js';
 import importRoutes from './routes/imports.js';
 import recipeRoutes from './routes/recipes.js';
 import notificationRoutes from './routes/notifications.js';
+import briefRoutes from './routes/brief.js';
 import { sessionFromToken, usersExist } from './domain/auth.js';
 
 /**
@@ -48,8 +49,9 @@ import { sessionFromToken, usersExist } from './domain/auth.js';
  * @param {string} [opts.companiesHouseKey]  defaults to COMPANIES_HOUSE_API_KEY env
  * @param {object} [opts.agent]              { notify, askAi, approvalToken } overrides for tests
  * @param {boolean} [opts.runRecipes]        run the 60s recipe scheduler worker
+ * @param {boolean} [opts.runAlerts]         send the daily brief and urgent alerts to people's phones
  */
-export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey, freeagent, agent = {}, runScheduled = false, runEngagement = false, runRecipes = false }) {
+export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey, freeagent, agent = {}, runScheduled = false, runEngagement = false, runRecipes = false, runAlerts = false }) {
   const app = Fastify({ logger, bodyLimit: 20 * 1024 * 1024 });
 
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
@@ -179,6 +181,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
     runRecipes,
   });
   await app.register(notificationRoutes, { db });
+  await app.register(briefRoutes, { db, runAlerts, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
 
   if (staticDir && existsSync(staticDir)) {
