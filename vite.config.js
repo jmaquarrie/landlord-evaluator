@@ -29,6 +29,8 @@ function precompress() {
 
 export default defineConfig({
   plugins: [react(), precompress()],
+  // Each server test file starts its own database, so a busy machine needs more than the default 5s.
+  test: { testTimeout: 20000, hookTimeout: 30000 },
   // `npm run dev` + `npm run server`: set Server address to "same-origin" in Assumptions.
   server: {
     proxy: {
