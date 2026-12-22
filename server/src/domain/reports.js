@@ -503,12 +503,14 @@ export async function vacancyReport(db, { from, to, entityIds = null, asOfToday 
       startYm = earliestTenancyYm;
     }
 
+    // This month only counts as empty once it is nearly over, but counts as let as soon as rent arrives.
+    const lastYm = todayYm > endYm && rentByMonth.get(todayYm) > 0 ? todayYm : endYm;
     let note = null;
     let months = [];
     if (p.status === 'refurb' && !propTenancies.length && !propRentLines.length) {
       note = 'In refurbishment (not yet let)';
-    } else if (startYm <= endYm) {
-      months = listMonths(startYm, endYm);
+    } else if (startYm <= lastYm) {
+      months = listMonths(startYm, lastYm);
     }
 
     const voidMonthLabels = months.filter((ym) => !(rentByMonth.get(ym) > 0));

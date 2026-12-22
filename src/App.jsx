@@ -1451,7 +1451,7 @@ function MobileMenu({active: here, close}) {
           const pages=d.ids.map(id=>NAV.find(n=>n.id===id)).filter(n=>canNavigate(n.id,session.isOwner));
           return !!pages.length && <section key={d.label} aria-label={d.label} className="border-t border-line py-1.5 first:border-t-0">
             <Heading as="h2" size="label" className="px-1">{d.label}</Heading>
-            <div className="grid grid-cols-5 gap-1">{pages.map(n=>
+            <div className="grid grid-cols-4 gap-1">{pages.map(n=>
               <a key={n.id} href={n.href} onClick={close} aria-current={active===n.id?'page':undefined}
                  className={cx('flex flex-col items-center gap-1 rounded-xl px-0.5 py-1.5 text-center text-2xs font-medium leading-tight',active===n.id?'bg-brand-soft text-brand':'text-ink hover:bg-paper')}>
                 <span className="rounded-xl bg-paper p-2 text-brand">{n.icon}</span>{n.label}

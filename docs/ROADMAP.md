@@ -304,8 +304,14 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] F-315–F-316, F-329–F-331. Linked decisions, extracted lines, per-entity cash, unread inboxes and open feedback.
 - [x] F-317–F-319, F-327–F-328, F-332. Mobile dialogs, Drive close, task visibility, mailbox settings and bottom navigation.
 - [x] F-320–F-324. Shared finance periods, monthly and quarterly profit breakdowns, FreeAgent comparison and invoice source files.
+- [x] F-321, F-325, F-345, F-349–F-351, F-357, F-358. Money: FreeAgent's own direction on each entry, a check table, occupancy, and statements from email or upload (migration 067).
+- [x] F-334, F-340, F-344, F-348, F-352–F-356, F-359. Map, storage, one files box everywhere (upload, photo, Drive, link), one-shots list, names and sizes.
+- [x] F-333, F-335–F-338, F-346. Projects and repairs: click a value to edit it, Undo, budget and review switches, one line per maintenance job.
+- [x] F-339, F-341–F-343, F-347, F-360. Calendar under Inbox, Sent mail, every Today box folds, and records linked to the email they came from.
+- [x] F-361, F-362. Settings › Appearance: colours, font, text size, menus and a moving background (`src/lib/appearance.js`).
+- [x] The daily call limit for each contact applies to automated recipes only.
 
-[Owner checks for F-311–F-332](DEC22-UAT.md)
+[Owner checks for F-311–F-362](DEC22-UAT.md)
 
 ### Audit of 22 December: 0.2.0
 

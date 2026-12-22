@@ -26,3 +26,32 @@ Use a test property and your own account. Record pass or fail in Settings → En
 - **F-319** Check completed tasks are initially hidden. Untick Hide completed or select Done to reveal them.
 - **F-327, F-332** Tap the envelope next to notifications. Swipe up on the bottom bar or tap the handle, switch workspace, check the four-column menu and drag down to dismiss. Use Edit mobile menu, save, then check desktop navigation is unchanged.
 - **F-328** Add a test mailbox, remove it, leave and reopen Settings → Email. Adding and removing saves the mailbox list immediately. Use Save for other rule edits.
+
+## Second list: F-333 to F-362
+
+Press **Sync** once in Settings › FreeAgent after updating, so existing entries get their direction.
+
+### Money
+
+- **F-321, F-345, F-349, F-357, F-358** Compare Money in, Costs and Profit with FreeAgent for the same period. The check table lists any difference. Check a property with rent this month shows as let, with the amount collected.
+- **F-325** Open the same property's Money tab. It should match Finance.
+- **F-350, F-351** Open an email with a letting statement and read it into Statements. Upload one with Upload doc. Check the lines before you confirm.
+
+### Projects, repairs and files
+
+- **F-333, F-337** Switch Show budget and Show review on and off in List and Gantt.
+- **F-335, F-338** A repair is one line on the property. Its progress box is gone: only questions that need you show, and the rest is in Actions.
+- **F-336, F-346** Click an assignee, priority or date to change it in place. Complete a task, then press Undo.
+- **F-340, F-344, F-359** On a deal, property and project: upload, take a photo, pick from Drive and add a link. Rename a file.
+- **F-334, F-348, F-352 to F-356** Check the map, Google Drive settings, the play button on a countdown and the list of one-shots.
+
+### Email, Today and calendar
+
+- **F-342** Choose Sent on Email.
+- **F-360** On an email, use Actions to make an event or a task. The email lists what was made, and each record links back. Deals added from research keep their email too.
+- **F-339, F-341, F-343, F-347** Calendar is under Inbox. Fold and unfold every box on Today. Press the Needs attention figure to open its full list.
+
+### Appearance and calls
+
+- **F-361, F-362** Settings › Appearance: try each colour, font and size, then open the app on another device. Turn off Moving background. Set your phone to reduce motion and check it stays still.
+- **Call limit** With Max attempts / contact / day at 1, ring a contact twice from one-shots. Both should be placed. An automated recipe should be held back.
