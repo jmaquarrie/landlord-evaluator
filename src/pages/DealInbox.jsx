@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../components/dealMap.css';
-import { Button, Card, Chip, EmptyState, Modal, Notice, Segmented, Select, Tag, cx, IconButton, TextButton } from '../components/ui.jsx';
+import { Button, Card, Chip, EmptyState, Modal, Notice, Segmented, Select, Tag, cx, IconButton, TextButton, Heading } from '../components/ui.jsx';
 import { gbp } from '../lib/format.js';
 import { filterName, marketAge, pointValid, postcodeOf, summariseRules } from '../lib/research.js';
 import { api, useLoad } from '../os/api.js';
@@ -356,11 +356,11 @@ function DealInboxMap({ items, search, reload }) {
     <Card padded={false} className="overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
         <div>
-          <h2 className="text-sm font-semibold text-ink">
+          <Heading as="h2">
             {loading
               ? 'Locating listings…'
               : `${items.length - missing.length} of ${items.length} listings on the map`}
-          </h2>
+          </Heading>
         </div>
       </div>
       {actionError && (
@@ -471,7 +471,7 @@ function DealInboxMap({ items, search, reload }) {
       )}
       {!loading && missing.length > 0 && (
         <details className="border-t border-line p-3 text-sm" open={!groups.length}>
-          <summary className="cursor-pointer font-medium text-brand">
+          <summary>
             Missing or unrecognised postcodes ({missing.length})
           </summary>
           <div className="mt-2 flex flex-wrap gap-3">
@@ -601,7 +601,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
           <div className="text-xs text-muted">
             {l.website} · Found {whenResearch(item.first_seen_at)}
           </div>
-          <h3 className="mt-1 font-display text-lg font-semibold">{l.address}</h3>
+          <Heading size="title" className="mt-1">{l.address}</Heading>
           <p className="text-sm text-muted">
             {[
               l.postcode,
@@ -644,7 +644,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
         ))}
       </div>
       <details className="mt-3 text-sm">
-        <summary className="cursor-pointer font-medium text-brand">Why this matched · {m.name}</summary>
+        <summary>Why this matched · {m.name}</summary>
         <div className="mt-2 space-y-2 rounded-lg bg-paper p-3">
           {matches.map((x) => (
             <div key={x.searchId} className="text-xs">

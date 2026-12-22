@@ -1,7 +1,7 @@
 // Letting agent statements: upload the monthly PDF, review what was read, post it to the ledger.
 // Server side: server/src/routes/statements.js. The n8n recipe in docs/AUTOMATIONS.md sends them in by email.
 import { useEffect, useRef, useState } from 'react';
-import { Button, Card, Info, Notice, Tag, cx, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Info, Notice, Tag, cx, TextButton, Heading } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, openFile, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -58,7 +58,7 @@ export function StatementsList() {
       <Card>
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-ink">Add a statement <Info>Drop in the agent's PDF. Lines are matched and checked, then wait for you to post.</Info></h2>
+            <Heading as="h2" info="Drop in the agent's PDF. Lines are matched and checked, then wait for you to post.">Add a statement</Heading>
           </div>
           <label className="text-xs text-muted">
             Agent

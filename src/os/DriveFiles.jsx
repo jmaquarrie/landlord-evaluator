@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Modal, Notice, Spinner, Tag, TextInput, cx, IconButton, TextButton, Segmented, Chip } from '../components/ui.jsx';
+import { Button, Modal, Notice, Spinner, Tag, TextInput, cx, IconButton, TextButton, Segmented, Chip, Heading, Caret } from '../components/ui.jsx';
 import { apiBase, getServerConfig } from '../state/sync.js';
 import { api, openAttachment, useLoad } from './api.js';
 import { confirmDialog } from './ConfirmDialog.jsx';
@@ -182,7 +182,7 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
           className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-1 py-0.5 text-left hover:bg-paper"
           title={att.filename}
         >
-          <span className="w-3 shrink-0 text-[10px] text-muted">{expanded ? '▾' : '▸'}</span>
+          <Caret open={expanded} />
           <FolderIcon />
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink">{att.filename}</span>
         </button>
@@ -483,7 +483,7 @@ export function RecordFiles({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
-          <h3 className="truncate text-xs font-semibold uppercase tracking-wide text-ink">{title}</h3>
+          <Heading size="label" className="truncate">{title}</Heading>
           {count > 0 && (
             <span className="rounded-full bg-paper px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted">
               {count}

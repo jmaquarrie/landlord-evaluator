@@ -1,7 +1,7 @@
 // Settings > Notifications: choose which item types appear in the Notification Center
 // and manage dismissed (hidden) notifications.
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Notice, Tag, Toggle } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, Toggle, Heading } from '../../components/ui.jsx';
 import { NOTIFICATION_GROUPS, availableNotificationTypes } from '../../lib/notifications.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -150,9 +150,9 @@ export default function NotificationSettings() {
 
             {grouped.map((group) => (
               <div key={group.id} className="space-y-2">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <Heading size="label">
                   {group.label}
-                </h3>
+                </Heading>
                 <div className="divide-y divide-line rounded-xl border border-line bg-paper/35">
                   {group.items.map((item) => {
                     const isEnabled = !disabledSet.has(item.id);

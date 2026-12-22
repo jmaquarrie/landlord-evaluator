@@ -701,7 +701,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
             ) : e.status === 'ignored' && (
               <span role="status" title={`Mail from ${e.from_address} will never show in To do`} className="inline-flex h-8 items-center gap-2 rounded-lg border border-brand/40 bg-brand-soft pl-2.5 pr-1 text-xs font-medium text-ink">
                 Always ignore?
-                <Button size="sm" variant="primary" className="!h-6 !min-h-0 !px-2" onClick={() => alwaysIgnore(true)}>Yes</Button>
+                <Button size="sm" variant="primary" onClick={() => alwaysIgnore(true)}>Yes</Button>
               </span>
             ))}
           </div>

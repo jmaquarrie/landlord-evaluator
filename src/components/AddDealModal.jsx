@@ -87,7 +87,7 @@ export default function AddDealModal({ open, onClose }) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Add a deal"
+      title="New deal"
       wide
       footer={
         <>

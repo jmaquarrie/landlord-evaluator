@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, FoldingCards, Notice, Select, Tag, TextInput, Toggle, cx, Chip, IconButton } from '../../components/ui.jsx';
+import { Button, Card, FoldingCards, Notice, Select, Tag, TextInput, Toggle, cx, Chip, IconButton, Heading } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -313,7 +313,7 @@ function SafetyLimitsCard({ canEdit }) {
         )}
 
         <details className="rounded-lg border border-line bg-paper/40 p-3 text-xs">
-          <summary className="cursor-pointer font-semibold text-ink">
+          <summary>
             11 locked safety rules (read-only platform guarantees)
           </summary>
           <ol className="mt-2 space-y-1.5 pl-4 list-decimal text-muted">
@@ -728,7 +728,7 @@ function ProvidersCard({ canEdit }) {
         <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-ink">Vapi voice (REST API)</h3>
+              <Heading>Vapi voice (REST API)</Heading>
               <p className="text-xs text-muted">Used by NectarOS backend to place and transcribe calls.</p>
             </div>
             <Button size="sm" onClick={fetchVapi} disabled={fetchingVapi}>
@@ -737,7 +737,7 @@ function ProvidersCard({ canEdit }) {
           </div>
 
           {vapiStatus?.checks && <div className="rounded-lg border border-line bg-white p-3 text-sm">
-            <h4 className="font-semibold">Integration health</h4>
+            <Heading as="h4">Integration health</Heading>
             <p className="mb-2 text-xs text-muted">Saved settings and recent reports. This check places no calls and sends no messages.</p>
             <dl className="grid gap-x-5 sm:grid-cols-2">
               {[...vapiStatus.checks, ['Last verified Vapi report', vapiStatus.last.report ? new Date(vapiStatus.last.report).toLocaleString('en-GB') : 'None received'],
@@ -847,7 +847,7 @@ function ProvidersCard({ canEdit }) {
         {/* Twilio SMS */}
         <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
           <div>
-            <h3 className="text-sm font-semibold text-ink">Twilio SMS</h3>
+            <Heading>Twilio SMS</Heading>
             <p className="text-xs text-muted">Used for outbound SMS steps and inbound reply matching.</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -879,7 +879,7 @@ function ProvidersCard({ canEdit }) {
         <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-ink">Telegram owner approvals</h3>
+              <Heading>Telegram owner approvals</Heading>
               <p className="text-xs text-muted">
                 Tap Approve / Reject straight from Telegram — mirrored in Today&apos;s top approval banner.
               </p>
@@ -937,7 +937,7 @@ function ProvidersCard({ canEdit }) {
         {/* ntfy notifications */}
         <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
           <div>
-            <h3 className="text-sm font-semibold text-ink">ntfy notifications</h3>
+            <Heading>ntfy notifications</Heading>
             <p className="text-xs text-muted">Instant push alerts for urgent calls, failures, and pending approvals.</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -1027,7 +1027,7 @@ export default function RecipesSettings() {
       <Notice tone="neutral">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span>New automations are created as recipes. Manage recipes and legacy automation rules in one place.</span>
-          <a href="#/recipes/automations" className="text-xs font-semibold text-brand hover:underline">Open automations</a>
+          <a href="#/recipes/automations" className="text-xs font-medium text-brand hover:underline">Open automations</a>
         </div>
       </Notice>
       <KillSwitchCard canEdit={canEdit} />

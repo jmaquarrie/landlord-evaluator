@@ -29,7 +29,8 @@ const TYPES = [
   { value: 'both', label: 'Both' },
 ];
 
-const RAMP = ['bg-brand-soft text-brand', 'bg-brand-soft text-brand', 'bg-brand text-brand', 'bg-brand text-white', 'bg-brand text-white'];
+// Low to high, one hue. Dark text until the last step, so every band stays readable.
+const RAMP = ['bg-brand/5 text-ink', 'bg-brand/15 text-ink', 'bg-brand/30 text-ink', 'bg-brand/50 text-ink', 'bg-brand text-white'];
 
 export default function AreasPage() {
   const { buyBox, setBuyBox, areaRents, setAreaRent, deals } = useStore();
@@ -126,7 +127,7 @@ export default function AreasPage() {
           </Field>
           <Field label="Sold in the last">{() => <div className="flex h-9 items-center"><Segmented size="sm" value={months} onChange={setMonths} options={PERIODS} /></div>}</Field>
           <Field label="House type">{() => <div className="flex h-9 items-center"><Segmented size="sm" value={type} onChange={setType} options={TYPES} /></div>}</Field>
-          <Button variant="primary" className="h-9" onClick={() => search()} disabled={state.status === 'loading'}>
+          <Button variant="primary" onClick={() => search()} disabled={state.status === 'loading'}>
             {state.status === 'loading' ? 'Searching…' : 'Find areas'}
           </Button>
         </div>

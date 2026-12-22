@@ -1,7 +1,7 @@
 // Styled NectarOS confirmation modal: hook (useConfirm) and imperative confirmDialog().
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, IconButton } from '../components/ui.jsx';
+import { Button, IconButton, Heading } from '../components/ui.jsx';
 
 const ConfirmContext = createContext(null);
 let imperativeHandler = null;
@@ -87,7 +87,7 @@ export function ConfirmProvider({ children }) {
             onMouseDown={(e) => e.stopPropagation()}
           >
             <header className="flex items-center justify-between border-b border-line px-4 py-3">
-              <h2 className="font-display text-base font-semibold text-ink">{current.title}</h2>
+              <Heading as="h2" size="title">{current.title}</Heading>
               <IconButton icon="close" label="Close" onClick={() => finish(false)} />
             </header>
             {current.message && (
@@ -100,8 +100,7 @@ export function ConfirmProvider({ children }) {
                 {current.cancelLabel}
               </Button>
               <Button
-                variant={current.danger ? 'danger' : 'primary'}
-                className={current.danger ? '!border-rose-600 !bg-rose-600 !text-white hover:!bg-rose-700' : undefined}
+                variant={current.danger ? 'dangerSolid' : 'primary'}
                 onClick={() => finish(true)}
               >
                 {current.confirmLabel}

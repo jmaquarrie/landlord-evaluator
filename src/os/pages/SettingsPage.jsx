@@ -1044,7 +1044,7 @@ function UsersSection() {
     <SignInLinksCard />
     <Card padded={false}>
       <TableHeader title="People and access"
-        actions={<Button variant="primary" onClick={() => setEditing({})}>Add person</Button>} />
+        actions={<Button variant="primary" onClick={() => setEditing({})}>New person</Button>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={users.error} /></div>
       {!session.me?.usersExist && <div className="px-3 sm:px-4 pb-4"><Notice tone="warning">Create the owner account first (sign-in screen) before adding others.</Notice></div>}
       {users.loading ? <Loading /> : (
@@ -1099,7 +1099,7 @@ function UserModal({ user, onClose, onSaved }) {
     }
   };
   return (
-    <Modal open wide title={user ? `Edit ${user.name}` : 'Add person'} onClose={onClose}
+    <Modal open wide title={user ? `Edit ${user.name}` : 'New person'} onClose={onClose}
       footer={<>{user && <Button variant="danger" className="mr-auto" onClick={remove}>Delete</Button>}<Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name || (!user && (!form.email || !form.password))}>Save</Button></>}>
       <div className="space-y-4">
         <ErrorNotice error={error} />

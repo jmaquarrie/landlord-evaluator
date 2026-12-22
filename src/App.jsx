@@ -6,7 +6,7 @@ import ObjectActions from './os/components/ObjectActions.jsx';
 import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
-import { Button, Modal, Tag, TextInput, cx, IconButton, TextButton } from './components/ui.jsx';
+import { Button, Modal, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass } from './components/ui.jsx';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
 import { AccountMenu } from './os/Account.jsx';
@@ -195,7 +195,7 @@ class PageErrorBoundary extends Component {
     if (this.state.error) {
       return (
         <div role="alert" className="mx-auto my-4 max-w-xl rounded-xl border border-rose-200 bg-white p-4 shadow-card">
-          <h2 className="text-sm font-semibold text-rose-700">This page ran into an error</h2>
+          <Heading as="h2">This page ran into an error</Heading>
           <p className="mt-1 break-words text-xs text-muted">{this.state.error?.message || String(this.state.error)}</p>
           <div className="mt-3 flex gap-2">
             <Button size="sm" variant="primary" onClick={() => window.location.reload()}>Reload page</Button>
@@ -661,7 +661,7 @@ function Sidebar({ active, onNavigate }) {
                   onClick={(e) => { if (expanded) setMenu(null); else show(e.currentTarget.parentElement); }}
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-white/70 hover:text-white"
                 >
-                  <span aria-hidden="true" className={cx('transition', expanded && 'max-lg:rotate-90')}>›</span>
+                  <Glyph name="right" className={cx('transition', expanded && 'max-lg:rotate-90')} />
                 </button>
               </div>
               {expanded && (
@@ -717,7 +717,7 @@ function QuickView({item,close,go}) {
   return <div className="fixed inset-0 z-50 bg-ink/30" onClick={close}>
     <aside role="dialog" aria-label="Quick view" className="ml-auto h-full w-full max-w-md overflow-y-auto bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
       <IconButton label="Close" autoFocus className="float-right" onClick={close} />
-      <p className="text-xs uppercase text-muted">{kind}</p><h2 className="my-4 text-xl font-bold">{item.title}</h2>
+      <p className="text-xs uppercase text-muted">{kind}</p><Heading as="h2" size="title" className="my-4">{item.title}</Heading>
       {result.loading?'Loading…':result.error?'Could not load this record.':r&&Object.entries(r).filter(([k,v])=>v&&typeof v!=='object'&&['address','postcode','stage','company','phone','email','status','strategy','from_address','body_text','notes','acquired_on','purchase_price','askingPrice','rent'].includes(k)).map(([k,v])=>
         <div className="mb-3 break-words text-sm" key={k}><div className="text-xs text-muted">{k.replaceAll('_',' ')}</div>{String(v)}</div>)}
       <Button variant="primary" className="mt-3" onClick={()=>go(item.path)}>Open record</Button>
@@ -965,7 +965,7 @@ function AdvancedSearchModal({ initialQuery = '', onClose, onSelect }) {
               className="min-w-[200px] flex-1"
               autoFocus
             />
-            <Button type="submit" variant="primary" className="h-9">
+            <Button type="submit" variant="primary">
               Search
             </Button>
           </div>
@@ -1312,7 +1312,7 @@ function ShortcutsModal({ open, onClose }) {
     <Modal open={open} title="Keyboard shortcuts" onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
       <div className="space-y-4 text-left text-xs">
         <div>
-          <h3 className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted">Global</h3>
+          <Heading size="label" className="mb-1.5">Global</Heading>
           <div className="divide-y divide-line rounded-xl border border-line bg-paper/40">
             {[
               { keys: '⌘K / Ctrl+K', label: 'Command palette & quick actions' },
@@ -1327,7 +1327,7 @@ function ShortcutsModal({ open, onClose }) {
           </div>
         </div>
         <div>
-          <h3 className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted">Go to (press g, then key)</h3>
+          <Heading size="label" className="mb-1.5">Go to (press g, then key)</Heading>
           <div className="grid gap-1.5 sm:grid-cols-2">
             {SHORTCUT_CHORDS.map((c) => (
               <div key={c.key} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-2.5 py-1.5">
@@ -1402,7 +1402,7 @@ function MobileMenu({active, close}) {
         {[...DESTINATIONS.filter(d=>d.label),{label:'More',ids:['history','settings']}].map(d=>{
           const pages=d.ids.map(id=>NAV.find(n=>n.id===id)).filter(n=>canNavigate(n.id,session.isOwner));
           return !!pages.length && <section key={d.label} aria-label={d.label} className="border-t border-line py-1.5 first:border-t-0">
-            <h2 className="px-1 text-[11px] font-semibold text-muted">{d.label}</h2>
+            <Heading as="h2" size="label" className="px-1">{d.label}</Heading>
             <div className="grid grid-cols-5 gap-1">{pages.map(n=>
               <a key={n.id} href={n.href} onClick={close} aria-current={active===n.id?'page':undefined}
                  className={cx('flex flex-col items-center gap-1 rounded-xl px-0.5 py-1.5 text-center text-[11px] font-medium leading-tight',active===n.id?'bg-brand-soft text-brand':'text-ink hover:bg-paper')}>
@@ -1482,10 +1482,6 @@ function MobileBottomNav({ active, onOpenMore }) {
 }
 
 /** Section title, every page in the section, then related settings (F-259). Styled like the Deals bar. */
-const SettingsGlyph = () => (
-  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>
-);
-
 /**
  * One bar per page: section title, its tabs, then the page's own (i) hint and buttons (PageHeader
  * puts them in the two slots) and links to related settings.
@@ -1494,12 +1490,12 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
   const tabbed = bar.tabs.length > 1;
   return (
     <div className="mb-3 flex flex-wrap items-center gap-x-2 rounded-xl border border-line bg-white px-2.5 shadow-card sm:flex-nowrap sm:gap-x-3 sm:px-3 no-print">
-      <h1 className={cx('shrink-0 py-2 font-display text-base font-bold tracking-tight text-ink', tabbed && 'hidden sm:block')}>{bar.title}</h1>
+      <Heading as="h1" size="title" className={cx('shrink-0 py-2', tabbed && 'hidden sm:block')}>{bar.title}</Heading>
       {tabbed && (
         <nav aria-label={bar.title} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
           {bar.tabs.map((t) => (
             <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined}
-              className={cx('flex items-center whitespace-nowrap border-b-2 border-t-2 border-t-transparent px-2 py-2 text-[12.5px] font-semibold transition', t.active ? 'border-b-brand text-ink' : 'border-b-transparent text-muted hover:text-ink')}>
+              className={cx(tabClass(t.active), 'flex items-center pt-2')}>
               {t.label}
             </a>
           ))}
@@ -1510,10 +1506,7 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
       {bar.extras.length > 0 && (
         <span className={cx('flex shrink-0 items-center sm:ml-0 [div:empty+&]:ml-auto', tabbed && 'ml-auto')}>
           {bar.extras.map((x) => (
-            <a key={x.href} href={x.href} title={x.label} aria-label={x.label}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-paper hover:text-ink">
-              <SettingsGlyph />
-            </a>
+            <IconButton key={x.href} href={x.href} icon="settings" label={x.label} />
           ))}
         </span>
       )}

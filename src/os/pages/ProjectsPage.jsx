@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../state/store.jsx';
 import { money } from '../fields.js';
-import { Button, Modal, Segmented, Select, Tag, TextInput, cx, Chip, IconButton } from '../../components/ui.jsx';
+import { Button, Modal, Segmented, Select, Tag, TextInput, cx, Chip, IconButton, Heading } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, serverConfigured, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -323,7 +323,7 @@ function Projects() {
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="truncate text-sm font-semibold text-ink">{p.name}</h3>
+                    <Heading className="truncate">{p.name}</Heading>
                     {colLabel && <Tag tone={pct === 100 ? 'success' : 'neutral'} className="px-1.5 py-0 text-[10.5px]">{colLabel}</Tag>}
                     {p.entity_id && <EntityChip id={p.entity_id} />}
                     {prog.behind > 0 && (
@@ -394,7 +394,7 @@ function Projects() {
               >
                 <header className="mb-2 flex items-center justify-between gap-1.5 px-0.5">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <h2 className="truncate text-xs font-semibold uppercase tracking-wide text-ink">{col.label}</h2>
+                    <Heading as="h2" size="label" className="truncate">{col.label}</Heading>
                     <Tag tone={col.id === 'done' ? 'success' : 'neutral'} className="px-1.5 py-0 text-[10.5px] tabular-nums">
                       {colCards.length}
                     </Tag>
@@ -433,7 +433,7 @@ function Projects() {
                         )}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="min-w-0 text-[13px] font-semibold leading-snug text-ink">{p.name}</h3>
+                          <Heading>{p.name}</Heading>
                           {p.entity_id && <EntityChip id={p.entity_id} />}
                         </div>
                         <div className="mt-2 flex items-center gap-2">
@@ -635,7 +635,7 @@ export function ProjectsCalendar({ cards, onTask }) {
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <IconButton icon="left" label="Previous month" onClick={() => shiftMonth(-1)} />
-          <h2 className="min-w-[136px] text-center font-display text-sm font-semibold text-ink sm:text-[15px]">{monthLabel}</h2>
+          <Heading as="h2" className="min-w-[136px] text-center">{monthLabel}</Heading>
           <IconButton icon="right" label="Next month" onClick={() => shiftMonth(1)} />
           <Button size="sm" variant="ghost" onClick={() => setCalMonth({ year: now.getFullYear(), month: now.getMonth() })}>Today</Button>
         </div>
@@ -782,7 +782,7 @@ export function NewProjectModal({ entities, defaultEntity, onClose, onSaved, def
         <Select label="Owning entity" disabled={!!(deal?.buyerId || defaults.property_id)} value={form.entity_id} onChange={(v) => set({ entity_id: v, property_id: '' })} options={entities.map((e) => ({ value: e.id, label: e.name }))} />
         <Select label="Template" value={tplId} onChange={(v) => set({ template_id: v, team:{} })} options={[{value:'',label:defaults.investment ? 'Select template' : 'Blank project'},...(templates.data||[]).map(t=>({value:t.id,label:t.name+' (v'+t.version+')'}))]} />
         <TextInput label="Name" placeholder="12 Sample Street refurb" value={form.name} onChange={(v) => set({ name: v })} />
-        {defaults.investment && <details><summary className="cursor-pointer text-sm font-medium">Assign the purchase team</summary>
+        {defaults.investment && <details><summary className="text-sm">Assign the purchase team</summary>
           <ErrorNotice error={team.error}/>
           {roles.map(role=><Select key={role} label={role} value={form.team?.[role]||''} onChange={v=>set({team:{...form.team,[role]:v}})}
             options={[{value:'',label:'Choose later'},...(team.data||[]).map(c=>({value:c.id,label:c.name}))]}/>)}

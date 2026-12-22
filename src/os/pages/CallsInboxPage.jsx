@@ -5,7 +5,7 @@ import EventLink from '../components/EventLink.jsx';
 // with chat-style transcript bubbles, caller attribution, related object links,
 // inline notes, follow-up tasks, AI next-step one-shots, AI callbacks, and tel: device calling.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading } from '../../components/ui.jsx';
 import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -579,13 +579,13 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               <DirectionIcon direction={call.direction} />
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <h2 className="font-display text-lg font-bold leading-snug text-ink">
+                  <Heading as="h2" size="title">
                     {call.contact_id ? (
                       <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="hover:text-brand hover:underline">
                         {callerTitle}
                       </a>
                     ) : callerTitle}
-                  </h2>
+                  </Heading>
                   {phone && call.contact_name && <span className="font-mono text-xs text-muted">{phone}</span>}
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
@@ -683,34 +683,34 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Related:</span>
             {call.contact_id && (
-              <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="inline-flex items-center rounded-full border border-line bg-paper/60 px-2.5 py-0.5 font-medium text-brand hover:border-brand/40 hover:underline">
+              <Button size="sm" href={`#/contact/${encodeURIComponent(call.contact_id)}`}>
                 Contact: {call.contact_name || 'Open'}
-              </a>
+              </Button>
             )}
             {call.resolved_company_id && (
-              <a href={`#/company/${encodeURIComponent(call.resolved_company_id)}`} className="inline-flex items-center rounded-full border border-line bg-paper/60 px-2.5 py-0.5 font-medium text-brand hover:border-brand/40 hover:underline">
+              <Button size="sm" href={`#/company/${encodeURIComponent(call.resolved_company_id)}`}>
                 Company: {call.company_name || 'Open'}
-              </a>
+              </Button>
             )}
             {call.property_id && (
-              <a href={`#/property/${encodeURIComponent(call.property_id)}`} className="inline-flex items-center rounded-full border border-line bg-paper/60 px-2.5 py-0.5 font-medium text-brand hover:border-brand/40 hover:underline">
+              <Button size="sm" href={`#/property/${encodeURIComponent(call.property_id)}`}>
                 Property: {call.property_name || 'Open'}
-              </a>
+              </Button>
             )}
             {call.resolved_deal_id && (
-              <a href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`} className="inline-flex items-center rounded-full border border-line bg-paper/60 px-2.5 py-0.5 font-medium text-brand hover:border-brand/40 hover:underline">
+              <Button size="sm" href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`}>
                 Deal: {call.deal_title || 'Open'}
-              </a>
+              </Button>
             )}
             {call.run_id && (
-              <a href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`} className="inline-flex items-center rounded-full border border-brand/25 bg-brand-soft/60 px-2.5 py-0.5 font-medium text-brand hover:underline">
+              <Button size="sm" href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`}>
                 Run: {call.run_recipe_name || 'Recipe run'}
-              </a>
+              </Button>
             )}
             {attachedRecipes.slice(0, 2).map((r) => (
-              <a key={r.id} href={`#/recipes/${encodeURIComponent(r.id)}`} className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-medium text-amber-800 hover:underline">
+              <Button size="sm" key={r.id} href={`#/recipes/${encodeURIComponent(r.id)}`}>
                 {r.is_one_shot ? 'One-shot' : 'Recipe'}: {r.name}
-              </a>
+              </Button>
             ))}
             <TextButton onClick={() => setLinkModalOpen(true)}>Edit links</TextButton>
           </div>
@@ -809,7 +809,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             <div className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Follow-up tasks ({linkedTasks.length})</h3>
+                  <Heading size="label">Follow-up tasks ({linkedTasks.length})</Heading>
                   <Button size="sm" variant="primary" onClick={() => setTaskModalCall(call)}>Add task</Button><EventLink/>
                 </div>
                 {linkedTasks.length === 0 ? (
@@ -837,7 +837,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">One-shots &amp; recipes ({attachedRecipes.length})</h3>
+                  <Heading size="label">One-shots &amp; recipes ({attachedRecipes.length})</Heading>
                   <Button size="sm" variant="primary" onClick={() => setAiModalOpen(true)}>
                     <SparkleGlyph />
                     Create one-shot
@@ -851,7 +851,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                   <ul className="divide-y divide-line rounded-xl border border-line bg-white">
                     {attachedRecipes.map((r) => (
                       <li key={r.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                        <a href={`#/recipes/${encodeURIComponent(r.id)}`} className="font-semibold text-brand hover:underline">
+                        <a href={`#/recipes/${encodeURIComponent(r.id)}`} className="font-medium text-brand hover:underline">
                           {r.name}
                         </a>
                         <Tag tone={r.is_one_shot ? 'warning' : 'info'}>{r.is_one_shot ? 'One-shot' : 'Recipe'}</Tag>
@@ -863,7 +863,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
 
               {auditEvents.length > 0 && (
                 <div className="space-y-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Call events ({auditEvents.length})</h3>
+                  <Heading size="label">Call events ({auditEvents.length})</Heading>
                   <ul className="divide-y divide-line/70 rounded-xl border border-line bg-paper/40 text-xs">
                     {auditEvents.slice(0, 20).map((ev) => (
                       <li key={ev.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">

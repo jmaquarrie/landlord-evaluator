@@ -5,7 +5,7 @@ import { marginalRate } from '../lib/finance/tax.js';
 import { pct } from '../lib/format.js';
 import { PageHeader } from '../os/components.jsx';
 import { confirmDialog } from '../os/ConfirmDialog.jsx';
-import { Button, Card, NumberInput, Segmented, Select, Tag, TextInput, Toggle } from '../components/ui.jsx';
+import { Button, Card, NumberInput, Segmented, Select, Tag, TextInput, Toggle, IconButton } from '../components/ui.jsx';
 
 function Section({ title, info, children }) {
   return (
@@ -29,9 +29,7 @@ export function BuyBoxPage() {
           <div className="flex flex-wrap items-center gap-1.5">
             {buyBox.areas.length ? (
               buyBox.areas.map((s) => (
-                <button key={s} type="button" onClick={() => setBuyBox({ areas: buyBox.areas.filter((x) => x !== s) })} className="rounded-md bg-brand-soft px-2 py-1 text-xs font-medium text-brand hover:bg-brand-soft">
-                  {s} ✕
-                </button>
+                <Tag key={s} tone="accent">{s}<IconButton label={`Remove ${s}`} onClick={() => setBuyBox({ areas: buyBox.areas.filter((x) => x !== s) })} /></Tag>
               ))
             ) : (
               <span className="text-sm text-muted">Any area.</span>

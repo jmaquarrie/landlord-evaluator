@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Card, Notice, Select, TextInput, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, TextInput, Tag, cx, Heading } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
@@ -323,9 +323,9 @@ function Workshop() {
                   <div className="mb-3 flex items-center gap-3">
                     <Pip agent={row} />
                     <div className="min-w-0">
-                      <h2 className="truncate font-display text-lg font-semibold">
+                      <Heading as="h2" size="title" className="truncate">
                         {row.name} {selected === keyOf(row) && <Tag tone="success">Default</Tag>}
-                      </h2>
+                      </Heading>
                       <p className="truncate text-xs text-muted">
                         {options.find((o) => o.connection === row.connection)?.connectionLabel || 'Offline'} ·{' '}
                         {row.provider || 'Profile default'} · {row.model}
@@ -373,7 +373,7 @@ function Workshop() {
             </Notice>
           )}
           <details className="rounded-lg border border-line bg-white p-4 text-sm">
-            <summary className="cursor-pointer font-medium">
+            <summary>
               Profile sync · {targets.length} of 2 destinations connected
             </summary>
             <p className="mt-2">

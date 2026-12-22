@@ -9,6 +9,27 @@ export function cx(...parts) {
   return parts.filter(Boolean).join(' ');
 }
 
+const HEADINGS = {
+  page: 'min-w-0 break-words font-display text-lg font-bold leading-tight tracking-tight text-ink sm:text-xl',
+  title: 'min-w-0 break-words font-display text-base font-bold leading-snug tracking-tight text-ink',
+  section: 'min-w-0 text-[13px] font-semibold tracking-tight text-ink sm:text-sm',
+  label: 'min-w-0 text-[11px] font-semibold uppercase tracking-wide text-muted',
+};
+
+/**
+ * Every heading. page: the page or record name, one a page. title: the thing open in a panel or a
+ * group of cards. section: a card or a part of one. label: small capitals over a short list.
+ * `info` adds an (i) hint after it. `className` is for spacing only.
+ */
+export function Heading({ as: As = 'h3', size = 'section', info, className, children, ...props }) {
+  if (!info) return <As className={cx(HEADINGS[size], className)} {...props}>{children}</As>;
+  return <div className={cx('flex min-w-0 items-center gap-1.5', className)}><As className={HEADINGS[size]} {...props}>{children}</As><Info>{info}</Info></div>;
+}
+
+/** The look of one tab, for strips that need links or extras. Otherwise use Tabs. */
+export const tabClass = (active) => cx('whitespace-nowrap border-b-2 px-2 py-1.5 text-[12.5px] font-semibold transition',
+  active ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink');
+
 const FoldContext = createContext(null);
 
 /**
@@ -34,12 +55,12 @@ function FoldedCard({ query, title, subtitle, info, actions, children, className
     <section className={cx('rounded-xl border border-line bg-white shadow-card', className)}>
       <div className="flex items-center gap-1.5 pr-3">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left">
-          <svg viewBox="0 0 16 16" className={cx('h-3 w-3 shrink-0 text-muted transition', open && 'rotate-90')} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 4 4 4-4 4" /></svg>
-          <h2 className="shrink-0 text-[13px] font-semibold tracking-tight text-ink">{title}</h2>
+          <Caret open={open} />
+          <Heading as="h2" className="shrink-0">{title}</Heading>
           {subtitle && <span className="min-w-0 truncate text-[11px] text-muted">{subtitle}</span>}
         </button>
         {info && <Info>{info}</Info>}
-        {open && actions}
+        {open && <Buttons size="sm">{actions}</Buttons>}
       </div>
       {open && <FoldContext.Provider value={null}><div className={cx('border-t border-line', padded && 'p-3 sm:p-3.5')}>{children}</div></FoldContext.Provider>}
     </section>
@@ -60,13 +81,13 @@ function PlainCard({ title, subtitle, info, actions, children, className, padded
           <div className="min-w-0">
             {title && (
               <div className="flex items-center gap-1.5">
-                <h2 className="min-w-0 text-[13px] font-semibold tracking-tight text-ink sm:text-sm">{title}</h2>
+                <Heading as="h2">{title}</Heading>
                 {info && <Info>{info}</Info>}
               </div>
             )}
             {subtitle && <p className="text-[11px] leading-snug text-muted">{subtitle}</p>}
           </div>
-          {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-1.5"><Buttons size="sm">{actions}</Buttons></div>}
         </header>
       )}
       {children}
@@ -131,19 +152,26 @@ export function Metric({ label, value, hint, tone = 'neutral', size = 'md' }) {
   );
 }
 
+/** Where a button sits sets its size: small in cards and the section bar, normal in dialogs and record headers. */
+const ButtonSize = createContext(null);
+export const Buttons = ({ size, children }) => <ButtonSize.Provider value={size}>{children}</ButtonSize.Provider>;
+
 /** Every button. Pass `href` for one that goes somewhere, so it is a real link that looks the same. */
-export function Button({ variant = 'secondary', size = 'md', className, children, href, ...props }) {
+export function Button({ variant = 'secondary', size, className, children, href, ...props }) {
+  const place = useContext(ButtonSize);
   const styles = {
     primary: 'bg-brand-bright text-ink hover:brightness-95 border-brand-bright font-semibold shadow-card',
     secondary: 'bg-white text-ink hover:bg-paper border-line shadow-card',
     ghost: 'bg-transparent text-ink/80 hover:bg-paper border-transparent',
     danger: 'bg-white text-rose-700 hover:bg-rose-50 border-rose-200',
+    dangerSolid: 'bg-rose-600 text-white hover:bg-rose-700 border-rose-600 font-semibold',
+    inverse: 'bg-white/10 text-white hover:bg-white/20 border-white/10',
   };
   const sizes = {
     sm: 'h-7 min-h-[30px] sm:min-h-0 px-2 text-xs',
     md: 'h-8 min-h-[34px] sm:min-h-0 px-2.5 text-[13px]',
   };
-  const look = cx('inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border font-medium transition disabled:cursor-not-allowed disabled:opacity-50', styles[variant], sizes[size], className);
+  const look = cx('inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border font-medium transition disabled:cursor-not-allowed disabled:opacity-50', styles[variant], sizes[place || size || 'md'], className);
   if (href) return <a href={href} className={look} {...props}>{children}</a>;
   return <button type="button" className={look} {...props}>{children}</button>;
 }
@@ -156,6 +184,10 @@ const GLYPHS = {
   down: 'm4 6 4 4 4-4',
   left: 'm10 4-4 4 4 4',
   right: 'm6 4 4 4-4 4',
+  refresh: 'M13.5 8a5.5 5.5 0 1 1-1.6-3.9l1.6 1.4M13.5 2.5v3h-3',
+  edit: 'M11 2.8A1.5 1.5 0 0 1 13.2 5L5 13.2l-2.5.3.3-2.5Z',
+  clock: 'M8 4.8V8l2.2 1.4M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z',
+  settings: 'M2.5 4.5h6M11.8 4.5h1.7M2.5 11.5h1.7M7.4 11.5h6.1M11.8 4.5a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0ZM7.4 11.5a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0Z',
 };
 
 export function Glyph({ name, className }) {
@@ -166,20 +198,22 @@ export function Glyph({ name, className }) {
   );
 }
 
-/** A button that is only an icon: close, remove, move, or the ⋯ menu. `label` says what it does. */
-export function IconButton({ icon = 'close', label, tone = 'neutral', className, ...props }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      className={cx('icon-button inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted transition disabled:cursor-not-allowed disabled:opacity-40',
-        tone === 'danger' ? 'hover:bg-rose-50 hover:text-rose-700' : 'hover:bg-paper hover:text-ink', className)}
-      {...props}
-    >
-      <Glyph name={icon} />
-    </button>
-  );
+/** The arrow on anything that opens in place: right when closed, down when open. */
+export function Caret({ open, className }) {
+  return <Glyph name="right" className={cx('!h-3 !w-3 text-muted transition', open && 'rotate-90', className)} />;
+}
+
+/**
+ * A button that is only an icon. `label` says what it does. `boxed` gives it a border where it
+ * stands beside boxed buttons. `busy` spins it. `href` makes it a link.
+ */
+export function IconButton({ icon = 'close', label, tone = 'neutral', boxed, busy, href, className, ...props }) {
+  const look = cx('icon-button inline-flex shrink-0 items-center justify-center text-muted transition disabled:cursor-not-allowed disabled:opacity-40',
+    boxed ? 'h-8 w-8 rounded-lg border border-line bg-white shadow-card' : 'h-7 w-7 rounded-md',
+    tone === 'danger' ? 'hover:bg-rose-50 hover:text-rose-700' : 'hover:bg-paper hover:text-ink', className);
+  const inner = <Glyph name={icon} className={cx(boxed && '!h-4 !w-4', busy && 'animate-spin')} />;
+  if (href) return <a href={href} aria-label={label} title={label} className={look} {...props}>{inner}</a>;
+  return <button type="button" aria-label={label} title={label} className={look} {...props}>{inner}</button>;
 }
 
 /** A small action inside text, a card or a list row that doesn't deserve a box. `inherit` for notices. */
@@ -401,15 +435,23 @@ export function Toggle({ checked, onChange, label, hint, info }) {
   return info ? <div className={cx('flex gap-1.5', hint ? 'items-start' : 'items-center')}>{control}<span className={hint ? 'mt-0.5' : undefined}><Info>{info}</Info></span></div> : control;
 }
 
-/** One filter or choice in a row of pills. Use for every "pick a view/filter" row that isn't a Segmented. */
-export function Chip({ active, count, className, children, ...props }) {
+const CHIP_ON = {
+  brand: 'border-brand/40 bg-brand-soft text-brand',
+  success: 'border-emerald-600/40 bg-emerald-50 text-emerald-700',
+  warning: 'border-amber-500/50 bg-amber-50 text-amber-800',
+  danger: 'border-rose-300 bg-rose-50 text-rose-700',
+  neutral: 'border-ink/30 bg-paper text-ink',
+};
+
+/** One filter or choice in a row of pills. `tone` colours it when on, for answers with a meaning. */
+export function Chip({ active, tone = 'brand', count, className, children, ...props }) {
   return (
     <button
       type="button"
       aria-pressed={!!active}
       className={cx(
         'inline-flex h-7 min-h-[30px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0',
-        active ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white text-muted hover:border-brand/30 hover:text-ink',
+        active ? CHIP_ON[tone] : 'border-line bg-white text-muted hover:border-brand/30 hover:text-ink',
         className,
       )}
       {...props}
@@ -438,10 +480,7 @@ export function Tabs({ tabs, active, onChange }) {
           type="button"
           onClick={() => onChange(t.id)}
           aria-current={active === t.id ? 'page' : undefined}
-          className={cx(
-            'whitespace-nowrap border-b-2 px-2 py-1.5 text-[12.5px] font-semibold transition',
-            active === t.id ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink',
-          )}
+          className={tabClass(active === t.id)}
         >
           {t.label}
         </button>
@@ -453,7 +492,7 @@ export function Tabs({ tabs, active, onChange }) {
 export function EmptyState({ title, body, action }) {
   return (
     <div className="flex flex-col items-center rounded-xl border border-dashed border-line bg-white px-4 py-5 text-center">
-      <h3 className="text-[13px] font-semibold text-ink">{title}</h3>
+      <Heading>{title}</Heading>
       {body && <p className="mt-1 max-w-md text-xs text-muted">{body}</p>}
       {action && <div className="mt-2.5">{action}</div>}
     </div>
@@ -514,11 +553,11 @@ export function Modal({ open, title, onClose, children, footer, wide }) {
         onMouseDown={(e) => e.stopPropagation()}
       >
         <header className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
-          <h2 className="truncate text-[15px] font-semibold text-ink">{title}</h2>
+          <Heading as="h2" size="title" className="truncate">{title}</Heading>
           <IconButton label="Close" onClick={onClose} />
         </header>
-        <div className={cx('min-h-0 min-w-0 flex-1 overflow-auto px-4 py-3.5', !footer && 'pb-safe')}>{children}</div>
-        {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-2.5 pb-safe">{footer}</footer>}
+        <div className={cx('min-h-0 min-w-0 flex-1 overflow-auto px-4 py-3.5', !footer && 'pb-safe')}><Buttons size={null}>{children}</Buttons></div>
+        {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-2.5 pb-safe"><Buttons size="md">{footer}</Buttons></footer>}
       </div>
     </div>, document.body
   );

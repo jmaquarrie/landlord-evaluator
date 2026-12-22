@@ -5,7 +5,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, Modal, Notice, Row, Segmented, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Segmented, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink, Heading, Caret } from '../../components/ui.jsx';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
@@ -787,7 +787,7 @@ function PropertyPhotos({ p, canWrite, reload }) {
     >
       <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-ink">Photos</h2>
+          <Heading as="h2">Photos</Heading>
           <p className="text-xs text-muted">Visual identification and condition</p>
         </div>
         {canWrite && (
@@ -857,7 +857,7 @@ function AgentCard({ p, agent, canWrite, onSet }) {
       {session.isOwner && (
         <div className="mt-4">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">Emails</h3>
+            <Heading>Emails</Heading>
             <label className="flex items-center gap-1.5 text-xs text-muted">
               <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> This property only
             </label>
@@ -1040,7 +1040,7 @@ function Compliance({ p, canWrite }) {
                       aria-expanded={isOpen}
                       className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-ink"
                     >
-                      <span className="w-3 shrink-0 text-xs text-muted" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                      <Caret open={isOpen} />
                       <span className="truncate">{label(c.rule_key)}</span>
                     </button>
                     <span className="text-xs text-muted sm:text-sm sm:text-ink">{dayMonth(c.last_done)}</span>

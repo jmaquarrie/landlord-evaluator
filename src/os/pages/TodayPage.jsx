@@ -1,6 +1,6 @@
 import {calendarRows,calendarDay,weekOf} from '../../lib/calendar.js';
 import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
-import { Button, Card as BaseCard, Notice, Tag, cx, TextButton } from '../../components/ui.jsx';
+import { Button, Card as BaseCard, Notice, Tag, cx, TextButton, Heading, Caret } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -42,7 +42,7 @@ function Card({section,title,subtitle,children,actions,...props}){
   const closed=hidden.includes(id);
   return <BaseCard {...props} collapsed={closed} onHeaderClick={e=>{if(!e.target.closest('a,button,input,select')) toggle(id);}} actions={!closed && actions} subtitle={!closed && subtitle}
     title={<button type="button" aria-expanded={!closed} className="flex w-full items-center gap-2 text-left" onClick={()=>toggle(id)}>
-      <span aria-hidden>{closed?'▸':'▾'}</span>{title}</button>}>
+      <Caret open={!closed} />{title}</button>}>
     {!closed && children}
   </BaseCard>;
 }
@@ -107,7 +107,7 @@ function KpiLink({ onReview, expanded, href, label, value, hint, tone = 'neutral
     >
       <button type="button" aria-expanded={onReview && !closed ? expanded : !closed} onClick={()=>onReview && !closed ? onReview() : cards ? cards.toggle(label) : location.hash=href} className="flex w-full items-center justify-between gap-1">
         <span className="truncate text-[10.5px] font-semibold uppercase tracking-wide text-muted">{label}</span>
-        <span className="text-[11px] text-muted/60 transition group-hover:translate-x-0.5 group-hover:text-brand" aria-hidden="true">{closed?'▸':'▾'}</span>
+        <Caret open={!closed} />
       </button>
       {!closed && <a className="block" href={href} onClick={onReview ? e=>{e.preventDefault();onReview();} : undefined}>
       <div className={cx('mt-0.5 truncate font-display text-xl font-bold leading-tight tabular-nums', valueTone)}>
@@ -220,7 +220,7 @@ function TodayBriefing() {
 
           {enrichedForecasts.length > 1 && (
             <details className="mt-2 border-t border-line/80 pt-1.5 text-xs">
-              <summary className="cursor-pointer font-medium text-muted hover:text-ink">
+              <summary>
                 Breakdown by entity ({enrichedForecasts.length})
               </summary>
               <div className="mt-1 divide-y divide-line/70">
@@ -252,7 +252,7 @@ function TodayBriefing() {
       <div className="mt-3 border-t border-line pt-2.5">
         <div className="mb-1.5 flex items-baseline justify-between gap-2">
           <span className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Net worth by property</span>
-          <a href="#/portfolio" className="text-xs font-semibold tabular-nums text-brand hover:underline">
+          <a href="#/portfolio" className="text-xs font-medium tabular-nums text-brand hover:underline">
             {knownProps.length > 0 ? `${money(totalPropEquity)} equity · All` : 'Portfolio'}
           </a>
         </div>
@@ -499,7 +499,7 @@ function WeekAheadCard({ items, week, showCalendar }) {
     >
       <div className={cx('grid gap-x-5 gap-y-3', showCalendar && 'lg:grid-cols-2')}>
         <div className="min-w-0">
-          <h3 className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-muted">Tasks and due dates</h3>
+          <Heading size="label" className="mb-1">Tasks and due dates</Heading>
           {items.length === 0 ? (
             <p className="text-[13px] text-muted">Nothing else coming up. Compliance dates and tasks appear here automatically.</p>
           ) : (
@@ -513,7 +513,7 @@ function WeekAheadCard({ items, week, showCalendar }) {
         </div>
         {showCalendar && (
           <div className="min-w-0 lg:border-l lg:border-line lg:pl-5">
-            <h3 className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-muted">Calendar this week</h3>
+            <Heading size="label" className="mb-1">Calendar this week</Heading>
             {week.length === 0 ? (
               <p className="text-[13px] text-muted">No calendar entries this week.</p>
             ) : (

@@ -1,6 +1,6 @@
 import EventLink from '../components/EventLink.jsx';
 import { useMemo, useState } from 'react';
-import { Button, Card, EmptyState, Notice, Segmented, cx, BackLink } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Notice, Segmented, cx, BackLink, Heading, Caret } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { useStore } from '../../state/store.jsx';
 import { api, loadAll, useLoad } from '../api.js';
@@ -250,7 +250,7 @@ function Workspace({projectId,taskId}) {
                   {property ? 'P' : 'G'}
                 </span>
                 <div className="min-w-0">
-                  <h2 className="truncate font-display text-sm font-bold text-ink sm:text-[15px]">
+                  <Heading as="h2" className="truncate">
                     {property ? (
                       <a href={`#/property/${property.id}`} className="hover:text-brand hover:underline">
                         {property.name}
@@ -258,7 +258,7 @@ function Workspace({projectId,taskId}) {
                     ) : (
                       'Unassigned / General'
                     )}
-                  </h2>
+                  </Heading>
                   <p className="truncate text-[11px] text-muted">
                     {property ? [property.address, property.postcode].filter(Boolean).join(' · ') || 'Property' : 'Projects not linked to a property'}
                     {' · '}
@@ -282,12 +282,12 @@ function Workspace({projectId,taskId}) {
                         onClick={() => toggleProjectCollapse(p.id)}
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-2xl text-muted hover:bg-paper hover:text-ink"
                       >
-                        {isProjectCollapsed ? '▸' : '▾'}
+                        <Caret open={!isProjectCollapsed} />
                       </button>
                       <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><Icon name="Folder"/></span>
-                      <h3 className="min-w-0 break-words font-display text-sm font-semibold">
+                      <Heading>
                         <a href={'#/project/'+p.id} className="hover:text-brand hover:underline">{p.name}</a>
-                      </h3>
+                      </Heading>
                       <span className="inline-flex h-5 items-center rounded-full border border-line bg-paper px-2 text-[11px] font-semibold tabular-nums text-muted">
                         {filtered ? `${group.length} shown` : `${prog.done}/${prog.total}`}
                       </span>
@@ -313,7 +313,7 @@ function Workspace({projectId,taskId}) {
                               <div className="flex items-center gap-2">
                                 {handle}
                                 {count && !filtered ? <button aria-expanded={!collapsed.has(t.id)} aria-label={'Toggle subtasks of '+t.name} className="w-5 shrink-0 text-muted"
-                                  onClick={()=>{const next=new Set(collapsed);next.has(t.id)?next.delete(t.id):next.add(t.id);setCollapsed(next);}}>{collapsed.has(t.id)?'▸':'▾'}</button> :
+                                  onClick={()=>{const next=new Set(collapsed);next.has(t.id)?next.delete(t.id):next.add(t.id);setCollapsed(next);}}><Caret open={!collapsed.has(t.id)} /></button> :
                                   <span className="w-5 shrink-0 text-center text-muted">{t.parent_id && <Icon name="Child"/>}</span>}
                                 <input type="checkbox" aria-label={'Complete '+t.name} checked={!!t.done_at} disabled={!canWrite || busy} className="h-4 w-4 shrink-0 accent-brand"
                                   onChange={()=>change(t,t.done_at?'todo':'done')}/>
@@ -363,7 +363,7 @@ function Workspace({projectId,taskId}) {
         );
       })}
     </div>}
-    {!!archive.data?.length && <details className="text-sm"><summary className="cursor-pointer">Archived projects ({archive.data.length})</summary>
+    {!!archive.data?.length && <details className="text-sm"><summary>Archived projects ({archive.data.length})</summary>
       {archive.data.map(p=><a key={p.id} className="block p-2 text-brand" href={'#/project/'+p.id}>{p.name}</a>)}</details>}
     {creating && <NewProjectModal entities={entities} defaultEntity={creating.entity_id || entities.find(e=>e.id===session.entity?.id)?.id}
       defaults={creating.property_id ? { property_id: creating.property_id } : {}} onClose={()=>setCreating(null)}

@@ -1,7 +1,7 @@
 import {ActivityList} from '../components/Activity.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag, IconButton, TextButton, BackLink } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Tag, IconButton, TextButton, BackLink, Heading } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
@@ -154,7 +154,7 @@ function ActiveRecipesCard({ contact, companyLabel }) {
             )}
             {complete.length > 0 && (
               <details className="mt-2 border-t border-line pt-2">
-                <summary className="cursor-pointer text-xs font-semibold text-muted hover:text-ink">Complete recipes ({complete.length})</summary>
+                <summary className="text-xs">Complete recipes ({complete.length})</summary>
                 <ul className="mt-1 divide-y divide-line">
                   {complete.map((item) => (
                     <RecipeRow key={item.key} item={item} />
@@ -348,11 +348,11 @@ function Contact({ id }) {
         <div className="space-y-4">
           <section className="rounded-lg border border-line bg-white p-3 sm:p-4 text-center">
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-xl font-bold text-brand">{initials(c.name)}</span>
-            <h1 className="mt-3 flex flex-wrap items-center justify-center gap-1.5 font-display text-xl font-bold text-ink">
+            <Heading as="h1" size="page" className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
               <span>{c.name}</span>
               {c.core_team && <span title="Core team">★</span>}
               {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}
-            </h1>
+            </Heading>
             <p className="text-sm text-muted">
               {c.kind}
               {c.kind && companyLabel ? ' · ' : ''}

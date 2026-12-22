@@ -311,7 +311,7 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] Custom reports count FreeAgent lines once.
 - [x] Five main places, orange as the key colour, settings folded.
 - [x] Repairs followed from the agent's email to the paid invoice (`server/src/domain/maintenance.js`).
-- [x] One set of buttons and menus, with [rules](ui/RULES.md) checked by a test.
+- [x] One set of headings, buttons and menus, with a [style guide](ui/STYLE-GUIDE.md) checked by a test.
 - [ ] Tasks page: load long lists in pages.
 - [ ] Side panels: open a record beside its list.
 

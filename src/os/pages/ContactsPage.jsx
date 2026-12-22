@@ -1,7 +1,7 @@
 // CRM table, HubSpot style: choose columns (custom fields included), sort, filter by trade,
 // star the core team, save views, act on many rows at once.
 import { useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, Heading, tabClass } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import ObjectActions from '../components/ObjectActions.jsx';
 import { api, useLoad } from '../api.js';
@@ -432,7 +432,7 @@ function Contacts({ initialTab = 'contacts' }) {
                   {canWrite && (
                     <div className="mt-auto flex items-center justify-end gap-1 border-t border-line/60 pt-1.5">
                       <Button size="sm" variant="ghost" onClick={() => setEditingCompany(co)}>Edit</Button>
-                      <Button size="sm" variant="ghost" className="text-rose-700 hover:bg-rose-50" onClick={() => deleteCompany(co)}>Delete</Button>
+                      <Button size="sm" variant="danger" onClick={() => deleteCompany(co)}>Delete</Button>
                     </div>
                   )}
                 </article>
@@ -514,7 +514,7 @@ function Contacts({ initialTab = 'contacts' }) {
                       <td className="whitespace-nowrap px-2.5 py-1.5 text-right">
                         <span className="inline-flex items-center gap-1">
                           <Button size="sm" variant="ghost" onClick={() => setEditingCompany(co)}>Edit</Button>
-                          <Button size="sm" variant="ghost" className="text-rose-700 hover:bg-rose-50" onClick={() => deleteCompany(co)}>Delete</Button>
+                          <Button size="sm" variant="danger" onClick={() => deleteCompany(co)}>Delete</Button>
                         </span>
                       </td>
                     )}
@@ -607,17 +607,12 @@ function Contacts({ initialTab = 'contacts' }) {
                     type="button"
                     onClick={() => applyView(v)}
                     aria-pressed={on}
-                    className={cx(
-                      '-mb-px whitespace-nowrap border-b-2 px-2.5 py-1.5 text-[13px] font-medium transition',
-                      on ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink',
-                    )}
+                    className={cx('-mb-px', tabClass(on))}
                   >
                     {v.name} {!saved && <span className="text-[11px] tabular-nums text-muted">{viewCounts.get(v.name)}</span>}
                   </button>
                   {saved && on && (
-                    <TextButton tone="muted" onClick={() => deleteView(v.name)} className="ml-1">
-                      delete
-                    </TextButton>
+                    <IconButton label={`Delete view ${v.name}`} onClick={() => deleteView(v.name)} />
                   )}
                 </span>
               );
@@ -684,7 +679,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 <Button size="sm" variant="primary" onClick={() => patchMany(() => ({ core_team: true }))}>
                   Add to core team
                 </Button>
-                <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/20" onClick={() => patchMany(() => ({ core_team: false }))}>
+                <Button size="sm" variant="inverse" onClick={() => patchMany(() => ({ core_team: false }))}>
                   Remove from core team
                 </Button>
                 <select
@@ -705,7 +700,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 </select>
                 <Button
                   size="sm"
-                  className="border-white/10 bg-white/10 text-white hover:bg-white/20"
+                  variant="inverse"
                   onClick={() => {
                     const t = window.prompt('Tag to add');
                     if (t) patchMany((c) => (c.tags?.includes(t) ? null : { tags: [...(c.tags || []), t] }));
@@ -713,7 +708,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 >
                   Add tag
                 </Button>
-                <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/20" onClick={exportCsv}>
+                <Button size="sm" variant="inverse" onClick={exportCsv}>
                   Export CSV
                 </Button>
                 <Button size="sm" variant="danger" onClick={() => archive([...selected])}>
@@ -931,7 +926,7 @@ function Contacts({ initialTab = 'contacts' }) {
               </div>
             )}
             <div className="flex justify-between border-t border-line px-2.5 py-1.5 text-[11px] text-muted">
-              <span className="tabular-nums" role="status">{contactLimit < rows.length ? contactLimit+' of ' : ''}{rows.length} contacts</span>
+              <span className="tabular-nums" role="status">{contactLimit < rows.length ? contactLimit+' of ' : ''}{rows.length} contact{rows.length === 1 ? "" : "s"}</span>
               {contactLimit < rows.length && <Button size="sm" onClick={() => setContactLimit(n => n+PAGE_SIZE)}>Show more contacts</Button>}
               <span className="hidden sm:inline">Click a column name to sort · right-click a row for actions</span>
             </div>
@@ -980,7 +975,7 @@ function ArchivedContacts({ canWrite, onChanged }) {
   return (
     <Card padded={false}>
       <div className="border-b border-line px-3 py-2.5">
-        <h2 className="text-[14px] font-semibold">Archive</h2>
+        <Heading as="h2">Archive</Heading>
         <p className="text-xs text-muted">Deleted contacts stay here for {days} days, then go for good.</p>
       </div>
       <div className="px-2.5"><ErrorNotice error={error || list.error} /></div>

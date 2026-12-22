@@ -1,6 +1,6 @@
 import { emailText } from '../../lib/emailView.js';
 import { useEffect, useState } from 'react';
-import { Button, Modal, TextInput } from '../../components/ui.jsx';
+import { Button, Modal, TextInput, IconButton } from '../../components/ui.jsx';
 import { decisionPresets, decisionReason, decisionTime } from '../../lib/decisions.js';
 import { ErrorNotice } from '../components.jsx';
 
@@ -40,7 +40,7 @@ export function DecisionDetails({ item }) {
       </p>
       {item.expires_at && <p className="font-medium text-amber-900">Expires {decisionDate(item.expires_at)} UK time</p>}
       <details className="mt-1">
-        <summary className="w-fit cursor-pointer font-semibold text-brand">Details</summary>
+        <summary className="w-fit">Details</summary>
         <div className="mt-2 space-y-2 rounded-lg bg-paper p-3">
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
             {details.map(([k, v]) => (
@@ -63,28 +63,7 @@ export function DecisionDetails({ item }) {
 
 export function DecisionClock({ item, disabled, onClick }) {
   return (
-    <button
-      type="button"
-      className="grid h-9 w-9 place-items-center rounded-full border border-line bg-white text-ink hover:bg-paper disabled:opacity-50"
-      aria-label={'Snooze ' + item.title}
-      title="Snooze until…"
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <svg
-        width="18"
-        height="18"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 7v5l3.5 2" />
-      </svg>
-    </button>
+    <IconButton boxed icon="clock" label={'Snooze ' + item.title} disabled={disabled} onClick={onClick} />
   );
 }
 

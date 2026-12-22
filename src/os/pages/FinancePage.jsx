@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Info, Notice, Segmented, Select, Stat, Tag, cx, Glyph } from '../../components/ui.jsx';
+import { Button, Card, Info, Notice, Segmented, Select, Stat, Tag, cx, Glyph, Heading, tabClass } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -63,7 +63,7 @@ function OtherReportsDropdown({ activeTab, onSelect }) {
       items={OTHER_REPORT_TABS.map((t) => ({ label: t.label, selected: t.id === activeTab, onClick: () => onSelect(t.id) }))}
       trigger={({ open, toggle }) => (
         <button type="button" aria-haspopup="true" aria-expanded={open} onClick={toggle}
-          className={cx('-mb-px flex items-center gap-1 whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium transition', activeItem ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink')}>
+          className={cx('-mb-px flex items-center gap-1', tabClass(activeItem))}>
           {activeItem ? `Other reports: ${activeItem.label}` : 'Other reports'}<Glyph name="down" />
         </button>
       )} />
@@ -292,10 +292,7 @@ function Finance({ tab }) {
               type="button"
               onClick={() => navigate(`/finance/${t.id}`)}
               aria-current={tab === t.id ? 'page' : undefined}
-              className={cx(
-                'whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium transition',
-                tab === t.id ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink',
-              )}
+              className={tabClass(tab === t.id)}
             >
               {t.label}
             </button>
@@ -859,7 +856,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
       <div className="space-y-3 pt-1">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-ink">Personal guarantees <Info>Exposure per person across all guaranteed loans. Edit a loan above to change its guarantors.</Info></h2>
+            <Heading as="h2" info="Exposure per person across all guaranteed loans. Edit a loan above to change its guarantors.">Personal guarantees</Heading>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
@@ -1082,7 +1079,7 @@ function LettingAgentsByCompany({ properties }) {
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-lg font-bold text-ink">{g.name}</h2>
+                <Heading as="h2" size="title">{g.name}</Heading>
                 {g.company?.kind && <Tag>{g.company.kind}</Tag>}
                 <Tag tone="neutral">{g.contacts.length} contact{g.contacts.length === 1 ? '' : 's'}</Tag>
                 <Tag tone={g.propertyCount ? 'accent' : 'neutral'}>{g.propertyCount} propert{g.propertyCount === 1 ? 'y' : 'ies'}</Tag>
@@ -1120,7 +1117,7 @@ function LettingAgentsByCompany({ properties }) {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <a href={`#/contact/${c.id}`} className="text-sm font-semibold text-brand hover:underline">{c.name}</a>
+                        <a href={`#/contact/${c.id}`} className="text-sm font-medium text-brand hover:underline">{c.name}</a>
                         {c.kind && <span className="text-xs text-muted">{c.kind}</span>}
                       </div>
                       <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted">

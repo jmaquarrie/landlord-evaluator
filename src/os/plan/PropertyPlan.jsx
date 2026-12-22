@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Modal, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, TextArea, TextInput, cx, Heading } from '../../components/ui.jsx';
 import {
   findOpening,
   locationName,
@@ -410,7 +410,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
               />
             ) : (
               <div className="space-y-3">
-                <h3 className="font-semibold">{floor.name}</h3>
+                <Heading>{floor.name}</Heading>
                 <p className="text-xs text-muted">
                   {floor.walls.length} walls · {floor.rooms.length} rooms
                 </p>
@@ -432,7 +432,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
             )}
             {waiting.length > 0 && (
               <section className="rounded-lg border border-orange-200 bg-orange-50 p-2 text-xs">
-                <h3 className="font-semibold text-orange-800">Not placed · {waiting.length}</h3>
+                <Heading>Not placed · {waiting.length}</Heading>
                 <p className="mb-1">
                   {canWrite
                     ? 'Drag each ! from the left edge onto a square, wall, door or window.'
@@ -513,7 +513,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
 function Inspector({ label, note, wall, opening, linked, canWrite, finish, openings, remove, select }) {
   return (
     <>
-      <h3 className="font-semibold">{label}</h3>
+      <Heading>{label}</Heading>
       <fieldset disabled={!canWrite} className="min-w-0 space-y-3">
         <TextArea
           label="Description"

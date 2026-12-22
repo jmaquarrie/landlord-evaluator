@@ -1,4 +1,4 @@
-// Keeps buttons and menus to docs/ui/RULES.md. When one fails, use the shared control it names.
+// Keeps buttons and menus to docs/ui/STYLE-GUIDE.md. When one fails, use the shared control it names.
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -27,7 +27,7 @@ function elements(s, name) {
 const labels = (body) => [body.replace(/\{[^]*\}/g, '').replace(/<[^>]*>/g, ''), ...[...body.matchAll(/[?:]\s*'([^']+)'/g)].map((m) => m[1])].map((t) => t.trim()).filter(Boolean);
 const each = (names, check) => files.flatMap(({ f, s }) => names.flatMap((n) => elements(s, n).flatMap((e) => (check(e, f) ? [`${f}:${e.line} ${e.body.slice(0, 60) || e.tag.slice(0, 60)}`] : []))));
 
-describe('buttons and menus follow docs/ui/RULES.md', () => {
+describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
   it('plain labels use Button, TextButton, Chip or Segmented, never a hand-drawn <button>', () => {
     expect(each(['button'], (e, f) => !SHARED.includes(f) && e.body && !/[<{]/.test(e.body) && !/action-menu|role="tab"/.test(e.tag) && f !== 'os/Account.jsx' && !/^[★⠿?]$/.test(e.body))).toEqual([]);
   });
@@ -43,6 +43,18 @@ describe('buttons and menus follow docs/ui/RULES.md', () => {
     const names = /^(NectarOS|Nectar|Google|Hermes|FreeAgent|Companies|House|Drive|OpenStreetMap|Settings|Email|Telegram|Today|Finance|Portfolio|Outreach|UAT|AI|EPC|BRR|BTL|CSV|PDF|JSON|Form|Vapi|Agents|Area|My|To|Done|English|Monday|I)$/;
     const wrong = (t) => t.split(/\s+/).slice(1).some((w) => /^[A-Z][a-z]+$/.test(w) && !names.test(w));
     expect(each(['Button', 'TextButton', 'BackLink'], (e) => labels(e.body).some((t) => t.length < 60 && !/[.·›]/.test(t) && wrong(t)))).toEqual([]);
+  });
+  it('headings use Heading, except stage badges and printed pages', () => {
+    const printed = ['pages/OfferPackPage.jsx', 'os/pages/LendingPage.jsx', 'os/pages/OutreachPage.jsx'];
+    expect(each(['h1', 'h2', 'h3', 'h4'], (e, f) => ![...SHARED, ...printed].includes(f) && !/stageBadgeClass|TONES\[/.test(e.tag))).toEqual([]);
+  });
+  it('open and close arrows are Caret, and tab strips use Tabs or tabClass', () => {
+    expect(files.filter(({ s }) => /[▾▸]['"]?\s*:\s*['"]?[▾▸]/.test(s)).map(({ f }) => f)).toEqual([]);
+    expect(files.filter(({ f, s }) => !SHARED.includes(f) && /(?<!lg:)border-b-2 px-(?![^'"]*lg:border-b-0)/.test(s)).map(({ f }) => f)).toEqual([]);
+  });
+  it('className on a shared control is for spacing, not its size or colour', () => {
+    const look = /(^|[\s'"`!])((sm:)?!?(h|min-h)-|bg-|rounded|border-|text-(xs|sm|white|ink|brand|muted|rose|\[))/;
+    expect(each(['Button', 'IconButton', 'TextButton', 'BackLink', 'Chip', 'Heading'], (e) => look.test((e.tag.match(/className=("[^"]*"|\{[^}]*\})/) || [])[1] || ''))).toEqual([]);
   });
   it('there is one dropdown menu', () => {
     const allowed = ['os/components.jsx', 'os/components/ObjectActions.jsx', 'App.jsx', 'os/Account.jsx'];
@@ -60,5 +72,10 @@ describe('buttons and menus follow docs/ui/RULES.md', () => {
       return last >= 0 && after.length ? [`${f}:${s.slice(0, m.index).split('\n').length}`] : [];
     }));
     expect(wrong).toEqual([]);
+  });
+  it('the style guide lists the colours the app uses', async () => {
+    const guide = readFileSync(path.join(root, '../docs/ui/STYLE-GUIDE.md'), 'utf8');
+    const { colors } = (await import('../../tailwind.config.js')).default.theme.extend;
+    for (const hex of [colors.brand.DEFAULT, colors.brand.soft, colors.brand.bright, colors.ink.DEFAULT, colors.muted, colors.line, colors.paper]) expect(guide).toContain(hex);
   });
 });

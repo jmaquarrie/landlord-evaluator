@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Notice, TextInput, Toggle, IconButton } from '../../components/ui.jsx';
+import { Button, Card, Notice, TextInput, Toggle, IconButton, Heading } from '../../components/ui.jsx';
 import { DEFAULT_WORKFLOW_URL, workflowUrl } from '../../lib/workflowUrl.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
@@ -126,7 +126,7 @@ function Editor() {
         <div className="flex h-full items-center justify-center bg-paper p-4">
           {proxySession.status === 'error' ? (
             <div className="max-w-md space-y-3 rounded-xl border border-line bg-white p-4 shadow-card">
-              <h2 className="text-sm font-semibold text-ink">Could not start n8n proxy session</h2>
+              <Heading as="h2">Could not start n8n proxy session</Heading>
               <ErrorNotice error={proxySession.error} onRetry={() => setRevision((r) => r + 1)} />
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="primary" onClick={() => setRevision((r) => r + 1)}>Retry</Button>

@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Button,Glyph,IconButton} from '../../components/ui.jsx';
 
-// The one dropdown menu (docs/ui/RULES.md). `icon` shows a ⋯ or + button instead of the label;
+// The one dropdown menu (docs/ui/STYLE-GUIDE.md). `icon` shows a ⋯ or + button instead of the label;
 // `trigger` replaces the button for a tab. Keep child dialogs mounted when a choice opens one.
 export default function ObjectActions({children,label='Actions',size,disabled,icon,className,trigger:drawTrigger,buttonProps}){
   const [position,setPosition]=useState(null);

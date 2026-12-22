@@ -1,7 +1,7 @@
 // Files on an email: open one, view its text, or have AI pull out what matters. Details are kept
 // with the file, so opening them again costs nothing.
 import { useState } from 'react';
-import { Button, Notice, Tag, cx } from '../../components/ui.jsx';
+import { Button, Notice, Tag, cx, Heading } from '../../components/ui.jsx';
 import { api, openAttachment } from '../api.js';
 import { ErrorNotice, Insights } from '../components.jsx';
 
@@ -9,7 +9,7 @@ export default function EmailFiles({ emailId, files, onInvoice, invoiceBusy, onR
   if (!files.length) return null;
   return (
     <section className="mt-3" aria-label="Attachments">
-      <h3 className="mb-1.5 text-xs font-semibold text-muted">{files.length} attachment{files.length === 1 ? '' : 's'}</h3>
+      <Heading size="label" className="mb-1.5">{files.length} attachment{files.length === 1 ? '' : 's'}</Heading>
       <ul className="space-y-1.5">
         {files.map((f) => <EmailFile key={f.id} emailId={emailId} file={f} onInvoice={onInvoice} invoiceBusy={invoiceBusy} onRead={onRead} />)}
       </ul>

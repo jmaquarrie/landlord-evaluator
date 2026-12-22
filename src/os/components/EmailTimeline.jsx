@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Card, Tag, cx } from '../../components/ui.jsx';
+import { Card, Tag, cx, Caret } from '../../components/ui.jsx';
 import { emailText } from '../../lib/emailView.js';
 
 const stamp = new Intl.DateTimeFormat('en-GB', {
@@ -23,7 +23,7 @@ function Message({ message, selected, newest, children, attachments }) {
           onClick={() => setExpanded(value => !value)}
           className="block w-full rounded-md text-left hover:text-brand focus-visible:outline-brand">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-            <span aria-hidden="true" className="text-brand">{expanded ? '▾' : '▸'}</span>
+            <Caret open={expanded} />
             <span className="min-w-0 break-words font-semibold">{outgoing ? 'You' : sender}</span>
             {outgoing && <Tag tone={queued ? 'warning' : 'success'}>{queued ? 'Queued' : 'Sent'}</Tag>}
             <time dateTime={message.received_at} className="ml-auto text-muted">{stamp.format(new Date(message.received_at))}</time>
@@ -38,7 +38,7 @@ function Message({ message, selected, newest, children, attachments }) {
               <span className="min-w-0 flex-1 break-words">
                 {message.from_address || 'You'}{recipients && ' → ' + recipients}
               </span>
-              {message.id && <a className="font-semibold text-brand hover:underline" href={'#/email/' + encodeURIComponent(message.id)}>Open email</a>}
+              {message.id && <a className="font-medium text-brand hover:underline" href={'#/email/' + encodeURIComponent(message.id)}>Open email</a>}
             </div>
           )}
           <div className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-paper p-3 text-sm leading-relaxed">{emailText(message.body_text) || '(no text)'}</div>

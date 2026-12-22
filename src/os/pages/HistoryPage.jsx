@@ -3,7 +3,7 @@
 // filterable by category, AI usage, status, date range, and search query, with
 // expandable verbose descriptions, field diffs, AI token/cost stats, and record links.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Segmented, Select, Stat, Tag, cx, Chip } from '../../components/ui.jsx';
+import { Button, Card, Notice, Segmented, Select, Stat, Tag, cx, Chip, Heading } from '../../components/ui.jsx';
 import { api } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
@@ -372,9 +372,9 @@ function HistoryView() {
           {grouped.map(([dk, rows]) => (
             <section key={dk} className="space-y-1">
               <div className="flex items-center justify-between px-1">
-                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <Heading as="h2" size="label">
                   {dayHeading(dk)}
-                </h2>
+                </Heading>
                 <span className="text-[11px] tabular-nums text-muted">
                   {rows.length} {rows.length === 1 ? 'event' : 'events'}
                 </span>
@@ -521,7 +521,7 @@ function HistoryView() {
 
                           {item.verbose?.payload && (
                             <details className="rounded-xl border border-line/70 bg-white/80">
-                              <summary className="cursor-pointer px-3 py-1.5 text-[11px] font-medium text-muted hover:text-ink">
+                              <summary className="px-3 py-1.5 text-[11px]">
                                 Show raw details (JSON)
                               </summary>
                               <pre className="max-h-72 overflow-auto border-t border-line/60 p-3 font-mono text-[11px] leading-relaxed text-ink">

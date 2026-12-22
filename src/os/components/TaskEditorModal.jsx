@@ -5,7 +5,7 @@ import { projectStages, stageMatches } from '../../lib/projectStages.js';
 // Shared popup modal for creating and editing tasks across TasksPage, ProjectPage,
 // ProjectsPage, Calendar, Kanban, and Gantt chart.
 import { useEffect, useState } from 'react';
-import { Button, Modal, Select, TextArea, TextInput, IconButton } from '../../components/ui.jsx';
+import { Button, Modal, Select, TextArea, TextInput, IconButton, Heading } from '../../components/ui.jsx';
 import { priorities, states, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
 import { useSession } from '../session.jsx';
 import { api, useLoad } from '../api.js';
@@ -283,7 +283,7 @@ export default function TaskEditorModal({
           </div>
           {same.length > 0 && (
             <details open={form.depends_on.length > 0}>
-              <summary className="cursor-pointer text-sm font-semibold">
+              <summary className="text-sm">
                 Dependencies · {form.depends_on.length}
               </summary>
               <div className="mt-1 max-h-44 overflow-auto">
@@ -310,7 +310,7 @@ export default function TaskEditorModal({
         {task.id && (
           <>
             <section className="space-y-2 border-t border-line pt-3 text-sm">
-              <h3 className="font-semibold">Comments</h3>
+              <Heading>Comments</Heading>
               {comments.map((c, i) => (
                 <div key={i} className="rounded-md bg-paper p-2">
                   <p className="text-xs text-muted">
@@ -346,7 +346,7 @@ export default function TaskEditorModal({
               )}
             </section>
             <details open={Boolean(taskData.emails?.length)}>
-              <summary className="cursor-pointer text-sm font-semibold">Attachments</summary>
+              <summary className="text-sm">Attachments</summary>
               <AttachmentsPanel recordType="task" recordId={task.id} canWrite={canWrite} />
               {isOwner && (
                 <TaskEmails task={task} data={taskData} canWrite={canWrite}
@@ -403,7 +403,7 @@ function TaskEmails({ data, canWrite, onChange }) {
   return (
     <section className="mt-3 border-t border-line pt-3">
       <div className="mb-1.5 flex items-center justify-between">
-        <h4 className="text-xs font-semibold text-ink">Emails</h4>
+        <Heading as="h4">Emails</Heading>
         {canWrite && <Button size="sm" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : 'Attach email'}</Button>}
       </div>
       <ErrorNotice error={error} />
@@ -455,7 +455,7 @@ function TaskContacts({ taskId, canWrite }) {
   return (
     <section className="mt-3 border-t border-line pt-3">
       <div className="mb-1.5 flex items-center justify-between">
-        <h4 className="text-xs font-semibold text-ink">Contacts</h4>
+        <Heading as="h4">Contacts</Heading>
         {canWrite && <Button size="sm" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : 'Attach contact'}</Button>}
       </div>
       <ErrorNotice error={error || links.error} />

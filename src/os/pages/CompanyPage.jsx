@@ -1,7 +1,7 @@
 import {ActivityList} from '../components/Activity.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag, TextArea, TextButton, BackLink } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Tag, TextArea, TextButton, BackLink, Heading } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -189,7 +189,7 @@ function Company({ id }) {
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-xl font-bold text-brand">
               {initials(co.name)}
             </span>
-            <h1 className="mt-3 font-display text-xl font-bold text-ink">{co.name}</h1>
+            <Heading as="h1" size="page" className="mt-3">{co.name}</Heading>
 
             {co.kind && <p className="text-sm text-muted">{co.kind}</p>}
             {co.email && (

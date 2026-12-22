@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, openAttachment, openFile, useLoad } from '../api.js';
-import { Button, Card, Notice, TextButton, BackLink } from '../../components/ui.jsx';
+import { Button, Card, Notice, TextButton, BackLink, Heading } from '../../components/ui.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { dayMonth } from '../format.js';
 
@@ -114,7 +114,7 @@ export function Library() {
     <section className="mt-6">
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="font-display text-xl font-semibold">Document library</h2>
+          <Heading as="h2" size="title">Document library</Heading>
           <p className="text-sm text-muted">
             {type ? sections[type] : 'Five most recent files in each section, including files without searchable text.'}
           </p>

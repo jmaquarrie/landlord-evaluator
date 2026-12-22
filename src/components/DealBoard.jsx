@@ -12,7 +12,7 @@ import { useSession } from '../os/session.jsx';
 import { confirmDialog } from '../os/ConfirmDialog.jsx';
 import { ErrorNotice, ActionsMenu } from '../os/components.jsx';
 import SignalTags from './SignalTags.jsx';
-import { Button, Modal, Tag, TextInput, cx, IconButton } from './ui.jsx';
+import { Button, Modal, Tag, TextInput, cx, IconButton, Glyph } from './ui.jsx';
 
 const FIXED = ['Lead', 'Dropped'];
 const META_STORAGE_KEY = 'nectaros:deal_stage_meta';
@@ -368,7 +368,7 @@ export default function DealBoard({ rows }) {
           });
           if(folded.has(stage)) return <button key={stage} aria-expanded="false" onClick={()=>fold(stage)}
             className="flex w-10 shrink-0 flex-col items-center gap-3 rounded-xl border border-line bg-white py-3 text-xs font-semibold">
-            <span>›</span><span className="[writing-mode:vertical-rl]">{stage} · {cards.length}</span>
+            <Glyph name="right" /><span className="[writing-mode:vertical-rl]">{stage} · {cards.length}</span>
           </button>;
           const asking = cards.reduce((t, r) => t + (Number(r.deal.askingPrice) || 0), 0);
           const editable = !FIXED.includes(stage);

@@ -47,7 +47,7 @@ export default function Countdowns(){
       const left=Math.max(0,item.end-now);
       return <section key={item.id} className="rounded-xl border border-line bg-white p-3 text-sm shadow-float">
         <details>
-          <summary className="cursor-pointer font-semibold">{item.step_type} · {left ? Math.ceil(left/1000)+'s' : 'Queued'}</summary>
+          <summary>{item.step_type} · {left ? Math.ceil(left/1000)+'s' : 'Queued'}</summary>
           <a className="block text-brand underline" href={'#/recipes/runs/'+item.run_id}>{item.name} · {item.step_id}</a>
           <p className="break-words">{[item.recipient,item.subject].filter(Boolean).join(' · ')}</p>
         </details>

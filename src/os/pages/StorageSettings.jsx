@@ -49,7 +49,7 @@ export function StorageSettings() {
           <Notice tone="success">Drive is signed in. Use “Files shared with NectarOS” for files already available to this app.</Notice>
           {s.pickerIssue && <Notice>{s.pickerIssue}</Notice>}
           <details className="rounded-md border border-line p-3 text-sm">
-            <summary className="cursor-pointer font-medium">Google Picker · {s.pickerOverride ? 'Saved key' : 'Server settings'}</summary>
+            <summary>Google Picker · {s.pickerOverride ? 'Saved key' : 'Server settings'}</summary>
             <div className="mt-3 space-y-3">
               <p>If Google says the developer key is invalid, check the Picker API is enabled in the same Google Cloud project as the Drive sign-in. Use its numeric project number and restrict the browser key to Google Picker and this website.</p>
               <p className="break-all font-mono text-xs">{window.location.origin}/*</p>

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { dealIrr, project } from '../../lib/finance/deal.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
-import { Card, Metric, Segmented, Slider, Toggle, TextButton } from '../../components/ui.jsx';
+import { Card, Metric, Segmented, Slider, Toggle, TextButton, Caret } from '../../components/ui.jsx';
 
 const COLORS = { property: '#C2410C', index: '#7c3aed', equity: '#94a3b8' };
 
@@ -111,7 +111,7 @@ export default function LongTermTab({ deal, a, update }) {
       <Card padded={false}>
         <button type="button" onClick={() => setShowTable((s) => !s)} className="flex w-full items-center justify-between px-3 sm:px-4 py-3 text-sm font-semibold text-ink">
           Year-by-year table
-          <span className="text-muted/70">{showTable ? '−' : '+'}</span>
+          <Caret open={showTable} />
         </button>
         {showTable && (
           <div className="overflow-x-auto border-t border-line">

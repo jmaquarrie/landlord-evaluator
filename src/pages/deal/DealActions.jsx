@@ -137,7 +137,7 @@ function AddToPortfolio({ deal, entities, defaultEntity, onClose, onSaved }) {
             Cancel
           </Button>
           <Button variant="primary" disabled={busy || !valid || !form.entity_id || choices.loading} onClick={save}>
-            {busy ? 'Saving…' : existing ? 'Link property' : 'Add property'}
+            {busy ? 'Saving…' : existing ? 'Link property' : 'Create property'}
           </Button>
         </>
       }

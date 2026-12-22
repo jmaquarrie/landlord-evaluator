@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { hashQuery } from '../../router.js';
-import { Button, Card, Field, Modal, Notice, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Field, Modal, Notice, Select, Tag, TextArea, TextInput, cx, Heading } from '../../components/ui.jsx';
 import { dayAfter, expandMail } from '../../lib/engagement.js';
 import { useStore } from '../../state/store.jsx';
 import ObjectActions from '../components/ObjectActions.jsx';
@@ -353,7 +353,7 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
             />
           </div>
           <details className="rounded-lg border border-line p-3">
-            <summary className="cursor-pointer text-sm font-medium">Draft a template with AI</summary>
+            <summary className="text-sm">Draft a template with AI</summary>
             <div className="mt-3 space-y-2">
               <TextArea
                 label="What should the email ask for?"
@@ -457,8 +457,7 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
               </ObjectActions>
               <Button
                 size="sm"
-                variant="ghost"
-                className="text-brand"
+                variant="secondary"
                 onClick={() => setEditingAutofill(true)}
               >
                 Add field
@@ -474,7 +473,7 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
       <div className="space-y-3 xl:sticky xl:top-4">
         <Card title="Draft preview" subtitle={form.recipient || 'Choose the recipient'}>
           <div className="break-words rounded-lg bg-paper p-4 text-sm">
-            <h3 className="font-semibold">{preview.subject || 'No subject yet'}</h3>
+            <Heading>{preview.subject || 'No subject yet'}</Heading>
             <p className="mt-3 whitespace-pre-wrap">{preview.body || 'Write your message or choose a template.'}</p>
           </div>
           <p className="mt-3 text-xs text-muted">
@@ -611,9 +610,9 @@ function AutofillEditorModal({ items, onClose, onSaved }) {
         <ErrorNotice error={error} />
         <form onSubmit={saveItem} className="space-y-3 rounded-lg border border-line bg-paper/40 p-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-ink">
+            <Heading>
               {editIndex === null ? 'New auto-fill token' : 'Edit auto-fill token'}
-            </h3>
+            </Heading>
             {editIndex !== null && (
               <Button size="sm" variant="ghost" onClick={resetForm}>
                 Cancel edit
@@ -656,9 +655,9 @@ function AutofillEditorModal({ items, onClose, onSaved }) {
         </form>
 
         <div>
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
+          <Heading size="label" className="mb-2">
             Saved custom tokens ({list.length})
-          </h3>
+          </Heading>
           {list.length === 0 ? (
             <p className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-muted">
               No custom auto-fill items yet. Add snippets like booking links, phone intros or company bios above.
@@ -682,8 +681,7 @@ function AutofillEditorModal({ items, onClose, onSaved }) {
                     </Button>
                     <Button
                       size="sm"
-                      variant="ghost"
-                      className="text-rose-700 hover:bg-rose-50"
+                      variant="danger"
                       disabled={busy}
                       onClick={() => removeItem(idx)}
                     >
@@ -854,7 +852,7 @@ function Engagement() {
                     <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
                       <div className="min-w-0 space-y-1 break-words">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-semibold">{p.name}</h3>
+                          <Heading>{p.name}</Heading>
                           <Tag tone={p.status === 'active' ? 'success' : 'neutral'}>{p.status}</Tag>
                         </div>
                         <div>
@@ -955,7 +953,7 @@ function Engagement() {
               </ul>
             )}
           </Card>
-          <h2 className="font-display text-xl font-semibold">Templates</h2>
+          <Heading as="h2" size="title">Templates</Heading>
           <div className="grid gap-3 md:grid-cols-2">
             {templates.map((t) => (
               <Card key={t.id} title={t.name} subtitle={'Every ' + t.cadence + ' days · ' + t.duration + ' days'}>

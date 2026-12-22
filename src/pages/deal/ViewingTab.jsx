@@ -1,17 +1,13 @@
 // Viewing checklist: big buttons for a phone, a note per question, photos on the deal, and
 // problems tick refurb items in the estimator on the BRR tab.
-import { Button, Card, Notice, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextArea, TextInput, cx, Chip } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { VIEWING_ANSWERS, viewingChecklist, viewingSummary } from '../../lib/viewing.js';
 import { LINE_ITEMS } from '../../lib/refurb.js';
 import { serverConfigured } from '../../os/api.js';
 import { AttachmentsPanel } from '../../os/components.jsx';
 
-const ANSWER_STYLE = {
-  ok: 'bg-brand text-white ring-brand',
-  issue: 'bg-amber-500 text-white ring-amber-500',
-  unknown: 'bg-muted text-white ring-ink/40',
-};
+const ANSWER_TONE = { ok: 'success', issue: 'warning', unknown: 'neutral' };
 
 export default function ViewingTab({ deal, update }) {
   const { settings } = useStore();
@@ -44,14 +40,9 @@ export default function ViewingTab({ deal, update }) {
                     <li key={q.key} className="py-2 first:pt-0 last:pb-0">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[13px] font-medium">{q.label}</span>
-                        <div role="radiogroup" aria-label={q.label} className="flex gap-1.5">
+                        <div role="group" aria-label={q.label} className="flex gap-1.5">
                           {VIEWING_ANSWERS.map((o) => (
-                            <button key={o.value} type="button" role="radio" aria-checked={a.value === o.value}
-                              onClick={() => answer(q.key, { value: a.value === o.value ? null : o.value })}
-                              className={cx('h-10 rounded-lg px-3 text-sm font-medium sm:h-8 sm:px-2.5 sm:text-xs ring-1 transition',
-                                a.value === o.value ? ANSWER_STYLE[o.value] : 'bg-white text-ink ring-line hover:ring-ink/40')}>
-                              {o.label}
-                            </button>
+                            <Chip key={o.value} tone={ANSWER_TONE[o.value]} active={a.value === o.value} onClick={() => answer(q.key, { value: a.value === o.value ? null : o.value })}>{o.label}</Chip>
                           ))}
                         </div>
                       </div>

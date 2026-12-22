@@ -3,7 +3,7 @@ import EventLink from './EventLink.jsx';
 import { ActivityButton, ActivityList } from '../components/Activity.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, cx, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, cx, TextButton, Heading, Caret } from '../../components/ui.jsx';
 import { decisionHref } from '../../lib/decisions.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
@@ -246,8 +246,8 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex items-center gap-2">
           <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-amber-500 ring-2 ring-amber-200" aria-hidden="true" />
-          <button className="text-[13px] font-semibold text-ink sm:text-sm" aria-expanded={!cards?.hidden.includes('approvals')} onClick={()=>cards?.toggle('approvals')}>
-            {cards?.hidden.includes('approvals')?'▸':'▾'} Needs your decision
+          <button type="button" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink sm:text-sm" aria-expanded={!cards?.hidden.includes('approvals')} onClick={()=>cards?.toggle('approvals')}>
+            <Caret open={!cards?.hidden.includes('approvals')} /> Needs your decision
           </button>
           <Tag tone="warning" className="tabular-nums">{items.length}</Tag>
           {!!sleeping.length && <span className="text-xs text-muted">{sleeping.length} snoozed</span>}
@@ -312,7 +312,6 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                   <Button
                     size="sm"
                     variant="primary"
-                    className="rounded-full px-3"
                     disabled={!!busyId}
                     onClick={() => decide(a, 'approve')}
                   >
@@ -321,7 +320,6 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                   <Button
                     size="sm"
                     variant="secondary"
-                    className="rounded-full px-3"
                     disabled={!!busyId}
                     onClick={() => decide(a, 'reject')}
                   >
@@ -372,7 +370,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
       </div>
       {!!sleeping.length && (
         <details className="mt-2 text-xs">
-          <summary className="w-fit cursor-pointer py-1 font-semibold">Snoozed until {decisionDate(sleeping[0].snoozed_until)} · UK time</summary>
+          <summary className="w-fit py-1">Snoozed until {decisionDate(sleeping[0].snoozed_until)} · UK time</summary>
           {sleeping.map(a => (
             <div key={a.id} className="mt-1 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white p-2">
               <div className="min-w-0 flex-1 basis-40 break-words">
@@ -1435,14 +1433,14 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
 
               {call.summary && (
                 <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">AI summary</h3>
+                  <Heading size="label">AI summary</Heading>
                   <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink">{call.summary}</p>
                 </div>
               )}
 
               {reasons.length > 0 && (
                 <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Triage reasons</h3>
+                  <Heading size="label">Triage reasons</Heading>
                   <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-ink/80">
                     {reasons.map((r, i) => (
                       <li key={i}>{r}</li>
@@ -1453,7 +1451,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
 
               {actionItems.length > 0 && (
                 <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Action items</h3>
+                  <Heading size="label">Action items</Heading>
                   <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-ink">
                     {actionItems.map((item, i) => (
                       <li key={i}>
@@ -1466,7 +1464,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
 
               {extractedEntries.length > 0 && (
                 <div>
-                  <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Extracted details</h3>
+                  <Heading size="label" className="mb-1.5">Extracted details</Heading>
                   <div className="overflow-hidden rounded-md border border-line">
                     <table className="w-full text-sm">
                       <tbody>
@@ -1487,7 +1485,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
               )}
 
               <div>
-                <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Transcript</h3>
+                <Heading size="label" className="mb-1.5">Transcript</Heading>
                 <TranscriptBubbles
                   transcript={transcript}
                   contactName={callerTitle}
@@ -1497,7 +1495,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
               </div>
 
               <details className="rounded-xl border border-line bg-white p-3">
-                <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-muted hover:text-ink">
+                <summary className="text-xs">
                   Notes & activity
                 </summary>
                 <div className="mt-3">

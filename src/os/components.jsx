@@ -2,7 +2,7 @@ import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
 import { createPortal } from 'react-dom';
 import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
-import { Button, Card, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton } from '../components/ui.jsx';
+import { Button, Card, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons } from '../components/ui.jsx';
 // Drive picker loads only when opened, keeping it out of the first page load.
 const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
 import { useStore } from '../state/store.jsx';
@@ -58,7 +58,7 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions }) {
     return (
       <>
         {info && bar.infoSlot && createPortal(<Info>{info}</Info>, bar.infoSlot)}
-        {actions && bar.actionsSlot && createPortal(actions, bar.actionsSlot)}
+        {actions && bar.actionsSlot && createPortal(<Buttons size="sm">{actions}</Buttons>, bar.actionsSlot)}
         {subtitle && <p className="mb-2 min-w-0 break-words text-xs text-muted">{subtitle}</p>}
       </>
     );
@@ -68,14 +68,14 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions }) {
       <div className="min-w-0">
         {eyebrow && <div className="text-[10.5px] font-semibold uppercase tracking-wide text-brand">{eyebrow}</div>}
         <div className="flex items-center gap-1.5">
-          <h1 className="min-w-0 break-words font-display text-lg font-bold leading-tight tracking-tight text-ink sm:text-xl">{title}</h1>
+          <Heading as="h1" size="page">{title}</Heading>
           {info && <Info>{info}</Info>}
         </div>
         {subtitle && <p className="break-words text-xs text-muted">{subtitle}</p>}
       </div>
       {actions && (
         <div className="action-row flex max-w-full flex-wrap items-center gap-2">
-          {actions}
+          <Buttons size="md">{actions}</Buttons>
         </div>
       )}
     </div>
@@ -90,7 +90,7 @@ export function ErrorNotice({ error, onRetry }) {
   return (
     <Notice tone="danger">
       {error.message}
-      {/set up ask ai|ai.*(not configured|unavailable)/i.test(error.message) && <a href="#/settings/ai" className="ml-2 underline">Open Assistant and AI settings</a>}
+      {/set up ask ai|ai.*(not configured|unavailable)/i.test(error.message) && <a href="#/settings/ai" className="ml-2 underline">Open AI settings</a>}
       {details && <span className="block text-xs">{details}</span>}
       {onRetry && (
         <TextButton tone="inherit" onClick={onRetry} className="ml-2">
@@ -115,12 +115,12 @@ export function TableHeader({ title, subtitle, info, actions }) {
     <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-3.5">
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
-          <h2 className="min-w-0 text-[13px] font-semibold tracking-tight text-ink sm:text-sm">{title}</h2>
+          <Heading as="h2">{title}</Heading>
           {info && <Info>{info}</Info>}
         </div>
         {subtitle && <p className="text-[11px] text-muted">{subtitle}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-1.5"><Buttons size="sm">{actions}</Buttons></div>}
     </div>
   );
 }
@@ -329,7 +329,7 @@ function ProposeTask({ finding, attachment, projectId }) {
     return (
       <p role="status" className="mt-2">
         Queued for approval.{' '}
-        <a className="font-semibold text-brand underline" href={'#/?approval=' + queued}>
+        <a className="font-medium text-brand underline" href={'#/?approval=' + queued}>
           Review on Today
         </a>
       </p>
@@ -412,7 +412,7 @@ function Review({ attachment, entity_id, projectId, config }) {
           {items.map((i, n) => (
             <div className="mt-3 border-t border-line pt-3" key={n}>
               {i.path ? (
-                <a className="font-semibold text-brand underline" href={i.path}>
+                <a className="font-medium text-brand underline" href={i.path}>
                   {i.title}
                 </a>
               ) : (

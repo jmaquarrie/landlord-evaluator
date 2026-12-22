@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Card, Button, Notice, NumberInput, Segmented, Stat, Tabs, Tag, TextArea, Toggle, cx, TextButton } from '../../components/ui.jsx';
+import { Card, Button, Notice, NumberInput, Segmented, Stat, Tabs, Tag, TextArea, Toggle, cx, TextButton, Heading } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { useSession, entityFilter } from '../session.jsx';
 import { api, openFile, useLoad } from '../api.js';
@@ -81,7 +81,7 @@ export function Journey({ p }) {
       )}
       {priorChecks.length > 0 && (
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer font-medium text-amber-800">
+          <summary>
             Earlier purchase checks still open · {priorChecks.length}
           </summary>
           <p className="my-2 text-xs text-muted">Review these tasks before marking them complete.</p>
@@ -249,7 +249,7 @@ export function Business({ compact = false }) {
               </a>
             ))}
           <details className="mt-3 text-sm">
-            <summary className="cursor-pointer font-semibold">
+            <summary>
               Last seven days · {week.reduce((n, w) => n + w.completed, 0)} tasks completed
             </summary>
             {week.map((w) => (
@@ -263,7 +263,7 @@ export function Business({ compact = false }) {
           </details>
           <Insights entity_id={session.entity?.id} />
           <details className="mt-3 text-sm">
-            <summary className="cursor-pointer font-semibold">
+            <summary>
               Waiting on others · {waiting.length} possible follow-ups
             </summary>
             <p className="mt-2 text-xs text-muted">
@@ -444,7 +444,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="space-y-3 rounded-lg bg-paper/70 p-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Starting capital & savings</h3>
+              <Heading size="label">Starting capital & savings</Heading>
               {portfolioCash > 0 && form.startingCash !== portfolioCash && (
                 <TextButton
                   onClick={() => set({ startingCash: portfolioCash })}
@@ -489,7 +489,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
 
           <div className="space-y-3 rounded-lg bg-paper/70 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Adding properties (BRR / BTL)</h3>
+              <Heading size="label">Adding properties (BRR / BTL)</Heading>
               <div className="flex gap-1.5">
                 <Button size="sm" onClick={() => set({ propertyValue: 160000, cashPerDeal: 25000, ltvPercent: 75 })}>BRR preset</Button>
                 <Button size="sm" onClick={() => set({ propertyValue: 180000, cashPerDeal: 52000, ltvPercent: 75 })}>BTL preset</Button>
@@ -508,7 +508,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
           </div>
 
           <div className="space-y-3 rounded-lg bg-paper/70 p-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Index fund & Cash benchmarks</h3>
+            <Heading size="label">Index fund & Cash benchmarks</Heading>
             <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-1">
               <NumberInput
                 label="Index fund annual return"

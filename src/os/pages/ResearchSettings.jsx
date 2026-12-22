@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx, IconButton } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx, IconButton, Heading, Chip } from '../../components/ui.jsx';
 import { EPC_BANDS, PROPERTY_TYPES } from '../../lib/defaults.js';
 import { filters, filterName, propertyKind, summariseRules } from '../../lib/research.js';
 import { api, useLoad } from '../api.js';
@@ -16,21 +16,9 @@ function Choices({ values, options, set, label = (x) => x }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {options.map((v) => (
-        <button
-          key={v}
-          type="button"
-          aria-pressed={values.includes(v)}
-          onClick={() => set(changeChoice(values, v))}
-          className={cx(
-            'max-w-full break-all rounded-md border px-3 py-1.5 text-sm transition',
-            values.includes(v)
-              ? 'border-brand bg-brand-soft font-medium text-brand'
-              : 'border-line bg-white hover:border-brand',
-          )}
-        >
-          {values.includes(v) && <span aria-hidden="true">✓ </span>}
-          {label(v)}
-        </button>
+        <Chip key={v} active={values.includes(v)} className="max-w-full" onClick={() => set(changeChoice(values, v))}>
+          <span className="truncate">{label(v)}</span>
+        </Chip>
       ))}
     </div>
   );
@@ -293,7 +281,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
           )}
         </div>
         <div className="mt-3 space-y-3">
-          <h3 className="text-sm font-semibold">Websites to search</h3>
+          <Heading>Websites to search</Heading>
           <p className="text-xs text-muted">
             Choose public sites that allow this use, or add an agent’s public search page. Avoid private links and
             sign-in details.
@@ -588,7 +576,7 @@ function SearchCard({ job, edit, reload }) {
       )}
       {last && (
         <details className="my-2 text-sm">
-          <summary className="cursor-pointer text-brand">
+          <summary>
             Latest run · {whenResearch(last.started_at)} · {last.status}
             {last.report.added != null && ' · ' + last.report.added + ' new'}
           </summary>
@@ -716,7 +704,7 @@ export default function ResearchSettings() {
       {jobs.filter((j) => !j.archived).map(card)}
       {archived.length > 0 && (
         <details className="space-y-3">
-          <summary className="cursor-pointer text-sm text-muted">Archived searches ({archived.length})</summary>
+          <summary className="text-sm">Archived searches ({archived.length})</summary>
           {archived.map(card)}
         </details>
       )}

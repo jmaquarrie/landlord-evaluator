@@ -12,7 +12,7 @@
 //  - Full-screen mode (Esc to exit) and Day / Week / Month zoom scales.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Info, Segmented, Tag, Toggle, cx, IconButton, TextButton } from '../../components/ui.jsx';
+import { Button, Info, Segmented, Tag, Toggle, cx, IconButton, TextButton, Caret, Chip } from '../../components/ui.jsx';
 import {
   DEFAULT_GANTT_SETTINGS,
   GANTT_COLUMNS,
@@ -809,32 +809,11 @@ export default function GanttChart({
           <Button size="sm" variant="ghost" onClick={() => scrollToToday(true)}>
             Today
           </Button>
-          <button
-            type="button"
-            onClick={() => updateSettings((prev) => ({ ...prev, showCriticalPath: !prev.showCriticalPath }))}
-            aria-pressed={settings.showCriticalPath}
-            className={cx(
-              'inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition',
-              settings.showCriticalPath
-                ? 'border-rose-300 bg-rose-50 text-rose-700'
-                : 'border-line bg-white text-muted hover:bg-paper hover:text-ink',
-            )}
-            title="Highlight tasks and dependency links on the critical path"
-          >
-            <span
-              className={cx(
-                'h-2 w-2 rounded-full',
-                settings.showCriticalPath ? 'bg-rose-600' : 'bg-muted/50',
-              )}
-              aria-hidden="true"
-            />
-            <span>Critical path</span>
-            {settings.showCriticalPath && cpm.criticalTaskIds.size > 0 && (
-              <span className="rounded-full bg-rose-600 px-1.5 text-[10px] text-white tabular-nums">
-                {cpm.criticalTaskIds.size}
-              </span>
-            )}
-          </button>
+          <Chip tone="danger" active={settings.showCriticalPath} title="Highlight tasks and dependency links on the critical path"
+            count={settings.showCriticalPath && cpm.criticalTaskIds.size > 0 ? cpm.criticalTaskIds.size : undefined}
+            onClick={() => updateSettings((prev) => ({ ...prev, showCriticalPath: !prev.showCriticalPath }))}>
+            Critical path
+          </Chip>
           <Info>Drag a bar to reschedule it, its edges to resize, or its end dots to link dependencies. Click a bar to edit.</Info>
         </div>
 
@@ -965,7 +944,7 @@ export default function GanttChart({
               </span>
               <div className="flex items-center gap-2">
                 {selectedEdge.canWrite && (
-                  <Button size="sm" variant="danger" disabled={Boolean(busyId)} onClick={removeSelectedDependency} className="h-6 px-2 text-[11px]">
+                  <Button size="sm" variant="danger" disabled={Boolean(busyId)} onClick={removeSelectedDependency}>
                     Remove link
                   </Button>
                 )}
@@ -1086,7 +1065,7 @@ export default function GanttChart({
                       style={{ top: row.y, height: row.height }}
                     >
                       <span className="w-4 text-center text-muted" aria-hidden="true">
-                        {collapsedGroups.has(row.project.id) ? '▸' : '▾'}
+                        <Caret open={!collapsedGroups.has(row.project.id)} />
                       </span>
                       <span className="truncate">{row.project.name}</span>
                       <Tag tone="neutral" className="ml-auto shrink-0 tabular-nums">

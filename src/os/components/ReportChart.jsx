@@ -18,7 +18,7 @@ import {
 } from 'recharts';
 import { cx } from '../../components/ui.jsx';
 
-// The first eight are checked together for colour-blind separation and contrast (docs/ui/README.md).
+// The first eight are checked together for colour-blind separation and contrast (docs/ui/STYLE-GUIDE.md).
 export const REPORT_PALETTE = [
   '#C2410C', // Brand orange
   '#2F6FB3', // Blue

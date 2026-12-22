@@ -1,7 +1,7 @@
 // Chat with your Hermes agent. A full page (#/chat) and a panel that opens from any page and tells
 // the agent what you're looking at. Settings > Hermes chat picks the agent and holds the setup steps.
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Card, Notice, Select, TextInput, Toggle, cx, IconButton, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, TextInput, Toggle, cx, IconButton, TextButton, Heading } from '../../components/ui.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -434,7 +434,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           <input type="checkbox" checked={includePlan} onChange={e=>setIncludePlan(e.target.checked)}/>
           Share buyer, selected deals, timing, stress settings and forecast
         </label>}
-        {!!displayedMessages.length && <details><summary className="cursor-pointer font-medium text-brand">Suggested questions</summary>
+        {!!displayedMessages.length && <details><summary>Suggested questions</summary>
           {questions.map(q=><button type="button" key={q} onClick={()=>setDraft(q)} className="block py-1 text-left text-brand">{q}</button>)}
         </details>}
       </div>}
@@ -603,7 +603,7 @@ function ChatPageInner({ id }) {
                   {headerAgent.icon}
                 </span>
                 <div className="min-w-0">
-                  <h2 className="truncate text-sm font-semibold text-ink">{activeConvo?.title || 'New chat'}</h2>
+                  <Heading as="h2" className="truncate">{activeConvo?.title || 'New chat'}</Heading>
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
                     <span className="inline-flex items-center gap-1 rounded-md bg-paper px-1.5 py-0.5 font-medium text-ink">
                       {headerAgent.name}

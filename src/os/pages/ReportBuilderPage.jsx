@@ -3,7 +3,7 @@
 // typed filters, date bucketing, multi-metric aggregation, 9 visualisations, CSV export,
 // saved report CRUD, starter templates, and pinning directly to Dashboards.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Segmented, Select, Tag, TextInput, cx, Chip, TextButton, BackLink } from '../../components/ui.jsx';
+import { Button, Card, Notice, Segmented, Select, Tag, TextInput, cx, Chip, TextButton, BackLink, Heading } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -290,9 +290,9 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
 
       <section className="space-y-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
+          <Heading as="h2" size="label">
             Saved reports ({saved.length})
-          </h2>
+          </Heading>
         </div>
         {reportsLoad.loading ? <Loading /> : saved.length === 0 ? (
           <Card>
@@ -369,9 +369,9 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
+        <Heading as="h2" size="label">
           Starter templates ({templates.length})
-        </h2>
+        </Heading>
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {templates.map((t) => {
             const obj = objById[t.object_type];
@@ -798,30 +798,21 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
         <section className={cx('flex min-w-0 flex-col gap-2.5', mobilePane !== 'preview' && 'hidden xl:flex')}>
           {/* Chart Picker Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white px-2.5 py-2 shadow-card">
-            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Chart type">
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Chart type">
               {CHART_OPTIONS.map((opt) => {
                 const active = config.chartType === opt.id;
                 return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
+                  <Chip key={opt.id} active={active}
                     onClick={() => {
                       const patch = { chartType: opt.id };
                       if (opt.id === 'table' && config.sortBy?.startsWith('metric_')) patch.sortBy = activeObj?.defaultDate || 'id';
                       if (opt.id !== 'table' && config.chartType === 'table') patch.sortBy = 'metric_0';
                       updateConfig(patch);
                       setViewMode('chart');
-                    }}
-                    className={cx(
-                      'inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition',
-                      active ? 'bg-ink text-white shadow-sm' : 'bg-paper/70 text-muted hover:bg-paper hover:text-ink',
-                    )}
-                  >
+                    }}>
                     <ChartIcon path={opt.icon} />
                     <span>{opt.label}</span>
-                  </button>
+                  </Chip>
                 );
               })}
             </div>

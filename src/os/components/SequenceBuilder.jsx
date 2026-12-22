@@ -118,7 +118,7 @@ export default function SequenceBuilder({record, recordType, recipe, onClose, on
         <input aria-label="Recipe name" placeholder="Recipe name (optional)" value={name}
           onChange={e => setName(e.target.value)} className="w-full rounded border-b border-line py-1 font-display text-lg font-bold focus:outline-brand"/>
         {!record && <details open={!!source} className="rounded-lg border border-line p-3 text-sm">
-          <summary className="cursor-pointer font-medium">{source ? 'Start automatically · '+registerDates[source] : 'Start manually · Set an automatic start'}</summary>
+          <summary>{source ? 'Start automatically · '+registerDates[source] : 'Start manually · Set an automatic start'}</summary>
           <div className="mt-3 space-y-2">
             <Select label="Start from" value={source} onChange={v=>{setSource(v);setContactId('');}}
               options={[{value:'',label:'Manual'},...Object.entries(registerDates).map(([value,label])=>({value,label}))]}/>

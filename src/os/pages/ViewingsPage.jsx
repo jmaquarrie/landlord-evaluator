@@ -1,6 +1,6 @@
 import { calendarDay, calendarRows } from '../../lib/calendar.js';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Chip, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Chip, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton, Heading } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
 import { VIEWING_ANSWERS, viewingChecklist } from '../../lib/viewing.js';
 import { api, loadAll, openAttachment, useLoad } from '../api.js';
@@ -11,11 +11,7 @@ import { useStore } from '../../state/store.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const ANSWER_STYLE = {
-  ok: 'bg-brand text-white ring-brand',
-  issue: 'bg-amber-500 text-white ring-amber-500',
-  unknown: 'bg-muted text-white ring-ink/40',
-};
+const ANSWER_TONE = { ok: 'success', issue: 'warning', unknown: 'neutral' };
 const STATUS_TONE = {
   scheduled: 'accent',
   completed: 'success',
@@ -566,21 +562,9 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-medium text-ink">{q.label}</span>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <div role="radiogroup" aria-label={q.label} className="flex gap-1">
+                        <div role="group" aria-label={q.label} className="flex gap-1">
                           {VIEWING_ANSWERS.map((o) => (
-                            <button
-                              key={o.value}
-                              type="button"
-                              role="radio"
-                              aria-checked={a.value === o.value}
-                              onClick={() => setAnswer(q.key, { value: a.value === o.value ? null : o.value })}
-                              className={cx(
-                                'rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition',
-                                a.value === o.value ? ANSWER_STYLE[o.value] : 'bg-white text-ink ring-line hover:ring-ink/40',
-                              )}
-                            >
-                              {o.label}
-                            </button>
+                            <Chip key={o.value} tone={ANSWER_TONE[o.value]} active={a.value === o.value} onClick={() => setAnswer(q.key, { value: a.value === o.value ? null : o.value })}>{o.label}</Chip>
                           ))}
                         </div>
                         <label className="cursor-pointer rounded-md border border-line bg-paper px-2 py-1 text-xs font-medium text-brand hover:bg-brand-soft">
@@ -739,19 +723,19 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
         <div className="space-y-3 border-t border-line pt-3">
           {isEvent ? (
             <details>
-              <summary className="cursor-pointer text-sm font-semibold text-ink">Property checklist (optional)</summary>
+              <summary className="text-sm">Property checklist (optional)</summary>
               <div className="mt-2">{checklistBody}</div>
             </details>
           ) : (
             <>
-              <h3 className="text-sm font-semibold text-ink">Viewing checklist</h3>
+              <Heading>Viewing checklist</Heading>
               {checklistBody}
             </>
           )}
         </div>
 
         <div className="space-y-3 border-t border-line pt-3">
-          <h3 className="text-sm font-semibold text-ink">Follow-up tasks</h3>
+          <Heading>Follow-up tasks</Heading>
           <form onSubmit={addFollowUp} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px_180px_auto] sm:items-end">
             <TextInput
               label="Task or action"
@@ -914,7 +898,7 @@ function CalendarSyncModal({ settings, onClose, onSynced }) {
         <div className="space-y-3 rounded-lg border border-line bg-paper/50 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">Calendar feeds to import <Info>Brings upcoming events from your personal and work calendars (iCal/ICS links) into NectarOS.</Info></h3>
+              <Heading info="Brings upcoming events from your personal and work calendars (iCal/ICS links) into NectarOS.">Calendar feeds to import</Heading>
             </div>
             <Toggle label="Enabled" checked={enabled} onChange={setEnabled} />
           </div>
@@ -1044,9 +1028,9 @@ function CalendarView({ initialId = null }) {
         <div className="flex items-center justify-between gap-2 border-b border-line px-2.5 py-2 sm:px-4 sm:py-2.5">
           <div className="flex min-w-0 items-center gap-1 sm:gap-2">
             <IconButton icon="left" label="Previous month" onClick={() => setMonth((m) => shiftMonth(m, -1))} />
-            <h2 className="min-w-0 truncate text-center font-display text-sm font-semibold text-ink sm:min-w-[160px] sm:text-base">
+            <Heading as="h2" className="truncate text-center sm:min-w-[160px]">
               {formatMonthTitle(month)}
-            </h2>
+            </Heading>
             <IconButton icon="right" label="Next month" onClick={() => setMonth((m) => shiftMonth(m, 1))} />
           </div>
           <Button size="sm" variant="ghost" onClick={() => setMonth(todayIso.slice(0, 7))}>

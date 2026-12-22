@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Button, Card, NumberInput, Notice, Select, Stat, TextInput, cx, TextButton } from '../../components/ui.jsx';
+import { Button, Card, NumberInput, Notice, Select, Stat, TextInput, cx, TextButton, Heading } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { canModel, earliestStart, projectReleases, scenario, simulate } from '../../lib/investor.js';
 import { uid } from '../../lib/format.js';
@@ -24,7 +24,6 @@ const period = (iso) =>
   iso === 'now'
     ? 'Now'
     : new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
-const heading = 'text-xs font-semibold uppercase tracking-wider text-muted';
 const labelFor = { rent: 'rent', arv: 'end value', purchasePrice: 'price', refurbCost: 'works', monthsToRefi: 'refinance timing' };
 const toggle = (ids, id) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
 
@@ -43,7 +42,7 @@ function BalanceChart({ plan, baseline, changed }) {
   return (
     <div className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <h3 className="font-semibold">Cash above reserve</h3>
+        <Heading>Cash above reserve</Heading>
         <span className="text-xs text-muted">12 months · before tax</span>
       </div>
       <div
@@ -134,7 +133,7 @@ function MonthTable({ plan }) {
   const labels = ['Period', 'Committed to new deals', 'Portfolio net', 'New rental net', 'Refinance', 'Above reserve'];
   return (
     <details className="mt-3 text-sm">
-      <summary className="cursor-pointer font-medium text-brand">View monthly figures</summary>
+      <summary>View monthly figures</summary>
       <div className="mt-2 overflow-x-auto">
         <table className="w-full text-right text-xs tabular-nums">
           <caption className="pb-2 text-left text-muted">
@@ -177,7 +176,7 @@ function Funds({ f, projects, releaseIds, pickRelease }) {
   const own = projects.filter((p) => p.entity_id === f.entity_id && p.active);
   return (
     <details className="rounded-lg border border-line bg-white text-sm">
-      <summary className="cursor-pointer p-3 font-medium sm:px-4">
+      <summary className="p-3 sm:px-4">
         Funding details · {cash(f.committed)} committed · {f.opportunities.length} refinance{' '}
         {f.opportunities.length === 1 ? 'option' : 'options'}
       </summary>
@@ -208,7 +207,7 @@ function Funds({ f, projects, releaseIds, pickRelease }) {
         </p>
         {releases.length > 0 && (
           <>
-            <h3 className={heading}>Include scheduled project refinancing</h3>
+            <Heading size="label">Include scheduled project refinancing</Heading>
             {releases.map((r) => (
               <label key={r.id} className="flex items-center gap-2">
                 <input type="checkbox" checked={releaseIds.includes(r.id)} onChange={() => pickRelease(r.id)} />
@@ -221,7 +220,7 @@ function Funds({ f, projects, releaseIds, pickRelease }) {
             </p>
           </>
         )}
-        {f.opportunities.length > 0 && <h3 className={heading}>Potential releases outside this forecast</h3>}
+        {f.opportunities.length > 0 && <Heading size="label">Potential releases outside this forecast</Heading>}
         {f.opportunities.map((o) => (
           <a key={o.property_id} href={'#/property/' + o.property_id + '/loans'} className="block">
             <span className={link}>
@@ -511,7 +510,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
         )}
         {warnings.length > 0 && (
           <details className="mb-3 rounded-md bg-amber-50 p-2 text-sm text-amber-900" open={f.available == null}>
-            <summary className="cursor-pointer font-medium">
+            <summary>
               Check {warnings.length} forecast {warnings.length === 1 ? 'input' : 'inputs'}
             </summary>
             {warnings.map((m, i) => (
@@ -527,7 +526,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
         <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
           <section className="min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">Purchase order · {selected.length} selected</h3>
+              <Heading>Purchase order · {selected.length} selected</Heading>
               {!!ids.length && (
                 <TextButton onClick={() => restoreEmpty()}>
                   Clear plan

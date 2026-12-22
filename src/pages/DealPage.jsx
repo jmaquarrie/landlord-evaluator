@@ -9,7 +9,7 @@ import { api,serverConfigured } from '../os/api.js';
 import { confirmDialog } from '../os/ConfirmDialog.jsx';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
-import { Button, Modal, TextInput, EmptyState, Notice, Stat, Tabs, Tag, cx, scoreTone, BackLink } from '../components/ui.jsx';
+import { Button, Modal, TextInput, EmptyState, Notice, Stat, Tabs, Tag, cx, scoreTone, BackLink, Heading } from '../components/ui.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import { navigate } from '../router.js';
 import { useDealEvidence } from '../lib/data/useDealEvidence.js';
@@ -109,7 +109,7 @@ export default function DealPage({ id, tab = 'brr' }) {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-lg font-bold leading-tight tracking-tight text-ink sm:text-xl">{deal.address}</h1>
+              <Heading as="h1" size="page">{deal.address}</Heading>
 
               {deal.sample && <Tag title="Example deal with made-up figures. Delete it whenever you like.">Sample</Tag>}
               {a.needsAppraisal ? <Tag tone="warning">Needs appraisal</Tag> : a.passes ? <Tag tone="success">Passes buy box</Tag> : <Tag tone="danger">Misses buy box</Tag>}
@@ -130,7 +130,7 @@ export default function DealPage({ id, tab = 'brr' }) {
               <SignalTags deal={deal} />
             </div>
             {deal.research && <details className="mt-2 text-sm">
-              <summary className="cursor-pointer text-brand">From Opportunities · {deal.research.searches?.join(', ')}</summary>
+              <summary>From Opportunities · {deal.research.searches?.join(', ')}</summary>
               <blockquote className="my-2 border-l-2 border-brand pl-3 text-muted">“{deal.research.quote}”</blockquote>
               <div className="flex flex-wrap gap-4 text-brand underline">
                 <a href={'#/deal-inbox/'+deal.research.id}>Original inbox listing</a>

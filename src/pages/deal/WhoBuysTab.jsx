@@ -1,7 +1,7 @@
 // Which entity should buy this deal: runs it through each owning entity's tax position on the
 // server (company vs personal names, each owner's share and other income, free cash).
 import { useEffect, useState } from 'react';
-import { Card, Notice, Tag, cx } from '../../components/ui.jsx';
+import { Card, Notice, Tag, cx, Heading } from '../../components/ui.jsx';
 import { api, serverConfigured } from '../../os/api.js';
 import { gbp } from '../../lib/format.js';
 
@@ -28,7 +28,7 @@ export default function WhoBuysTab({ deal, a }) {
           <Card key={r.entity_id} className={cx(state.data.bestOnCashflow === r.entity_id && 'ring-2 ring-brand-bright')}>
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="font-semibold">{r.name}</h3>
+                <Heading>{r.name}</Heading>
                 <p className="text-xs text-muted">{r.company ? 'Company: corporation tax' : 'Personal names: income tax'} · {r.owners.map((o) => `${o.name} ${Math.round(o.share * 1000) / 10}%`).join(', ') || 'no owners recorded'}</p>
               </div>
               {state.data.bestOnCashflow === r.entity_id && <Tag tone="success">Best cash after tax</Tag>}

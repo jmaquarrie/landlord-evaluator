@@ -3,7 +3,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -368,9 +368,9 @@ function Project({ id }) {
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="w-3 shrink-0 text-[11px] text-muted" aria-hidden="true">
-                      {isCollapsed ? '▸' : '▾'}
+                      <Caret open={!isCollapsed} />
                     </span>
-                    <h2 className="truncate text-[13px] font-semibold tracking-tight text-ink">{s}</h2>
+                    <Heading as="h2" className="truncate">{s}</Heading>
                     <span className="shrink-0 rounded-full bg-paper px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-muted ring-1 ring-inset ring-line">
                       {doneCount}/{ts.length}
                     </span>
@@ -658,7 +658,7 @@ function Budget({ p, canWrite, changed, onLinked }) {
         )}
         {ledger.length > 0 && (
           <details className="mt-2.5 text-xs">
-            <summary className="cursor-pointer font-medium text-muted hover:text-ink">Payments ({ledger.length})</summary>
+            <summary>Payments ({ledger.length})</summary>
             <ul className="mt-1.5 divide-y divide-line/80">
               {ledger.map((l) => (
                 <li key={l.id} className="flex justify-between gap-2 py-1">

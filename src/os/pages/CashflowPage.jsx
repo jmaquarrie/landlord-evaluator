@@ -126,7 +126,7 @@ function EntityForecast({ f, onCash }) {
         </ResponsiveContainer>
       </div>
       <details className="mt-3 text-sm">
-        <summary className="cursor-pointer text-muted">Month by month (stress case)</summary>
+        <summary>Month by month (stress case)</summary>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full text-xs">
             <thead><tr className="text-left text-muted">{['Month', 'Rent', 'Agent', 'Upkeep', 'Mortgage', 'Insurance', 'Repair', 'Net', 'Cash'].map((h) => <th key={h} className={cx('py-1.5 pr-3 font-medium', h !== 'Month' && 'text-right')}>{h}</th>)}</tr></thead>

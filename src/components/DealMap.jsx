@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './dealMap.css';
-import { Button, Card, Notice, Toggle, cx, Chip, TextButton } from './ui.jsx';
+import { Button, Card, Notice, Toggle, cx, Chip, TextButton, Heading } from './ui.jsx';
 import { gbp } from '../lib/format.js';
 import { groupLocations, mapLocations, stageIcon } from '../lib/dealMap.js';
 import { dealStages } from '../lib/defaults.js';
@@ -272,11 +272,11 @@ export default function DealMap({ rows, settings, onlyPassing, setOnlyPassing, s
       <div className="space-y-3 border-b border-line p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-semibold text-ink">
+            <Heading as="h2">
               {loading
                 ? 'Locating deals…'
                 : selected.length - missing.length + ' of ' + selected.length + ' deals on the map'}
-            </h2>
+            </Heading>
             <p className="text-xs text-muted">Approximate postcode centres. Hover or tap a marker for details.</p>
           </div>
           <Toggle checked={onlyPassing} onChange={setOnlyPassing} label="Only deals that pass" />
@@ -315,7 +315,7 @@ export default function DealMap({ rows, settings, onlyPassing, setOnlyPassing, s
           )}
           {missing.length > 0 && (
             <details className="border-t border-line p-3 text-sm" open={!groups.length}>
-              <summary className="cursor-pointer font-medium text-brand">
+              <summary>
                 Missing or unrecognised postcodes ({missing.length})
               </summary>
               <div className="mt-2 flex flex-wrap gap-3">

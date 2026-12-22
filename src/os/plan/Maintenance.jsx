@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Modal, Select, Tag, TextArea, TextInput, cx, TextButton } from '../../components/ui.jsx';
+import { Button, Modal, Select, Tag, TextArea, TextInput, cx, TextButton, Heading, Segmented } from '../../components/ui.jsx';
 import { calendarDay } from '../../lib/calendar.js';
 import { locationName } from '../../lib/floorPlan.js';
 import { api } from '../api.js';
@@ -147,7 +147,7 @@ function FixDialog({ item, close, refresh }) {
     >
       <div className="space-y-3">
         <ErrorNotice error={error} />
-        <h3 className="font-semibold">{item.title || item.name}</h3>
+        <Heading>{item.title || item.name}</Heading>
         <TextInput label="Date fixed" type="date" value={date} max={calendarDay(Date.now())} onChange={setDate} />
         <TextArea
           style={{minHeight:88}}
@@ -184,18 +184,7 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
     <div className="min-w-0 space-y-3">
       {!spot && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1 rounded-lg bg-paper p-1">
-            {['All', 'Open', 'Fixed'].map((key) => (
-              <button
-                key={key}
-                aria-pressed={filter === key}
-                onClick={() => setFilter(key)}
-                className="rounded-md px-3 py-1 text-sm font-medium aria-pressed:bg-white aria-pressed:text-brand aria-pressed:shadow-sm"
-              >
-                {key}
-              </button>
-            ))}
-          </div>
+          <Segmented size="sm" label="Show" value={filter} onChange={setFilter} options={['All', 'Open', 'Fixed'].map((value) => ({ value, label: value }))} />
           <input
             type="search"
             className="min-w-0 rounded-lg border border-line px-3 py-2 text-sm"
@@ -216,9 +205,9 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
         );
         return (
           <section key={group}>
-            <h3 className="mb-1 text-xs font-semibold text-muted">
+            <Heading size="label" className="mb-1">
               {group} · {items.length}
-            </h3>
+            </Heading>
             {!items.length && !spot && (
               <p className="py-4 text-sm text-muted">
                 {query
@@ -258,7 +247,7 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
                       {created && (item.project_name ? ' · ' : '') + 'Created ' + dateLabel(created)}
                     </p>
                     {!spot && loc && (
-                      <a className="text-xs font-semibold text-brand hover:underline" href={planUrl(loc)}>
+                      <a className="text-xs font-medium text-brand hover:underline" href={planUrl(loc)}>
                         {loc.label}
                       </a>
                     )}

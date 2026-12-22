@@ -2,7 +2,7 @@
 // screen they were written on, and Settings > Enhancements downloads them all as one file.
 import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Segmented, cx, IconButton } from '../components/ui.jsx';
+import { Button, Segmented, cx, IconButton, Heading } from '../components/ui.jsx';
 import { api } from './api.js';
 import { confirmDialog } from './ConfirmDialog.jsx';
 import { useSession } from './session.jsx';
@@ -280,7 +280,7 @@ export function EnhancementsSettings() {
     <div className="rounded-xl border border-line bg-white">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
         <div>
-          <h2 className="text-[15px] font-semibold text-ink">Enhancements</h2>
+          <Heading as="h2" size="title">Enhancements</Heading>
           <p className="text-sm text-muted">Feedback from every page. Export the selected status for review.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

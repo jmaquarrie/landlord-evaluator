@@ -687,20 +687,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
       <span>{dashboard.name}</span>
       {dashboard.is_default && <Tag tone="accent">Default</Tag>}
       {session.isOwner && (
-        <button
-          type="button"
-          onClick={() => {
-            setRenameDraft(dashboard.name);
-            setInlineRenaming(true);
-          }}
-          title="Rename dashboard"
-          aria-label="Rename dashboard"
-          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted hover:bg-paper hover:text-ink"
-        >
-          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-          </svg>
-        </button>
+        <IconButton icon="edit" label="Rename dashboard" onClick={() => { setRenameDraft(dashboard.name); setInlineRenaming(true); }} />
       )}
     </span>
   );

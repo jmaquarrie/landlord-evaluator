@@ -76,4 +76,4 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 70 | A repair moves on evidence (an email, photo, invoice or books line), never on a timer or a guess. Approving the go-ahead message is accepting the price | The owner makes one decision, and the job shows what proved each step |
 | 71 | Quotes, "booked" and "completed" are read with editable word lists. Several prices with no total, a question or a "not" count as unclear and go to the owner | Free, checkable, and wrong guesses cost money |
 | 72 | A payment closes a repair only when exactly one unclaimed cost at the same property and entity matches | Hard rule 1; two equal bills must not be mixed up |
-| 73 | Buttons and menus follow docs/ui/RULES.md, checked by `src/lib/uiRules.test.js`. Approve stays before Reject, against the usual "main button last" | One look across screens; a familiar order prevents a wrong decision |
+| 73 | Headings, buttons and menus follow docs/ui/STYLE-GUIDE.md, checked by `src/lib/uiRules.test.js`. Approve stays before Reject, against the usual "main button last" | One look across screens; a familiar order prevents a wrong decision |

@@ -4,7 +4,7 @@
 // Server: /api/reports/books, /api/reports/bank-lines, /api/freeagent/* (server/src/domain/books.js).
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tag, cx, Stat } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, cx, Stat, IconButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityChip, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
@@ -12,7 +12,7 @@ import { hashQuery } from '../../router.js';
 import { dayMonth, todayIso } from '../format.js';
 
 export const INCOME = '#0B7A5E'; // green: money in
-export const COSTS = '#C2410C'; // burnt orange: money out (validated pair, see docs/ui/README.md)
+export const COSTS = '#C2410C'; // burnt orange: money out (validated pair, see docs/ui/STYLE-GUIDE.md)
 const AXIS = { fontSize: 12, fill: '#5B6660' };
 
 export const gbp = (n, dp = 0) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Number(n)).toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`);
@@ -27,14 +27,6 @@ export function taxYears(n = 4) {
   return Array.from({ length: n }, (_, i) => ({ value: String(y - i), label: `${y - i}/${String(y - i + 1).slice(2)}` }));
 }
 
-function CogIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
-    </svg>
-  );
-}
 
 /** Condensed 1-line FreeAgent sync bar: updated date/time, sync button, settings cog. */
 export function SyncBar({ books, onSynced }) {
@@ -81,14 +73,7 @@ export function SyncBar({ books, onSynced }) {
             </Button>
           )}
           {session.isOwner && (
-            <a
-              href="#/settings/freeagent"
-              aria-label={connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'}
-              title={connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-white text-muted transition hover:border-brand/40 hover:bg-paper hover:text-ink"
-            >
-              <CogIcon />
-            </a>
+            <IconButton boxed icon="settings" href="#/settings/freeagent" label={connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'} />
           )}
         </span>
       </div>

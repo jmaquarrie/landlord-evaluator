@@ -4,7 +4,7 @@
 // server/src/domain/emailTriage.js. n8n template: connectors/hermes-workshop/n8n-email-ingest.json.
 import { useEffect, useMemo, useState } from 'react';
 import inboxWorkflow from '../../../connectors/hermes-workshop/n8n-email-ingest.json?url';
-import { Button, Card, Info, Select, TextArea, TextInput, Toggle, IconButton, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Info, Select, TextArea, TextInput, Toggle, IconButton, TextButton, Heading } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -159,7 +159,7 @@ function ConnectGuide() {
   return (
     <div className="mb-4 rounded-lg border border-line bg-paper/60 p-3">
       <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink/90">
-        <li><a className="font-semibold text-brand underline" download="nectaros-inbox.json" href={inboxWorkflow}>Download the n8n workflow</a> and import it into your n8n.</li>
+        <li><a className="font-medium text-brand underline" download="nectaros-inbox.json" href={inboxWorkflow}>Download the n8n workflow</a> and import it into your n8n.</li>
         <li>Connect <b>Incoming mail</b> to the mailbox by IMAP (Gmail: imap.gmail.com, port 993, TLS, app password). Leave messages unread.</li>
         <li>In <b>Screen text only</b>, set <code>account</code> to the address as listed here. Make one copy of the workflow per account.</li>
         <li>On both HTTP nodes set the header <code>Authorization: Bearer &lt;API_TOKEN&gt;</code> and your NectarOS address.</li>
@@ -197,7 +197,7 @@ function RulesCard({ form, set, canEdit, types }) {
         </section>
 
         <section>
-          <h3 className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-ink">Domains <Info>All mail from these domains and their subdomains. The type labels the email, and the sender if you add them to Contacts.</Info></h3>
+          <Heading info="All mail from these domains and their subdomains. The type labels the email, and the sender if you add them to Contacts." className="mb-1.5">Domains</Heading>
           <ul className="space-y-2">
             {form.domains.map((r, i) => (
               <li key={i} className="rounded-lg border border-line p-2.5">
@@ -218,7 +218,7 @@ function RulesCard({ form, set, canEdit, types }) {
         </section>
 
         <section>
-          <h3 className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-ink">People <Info>Single addresses, without their whole domain.</Info></h3>
+          <Heading info="Single addresses, without their whole domain." className="mb-1.5">People</Heading>
           {form.contacts.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-1.5">
               {form.contacts.map((email) => (
@@ -237,7 +237,7 @@ function RulesCard({ form, set, canEdit, types }) {
 
         {form.ignoreSenders.length > 0 && (
           <section>
-            <h3 className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-ink">Always ignored <Info>Added with Always ignore on an email. Their mail is kept but never shows in To do. Remove one to see its new mail again.</Info></h3>
+            <Heading info="Added with Always ignore on an email. Their mail is kept but never shows in To do. Remove one to see its new mail again." className="mb-1.5">Always ignored</Heading>
             <div className="flex flex-wrap gap-1.5">
               {form.ignoreSenders.map((email) => (
                 <AddressPill key={email} email={email} onRemove={canEdit && (() => set({ ignoreSenders: form.ignoreSenders.filter((x) => x !== email) }))} />
