@@ -484,6 +484,27 @@ describe('inbox housekeeping',()=>{
     expect(await ids('status=new')).toEqual(expect.arrayContaining([a,b]));
   });
 
+  it('archives a whole conversation, leaves ignored mail alone and undoes exactly that',async()=>{
+    const add=async(message_id,thread_ref,mailbox='me@home.example')=>(await call('POST','/api/email/intake',{message_id,from,subject:'Boiler',text:'Hello',mailbox,to:[mailbox],thread_ref})).body.id;
+    const a=await add('conv-1','conv-a'),b=await add('conv-2','conv-a'),c=await add('conv-3','conv-a');
+    const other=await add('conv-4','conv-b'),elsewhere=await add('conv-5','conv-a','other@home.example');
+    await call('PATCH','/api/email/'+c,{status:'ignored'});
+    const out=await call('POST','/api/email/bulk',{ids:[a],action:'archive',conversation:true});
+    expect(out.body.updated).toBe(2);
+    const done=await ids('status=done');
+    expect(done).toEqual(expect.arrayContaining([a,b]));
+    for (const id of [c,other,elsewhere]) expect(done).not.toContain(id);
+    expect((await call('GET','/api/email/'+c)).body.email.status).toBe('ignored');
+    expect((await call('GET','/api/email/'+a+'?timeline=1')).body.timeline.filter(m=>m.status==='done').length).toBe(2);
+    await call('POST','/api/email/bulk',{action:'restore',items:out.body.previous});
+    expect(await ids('status=done')).not.toContain(a);
+    await call('POST','/api/email/bulk',{ids:[a],action:'archive',conversation:true});
+    expect((await call('POST','/api/email/bulk',{ids:[b],action:'reopen',conversation:true})).body.updated).toBe(2);
+    // One email on its own still archives alone.
+    expect((await call('POST','/api/email/bulk',{ids:[a],action:'archive'})).body.updated).toBe(1);
+    expect(await ids('status=done')).not.toContain(b);
+  });
+
   it('hides an email until its reminder, then brings it back to To do and the bell',async()=>{
     const {id}=await receive('later-1');
     const before=(await call('GET','/api/email/counts')).body;

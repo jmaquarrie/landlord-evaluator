@@ -11,7 +11,7 @@
 // approval that Hermes or n8n carries out (executor), so nothing leaves without the owner.
 // Drafts learn: recent replies the owner sent for the same kind of sender (and how they changed the
 // AI's wording) and reasons for rejected drafts go into the next prompt.
-import { conversation, recordDelivery, replyKind } from './emailThreads.js';
+import { conversation, emailTimeline, recordDelivery, replyKind } from './emailThreads.js';
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { setting } from './settings.js';
@@ -642,14 +642,26 @@ export async function setIgnoredSender(db, address, ignore, actor) {
 /**
  * One change to several emails from the inbox tick boxes.
  * archive | later (needs remind_at) | reopen, or restore with items from an earlier `previous`.
+ * `conversation: true` with archive or reopen covers every email in the same conversations. Ignored
+ * mail stays ignored, and only emails that change are counted, so Undo puts back exactly those.
  */
 export async function bulkUpdateEmails(db, body, { actor }) {
   const { action } = body || {};
-  const items = action === 'restore'
+  const whole = body?.conversation === true && ['archive', 'reopen'].includes(action);
+  let items = action === 'restore'
     ? (Array.isArray(body.items) ? body.items : []).filter((i) => i && typeof i.id === 'string')
     : [...new Set((Array.isArray(body?.ids) ? body.ids : []).filter((i) => typeof i === 'string'))].map((id) => ({ id }));
   if (!items.length) throw badRequest('Pick at least one email.');
   if (items.length > MAX_BULK) throw badRequest(`Pick up to ${MAX_BULK} emails at a time.`);
+  if (whole) {
+    const members = new Set();
+    for (const { id } of items) {
+      if (members.has(id)) continue;
+      for (const m of await emailTimeline(db, id)) if (m.id && (action === 'archive' ? ['new', 'read'] : ['done']).includes(m.status)) members.add(m.id);
+    }
+    if (members.size > MAX_BULK) throw badRequest(`Those conversations hold more than ${MAX_BULK} emails. Pick fewer at a time.`);
+    items = [...members].map((id) => ({ id }));
+  }
   const change = {
     archive: () => ({ status: 'done' }),
     later: () => ({ remind_at: body.remind_at }),

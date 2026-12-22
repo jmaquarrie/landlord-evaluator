@@ -4,7 +4,7 @@ import { emailText } from '../../lib/emailView.js';
 
 const stamp = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/London', day: 'numeric', month: 'short', year: 'numeric',
-  hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
+  hour: '2-digit', minute: '2-digit',
 });
 
 function Message({ message, selected, newest, children, attachments }) {
