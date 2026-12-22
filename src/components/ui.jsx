@@ -195,7 +195,7 @@ export function Stat({ label, value, hint, info, dark: _dark, tone = 'neutral' }
 
 export function Tag({ tone = 'neutral', children, className, title }) {
   return (
-    <span title={title} className={cx('chip inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-semibold leading-none tracking-tight', TONES[tone] || TONES.neutral, className)}>
+    <span title={title} className={cx('chip', TONES[tone] || TONES.neutral, className)}>
       {children}
     </span>
   );

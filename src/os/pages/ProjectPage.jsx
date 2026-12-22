@@ -371,7 +371,7 @@ function Project({ id }) {
                       <Caret open={!isCollapsed} />
                     </span>
                     <Heading as="h2" className="truncate">{s}</Heading>
-                    <span className="shrink-0 rounded-full bg-paper px-1.5 py-0.5 text-2xs font-semibold tabular-nums text-muted ring-1 ring-inset ring-line">
+                    <span className="chip shrink-0 bg-paper tabular-nums text-muted ring-1 ring-inset ring-line">
                       {doneCount}/{ts.length}
                     </span>
                   </div>

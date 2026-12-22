@@ -147,6 +147,8 @@ Both scroll sideways on a phone by themselves.
 | `panel-inset` | A box or row inside a card | 8px, no shadow |
 | `panel-pop` | Anything floating: menus, pickers, pop-ups | 12px, deep shadow |
 
+Status, tag and count bubbles are `Tag`, or the `chip` class for a link: 20px tall, 11px text, everywhere ✓.
+
 Tinted boxes inside a card use `rounded-lg`. Nothing is rounder than 12px except pills ✓.
 
 ## Icons

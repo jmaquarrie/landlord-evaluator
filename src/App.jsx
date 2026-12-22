@@ -635,7 +635,7 @@ function Sidebar({ active: here, onNavigate }) {
   }, []);
   const summary=useResearchSummary(session.isOwner);
   const count=summary.data?.newCount || 0;
-  const badge=count>0 && <span className="ml-auto rounded-full bg-brand-bright px-2 text-xs font-bold text-ink">{count}</span>;
+  const badge=count>0 && <span className="chip ml-auto bg-brand-bright text-ink">{count}</span>;
   const leave = () => { setMenu(null); onNavigate?.(); };
   const item = (n) => (
     <a
@@ -1551,7 +1551,7 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
         </nav>
       )}
       <span ref={setInfoSlot} className="flex shrink-0 items-center empty:hidden" />
-      <div ref={setActionsSlot} className={cx('action-row flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden sm:order-none sm:ml-auto sm:w-auto sm:py-1.5', tabbed ? 'order-last w-full pb-2' : 'ml-auto py-1.5')} />
+      <div ref={setActionsSlot} className={cx('flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden sm:order-none sm:ml-auto sm:w-auto sm:py-1.5', tabbed ? 'order-last w-full pb-2' : 'ml-auto py-1.5')} />
       {bar.extras.length > 0 && (
         <span className={cx('flex shrink-0 items-center sm:ml-0 [div:empty+&]:ml-auto', tabbed && 'ml-auto')}>
           {bar.extras.map((x) => (

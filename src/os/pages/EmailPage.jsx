@@ -689,7 +689,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
               {reminder && (
                 <Tag tone="accent">
                   {reminder}
-                  <IconButton icon="close" label="Clear reminder" className="ml-1" onClick={() => patch({ remind_at: null })} />
+                  <IconButton icon="close" label="Clear reminder" onClick={() => patch({ remind_at: null })} />
                 </Tag>
               )}
             </EmailFact>

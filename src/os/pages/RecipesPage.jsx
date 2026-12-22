@@ -329,7 +329,7 @@ function stepTheme(type) {
 
 function SafetyGatePill({ className, label = 'Safety gate active' }) {
   return (
-    <span className={cx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-2xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20', className)}>
+    <span className={cx('chip bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20', className)}>
       <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M10 2.5 4 5v4.5c0 3.7 2.5 6.8 6 8 3.5-1.2 6-4.3 6-8V5l-6-2.5Z" />
         <path d="m7.5 10 1.7 1.7 3.3-3.4" />
@@ -940,7 +940,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
               {selectedList.filter((x) => String(x?.id || '').startsWith('manual_')).map((m) => (
                 <Tag key={m.id} tone="accent">
                   {m.name}
-                  <IconButton icon="close" label={`Remove ${m.name}`} className="ml-1" onClick={() => setVal(selectedList.filter((x) => x.id !== m.id))} />
+                  <IconButton icon="close" label={`Remove ${m.name}`} onClick={() => setVal(selectedList.filter((x) => x.id !== m.id))} />
                 </Tag>
               ))}
             </div>
@@ -1278,7 +1278,7 @@ function StepPickerModal({ onPick, onClose }) {
                 <div className="truncate text-xs text-muted">Branch on replies using AI — book viewings, file invoices, notify, or draft replies</div>
               </div>
             </div>
-            <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-2xs font-semibold text-amber-800 ring-1 ring-amber-300">
+            <span className="chip shrink-0 bg-white text-amber-800 ring-1 ring-amber-300">
               + Insert
             </span>
           </button>
@@ -2608,7 +2608,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             {recipe.name || 'Untitled recipe'} <span className="font-normal text-muted">(v{recipe.version || 1})</span>
           </button>
           <span className={cx(
-            'rounded-full px-2 py-0.5 text-2xs font-medium ring-1 ring-inset',
+            'chip ring-1 ring-inset',
             dirty
               ? 'bg-amber-50 text-amber-800 ring-amber-500/20'
               : recipe.enabled !== false

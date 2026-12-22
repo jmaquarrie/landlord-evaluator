@@ -1382,7 +1382,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/company/${encodeURIComponent(call.resolved_company_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
+                      className="chip border border-line bg-white text-brand hover:underline"
                     >
                       {call.company_name || 'Company'}
                     </a>
@@ -1391,7 +1391,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/property/${encodeURIComponent(call.property_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
+                      className="chip border border-line bg-white text-brand hover:underline"
                     >
                       {call.property_name || 'Property'}
                     </a>
@@ -1400,7 +1400,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
+                      className="chip border border-line bg-white text-brand hover:underline"
                     >
                       {call.deal_title || 'Deal'}
                     </a>
@@ -1409,7 +1409,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-brand/25 bg-brand-soft/60 px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
+                      className="chip border border-brand/25 bg-brand-soft/60 text-brand hover:underline"
                     >
                       {call.run_recipe_name || 'Recipe run'}
                     </a>
@@ -1417,7 +1417,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   <a
                     href={`#/calls/${encodeURIComponent(call.id)}`}
                     onClick={onClose}
-                    className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-ink/75 hover:border-brand hover:text-brand"
+                    className="chip border border-line bg-white text-ink/75 hover:border-brand hover:text-brand"
                   >
                     Open in calls
                   </a>
@@ -1706,7 +1706,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
               </Tag>
             )}
             {newCallCount > 0 && (
-              <span className="rounded-full bg-brand-bright px-2 py-0.5 text-2xs font-semibold leading-none tabular-nums text-ink">
+              <span className="chip bg-brand-bright tabular-nums text-ink">
                 {newCallCount} new
               </span>
             )}
@@ -1810,7 +1810,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                           {e.property_id && (
                             <a
                               href={`#/property/${encodeURIComponent(e.property_id)}`}
-                              className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
+                              className="chip border border-line bg-white text-brand hover:underline"
                             >
                               {e.property_name || 'Property'}
                             </a>
@@ -1917,7 +1917,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {c.property_id && (
                           <a
                             href={`#/property/${encodeURIComponent(c.property_id)}`}
-                            className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
+                            className="chip border border-line bg-white text-brand hover:underline"
                           >
                             {c.property_name || 'Property'}
                           </a>
@@ -1925,7 +1925,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {c.run_id && (
                           <a
                             href={`#/recipes/runs/${encodeURIComponent(c.run_id)}`}
-                            className="inline-flex items-center rounded-full border border-brand/25 bg-brand-soft/60 px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
+                            className="chip border border-brand/25 bg-brand-soft/60 text-brand hover:underline"
                           >
                             {c.run_recipe_name || 'Recipe run'}
                           </a>

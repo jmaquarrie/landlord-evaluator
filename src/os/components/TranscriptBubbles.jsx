@@ -144,7 +144,7 @@ export default function TranscriptBubbles({
         <div className="flex items-center gap-2 text-xs text-muted">
           <span className="font-medium text-ink">{turns.length} {turns.length === 1 ? 'message' : 'messages'}</span>
           {q && (
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-2xs font-medium text-amber-800">
+            <span className="chip bg-amber-100 text-amber-800">
               {matchCount} {matchCount === 1 ? 'match' : 'matches'}
             </span>
           )}
@@ -176,7 +176,7 @@ export default function TranscriptBubbles({
           if (kind === 'system') {
             return (
               <div key={idx} className="flex justify-center">
-                <span className="rounded-full border border-line bg-white px-2.5 py-0.5 text-2xs text-muted">
+                <span className="chip border border-line bg-white text-muted">
                   {ts ? `${ts} · ` : ''}{highlightMatch(turn.text, query)}
                 </span>
               </div>

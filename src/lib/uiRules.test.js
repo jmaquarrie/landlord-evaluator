@@ -77,6 +77,14 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
     }).map((c) => `${f}: ${c.slice(0, 80)}`)));
     expect(boxes).toEqual([]);
   });
+  it('status, tag and count bubbles are Tag or chip, all one size', () => {
+    const drawn = files.flatMap(({ f, s }) => [...s.matchAll(/(['"])([^'"\n]*\brounded-full\b[^'"\n]*)\1/g)].map((m) => m[2])
+      .filter((c) => /(^|\s)px-/.test(c) && /(^|\s)text-(2xs|xs)(\s|$)/.test(c) && !/(^|\s)(absolute|min-w-|h-8|py-1\.5)/.test(c)).map((c) => `${f}: ${c.slice(0, 80)}`));
+    expect(drawn).toEqual([]);
+    const resized = files.flatMap(({ f, s }) => [...s.matchAll(/(['"])(chip [^'"\n]*)\1/g)].map((m) => m[2])
+      .filter((c) => /(^|\s)(p[xy]?-|h-|text-(2xs|xs|sm)|leading-)/.test(c)).map((c) => `${f}: ${c.slice(0, 80)}`));
+    expect(resized).toEqual([]);
+  });
   it('icons are Glyph, and orange classes are brand', () => {
     expect(each(['span', 'button', 'p'], (e) => /^[★☆✎☎✉⌂⧉◎☑⠿↻✓🛡📅🕒↑↓]$/u.test(e.body))).toEqual([]);
     expect(files.filter(({ s }) => /(text|bg|border|ring)-orange-/.test(s)).map(({ f }) => f)).toEqual([]);

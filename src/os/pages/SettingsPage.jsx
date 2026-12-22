@@ -576,7 +576,7 @@ function ListEditor({ name, items, canEdit, onSave }) {
     <Card title={label} info={hint || undefined}>
       <div className="flex flex-wrap gap-1.5">
         {items.map((it, i) => (
-          <span key={it} className="inline-flex items-center gap-1 rounded-full border border-line bg-paper/60 py-0.5 pl-2.5 pr-1 text-xs">
+          <span key={it} className="chip border border-line bg-paper/60">
             {name === 'entity_colors' && <span className="h-3 w-3 rounded-full" style={{ background: it }} />}
             {it}
             {canEdit && (

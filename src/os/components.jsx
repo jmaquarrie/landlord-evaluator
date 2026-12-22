@@ -29,7 +29,7 @@ export function EntityChip({ id }) {
   const e = entityById[id];
   if (!e) return <span className="text-sm text-muted">—</span>;
   return (
-    <span className="chip inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-white px-2.5 py-0.5 text-xs font-medium text-ink">
+    <span className="chip border border-line bg-white text-ink">
       <EntityDot entity={e} />
       {e.name}
     </span>
@@ -75,7 +75,7 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions }) {
         {subtitle && <p className="break-words text-xs text-muted">{subtitle}</p>}
       </div>
       {actions && (
-        <div className="action-row flex max-w-full flex-wrap items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <Buttons size="md">{actions}</Buttons>
         </div>
       )}

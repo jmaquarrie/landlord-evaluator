@@ -338,7 +338,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
                           key={d.id}
                           href={`#/dashboards/${encodeURIComponent(d.id)}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center rounded-full bg-brand-soft px-2 py-0.5 text-2xs font-medium text-brand hover:bg-brand/15"
+                          className="chip bg-brand-soft text-brand hover:bg-brand/15"
                         >
                           {d.name}
                         </a>

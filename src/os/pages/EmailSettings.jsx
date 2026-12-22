@@ -261,7 +261,7 @@ function RulesCard({ form, set, canEdit, types }) {
 
 function AddressPill({ email, onRemove }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-line bg-paper/60 py-1 pl-3 pr-1.5 text-xs">
+    <span className="chip border border-line bg-paper/60">
       {email}
       {onRemove && <IconButton icon="close" label={`Remove ${email}`} tone="danger" onClick={onRemove} />}
     </span>
