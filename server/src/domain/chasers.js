@@ -91,7 +91,10 @@ export async function runChasers(db, { on = today(), dryRun = false, actor = 'ch
       WHERE s.status = 'posted' AND NOT l.skip AND l.category = 'Repairs' AND COALESCE(s.period_end, s.received_on) >= $1`,
     [since],
   )).rows;
+  // Anything the watchdog list has asked about, or you have closed there, isn't chased twice.
+  const handled = new Set((await db.query("SELECT key FROM agent_findings WHERE kind = 'repair_limit' AND (approval_id IS NOT NULL OR status IN ('dismissed', 'sorted'))")).rows.map((f) => f.key));
   for (const r of repairs) {
+    if (handled.has(`repair:${r.id}`)) continue;
     const limit = Number((await latestSettings(db, r.period_end || on)).approval_limits?.repairGbp) || 0;
     if (!limit || Math.abs(Number(r.amount)) <= limit) continue;
     if (!r.agent_email) { out.skipped.push({ title: `Repair "${r.description}"`, reason: 'no letting agent email' }); continue; }

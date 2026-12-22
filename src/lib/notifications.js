@@ -117,6 +117,15 @@ export const NOTIFICATION_TYPES = [
     tone: 'warning',
   },
   {
+    id: 'agent_watch',
+    label: 'Questions for letting agents',
+    shortLabel: 'Agent',
+    description: 'Missing rent, wrong fees, double charges, slow repairs and late statements, and questions with no answer.',
+    group: 'portfolio',
+    ownerOnly: true,
+    tone: 'warning',
+  },
+  {
     id: 'rental_rule',
     label: 'Rental rules',
     shortLabel: 'Rental rule',

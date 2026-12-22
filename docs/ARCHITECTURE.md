@@ -439,6 +439,14 @@ the reader and the form.
 - `GET /api/captures?status=open|done`, `GET /api/captures/:id` (with its plan), `POST /api/captures/:id/plan` `{ reading }`, `POST /api/captures/:id/read`.
 - `POST /api/captures/:id/apply` `{ reading, key, fileOnly, reminder: { text, on } }` and `POST /api/captures/:id/dismiss` (owner, signed in; not automation). `key` is the plan that was shown: 409 if the record has changed since.
 
+## Letting agent watchdog
+
+`domain/agentWatch.js` works out questions for each letting agent (`findQuestions`) and keeps them in `agent_findings`. `key` says what a
+question is about, so your decision on it is remembered. A question whose cause is put right becomes `gone`, and opens again if it returns.
+It runs every three hours, when a statement is posted and when the page opens. Whether one was asked comes from its approval, not a copy.
+Over-limit repairs share a key with `domain/chasers.js`, so only one of them asks. `agent_terms` holds the fee agreed with an agent, else
+`letting_agent_fee`. Other limits are in the `agent_watch` setting. Owner only, because statements cover every entity.
+
 ## Rental rules (England)
 
 `src/lib/rentalLaw.js` has the date and fee rules, shared by server and pages. `domain/rentalLaw.js` reads and saves the records.

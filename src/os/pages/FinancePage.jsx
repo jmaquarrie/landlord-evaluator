@@ -1,6 +1,7 @@
+import AgentWatch from '../components/AgentWatch.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Info, Notice, Segmented, Select, Stat, Tag, cx, Glyph, Heading, tabClass, DataTable, Input } from '../../components/ui.jsx';
+import { Button, Card, Info, Notice, Segmented, Select, Stat, Tag, cx, Glyph, Heading, tabClass, DataTable, Input, useTabInView } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -248,6 +249,7 @@ function MonthBankTransactions({ filter, from, to, onClear }) {
 }
 
 function Finance({ tab }) {
+  const strip = useTabInView(tab);
   const session = useSession();
   const filter = entityFilter(session);
   const key = JSON.stringify(filter);
@@ -285,7 +287,7 @@ function Finance({ tab }) {
         )}
       />
       <div className="mb-4 flex items-center border-b border-line">
-        <nav className="no-scrollbar -mb-px flex min-w-0 flex-1 gap-0.5 overflow-x-auto" aria-label="Sections">
+        <nav ref={strip} className="no-scrollbar -mb-px flex min-w-0 flex-1 gap-0.5 overflow-x-auto" aria-label="Sections">
           {MAIN_TABS.map((t) => (
             <button
               key={t.id}
@@ -322,7 +324,7 @@ function Finance({ tab }) {
       {tab === 'cashflow' && <Cashflow filter={filter} />}
       {tab === 'networth' && <NetWorth filter={filter} />}
       {tab === 'capital' && <CapitalPlanner filter={filter} />}
-      {tab === 'agents' && <LettingAgentsByCompany properties={props.data || []} />}
+      {tab === 'agents' && <>{session.isOwner && <AgentWatch />}<LettingAgentsByCompany properties={props.data || []} /></>}
       {tab === 'goals' && <Goals />}
       {tab === 'incorporation' && <Incorporation />}
       {tab === 'loans' && <LoansAndGuarantees filter={filter} properties={props.data || []} propName={propName} />}

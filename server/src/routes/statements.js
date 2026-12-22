@@ -19,6 +19,7 @@ import {
   aiConfig, createStatement, deleteLine, deleteStatement, getStatement, listStatements, postStatement,
   reparseStatement, statementDetail, updateStatement, upsertLine,
 } from '../domain/statements.js';
+import { scanAgents } from '../domain/agentWatch.js';
 import { createStorage } from '../domain/storage.js';
 import { accessOf, actorOf } from './records.js';
 
@@ -108,8 +109,12 @@ export default async function statementRoutes(app, { db, attachmentsDir, ai = ai
     deleteLine(db, req.params.id, req.params.lineId, { actor: actorOf(req) }));
   app.post('/api/statements/:id/reparse', async (req) =>
     reparseStatement(db, req.params.id, { parser: parserOf(req.body?.parser), ai, fetchImpl, actor: actorOf(req) }));
-  app.post('/api/statements/:id/post', async (req) =>
-    postStatement(db, req.params.id, { force: Boolean(req.body?.force), actor: actorOf(req) }));
+  app.post('/api/statements/:id/post', async (req) => {
+    const out = await postStatement(db, req.params.id, { force: Boolean(req.body?.force), actor: actorOf(req) });
+    // Anything worth asking the agent shows on Today at once. The statement is posted either way.
+    await scanAgents(db).catch((err) => req.log.error(err));
+    return out;
+  });
   app.delete('/api/statements/:id', async (req) => {
     const statement = await deleteStatement(db, req.params.id, { actor: actorOf(req) });
     const att = statement.attachment_id && (await db.query('DELETE FROM attachments WHERE id = $1 RETURNING *', [statement.attachment_id])).rows[0];

@@ -462,6 +462,11 @@ property it is about, then shows the exact fields that would change. Nothing on 
 
 n8n or Hermes may add a scan with the automation token (`POST /api/captures`, multipart `files` and an optional `note`). Only a person can save or remove one.
 
+## Letting agent watchdog
+
+**Finance › Letting agents** lists questions for each agent. **Draft email** puts the ticked ones in one email under Approvals, and nothing is
+sent until you approve it. With no answer after 10 days (Settings) it comes back to Today. The wording is in Settings with the other emails.
+
 ## Rental rules
 
 **Portfolio › Rental rules** can draft two emails to the letting agent: serve Form 4A for a rent increase, and pass on an answer to a pet

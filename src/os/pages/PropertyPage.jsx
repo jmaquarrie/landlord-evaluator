@@ -904,13 +904,13 @@ function PropertyEditor({property,close,reload}) {
 }
 
 function EditPropertyModal({ p, defs, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', custom: p.custom || {} });
+  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', beds: p.beds ?? '', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', custom: p.custom || {} });
   const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name', limit: 500 }), 'agents');
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const save = async () => {
     try {
-      await api.patch(`/api/properties/${p.id}`, { ...form, letting_agent_id: form.letting_agent_id || null, calendar_target: form.calendar_target || null, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
+      await api.patch(`/api/properties/${p.id}`, { ...form, beds: form.beds === '' ? null : Number(form.beds), letting_agent_id: form.letting_agent_id || null, calendar_target: form.calendar_target || null, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
       onSaved();
     } catch (e) {
       setError(e);
@@ -927,6 +927,7 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
           <Select label="Nation" value={form.nation} onChange={(v) => set({ nation: v })} options={NATIONS} />
           <TextInput label="Tenure" value={form.tenure} onChange={(v) => set({ tenure: v })} />
           <Select label="Strategy" info="Decides which compliance checks apply" value={form.strategy} onChange={(v) => set({ strategy: v })} options={STRATEGIES} />
+          <TextInput label="Bedrooms" inputMode="numeric" value={form.beds} onChange={(v) => set({ beds: v.replace(/\D/g, '') })} hint="Used to compare the rent with homes nearby" />
           <Select label="Status" value={form.status} onChange={(v) => set({ status: v })} options={['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((s) => ({ value: s, label: s.replace('_', ' ') }))} />
           <TextInput label="Bought on" type="date" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
           <TextInput label="UPRN" value={form.uprn} onChange={(v) => set({ uprn: v })} />

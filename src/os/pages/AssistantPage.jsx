@@ -102,6 +102,8 @@ const TEMPLATE_FIELDS = [
   ['rentBody', 'Raise the rent: body. {{agent}}, {{property}}, {{from}}, {{to}}, {{starts}}, {{giveBy}}, {{signoff}}', 8],
   ['petSubject', 'Answer a pet request: subject', 1],
   ['petBody', 'Answer a pet request: body. {{agent}}, {{property}}, {{asked}}, {{pet}}, {{answer}}, {{reason}}, {{due}}, {{signoff}}', 6],
+  ['watchSubject', 'Questions for the agent: subject', 1],
+  ['watchBody', 'Questions for the agent: body. {{agent}}, {{items}} the questions, {{replyBy}}, {{signoff}}', 8],
   ['signoff', 'Sign-off (your name)', 1],
 ];
 

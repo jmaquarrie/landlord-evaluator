@@ -459,7 +459,7 @@ function DueRow({ i }) {
             {i.detail && <span className="block truncate text-2xs text-muted">{i.detail}</span>}
           </span>
         </span>
-        <Tag tone={i.tone} className="shrink-0 tabular-nums">{i.badge || (i.due_on ? dueLabel(i.due_on) : 'missing')}</Tag>
+        <Tag tone={i.tone} className="shrink-0 tabular-nums">{i.badge || (i.due_on ? dueLabel(i.due_on) : i.type === 'agent_watch' ? 'to ask' : 'missing')}</Tag>
       </a>
     </li>
   );
