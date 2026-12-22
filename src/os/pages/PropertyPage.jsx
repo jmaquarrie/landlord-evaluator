@@ -17,7 +17,8 @@ import { CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, Requir
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
-import { AreaFlags, SellOrHold } from './PlanningPage.jsx';
+import { AreaFlags } from './PlanningPage.jsx';
+import { WhatToDo } from './AdvicePage.jsx';
 import { PropertyArea } from './AreaPage.jsx';
 import { useBooks } from './Books.jsx';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
@@ -40,7 +41,7 @@ const TABS = [
   { id: 'invoices', label: 'Invoices' },
   { id: 'emails', label: 'Emails' },
   { id: 'area', label: 'Area' },
-  { id: 'sell', label: 'Sell or hold' },
+  { id: 'sell', label: 'What to do' },
   { id: 'documents', label: 'Documents' },
   { id: 'activity', label: 'Activity' },
 ];
@@ -115,7 +116,7 @@ function Property({ id, tab }) {
       )}
       {tab === 'emails' && (session.isOwner ? <PropertyEmails p={p} /> : <Notice>Only owners can view linked emails.</Notice>)}
       {tab === 'area' && <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />}
-      {tab === 'sell' && (session.isOwner ? <SellOrHold p={p} /> : <Notice>Only owners can see sell or hold figures.</Notice>)}
+      {tab === 'sell' && (session.isOwner ? <WhatToDo p={p} /> : <Notice>Only owners can see this.</Notice>)}
       {tab === 'documents' && <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />}
     </>
   );

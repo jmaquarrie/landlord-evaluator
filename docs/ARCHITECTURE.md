@@ -229,6 +229,8 @@ tokens. Use it for any new AI feature.
 | GET | `/api/goals/progress` | Owner. Each goal with current, expected (straight line), progress %, onPace, projected date. Goals are a generic resource (`/api/goals`) |
 | GET | `/api/metrics?entity_id=` | Owner. Properties, equity, portfolio value, rent, cashflow, debt, LTV, cash |
 | GET | `/api/properties/:id/sell-vs-hold?years=` | Owner. Sell now (costs, ERC, CGT per owner by share and other income, or corporation tax) vs hold N years then sell |
+| GET | `/api/properties/:id/advice?years=&newRate=` | Owner. One recommendation (keep, rent, refinance, sell, company), each option's gain after tax, what would change it, and what to check (`advice.js`, settings `property_advice`) |
+| GET | `/api/advice?entity_id=` | Owner. The same in a line for each property, most to gain first |
 | GET | `/api/area-flags?postcode=` | Any user. Licensing and Article 4 rules matching a postcode (`src/lib/areaRules.js`, setting `area_rules`) |
 | GET | `/api/calendar/link`, POST `/api/calendar/rotate` | Owner. The secret feed address (token in `app_state.calendar_token`); rotate replaces it |
 | GET | `/api/calendar/feed/:token.ics` | Public; the token is the secret. All-day events: certificates, fixed rates ending, insurance renewals, company filings, fixed terms ending, open tasks, follow-ups |

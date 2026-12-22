@@ -19,6 +19,7 @@ import { searchDocuments } from './documents.js';
 import { createCustomReport, deleteCustomReport, getCustomReport, getReportSchema, updateCustomReport } from './reportBuilder.js';
 import { createRecipe, deleteRecipe, getRecipe, updateRecipe } from './recipes/engine.js';
 import { autoFixRecipeApprovals, canonicalStepType, STEP_TYPES, validateRecipe } from './recipes/validation.js';
+import { portfolioAdvice, propertyAdvice } from './advice.js';
 import { askFirst } from './recipes/askFirst.js';
 import { listFiles, placeFor, putFiles, readForModel, takeBack } from './assistantFiles.js';
 import { FIELD_GUIDE, cleanReading, inText, planFor, savePlan } from './captures.js';
@@ -234,6 +235,15 @@ const TOOLS = {
             AND ($3 = '' OR strpos(lower(coalesce(subject, '') || ' ' || coalesce(from_name, '') || ' ' || from_address), lower($3)) > 0)
           ORDER BY received_at DESC LIMIT 10`, [contactId || null, propertyId || null, text(query)]);
       return { result: { emails: rows.map((e) => ({ ...e, path: `#/email/${e.id}` })) } };
+    },
+  },
+  advice: {
+    label: () => 'Working out the options',
+    async run(db, { property_id: id }) {
+      if (!id) return { result: { properties: await portfolioAdvice(db) } };
+      const r = await propertyAdvice(db, String(id));
+      if (!r) throw notFound('That property was not found.');
+      return { result: { ...r, page: `#/property/${encodeURIComponent(r.property_id)}/sell` } };
     },
   },
   documents: {
@@ -629,7 +639,8 @@ ACTIONS
 search {query}: contacts, companies, properties, projects, tasks, deals, buyers (entities) and recipes.
 records {} lists types. records {type} gives its fields, required fields and links. records {type,id} gives one record. records {type,query?,filters?:{property_id:"ID"},limit?,offset?}. type "recipes" with an id gives its steps.
 activity {type,id}: recent history of a record. type is singular, such as contact.
-emails {contact_id?,property_id?,query?} or {id}. documents {query}. files {type,id}: files on a record. read_file {file_id,offset?}.
+emails {contact_id?,property_id?,query?} or {id}. advice {property_id?}: whether to keep, raise the rent, refinance, sell or move to a company, and what would change that. Without an id, a line for each property.
+documents {query}. files {type,id}: files on a record. read_file {file_id,offset?}.
 attach_files {file_ids,type,id,tags?,as_photo?}. save_document {file_ids,kind,property_id,rule_key?,fields,confirmed?}. import_statement {file_id,agent_contact_id?}.
 create_record {type,fields,allow_duplicate?}. One for each record. Create the parent first and use its returned id in the next block.
 update_record {type,id,fields}: only the fields to change.
@@ -644,6 +655,7 @@ CHOOSING WELL
 - A new person: create the contact, and link the company if it exists or was named (create it if it is new).
 - "Line items" on a project are project-budget records: one for each line. Bills, payments and rent belong in FreeAgent, so say that instead of adding them. A list of jobs is tasks.
 - A series of steps over time (chase, wait, follow up, remind), or anything to repeat, is a recipe. Build it with save_recipe without being asked, then walk the owner through it step by step.
+- What to do with a property is always the advice action. Give its answer and figures as they are, never your own sums, and say what to check first.
 - One message to one person is draft_email, not a recipe. A text or a call is a recipe, because they need the owner's approval too.
 
 FILES

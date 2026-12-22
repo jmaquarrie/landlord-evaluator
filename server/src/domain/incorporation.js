@@ -6,18 +6,17 @@ import { netWorth } from './networth.js';
 import { latestSettings } from './settings.js';
 import { liveOn, monthlyRent } from './tenancies.js';
 import { today } from './ids.js';
+import { runningCosts } from './holding.js';
 
 const PERSONAL = new Set(['sole', 'joint', 'partnership']);
 const round = (n) => Math.round(n);
 
-export async function incorporationCheck(db, { on = today() } = {}) {
+export async function incorporationCheck(db, { on = today(), nw = null } = {}) {
   const settings = await latestSettings(db, on);
   const cfg = settings.incorporation || {};
   const svh = settings.sell_vs_hold || {};
-  const cash = settings.cashflow || {};
   const cap = settings.capital_planner || {};
   const pct = (o, k) => (Number(o[k]) || 0) / 100;
-  const agentFee = (Number(settings.letting_agent_fee?.percentOfRent) || 0) * (cash.agentFeeVat ? 1.2 : 1) / 100;
   const rates2027 = on >= '2027-04-06';
   const divCfg = {
     allowance: Number(cfg.dividendAllowanceGbp ?? 500),
@@ -25,10 +24,10 @@ export async function incorporationCheck(db, { on = today() } = {}) {
   };
   const extract = Math.min(1, Math.max(0, pct(cfg, 'extractPercent')));
   const people = new Map((await db.query('SELECT id, name, other_income FROM people')).rows.map((x) => [x.id, x]));
-  const nw = await netWorth(db, { at: on });
+  const worth = nw || await netWorth(db, { at: on });
   const out = [];
 
-  for (const e of nw.entities.filter((x) => PERSONAL.has(x.kind))) {
+  for (const e of worth.entities.filter((x) => PERSONAL.has(x.kind))) {
     const owners = (e.owners.length ? e.owners : [{ person_id: null, share: 1 }]).map((o) => ({
       share: o.share, name: people.get(o.person_id)?.name || 'Owner', otherIncome: Number(people.get(o.person_id)?.other_income) || 0,
     }));
@@ -45,7 +44,7 @@ export async function incorporationCheck(db, { on = today() } = {}) {
       const insurance = (await db.query('SELECT premium FROM insurance_policies WHERE property_id = $1', [p.property_id])).rows.reduce((t, i) => t + (Number(i.premium) || 0), 0);
       const debt = p.debt || 0;
       const rate = debt ? loans.reduce((t, l) => t + (Number(l.balance) || 0) * (Number(l.revert_rate ?? l.rate) || 0), 0) / debt / 100 : 0;
-      const costs = rent * (agentFee + (Number(cash.maintenancePercentOfRent) || 0) / 100) + (Number(cash.compliancePerPropertyGbp) || 0) + insurance;
+      const costs = (await runningCosts(db, prop, { on, settings, yearRent: rent, insurance })).total;
       const before = rent - costs;
 
       // Personal: Section 24 (interest gets a 20% credit, 22% from April 2027), per owner on top of other income.

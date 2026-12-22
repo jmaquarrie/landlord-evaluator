@@ -1,7 +1,7 @@
 // Goals and pace (Finance > Goals, Today card), sell vs hold (property tab), area rule flags and
 // editor, calendar feed link, deal stages editor. Server: server/src/routes/planning.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Select, Tag, cx, Chip, TextButton, DataTable, Input, Picker } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, cx, TextButton, DataTable, Input, Picker } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { AREA_RULE_KINDS } from '../../lib/areaRules.js';
 import { dealStages, inactiveFrom, milestoneStage } from '../../lib/defaults.js';
@@ -83,23 +83,16 @@ export function Goals() {
   );
 }
 
-/** Property > Sell or hold. */
-export function SellOrHold({ p }) {
-  const [years, setYears] = useState(10);
-  const r = useLoad(() => api.get(`/api/properties/${p.id}/sell-vs-hold`, { years }), `${p.id}-${years}`);
+/** Property > What to do: selling against keeping, year by year. */
+export function SellOrHold({ p, years }) {
+  const r = useLoad(() => api.get(`/api/properties/${p.id}/sell-vs-hold`, years ? { years } : {}), `${p.id}-${years}`);
   if (r.loading && !r.data) return <Loading />;
   if (r.error) return <ErrorNotice error={r.error} onRetry={r.reload} />;
   const x = r.data;
-  if (x.missing) return <Notice>To compare, add {x.missing.join(', ')}.</Notice>;
+  if (x.missing) return null; // the answer above already says what to add
   const g = (n) => `${n < 0 ? '−' : ''}£${Math.abs(Math.round(n)).toLocaleString('en-GB')}`;
   return (
     <div className="space-y-3 sm:space-y-4">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted">Compare over</span>
-        {[5, 10, 15, 20].map((y) => (
-          <Chip active={years === y} key={y} onClick={() => setYears(y)}>{y} years</Chip>
-        ))}
-      </div>
       <div className="panel p-3 sm:p-4 text-ink">
         <div className="text-xs font-medium text-muted">After {x.years} years, in today's assumptions</div>
         <div className="mt-1 font-display text-2xl font-bold text-ink"><span className="text-brand">{x.better === 'hold' ? 'Holding' : 'Selling now'}</span> comes out about {g(x.difference)} ahead</div>

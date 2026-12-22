@@ -1,6 +1,7 @@
 import { PropertyEdit } from './PropertyPage.jsx';
 import { useState } from 'react';
 import { Button, Card, Modal, Select, Tabs, Tag, TextInput, Toggle, Heading } from '../../components/ui.jsx';
+import { PortfolioAdvice } from './AdvicePage.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -11,6 +12,7 @@ const TABS = [
   { id: 'properties', label: 'Properties' },
   { id: 'entities', label: 'Owning entities' },
   { id: 'people', label: 'People' },
+  { id: 'advice', label: 'What to do' },
 ];
 
 export default function PortfolioPage({ tab = 'properties' }) {
@@ -22,15 +24,18 @@ export default function PortfolioPage({ tab = 'properties' }) {
 }
 
 function Portfolio({ tab }) {
+  const session = useSession();
+  const tabs = TABS.filter((t) => t.id !== 'advice' || session.isOwner);
   return (
     <>
       <PageHeader title="Portfolio"  />
       <div className="mb-5">
-        <Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/portfolio/${t}`)} />
+        <Tabs tabs={tabs} active={tab} onChange={(t) => navigate(`/portfolio/${t}`)} />
       </div>
       {tab === 'properties' && <PropertiesTab />}
       {tab === 'entities' && <EntitiesTab />}
       {tab === 'people' && <PeopleTab />}
+      {tab === 'advice' && session.isOwner && <PortfolioAdvice />}
     </>
   );
 }
