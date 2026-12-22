@@ -110,6 +110,7 @@ export default function PlanCanvas({
   start,
   setStart,
   step,
+  below, onMoveRoom,
   onDraw,
   onPick,
   onFlip,
@@ -122,6 +123,7 @@ export default function PlanCanvas({
 }) {
   const positions = useMemo(() => floor.walls.map(w => dimensionPosition(w, floor.walls)), [floor.walls]);
   const svg = useRef(null);
+  const [moving, setMoving] = useState(null);
   const gesture = useRef(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [camera, setCamera] = useState(null);
@@ -137,7 +139,7 @@ export default function PlanCanvas({
   const { width, height } = size;
   function fit() {
     const points = [
-      ...floor.walls.flatMap((w) => [w.a, w.b]),
+      ...(floor.walls.length ? floor.walls : below?.walls || []).flatMap((w) => [w.a, w.b]),
       ...floor.rooms,
       ...[...Object.keys(floor.notes), ...Object.keys(markers)].map((key) => locationPoint(floor, key)).filter(Boolean),
     ];
@@ -211,11 +213,21 @@ export default function PlanCanvas({
     const id = canWrite && !busy && e.target.closest?.('[data-task]')?.dataset.task;
     const task = id && waiting.find((t) => t.id === id);
     if (task) setDrop(null);
-    gesture.current = { task, p: point(e), x, y, sx: e.clientX, sy: e.clientY };
+    const room = canWrite && !busy && ['select','room'].includes(tool) ? e.target.dataset.room : undefined;
+    gesture.current = { room, task, p: point(e), x, y, sx: e.clientX, sy: e.clientY };
   }
   function move(e) {
     if (!e.isPrimary) return;
     const g = gesture.current;
+    if (g?.room != null) {
+      if (g.position || Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 4) {
+        const r = floor.rooms[g.room];
+        const shift = axis => clamp(r[axis] + point(e)[axis] - g.p[axis], 0, extent);
+        g.position = { x: shift('x'), y: shift('y') };
+        setMoving({ index: Number(g.room), ...g.position });
+      }
+      return;
+    }
     if (g?.task) {
       if (g.moved || Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 4) {
         g.moved = true;
@@ -238,6 +250,10 @@ export default function PlanCanvas({
     if (!e.isPrimary) return;
     const g = gesture.current;
     gesture.current = null;
+    if (g?.position) {
+      setMoving(null);
+      return onMoveRoom(Number(g.room), g.position);
+    }
     if (g?.task) {
       const hit = g.moved && targetAt(floor, point(e), reach);
       setDrag(null);
@@ -296,6 +312,7 @@ export default function PlanCanvas({
         onPointerUp={up}
         onPointerCancel={() => {
           gesture.current = null;
+          setMoving(null);
           setHover(null);
           setDrag(null);
         }}
@@ -326,6 +343,9 @@ export default function PlanCanvas({
             />
           );
         })}
+        {below && <g opacity="0.22" stroke={ink} strokeWidth={0.12} strokeDasharray="0.28 0.12" pointerEvents="none" aria-label="Walls below">
+          {below.walls.map(w => <line key={w.id} {...line(w.a,w.b)} />)}
+        </g>}
         {floor.walls.map((w, index) => (
           <Wall
             dimension={positions[index]}
@@ -342,8 +362,10 @@ export default function PlanCanvas({
         {floor.rooms.map((r, i) => (
           <text
             key={i}
-            x={r.x}
-            y={r.y}
+            data-room={i}
+            style={{cursor: canWrite && ['select','room'].includes(tool) ? 'move' : undefined}}
+            x={moving?.index === i ? moving.x : r.x}
+            y={moving?.index === i ? moving.y : r.y}
             textAnchor="middle"
             dominantBaseline="middle"
             fontWeight="700"

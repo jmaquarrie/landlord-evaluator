@@ -392,7 +392,7 @@ const CALL_JOINS = `
 export async function listCalls(
   db,
   {
-    inbox = null,
+    entityId = null, propertyId = null, inbox = null,
     urgency = null,
     category = null,
     direction = null,
@@ -411,6 +411,8 @@ export async function listCalls(
     return `$${params.length}`;
   };
 
+  if (propertyId) where.push(`c.property_id = ${add(propertyId)}`);
+  if (entityId) where.push(`p.entity_id = ${add(entityId)}`);
   if (inbox) {
     const list = String(inbox).split(',').map((s) => s.trim()).filter(Boolean);
     if (list.length === 1) where.push(`c.inbox_state = ${add(list[0])}`);

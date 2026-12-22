@@ -1,7 +1,7 @@
 // Finance > Profit and loss: per property, per entity, per person (Self Assessment share) and
 // the MTD quarterly figures. Server: server/src/domain/reports.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, cx, Stat } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx, Segmented, Stat } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityDot, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
@@ -9,64 +9,60 @@ import { todayIso } from '../format.js';
 import { FreeAgentPnl } from './Invoices.jsx';
 
 const gbp = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Number(n)).toLocaleString('en-GB', { maximumFractionDigits: 0 })}`);
-const currentStart = () => {
-  const t = todayIso();
-  return t.slice(5) >= '04-06' ? Number(t.slice(0, 4)) : Number(t.slice(0, 4)) - 1;
-};
-const label = (y) => `${y}/${String(y + 1).slice(2)}`;
-
 // Income less every cost, finance included, to compare with FreeAgent's operating profit.
 const appProfitOf = (r, entityId) => {
   const t = entityId && r?.entities?.find((e) => e.entity_id === entityId)?.totals;
   return t ? Math.round((t.income - t.expenses - t.financeCosts) * 100) / 100 : null;
 };
 
-export function ProfitAndLoss({ filter }) {
+export function ProfitAndLoss({ filter,period }) {
   const session = useSession();
-  const [year, setYear] = useState(currentStart());
-  const query = { tax_year: year, ...filter };
+  const {from,to,key} = period;
+  const year = key.length===4 ? key : null;
+  const query = { from,to,...filter };
+  const [split,setSplit] = useState('month');
   const pnl = useLoad(() => api.get('/api/reports/pnl', query), JSON.stringify(query));
-  const mtd = useLoad(() => (session.isOwner && !filter.entity_id ? api.get('/api/reports/mtd', { tax_year: year }) : Promise.resolve(null)), `mtd${year}${filter.entity_id || ''}`);
+  const mtd = useLoad(() => (year && session.isOwner && !filter.entity_id ? api.get('/api/reports/mtd', { tax_year: year }) : Promise.resolve(null)), `mtd${year}${filter.entity_id || ''}`);
   const [error, setError] = useState(null);
-  const years = [currentStart() + 1, currentStart(), currentStart() - 1, currentStart() - 2, currentStart() - 3];
-
   const csv = () => openFile(`/api/reports/pnl.csv?${new URLSearchParams(Object.entries(query).filter(([, v]) => v))}`).catch(setError);
 
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Tax year">
-          {years.map((y) => (
-            <button key={y} type="button" aria-pressed={y === year} onClick={() => setYear(y)}
-              className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', y === year ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink')}>
-              {label(y)}
-            </button>
-          ))}
-        </div>
+        <Segmented label="Profit breakdown" value={split} onChange={setSplit}
+          options={[{value:'month',label:'Monthly'},{value:'quarter',label:'Quarterly'}]}/>
         <Button size="sm" onClick={csv}>Download CSV</Button>
       </div>
       <ErrorNotice error={error} />
       {session.isOwner && (
-        <FreeAgentPnl key={filter.entity_id || 'all'} entityId={filter.entity_id || null} from={`${year}-04-06`} to={`${year + 1}-04-05`}
+        <FreeAgentPnl key={filter.entity_id || 'all'} entityId={filter.entity_id || null} from={from} to={to} report={pnl.data}
           appProfit={appProfitOf(pnl.data, filter.entity_id)} />
       )}
-      {pnl.loading ? <Loading /> : pnl.error ? <ErrorNotice error={pnl.error} onRetry={pnl.reload} /> : <Report r={pnl.data} />}
+      {pnl.loading ? <Loading /> : pnl.error ? <ErrorNotice error={pnl.error} onRetry={pnl.reload} /> : <Report r={pnl.data} split={split} />}
       {mtd.data && <Mtd m={mtd.data} />}
       <p className="text-xs text-muted">Working figures, not tax advice. Tax year 6 April to 5 April.</p>
     </div>
   );
 }
 
-function Report({ r }) {
+function Report({ r, split }) {
   const fin = r.financeCategories.join(', ');
   return (
     <>
+      <p className="text-xs text-muted">NectarOS books · {r.entities.map(e=>e.name).join(', ')} · {r.label}. FreeAgent above covers one account. These figures use synchronised explanations, separating finance and capital costs.</p>
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <Big dark label={`Income ${r.label}`} value={gbp(r.household.income)} />
-        <Big label="Running costs" value={gbp(r.household.expenses)} hint="Revenue costs, before finance" />
-        <Big label="Finance costs" value={gbp(r.household.financeCosts)} hint={fin} />
-        <Big label="Profit" value={gbp(r.household.profit)} hint={`Capital spend ${gbp(r.household.capital)} kept out`} />
+        <Big detail={'Revenue received · '+r.entities.map(e=>e.name+' '+gbp(e.totals.income)).join(' + ')} dark label="Income" value={gbp(r.household.income)} />
+        <Big detail={'Revenue spending '+gbp(r.household.expenses+r.household.financeCosts)+' less finance '+gbp(r.household.financeCosts)} label="Running costs" value={gbp(r.household.expenses)} hint="Revenue costs, before finance" />
+        <Big detail={'Revenue spending in '+fin} label="Finance costs" value={gbp(r.household.financeCosts)} hint={fin} />
+        <Big detail={`${gbp(r.household.income)} income − ${gbp(r.household.expenses)} running costs − ${gbp(r.household.financeCosts)} finance`} label="Profit" value={gbp(r.household.profit)} hint={`Capital spend ${gbp(r.household.capital)} kept out`} />
       </div>
+      <Card padded={false}>
+        <TableHeader title={split==='month'?'Monthly breakdown':'Tax quarter breakdown'} subtitle="Only dates inside the selected period are included"/>
+        <Table rows={r.breakdown[split]} rowKey={p=>p.label} columns={[
+          {key:'label',label:'Period'},
+          ...Object.entries({income:'Income',expenses:'Running costs',financeCosts:'Finance',profit:'Profit'}).map(([key,label])=>({key,label,align:'right',render:p=>gbp(p[key])}))
+        ]}/>
+      </Card>
       {r.unattributed.length > 0 && <Notice tone="warning">No shares recorded for {r.unattributed.join(', ')}, so their profit isn't split between people yet. Add shares on the entity page.</Notice>}
       {r.entities.filter((e) => e.properties.length).map((e) => (
         <Card key={e.entity_id} padded={false}>
@@ -139,8 +135,12 @@ function Mtd({ m }) {
 }
 
 /** Same look as Stat on every page. */
-function Big(props) {
-  return <Stat {...props} />;
+function Big({detail,...props}) {
+  if (!detail) return <Stat {...props} />;
+  return <div tabIndex={0} className="group relative min-w-0">
+    <Stat {...props} />
+    <div role="tooltip" className="absolute inset-x-0 top-full z-20 hidden rounded-lg bg-ink p-3 text-xs text-white shadow-lg group-hover:block group-focus:block">{detail}</div>
+  </div>;
 }
 
 /** Finance > Net worth: value, borrowing, cash and equity per entity and per person. */

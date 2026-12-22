@@ -47,6 +47,7 @@ function loadPicker() {
   return pickerReady;
 }
 
+import { presentPicker } from './presentPicker.js';
 async function pickFromDrive({ foldersOnly = false } = {}) {
   const cfg = await api.get('/api/storage/gdrive/picker');
   await loadPicker();
@@ -66,6 +67,7 @@ async function pickFromDrive({ foldersOnly = false } = {}) {
       .setOrigin(window.location.origin)
       .setTitle(foldersOnly ? 'Link a Google Drive folder' : 'Attach from Google Drive')
       .setCallback((data) => {
+        if ([g.Action.PICKED,g.Action.CANCEL,'error'].includes(data.action) || data.error) removeClose();
         if (data.action === g.Action.PICKED) {
           resolve(data.docs.map((d) => ({ id: d.id, name: d.name, mimeType: d.mimeType })));
         } else if (data.action === g.Action.CANCEL) {
@@ -81,7 +83,7 @@ async function pickFromDrive({ foldersOnly = false } = {}) {
     if (!foldersOnly) {
       builder.addView(new g.DocsUploadView()).enableFeature(g.Feature.MULTISELECT_ENABLED);
     }
-    builder.build().setVisible(true);
+    const removeClose = presentPicker(builder.build(), resolve);
   });
 }
 

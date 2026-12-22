@@ -266,24 +266,27 @@ function loadPicker() {
   return pickerReady;
 }
 
+import { presentPicker } from './presentPicker.js';
 async function pickFromDrive() {
   const cfg = await api.get('/api/storage/gdrive/picker');
   await loadPicker();
   const g = window.google.picker;
   return new Promise((resolve, reject) => {
     const view = new g.DocsView(g.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(false);
-    new g.PickerBuilder()
+    const picker = new g.PickerBuilder()
       .addView(view)
       .addView(new g.DocsUploadView())
       .enableFeature(g.Feature.MULTISELECT_ENABLED)
       .setOAuthToken(cfg.token).setDeveloperKey(cfg.apiKey.trim()).setAppId(cfg.appId.trim()).setOrigin(window.location.origin)
       .setTitle('Attach from Google Drive')
       .setCallback((data) => {
+        if ([g.Action.PICKED,g.Action.CANCEL,'error'].includes(data.action) || data.error) removeClose();
         if (data.action === g.Action.PICKED) resolve(data.docs.map((d) => ({ id: d.id })));
         else if (data.action === g.Action.CANCEL) resolve([]);
         else if (data.action === 'error' || data.error) reject(new Error('Google Picker could not open. Check the key and project number under Settings › Google Drive, or use Files shared with NectarOS.'));
       })
-      .build().setVisible(true);
+      .build();
+    const removeClose = presentPicker(picker, resolve);
   });
 }
 

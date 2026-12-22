@@ -388,6 +388,8 @@ function Editor({ property, canWrite, data, refresh, updated }) {
         >
           <div className={cx('min-w-0 lg:h-[var(--plan-height)]', expanded ? 'h-[64vh]' : 'h-[48vh]')}>
             <PlanCanvas
+              below={floors[floors.indexOf(floor) - 1]}
+              onMoveRoom={(index, position) => edit({ rooms: floor.rooms.map((r,i) => i === index ? { ...r, ...position } : r) })}
               key={floor.id}
               {...{ floor, tool, selection, start, setStart, step, markers, waiting, busy, canWrite }}
               focus={query.floor === floor.id ? selection : null}

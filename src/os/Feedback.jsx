@@ -204,8 +204,8 @@ export default function FeedbackTab({ route, mobileSlot }) {
           </div>
           {error && <p className="mt-1 text-xs text-rose-700">{error}</p>}
           <ul className="-mx-2 mt-3 min-h-0 flex-1 space-y-0.5 overflow-y-auto border-t border-line px-2 pt-2">
-            {items.length === 0 && <li className="px-2 py-2 text-sm text-muted">Nothing on this page yet.</li>}
-            {items.map((it) => (
+            {openCount === 0 && <li className="px-2 py-2 text-sm text-muted">Nothing on this page yet.</li>}
+            {items.filter(it=>it.status==="open").map((it) => (
               <FeedbackItem key={it.id+it.updated_at} item={it}
                 onSaved={(row) => setItems((xs) => xs.map((x) => (x.id === row.id ? row : x)))}
                 onDeleted={(id) => setItems((xs) => xs.filter((x) => x.id !== id))} />

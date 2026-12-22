@@ -203,3 +203,10 @@ table > thead th button {
   letter-spacing: inherit;
   text-transform: inherit;
 }
+
+@media (max-width: 1023px) {
+  html:has([role="dialog"]), body:has([role="dialog"]) { touch-action: pan-y; overflow: hidden; overscroll-behavior: none; }
+  .modal-overlay, [role="dialog"] { touch-action: pan-y; overscroll-behavior: contain; overflow-x: clip; }
+  [role="dialog"] :is(.overflow-auto, .overflow-x-auto) { overflow-x: hidden; }
+  [role="dialog"] :is(input,select,textarea) { font-size: max(16px, 1em); max-width: 100%; }
+}

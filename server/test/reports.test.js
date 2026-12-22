@@ -63,6 +63,13 @@ describe('profit and loss', () => {
     const c = r.entities.find((e) => e.entity_id === company.id);
     expect(c.totals.profit).toBe(7200);
     expect(r.household.profit).toBe(14760);
+    for (const rows of Object.values(r.breakdown)) {
+      expect(rows.reduce((sum,row)=>sum+row.profit,0)).toBe(r.household.profit);
+    }
+    expect(r.breakdown.quarter).toHaveLength(4);
+    const propertyId = j.properties.find(p=>p.name==='12 Oak Street').property_id;
+    const detail = (await call('GET', `/api/reports/books?detail=property&property_id=${propertyId}&from=2026-05-01&to=2026-05-31`)).body;
+    expect(detail.lines.map(l=>Number(l.amount))).toEqual([-1440,12000]);
   });
 
   it('splits personal profits by the tax split, and shows company profit separately', async () => {
