@@ -178,6 +178,7 @@ move a lead to an offer in two taps, and every agent conversation is on the cont
 - [x] Vendor outreach letters (Deals › Outreach: paste addresses or pick deals, print, follow-ups, reply → deal + vendor contact); licensing and Article 4 checks; deal post-mortems (project page Review)
 
 ## Phase 4: Agent operations (Hermes)
+ - [x] Handle Vapi reports after imports, batch history reads and show verified delivery.
 
 **Done when:** Hermes drafts the routine work overnight and the owner approves it from the Today
 page or Home Assistant, with token spend under the monthly cap.

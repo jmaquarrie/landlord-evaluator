@@ -1,3 +1,4 @@
+import {processCallEvent} from '../src/domain/recipes/calls.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -209,6 +210,22 @@ describe('Calls Inbox & Vapi Sync', () => {
     // Patch urgency & restore
     const patched = JSON.parse((await inject('PATCH', `/api/calls/${deviceCall.id}`, { urgency: 'urgent' })).body);
     expect(patched.triage.urgency).toBe('urgent');
+  });
+
+  it('handles a history-first report once and requires a customer turn for opt-out', async () => {
+    let triggers = 0;
+    const receive = (id,speaker) => processCallEvent(db,{
+      provider:'vapi',providerCallId:id,direction:'inbound',fromNumber:'+447700900222',
+      transcript:[{speaker,text:'Stop calling'}],extracted:{doNotCall:true},
+    },{onInboundTrigger:async()=>{triggers++}});
+    const dnc = async () => (await db.query("SELECT do_not_call FROM contacts WHERE id='c1'")).rows[0].do_not_call;
+    await receive('explanation','assistant');
+    expect(await dnc()).toBe(false);
+    triggers=0;
+    expect((await receive('vapi-call-1','caller')).inbox_state).toBe('archived');
+    expect((await receive('vapi-call-1','caller')).duplicate).toBe(true);
+    expect(triggers).toBe(1);
+    expect(await dnc()).toBe(true);
   });
 
   it('forbids non-owner members from accessing calls inbox endpoints', async () => {
