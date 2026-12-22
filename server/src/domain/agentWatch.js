@@ -42,6 +42,18 @@ function rentDue(tenancies, period, increases) {
   return round2(due);
 }
 
+/** The middle asking rent for homes of the same size nearby, once there are enough real adverts. */
+export async function localRent(db, p, { on, settings }) {
+  const need = Number(settings.listing_intake?.minRentComps) || 3;
+  const sector = postcodeSector(p.postcode || '');
+  if (!sector || p.beds === null || p.beds === undefined) return { count: 0, need, sector: sector || null, beds: p.beds ?? null, middle: null };
+  const since = addDays(on, -Math.round((Number(settings.listing_intake?.rentCompMonths) || 12) * 30.44));
+  // Area averages saved by the rent lookup are not homes.
+  const rents = (await db.query("SELECT rent_monthly FROM rent_comparables WHERE sector = $1 AND beds = $2 AND seen_on >= $3 AND COALESCE(listing_key, '') NOT LIKE 'ons-voa:%' ORDER BY rent_monthly", [sector, p.beds, since])).rows.map((r) => Number(r.rent_monthly));
+  const half = Math.floor(rents.length / 2);
+  return { count: rents.length, need, sector, beds: p.beds, middle: rents.length < need ? null : rents.length % 2 ? rents[half] : (rents[half - 1] + rents[half]) / 2 };
+}
+
 /** Work out every question there is to ask, from the records alone. */
 export async function findQuestions(db, { on = calendarDay(new Date()) } = {}) {
   const settings = await latestSettings(db, on);
@@ -229,17 +241,13 @@ export async function findQuestions(db, { on = calendarDay(new Date()) } = {}) {
   }
 
   // ---- Rent below similar homes nearby ----
-  const need = Number(settings.listing_intake?.minRentComps) || 3;
-  const since = addDays(on, -Math.round((Number(settings.listing_intake?.rentCompMonths) || 12) * 30.44));
   for (const t of tenancies.filter((x) => ['current', 'periodic'].includes(x.status) && monthlyRent(x))) {
     const p = prop.get(t.property_id);
     const agent = t.agent_contact_id || p?.letting_agent_id;
-    const sector = p && postcodeSector(p.postcode || '');
-    if (!p || !agent || p.beds === null || !sector) continue;
-    // Real adverts only: area averages saved by the rent lookup are not homes.
-    const rents = (await db.query("SELECT rent_monthly FROM rent_comparables WHERE sector = $1 AND beds = $2 AND seen_on >= $3 AND COALESCE(listing_key, '') NOT LIKE 'ons-voa:%' ORDER BY rent_monthly", [sector, p.beds, since])).rows.map((r) => Number(r.rent_monthly));
-    if (rents.length < need) continue;
-    const middle = rents.length % 2 ? rents[(rents.length - 1) / 2] : (rents[rents.length / 2 - 1] + rents[rents.length / 2]) / 2;
+    if (!p || !agent) continue;
+    const near = await localRent(db, p, { on, settings });
+    if (!near.middle) continue;
+    const { middle, sector } = near;
     const rent = monthlyRent(t);
     if (rent >= middle * (1 - Number(cfg.lowRentPercent ?? 10) / 100)) continue;
     if (p.nation === 'england') {
@@ -248,7 +256,7 @@ export async function findQuestions(db, { on = calendarDay(new Date()) } = {}) {
     }
     add({
       key: `low:${t.id}:${rent}`, kind: 'low_rent', agent, property_id: p.id, amount: round2((middle - rent) * 12),
-      title: `Rent may be low at ${p.name}`, detail: `${gbp(rent)} a month. ${rents.length} adverts for ${plural(p.beds, 'bedroom')} in ${sector} have a middle asking rent of ${gbp(middle)}.`,
+      title: `Rent may be low at ${p.name}`, detail: `${gbp(rent)} a month. ${near.count} adverts for ${plural(p.beds, 'bedroom')} in ${sector} have a middle asking rent of ${gbp(middle)}.`,
       ask: `${p.name}: the rent is ${gbp(rent)} a month, but similar homes nearby are advertised at about ${gbp(middle)}. What do you think the market rent is?`, href: p.nation === 'england' ? '#/rental-rules/requests' : `#/property/${p.id}/tenancy`,
     });
   }

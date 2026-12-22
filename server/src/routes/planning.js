@@ -2,11 +2,14 @@
 //   GET  /api/goals/progress                    goals with current value, expected, on pace, projected date
 //   GET  /api/metrics?entity_id=                current value of each goal metric
 //   GET  /api/properties/:id/sell-vs-hold?years=&houseGrowthPercent=&...
+//   GET  /api/properties/:id/advice?years=&newRate=   what to do with it, and what would change that (owner)
+//   GET  /api/advice?entity_id=                 the same in a line for each property (owner)
 //   GET  /api/area-flags?postcode=              licensing and Article 4 rules matching a postcode
 //   GET  /api/calendar/link   POST /api/calendar/rotate   (owner)
 //   GET  /api/calendar/feed/:token.ics          public, the token is the secret
 import { badRequest, notFound } from '../domain/errors.js';
 import { requireOwner } from '../domain/access.js';
+import { portfolioAdvice, propertyAdvice } from '../domain/advice.js';
 import { goalProgress, metrics, sellVsHold } from '../domain/planning.js';
 import { calendarEvents, calendarToken, pushCalendarSync, syncInboundCalendars, toIcs, tokenMatches } from '../domain/calendar.js';
 import { setting } from '../domain/settings.js';
@@ -38,6 +41,23 @@ export default async function planningRoutes(app, { db, fetchImpl = fetch }) {
     const r = await sellVsHold(db, req.params.id, { overrides });
     if (!r) throw notFound('Property not found');
     return r;
+  });
+
+  app.get('/api/properties/:id/advice', async (req) => {
+    requireOwner(accessOf(req));
+    const between = (k, lo, hi) => {
+      if (req.query[k] === undefined || req.query[k] === '') return null;
+      const v = Number(req.query[k]);
+      if (!Number.isFinite(v) || v < lo || v > hi) throw badRequest(`${k} must be from ${lo} to ${hi}`);
+      return v;
+    };
+    const r = await propertyAdvice(db, req.params.id, { years: between('years', 1, 30), newRate: between('newRate', 0.1, 25) });
+    if (!r) throw notFound('Property not found');
+    return r;
+  });
+  app.get('/api/advice', async (req) => {
+    requireOwner(accessOf(req));
+    return portfolioAdvice(db, { entityIds: req.query.entity_id ? [String(req.query.entity_id)] : null });
   });
 
   app.get('/api/area-flags', async (req) => {
