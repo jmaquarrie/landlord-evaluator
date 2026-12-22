@@ -329,6 +329,7 @@ One pull request each, in this order. Each one makes something the app already k
 - [x] Ask does the work: adds and edits records, budget lines, reports and recipes with Undo, drafts emails to check, and explains each recipe step by step. It has no way to send, call or text (`server/src/domain/assistant.js`, migration 060).
 - [x] Files in Ask: add, paste or drop a file; it is read, answered from, and saved to the page, a named record or one just created. Certificates, policies and similar go through the Scans rules (`assistantFiles.js`, migration 061).
 - [x] What to do with a property: keep, refinance, sell, raise the rent or move to a company. One answer from real costs in the books, the figures behind it, and what would change it. Property › What to do, Portfolio › What to do, and in Ask (`holding.js`, `advice.js`, migration 062).
+- [x] Simpler menus: six tabs at most on any page, the rest as sections that open in place (`src/lib/pageSections.js`). Old links still work.
 - [ ] Lender pack with documents and a list of gaps.
 - [ ] Daily brief and phone alerts.
 

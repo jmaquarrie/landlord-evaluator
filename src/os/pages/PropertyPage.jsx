@@ -6,7 +6,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, Modal, Notice, Row, Segmented, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink, Heading, Caret, Input } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Sections, Segmented, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink, Heading, Caret, Input } from '../../components/ui.jsx';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
@@ -19,6 +19,7 @@ import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
 import { AreaFlags } from './PlanningPage.jsx';
 import { WhatToDo } from './AdvicePage.jsx';
+import { PROPERTY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { PropertyArea } from './AreaPage.jsx';
 import { useBooks } from './Books.jsx';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
@@ -28,62 +29,36 @@ import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, 
 import { PropertyRentalRules } from './RentalRulesPage.jsx';
 import { Journey } from './Investor.jsx';
 import { TranscriptModal, formatLondonDateTime } from '../components/CallsInbox.jsx';
-const TABS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'floor-plan', label: 'Floor plan' },
-  { id: 'maintenance', label: 'Maintenance' },
-  { id: 'tenancy', label: 'Tenancy' },
-  { id: 'compliance', label: 'Compliance' },
-  { id: 'value', label: 'Value' },
-  { id: 'loans', label: 'Loans' },
-  { id: 'insurance', label: 'Insurance' },
-  { id: 'money', label: 'Money' },
-  { id: 'invoices', label: 'Invoices' },
-  { id: 'emails', label: 'Emails' },
-  { id: 'area', label: 'Area' },
-  { id: 'sell', label: 'What to do' },
-  { id: 'documents', label: 'Documents' },
-  { id: 'activity', label: 'Activity' },
-];
 
 export { tenancyFlags };
 export default function PropertyPage({ id, tab }) {
   return (
     <RequireServer title="Property">
-      <Property id={id} tab={TABS.some((t) => t.id === tab) ? tab : 'overview'} />
+      <Property id={id} address={tab} />
     </RequireServer>
   );
 }
 
-function Property({ id, tab }) {
+function Property({ id, address }) {
   const session = useSession();
   const prop = useLoad(() => api.get(`/api/properties/${id}`), id);
   if (prop.loading) return <Loading />;
   if (prop.error) return <ErrorNotice error={prop.error} />;
   const p = prop.data;
   const canWrite = session.canWrite(p.entity_id);
-  const planning = tab === 'floor-plan' || tab === 'maintenance';
-  return (
-    <>
-      <BackLink className="lg:hidden" href="#/portfolio/properties">Portfolio</BackLink>
-      <PageHeader
-        title={p.name}
-        subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label, p.strategy && p.strategy !== 'single_let' ? STRATEGIES.find((s) => s.value === p.strategy)?.label : null].filter(Boolean).join(' · ')}
-        switcher={false}
-        actions={<><EntityChip id={p.entity_id} /><RecordRecipe type="property" record={p}/></>}
-      />
-      {!planning && p.postcode && <div className="-mt-1.5 mb-3"><AreaFlags postcode={p.postcode} /></div>}
-      <div className="mb-3">
-        <Tabs tabs={session.isOwner ? TABS : TABS.filter((t) => t.id !== 'activity' && t.id !== 'emails')} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
-      </div>
-      {planning && <PropertyPlan key={id+tab} property={p} canWrite={canWrite} historyOnly={tab==='maintenance'} />}
-      {session.isOwner && tab === 'activity' && <Journey p={p} />}
-      {tab === 'activity' && <PropertyLogCard propertyId={p.id} />}
-      {tab === 'overview' && <Overview p={p} canWrite={canWrite} reload={prop.reload} />}
-      {tab === 'tenancy' && <><Tenancy p={p} canWrite={canWrite} />{p.nation === 'england' && <PropertyRentalRules propertyId={p.id} />}</>}
-      {tab === 'value' && <Value p={p} canWrite={canWrite} />}
-      {tab === 'compliance' && <Compliance p={p} canWrite={canWrite} />}
-      {tab === 'loans' && (
+  const tabs = tabsFor(PROPERTY_TABS, session.isOwner);
+  const { tab, section } = findSection(tabs, address);
+  const parts = {
+    overview: () => <Overview p={p} canWrite={canWrite} reload={prop.reload} />,
+    'floor-plan': () => <PropertyPlan property={p} canWrite={canWrite} />,
+    area: () => <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />,
+    tenancy: () => <><Tenancy p={p} canWrite={canWrite} />{p.nation === 'england' && <PropertyRentalRules propertyId={p.id} />}</>,
+    compliance: () => <Compliance p={p} canWrite={canWrite} />,
+    maintenance: () => <PropertyPlan property={p} canWrite={canWrite} historyOnly />,
+    money: () => <Money p={p} />,
+    sell: () => <WhatToDo p={p} />,
+    value: () => <Value p={p} canWrite={canWrite} />,
+    loans: () => (
         <RecordSection title="Loans" path="loans" query={{ property_id: id }}
           fields={LOAN_FIELDS} defaults={{ property_id: id, entity_id: p.entity_id }} customType="loan" canWrite={canWrite} addLabel="Add loan" showCustom
           columns={[
@@ -93,8 +68,8 @@ function Property({ id, tab }) {
             { key: 'fixed_until', label: 'Fixed until', render: (l) => (l.fixed_until ? <Tag tone={dueTone(l.fixed_until, 183)}>{dayMonth(l.fixed_until)}</Tag> : '—') },
             { key: 'pg', label: 'Guaranteed by', render: (l) => l.personal_guarantee_by?.join(', ') || '—' },
           ]} />
-      )}
-      {tab === 'insurance' && (
+    ),
+    insurance: () => (
         <RecordSection title="Insurance" path="insurance" query={{ property_id: id }} fields={INSURANCE_FIELDS}
           defaults={{ property_id: id, entity_id: p.entity_id }} customType="insurance" canWrite={canWrite} addLabel="Add policy" showCustom
           columns={[
@@ -106,18 +81,31 @@ function Property({ id, tab }) {
             ) },
             { key: 'rebuild_cost', label: 'Rebuild cost', align: 'right', render: (x) => money(x.rebuild_cost) },
           ]} />
-      )}
-      {tab === 'money' && <Money p={p} />}
-      {tab === 'invoices' && (
+    ),
+    invoices: () => (
         <div className="space-y-3 sm:space-y-4">
           <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />
           <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} title="Service charges" tag="service-charge" empty="No service charge reports yet. Upload or drop them here." />
         </div>
-      )}
-      {tab === 'emails' && (session.isOwner ? <PropertyEmails p={p} /> : <Notice>Only owners can view linked emails.</Notice>)}
-      {tab === 'area' && <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />}
-      {tab === 'sell' && (session.isOwner ? <WhatToDo p={p} /> : <Notice>Only owners can see this.</Notice>)}
-      {tab === 'documents' && <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />}
+    ),
+    documents: () => <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />,
+    emails: () => <PropertyEmails p={p} />,
+    activity: () => <><Journey p={p} /><PropertyLogCard propertyId={p.id} /></>,
+  };
+  return (
+    <>
+      <BackLink className="lg:hidden" href="#/portfolio/properties">Portfolio</BackLink>
+      <PageHeader
+        title={p.name}
+        subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label, p.strategy && p.strategy !== 'single_let' ? STRATEGIES.find((s) => s.value === p.strategy)?.label : null].filter(Boolean).join(' · ')}
+        switcher={false}
+        actions={<><EntityChip id={p.entity_id} /><RecordRecipe type="property" record={p}/></>}
+      />
+      {tab.id !== 'maintenance' && p.postcode && <div className="-mt-1.5 mb-3"><AreaFlags postcode={p.postcode} /></div>}
+      <div className="mb-3">
+        <Tabs tabs={tabs} active={tab.id} onChange={(t) => navigate(`/property/${id}/${t}`)} />
+      </div>
+      <Sections key={tab.id} name={`property:${tab.id}`} sections={tab.sections} wanted={section}>{(part) => parts[part]()}</Sections>
     </>
   );
 }

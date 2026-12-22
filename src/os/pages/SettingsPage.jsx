@@ -4,6 +4,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ChaserSettings } from './AssistantPage.jsx';
 import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
+import { navigate } from '../../router.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
@@ -75,8 +76,8 @@ export default function SettingsPage({ section = 'server' }) {
   const active = SECTIONS.some((s) => s.id === wanted) ? wanted : 'server';
   const link = (s) => (
     <a key={s.id} href={`#/settings/${s.id}`} aria-current={active === s.id ? 'page' : undefined}
-      className={cx('-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium lg:mb-0 lg:rounded-md lg:border-b-0 lg:py-1.5',
-        active === s.id ? 'border-brand text-ink lg:bg-white lg:shadow-sm lg:ring-1 lg:ring-line' : 'border-transparent text-muted hover:text-ink')}>
+      className={cx('whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm font-medium',
+        active === s.id ? 'bg-white text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink')}>
       {s.label}
     </a>
   );
@@ -84,10 +85,13 @@ export default function SettingsPage({ section = 'server' }) {
     <>
       <PageHeader title="Settings" switcher={false} />
       <div className="grid gap-3 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-5">
-        <nav aria-label="Settings" className="no-scrollbar -mx-3.5 flex flex-row gap-0.5 overflow-x-auto border-b border-line px-3.5 sm:mx-0 sm:px-0 lg:flex-col lg:border-b-0">
+        <Picker aria-label="Settings page" className="w-full lg:hidden" value={active} onChange={(e) => navigate(`/settings/${e.target.value}`)}>
+          {GROUPS.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>)}
+        </Picker>
+        <nav aria-label="Settings" className="hidden lg:block">
           {GROUPS.map((g) => (
-            <div key={g.label} className="contents lg:mb-3 lg:flex lg:flex-col lg:gap-0.5">
-              <div className="hidden px-2.5 pb-1 text-2xs font-semibold uppercase tracking-wide text-muted lg:block">{g.label}</div>
+            <div key={g.label} className="mb-3 flex flex-col gap-0.5">
+              <div className="px-2.5 pb-1 text-2xs font-semibold uppercase tracking-wide text-muted">{g.label}</div>
               {g.items.map(link)}
             </div>
           ))}
@@ -742,7 +746,7 @@ const THRESHOLDS = {
   digest: { label: 'Morning digest', fields: { minScore: 'Hide listings scoring under', maxItems: 'Most listings shown', hours: 'Look back (hours)' } },
   follow_up_cadences: { label: 'Follow-up cadence by contact type (days)', dynamic: true },
   chasers: { label: 'Chasers', fields: { complianceLeadDays: 'Chase certificates due within (days)', repeatAfterDays: 'Chase again after (days)', repairLookbackDays: 'Check repairs on statements from the last (days)' } },
-  agent_watch: { label: 'Letting agent watchdog', info: 'What Finance › Letting agents asks about', fields: { toleranceGbp: 'Ignore differences up to (£)', statementGraceDays: 'A statement is late this many days after it was due', slowRepairDays: 'A repair is slow after (days)', lowRentPercent: 'A rent is low when this far under local adverts (%)', askAgainDays: 'Remind me if there is no answer after (days)', replyDays: 'Ask for a reply within (days)', newWithinDays: 'Raise problems up to this many days old' } },
+  agent_watch: { label: 'Letting agent watchdog', info: 'What Finance › Agents and invoices asks about', fields: { toleranceGbp: 'Ignore differences up to (£)', statementGraceDays: 'A statement is late this many days after it was due', slowRepairDays: 'A repair is slow after (days)', lowRentPercent: 'A rent is low when this far under local adverts (%)', askAgainDays: 'Remind me if there is no answer after (days)', replyDays: 'Ask for a reply within (days)', newWithinDays: 'Raise problems up to this many days old' } },
   rental_law: { label: 'Rental rules (England)', info: 'Change these only if the law changes', fields: { registerFeeGbp: 'Landlord register fee a year (£)', registerRemindDays: 'Show register deadlines this many days ahead', registerDetailsDays: 'Days to finish a register entry', renewalRemindDays: 'Show the register renewal this many days ahead', rentNoticeMonths: 'Notice for a rent increase (months)', petReplyDays: 'Days to answer a pet request', petExtraDays: 'Extra days after more information' } },
   capture: { label: 'Scans', toggles: ['photosToAi', 'fromEmail'], info: 'Photos and files you add in Inbox › Scans, and certificates that arrive by email', fields: { reminderDaysBefore: 'Suggest a reminder this many days before a deadline', photosToAi: 'Send photos to your AI model (off: only the text the server reads from them)', fromEmail: 'Turn emailed certificates into a scan to check' } },
   maintenance: { label: 'Following repairs', info: 'Quote, go-ahead, chasers, invoice and payment for maintenance projects', fields: { chaseAfterDays: 'Chase the agent after no news for (days, 0: never)', photosNeeded: 'Photos needed before work counts as finished (0: none)', toleranceGbp: 'Invoice and payment may differ by (£)', vatPercent: 'VAT added when a quote is plus VAT (%)' } },

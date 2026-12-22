@@ -218,7 +218,7 @@ export async function findQuestions(db, { on = calendarDay(new Date()) } = {}) {
     if (looksAfter && periods.length >= 2 && on > expected) {
       add({
         key: `late:${agent}:${end.slice(0, 7)}`, kind: 'statement', agent, title: 'Statement late',
-        detail: `The last one ran to ${ukDate(end)}. If it has arrived, add it in Finance › Statements.`,
+        detail: `The last one ran to ${ukDate(end)}. If it has arrived, add it in Finance › Agents and invoices.`,
         ask: `The last statement I have runs to ${ukDate(end)}. Could you send the next one?`, href: '#/finance/statements',
       });
     }

@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Card, Button, Notice, NumberInput, Segmented, Stat, Tabs, Tag, TextArea, Toggle, cx, TextButton, Heading } from '../../components/ui.jsx';
+import { Card, Button, Notice, NumberInput, Sections, Segmented, Stat, Tag, TextArea, Toggle, cx, TextButton, Heading } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { useSession, entityFilter } from '../session.jsx';
 import { api, openFile, useLoad } from '../api.js';
@@ -128,13 +128,19 @@ export function Journey({ p }) {
   );
 }
 
+const GROWTH_SECTIONS = [
+  { id: 'purchases', label: '12-month purchase plan', hint: 'What to buy, when, and with what' },
+  { id: 'portfolio', label: 'Portfolio and delivery', hint: 'Property health and preferences' },
+  { id: 'planner', label: 'Capital planner', hint: 'Cash and equity over the years ahead', open: true },
+];
+
 export default function Investor() {
   const session = useSession();
   return (
     <RequireServer title="Capital & growth">
       {session.isOwner ? (
         <>
-          <PageHeader title="Capital & growth" eyebrow="Investment planning" switcher={false} />
+          <PageHeader title="Capital and growth" />
           <Business key={hashQuery().deal || 'planner'} />
         </>
       ) : (
@@ -156,7 +162,6 @@ export function Business({ compact = false }) {
   const netWorth = useLoad(() => (!compact ? api.get('/api/reports/net-worth') : Promise.resolve(null)), `growth-nw-${compact}`);
   const { deals, settings, setSettings } = useStore();
   const [draft, setProfile] = useState(null);
-  const [growthTab, setGrowthTab] = useState(() => (query.deal || query.buyer ? 'purchases' : 'planner'));
   const profile = draft ?? settings.investorProfile ?? '';
   if (result.loading) return compact ? null : <Loading />;
   if (result.error) return <ErrorNotice error={result.error} onRetry={result.reload} />;
@@ -286,19 +291,9 @@ export function Business({ compact = false }) {
       )}
       {!compact && (
         <>
-          <Tabs
-            active={growthTab}
-            onChange={setGrowthTab}
-            tabs={[
-              { id: 'planner', label: 'Capital Planner' },
-              { id: 'purchases', label: '12-month purchase plan' },
-              { id: 'portfolio', label: 'Portfolio & delivery' },
-            ]}
-          />
-          {growthTab === 'planner' && (
-            <MultiYearPlanner forecasts={forecasts} netWorth={netWorth.data} />
-          )}
-          {growthTab === 'purchases' && (
+          <Sections name="growth" sections={GROWTH_SECTIONS} wanted={query.deal || query.buyer ? 'purchases' : null}>{(part) => ({
+            planner: () => <MultiYearPlanner forecasts={forecasts} netWorth={netWorth.data} />,
+            purchases: () => (
             <PurchasePlanner
               forecasts={forecasts}
               projects={projects}
@@ -306,8 +301,8 @@ export function Business({ compact = false }) {
               preferred={session.entity?.id}
               onBuyer={session.setEntityId}
             />
-          )}
-          {growthTab === 'portfolio' && (
+            ),
+            portfolio: () => (
             <div className="space-y-4">
               <Card
                 title="Property health"
@@ -375,7 +370,8 @@ export function Business({ compact = false }) {
               </Card>
               <RefurbHistoryCard />
             </div>
-          )}
+            ),
+          })[part]()}</Sections>
         </>
       )}
     </div>

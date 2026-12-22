@@ -54,6 +54,24 @@ Text sizes ✓. Never write a size in pixels.
 | `text-sm` | 13.5px | Everything else |
 | `text-base` and up | 16px+ | Names and figures, through `Heading`, `Stat` or `size="title"` |
 
+## Finding your way
+
+One main menu, one row of tabs, then the page. ✓ marks what the tests check.
+
+- **At most six tabs on a page ✓, and never two rows of them.** Before adding a tab, ask which tab it
+  is part of and add a section there.
+- Tabs and sections are listed in one place: `src/lib/pageSections.js` for what is on a page,
+  `src/lib/sectionNav.js` for the bar at the top, `src/lib/destinations.js` for the main menu.
+- **Sections** (`Sections`) are rows that open in place, with a few words saying what is inside. The
+  part people come for is `main` (always showing) or starts open, and comes last ✓ so it never pushes
+  the other rows out of sight.
+- A section's id is its address, so any link can open it. Never remove an id ✓: old links, emails and
+  calendar entries use them.
+- **A few full pages that belong together** share one tab. The tab you are on opens a small menu of
+  them ("Deals: Pipeline").
+- A few words on a list row beat a new page: show the answer there and link to the detail.
+- `Segmented` is for seeing the same things another way (list, board), never for moving to other content.
+
 ## Page headers
 
 - **List pages** use the section bar: section name, tabs, (i), page buttons, settings icon. Pass
@@ -184,7 +202,7 @@ Orange. Underlined inside a sentence; on their own, underlined on hover.
 - `Stat` for headline figures (two across on phones).
 - Tabs, chips and stages are one row that scrolls sideways on phones. Tables scroll, cells don't wrap.
 - Loading: `useLoad` keeps the old data on screen. No full-page loader over data already showing.
-- New page: add it to `src/lib/destinations.js`, which feeds the sidebar, phone menu, bottom bar and tabs.
+- New page: first see "Finding your way". Most new things are a section, not a page.
 
 ## Charts
 

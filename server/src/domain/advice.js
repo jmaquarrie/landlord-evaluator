@@ -177,7 +177,7 @@ async function adviseOn(db, ctx, propertyId, { years = null, newRate = null } = 
     h.costs.basis === 'books' && h.costs.categories.some((c) => c.estimated) && { text: `${h.costs.categories.filter((c) => c.estimated).map((c) => c.category).join(' and ')} estimated: none in the books.`, href: at('money') },
     deal.loans.length > 0 && deal.assumed && { text: `No quoted mortgage rate, so ${pc(deal.rate)} (your lender stress rate) is used.`, href: null },
     deal.noLaterRate.length > 0 && { text: `Add the rate ${deal.noLaterRate.join(' and ')} charges once the fix ends. Until then the fixed rate is assumed to carry on.`, href: at('loans') },
-    !h.company && h.owners.some((x) => !x.incomeKnown) && { text: 'An owner\'s other income is missing, so tax may be too low.', href: '#/portfolio/people' },
+    !h.company && h.owners.some((x) => !x.incomeKnown) && { text: 'An owner\'s other income is missing, so tax may be too low.', href: '#/owners/people' },
   ].filter(Boolean);
 
   return {

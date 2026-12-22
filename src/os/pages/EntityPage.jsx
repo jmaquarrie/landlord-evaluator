@@ -75,12 +75,12 @@ function Entity({ id }) {
     }))) return;
     await api.patch(`/api/entities/${e.id}`, { archived_at: new Date().toISOString() });
     await session.reload();
-    navigate('/portfolio/entities');
+    navigate('/owners');
   };
 
   return (
     <>
-      <BackLink className="lg:hidden" href="#/portfolio/entities">Owning entities</BackLink>
+      <BackLink className="lg:hidden" href="#/owners">Owners</BackLink>
       <PageHeader
         title={<span className="inline-flex items-center gap-3"><EntityDot entity={e} className="h-4 w-4" />{e.name}</span>}
         subtitle={`${kindLabel(e.kind)}${e.company_number ? ` · Company ${e.company_number}` : ''}${e.married_couple ? ' · married couple' : ''}`}
