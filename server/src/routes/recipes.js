@@ -656,7 +656,11 @@ export default async function recipeRoutes(
     const cfg = await recipeProviderSettings(db,env);
     const calendar = await setting(db, 'calendar_sync') || {};
     const { rows: [last] } = await db.query(`SELECT max(verified_report_at) AS report,
-      max(verified_report_at) FILTER (WHERE jsonb_array_length(transcript)>0) AS transcript
+      max(verified_report_at) FILTER (WHERE jsonb_array_length(transcript)>0) AS transcript,
+      -- Finished calls found by history sync whose signed report never came. Allow it time to arrive.
+      count(*) FILTER (WHERE history_only AND started_at > now() - interval '7 days'
+        AND started_at + make_interval(secs => duration_sec) < now() - interval '15 minutes')::int AS undelivered,
+      count(*) FILTER (WHERE verified_report_at > now() - interval '7 days')::int AS delivered
       FROM call_records WHERE provider='vapi' AND status<>'queued'`);
     const status = {
       configured: Boolean(secrets.vapiApiKey), assistants: [], phoneNumbers: [],

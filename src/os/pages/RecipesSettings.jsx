@@ -743,11 +743,15 @@ function ProvidersCard({ canEdit }) {
             <p className="mb-2 text-xs text-muted">Saved settings and recent reports. This check places no calls and sends no messages.</p>
             <dl className="grid gap-x-5 sm:grid-cols-2">
               {[...vapiStatus.checks, ['Last verified Vapi report', vapiStatus.last.report ? new Date(vapiStatus.last.report).toLocaleString('en-GB') : 'None received'],
+                ['Webhook delivery, last 7 days', `${vapiStatus.last.delivered || 0} arrived, ${vapiStatus.last.undelivered || 0} missed`],
                 ['Last transcript',vapiStatus.last.transcript ? new Date(vapiStatus.last.transcript).toLocaleString('en-GB') : 'None received']].map(([key,value]) =>
                 <div key={key} className="flex justify-between gap-3 border-t border-line py-2">
                   <dt>{key}</dt><dd className="text-right font-medium">{value}</dd>
                 </div>)}
             </dl>
+            {vapiStatus.last.undelivered > 0 && <Notice tone="warning">
+              Vapi finished {vapiStatus.last.undelivered} call{vapiStatus.last.undelivered === 1 ? '' : 's'} this week without its report reaching NectarOS, so any recipe that starts from an inbound call did not run. Check that the Server URL and secret in Vapi match the address below.
+            </Notice>}
             <p className="break-all text-xs text-muted">{vapiStatus.callback || 'Set PUBLIC_URL to your public HTTPS address before calling.'}</p>
           </div>}
           {vapiStatus?.error && <Notice tone="warning">{vapiStatus.error}</Notice>}
