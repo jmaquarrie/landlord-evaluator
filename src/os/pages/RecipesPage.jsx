@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, EmptyState, Info, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass, Input, Glyph } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { confirmDialog } from '../ConfirmDialog.jsx';
+import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, Table, ActionsMenu } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
@@ -593,6 +593,24 @@ function autoFixInsertApproval(recipe, targetStepId) {
   }
   steps.splice(insertAt, 0, approvalStep);
   return { ...recipe, steps };
+}
+
+const UNNAMED = ['', 'one shot', 'untitled recipe'];
+const isUnnamed = (name) => UNNAMED.includes(String(name || '').trim().toLowerCase());
+
+/** Asks for a name. The suggestion is what the first step does, so just pressing Save is still useful. */
+function askName(recipe, title = recipe.is_one_shot ? 'Name this one shot' : 'Name this recipe') {
+  const first = recipe.steps?.[0];
+  return promptDialog({ title, label: 'Name', value: isUnnamed(recipe.name) ? (first?.name || first?.label || '') : recipe.name,
+    validate: (v) => (isUnnamed(v) ? 'Enter a name you will recognise later.' : undefined) });
+}
+
+/** Rename without opening the recipe. True when it changed. */
+async function renameRecipe(recipe) {
+  const name = await askName(recipe, 'Rename');
+  if (!name || name.trim() === recipe.name) return false;
+  await api.put(`/api/recipes/${recipe.id}`, { name: name.trim() });
+  return true;
 }
 
 /** A copy to edit and run separately. It keeps the steps, limits and attached record, not the runs. */
@@ -2408,13 +2426,20 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     if(recipe.is_one_shot && (!recipe.attached_record_type || !recipe.attached_record_id)) {
       setError(new Error('Choose one target before saving.'));return null;
     }
+    let toSave = recipe;
+    if (isUnnamed(recipe.name)) {
+      const name = await askName(recipe);
+      if (!name) return null;
+      toSave = { ...recipe, name: name.trim() };
+      setRecipe(toSave);
+    }
     setBusy(true);
     setError(null);
     setSavedMsg('');
     try {
       const saved = recipe.id
-        ? await api.put(`/api/recipes/${recipe.id}`, recipe)
-        : await api.post('/api/recipes', recipe);
+        ? await api.put(`/api/recipes/${recipe.id}`, toSave)
+        : await api.post('/api/recipes', toSave);
       setRecipe(saved);
       setDirty(false);
       setSavedMsg(`Saved v${saved.version}`);
@@ -2597,16 +2622,11 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       {/* Mockup Top Bar */}
       <div className="panel flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:px-4">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <a href="#/recipes" className="text-xs font-medium text-muted hover:text-brand">Recipes</a>
+          <a href={recipe.is_one_shot ? '#/recipes/one-shots' : '#/recipes'} className="text-xs font-medium text-muted hover:text-brand">{recipe.is_one_shot ? 'One-shots' : 'Recipes'}</a>
           <span className="text-xs text-muted">/</span>
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            title="Edit recipe name, trigger & attached record"
-            className="truncate font-display text-sm font-bold text-ink hover:text-brand sm:text-base"
-          >
-            {recipe.name || 'Untitled recipe'} <span className="font-normal text-muted">(v{recipe.version || 1})</span>
-          </button>
+          <Input size="sm" aria-label="Name" placeholder={recipe.is_one_shot ? 'Name this one shot' : 'Name this recipe'} maxLength={160}
+            value={isUnnamed(recipe.name) ? '' : recipe.name} onChange={(e) => updateRecipe({ name: e.target.value })} className="w-56 max-w-full font-semibold sm:w-72" />
+          <span className="text-xs text-muted">v{recipe.version || 1}</span>
           <span className={cx(
             'chip ring-1 ring-inset',
             dirty
@@ -2622,13 +2642,13 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         <div className="flex flex-wrap items-center gap-2">
           <RecipeQuickSearch currentId={recipe.id} />
           <SafetyGatePill />
-          {recipe.id && <ActivityButton type="recipe" id={recipe.id}/>}
+          {recipe.id && <ActivityButton size="sm" type="recipe" id={recipe.id}/>}
           {isNew && <Button size="sm" onClick={()=>setDraftOpen(true)}>Build sequence with AI</Button>}
           <Button size="sm" disabled={busy} onClick={() => launchRunModal(true)}>
             Dry run
           </Button>
           {newSteps.length > 0 && <Button size="sm" disabled={busy} onClick={() => launchRunModal(false, true)}>Run all again</Button>}
-          <Button size="sm" disabled={busy || !recipe.name?.trim()} onClick={save}>
+          <Button size="sm" disabled={busy} onClick={save}>
             {busy ? 'Saving…' : savedMsg && !dirty ? savedMsg : dirty ? 'Save*' : 'Save'}
           </Button>
 
@@ -3126,7 +3146,7 @@ function RunTimelineView({ runId }) {
                 <Tag tone="info">{run.record_type}: {run.record_id}</Tag>
               )}
               <SafetyGatePill />
-              <ActivityButton type="recipe_run" id={run?.id}/>
+              <ActivityButton size="sm" type="recipe_run" id={run?.id}/>
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
               <span>Started: {formatLondonTime(run?.started_at)}</span>
@@ -3167,6 +3187,11 @@ function RunTimelineView({ runId }) {
                 <Button size="sm" variant="danger" disabled={busy} onClick={cancelRun}>Cancel</Button>
               </>
             )}
+            {run?.recipe_id && <ActionsMenu size="sm" items={[
+              { label: 'Rename', onClick: () => act(() => renameRecipe({ ...recipe, id: run.recipe_id })) },
+              { label: isFinished && run.one_shot ? 'Add steps or run again' : 'Edit steps', onClick: () => navigate(`/recipes/${run.recipe_id}`) },
+              run.one_shot && { label: 'All one-shots', onClick: () => navigate('/recipes/one-shots') },
+            ]} />}
           </div>
         </div>
         {!isFinished && (
@@ -3671,150 +3696,19 @@ function OneShotsView({ onOpenRun }) {
                     )}
                   </div>
                   <div className="text-xs text-muted">
-                    {r.description || `${(r.steps || []).length} step${(r.steps || []).length === 1 ? '' : 's'}`}
+                    {r.created_at && `Made ${formatLondonTime(r.created_at)} · `}{r.description || `${(r.steps || []).length} step${(r.steps || []).length === 1 ? '' : 's'}`}
                     {r.hidden_after && ` · Auto-hides ${formatLondonTime(r.hidden_after)}`}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Button size="sm" onClick={()=>navigate('/recipes/'+r.id)}>Open builder</Button>
-                  {r.last_run?.id && (
-                    <Button size="sm" onClick={() => onOpenRun(r.last_run.id)}>View run</Button>
-                  )}
-                  <Button size="sm" variant="ghost" onClick={() => cloneOneShot(r)}>Duplicate</Button>
-                  {r.is_one_shot && <Button size="sm" variant="danger" onClick={() => deleteOneShot(r)}>Delete</Button>}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-    </div>
-  );
-}
-
-// ================================================================= Automations (as Recipes) View (F-108)
-
-function mapRuleTriggerToRecipeTrigger(rule) {
-  const raw = String(rule?.trigger || rule?.event || '').toLowerCase();
-  if (raw.includes('email')) return { kind: 'inboundEmail', match: {} };
-  if (raw.includes('call')) return { kind: 'inboundCall', match: {} };
-  if (raw.includes('schedule') || raw.includes('cron') || raw.includes('daily') || raw.includes('weekly')) {
-    return { kind: 'schedule', cron: '0 9 * * 1' };
-  }
-  return { kind: 'manual' };
-}
-
-function AutomationsAsRecipesView({ onConverted }) {
-  const rulesLoad = useLoad(() => api.get('/api/automation-rules', { sort: 'name' }), 'automations-rules');
-  const [busyId, setBusyId] = useState(null);
-  const [error, setError] = useState(null);
-
-  const rules = Array.isArray(rulesLoad.data) ? rulesLoad.data : rulesLoad.data?.rules || [];
-
-  const toggleRule = async (rule, patch) => {
-    setBusyId(rule.id);
-    setError(null);
-    try {
-      const updated = await api.patch(`/api/automation-rules/${rule.id}`, patch);
-      rulesLoad.setData((prev) => (Array.isArray(prev) ? prev.map((r) => (r.id === rule.id ? { ...r, ...updated, ...patch } : r)) : prev));
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const convertToRecipe = async (rule) => {
-    setBusyId(rule.id);
-    setError(null);
-    try {
-      const steps = [];
-      if (rule.needs_approval) {
-        steps.push({
-          id: 'approve_1',
-          type: 'approval.ask',
-          name: `Approve: ${rule.name}`,
-          label: `Approve: ${rule.name}`,
-          config: { title: rule.name, summary: rule.description || rule.action || 'Approve automated action', expiresInHours: 48 },
-        });
-      }
-      steps.push({
-        id: 'notify_1',
-        type: 'notify',
-        name: rule.name || 'Automation action',
-        label: rule.name || 'Automation action',
-        config: {
-          title: rule.name || 'Automation triggered',
-          message: rule.description || rule.action || 'Converted from automation rule',
-          priority: 'default',
-        },
-      });
-      const created = await api.post('/api/recipes', {
-        name: rule.name || 'Converted automation',
-        description: rule.description || `Converted from automation rule (${rule.trigger || 'manual'})`,
-        trigger: mapRuleTriggerToRecipeTrigger(rule),
-        steps,
-        enabled: Boolean(rule.enabled),
-      });
-      if (created?.id) onConverted(created);
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  return (
-    <div className="space-y-3">
-      <Notice tone="info">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>
-            New automations are made as recipes, with approvals and a run timeline.
-          </span>
-          <Button size="sm" variant="primary" onClick={() => navigate('/recipes/new')}>New automation</Button>
-        </div>
-      </Notice>
-
-      <ErrorNotice error={error || rulesLoad.error} onRetry={rulesLoad.reload} />
-
-      <Card title="Automations (as recipes)" info="Toggle legacy automation rules or convert any rule into an editable visual recipe">
-        {rulesLoad.loading ? (
-          <Loading />
-        ) : rules.length === 0 ? (
-          <EmptyState
-            title="No legacy automation rules"
-            body="Create a new automation directly as a recipe from the Recipes tab."
-          />
-        ) : (
-          <div className="divide-y divide-line">
-            {rules.map((rule) => (
-              <div key={rule.id} className="flex flex-col gap-2.5 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-sm font-semibold text-ink">{rule.name}</span>
-                    {rule.trigger && <Tag>{rule.trigger}</Tag>}
-                    {rule.needs_approval && <Tag tone="warning">Asks approval</Tag>}
-                  </div>
-                  {rule.description && <p className="text-xs text-muted">{rule.description}</p>}
-                  {rule.action && <p className="text-2xs text-muted">Action: {rule.action}</p>}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <Toggle
-                    label="Enabled"
-                    disabled={busyId === rule.id}
-                    checked={Boolean(rule.enabled)}
-                    onChange={(enabled) => toggleRule(rule, { enabled })}
-                  />
-                  <Toggle
-                    label="Ask first"
-                    disabled={busyId === rule.id}
-                    checked={Boolean(rule.needs_approval)}
-                    onChange={(needs_approval) => toggleRule(rule, { needs_approval })}
-                  />
-                  <Button size="sm" variant="primary" disabled={busyId === rule.id} onClick={() => convertToRecipe(rule)}>
-                    Convert to recipe
-                  </Button>
+                  {r.last_run?.id && <Button size="sm" onClick={() => onOpenRun(r.last_run.id)}>View run</Button>}
+                  <ActionsMenu size="sm" items={[
+                    { label: 'Edit steps', onClick: () => navigate(`/recipes/${r.id}`) },
+                    { label: 'Rename', onClick: async () => { try { if (await renameRecipe(r)) reload(); } catch (e) { setError(e); } } },
+                    { label: 'Duplicate', onClick: () => cloneOneShot(r) },
+                    r.is_one_shot && 'divider',
+                    r.is_one_shot && { label: 'Delete', danger: true, onClick: () => deleteOneShot(r) },
+                  ]} />
                 </div>
               </div>
             ))}
@@ -3888,7 +3782,7 @@ function parseRecipesHash() {
     return { sub: 'runs', runId: parts[2] || null };
   }
   if (parts[1] === 'one-shots') return { sub: 'one-shots', runId: null };
-  if (parts[1] === 'automations') return { sub: 'automations', runId: null };
+  if (parts[1] === 'automations') return { sub: 'recipes', runId: null }; // an old address
   if (parts[1]) return { sub: 'editor', recipeId: parts[1], runId: null };
   return { sub: 'recipes', runId: null };
 }
@@ -3914,14 +3808,13 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
   }, []);
 
   const resolvedRunId = runId || hashState.runId || null;
-  const effectiveId = id ?? hashState.recipeId ?? null;
+  const effectiveId = (id === 'automations' ? null : id) ?? hashState.recipeId ?? null;
   const activeTabProp = tab || initialTab || null;
 
   const isRunsTab = !resolvedRunId && (effectiveId === 'runs' || hashState.sub === 'runs' || activeTabProp === 'runs');
   const isOneShotsTab = !resolvedRunId && (effectiveId === 'one-shots' || hashState.sub === 'one-shots' || activeTabProp === 'one-shots');
-  const isAutomationsTab = !resolvedRunId && (effectiveId === 'automations' || hashState.sub === 'automations' || activeTabProp === 'automations');
-  const isEditor = !resolvedRunId && Boolean(effectiveId && !['runs', 'one-shots', 'automations'].includes(effectiveId));
-  const showLibrary = session.status === 'ready' && session.isOwner && !resolvedRunId && !isEditor && !isRunsTab && !isOneShotsTab && !isAutomationsTab;
+  const isEditor = !resolvedRunId && Boolean(effectiveId && !['runs', 'one-shots'].includes(effectiveId));
+  const showLibrary = session.status === 'ready' && session.isOwner && !resolvedRunId && !isEditor && !isRunsTab && !isOneShotsTab;
 
   const recipesLoad = useLoad(
     () => (showLibrary ? api.get('/api/recipes') : Promise.resolve([])),
@@ -4066,8 +3959,6 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
           />
         ) : isOneShotsTab ? (
           <OneShotsView onOpenRun={(rid) => navigate(`/recipes/runs/${rid}`)} />
-        ) : isAutomationsTab ? (
-          <AutomationsAsRecipesView onConverted={(created) => navigate(`/recipes/${created.id}`)} />
         ) : isRunsTab ? (
           <RunsListView />
         ) : (

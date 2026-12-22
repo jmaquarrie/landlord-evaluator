@@ -1,3 +1,4 @@
+import { linkEmail } from '../domain/recordEmails.js';
 import { todaySummary } from '../domain/todayWork.js';
 import { floorPlanRoutes } from './floorPlan.js';
 import { booksEntities, booksLines } from '../domain/freeagentMirror.js';
@@ -158,6 +159,15 @@ export default async function recordRoutes(app, { db, companiesHouseKey = proces
   app.get('/api/:type/:id', async (req) => getRecord(db, req.params.type, req.params.id, { access: accessOf(req) }));
   app.post('/api/:type', async (req, reply) => {
     reply.code(201);
+    // ?from_email=ID: made while looking at an email, so link the two (F-360).
+    if (req.query.from_email) {
+      requireOwner(accessOf(req));
+      return db.transaction(async (tx) => {
+        const saved = await createRecord(tx, req.params.type, req.body || {}, { access: accessOf(req) });
+        await linkEmail(tx, { type: req.params.type, id: saved.id, emailId: req.query.from_email });
+        return saved;
+      });
+    }
     if (req.params.type === 'tasks') return db.transaction(tx => createRecord(tx, 'tasks', req.body || {}, {access:accessOf(req)}));
     if (req.params.type === 'contacts' && req.body?.email) return db.transaction(async (tx) => {
       const contact = await createRecord(tx, 'contacts', req.body, { access: accessOf(req) });

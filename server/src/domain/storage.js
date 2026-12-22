@@ -44,6 +44,13 @@ export function driveConfig(env = process.env) {
   };
 }
 
+const DRIVE_SAID = {
+  401: 'Google Drive sign-in has ended. Connect again in Settings › Google Drive.',
+  403: 'Google Drive would not let NectarOS read that file. Check the project number in Settings › Google Drive, then pick the file again.',
+  429: 'Google Drive is busy. Try again in a minute.',
+};
+const MAX_FETCH = 60 * 1024 * 1024; // bigger files stay in Drive: reading one could use up the server's memory
+
 const exists = async (file) => stat(file).then(() => true, () => false);
 
 export function createStorage({ db, dir, env = process.env, fetchImpl = fetch }) {
@@ -76,8 +83,15 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
   }
 
   async function drive(url, init = {}) {
-    const res = await fetchImpl(url, { ...init, headers: { ...(init.headers || {}), authorization: `Bearer ${await token()}` } });
-    if (!res.ok && res.status !== 404) throw new HttpError(502, `Google Drive replied ${res.status}`);
+    const authorization = `Bearer ${await token()}`;
+    let res;
+    try {
+      // Never wait on Google for ever: whatever sits in front of the app gives up first and shows a bare 502.
+      res = await fetchImpl(url, { signal: AbortSignal.timeout(url.startsWith(UPLOAD) || url.includes('alt=media') ? 120000 : 15000), ...init, headers: { ...(init.headers || {}), authorization } });
+    } catch {
+      throw new HttpError(502, 'The server could not reach Google Drive. Try again in a minute.');
+    }
+    if (!res.ok && res.status !== 404) throw new HttpError(502, DRIVE_SAID[res.status] || `Google Drive replied ${res.status}`);
     return res;
   }
 
@@ -154,6 +168,7 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
     /** A local path for the file, fetching it back from Drive when only Drive has it. */
     async localFile(att) {
       const file = path.join(dir, att.storage_key);
+      if (att.storage === 'link') throw badRequest('This is a web link, not a file');
       if (await exists(file)) return file;
       if (!att.drive_file_id) throw new HttpError(404, 'The file is missing from the server');
       const res = await drive(`${FILES}/${encodeURIComponent(att.drive_file_id)}?alt=media`);
@@ -184,7 +199,7 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
     /** Copies files not yet in Drive, then tidies local copies. For "Copy to Drive" and a nightly n8n call. */
     async push({ limit = 200 } = {}) {
       if (!(await useDrive())) throw badRequest('Turn on Google Drive storage first');
-      const rows = (await db.query('SELECT * FROM attachments WHERE drive_file_id IS NULL ORDER BY created_at LIMIT $1', [limit])).rows;
+      const rows = (await db.query("SELECT * FROM attachments WHERE drive_file_id IS NULL AND storage <> 'link' ORDER BY created_at LIMIT $1", [limit])).rows;
       let copied = 0;
       let failed = 0;
       for (const a of rows) {
@@ -255,6 +270,9 @@ export function createStorage({ db, dir, env = process.env, fetchImpl = fetch })
       if (res.status === 404) throw badRequest('That Drive file could not be read. Pick it again.');
       return res.json();
     },
+
+    /** Is this Drive file small enough to read here? */
+    readable: (meta) => !(Number(meta.size) > MAX_FETCH),
 
     /** Lists files and subfolders inside a linked Google Drive folder when Drive is connected. */
     async listFolder(folderId, { q, pageToken } = {}) {

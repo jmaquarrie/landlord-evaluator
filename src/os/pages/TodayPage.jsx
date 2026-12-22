@@ -15,6 +15,7 @@ import DailyBrief from '../components/DailyBrief.jsx';
 const MonthsChart = lazy(() => import('./Books.jsx').then((m) => ({ default: m.MonthsChart })));
 const PendingApprovalsStrip = lazy(() => import('../components/CallsInbox.jsx').then((m) => ({ default: m.PendingApprovalsStrip })));
 
+const BRIEF = 'Do these first';
 const DayContext=createContext(null);
 function TodayLayout({children}) {
   const session=useSession();
@@ -97,20 +98,20 @@ function SparkleIcon() {
   );
 }
 
-function KpiLink({ onReview, expanded, href, label, value, hint, tone = 'neutral' }) {
+// The heading folds the box away; the figure opens what it counts.
+function KpiLink({ onOpen, href, label, value, hint, tone = 'neutral' }) {
   const cards=useContext(DayContext);
-  const closed=cards?.hidden.includes(label);
+  const closed=!!cards?.hidden.includes(label);
   const valueTone = tone === 'danger' ? 'text-rose-700' : tone === 'accent' ? 'text-brand' : 'text-ink';
+  const heading = <span className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{label}</span>;
   return (
-    <section
-      onClick={e=>{if(!e.target.closest('button,a')) { if(closed) cards.toggle(label); else onReview?.(); }}}
-      className={cx("panel group min-w-0 px-3.5 py-2.5 transition hover:border-brand/50 hover:shadow-card-hover",closed && 'cursor-pointer self-start')}
-    >
-      <button type="button" aria-expanded={onReview && !closed ? expanded : !closed} onClick={()=>onReview && !closed ? onReview() : cards ? cards.toggle(label) : location.hash=href} className="flex w-full items-center justify-between gap-1">
-        <span className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{label}</span>
-        <Caret open={!closed} />
-      </button>
-      {!closed && <a className="block" href={href} onClick={onReview ? e=>{e.preventDefault();onReview();} : undefined}>
+    <section className={cx('panel group min-w-0 px-3.5 py-2.5 transition hover:border-brand/50 hover:shadow-card-hover', closed && 'self-start')}>
+      {cards ? (
+        <button type="button" aria-expanded={!closed} onClick={() => cards.toggle(label)} className="flex w-full items-center justify-between gap-1 text-left">
+          {heading}<Caret open={!closed} />
+        </button>
+      ) : heading}
+      {!closed && <a className="block" href={href} onClick={onOpen ? (e) => { e.preventDefault(); onOpen(); } : undefined}>
       <div className={cx('mt-0.5 truncate font-display text-xl font-bold leading-tight tabular-nums', valueTone)}>
         {value}
       </div>
@@ -446,7 +447,7 @@ function RecipeNotices({ notices, onCleared }) {
 function DueRow({ i }) {
   return (
     <li>
-      <a href={i.href} className="group -mx-1 flex items-center justify-between gap-2 rounded-lg px-1 py-1.5 transition hover:bg-paper/70">
+      <a href={i.href} className="group -mx-1 flex min-h-[44px] items-center justify-between gap-2 rounded-lg px-1 py-1.5 transition hover:bg-paper/70">
         <span className="flex min-w-0 items-center gap-2">
           <span
             aria-hidden="true"
@@ -463,6 +464,19 @@ function DueRow({ i }) {
         <Tag tone={i.tone} className="shrink-0 tabular-nums">{i.badge || (i.due_on ? dueLabel(i.due_on) : i.type === 'agent_watch' ? 'to ask' : 'missing')}</Tag>
       </a>
     </li>
+  );
+}
+
+/** A day as a small tear-off calendar page (F-341). */
+function DayIcon({ day }) {
+  const date = new Date(`${day}T12:00:00Z`);
+  const say = (options) => date.toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
+  return (
+    <span className="flex h-8 w-8 shrink-0 flex-col overflow-hidden rounded-md border border-line bg-white text-center leading-none" title={say({ weekday: 'long', day: 'numeric', month: 'long' })}>
+      <span className="bg-brand py-0.5 text-2xs font-semibold uppercase leading-none text-white" aria-hidden="true">{say({ month: 'short' }).slice(0, 3)}</span>
+      <span className="flex flex-1 items-center justify-center text-xs font-bold tabular-nums text-ink" aria-hidden="true">{date.getUTCDate()}</span>
+      <span className="sr-only">{say({ day: 'numeric', month: 'long' })}</span>
+    </span>
   );
 }
 
@@ -506,8 +520,8 @@ function WeekAheadCard({ items, week, showCalendar }) {
               <ul className="divide-y divide-line/80">
                 {cal.map((v) => (
                   <li key={v.id}>
-                    <a href={v.href} className="group -mx-1 flex items-center gap-3 rounded-lg px-1 py-1.5 text-sm transition hover:bg-paper/70">
-                      <span className="w-12 shrink-0 text-xs tabular-nums text-muted">{dayMonth(calendarDay(v.scheduled_for))}</span>
+                    <a href={v.href} className="group -mx-1 flex min-h-[44px] items-center gap-2 rounded-lg px-1 py-1.5 text-sm transition hover:bg-paper/70">
+                      <DayIcon day={calendarDay(v.scheduled_for)} />
                       <span className="min-w-0 flex-1 truncate font-medium text-ink group-hover:text-brand">{v.title}</span>
                       {v.category && <span className="shrink-0 text-2xs text-brand">{v.category}</span>}
                     </a>
@@ -577,7 +591,8 @@ function Dashboard() {
   const {day}=cards;
   const session = useSession();
   const { deals, settings } = useStore();
-  const [review, setReview] = useState(true);
+  // Counts presses of "Needs attention", so each one brings the full list into view.
+  const [asked, setAsked] = useState(0);
   const researchSummary = useResearchSummary(session.isOwner);
   const filter = { ...entityFilter(session), property_id: session.property?.id };
   // One request answers the whole screen; the server decides what needs attention (attention.js).
@@ -612,7 +627,7 @@ function Dashboard() {
       {session.isOwner && <Suspense fallback={null}><PendingApprovalsStrip cards={cards} onChanged={data.reload} /></Suspense>}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <KpiLink
-          href="#attention" expanded={review} onReview={()=>setReview(!review)}
+          href="#/" onOpen={() => { if (cards.hidden.includes(BRIEF)) cards.toggle(BRIEF); setAsked((n) => n + 1); }}
           label="Needs attention"
           value={String(waitingCount)}
           tone={overdue > 0 || emails.length > 0 ? 'danger' : 'neutral'}
@@ -643,11 +658,9 @@ function Dashboard() {
         </>}
       </div>
       <ErrorNotice error={data.error} onRetry={data.reload} />
-      {review && (
-        <DailyBrief filter={filter} count={attention.length} onClose={() => setReview(false)}>
-          <ul className="divide-y divide-line/80">{attention.map((i) => <DueRow key={i.key} i={i} />)}</ul>
-        </DailyBrief>
-      )}
+      <DailyBrief Card={Card} title={BRIEF} filter={filter} count={attention.length} asked={asked}>
+        <ul className="divide-y divide-line/80">{attention.map((i) => <DueRow key={i.key} i={i} />)}</ul>
+      </DailyBrief>
 
       <RecipeNotices notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />
       <WeekAheadCard items={items.filter((i) => !i.alert)} week={week} showCalendar />

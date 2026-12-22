@@ -1,3 +1,4 @@
+import SourceEmails from '../components/SourceEmails.jsx';
 import { calendarDay, calendarRows } from '../../lib/calendar.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Chip, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton, Heading, Input } from '../../components/ui.jsx';
@@ -7,6 +8,7 @@ import { api, loadAll, openAttachment, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
+import { hashQuery } from '../../router.js';
 import { useStore } from '../../state/store.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 
@@ -102,7 +104,7 @@ function ChecklistPhotoThumb({ att, onDelete }) {
   );
 }
 
-function ScheduleModal({ initialType, dateIso, contacts, companies, properties, outboundEnabled, onClose, onCreated }) {
+function ScheduleModal({ initialType, emailId, dateIso, contacts, companies, properties, outboundEnabled, onClose, onCreated }) {
   const { deals, mergeDeals } = useStore();
   const [eventType, setEventType] = useState(initialType || 'viewing');
   const [mode, setMode] = useState(deals.length ? 'existing' : 'custom');
@@ -145,6 +147,17 @@ function ScheduleModal({ initialType, dateIso, contacts, companies, properties, 
       handlePropertyChange(deal.propertyId);
     }
   };
+
+  // Opened from an email: what is made links back to it, and its subject is a starting title.
+  const fromEmail = emailId ? `?from_email=${encodeURIComponent(emailId)}` : '';
+  useEffect(() => {
+    if (!emailId) return;
+    api.get(`/api/email/${encodeURIComponent(emailId)}`).then(({ email }) => {
+      setTitle((t) => t || String(email.subject || '').replace(/^((re|fw|fwd):\s*)+/i, '').slice(0, 200));
+      if (email.property_id) setPropertyId((p) => p || email.property_id);
+      if (email.contact_id) setContactId((c) => c || email.contact_id);
+    }).catch(() => {});
+  }, [emailId]);
 
   const save = async (e) => {
     e.preventDefault();
@@ -194,7 +207,7 @@ function ScheduleModal({ initialType, dateIso, contacts, companies, properties, 
             tenure: 'freehold',
             notes: '',
           };
-          await api.post('/api/deals', { id: newDealId, stage: 'Viewed', data: fullDeal });
+          await api.post('/api/deals' + fromEmail, { id: newDealId, stage: 'Viewed', data: fullDeal });
           mergeDeals([fullDeal]);
           targetDealId = newDealId;
           vTitle = vTitle || vAddress;
@@ -217,7 +230,7 @@ function ScheduleModal({ initialType, dateIso, contacts, companies, properties, 
         endAt = parsedEnd.toISOString();
       }
 
-      const created = await api.post('/api/viewings', {
+      const created = await api.post('/api/viewings' + fromEmail, {
         deal_id: targetDealId,
         property_id: targetPropertyId,
         event_type: eventType,
@@ -614,6 +627,7 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
   return (
     <Modal open wide title={viewing.title} onClose={onClose}>
       <div className="max-h-[80vh] space-y-4 overflow-y-auto pr-1">
+        <SourceEmails type="viewings" id={viewing.id} />
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-paper p-3 text-sm">
           <div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -944,6 +958,7 @@ function CalendarView({ initialId = null }) {
   const session = useSession();
   const [month, setMonth] = useState(() => calendarDay(Date.now()).slice(0, 7));
   const [eventShortcut,setEventShortcut] = useState(() => location.hash.includes('?event=1'));
+  const [emailId, setEmailId] = useState(() => (eventShortcut && hashQuery().email) || null);
   const [scheduleDate, setScheduleDate] = useState(eventShortcut ? calendarDay(Date.now()) : null);
   const [hidden,setHidden] = useState({});
   const [selectedDay,setSelectedDay]=useState(null);
@@ -1187,9 +1202,10 @@ function CalendarView({ initialId = null }) {
           companies={companies}
           properties={properties}
           outboundEnabled={outboundEnabled}
-          onClose={() => {setEventShortcut(false);setScheduleDate(null);}}
+          emailId={emailId}
+          onClose={() => {setEventShortcut(false);setScheduleDate(null);setEmailId(null);}}
           onCreated={(created) => {
-            setEventShortcut(false); setScheduleDate(null);
+            setEventShortcut(false); setScheduleDate(null); setEmailId(null);
             data.reload();
             setActiveId(created.id);
           }}

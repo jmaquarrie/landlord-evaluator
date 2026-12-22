@@ -14,6 +14,8 @@ import GanttChart from '../components/GanttChart.jsx';
 import SortableTaskRows from '../components/SortableTaskRows.jsx';
 import TaskBoard from '../components/TaskBoard.jsx';
 import TaskEditorModal from '../components/TaskEditorModal.jsx';
+import TaskField from '../components/TaskField.jsx';
+import { useUndo } from '../components/UndoBar.jsx';
 
 const flags = {urgent:'text-rose-600',high:'text-amber-700',normal:'text-sky-700',low:'text-muted'};
 const path = id => id ? '/tasks/'+encodeURIComponent(id) : '/tasks';
@@ -70,6 +72,7 @@ function Workspace({projectId,taskId}) {
   const setOneShotTask=task=>navigate('/recipes/new?once=task&target='+encodeURIComponent(task.id));
   const [error,setError] = useState(null);
   const [busy,setBusy] = useState(false);
+  const [undoBar,offerUndo] = useUndo();
   const people = useMemo(()=>new Map((contacts.data || []).map(c=>[c.id,c.name])),[contacts.data]);
   const propById = useMemo(()=>new Map((propertiesLoad.data || []).map(pr=>[pr.id,pr])),[propertiesLoad.data]);
   const all = projects.data || [];
@@ -140,11 +143,15 @@ function Workspace({projectId,taskId}) {
       setStatus(''); setOwner(''); setSearch('');
     }
   }
-  async function change(t,state) {
-    if (!t || busy || !session.canWrite(byProject.get(t.project_id).entity_id) || statusOf(t)===state) return;
+  async function saveField(t,patch) {
+    if (!t || busy || !session.canWrite(byProject.get(t.project_id).entity_id)) return;
     setBusy(true);setError(null);
-    try { await save(t,statusPatch(t,state)); } catch(e){setError(e);} finally {setBusy(false);}
+    try {
+      await save(t,patch);
+      if (patch.done_at) offerUndo(`“${t.name}” is done.`,()=>saveField(t,statusPatch(t,t.work_state || 'todo')));
+    } catch(e){setError(e);} finally {setBusy(false);}
   }
+  const change = (t,state) => t && statusOf(t)!==state && saveField(t,statusPatch(t,state));
   const toggleProjectCollapse = (pid) => {
     setCollapsedProjects((prev) => {
       const next = new Set(prev);
@@ -165,8 +172,10 @@ function Workspace({projectId,taskId}) {
   const avatar = t => <span title={person(t) || 'Unassigned'} className="flex min-w-0 items-center gap-1.5 text-xs">
     <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-2xs font-bold text-brand">{person(t)?initials(person(t)):'–'}</span>
     <span className="truncate">{person(t)?.split(' ')[0] || 'Unassigned'}</span></span>;
-  const date = t => <span className={cx('text-xs',due(t)?'font-semibold text-rose-700':'text-muted')}>{daysUntil(t.due_on)===0?'Today':dayMonth(t.due_on)}</span>;
+  const date = t => <span className={cx('text-xs',due(t)?'font-semibold text-rose-700':'text-muted')}>{!t.due_on?'—':daysUntil(t.due_on)===0?'Today':dayMonth(t.due_on)}</span>;
   const flag = t => <span className={cx('flex items-center gap-1 text-xs font-medium',flags[t.priority])}><Icon name="Flag"/>{priorities[t.priority]}</span>;
+  const cell = (field,t,shown) => <TaskField field={field} task={t} people={people} onSave={saveField}
+    canWrite={session.canWrite(byProject.get(t.project_id).entity_id)}>{shown}</TaskField>;
   const hints = t => <span className="inline-flex flex-wrap items-center gap-1 text-2xs font-normal text-muted">
     {blocked(t) && !t.done_at && <span className="text-amber-800">Blocked</span>}
     {t.checklist?.length>0 && <span><Glyph name="check" className="mr-0.5 inline !h-3 !w-3" />{t.checklist.filter(c=>c.done).length}/{t.checklist.length}</span>}
@@ -174,6 +183,7 @@ function Workspace({projectId,taskId}) {
   </span>;
 
   return <div className="space-y-2 md:space-y-3">
+    {undoBar}
     <PageHeader title="Projects & tasks" actions={<>
       <span className="hidden text-xs tabular-nums text-muted lg:inline">{rows.filter(t=>!t.done_at).length} open · {rows.filter(due).length} overdue · {rows.filter(t=>t.done_at).length} done</span>
       <Segmented size="sm" label="View" value={view} onChange={v=>{setView(v);sessionStorage.setItem('nectar:taskView',v);}}
@@ -320,8 +330,8 @@ function Workspace({projectId,taskId}) {
                               </div>
 
                             </div>
-                            <div className="hidden md:block">{badge(t)}</div><div className="hidden md:block">{avatar(t)}</div>
-                            <div className="hidden md:block">{date(t)}</div><div className="hidden md:block">{flag(t)}</div>
+                            <div className="hidden md:block">{badge(t)}</div><div className="hidden min-w-0 md:block">{cell('assignee',t,avatar(t))}</div>
+                            <div className="hidden min-w-0 md:block">{cell('due_on',t,date(t))}</div><div className="hidden min-w-0 md:block">{cell('priority',t,flag(t))}</div>
                             <div className="flex items-center justify-end gap-1">
                               <TaskAddMenu
                                 taskName={t.name}

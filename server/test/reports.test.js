@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { connectMemory, connectPostgres, migrate } from '../src/db.js';
 import { buildApp } from '../src/app.js';
-import { mtdQuarters, taxYearOf } from '../src/domain/reports.js';
+import { mtdPack, mtdQuarters, taxYearOf } from '../src/domain/reports.js';
 
 let db;
 let app;
@@ -89,10 +89,22 @@ describe('profit and loss', () => {
   });
 
   it('builds the MTD pack and checks the threshold two years on', async () => {
-    const m = (await call('GET', '/api/reports/mtd?tax_year=2026')).body;
+    const m = await mtdPack(db, { startYear: 2026, asOfToday: '2027-04-10' });
     expect(m.quarters[0].persons.find((p) => p.person_id === a.id).income).toBe(11400);
     expect(m.quarters[3].persons.find((p) => p.person_id === a.id).financeCosts).toBe(2850);
     const q = m.qualifying.find((p) => p.person_id === a.id);
     expect(q).toMatchObject({ appliesFromTaxYear: '2028/29', threshold: 20000, overThreshold: false });
+    // A quarter that hasn't started is empty, not zero.
+    const early = await mtdPack(db, { startYear: 2026, asOfToday: '2026-08-01' });
+    expect(early.quarters.map((x) => x.started)).toEqual([true, true, false, false]);
+  });
+
+  it('uses the first recorded shares for quarters before them, and says so', async () => {
+    await db.query("UPDATE entity_shares SET effective_from = '2026-12-01' WHERE entity_id = (SELECT id FROM entities WHERE name = 'Joint A')");
+    const m = await mtdPack(db, { startYear: 2026, asOfToday: '2027-04-10' });
+    expect(m.quarters[0].persons.find((p) => p.person_id === a.id).income).toBe(11400);
+    expect(m.sharesFrom).toEqual([]); // recorded by the last quarter
+    const q1 = await mtdPack(db, { startYear: 2026, asOfToday: '2026-07-01' });
+    expect(q1.sharesFrom).toEqual([{ name: 'Joint A', from: '2026-12-01' }]);
   });
 });

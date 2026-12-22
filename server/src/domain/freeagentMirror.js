@@ -6,6 +6,9 @@
 // - Category: the FreeAgent category's name (read from /v2/categories, kept per entity).
 // - Property: the explanation's `property` (landlord accounts) or `project` (companies), matched to
 //   the property whose `freeagent_ref` holds that address (Settings > FreeAgent > Properties).
+// - Amounts come from FreeAgent's own ledger (/v2/accounting/transactions), the figures behind its
+//   profit and loss, so bills, out-of-pocket costs, VAT and refunds agree with it. If that can't be
+//   read, bank explanations alone are used and the connection says so (books_note).
 // - Transfers between accounts and money paid to or from a user aren't profit or loss: skipped.
 // - Capital asset purchases are marked capital, so they add to the property's cost, not expenses.
 // API: https://dev.freeagent.com/docs/bank_transaction_explanations
@@ -35,9 +38,62 @@ export function explanationToLine(x, categories) {
     amount,
     category,
     capital_or_revenue: capital ? 'capital' : 'revenue',
+    flow: capital ? null : cat?.kind === 'income' ? 'income' : cat ? 'cost' : amount > 0 ? 'income' : 'cost',
     description: x.description || null,
     external_target: x.property || x.project || null,
   };
+}
+
+/** Income, cost or null (balance sheet) for a line in FreeAgent's ledger. */
+function flowOf(t, cat) {
+  if (cat?.kind === 'income') return 'income';
+  if (cat?.kind === 'expense' || cat?.kind === 'cost of sales') return 'cost';
+  if (cat) return null;
+  const code = parseInt(t.nominal_code, 10); // a category added since the list was read
+  return code >= 1 && code < 50 ? 'income' : code >= 100 && code < 400 ? 'cost' : null;
+}
+
+/**
+ * FreeAgent ledger entries as our lines. `sources` holds what each entry came from (explanation, bill,
+ * expense) by address, for its description and property. A bank line keeps the address it always had,
+ * so anything linked to it here, such as a project, stays linked.
+ */
+export function ledgerToLines(entries, categories, sources) {
+  const used = new Set();
+  const out = [];
+  for (const t of entries) {
+    const cat = categories.get(t.category);
+    const src = sources.get(t.source_item_url);
+    const fromBank = /bank_transaction_explanations/.test(t.source_item_url || '');
+    const flow = flowOf(t, cat);
+    const amount = -round2(Number(t.debit_value));
+    // Bought on a bill or claimed as an expense. From the bank, explanationToLine has it already.
+    const capital = !flow && !fromBank && amount < 0 && cat?.kind === 'general' && /\/(bills|expenses)\//.test(t.source_item_url || '') && /capital|asset|improvement|equipment|property/i.test(cat.description);
+    if (!t.url || !t.dated_on || !amount || (!flow && !capital)) continue;
+    const ref = fromBank ? (used.has(t.source_item_url) ? `${t.source_item_url}#${t.url.split('/').pop()}` : t.source_item_url) : t.url;
+    used.add(ref);
+    out.push({
+      external_ref: ref, date: t.dated_on, amount, flow, capital_or_revenue: capital ? 'capital' : 'revenue',
+      category: cat?.description || t.category_name || 'Uncategorised',
+      description: src?.description || src?.reference || t.description || null, external_target: src?.property || src?.project || null,
+    });
+  }
+  return out;
+}
+
+/** FreeAgent's ledger for the dates given. It answers for up to a year at a time. */
+async function readLedger(client, from, to) {
+  const out = [];
+  for (let start = from; start <= to;) {
+    const d = new Date(`${start}T00:00:00Z`);
+    d.setUTCFullYear(d.getUTCFullYear() + 1);
+    const next = d.toISOString().slice(0, 10);
+    d.setUTCDate(d.getUTCDate() - 1);
+    const end = d.toISOString().slice(0, 10);
+    out.push(...await client.all('/v2/accounting/transactions', 'transactions', { from_date: start, to_date: end < to ? end : to }));
+    start = next;
+  }
+  return out;
 }
 
 /**
@@ -57,6 +113,8 @@ export async function mirrorExplanations(db, client, entityId, { accounts, from,
   const byTx = new Map(); // bank transaction url -> category names
   let added = 0;
   let updated = 0;
+  const sources = new Map();
+  const fromBank = [];
   for (const a of accounts) {
     const list = await client.all('/v2/bank_transaction_explanations', 'bank_transaction_explanations', { bank_account: a.url, from_date: from, to_date: to });
     for (const x of list) {
@@ -64,20 +122,36 @@ export async function mirrorExplanations(db, client, entityId, { accounts, from,
         const name = categories.get(x.category)?.description || (x.transfer_bank_account ? 'Transfer' : x.paid_invoice ? 'Invoice receipt' : x.paid_bill ? 'Bill payment' : x.type);
         if (name) byTx.set(x.bank_transaction, [...new Set([...(byTx.get(x.bank_transaction) || []), name])]);
       }
+      sources.set(x.url, x);
       const line = explanationToLine(x, categories);
-      if (!line) continue;
-      seen.add(line.external_ref);
-      const r = await db.query(
-        `INSERT INTO ledger_lines (id, entity_id, date, amount, category, capital_or_revenue, source, external_ref, description, external_target)
-         VALUES ($1, $2, $3, $4, $5, $6, 'freeagent', $7, $8, $9)
-         ON CONFLICT (source, external_ref) WHERE external_ref IS NOT NULL AND source = 'freeagent'
-         DO UPDATE SET date = $3, amount = $4, category = $5, capital_or_revenue = $6, description = $8, external_target = $9, entity_id = $2, updated_at = now()
-         RETURNING (xmax = 0) AS inserted`,
-        [newId(), entityId, line.date, line.amount, line.category, line.capital_or_revenue, line.external_ref, line.description, line.external_target],
-      );
-      if (r.rows[0]?.inserted) added++;
-      else updated++;
+      if (line) fromBank.push(line);
     }
+  }
+  let lines = fromBank;
+  let note = null;
+  try {
+    const entries = await readLedger(client, from, to);
+    // A ledger with nothing in it while the bank has income or costs means it couldn't really be read.
+    if (!entries.length && fromBank.length) throw new Error('its ledger came back empty');
+    for (const kind of ['bills', 'expenses']) {
+      if (entries.some((t) => String(t.source_item_url).includes(`/${kind}/`))) for (const x of await client.all(`/v2/${kind}`, kind, { from_date: from, to_date: to })) sources.set(x.url, x);
+    }
+    lines = [...ledgerToLines(entries, categories, sources), ...fromBank.filter((l) => l.capital_or_revenue === 'capital')];
+  } catch (err) {
+    note = `Bank lines only, so bills and out-of-pocket costs are missing: ${err.message}`;
+  }
+  for (const line of lines) {
+    seen.add(line.external_ref);
+    const r = await db.query(
+      `INSERT INTO ledger_lines (id, entity_id, date, amount, category, capital_or_revenue, source, external_ref, description, external_target, flow)
+       VALUES ($1, $2, $3, $4, $5, $6, 'freeagent', $7, $8, $9, $10)
+       ON CONFLICT (source, external_ref) WHERE external_ref IS NOT NULL AND source = 'freeagent'
+       DO UPDATE SET date = $3, amount = $4, category = $5, capital_or_revenue = $6, description = $8, external_target = $9, flow = $10, entity_id = $2, updated_at = now()
+       RETURNING (xmax = 0) AS inserted`,
+      [newId(), entityId, line.date, line.amount, line.category, line.capital_or_revenue, line.external_ref, line.description, line.external_target, line.flow],
+    );
+    if (r.rows[0]?.inserted) added++;
+    else updated++;
   }
   // Lines deleted (or turned into transfers) in FreeAgent go here too.
   const stale = (await db.query(
@@ -90,7 +164,7 @@ export async function mirrorExplanations(db, client, entityId, { accounts, from,
   }
   const tagged = await retagProperties(db, entityId);
   await audit(db, { actor, action: 'freeagent-mirror', recordType: 'entity', recordId: entityId, after: { from, to, added, updated, removed: stale.length, tagged } });
-  return { lines_added: added, lines_updated: updated, lines_removed: stale.length };
+  return { lines_added: added, lines_updated: updated, lines_removed: stale.length, books_note: note };
 }
 
 /** Point mirrored lines at the property linked to their FreeAgent property or project. */
@@ -111,6 +185,9 @@ export async function retagProperties(db, entityId) {
   );
   return r.rowCount || 0;
 }
+
+/** Is this line income? FreeAgent's category decides; without one, money in is income. */
+export const isIncome = (l) => (l.flow ? l.flow === 'income' : Number(l.amount) >= 0);
 
 /** Entities whose money comes from FreeAgent: their hand-made ledger lines are left out of reports. */
 export async function booksEntities(db) {

@@ -6,6 +6,9 @@ import { buildApp } from './app.js';
 import { purgeArchived } from './domain/records.js';
 import { buildMcpGateway } from './mcp/gateway.js';
 
+// A forgotten error in the background must not take the whole app down with it.
+process.on('unhandledRejection', (err) => console.error('Background error', err));
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const env = process.env;
 

@@ -9,7 +9,7 @@ import { FINANCE_TABS, findSection } from './pageSections.js';
 
 const DEAL_PAGES = ['deals', 'deal-inbox', 'buy-box', 'assumptions', 'outreach'];
 const RECIPE_PAGES = ['recipes', 'engagement', 'call'];
-const RECIPE_LISTS = ['one-shots', 'automations', 'runs'];
+const RECIPE_LISTS = ['one-shots', 'runs'];
 const OWNER_IDS = ['entities', 'people'];
 const page = (id, label, href, sections, more = {}) => ({ id, label, pages: [{ label, href, sections, ...more }] });
 
@@ -29,11 +29,13 @@ export const SECTION_BARS = [
     tabs: [
       page('email', 'Email', '#/email', ['email']),
       page('calls', 'Calls', '#/calls', ['calls']),
+      page('viewings', 'Calendar', '#/viewings', ['viewings', 'calendar']),
       page('scan', 'Scans', '#/scan', ['scan'], { hideWithId: true }),
     ],
     extras: [
       { label: 'Email accounts and rules', href: '#/settings/email', ownerOnly: true, sections: ['email'] },
       { label: 'Recipes & calls settings', href: '#/settings/recipes', ownerOnly: true, sections: ['calls'] },
+      { label: 'Calendar settings', href: '#/settings/calendar', ownerOnly: true, sections: ['viewings', 'calendar'] },
       { label: 'Scan settings', href: '#/settings/rules', ownerOnly: true, sections: ['scan'] },
     ],
   },
@@ -65,11 +67,9 @@ export const SECTION_BARS = [
     tabs: [
       page('projects', 'Projects & tasks', '#/tasks', ['tasks']),
       page('projects', 'Projects', '#/projects', ['projects']),
-      page('viewings', 'Calendar', '#/viewings', ['viewings', 'calendar']),
     ],
     extras: [
       { label: 'Project templates', href: '#/settings/templates', ownerOnly: true, sections: ['tasks', 'projects'] },
-      { label: 'Calendar settings', href: '#/settings/calendar', ownerOnly: true, sections: ['viewings', 'calendar'] },
     ],
   },
   {
@@ -98,7 +98,6 @@ export const SECTION_BARS = [
       { id: 'recipes', label: 'Recipes', pages: [
         { label: 'Recipes', href: '#/recipes', sections: ['recipes', 'engagement'], when: (id) => !RECIPE_LISTS.includes(id) },
         { label: 'One-shots', href: '#/recipes/one-shots', sections: ['recipes', 'call'], when: (id) => !id || id === 'one-shots' },
-        { label: 'Automations', href: '#/recipes/automations', sections: ['recipes'], when: (id) => id === 'automations' },
         { label: 'Runs', href: '#/recipes/runs', sections: ['recipes'], when: (id) => id === 'runs' },
       ] },
       page('workflows', 'Workflows', '#/workflows', ['workflows']),

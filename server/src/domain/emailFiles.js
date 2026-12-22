@@ -47,7 +47,8 @@ export function cleanDetails(raw, text) {
   const list = (v) => (Array.isArray(v) ? v : []);
   return {
     type: clip(raw?.type, 60) || 'Document',
-    invoice: raw?.is_invoice === true,
+    invoice: raw?.is_invoice === true && raw?.is_statement !== true,
+    statement: raw?.is_statement === true,
     summary: clip(raw?.summary, 600),
     fields: list(raw?.fields).map((f) => ({ label: clip(f?.label, 60), value: clip(f?.value, 400) }))
       .filter((f) => f.label && f.value).slice(0, 25)
@@ -57,9 +58,10 @@ export function cleanDetails(raw, text) {
 }
 
 const SYSTEM = `You read one document attached to an email sent to a UK property investor and landlord, and pull out the details that matter.
-Return ONLY JSON: {"type": string, "is_invoice": boolean, "summary": string, "fields": [{"label": string, "value": string}], "actions": [string]}.
+Return ONLY JSON: {"type": string, "is_invoice": boolean, "is_statement": boolean, "summary": string, "fields": [{"label": string, "value": string}], "actions": [string]}.
 type: what the document is in one to three words, e.g. Invoice, Quote, Tenancy agreement, Gas safety certificate.
-is_invoice: true only for a bill or invoice asking for payment.
+is_invoice: true only for a bill or invoice asking the owner to pay.
+is_statement: true for a letting agent's rent statement: rent collected for the landlord, less fees and costs, paid to the landlord. Agents often title these "Invoice". Money comes to the owner, so is_invoice is false.
 summary: one or two plain sentences.
 fields: up to 25 facts such as supplier, customer, property address, invoice number, dates, line items, net, VAT, total, bank details, expiry dates. Copy each value exactly as written in the document. Leave out anything the document does not say.
 actions: things the owner needs to do, with their deadlines. Empty if none.

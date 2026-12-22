@@ -4,6 +4,7 @@
 //   plan     fixed rules turn the reading into changes to one record. Never AI.
 //   apply    the owner presses the button: the same plan is worked out again and saved, audited.
 // Money never goes in this way: bills are filed, and booked in FreeAgent (DECISIONS #61).
+import { linkEmail } from './recordEmails.js';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { chatJson } from './ai.js';
@@ -334,6 +335,7 @@ export async function applyCapture(db, id, { reading, key, fileOnly = false, rem
     }
     const result = { property_id: plan.property.id };
     if (!fileOnly) Object.assign(result, await savePlan(tx, plan, { access }));
+    if (cap.email_id && result.id && result.operation === 'create') await linkEmail(tx, { type: result.type, id: result.id, emailId: cap.email_id });
     if (reminder?.text) {
       if (!isDate(reminder.on)) throw badRequest('Choose a date for the reminder.');
       const event = await createRecord(tx, 'viewings', {
@@ -341,6 +343,7 @@ export async function applyCapture(db, id, { reading, key, fileOnly = false, rem
         scheduled_for: nineOnThe(reminder.on), notes: `From a scan: #/scan/${id}`,
       }, { access });
       result.reminder_id = event.id;
+      if (cap.email_id) await linkEmail(tx, { type: 'viewings', id: event.id, emailId: cap.email_id });
     }
     await tx.query(
       `UPDATE attachments SET record_type = 'property', record_id = $2, tags = (SELECT array_agg(DISTINCT t) FROM unnest(tags || $3::text[]) t) WHERE id = ANY($1)`,

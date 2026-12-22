@@ -1,3 +1,4 @@
+import { emailsOfRecord } from '../domain/recordEmails.js';
 import { emailTimeline } from '../domain/emailThreads.js';
 import { createApproval, decide } from '../domain/approvals.js';
 import { addressesIn } from '../domain/emails.js';
@@ -187,6 +188,8 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
     if (req.query.timeline === '1') detail.timeline = await emailTimeline(db, req.params.id);
     return detail;
   });
+  // The emails a deal, event, task, project or contact was made from.
+  app.get('/api/email/from/:type/:recordId', async (req) => ({ emails: await emailsOfRecord(db, req.params.type, req.params.recordId) }));
   app.post('/api/email/:id/classify-attention', async (req) => {
     const classification = await classifyEmailAttention(db, req.params.id, { ai: statementAi, env, fetchImpl, persist: true, actor: actorOf(req), resolveAi: true });
     return { ...(await getEmail(db, req.params.id)), classification };
@@ -240,7 +243,10 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
     storage, ai: statementAi, env, fetchImpl, actor: actorOf(req), refresh: req.body?.refresh === true,
   }));
   app.post('/api/email/:id/extract-statement', async (req, reply) => {
-    const out = await extractStatementFromEmail(db, req.params.id, { storage, ai: statementAi, fetchImpl, actor: actorOf(req) });
+    const out = await extractStatementFromEmail(db, req.params.id, { 
+      storage, ai: statementAi, env, fetchImpl, actor: actorOf(req),
+      attachmentId: req.body?.attachment_id ? String(req.body.attachment_id) : null, replaceInvoice: req.body?.replace_invoice === true && !accessOf(req).automation,
+    });
     if (!out.alreadyExists) reply.code(201);
     return out;
   });

@@ -156,9 +156,10 @@ export async function syncEntity(db, cfg, entityId, { fetchImpl = fetch, fromDat
     const client = await clientFor(db, cfg, entityId, { fetchImpl });
     const accounts = await client.all('/v2/bank_accounts', 'bank_accounts');
     let added = 0;
+    const firstDay = `${taxYearOf(today()).startYear - 1}-04-06`;
     // First fetch: from the start of last tax year. Later: the last 60 days, as FreeAgent lines are
     // often explained (or re-explained) weeks after they arrive. "Fetch all" passes fromDate.
-    const from = fromDate || (conn.last_sync_at ? addDays(new Date(conn.last_sync_at).toISOString().slice(0, 10), -60) : `${taxYearOf(today()).startYear - 1}-04-06`);
+    const from = fromDate || (conn.last_sync_at && conn.books_from ? addDays(new Date(conn.last_sync_at).toISOString().slice(0, 10), -60) : firstDay);
     for (const a of accounts) {
       const acc = (await db.query(
         `INSERT INTO bank_accounts (id, entity_id, external_url, name, account_type, currency, current_balance)
@@ -183,7 +184,7 @@ export async function syncEntity(db, cfg, entityId, { fetchImpl = fetch, fromDat
       }
     }
     const books = await mirrorExplanations(db, client, entityId, { accounts, from, to: today(), fetchImpl, cfg, actor });
-    await db.query('UPDATE freeagent_connections SET last_sync_at = now(), last_error = NULL WHERE entity_id = $1', [entityId]);
+    await db.query('UPDATE freeagent_connections SET last_sync_at = now(), last_error = NULL, books_note = $2::text, books_from = CASE WHEN $2::text IS NULL AND (books_from IS NOT NULL OR $4) THEN least(books_from, $3::date) ELSE books_from END WHERE entity_id = $1', [entityId, books.books_note, from, from <= firstDay]);
     const matched = await autoMatch(db, entityId);
     const fetched = (await db.query('SELECT count(*)::int AS n FROM bank_transactions WHERE entity_id = $1 AND dated_on >= $2', [entityId, from])).rows[0].n;
     await audit(db, { actor, action: 'freeagent-sync', recordType: 'entity', recordId: entityId, after: { accounts: accounts.length, added, matched, ...books } });

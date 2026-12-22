@@ -35,6 +35,7 @@ const OnsRentsImport = named(() => import('./AreaPage.jsx'), 'OnsRentsImport');
 const StorageSettings = named(() => import('./StorageSettings.jsx'), 'StorageSettings');
 const WorkflowSettings = named(() => import('./WorkflowsPage.jsx'), 'WorkflowSettings');
 const RecipesSettings = lazy(() => import('./RecipesSettings.jsx'));
+const AppearanceSettings = lazy(() => import('./AppearanceSettings.jsx'));
 const McpSettings = lazy(() => import('./McpSettings.jsx'));
 const NotificationSettings = lazy(() => import('./NotificationSettings.jsx'));
 const EnhancementsSettings = named(() => import('../Feedback.jsx'), 'EnhancementsSettings');
@@ -42,7 +43,7 @@ const EmailSettingsSection = lazy(() => import('./EmailSettings.jsx'));
 
 // Settings menu, grouped. Old links (#/settings/ai, /assistant, /import) open the merged page.
 const GROUPS = [
-  { label: 'You', items: [{ id: 'account', label: 'My account' }, { id: 'notifications', label: 'Notifications' }] },
+  { label: 'You', items: [{ id: 'account', label: 'My account' }, { id: 'appearance', label: 'Appearance' }, { id: 'notifications', label: 'Notifications' }] },
   { label: 'Connections', items: [
     { id: 'email', label: 'Email' },
     { id: 'ai', label: 'AI and Hermes' },
@@ -71,7 +72,7 @@ const GROUPS = [
 ];
 const SECTIONS = GROUPS.flatMap((g) => g.items);
 const ALIASES = { hermes: 'ai', assistant: 'ai', import: 'server' };
-const MEMBER_SECTIONS = ['account', 'notifications'];
+const MEMBER_SECTIONS = ['account', 'appearance', 'notifications'];
 
 export default function SettingsPage({ section = 'server' }) {
   const session = useSession();
@@ -101,7 +102,7 @@ export default function SettingsPage({ section = 'server' }) {
         </nav>
         <Suspense fallback={<Loading />}>
         <div className="min-w-0 space-y-3 sm:space-y-4">
-          {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isOwner && <><ImportSection /><OnsRentsImport /></>}</> : session.status !== 'ready' ? <ConnectPanel /> : (
+          {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isOwner && <><ImportSection /><OnsRentsImport /></>}</> : active === 'appearance' ? <AppearanceSettings>{session.status === 'ready' && <MobileBottomNavSettingsCard />}</AppearanceSettings> : session.status !== 'ready' ? <ConnectPanel /> : (
             <>
               {!session.isOwner && !MEMBER_SECTIONS.includes(active) && <Notice>Only an owner can change settings. You can see them here.</Notice>}
               {active === 'account' && <AccountSection />}
@@ -165,7 +166,6 @@ function AccountSection() {
           </p>
         )}
       </Card>
-      <MobileBottomNavSettingsCard />
     </div>
   );
 }

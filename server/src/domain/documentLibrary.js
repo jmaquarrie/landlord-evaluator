@@ -48,7 +48,7 @@ export async function documentLibrary(db, access, { type = '', q = '', offset = 
   const { rows } = await db.query(
     `
     WITH records AS (${select.join(' UNION ALL ')}), ranked AS (
-      SELECT a.id,a.record_type,a.record_id,a.filename,a.mime,a.created_at,a.text_status,a.tags,a.storage,
+      SELECT a.id,a.record_type,a.record_id,a.filename,a.mime,a.created_at,a.text_status,a.tags,a.storage,a.link_url,
         CASE WHEN a.storage='gdrive-link' AND a.mime LIKE 'application/vnd.google-apps.%' THEN a.drive_file_id END AS google_id,
         r.label,r.project_id, count(*) OVER (PARTITION BY a.record_type)::int AS total,
         row_number() OVER (PARTITION BY a.record_type ORDER BY a.created_at DESC,a.id DESC) AS position

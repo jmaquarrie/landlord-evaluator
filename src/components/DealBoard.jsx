@@ -91,7 +91,7 @@ function ScoreRing({ score, needsAppraisal, overlaid = false }) {
     : numeric >= 70
       ? '#059669'
       : numeric >= 50
-        ? '#C2410C'
+        ? 'rgb(var(--brand))'
         : '#E11D48';
   const textColor = needsAppraisal
     ? 'text-muted'

@@ -689,4 +689,19 @@ describe('Inboxes and files on an email (F-289, F-290)', () => {
     expect((await call('GET',`/api/email/${mail.id}`)).body.invoices[0].id).toBe(saved.invoice.id);
     expect(invoice).toMatchObject({ unread: [], proposed: { supplier: 'Sample Damp Co Ltd', amount: 1245, property_id: property.id, attachment_id: att.id } });
   });
+
+  it('reads an agent rent statement sent as an invoice as money in, and takes back a bill saved by mistake', async () => {
+    const mail = await intake('files-4', { mailbox: 'me@owner.test', attachments: [{ filename: 'invoice.docx', data_base64: await file('sample-invoice.docx') }] });
+    const [att] = (await call('GET', `/api/email/${mail.id}`)).body.attachments;
+    const invoice = (await call('POST', `/api/email/${mail.id}/extract-invoice`, { attachment_id: att.id })).body;
+    const saved = (await call('POST', `/api/email/${mail.id}/confirm-invoice`, invoice.proposed)).body.invoice;
+    const out = await call('POST', `/api/email/${mail.id}/extract-statement`, { attachment_id: att.id, replace_invoice: true });
+    expect(out.status).toBe(201);
+    expect(out.body).toMatchObject({ invoicesRemoved: 1, statement: { attachment_id: att.id, status: 'draft' } });
+    expect((await db.query('SELECT 1 FROM invoices WHERE id = $1', [saved.id])).rows).toHaveLength(0);
+    expect((await db.query("SELECT before FROM audit_log WHERE record_id = $1 AND action = 'delete'", [saved.id])).rows[0].before.id).toBe(saved.id);
+    // Asking again opens the same statement.
+    expect((await call('POST', `/api/email/${mail.id}/extract-statement`, { attachment_id: att.id })).body.alreadyExists).toBe(true);
+    expect((await call('POST', `/api/email/${mail.id}/extract-statement`, { attachment_id: 'nope' })).status).toBe(404);
+  });
 });

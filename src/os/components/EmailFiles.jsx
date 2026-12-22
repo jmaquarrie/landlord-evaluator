@@ -6,19 +6,19 @@ import { api, openAttachment } from '../api.js';
 import { ErrorNotice, Insights } from '../components.jsx';
 import { navigate } from '../../router.js';
 
-export default function EmailFiles({ emailId, files, onInvoice, invoiceBusy, onRead }) {
+export default function EmailFiles({ emailId, files, onInvoice, invoiceBusy, onStatement, statementBusy, onRead }) {
   if (!files.length) return null;
   return (
     <section className="mt-3" aria-label="Attachments">
       <Heading size="label" className="mb-1.5">{files.length} attachment{files.length === 1 ? '' : 's'}</Heading>
       <ul className="space-y-1.5">
-        {files.map((f) => <EmailFile key={f.id} emailId={emailId} file={f} onInvoice={onInvoice} invoiceBusy={invoiceBusy} onRead={onRead} />)}
+        {files.map((f) => <EmailFile key={f.id} emailId={emailId} file={f} onInvoice={onInvoice} invoiceBusy={invoiceBusy} onStatement={onStatement} statementBusy={statementBusy} onRead={onRead} />)}
       </ul>
     </section>
   );
 }
 
-function EmailFile({ emailId, file, onInvoice, invoiceBusy, onRead }) {
+function EmailFile({ emailId, file, onInvoice, invoiceBusy, onStatement, statementBusy, onRead }) {
   const [view, setView] = useState(null); // 'details' | 'text'
   const [text, setText] = useState(null); // { text, problem }
   const [details, setDetails] = useState(file.details || null);
@@ -30,6 +30,8 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onRead }) {
     setError(null);
     try { await fn(); } catch (e) { setError(e); } finally { setBusy(null); }
   };
+  // Files read before statements were told apart only have their type to go on.
+  const isStatement = details?.statement ?? /(rent|landlord|agent|letting|owner).*statement/i.test(details?.type || '');
   const showText = () => {
     if (view === 'text') return setView(null);
     setView('text');
@@ -90,8 +92,9 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onRead }) {
           )}
           {details.partial && <p className="text-xs text-amber-800">This is a long file. Only the first part was read.</p>}
           <div className="flex flex-wrap items-center gap-1.5">
-            {details.invoice || <Button size="sm" disabled={!!busy} onClick={() => run('scan', async () => { const made = await api.post('/api/captures/email', { emailId, fileId: file.id }); navigate(`/scan/${made.id}`); })}>{busy === 'scan' ? 'Opening…' : 'Update records'}</Button>}
-            {details.invoice && <Button size="sm" variant="primary" disabled={invoiceBusy} onClick={() => onInvoice(file.id)}>{invoiceBusy ? 'Reading invoice…' : 'Save as invoice'}</Button>}
+            {details.invoice || isStatement || <Button size="sm" disabled={!!busy} onClick={() => run('scan', async () => { const made = await api.post('/api/captures/email', { emailId, fileId: file.id }); navigate(`/scan/${made.id}`); })}>{busy === 'scan' ? 'Opening…' : 'Update records'}</Button>}
+            {(details.invoice || isStatement) && <Button size="sm" variant={isStatement ? 'secondary' : 'primary'} disabled={invoiceBusy} onClick={() => onInvoice(file.id)}>{invoiceBusy ? 'Reading invoice…' : 'Save as invoice'}</Button>}
+            {(details.invoice || isStatement) && <Button size="sm" variant={isStatement ? 'primary' : 'secondary'} disabled={statementBusy} onClick={() => onStatement(file.id)}>{statementBusy ? 'Reading statement…' : 'Save as statement'}</Button>}
             <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => read(true)}>Read again</Button>
             <span className="text-2xs text-muted">Read by {details.model}. Check it against the file.</span>
           </div>

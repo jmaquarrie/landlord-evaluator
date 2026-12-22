@@ -1,6 +1,6 @@
 // Today's few most important things, ranked on the server by fixed rules (domain/brief.js), with the full list behind them.
-import { useEffect, useState } from 'react';
-import { Button, Card, Notice, Tag, TextButton } from '../../components/ui.jsx';
+import { useEffect, useRef, useState } from 'react';
+import { Button, Notice, Tag, TextButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ActionsMenu, ErrorNotice, Loading } from '../components.jsx';
 import { dayMonth, dueLabel } from '../format.js';
@@ -26,8 +26,12 @@ function BriefRow({ item, busy, onAnswer }) {
   );
 }
 
-/** @param {{ filter: object, count: number, children: any, onClose: Function }} props  `children` is the full list. */
-export default function DailyBrief({ filter, count, children, onClose }) {
+/**
+ * @param {{ Card: any, title: string, filter: object, count: number, asked: number, children: any }} props
+ * `Card` is Today's own folding card, `children` the full list, and each rise in `asked` brings that list into view.
+ */
+export default function DailyBrief({ Card, title, filter, count, asked = 0, children }) {
+  const box = useRef(null);
   const brief = useLoad(() => api.get('/api/brief', filter), `brief-${JSON.stringify(filter)}`, { remember: true });
   const [all, setAll] = useState(false);
   const [said, setSaid] = useState(null);
@@ -41,6 +45,12 @@ export default function DailyBrief({ filter, count, children, onClose }) {
     return () => { window.removeEventListener('focus', refresh); clearInterval(every); };
   }, [reload]);
 
+  useEffect(() => {
+    if (!asked) return;
+    setAll(true);
+    requestAnimationFrame(() => box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  }, [asked]);
+
   const change = async (fn) => {
     setBusy(true);
     setError(null);
@@ -52,7 +62,7 @@ export default function DailyBrief({ filter, count, children, onClose }) {
   const items = brief.data?.items || [];
   if (brief.data && !items.length && !count && !said) return null;
   return (
-    <Card title="Do these first" info="Ranked by legal risk, deadline and money, using fixed rules." actions={<Button size="sm" onClick={onClose}>Hide</Button>}>
+    <div ref={box} className="scroll-mt-16"><Card title={title} info="Ranked by legal risk, deadline and money, using fixed rules.">
       <ErrorNotice error={error || brief.error} onRetry={reload} />
       {said && (
         <div className="mb-2"><Notice>
@@ -70,6 +80,6 @@ export default function DailyBrief({ filter, count, children, onClose }) {
           {all && <div className="mt-1.5 border-t border-line pt-1.5">{children}</div>}
         </>
       )}
-    </Card>
+    </Card></div>
   );
 }

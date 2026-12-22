@@ -1,3 +1,5 @@
+import DataBackground from './components/DataBackground.jsx';
+import { applyAppearance } from './lib/appearance.js';
 import Countdowns from './os/components/Countdowns.jsx';
 import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -161,8 +163,8 @@ const BREADCRUMB_LABELS = {
   tasks: ['Work', 'Projects & tasks'],
   projects: ['Work', 'Projects'],
   project: ['Work', 'Projects', 'Project'],
-  viewings: ['Work', 'Calendar'],
-  calendar: ['Work', 'Calendar'],
+  viewings: ['Inbox', 'Calendar'],
+  calendar: ['Inbox', 'Calendar'],
   recipes: ['Automations', 'Recipes'],
   engagement: ['Automations', 'Engagement'],
   call: ['Automations', 'Recipes', 'One-shot'],
@@ -287,7 +289,7 @@ function StatusCard() {
     };
   }, [server.url, session.status]);
   return (
-    <div className="rounded-md bg-ink-soft px-2.5 py-2 text-xs text-white/80">
+    <div className="rounded-md bg-menu-soft px-2.5 py-2 text-xs text-white/80">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 font-semibold text-white">
           <span className={cx('h-2 w-2 rounded-full', session.status === 'ready' ? 'bg-emerald-400' : 'bg-white/40')} />
@@ -374,7 +376,7 @@ function SidebarWorkspaceCard({ onNavigate }) {
         <div
           role="menu"
           aria-label="Workspace scope"
-          className="absolute bottom-full left-1 right-1 z-50 mb-1 max-h-72 overflow-y-auto rounded-xl border border-white/15 bg-ink-soft p-1 text-xs text-white shadow-float"
+          className="absolute bottom-full left-1 right-1 z-50 mb-1 max-h-72 overflow-y-auto rounded-xl border border-white/15 bg-menu-soft p-1 text-xs text-white shadow-float"
         >
           {hasEntities ? (
             <>
@@ -633,8 +635,10 @@ function Sidebar({ active: here, onNavigate }) {
   useEffect(()=>setMenu(null),[active]);
   useEffect(() => {
     const sync = () => setLocalNav(readLocalSidebarNav());
+    const edit = () => setEditOpen(true); // from Settings › Appearance
     window.addEventListener('nectar:sidebar-nav', sync);
-    return () => window.removeEventListener('nectar:sidebar-nav', sync);
+    window.addEventListener('nectar:edit-menu', edit);
+    return () => { window.removeEventListener('nectar:sidebar-nav', sync); window.removeEventListener('nectar:edit-menu', edit); };
   }, []);
   const summary=useResearchSummary(session.isOwner);
   const count=summary.data?.newCount || 0;
@@ -663,7 +667,7 @@ function Sidebar({ active: here, onNavigate }) {
   const sidebarPref = session.preferences?.sidebarNav ?? localNav;
   const entries = resolveVisibleSidebarEntries(DESTINATIONS, byId, sidebarPref, (id) => canNavigate(id, session.isOwner));
   return (
-    <div className="flex h-full flex-col gap-2 bg-ink px-2 py-2.5">
+    <div className="flex h-full flex-col gap-2 bg-menu px-2 py-2.5">
       <div className="px-1.5"><Logo small /></div>
       <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-1 overflow-y-auto py-1">
         {entries.map((entry, index) => {
@@ -711,7 +715,7 @@ function Sidebar({ active: here, onNavigate }) {
               {expanded && (
                 <div
                   style={{ '--menu-y': `${menu.top}px` }}
-                  className="pl-3 lg:fixed lg:left-[207px] lg:top-[var(--menu-y)] lg:z-50 lg:w-56 lg:rounded-r-xl lg:bg-ink lg:p-2 lg:shadow-xl"
+                  className="pl-3 lg:fixed lg:left-[207px] lg:top-[var(--menu-y)] lg:z-50 lg:w-56 lg:rounded-r-xl lg:bg-menu lg:p-2 lg:shadow-xl"
                 >
                   {links.map(item)}
                 </div>
@@ -1447,7 +1451,7 @@ function MobileMenu({active: here, close}) {
           const pages=d.ids.map(id=>NAV.find(n=>n.id===id)).filter(n=>canNavigate(n.id,session.isOwner));
           return !!pages.length && <section key={d.label} aria-label={d.label} className="border-t border-line py-1.5 first:border-t-0">
             <Heading as="h2" size="label" className="px-1">{d.label}</Heading>
-            <div className="grid grid-cols-5 gap-1">{pages.map(n=>
+            <div className="grid grid-cols-4 gap-1">{pages.map(n=>
               <a key={n.id} href={n.href} onClick={close} aria-current={active===n.id?'page':undefined}
                  className={cx('flex flex-col items-center gap-1 rounded-xl px-0.5 py-1.5 text-center text-2xs font-medium leading-tight',active===n.id?'bg-brand-soft text-brand':'text-ink hover:bg-paper')}>
                 <span className="rounded-xl bg-paper p-2 text-brand">{n.icon}</span>{n.label}
@@ -1455,7 +1459,7 @@ function MobileMenu({active: here, close}) {
           </section>;
         })}
       </nav>
-      <div className="mx-2 mt-2 shrink-0 rounded-xl bg-ink py-1"><SidebarWorkspaceCard onNavigate={close}/></div>
+      <div className="mx-2 mt-2 shrink-0 rounded-xl bg-menu py-1"><SidebarWorkspaceCard onNavigate={close}/></div>
       <a href="#/settings/account" onClick={close} className="block shrink-0 border-t border-line py-4 text-center text-sm font-semibold text-brand">Edit mobile menu</a>
     </section>
   </div>;
@@ -1591,6 +1595,9 @@ function Shell() {
   const [feedbackSlot, setFeedbackSlot] = useState(null);
   const [infoSlot, setInfoSlot] = useState(null);
   const [actionsSlot, setActionsSlot] = useState(null);
+  // Signed in, your account's look wins over the one last used on this device.
+  const look = session.status === 'ready' ? JSON.stringify(session.preferences?.appearance || null) : undefined;
+  useEffect(() => { if (look !== undefined) applyAppearance(JSON.parse(look)); }, [look]);
   useEffect(() => {
     let chordTimer = null;
     let awaitingGo = false;
@@ -1715,11 +1722,12 @@ function Shell() {
   const barContext = bar ? { title: bar.title, tab: bar.page, group: bar.tabs.find((t) => t.active)?.label, infoSlot, actionsSlot } : null;
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-paper">
+    <div className="relative isolate min-h-screen min-h-[100dvh] bg-paper">
+      <DataBackground />
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[216px] lg:block no-print">
         <Sidebar active={active} />
       </aside>
-      <header className="sticky top-0 z-30 bg-ink pt-safe shadow-sm lg:hidden no-print">
+      <header className="sticky top-0 z-30 bg-menu pt-safe shadow-sm lg:hidden no-print">
         <div className="flex h-12 items-center gap-1.5 px-3">
           <Logo small />
           <div className="ml-auto flex items-center gap-0.5">

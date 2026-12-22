@@ -1,3 +1,4 @@
+import SourceEmails from '../components/SourceEmails.jsx';
 import {ActivityList} from '../components/Activity.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -315,6 +316,7 @@ function Contact({ id }) {
           ]} />
         )}
       </div>
+      <SourceEmails type="contacts" id={c.id} className="mb-3" />
       <ErrorNotice error={err} />
       {compose && <ContactEmail contact={c} close={()=>setCompose(false)}/>}
       {recipeModal && (

@@ -79,6 +79,7 @@ export function SyncBar({ books, onSynced }) {
       </div>
       <ErrorNotice error={error} />
       {note && <Notice tone="success">{note}</Notice>}
+      {connected.filter((c) => c.books_note).map((c) => <Notice key={`note-${c.entity_id}`} tone="warning">{c.company_name || 'FreeAgent'}: {c.books_note}</Notice>)}
       {errors.map((c) => <Notice key={c.entity_id} tone="danger">{c.company_name || 'FreeAgent'}: {c.last_error}</Notice>)}
       {connected.length > 0 && notConnected.length > 0 && (
         <Notice>Not in FreeAgent yet: {notConnected.map((id) => session.entityById[id]?.name).join(', ')}. Their figures come from posted agent statements until connected.</Notice>

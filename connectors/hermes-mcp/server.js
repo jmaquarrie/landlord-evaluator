@@ -103,11 +103,11 @@ export function createServer({ url, token, actor = 'hermes', fetchImpl } = {}) {
       limit:z.number().int().min(1).max(20).optional(),offset:z.number().int().min(0).optional()},
     args=>api('POST','/api/agent/records',args));
 
-  tool('propose_record_change', 'Only for an explicit owner request. Queue one internal create or update using fields from workspace_records. Updates require the exact id and revision. Use only changed fields. Return the review link. No external action or self-approval.',
-    {type:z.string(),operation:z.enum(['create','update']),id:z.string().optional(),revision:z.string().optional(),fields:z.record(z.string(),z.unknown())},
-    async ({type,operation,id,revision,fields})=>{
+  tool('propose_record_change', 'Only for an explicit owner request. Queue one internal create or update using fields from workspace_records. Updates require the exact id and revision. Use only changed fields. Return the review link. For something made from an email, pass its email_id so each links to the other. No external action or self-approval.',
+    {type:z.string(),operation:z.enum(['create','update']),email_id:z.string().optional(),id:z.string().optional(),revision:z.string().optional(),fields:z.record(z.string(),z.unknown())},
+    async ({type,operation,id,revision,fields,email_id})=>{
       const proposal=await api('POST','/api/approvals',{kind:'other',executor:'app',record_id:id,
-        payload:{action:'record_change',type,operation,expected:revision,fields}});
+        payload:{action:'record_change',type,operation,expected:revision,fields,emailId:email_id}});
       return {status:proposal.status,title:proposal.title,review:'#/today?approval='+encodeURIComponent(proposal.id)};
     });
 

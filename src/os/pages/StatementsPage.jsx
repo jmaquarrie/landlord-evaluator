@@ -57,7 +57,7 @@ export function StatementsList() {
       <Card>
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-0 flex-1">
-            <Heading as="h2" info="Drop in the agent's PDF. Lines are matched and checked, then wait for you to post.">Add a statement</Heading>
+            <Heading as="h2" info="PDF, Word, Excel or CSV. Lines are matched and checked, then wait for you to post.">Add a statement</Heading>
           </div>
           <label className="text-xs text-muted">
             Agent
@@ -73,8 +73,8 @@ export function StatementsList() {
               <option value="ai" disabled={!cfg.data?.aiAvailable}>AI{cfg.data?.aiModel ? ` (${cfg.data.aiModel})` : ' (not set up)'}</option>
             </Picker>
           </label>
-          <input ref={input} type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
-          <Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading…' : 'Upload PDF'}</Button>
+          <input ref={input} type="file" accept=".pdf,.docx,.xlsx,.csv" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
+          <Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading…' : 'Upload doc'}</Button>
         </div>
         {error && <div className="mt-3"><ErrorNotice error={error} /></div>}
       </Card>

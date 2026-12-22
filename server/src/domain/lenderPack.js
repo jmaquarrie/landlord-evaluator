@@ -58,7 +58,7 @@ async function load(db, entityId, on) {
   const kinds = Object.entries(on_).filter(([, ids]) => ids.length);
   const files = await q(
     `SELECT id, record_type, record_id, filename, mime, size, storage, storage_key, drive_file_id, tags, created_at, text_status FROM attachments
-      WHERE ${kinds.map((_, i) => `(record_type = $${i * 2 + 1} AND record_id = ANY($${i * 2 + 2}))`).join(' OR ')} ORDER BY created_at DESC, id`,
+      WHERE storage <> 'link' AND (${kinds.map((_, i) => `(record_type = $${i * 2 + 1} AND record_id = ANY($${i * 2 + 2}))`).join(' OR ')}) ORDER BY created_at DESC, id`,
     kinds.flat());
   return { entity, properties, people, loans, policies, tenancies: liveOn(tenancies, on), certificates, settings, files };
 }

@@ -12,7 +12,7 @@ import EmailFiles from '../components/EmailFiles.jsx';
 import RemindMenu from '../components/RemindMenu.jsx';
 import { initials } from '../format.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { PendingApprovalsStrip } from '../components/CallsInbox.jsx';
+import { CreateTaskModal, PendingApprovalsStrip } from '../components/CallsInbox.jsx';
 import { navigate, hashQuery } from '../../router.js';
 import { remindLabel } from '../../lib/remind.js';
 import { toggleSelection } from '../../lib/selection.js';
@@ -155,7 +155,7 @@ function Email({ id }) {
   const types = useLoad(() => api.get('/api/config/lists'), 'lists');
   const rows = useMemo(() => {
     const items = list.data || [];
-    if (status === 'later') return items;
+    if (status === 'later' || status === 'sent') return items;
     return [...items].sort((a, b) => {
       const aAttn = a.needs_attention && !a.resolved ? 1 : 0;
       const bAttn = b.needs_attention && !b.resolved ? 1 : 0;
@@ -280,6 +280,7 @@ function Email({ id }) {
             { value: 'unread', label: 'Unread' },
             { value: 'later', label: laterCount > 0 ? `Later (${laterCount})` : 'Later' },
             { value: 'drafts', label: draftsCount > 0 ? `Drafts (${draftsCount})` : 'Drafts' },
+            { value: 'sent', label: 'Sent' },
             { value: 'done', label: 'Archived' },
             { value: 'all', label: 'All' },
           ]}
@@ -371,6 +372,8 @@ function Email({ id }) {
                       ? 'No reminders set.'
                       : status === 'done'
                         ? 'Nothing archived yet.'
+                        : status === 'sent'
+                          ? 'Nothing sent yet. Replies you send from here, and sent mail from the accounts in Settings › Email, show here.'
                         : 'No emails yet. Add your accounts in Settings › Email.'}
             </p>
           ) : (
@@ -479,6 +482,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
   const muted = useRef([]);
   const [chat, setChat] = useState(false);
   const [addingContact, setAddingContact] = useState(false);
+  const [addingTask, setAddingTask] = useState(false);
   const [convo, setConvo] = useState(() => sessionStorage.getItem(`email-chat:${id}`) || null);
   const [newTag, setNewTag] = useState('');
   const [addingNewTag, setAddingNewTag] = useState(false);
@@ -535,6 +539,8 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
     setExtractingInvoice(true);
     try {
       const res = await api.post(`/api/email/${id}/extract-invoice`, typeof fileId === 'string' ? { attachment_id: fileId } : {});
+      // A rent statement is money to you, so it goes to Finance as a statement, not a bill.
+      if (res.statement) return await extractStatement(res.attachment_id);
       setProposedInvoice({
         lines: res.proposed?.lines || [],
         supplier: res.proposed?.supplier || '',
@@ -582,11 +588,11 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
     }
   };
 
-  const extractStatement = async () => {
+  const extractStatement = async (fileId) => {
     setError(null);
     setExtractingStatement(true);
     try {
-      const res = await api.post(`/api/email/${id}/extract-statement`, {});
+      const res = await api.post(`/api/email/${id}/extract-statement`, typeof fileId === 'string' ? { attachment_id: fileId } : {});
       setStatementResult(res);
       detail.reload();
       onChanged();
@@ -623,12 +629,16 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
   return (
     <div className="min-w-0 space-y-3">
       <BackLink className="lg:hidden" onClick={() => navigate('/email')}>Email</BackLink>
+      {d.records?.length > 0 && <Notice>
+        <span className="flex flex-wrap gap-x-3 gap-y-1"><span>Made from this email:</span>
+          {d.records.map((r) => <a key={r.type + r.id} className="font-medium text-brand underline" href={r.path}>{r.label} <span className="font-normal">({r.kind})</span></a>)}</span>
+      </Notice>}
       {d.invoices?.map(inv=><Notice key={inv.id} tone="success">
         Invoice saved · {inv.contact_name} · {inv.reference || inv.dated_on} · £{Number(inv.total_value).toFixed(2)}
       </Notice>)}
       {sessionOwner && <PendingApprovalsStrip key={id} recordPath={`/email/${id}`} onChanged={()=>{detail.reload();onChanged();}} />}
       <EmailTimeline key={e.id} email={e} timeline={d.timeline} attachments={
-        <EmailFiles key={id} emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} />
+        <EmailFiles key={id} emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} onStatement={extractStatement} statementBusy={extractingStatement} />
       }>
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -657,6 +667,8 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
             <RemindMenu remindAt={remindAt} onPick={(at) => patch({ remind_at: at })} />
             <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm">
               <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
+              <Button size="sm" onClick={() => navigate(`/viewings?event=1&email=${encodeURIComponent(id)}`)}>New event or viewing</Button>
+              <Button size="sm" onClick={() => setAddingTask(true)}>New task</Button>
               {e.status === 'done' && inTodo > 0 && <Button size="sm" onClick={archiveAll}>Archive conversation ({inTodo})</Button>}
               {archived > 1 && <Button size="sm" onClick={() => onBulk({ ids: [id], action: 'reopen', conversation: true }, 'moved to To do')}>Move conversation to To do</Button>}
               {e.resolved
@@ -808,7 +820,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
         {statementResult && (
           <div className="mt-3">
             <Notice tone="success">
-              {statementResult.alreadyExists ? 'Statement already linked' : `Statement queued (${statementResult.lines?.length || 0} lines read)`}:{' '}
+              {statementResult.alreadyExists ? 'Already read as a rent statement' : `Read as a rent statement (${statementResult.lines?.length || 0} lines). Check it, then post it`}:{' '}
               <strong>{statementResult.statement?.filename || 'Agent statement'}</strong>.{' '}
               <a className="underline" href={statementResult.url}>Review statement</a>{' · '}
               <a className="underline" href="#/finance/statements">All statements</a>
@@ -864,6 +876,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
         )}
       </Modal>
 
+      {addingTask && <CreateTaskModal email={e} onClose={() => setAddingTask(false)} onCreated={() => { detail.reload(); onChanged(); }} />}
       {addingContact && (
         <AddContactModal email={e} onClose={() => setAddingContact(false)}
           onSaved={() => { setAddingContact(false); detail.reload(); onChanged(); }} />

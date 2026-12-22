@@ -82,7 +82,7 @@ export async function listRecipes(
   if (isOneShot !== null && isOneShot !== undefined) {
     // Some one shots are ordinary recipes launched as one: they belong on the One Shots page too.
     where.push(isOneShot
-      ? `(is_one_shot OR EXISTS (SELECT 1 FROM recipe_runs o WHERE o.recipe_id=recipes.id AND o.one_shot AND NOT o.dry_run))`
+      ? `(is_one_shot OR EXISTS (SELECT 1 FROM recipe_runs o WHERE o.recipe_id=recipes.id AND o.one_shot))`
       : 'NOT is_one_shot');
   }
   if (attachedRecordType) {
@@ -94,12 +94,14 @@ export async function listRecipes(
     where.push(`attached_record_id = $${params.length}`);
   }
   if (!includeHidden) {
-    where.push(`NOT (is_one_shot = true AND hidden_after IS NOT NULL AND hidden_after < now())`);
+    // One in use again is shown again, however old it is.
+    where.push(`NOT (is_one_shot = true AND hidden_after IS NOT NULL AND hidden_after < now()
+      AND NOT EXISTS (SELECT 1 FROM recipe_runs o WHERE o.recipe_id=recipes.id AND o.started_at > now() - interval '90 days'))`);
   }
   const { rows } = await db.query(
     `SELECT recipes.*, (SELECT jsonb_build_object('id',r.id,'dry_run',r.dry_run,'status',r.status)
       FROM recipe_runs r WHERE r.recipe_id=recipes.id AND (recipes.is_one_shot OR r.one_shot)
-      ORDER BY dry_run,started_at DESC LIMIT 1) AS last_run FROM recipes ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY is_example DESC, name ASC`,
+      ORDER BY dry_run,started_at DESC LIMIT 1) AS last_run FROM recipes ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${isOneShot ? 'greatest(created_at, (SELECT max(started_at) FROM recipe_runs m WHERE m.recipe_id=recipes.id)) DESC' : 'is_example DESC, name ASC'}`,
     params,
   );
   return rows;

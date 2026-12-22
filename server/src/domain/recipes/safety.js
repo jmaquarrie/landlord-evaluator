@@ -379,7 +379,10 @@ export async function checkSafetyGate(
         }
       }
 
-      const maxPerContact = Number(globalLimits.maxAttemptsPerContactPerDay ?? 2);
+      // Only recipes that run by themselves are held to this. A one-shot, or a single call someone
+      // asked for (which has no run), is a decision already made about this one person.
+      const automated = Boolean(run?.id) && !run.one_shot;
+      const maxPerContact = automated ? Number(globalLimits.maxAttemptsPerContactPerDay ?? 2) : 0;
       const normTo = normRecipientToken(recipient || resolvedContact?.phone);
       if (maxPerContact > 0 && (resolvedContact?.id || normTo)) {
         const { rows } = await db.query(

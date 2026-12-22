@@ -171,10 +171,17 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
   const [filter, setFilter] = useState('All');
   const [query, setQuery] = useState('');
   const matches = (loc) => !spot || (loc?.floorId === spot.floorId && loc.key === spot.key);
-  const pending = data.tasks.filter((t) => !t.done_at && matches(t.plan_location));
+  // On its own page each job is one line, and a task's subtasks stay inside it (F-335). A place on the plan lists its own tasks.
+  const jobs = spot ? [] : data.jobs || [];
+  const inJob = new Set(jobs.map((j) => j.id));
+  const listed = new Set(data.tasks.map((t) => t.id));
+  const tasks = spot ? data.tasks : data.tasks.filter((t) => !inJob.has(t.project_id) && !listed.has(t.parent_id));
+  const isFixed = (j) => j.total > 0 && j.done === j.total;
+  const pending = [...jobs.filter((j) => !isFixed(j) && !j.archived_at), ...tasks.filter((t) => !t.done_at && matches(t.plan_location))];
   const completed = [
-    ...data.repairs.filter((r) => matches(r.location)),
-    ...data.tasks.filter((t) => !t.plan_location && t.done_at && !spot),
+    ...jobs.filter(isFixed),
+    ...data.repairs.filter((r) => matches(r.location) && !inJob.has(r.project_id)),
+    ...tasks.filter((t) => !t.plan_location && t.done_at && !spot),
   ].sort((a, b) => Date.parse(b.fixed_on || b.done_at) - Date.parse(a.fixed_on || a.done_at));
   const groups = [
     ['Open', pending],
@@ -219,6 +226,7 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
             )}
             {items.map((item) => {
               const loc = item.location || item.plan_location;
+              const job = item.total !== undefined;
               const taskId = item.fixed_on ? item.task_id : item.id;
               const title = item.title || item.name;
               const created = item.fixed_on ? item.task_created_at : item.created_at;
@@ -231,7 +239,11 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
                   )}
                 >
                   <div className="min-w-0 flex-1 basis-44 break-words">
-                    {taskId && item.project_id && !item.archived_at ? (
+                    {job ? (
+                      <a className="font-semibold hover:text-brand hover:underline" href={'#/project/' + item.id}>
+                        {title}
+                      </a>
+                    ) : taskId && item.project_id && !item.archived_at ? (
                       <a
                         className="font-semibold hover:text-brand hover:underline"
                         href={'#/tasks/' + item.project_id + '/' + taskId}
@@ -242,9 +254,9 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
                       <strong>{title}</strong>
                     )}
                     <p className="text-xs text-muted">
-                      {item.project_name}
-                      {item.archived_at ? ' · Archived' : ''}
-                      {created && (item.project_name ? ' · ' : '') + 'Created ' + dateLabel(created)}
+                      {job ? (item.total ? `${item.done} of ${item.total} tasks done · ` : 'No tasks yet · ') : item.project_name}
+                      {item.archived_at ? (job ? 'Archived' : ' · Archived') : ''}
+                      {created && (item.project_name || (job && item.archived_at) ? ' · ' : '') + 'Created ' + dateLabel(created)}
                     </p>
                     {!spot && loc && (
                       <a className="text-xs font-medium text-brand hover:underline" href={planUrl(loc)}>

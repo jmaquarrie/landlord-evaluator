@@ -16,6 +16,11 @@ export function serverConfigured() {
   return apiBase(getServerConfig().url) !== null;
 }
 
+// No reason came back, so the reply is from whatever sits in front of NectarOS, or it was cut off.
+const plainStatus = (status) => ([502, 503, 504].includes(status)
+  ? `NectarOS stopped answering part way (${status}). It may be restarting. Wait a minute, refresh, and check whether it worked before trying again.`
+  : `Server replied ${status}`);
+
 /** request('GET', '/api/properties', undefined, { query: { entity_id } }) */
 export async function request(method, path, body, { query, cfg = getServerConfig(), signal } = {}) {
   const base = apiBase(cfg.url);
@@ -36,7 +41,7 @@ export async function request(method, path, body, { query, cfg = getServerConfig
     data = reply.text;
   }
   if (!reply.ok) logEvent(`${method} ${path.split('?')[0]} refused: ${data?.error || reply.status}`, { level: reply.status >= 500 ? 'error' : 'warning', details: { status: reply.status } });
-  if (!reply.ok) throw new ApiError(reply.status, data?.error || `Server replied ${reply.status}`, data?.details);
+  if (!reply.ok) throw new ApiError(reply.status, data?.error || plainStatus(reply.status), data?.details);
   if (method !== 'GET' && /^\/api\/(?:properties|property-ownership|investor\/complete|import)(?:\/|$)/.test(path)) {
     window.dispatchEvent(new Event('nectar:properties'));
   }
@@ -92,6 +97,8 @@ export const api = {
 
 /** Builds a download/view URL for an attachment (token in header isn't possible for <a>, so fetch). */
 export function openAttachment(att) {
+  const elsewhere = att.link_url || (/^application\/vnd\.google-apps/.test(att.mime || '') && att.drive_file_id && `https://drive.google.com/open?id=${encodeURIComponent(att.drive_file_id)}`);
+  if (elsewhere) { window.open(elsewhere, '_blank', 'noopener'); return Promise.resolve(); }
   return openFile(`/api/attachments/file/${att.id}`);
 }
 
