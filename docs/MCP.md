@@ -48,7 +48,7 @@ when it was last used.
 | --- | --- |
 | `MCP_PORT` | For example `8790`. Blank keeps it off |
 | `MCP_HOST` | Leave as `127.0.0.1` when the tunnel or proxy runs on the same machine |
-| `MCP_PUBLIC_URL` | The full address agents use, such as `https://mcp.example.org/mcp`. Other addresses are refused |
+| `MCP_PUBLIC_URL` | The full address agents use, such as `https://mcp.example.org/mcp`. Other addresses are refused. `example.org` stands for a domain you own; Tailscale Funnel gives a free `ts.net` address if you don't have one |
 
 Restart, then switch on **Allow outside agents** and make a key. To test on the server:
 
