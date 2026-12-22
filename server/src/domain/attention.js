@@ -138,8 +138,10 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
     for (const [due, label, advice, key] of dates) {
       if (!within(due, w.loanDays)) continue;
       add('renewal_due', 'loan', l, {
-        key, due_on: due, title: `${label} · ${l.lender}`, detail: l.property_name || advice, href: recordHref(l, 'loans'),
-        tone: tone(due, w.loanAlertDays), alert: within(due, w.loanAlertDays), open: 'Open loan',
+        key, due_on: due, title: `${label} · ${l.lender}`, detail: l.property_name || advice,
+        // The pack page compares a new mortgage and gathers what a broker needs. Members can't open it.
+        href: owner && l.property_id && l.entity_id ? `#/lender-pack?entity=${encodeURIComponent(l.entity_id)}&property=${encodeURIComponent(l.property_id)}` : recordHref(l, 'loans'),
+        tone: tone(due, w.loanAlertDays), alert: within(due, w.loanAlertDays), open: owner && l.property_id ? 'Prepare to refinance' : 'Open loan',
       });
     }
   }

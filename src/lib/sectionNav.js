@@ -19,7 +19,7 @@ const BESIDE = {
     { label: 'Dashboards', href: '#/dashboards', sections: ['dashboards'] },
     { label: 'Custom reports', href: '#/reports', sections: ['reports'], hideWithId: true },
   ],
-  borrowing: [{ label: 'Capital and growth', href: '#/growth', sections: ['growth'] }],
+  borrowing: [{ label: 'Lender pack', href: '#/lender-pack', sections: ['lender-pack'] }, { label: 'Capital and growth', href: '#/growth', sections: ['growth'] }],
 };
 
 export const SECTION_BARS = [

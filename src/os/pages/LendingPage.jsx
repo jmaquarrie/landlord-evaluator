@@ -1,4 +1,4 @@
-// Lender pack (printable, #/lender-pack?entity=...) and Finance > Capital planner.
+// Lender pack figures (printable, #/lender-pack/print?entity=...; the checklist is LenderPackPage.jsx) and Finance > Capital planner.
 // Server: server/src/domain/lending.js.
 import { useState } from 'react';
 import { Button, Card, NumberInput, Tag, cx, Stat, BackLink, Input } from '../../components/ui.jsx';
@@ -32,7 +32,7 @@ function LenderPack() {
   return (
     <div className="min-h-screen bg-paper py-6 print:bg-white print:py-0">
       <div className="mx-auto mb-4 flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 no-print">
-        <BackLink href="#/finance/capital">Finance</BackLink>
+        <BackLink href={`#/lender-pack${q.entity ? `?entity=${encodeURIComponent(q.entity)}` : ''}`}>Lender pack</BackLink>
         <div className="flex items-center gap-3">
           <label className="flex items-center gap-2 text-sm text-muted">As at
             <Input type="date"  value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
@@ -132,9 +132,9 @@ function EntitySection({ e }) {
           <table className="w-full text-xs">
             <tbody>
               <Row label="Property at value" value={gbp(t.value)} />
-              <Row label="Cash" value={gbp(t.cash)} />
+              <Row label="Cash" value={t.cashKnown ? gbp(t.cash) : 'Not recorded'} />
               <Row label="Mortgages and loans" value={gbp(-t.debt)} />
-              <Row label="Net assets" value={gbp(t.equity)} strong />
+              <Row label={t.cashKnown ? 'Net assets' : 'Net assets, without cash'} value={gbp(t.equity)} strong />
             </tbody>
           </table>
           {e.otherLoans.length > 0 && <p className="mt-2 text-xs text-muted">Includes loans not secured on a listed property: {e.otherLoans.map((l) => `${l.lender} ${gbp(l.balance)}`).join(', ')}.</p>}

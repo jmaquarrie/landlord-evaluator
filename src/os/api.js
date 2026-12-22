@@ -103,6 +103,28 @@ async function blobAt(path) {
   return res.blob();
 }
 
+/** Asks the server to make a file, then saves it under the name the server gives it. */
+export async function saveFile(path, body, fallback) {
+  const cfg = getServerConfig();
+  let res;
+  try {
+    res = await fetch(`${apiBase(cfg.url)}${path}`, {
+      method: 'POST', body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json', ...(cfg.token ? { authorization: `Bearer ${cfg.token}` } : {}) },
+    });
+  } catch { throw new ApiError(0, 'Could not reach the server. Try again.'); }
+  if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => null))?.error || 'Could not make the file');
+  const name = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get('content-disposition') || '')?.[1];
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name ? decodeURIComponent(name) : fallback;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 /** Opens a file the server serves (PDF, photo) in a new tab, sending the sign-in token. */
 export async function openFile(path) {
   const url = URL.createObjectURL(await blobAt(path));

@@ -11,6 +11,7 @@ import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
 import { NATIONS, STRATEGIES, todayIso } from '../format.js';
+import { LenderPackRules } from './LenderPackPage.jsx';
 import { AreaRulesEditor, CalendarSettings, DealStagesEditor } from './PlanningPage.jsx';
 import { ViewingChecklistEditor } from './ReviewPage.jsx';
 import { ImportSection, LearnedWording, ListSettingCard } from './ImportPage.jsx';
@@ -780,12 +781,13 @@ function RulesSection() {
       setError(e);
     }
   };
-  const extra = Object.keys(settings.data || {}).filter((k) => !['rental_register', 'possession_grounds', 'compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns'].includes(k) && !THRESHOLDS[k]);
+  const extra = Object.keys(settings.data || {}).filter((k) => !['lender_pack', 'rental_register', 'possession_grounds', 'compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns'].includes(k) && !THRESHOLDS[k]);
   return (
     <>
       <ErrorNotice error={error || settings.error} />
       <ComplianceRules rules={settings.data?.compliance_rules || []} canEdit={session.isOwner} onSave={(v) => save('compliance_rules', v)} />
       <DealStagesEditor />
+      <LenderPackRules key={`pack-${JSON.stringify(settings.data?.lender_pack || {})}`} value={settings.data?.lender_pack || {}} rules={settings.data?.compliance_rules || []} canEdit={session.isOwner} onSave={(v) => save('lender_pack', v)} />
       <BrrTargetsRule key={JSON.stringify(settings.data?.brr_targets || {})} value={settings.data?.brr_targets || {}} canEdit={session.isOwner} onSave={(v) => save('brr_targets', v)} />
       <ViewingChecklistEditor />
       <RefurbHistoryRule key={JSON.stringify(settings.data?.refurb_history || {})} value={settings.data?.refurb_history || {}} canEdit={session.isOwner} onSave={(v) => save('refurb_history', v)} />

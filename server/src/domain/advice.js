@@ -150,7 +150,7 @@ async function adviseOn(db, ctx, propertyId, { years = null, newRate = null } = 
   const actions = {
     keep: null,
     rent: { label: england ? 'Plan the increase' : 'Open the tenancy', href: england ? '#/rental-rules/requests' : at('tenancy') },
-    refinance: { label: 'Open the loan', href: at('loans') },
+    refinance: { label: 'Prepare for a broker', href: `#/lender-pack?entity=${encodeURIComponent(h.prop.entity_id)}&property=${encodeURIComponent(propertyId)}` },
     // Check the price before acting on it; after that, notice is what takes the time.
     sell: old || h.valueSource === 'purchase price' || !england ? { label: 'Update the value', href: at('value') } : { label: 'Check the notice rules', href: '#/rental-rules' },
     company: { label: 'See the full check', href: '#/finance/incorporation' },

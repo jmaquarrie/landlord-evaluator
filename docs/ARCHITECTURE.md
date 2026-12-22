@@ -136,6 +136,9 @@ Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property
 | GET | `/api/reports/cashflow?entity_id=&months=12&rateRisePoints=&voidMonthsPerProperty=&rentDropPercent=&bigRepairGbp=&stressFixed=` | Per entity: base and stressed monthly rows, totals, lowest cash, first month below reserve / negative, missing inputs |
 | GET | `/api/reports/net-worth?at=&entity_id=` | Per property value (latest valuation or purchase price), debt, equity, LTV, base cost, gain; per entity incl. cash; per person look-through (owner only) |
 | GET | `/api/reports/lender-pack?at=&entity_id=` | Portfolio schedule per entity: property, purchase, value and source, loans, rent, payment, rental cover; assets and liabilities; personal guarantees. Printable page `#/lender-pack?entity=` |
+| GET | `/api/lender-pack?entity_id=&property_id=&at=` | Owner only. Lender pack checklist for one owner: figures, documents asked for (setting `lender_pack`) with the files found, and gaps (`lenderPack.js`) |
+| POST | `/api/lender-pack/files` | Owner only. Use a saved file for a document on the list, or stop using it (`remove`). Stored as a tag, audited |
+| POST | `/api/lender-pack/download` | Owner only. One zip: schedule as PDF and CSV, ticked documents, gap list. Audited |
 | GET | `/api/reports/capital-plan?at=&entity_id=&targetLtvPercent=&stressRatePercent=&refinanceCostGbp=&dealCashNeededGbp=…` | Owner only. Cash above reserve + equity release per property (target LTV, capped by rental cover at the stress rate), what-if overrides of setting `capital_planner` |
 | GET | `/api/reports/mtd?tax_year=2026` | Owner. Cumulative quarters per person and qualifying-income check |
 | GET | `/api/freeagent/status` | Owner. `{ configured, environment, connections }` |

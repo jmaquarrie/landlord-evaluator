@@ -20,6 +20,7 @@ import { createCustomReport, deleteCustomReport, getCustomReport, getReportSchem
 import { createRecipe, deleteRecipe, getRecipe, updateRecipe } from './recipes/engine.js';
 import { autoFixRecipeApprovals, canonicalStepType, STEP_TYPES, validateRecipe } from './recipes/validation.js';
 import { portfolioAdvice, propertyAdvice } from './advice.js';
+import { buildPack, documentGaps } from './lenderPack.js';
 import { askFirst } from './recipes/askFirst.js';
 import { listFiles, placeFor, putFiles, readForModel, takeBack } from './assistantFiles.js';
 import { FIELD_GUIDE, cleanReading, inText, planFor, savePlan } from './captures.js';
@@ -193,7 +194,7 @@ function fileCard(files, place, { photo = null } = {}) {
 const ownerSaw = async (db, conversationId, count) => !count.asked
   && (await db.query("SELECT 1 FROM chat_messages WHERE conversation_id = $1 AND role = 'assistant' LIMIT 1", [conversationId])).rows.length > 0;
 
-const TOOLS = {
+export const TOOLS = {
   search: {
     label: (a) => `Looking for “${text(a.query, 60)}”`,
     async run(db, { query }) {
@@ -244,6 +245,20 @@ const TOOLS = {
       const r = await propertyAdvice(db, String(id));
       if (!r) throw notFound('That property was not found.');
       return { result: { ...r, page: `#/property/${encodeURIComponent(r.property_id)}/sell` } };
+    },
+  },
+  lender_pack: {
+    label: () => 'Checking the lender pack',
+    async run(db, { entity_id: entityId, property_id: propertyId }) {
+      const owner = entityId || (propertyId && (await db.query('SELECT entity_id FROM properties WHERE id = $1', [String(propertyId)])).rows[0]?.entity_id);
+      if (!owner) throw badRequest('Say which owner or property the pack is for.');
+      const p = await buildPack(db, { entityId: String(owner), propertyId: propertyId ? String(propertyId) : null });
+      return { result: {
+        for: p.entity.name, property: p.property?.name || null, totals: p.figures.entities[0].totals,
+        documents_found: p.documents.filter((x) => !x.missing).length, documents_needed: p.documents.length,
+        still_to_find: documentGaps(p).map((g) => `${g.who}: ${g.text}`), figures_to_fix: p.gaps.map((g) => ({ who: g.who, text: g.text, important: g.must, page: g.href })),
+        page: `#/lender-pack?entity=${encodeURIComponent(p.entity.id)}${p.property ? `&property=${encodeURIComponent(p.property.id)}` : ''}`,
+      } };
     },
   },
   documents: {
@@ -640,6 +655,7 @@ search {query}: contacts, companies, properties, projects, tasks, deals, buyers 
 records {} lists types. records {type} gives its fields, required fields and links. records {type,id} gives one record. records {type,query?,filters?:{property_id:"ID"},limit?,offset?}. type "recipes" with an id gives its steps.
 activity {type,id}: recent history of a record. type is singular, such as contact.
 emails {contact_id?,property_id?,query?} or {id}. advice {property_id?}: whether to keep, raise the rent, refinance, sell or move to a company, and what would change that. Without an id, a line for each property.
+lender_pack {entity_id? or property_id?}: what a lender or broker needs, what is found and what is missing.
 documents {query}. files {type,id}: files on a record. read_file {file_id,offset?}.
 attach_files {file_ids,type,id,tags?,as_photo?}. save_document {file_ids,kind,property_id,rule_key?,fields,confirmed?}. import_statement {file_id,agent_contact_id?}.
 create_record {type,fields,allow_duplicate?}. One for each record. Create the parent first and use its returned id in the next block.
@@ -656,6 +672,7 @@ CHOOSING WELL
 - "Line items" on a project are project-budget records: one for each line. Bills, payments and rent belong in FreeAgent, so say that instead of adding them. A list of jobs is tasks.
 - A series of steps over time (chase, wait, follow up, remind), or anything to repeat, is a recipe. Build it with save_recipe without being asked, then walk the owner through it step by step.
 - What to do with a property is always the advice action. Give its answer and figures as they are, never your own sums, and say what to check first.
+- Remortgages and lender or broker packs start with lender_pack. Say what is missing and link its page, where the owner downloads it. You can't attach or send the pack.
 - One message to one person is draft_email, not a recipe. A text or a call is a recipe, because they need the owner's approval too.
 
 FILES
