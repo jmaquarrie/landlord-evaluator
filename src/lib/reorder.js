@@ -1,6 +1,9 @@
 // Drag to reorder: where a dragged item lands, and what to save. Pure, shared by the Gantt rows
 // and the project stages (src/os/useDragSort.js).
 
+/** Where a task sits in the owner's own order: where it was dragged to, else when it was made. */
+export const rankOf = (task) => task.data?.ganttOrder ?? Date.parse(task.created_at);
+
 /** Moves one item of a list to another index. Returns a new list. */
 export function moveItem(list, from, to) {
   const out = [...list];

@@ -54,6 +54,7 @@ export default function TaskEditorModal({
   const [comment, setComment] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   // Kept current as emails are linked, so a later save never drops them.
   const [taskData, setTaskData] = useState(task.data || {});
   // Any project the user can write to, so an existing task can move (F-255).
@@ -137,15 +138,15 @@ export default function TaskEditorModal({
     });
   }
 
+  // The popup steps aside for the question, and comes back if the answer is no.
   async function remove() {
-    if (
-      await confirmDialog({
-        title: 'Delete task',
-        message: `Delete “${task.name}” and its comments? This cannot be undone.`,
-      })
-    ) {
-      act(onDelete);
-    }
+    setAsking(true);
+    const yes = await confirmDialog({
+      title: 'Delete task',
+      message: `Delete “${task.name}” and its comments? This cannot be undone.`,
+    });
+    setAsking(false);
+    if (yes) act(onDelete);
   }
 
   const close = () => {
@@ -154,7 +155,7 @@ export default function TaskEditorModal({
 
   return (
     <Modal
-      open
+      open={!asking}
       wide
       title={task.id ? 'Task details' : form.parent_id ? 'New subtask' : 'New task'}
       onClose={close}

@@ -1,5 +1,6 @@
 // Styled NectarOS confirmation modal: hook (useConfirm) and imperative confirmDialog().
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '../components/ui.jsx';
 
 const ConfirmContext = createContext(null);
@@ -71,9 +72,10 @@ export function ConfirmProvider({ children }) {
   return (
     <ConfirmContext.Provider value={openConfirm}>
       {children}
-      {current && (
+      {/* In the body and above every other popup, so a question asked from a popup is never behind it. */}
+      {current && createPortal(
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-ink/40 p-4"
+          className="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-ink/40 p-4"
           onMouseDown={() => finish(false)}
         >
           <div
@@ -113,7 +115,8 @@ export function ConfirmProvider({ children }) {
               </Button>
             </footer>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </ConfirmContext.Provider>
   );

@@ -396,9 +396,8 @@ function CallsInboxView({ routeCallId }) {
                         type="button"
                         onClick={() => selectCall(c.id)}
                         className={cx(
-                          'flex w-full flex-col gap-1 px-3 py-2.5 text-left transition hover:bg-paper/60',
-                          isSelected && 'bg-teal-soft/55 ring-1 ring-inset ring-teal/30',
-                          isUnread && !isSelected && 'bg-white',
+                          'flex w-full flex-col gap-1 px-3 py-2.5 text-left transition',
+                          isSelected ? 'bg-teal-soft/70 shadow-[inset_3px_0_0_#0f8a6c]' : 'hover:bg-paper/60',
                         )}
                       >
                         <div className="flex items-start gap-2">
@@ -547,10 +546,10 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
   if (detail.loading && !call) return <Card><Loading /></Card>;
   if (detail.error && !call) {
     return (
-      <div className="space-y-2">
-        <div className="lg:hidden"><Button size="sm" onClick={onBack}>← Back to calls</Button></div>
+      <>
+        <Button size="sm" className="mb-2 lg:hidden" onClick={onBack}>← Back to calls</Button>
         <ErrorNotice error={detail.error} onRetry={detail.reload} />
-      </div>
+      </>
     );
   }
   if (!call) return null;
@@ -571,11 +570,9 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
   const auditEvents = Array.isArray(call.auditEvents) ? call.auditEvents : [];
 
   return (
+    <>
+    <Button size="sm" variant="ghost" className="mb-3 lg:hidden" onClick={onBack}>← Back to calls</Button>
     <div className="space-y-3">
-      <div className="lg:hidden">
-        <Button size="sm" variant="ghost" onClick={onBack}>← Back to calls</Button>
-      </div>
-
       <Card>
         <div className="space-y-3">
           <ErrorNotice error={error} />
@@ -949,6 +946,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
         />
       )}
     </div>
+    </>
   );
 }
 

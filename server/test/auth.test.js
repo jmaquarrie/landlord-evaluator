@@ -183,7 +183,16 @@ describe('per-entity access', () => {
       expect((await call('POST',path,{},'spouse')).status).toBe(403);
     expect((await call('POST', '/api/recipes/email-template', { topic: 'Follow up' }, 'spouse')).status).toBe(403);
     expect((await call('POST', '/api/recipes/draft-sequence', { topic: 'Follow up' }, 'spouse')).status).toBe(403);
-    for (const path of ['/api/runs/countdowns','/api/recipes/vapi/status', '/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/limits', '/api/settings/providers']) {
+    for (const path of ['/api/runs/run/run-now', '/api/runs/run/retry-step', '/api/runs/run/continue']) {
+      expect((await call('POST', path, { stepRunId: 'step' }, 'spouse')).status).toBe(403);
+      // Repeating an action or lifting the call hours takes a person, not an automation.
+      expect((await call('POST', path, { stepRunId: 'step' }, 'automation-secret')).status).toBe(403);
+    }
+    expect((await call('POST', '/api/recipes/any/runs', { rerun: true }, 'automation-secret')).status).toBe(403);
+    expect((await call('PUT', '/api/settings/limits', { callAnyTime: true }, 'automation-secret')).status).toBe(403);
+    expect((await call('POST', '/api/recipes/calls/refine-brief', { brief: 'Ask for a quote' }, 'spouse')).status).toBe(403);
+    expect((await call('POST', '/api/today-notices/one/dismiss', {}, 'spouse')).status).toBe(403);
+    for (const path of ['/api/today-notices', '/api/runs/countdowns','/api/recipes/vapi/status', '/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/limits', '/api/settings/providers']) {
       expect((await call('GET', path, null, 'spouse')).status).toBe(403);
     }
     expect((await call('POST', '/api/recipes', { name: 'Test', steps: [{ id: 'a', type: 'notify', config: {} }] }, 'spouse')).status).toBe(403);

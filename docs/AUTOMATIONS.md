@@ -433,7 +433,7 @@ Expose **ONLY** `/webhooks/*` over public HTTPS so Vapi and Twilio can reach Nec
 4. **Explicit owner approval before commits** (`approval.ask` required on all commit paths; default `mayCommit: false`).
 5. **Do-not-call enforcement** — `do_not_call` contacts are blocked; verbal opt-out flags the contact and cancels the run.
 6. **Global kill switch** (`recipe_kill_switch`) immediately blocks all outbound calls, SMS, emails, and commits.
-7. **UK call hours (`Europe/London`)** — handles GMT/BST transitions and defers outside configured hours.
+7. **UK call hours (`Europe/London`)** — handles GMT/BST transitions and holds calls outside the hours in Settings until they next open. The owner can switch the hours off (Allow calls at any time) or press Run now on one held call.
 8. **Monotonic rate & spend limits** — per-run, daily global, and per-contact caps can only be tightened, never loosened.
 9. **Bounded waits & run expiry** — every `wait.event` requires a finite timeout and every run has `expires_at`.
 10. **Untrusted external inputs** — inbound transcripts, emails, and search results cannot override guardrails.

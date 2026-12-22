@@ -407,6 +407,43 @@ function WeeklySummaryCard() {
   );
 }
 
+// Notes a recipe step put on Today. Each stays until it is cleared.
+function RecipeNotices({ notices, onCleared }) {
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  if (!notices?.length) return null;
+  const clear = async (id) => {
+    setBusy(id);
+    setError(null);
+    try {
+      await api.post(`/api/today-notices/${encodeURIComponent(id)}/dismiss`);
+      onCleared(id);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <Card title={<span className="inline-flex items-center gap-1.5">From your recipes <Tag tone="accent" className="tabular-nums">{notices.length}</Tag></span>}>
+      <ErrorNotice error={error} />
+      <ul className="divide-y divide-line/80">
+        {notices.map((n) => (
+          <li key={n.id} className="flex items-start justify-between gap-2.5 py-1.5 first:pt-0 last:pb-0">
+            <div className="min-w-0 flex-1">
+              {n.run_id
+                ? <a href={`#/recipes/runs/${encodeURIComponent(n.run_id)}`} className="text-[13px] font-medium text-ink hover:text-teal hover:underline">{n.title}</a>
+                : <span className="text-[13px] font-medium text-ink">{n.title}</span>}
+              {n.message && <p className="whitespace-pre-line break-words text-xs text-muted">{n.message}</p>}
+            </div>
+            <Button size="sm" disabled={busy === n.id} aria-label={`Clear ${n.title}`} onClick={() => clear(n.id)}>Clear</Button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 function UrgentAttentionBar({ runs }) {
   const importantRuns = (runs || []).filter((r) => r.ai_review?.important || r.status === 'awaiting_approval');
   const rows = importantRuns.map((r) => ({
@@ -597,7 +634,7 @@ function Dashboard() {
   const researchSummary = useResearchSummary(session.isOwner);
   const filter = { ...entityFilter(session), property_id: session.property?.id };
   const data = useLoad(async () => {
-    const [properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps, runs, attentionEmails, viewings] = await Promise.all([
+    const [properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps, runs, attentionEmails, viewings, notices] = await Promise.all([
       api.get('/api/properties', { ...entityFilter(session), limit: 5000 }).then((rows) => session.property ? rows.filter((p) => p.id === session.property.id) : rows),
       api.get('/api/compliance', { limit: 5000 }),
       api.get('/api/loans', filter),
@@ -611,13 +648,14 @@ function Dashboard() {
       session.isOwner ? api.get('/api/runs', { limit: 40 }).catch(() => []) : [],
       session.isOwner ? api.get('/api/email', { needs_attention: 'true', limit: 30 }).catch(() => []) : [],
       session.isOwner ? loadAll('viewings',{sort:'scheduled_for',dir:'asc'}) : [],
+      session.isOwner ? api.get('/api/today-notices').catch(() => []) : [],
     ]);
-    return { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps, runs, attentionEmails, viewings };
+    return { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps, runs, attentionEmails, viewings, notices };
   }, JSON.stringify([filter,day]));
 
   if (data.loading && !data.data) return <Loading />;
   if (data.error) return <ErrorNotice error={data.error} onRetry={data.reload} />;
-  const { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps, runs, attentionEmails, viewings } = data.data;
+  const { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps, runs, attentionEmails, viewings, notices } = data.data;
 
   const propIds = new Map(properties.map((p) => [p.id, p.name]));
   const projIds = new Map(projects.map((p) => [p.id, p.name]));
@@ -666,7 +704,7 @@ function Dashboard() {
   const overdue = items.filter((i) => i.when && daysUntil(i.when) < 0).length;
   const urgentEmailCount = (attentionEmails || []).filter((e) => e.needs_attention && e.status !== 'done' && e.status !== 'ignored').length;
   const importantRunCount = (runs || []).filter((r) => r.ai_review?.important || r.status === 'awaiting_approval').length;
-  const attentionTotal = items.length + urgentEmailCount + importantRunCount;
+  const attentionTotal = items.length + urgentEmailCount + importantRunCount + notices.length;
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
   const [start,end]=weekOf(day);
@@ -711,6 +749,7 @@ function Dashboard() {
         </div>
       )}
 
+      <RecipeNotices notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />
       {session.isOwner && <UrgentAttentionBar runs={runs} />}
       <WeekAheadCard items={items} week={week} showCalendar />
 

@@ -195,7 +195,7 @@ function SafetyLimitsCard({ canEdit }) {
     try {
       const saved = await api.put('/api/settings/limits', form);
       load.setData(saved);
-      setSavedMsg('Safety limits saved.');
+      setSavedMsg('Saved. Calls being held are checked against these hours now.');
     } catch (err) {
       setError(err);
     } finally {
@@ -248,8 +248,14 @@ function SafetyLimitsCard({ canEdit }) {
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-lg border border-line bg-paper/40 p-3 space-y-2">
-            <div className="text-xs font-semibold text-ink">Permitted calling hours (Europe/London)</div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="text-xs font-semibold text-ink">Call hours (UK time)</div>
+            <Toggle
+              label="Allow calls at any time"
+              info="Turns the call hours off. Do-not-call, the daily limits and your approvals still apply. A recipe with hours of its own keeps them."
+              checked={Boolean(form.callAnyTime)}
+              onChange={(callAnyTime) => { if (canEdit) { setForm({ ...form, callAnyTime }); setSavedMsg(''); } }}
+            />
+            {form.callAnyTime ? <p className="text-xs text-muted">AI calls may go out day or night.</p> : <><div className="grid grid-cols-2 gap-2">
               <TextInput
                 label="Start"
                 type="time"
@@ -286,7 +292,7 @@ function SafetyLimitsCard({ canEdit }) {
                   </button>
                 );
               })}
-            </div>
+            </div></>}
           </div>
 
           <div className="rounded-lg border border-line bg-paper/40 p-3">

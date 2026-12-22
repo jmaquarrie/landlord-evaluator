@@ -80,8 +80,10 @@ export async function listRecipes(
     where.push(`is_example = $${params.length}`);
   }
   if (isOneShot !== null && isOneShot !== undefined) {
-    params.push(Boolean(isOneShot));
-    where.push(`is_one_shot = $${params.length}`);
+    // Some one shots are ordinary recipes launched as one: they belong on the One Shots page too.
+    where.push(isOneShot
+      ? `(is_one_shot OR EXISTS (SELECT 1 FROM recipe_runs o WHERE o.recipe_id=recipes.id AND o.one_shot AND NOT o.dry_run))`
+      : 'NOT is_one_shot');
   }
   if (attachedRecordType) {
     params.push(String(attachedRecordType));
@@ -96,7 +98,7 @@ export async function listRecipes(
   }
   const { rows } = await db.query(
     `SELECT recipes.*, (SELECT jsonb_build_object('id',r.id,'dry_run',r.dry_run,'status',r.status)
-      FROM recipe_runs r WHERE r.recipe_id=recipes.id AND recipes.is_one_shot
+      FROM recipe_runs r WHERE r.recipe_id=recipes.id AND (recipes.is_one_shot OR r.one_shot)
       ORDER BY dry_run,started_at DESC LIMIT 1) AS last_run FROM recipes ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY is_example DESC, name ASC`,
     params,
   );
@@ -247,6 +249,16 @@ export async function deleteRecipe(db, id, { actor = 'owner' } = {}) {
 
 // --- Run lifecycle ---
 
+const FINISHED = ['completed', 'failed', 'cancelled', 'expired'];
+
+/** The attached record under its own name, so a step can say {{contact.name}} or {{company.phone}}. */
+function recordTags(recordType, hydrated) {
+  if (!hydrated?.record || !recordType) return {};
+  const { contact: _nested, ...fields } = hydrated.fields || {};
+  const known = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+  return { [String(recordType).replaceAll('-', '_')]: { ...hydrated.record, ...known } };
+}
+
 function applyInputDefaults(recipeInputs, provided) {
   const out = { ...(provided && typeof provided === 'object' ? provided : {}) };
   if (Array.isArray(recipeInputs)) {
@@ -392,6 +404,7 @@ export async function startRun(
     record_id = null,
     oneShot = false,
     one_shot = false,
+    rerun = false,
     actor = 'owner',
     now = new Date(),
   } = {},
@@ -406,11 +419,15 @@ export async function startRun(
   const resolvedRecordId = recordId || record_id || inputs?.recordId || inputs?.record_id || recipe.attached_record_id || null;
   const hydrated = await hydrateRecordContext(db, resolvedRecordType, resolvedRecordId);
 
+  let singleUseId = null;
   if (recipe.is_one_shot && !dryRun) {
     if (!hydrated || activityType(recipe.attached_record_type)!==resolvedRecordType || recipe.attached_record_id!==resolvedRecordId)
       throw badRequest('Choose one existing target in the one-shot builder.');
-    if ((await db.query('SELECT 1 FROM recipe_runs WHERE recipe_id=$1 AND NOT dry_run LIMIT 1',[recipe.id])).rows.length)
-      throw badRequest('This one shot has already run.');
+    const earlier = (await db.query('SELECT status FROM recipe_runs WHERE recipe_id=$1 AND NOT dry_run',[recipe.id])).rows;
+    if (earlier.length && !rerun) throw badRequest('This one shot has already run.');
+    if (earlier.some(r => !FINISHED.includes(r.status))) throw conflict('This one shot is still running.');
+    // Two clicks give the same id, so only one of them starts a run.
+    singleUseId = earlier.length ? `${recipe.id}:${earlier.length + 1}` : recipe.id;
   }
   const mergedInputs = { ...(inputs && typeof inputs === 'object' ? inputs : {}) };
   if (hydrated?.fields) {
@@ -446,6 +463,7 @@ export async function startRun(
     ...(lastCall ? {lastCall:{summary:lastCall.summary,at:lastCall.at,actionItems:lastCall.action_items}} : {}),
     inputs: resolvedInputs,
     property: propertyRow,
+    ...recordTags(resolvedRecordType, hydrated),
     record: hydrated?.record || null,
     owner: { name: ownerName },
     josh: { name: ownerName },
@@ -475,7 +493,7 @@ export async function startRun(
       expiresAt,
       now.toISOString(),
       actor,
-      recipe.is_one_shot && !dryRun ? recipe.id : null,
+      singleUseId,
     ],
   );
   if (!rows.length) throw badRequest('This one shot has already run.');
@@ -680,6 +698,128 @@ export async function skipStep(db, runId, stepRunId, { actor = 'owner', now = ne
     await maybeFinishFanOutParent(db, sr.parent_step_run_id, { now });
   }
   return getRun(db, runId);
+}
+
+// An email step set to choose its own channel can turn into a call.
+const MAY_CALL = ['call.place', 'email.send'];
+
+async function runAndStep(db, runId, stepRunId) {
+  const run = (await db.query('SELECT * FROM recipe_runs WHERE id = $1', [runId])).rows[0];
+  if (!run) throw notFound(`Run ${runId} not found`);
+  const sr = (await db.query('SELECT * FROM recipe_step_runs WHERE id = $1 AND run_id = $2', [stepRunId, runId])).rows[0];
+  if (!sr) throw notFound(`Step run ${stepRunId} not found`);
+  return { run, sr };
+}
+
+/** A later expiry for a run that starts moving again. */
+function extendedExpiry(run, now) {
+  const days = Number(run.limits?.expiresAfterDays || DEFAULT_LIMITS.expiresAfterDays);
+  const at = new Date(now.getTime() + days * 86400000);
+  return run.expires_at && new Date(run.expires_at) > at ? new Date(run.expires_at).toISOString() : at.toISOString();
+}
+
+/** Room for one more call when the owner asks for a call to be made again. */
+async function limitsForAnotherCall(db, run, allowance = 1) {
+  const cap = Number(run.limits?.maxCallsPerRun || 0);
+  const used = (await db.query("SELECT count(*)::int AS n FROM call_records WHERE run_id = $1 AND direction = 'outbound'", [run.id])).rows[0].n;
+  return cap && used + allowance > cap ? { ...run.limits, maxCallsPerRun: used + allowance } : run.limits;
+}
+
+/**
+ * The owner presses Run now on a step that is waiting for its time. Call hours do not apply to that
+ * one attempt; do-not-call, the kill switch and the call caps still do.
+ */
+export async function runStepNow(db, runId, stepRunId, { actor = 'owner', now = new Date() } = {}) {
+  const { run, sr } = await runAndStep(db, runId, stepRunId);
+  if (!['running', 'waiting'].includes(run.status)) throw conflict(run.status === 'paused' ? 'Resume the run first.' : `This run is ${run.status}.`);
+  const nowIso = now.toISOString();
+  const { rows } = await db.query(
+    `UPDATE recipe_step_runs SET wake_at = $2, countdown_until = $2, run_now_at = $2, defer_reason = NULL, error = NULL, updated_at = $2
+     WHERE id = $1 AND status = 'pending' AND (lease_until IS NULL OR lease_until <= $2) RETURNING id`,
+    [sr.id, nowIso],
+  );
+  if (!rows.length) throw conflict('This step is not waiting to run.');
+  await writeRecipeAudit(db, { runId, stepRunId: sr.id, actor, type: 'step.run_now', detail: { stepId: sr.step_id, wasDueAt: sr.wake_at, reason: sr.error } });
+  return getRun(db, runId);
+}
+
+/** The owner tries a failed step again, with a fresh set of attempts. The run carries on from it. */
+export async function retryStep(db, runId, stepRunId, { actor = 'owner', now = new Date() } = {}) {
+  const { run, sr } = await runAndStep(db, runId, stepRunId);
+  if (sr.status !== 'failed') throw conflict('Only a failed step can be retried.');
+  // A failed step with its own failure route has already been dealt with by later steps.
+  const root = !sr.parent_step_run_id;
+  if (root && (run.status !== 'failed' || run.current_step_id !== sr.step_id)) throw conflict('The run has already moved on from this step.');
+  if (!root && ['cancelled', 'expired', 'paused'].includes(run.status)) throw conflict(`This run is ${run.status}.`);
+  const nowIso = now.toISOString();
+  const step = ((await getRunVersionSnapshot(db, run)).steps || []).find((s) => s.id === sr.step_id);
+  const mayCall = MAY_CALL.includes(canonicalStepType(step?.type));
+  await db.transaction(async (tx) => {
+    // A new key, or the mail and call services would take this for the attempt that failed.
+    const { rows } = await tx.query(
+      `UPDATE recipe_step_runs SET status = 'pending', attempt = 1, error = NULL, output = NULL, waiting_for = NULL, wake_at = $2,
+         countdown_until = NULL, run_now_at = NULL, defer_reason = NULL, lease_until = NULL, finished_at = NULL, updated_at = $2, idempotency_key = $3
+       WHERE id = $1 AND status = 'failed' RETURNING id`,
+      [sr.id, nowIso, `${sr.idempotency_key || sr.id}:retry-${newId()}`],
+    );
+    if (!rows.length) throw conflict('Only a failed step can be retried.');
+    await tx.query(
+      `UPDATE recipe_runs SET status = CASE WHEN status IN ('completed','failed') THEN 'running' ELSE status END,
+         finished_at = NULL, expires_at = $2, limits = $3, updated_at = $4 WHERE id = $1`,
+      [runId, extendedExpiry(run, now), JSON.stringify(mayCall ? await limitsForAnotherCall(tx, run) : run.limits), nowIso],
+    );
+    await writeRecipeAudit(tx, { runId, stepRunId: sr.id, actor, type: 'step.retried', detail: { stepId: sr.step_id, error: sr.error } });
+  });
+  return getRun(db, runId);
+}
+
+/** The steps added to a one shot since a run finished: those the run's own version did not have. */
+function addedSteps(snapshot, recipe) {
+  const had = new Set((snapshot.steps || []).map((s) => s.id));
+  const steps = recipe.steps || [];
+  const last = steps.reduce((at, s, i) => (had.has(s.id) ? i : at), -1);
+  return steps.slice(last + 1);
+}
+
+/** Carries a finished one shot on through the steps added below it, keeping the earlier results. */
+export async function continueRun(db, runId, { actor = 'owner', now = new Date() } = {}) {
+  const run = (await db.query('SELECT * FROM recipe_runs WHERE id = $1', [runId])).rows[0];
+  if (!run) throw notFound(`Run ${runId} not found`);
+  if (run.dry_run || !run.one_shot) throw conflict('Only a live one shot can be continued.');
+  if (!['completed', 'failed'].includes(run.status)) throw conflict(`This run is ${run.status}.`);
+  const recipe = await getRecipe(db, run.recipe_id);
+  const added = addedSteps(await getRunVersionSnapshot(db, run), recipe);
+  if (!added.length) throw badRequest('Add a step below the ones that have run, then continue.');
+  const inputs = applyInputDefaults(recipe.inputs, run.inputs);
+  const problem = sequenceProblem(recipe, inputs);
+  if (problem) throw badRequest(problem);
+  const limits = tightenLimits(recipe.limits || {}, {}, (await setting(db, 'recipe_limits')) || {});
+  const calls = added.filter((s) => MAY_CALL.includes(canonicalStepType(s.type))).length;
+  await db.transaction(async (tx) => {
+    const { rows } = await tx.query(
+      `UPDATE recipe_runs SET status = 'running', recipe_version = $2, inputs = $3, limits = $4, finished_at = NULL, expires_at = $5, updated_at = $6
+       WHERE id = $1 AND status = $7 RETURNING *`,
+      [run.id, recipe.version, JSON.stringify(inputs), JSON.stringify(await limitsForAnotherCall(tx, { ...run, limits }, calls)),
+        extendedExpiry({ ...run, limits }, now), now.toISOString(), run.status],
+    );
+    if (!rows.length) throw conflict('This run has already been continued.');
+    await enqueueStep(tx, rows[0], added[0], { now });
+    await writeRecipeAudit(tx, { runId: run.id, actor, type: 'run.continued', detail: { fromStep: added[0].id, version: recipe.version, steps: added.length } });
+  });
+  return getRun(db, run.id);
+}
+
+/** New call hours: calls held back by the old ones are looked at again, after the usual 20 seconds. */
+export async function recheckHeldCalls(db, { actor = 'owner', now = new Date() } = {}) {
+  const at = new Date(now.getTime() + 20000).toISOString();
+  const { rows } = await db.query(
+    `UPDATE recipe_step_runs s SET wake_at = $1, countdown_until = $1, updated_at = $2 FROM recipe_runs r
+     WHERE r.id = s.run_id AND r.status IN ('running','waiting') AND s.status = 'pending' AND s.defer_reason = 'call_hours' AND s.wake_at > $1
+     RETURNING s.id, s.run_id`,
+    [at, now.toISOString()],
+  );
+  for (const row of rows) await writeRecipeAudit(db, { runId: row.run_id, stepRunId: row.id, actor, type: 'call.hours_rechecked', detail: { wakeAt: at } });
+  return rows.length;
 }
 
 // --- Signed Approval Links & Decision Hooks ---
@@ -1042,6 +1182,32 @@ function resolveNextStepId(step, outcome, steps) {
   return null;
 }
 
+/** One notice per step, however often the step is tried. */
+async function addTodayNotice(db, { run, sr, title, message }) {
+  const { rows } = await db.query(
+    `INSERT INTO today_notices (id, title, message, run_id, step_run_id, record_type, record_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (step_run_id) DO NOTHING RETURNING id`,
+    [newId(), String(title).slice(0, 200), String(message).slice(0, 2000), run.id, sr.id, run.record_type, run.record_id],
+  );
+  if (rows.length) await writeRecipeAudit(db, { runId: run.id, stepRunId: sr.id, actor: 'engine', type: 'today.notice', detail: { noticeId: rows[0].id, title } });
+}
+
+export async function listTodayNotices(db) {
+  return (await db.query(
+    `SELECT n.*, r.name AS recipe_name FROM today_notices n
+     LEFT JOIN recipe_runs u ON u.id = n.run_id LEFT JOIN recipes r ON r.id = u.recipe_id
+     WHERE n.dismissed_at IS NULL ORDER BY n.created_at DESC LIMIT 50`,
+  )).rows;
+}
+
+export async function dismissTodayNotice(db, id, { actor = 'owner' } = {}) {
+  const { rows } = await db.query(
+    'UPDATE today_notices SET dismissed_at = COALESCE(dismissed_at, now()) WHERE id = $1 RETURNING *', [id]);
+  if (!rows.length) throw notFound('Notice not found');
+  await writeRecipeAudit(db, { runId: rows[0].run_id, actor, type: 'today.notice_cleared', detail: { noticeId: id } });
+  return rows[0];
+}
+
 async function enqueueStep(db, run, step, { now = new Date() } = {}) {
   if (!step) {
     await db.query(
@@ -1080,7 +1246,7 @@ async function maybeFinishFanOutParent(db, parentStepRunId, { now = new Date() }
   if (!allDone) return;
 
   const parent = (await db.query('SELECT * FROM recipe_step_runs WHERE id = $1', [parentStepRunId])).rows[0];
-  if (!parent || parent.status !== 'waiting') return;
+  if (!parent || !['waiting', 'succeeded'].includes(parent.status)) return;
 
   const run = (await db.query('SELECT * FROM recipe_runs WHERE id = $1', [parent.run_id])).rows[0];
   if (!run || ['cancelled', 'expired', 'completed', 'failed'].includes(run.status)) return;
@@ -1100,6 +1266,19 @@ async function maybeFinishFanOutParent(db, parentStepRunId, { now = new Date() }
     [parent.id, JSON.stringify(output), now.toISOString()],
   );
   await updateRunContextStep(db, run, parent.step_id, output);
+
+  if (parent.status === 'succeeded') {
+    // One item was retried after the run had moved on. Put the run back to where it was.
+    const { rows: [left] } = await db.query(
+      `SELECT count(*) FILTER (WHERE status IN ('pending','waiting','running'))::int AS open,
+         count(*) FILTER (WHERE status = 'failed' AND parent_step_run_id IS NULL AND step_id = $2)::int AS failed
+       FROM recipe_step_runs WHERE run_id = $1`, [run.id, run.current_step_id]);
+    if (!left.open) {
+      await db.query('UPDATE recipe_runs SET status = $2, finished_at = $3, updated_at = $3 WHERE id = $1',
+        [run.id, left.failed ? 'failed' : 'completed', now.toISOString()]);
+    }
+    return;
+  }
 
   const recipe = await getRunVersionSnapshot(db, run);
   const steps = recipe.steps || [];
@@ -1338,10 +1517,12 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
   };
 
   // Fan-out if config.forEach (or step.forEach) is defined on a root step run
+  // {{contact.…}} is the attached contact; without one it is the person this step is dealing with.
+  const attachedContact = ctx.contact;
   const rawConfig = step.config || {};
   let forEachExpr = rawConfig.forEach || step.forEach;
   if (!forEachExpr && sr.item_index===null && canonicalStepType(step.type)==='email.send' &&
-      /^\{\{\s*item\.email\s*\}\}$/.test(rawConfig.to || '')) {
+      (attachedContact ? /^\{\{\s*item\.email\s*\}\}$/ : /^\{\{\s*(item|contact)\.email\s*\}\}$/).test(rawConfig.to || '')) {
     const sources=Object.values(ctx.steps || {}).filter(s=>s.output?.source==='research.find');
     if(sources.length>1) throw badRequest('Choose a contact search in Repeat for each item.');
     if(sources.length===1) {
@@ -1351,7 +1532,8 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       forEachExpr=matches;
     } else if (ctx.inputs.email) ctx.item=ctx.inputs;
   }
-  if(!forEachExpr && !ctx.item && ctx.inputs.phone && rawConfig.to==='{{item.phone}}') ctx.item=ctx.inputs;
+  if(!forEachExpr && !ctx.item && ctx.inputs.phone && /^\{\{(item|contact)\.phone\}\}$/.test(rawConfig.to || '')) ctx.item=ctx.inputs;
+  if (!attachedContact) ctx.contact = ctx.item || (ctx.inputs.email || ctx.inputs.phone ? ctx.inputs : undefined);
   if (forEachExpr && sr.item_index === null) {
     const rawItems = Array.isArray(forEachExpr) ? forEachExpr : resolveTemplates(forEachExpr, ctx);
     const items = Array.isArray(rawItems) ? rawItems : (rawItems ? [rawItems] : []);
@@ -1374,7 +1556,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
   }
 
   if (['call.place','sms.send','email.send'].includes(canonicalStepType(step.type)) &&
-      /lastCall|record_last_call|record[.](summary|action_items)/.test(JSON.stringify([rawConfig.to,rawConfig.phone,rawConfig.contactId]))) {
+      /lastCall|record_last_call|(record|call)[.](summary|action_items)/.test(JSON.stringify([rawConfig.to,rawConfig.phone,rawConfig.contactId]))) {
     throw badRequest('Choose a recipient independently of call history.');
   }
   const cfg = resolveTemplates(rawConfig, ctx);
@@ -1394,6 +1576,10 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     await writeRecipeAudit(db,{runId:run.id,stepRunId:sr.id,actor:'engine',type:'action.countdown',detail:{stepType,wakeAt}});
     return {status:'deferred',wakeAt};
   }
+
+  // Run now lifts the call hours for the attempt the owner asked for, not for later ones.
+  const askedNow = sr.run_now_at && now.getTime() - new Date(sr.run_now_at).getTime() < 10 * 60000;
+  const hoursRule = askedNow ? false : undefined;
 
   switch (stepType) {
     case 'research.find': {
@@ -1459,10 +1645,11 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
           contact: cfg.contact || null,
           now,
           dryRun: run.dry_run,
+          enforceCallHours: hoursRule,
         });
         if (!gate.allowed) {
           if (gate.code === 'outside_call_hours' && gate.deferUntil) {
-            return { status: 'deferred', wakeAt: gate.deferUntil, error: gate.reason };
+            return { status: 'deferred', wakeAt: gate.deferUntil, error: gate.reason, reason: 'call_hours' };
           }
           throw new SafetyBlockError(gate.code, gate.reason);
         }
@@ -1595,10 +1782,11 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         contact,
         now,
         dryRun: run.dry_run,
+        enforceCallHours: hoursRule,
       });
       if (!gate.allowed) {
         if (gate.code === 'outside_call_hours' && gate.deferUntil) {
-          return { status: 'deferred', wakeAt: gate.deferUntil, error: gate.reason };
+          return { status: 'deferred', wakeAt: gate.deferUntil, error: gate.reason, reason: 'call_hours' };
         }
         throw new SafetyBlockError(gate.code, gate.reason);
       }
@@ -1975,6 +2163,11 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
     }
 
     case 'notify': {
+      const where = cfg.where || 'push';
+      if (where !== 'push' && !run.dry_run) {
+        await addTodayNotice(db, { run, sr, title: cfg.title || step.name || 'Recipe notice', message: cfg.message || '' });
+      }
+      if (where === 'today') return { status: 'succeeded', output: { today: true, title: cfg.title, message: cfg.message } };
       const res = await providers.notify.push({
         title: cfg.title || step.name || 'Recipe notification',
         message: cfg.message || '',
@@ -1982,7 +2175,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
         runId: run.id,
         stepRunId: sr.id,
       });
-      return { status: 'succeeded', output: res };
+      return { status: 'succeeded', output: { ...res, ...(where === 'both' ? { today: true } : {}) } };
     }
 
     case 'log': {
@@ -2433,10 +2626,13 @@ export async function tickScheduler(
 
       if (outcome.status === 'deferred') {
         await db.query(
-          `UPDATE recipe_step_runs SET status = 'pending', wake_at = $2, error = $3, lease_until = NULL, updated_at = $4 WHERE id = $1`,
-          [leased.id, outcome.wakeAt, outcome.error || null, nowIso],
+          `UPDATE recipe_step_runs SET status = 'pending', wake_at = $2, error = $3, defer_reason = $5, lease_until = NULL, updated_at = $4 WHERE id = $1`,
+          [leased.id, outcome.wakeAt, outcome.error || null, nowIso, outcome.reason || null],
         );
-        await db.query(`UPDATE recipe_runs SET status = 'waiting', updated_at = $2 WHERE id = $1 AND status IN ('running','waiting')`, [run.id, nowIso]);
+        // A run must not expire while its call waits for the hours to open.
+        await db.query(`UPDATE recipe_runs SET status = 'waiting', updated_at = $2,
+            expires_at = CASE WHEN $3::boolean AND expires_at <= $4::timestamptz THEN $4::timestamptz + interval '1 day' ELSE expires_at END
+          WHERE id = $1 AND status IN ('running','waiting')`, [run.id, nowIso, outcome.reason === 'call_hours', outcome.wakeAt]);
         continue;
       }
 

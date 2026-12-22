@@ -94,6 +94,9 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
   if (status === 'running') {
     return stepName ? `Currently running “${stepName}”…` : 'Currently running this step…';
   }
+  if (status === 'pending' && wakeLabel) {
+    return `${sr.defer_reason ? 'Held until' : 'Queued to run at'} ${wakeLabel}.`;
+  }
   if (status === 'waiting' || status === 'pending') {
     const wf = sr.waiting_for && typeof sr.waiting_for === 'object' ? sr.waiting_for : null;
     if (type === 'approval.ask' || wf?.approvalId) {
@@ -204,6 +207,7 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
   if (type === 'notify') {
     const title = truncate(out?.title || cfg?.title || stepName || 'Notification', 80);
     const msg = truncate(out?.message || cfg?.message, 100);
+    if (cfg?.where === 'today') return msg ? `Put “${title}” on Today: ${msg}` : `Put “${title}” on Today.`;
     return msg ? `Sent notification “${title}”: ${msg}` : `Sent notification “${title}”.`;
   }
 

@@ -4,6 +4,9 @@ import { hashQuery } from '../../router.js';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { describeStepRun } from '../../lib/stepSummary.js';
+import { recordTags, withRecordTags } from '../../lib/recipeTags.js';
+import { callHoursText, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
+import { RefineBrief, SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, EmptyState, Info, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
@@ -13,6 +16,7 @@ import { ErrorNotice, Loading, PageHeader, RequireServer, Table } from '../compo
 import { useSession } from '../session.jsx';
 
 const LONDON_TZ = 'Europe/London';
+const RUN_FINISHED = ['completed', 'failed', 'cancelled', 'expired'];
 
 export function formatLondonTime(iso, opts = {}) {
   if (!iso) return '—';
@@ -34,7 +38,7 @@ export const LOCKED_SAFETY_RULES = [
   { id: 'kill_switch', title: 'Global kill switch checked before every step', detail: 'Turning on the kill switch immediately stops all outbound calls, SMS, emails, and commits.' },
   { id: 'ai_disclosure', title: 'Mandatory AI disclosure on every call', detail: 'Calls always begin with: "Hi, I\'m an AI assistant calling on behalf of the property owner."' },
   { id: 'do_not_call', title: 'Do-not-call contacts blocked', detail: 'Contacts marked do-not-call are skipped automatically across all steps and loops.' },
-  { id: 'calling_hours', title: 'Calling hours enforced (Europe/London)', detail: 'Outbound calls only run inside your configured call hours and permitted weekdays.' },
+  { id: 'calling_hours', title: 'Calling hours enforced (Europe/London)', detail: 'Calls go out only in the hours you set in Settings, and wait outside them. You can turn the hours off, or press Run now on one call.' },
   { id: 'daily_caps', title: 'Daily & per-contact rate caps', detail: 'Global daily call cap and per-contact daily attempt cap cannot be exceeded by any recipe.' },
   { id: 'run_caps', title: 'Per-run call & duration caps (tighten-only)', detail: 'Runs can tighten limits at start time, never loosen them beyond recipe or global maximums.' },
   { id: 'run_expiry', title: 'Automatic run expiry deadline', detail: 'Waiting runs expire cleanly after the configured number of days so stale runs never linger.' },
@@ -128,7 +132,7 @@ export const STEP_TYPES = [
     pill: 'email.send',
     description: 'Send an email via Hermes or mock mail.',
     icon: stepSvg(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>),
-    defaultConfig: { account: 'personal', to: '{{item.email}}', subject: '', body: '', commits: false },
+    defaultConfig: { account: 'personal', to: '{{contact.email}}', subject: '', body: '', commits: false },
   },
   {
     type: 'sms.send',
@@ -137,7 +141,7 @@ export const STEP_TYPES = [
     pill: 'sms.send',
     description: 'Send a text message via Twilio or mock SMS.',
     icon: stepSvg(<path d="M4 5h16v11H8l-4 4V5Z" />),
-    defaultConfig: { to: '{{item.phone}}', body: '' },
+    defaultConfig: { to: '{{contact.phone}}', body: '' },
   },
   {
     type: 'call.place',
@@ -146,7 +150,7 @@ export const STEP_TYPES = [
     pill: 'Vapi · Auto-disclosure',
     description: 'Call a contact with mandatory AI disclosure and structured extraction.',
     icon: stepSvg(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />),
-    defaultConfig: { to: '{{item.phone}}', contactName: '{{item.name}}', brief: '', gatherInfoOnly: true },
+    defaultConfig: { to: '{{contact.phone}}', contactName: '{{contact.name}}', brief: '', gatherInfoOnly: true },
   },
   {
     type: 'notify',
@@ -156,6 +160,15 @@ export const STEP_TYPES = [
     description: 'Send a summary alert to the owner via ntfy.',
     icon: stepSvg(<><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></>),
     defaultConfig: { title: '', message: '', priority: 'default' },
+  },
+  {
+    type: 'notify',
+    category: 'communicate',
+    label: 'Show on Today',
+    pill: 'notify',
+    description: 'Put a notice on your Today page until you clear it.',
+    icon: stepSvg(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4M8 14h8" /></>),
+    defaultConfig: { where: 'today', title: '', message: '' },
   },
   {
     type: 'wait.duration',
@@ -379,7 +392,7 @@ function summariseStep(step, allSteps) {
     case 'call.place':
       return `Call ${cfg.contactName || cfg.to || 'contact'}${cfg.brief || cfg.goal || cfg.purpose ? ` · ${String(cfg.brief || cfg.goal || cfg.purpose).slice(0, 70)}` : ''}`;
     case 'notify':
-      return `Notify owner: ${cfg.title || cfg.message || 'push alert'}`;
+      return `${{ today: 'Show on Today', both: 'Push and Today' }[cfg.where] || 'Notify owner'}: ${cfg.title || cfg.message || 'no text yet'}`;
     case 'wait.duration': {
       const mins = Number(cfg.minutes || 0);
       const hrs = Number(cfg.hours || 0);
@@ -590,6 +603,24 @@ function autoFixInsertApproval(recipe, targetStepId) {
   return { ...recipe, steps };
 }
 
+/** A copy to edit and run separately. It keeps the steps, limits and attached record, not the runs. */
+function cloneRecipe(r) {
+  return api.post('/api/recipes', {
+    name: `${r.name} (copy)`,
+    description: r.description,
+    slug: r.slug ? `${r.slug}-copy-${Date.now().toString(36)}` : undefined,
+    is_one_shot: r.is_one_shot,
+    attached_record_type: r.attached_record_type,
+    attached_record_id: r.attached_record_id,
+    trigger: r.trigger,
+    inputs: r.inputs,
+    limits: r.limits,
+    steps: r.steps,
+    tags: r.tags,
+    enabled: true,
+  });
+}
+
 function blankRecipe() {
   return {
     id: null,
@@ -605,12 +636,11 @@ function blankRecipe() {
     trigger: { kind: 'manual' },
     inputs: [],
     limits: {
-      maxSpendGBP: 450,
+      maxSpendGBP: 2,
       mayCommit: false,
       maxCallsPerRun: 5,
       maxCallMinutes: 8,
       expiresAfterDays: 14,
-      callHours: { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] },
     },
     steps: [],
     tags: [],
@@ -673,7 +703,7 @@ function RecordAttachmentField({ recordType, recordId, onChange, label = 'Attach
 
 // ================================================================= StartRunModal
 
-export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, record, recordType: propRecordType = null, defaultDryRun = false, onClose, onStarted }) {
+export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, record, recordType: propRecordType = null, defaultDryRun = false, rerun = false, onClose, onStarted }) {
   const resolvedInitialRecordType = propRecordType || initialInputs.recordType || null;
   const resolvedInitialRecordId = record?.id || initialInputs.recordId || null;
   const history = useLoad(() => record ? api.get('/api/runs', {
@@ -801,7 +831,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
       const payload = {
         inputs,
         limits: tightenedLimits,
-        ...(dryRun ? { mockScenario } : { dryRun: false }),
+        ...(dryRun ? { mockScenario } : { dryRun: false, ...(rerun ? { rerun: true } : {}) }),
         ...(resolvedPropertyId ? { propertyId: resolvedPropertyId } : {}),
         ...(attachRecord.recordType && attachRecord.recordId
           ? { record_type: attachRecord.recordType, record_id: attachRecord.recordId }
@@ -995,7 +1025,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
             {busy ? 'Running…' : 'Dry Run'}
           </Button>
           <Button variant={defaultDryRun ? 'secondary' : 'primary'} onClick={() => submit(false)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
-            {busy ? 'Starting…' : 'Start Run'}
+            {busy ? 'Starting…' : rerun ? 'Run again' : 'Start Run'}
           </Button>
         </>
       }
@@ -1070,6 +1100,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
                 </TimelineStep>)}</ol>
               <Notice>Each call and email needs approval. A dry run uses simulated providers.</Notice>
             </>}
+            <SafetySummary recipe={recipe} limits={{ ...recipe.limits, ...limits }} />
             <details><summary className="cursor-pointer text-sm text-muted">Limits and simulation settings</summary>
             <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1269,7 +1300,7 @@ function StepPickerModal({ onPick, onClose }) {
                 const theme = stepTheme(s.type);
                 return (
                   <button
-                    key={s.type}
+                    key={s.label}
                     type="button"
                     onClick={() => onPick(s)}
                     className="flex min-h-[52px] items-start gap-2.5 rounded-xl border border-line bg-white p-2.5 text-left shadow-card transition hover:border-teal/50 hover:shadow-card-hover"
@@ -1400,7 +1431,7 @@ function IfRulesEditor({ rules = [], onChange, otherStepOptions }) {
   );
 }
 
-function StepConfigModal({ step, allSteps, inputsList, onSave, onMove, onDuplicate, onDelete, onClose }) {
+function StepConfigModal({ step, allSteps, inputsList, recordType, onSave, onMove, onDuplicate, onDelete, onClose }) {
   const [form, setForm] = useState(() => {
     const copy = JSON.parse(JSON.stringify(step));
     if (!copy.name && copy.label) copy.name = copy.label;
@@ -1454,14 +1485,10 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onMove, onDuplica
 
   const chips = [
     ...(inputsList || []).map((i) => ({ label: `inputs.${i.key}`, token: `{{inputs.${i.key}}}` })),
-    { label:'Record name',token:'{{record.name}}' },
     { label:'Last call summary',token:'{{lastCall.summary}}' },
     { label:'Last call actions',token:'{{lastCall.actionItems}}' },
     { label:'Last call date',token:'{{lastCall.at}}' },
-    { label: 'property.address', token: '{{property.address}}' },
-    { label: 'item.name', token: '{{item.name}}' },
-    { label: 'item.email', token: '{{item.email}}' },
-    { label: 'item.phone', token: '{{item.phone}}' },
+    ...recordTags(recordType, [...earlierSteps, form]).map((token) => ({ label: token, token })),
     { label: 'owner.name', token: '{{owner.name}}' },
     { label: 'now', token: '{{now}}' },
     ...earlierSteps.flatMap((s) => [
@@ -1516,8 +1543,8 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onMove, onDuplica
           <Select
             label="Step type"
             value={canon}
-            onChange={(v) => setForm({ ...form, type: v, config: { ...(stepMeta(v).defaultConfig || {}), ...(form.config || {}) } })}
-            options={STEP_TYPES.map((t) => ({ value: t.type, label: t.label }))}
+            onChange={(v) => setForm({ ...form, type: v, config: { ...withRecordTags(stepMeta(v).defaultConfig, recordType, earlierSteps), ...(form.config || {}) } })}
+            options={STEP_TYPES.filter((t) => t.defaultConfig?.where !== 'today').map((t) => ({ value: t.type, label: t.type === 'notify' ? 'Notify me' : t.label }))}
           />
           <TextInput
             label="Step ID"
@@ -1604,7 +1631,7 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onMove, onDuplica
               } catch(e){setDraftError(e);} finally{setDrafting(false);}
             }}>{drafting?'Drafting…':'Draft email with AI'}</Button>
             <ErrorNotice error={draftError}/>
-            {cfg.to==='{{item.email}}' && !cfg.forEach && <p className="text-xs text-muted">Uses each supplier from a single earlier search, or the attached contact when there is no search.</p>}
+            {/^\{\{(item|contact)\.email\}\}$/.test(cfg.to || '') && !cfg.forEach && earlierSteps.some((s) => s.type === 'research.find') && <p className="text-xs text-muted">Uses each supplier from a single earlier search, or the attached contact when there is no search.</p>}
             <Toggle
               label="Commits to spend / booking (requires prior approval step)"
               checked={Boolean(cfg.commits)}
@@ -1659,11 +1686,12 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onMove, onDuplica
             </div>
             <TextArea
               label="Call brief / script & questions to ask"
-              rows={3}
+              rows={7}
               value={cfg.brief ?? cfg.goal ?? cfg.purpose ?? ''}
               onFocus={registerFocus('brief', (v) => setCfg('brief', v))}
               onChange={(v) => setCfg('brief', v)}
             />
+            <RefineBrief value={cfg.brief ?? cfg.goal ?? cfg.purpose ?? ''} onChange={(v) => setCfg('brief', v)} />
             <Toggle
               label="Gather info only (do not commit on call)"
               checked={cfg.gatherInfoOnly !== false}
@@ -1682,6 +1710,16 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onMove, onDuplica
                 onChange={(v) => setCfg('title', v)}
               />
               <Select
+                label="Where"
+                value={cfg.where || 'push'}
+                onChange={(v) => setCfg('where', v)}
+                options={[
+                  { value: 'push', label: 'Push notification' },
+                  { value: 'today', label: 'Today page' },
+                  { value: 'both', label: 'Push and Today page' },
+                ]}
+              />
+              {cfg.where !== 'today' && <Select
                 label="Priority"
                 value={cfg.priority || 'default'}
                 onChange={(v) => setCfg('priority', v)}
@@ -1691,7 +1729,7 @@ function StepConfigModal({ step, allSteps, inputsList, onSave, onMove, onDuplica
                   { value: 'high', label: 'High' },
                   { value: 'urgent', label: 'Urgent' },
                 ]}
-              />
+              />}
             </div>
             <TextArea
               label="Message"
@@ -2132,8 +2170,13 @@ function RecipeLimitsModal({ recipe, onChange, onClose }) {
           onChange={(mayCommit) => update((r) => ({ ...r, limits: { ...(r.limits || {}), mayCommit } }))}
         />
         <div className="space-y-2 rounded-xl border border-line bg-paper/50 p-2.5">
-          <div className="text-xs font-semibold text-ink">Allowed calling hours (Europe/London)</div>
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <Toggle
+            label="Use the call hours in Settings"
+            info="Turn this off to keep this recipe to shorter hours. A call must then fit both."
+            checked={!limits.callHours}
+            onChange={(on) => update((r) => ({ ...r, limits: { ...(r.limits || {}), callHours: on ? undefined : callHours } }))}
+          />
+          {limits.callHours && <><div className="grid gap-2.5 sm:grid-cols-2">
             <TextInput
               label="Start"
               type="time"
@@ -2166,7 +2209,7 @@ function RecipeLimitsModal({ recipe, onChange, onClose }) {
                 </button>
               );
             })}
-          </div>
+          </div></>}
         </div>
       </div>
     </Modal>
@@ -2329,6 +2372,13 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     `${recipeId || 'new'}:${initialDraft ? 'draft' : 'std'}`,
   );
 
+  const settingsLoad = useLoad(() => api.get('/api/settings/limits').catch(() => ({})), 'recipe-limits');
+  // A one shot runs once: afterwards the button carries it on through new steps, or runs it again.
+  const oneShotRun = useLoad(async () => {
+    if (isNew) return null;
+    const last = (await api.get('/api/runs', { recipeId, limit: 20 })).find((r) => !r.dry_run);
+    return last ? api.get(`/api/runs/${last.id}`) : null;
+  }, `one-shot-run:${recipeId}`);
   const [recipe, setRecipe] = useState(null);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -2407,14 +2457,32 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     }
   };
 
-  const launchRunModal = async (dryRunMode) => {
+  const launchRunModal = async (dryRunMode, rerun = false) => {
     let targetId = recipe?.id;
     if (!targetId || dirty) {
       const saved = await save(true);
       if (!saved?.id) return;
       targetId = saved.id;
     }
-    setRunTarget({ id: targetId, defaultDryRun: dryRunMode });
+    setRunTarget({ id: targetId, defaultDryRun: dryRunMode, rerun: !dryRunMode && rerun });
+  };
+
+  const lastRun = recipe?.is_one_shot ? oneShotRun.data : null;
+  const lastStatus = lastRun?.run?.status;
+  const stillGoing = Boolean(lastRun && !RUN_FINISHED.includes(lastStatus));
+  const newSteps = lastRun && ['completed', 'failed'].includes(lastStatus) ? stepsToContinue(recipe.steps, lastRun.recipe?.steps) : [];
+
+  const continueRun = async () => {
+    if (dirty && !(await save(true))) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(`/api/runs/${lastRun.run.id}/continue`, {});
+      onOpenRun(lastRun.run.id);
+    } catch (e) {
+      setError(e);
+      setBusy(false);
+    }
   };
 
   const insertStepAt = (idx, stepDef) => {
@@ -2427,7 +2495,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       type: stepDef.type,
       name: stepDef.label,
       label: stepDef.label,
-      config: JSON.parse(JSON.stringify(stepDef.defaultConfig || {})),
+      config: withRecordTags(JSON.parse(JSON.stringify(stepDef.defaultConfig || {})), recipe.attached_record_type, (recipe.steps || []).slice(0, idx)),
     };
     updateRecipe((prev) => {
       const steps = [...(prev.steps || [])];
@@ -2478,20 +2546,13 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     updateRecipe((prev) => ({ ...prev, steps: prev.steps.filter((_, j) => j !== idx) }));
   };
 
-  const duplicateWholeRecipe = async () => {
+  const cloneWholeRecipe = async () => {
     setMenuOpen(false);
     setBusy(true);
     setError(null);
     try {
-      const copy = {
-        ...recipe,
-        id: undefined,
-        slug: recipe.slug ? `${recipe.slug}-copy-${Date.now().toString(36)}` : undefined,
-        name: `${recipe.name} (copy)`,
-        is_example: false,
-      };
-      const created = await api.post('/api/recipes', copy);
-      if (created?.id) navigate(`/recipes/${created.id}`);
+      const created = await cloneRecipe(recipe);
+      navigate(`/recipes/${created.id}`);
     } catch (e) {
       setError(e);
     } finally {
@@ -2557,13 +2618,11 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   }
   const trigger = recipe.trigger || { kind: 'manual' };
   const limits = recipe.limits || {};
-  const callHours = limits.callHours || { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] };
   const estCost = estimateRecipeCost(steps);
   const maxSpend = Number(limits.maxSpendGBP || 0);
   const estPct = maxSpend > 0 ? Math.min(100, Math.max(8, Math.round((estCost / maxSpend) * 100))) : 18;
   const errCount = validation?.errors?.length || 0;
   const warnCount = validation?.warnings?.length || 0;
-  const safetyScore = Math.max(50, 100 - errCount * 20 - warnCount * 10);
 
   return (
     <div className="space-y-3 pb-20">
@@ -2603,14 +2662,16 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           <button
             type="button"
             disabled={busy}
-            onClick={() => launchRunModal(false)}
+            onClick={stillGoing ? () => onOpenRun(lastRun.run.id) : newSteps.length ? continueRun : () => launchRunModal(false, Boolean(lastRun))}
+            title={newSteps.length ? `Run the ${newSteps.length === 1 ? 'step' : `${newSteps.length} steps`} added since the last run` : undefined}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-ink bg-ink px-3 text-xs font-semibold text-lime shadow-card transition hover:bg-ink/90 disabled:opacity-50"
           >
             <svg viewBox="0 0 16 16" className="h-3 w-3 fill-current" aria-hidden="true">
               <path d="M4 2.8v10.4L13 8 4 2.8Z" />
             </svg>
-            Start Run
+            {stillGoing ? 'View run' : newSteps.length ? 'Continue' : lastRun ? 'Run again' : 'Start Run'}
           </button>
+          {newSteps.length > 0 && <Button size="sm" disabled={busy} onClick={() => launchRunModal(false, true)}>Run all again</Button>}
           <Button size="sm" disabled={busy || !recipe.name?.trim()} onClick={save}>
             {busy ? 'Saving…' : savedMsg && !dirty ? savedMsg : dirty ? 'Save*' : 'Save'}
           </Button>
@@ -2635,8 +2696,8 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                 <button type="button" onClick={() => { setMenuOpen(false); updateRecipe((r) => ({ ...r, enabled: r.enabled === false })); }} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
                   {recipe.enabled !== false ? 'Disable recipe' : 'Enable recipe'}
                 </button>
-                <button type="button" onClick={duplicateWholeRecipe} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
-                  Duplicate
+                <button type="button" onClick={cloneWholeRecipe} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
+                  Clone
                 </button>
                 <button type="button" onClick={exportRecipeJson} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
                   Export JSON
@@ -2653,7 +2714,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 
       <ErrorNotice error={error} />
 
-      {recipe.is_one_shot && <Card title="One shot" info="Select a single target. You can test as often as you like before one live run.">
+      {recipe.is_one_shot && <Card title="One shot" info="Pick one record. Test it as often as you like, then run it. Afterwards you can add steps at the bottom and press Continue, or run it all again.">
         <RecordAttachmentField label="Target type" recordType={recipe.attached_record_type} recordId={recipe.attached_record_id}
           onChange={({recordType,recordId})=>updateRecipe({attached_record_type:recordType,attached_record_id:recordId})}/>
       </Card>}
@@ -2865,7 +2926,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                 Max £{maxSpend} / run
               </span>
               <span className="rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-ink">
-                {callHours.start || '09:00'}–{callHours.end || '18:00'} UK only
+                Calls: {callHoursText(settingsLoad.data, limits)}
               </span>
               <span className="rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-muted">
                 {limits.mayCommit ? 'Commit enabled (gated)' : 'Info only'}
@@ -2919,16 +2980,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 
           {/* Bottom Safety Score Pill */}
           <div className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3.5 py-2.5 shadow-sm">
-            <span
-              className={cx(
-                'h-5 w-5 shrink-0 rounded-full border-[3px]',
-                safetyScore >= 90 ? 'border-emerald-500' : 'border-amber-500',
-              )}
-              aria-hidden="true"
-            />
-            <span className="text-xs font-semibold text-ink">
-              Safety Score: {safetyScore}% Guarded
-            </span>
+            <ScoreRing score={scoreOf(validation)} />
           </div>
         </div>
       </div>
@@ -2942,6 +2994,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           step={steps[editingStepIdx]}
           allSteps={steps}
           inputsList={recipe.inputs || []}
+          recordType={recipe.attached_record_type}
           onClose={() => setEditingStepIdx(null)}
           onMove={(dir) => {
             const nextIdx = editingStepIdx + dir;
@@ -2986,6 +3039,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         <StartRunModal
           recipeId={runTarget.id}
           defaultDryRun={runTarget.defaultDryRun}
+          rerun={runTarget.rerun}
           onClose={() => {setRunTarget(null); if(isNew && recipe.id)onSaved(recipe);}}
           onStarted={(res) => {
             setRunTarget(null);
@@ -3080,6 +3134,31 @@ function RunTimelineView({ runId }) {
     });
   };
 
+  const stepType = (sr) => canonicalType(load.data?.recipe?.steps?.find((s) => s.id === sr.step_id)?.type);
+  const sendsSomething = (sr) => ['call.place', 'email.send', 'sms.send'].includes(stepType(sr));
+  const heldBack = (sr) => sr.status === 'pending' && sr.wake_at && Date.parse(sr.wake_at) > Date.now() + 20000;
+  const canRetry = (sr) => sr.status === 'failed' && !load.data.run?.dry_run
+    && (sr.parent_step_run_id ? !['cancelled', 'expired', 'paused'].includes(load.data.run?.status) : load.data.run?.status === 'failed' && load.data.run.current_step_id === sr.step_id);
+
+  const runNow = async (sr) => {
+    if (sr.defer_reason === 'call_hours' && !(await confirmDialog({
+      title: 'Call now?',
+      message: `This is outside your call hours. The call goes out straight away.`,
+      confirmLabel: 'Call now',
+      danger: false,
+    }))) return;
+    await act(() => api.post(`/api/runs/${runId}/run-now`, { stepRunId: sr.id }));
+  };
+  const retry = async (sr) => {
+    if (sendsSomething(sr) && !(await confirmDialog({
+      title: 'Try this step again?',
+      message: 'Check the first attempt did not reach them, or they may be contacted twice. The run then carries on.',
+      confirmLabel: 'Retry step',
+      danger: false,
+    }))) return;
+    await act(() => api.post(`/api/runs/${runId}/retry-step`, { stepRunId: sr.id }));
+  };
+
   const decideApproval = async (approval, decision) => {
     await act(() => api.post(`/api/approvals/${approval.id}/decide`, {
       decision,
@@ -3108,7 +3187,7 @@ function RunTimelineView({ runId }) {
   const waitingStep = stepRuns.find((sr) => (sr.status === 'waiting' || sr.status === 'pending') && sr.wake_at);
   const nextWake = waitingStep?.wake_at || run?.wake_at;
   const activeStepRun = stepRuns.find((sr) => ['running', 'waiting', 'pending'].includes(sr.status));
-  const isFinished = ['completed', 'failed', 'cancelled', 'expired'].includes(run?.status);
+  const isFinished = RUN_FINISHED.includes(run?.status);
   const stepDef = (stepId) => recipe?.steps?.find((s) => s.id === stepId);
   const stepName = (stepId) => stepDef(stepId)?.label || stepId;
 
@@ -3138,13 +3217,13 @@ function RunTimelineView({ runId }) {
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
               <span>Started: {formatLondonTime(run?.started_at)}</span>
-              {nextWake && !isFinished && <span className="font-medium text-ink">Next wake: {formatLondonTime(nextWake)}</span>}
+              {nextWake && !isFinished && <span className="font-medium text-ink">Next step: {formatLondonTime(nextWake)}</span>}
               {run?.expires_at && <span>Expires: {formatLondonTime(run.expires_at)}</span>}
               {run?.property_id && (
                 <a href={`#/property/${run.property_id}`} className="font-medium text-teal hover:underline">Open property →</a>
               )}
               {run?.recipe_id && (
-                <a href={`#/recipes/${run.recipe_id}`} className="font-medium text-teal hover:underline">Edit recipe →</a>
+                <a href={`#/recipes/${run.recipe_id}`} className="font-medium text-teal hover:underline">{isFinished && run.one_shot ? 'Add steps or run again →' : 'Edit recipe →'}</a>
               )}
             </div>
           </div>
@@ -3165,7 +3244,7 @@ function RunTimelineView({ runId }) {
                   Skip step
                 </Button>
                 <Button size="sm" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/tick`, {}))}>
-                  Tick scheduler now
+                  Check now
                 </Button>
                 {run?.dry_run && (
                   <Button size="sm" variant="accent" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/tick`, { advanceMinutes: 2880 }))}>
@@ -3318,7 +3397,24 @@ function RunTimelineView({ runId }) {
                     </span>
                   </div>
 
-                  {sr.error && <Notice tone="danger">{sr.error}</Notice>}
+                  {heldBack(sr) ? (
+                    <Notice tone={sr.defer_reason ? 'neutral' : 'warning'}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          {sr.error && <>{sr.error} </>}
+                          <strong className="whitespace-nowrap">{run?.status === 'paused' ? 'Due' : 'Runs by itself'} {formatLondonTime(sr.wake_at)}</strong>
+                        </span>
+                        {!run?.dry_run && run?.status !== 'paused' && <Button size="sm" disabled={busy} onClick={() => runNow(sr)}>Run now</Button>}
+                      </div>
+                    </Notice>
+                  ) : sr.error && (
+                    <Notice tone="danger">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>{sr.error}</span>
+                        {canRetry(sr) && <Button size="sm" disabled={busy} onClick={() => retry(sr)}>Retry step</Button>}
+                      </div>
+                    </Notice>
+                  )}
 
                   {(() => {
                     const summary = describeStepRun(sr, {
@@ -3605,6 +3701,20 @@ function OneShotsView({ onOpenRun }) {
 
   const [error,setError]=useState(null);
   const oneShots=oneShotsLoad.data || [];
+  // Another tab or a phone may have started one since this list was read.
+  const reload = oneShotsLoad.reload;
+  useEffect(() => {
+    window.addEventListener('focus', reload);
+    return () => window.removeEventListener('focus', reload);
+  }, [reload]);
+  const cloneOneShot = async (r) => {
+    setError(null);
+    try {
+      navigate(`/recipes/${(await cloneRecipe({ ...r, is_one_shot: true })).id}`);
+    } catch (e) {
+      setError(e);
+    }
+  };
   const deleteOneShot = async (r) => {
     if (!(await confirmDialog({
       title: 'Delete one shot',
@@ -3630,7 +3740,7 @@ function OneShotsView({ onOpenRun }) {
 
       <Card
         title="Recent One Shots"
-        info="Hidden automatically 90 days after launch"
+        info="Each one is hidden 90 days after you make it. Turn on Show archived to see them."
         actions={
           <Toggle label="Show archived (>90 days)" checked={includeHidden} onChange={setIncludeHidden} />
         }
@@ -3641,7 +3751,7 @@ function OneShotsView({ onOpenRun }) {
         ) : oneShots.length === 0 ? (
           <EmptyState
             title="No active one shots"
-            body="Launch a one-shot outreach above — it stays here for 90 days without cluttering My recipes."
+            body="Press New one shot. It stays here for 90 days after you make it."
           />
         ) : (
           <div className="divide-y divide-line">
@@ -3662,11 +3772,12 @@ function OneShotsView({ onOpenRun }) {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {(!r.last_run || r.last_run.dry_run) && <Button size="sm" onClick={()=>navigate('/recipes/'+r.id)}>Open builder</Button>}
+                  <Button size="sm" onClick={()=>navigate('/recipes/'+r.id)}>Open builder</Button>
                   {r.last_run?.id && (
                     <Button size="sm" onClick={() => onOpenRun(r.last_run.id)}>View run</Button>
                   )}
-                  <Button size="sm" variant="danger" onClick={() => deleteOneShot(r)}>Delete</Button>
+                  <Button size="sm" variant="ghost" onClick={() => cloneOneShot(r)}>Clone</Button>
+                  {r.is_one_shot && <Button size="sm" variant="danger" onClick={() => deleteOneShot(r)}>Delete</Button>}
                 </div>
               </div>
             ))}
@@ -3853,7 +3964,7 @@ function RecipeListCard({ r, busy, onEdit, onToggle, onRun, onDuplicate, onDelet
           <Button size="sm" onClick={() => onEdit(r)}>Edit</Button>
           <Button size="sm" variant="accent" onClick={() => onRun(r)}>Review and run</Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => onDuplicate(r)}>
-            {r.is_example ? 'Copy to My recipes' : 'Duplicate'}
+            {r.is_example ? 'Copy to My recipes' : 'Clone'}
           </Button>
           <Button size="sm" variant="danger" onClick={() => onDelete(r)}>Delete</Button>
         </div>
@@ -3961,15 +4072,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
     setBusy(true);
     setActionError(null);
     try {
-      const copy = {
-        ...r,
-        id: undefined,
-        slug: r.slug ? `${r.slug}-copy-${Date.now().toString(36)}` : undefined,
-        name: `${r.name} (copy)`,
-        is_example: false,
-        enabled: true,
-      };
-      const created = await api.post('/api/recipes', copy);
+      const created = await cloneRecipe(r);
       await recipesLoad.reload();
       if (created?.id) navigate(`/recipes/${created.id}`);
     } catch (e) {
