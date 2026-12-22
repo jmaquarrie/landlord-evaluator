@@ -2,7 +2,7 @@
 // Server: server/src/routes/agent.js.
 import { useState } from 'react';
 import { Library } from './DocumentLibrary.jsx';
-import { Button, Card, Notice, Tag, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextButton, Input, TextBox } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -42,7 +42,7 @@ function Ask() {
       <PageHeader title="Ask docs" info="Searches your uploaded documents" switcher={false} />
       <Card>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(true); }}>
-          <input aria-label="Question" className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-white px-4 text-base" placeholder="When does the gas certificate at 12 Sample Street run out?" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input aria-label="Question" className="min-w-0 flex-1" placeholder="When does the gas certificate at 12 Sample Street run out?" value={q} onChange={(e) => setQ(e.target.value)} />
           <Button variant="primary" type="submit" disabled={!q.trim() || state?.loading}>{ai ? 'Ask' : 'Search'}</Button>
           {ai && <Button type="button" onClick={() => run(false)} disabled={!q.trim() || state?.loading}>Search only</Button>}
         </form>
@@ -57,7 +57,7 @@ function Ask() {
         {state?.r && (
           <>
             {state.r.answer && (
-              <div className="rounded-xl border border-line bg-white p-3 sm:p-4 text-ink shadow-card">
+              <div className="panel p-3 sm:p-4 text-ink">
                 <div className="text-xs font-semibold uppercase tracking-wide text-brand">Answer</div>
                 <p className="mt-1 whitespace-pre-wrap text-base leading-relaxed text-ink">{state.r.answer}</p>
               </div>
@@ -140,8 +140,8 @@ export function ChaserSettings() {
         {TEMPLATE_FIELDS.map(([k, label, rows]) => (
           <label key={k} className="block text-xs font-medium text-muted">{label}
             {rows > 1
-              ? <textarea rows={rows} className="mt-1 block w-full rounded-lg border border-line bg-white p-2 font-mono text-xs text-ink" value={f[k] || ''} onChange={(e) => setForm({ ...f, [k]: e.target.value })} />
-              : <input className="mt-1 block h-9 w-full rounded-lg border border-line bg-white px-2 text-sm text-ink" value={f[k] || ''} onChange={(e) => setForm({ ...f, [k]: e.target.value })} />}
+              ? <TextBox rows={rows} className="mt-1 block w-full font-mono" value={f[k] || ''} onChange={(e) => setForm({ ...f, [k]: e.target.value })} />
+              : <Input className="mt-1 block w-full" value={f[k] || ''} onChange={(e) => setForm({ ...f, [k]: e.target.value })} />}
           </label>
         ))}
       </div>

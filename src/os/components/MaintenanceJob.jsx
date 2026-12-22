@@ -53,14 +53,14 @@ export default function MaintenanceJob({ projectId, isOwner, onChange, revision 
         {j.steps.map((s) => (
           <li key={s.key} className="min-w-[72px] flex-1">
             <div className={cx('h-1.5 rounded-full', s.done_at ? 'bg-emerald-600' : s.key === j.steps.find((x) => !x.done_at)?.key ? 'bg-brand' : 'bg-line')} />
-            <div className="mt-1 text-[11px] font-semibold text-ink">{s.label}</div>
-            <div className="text-[11px] text-muted">{s.done_at ? dayMonth(s.done_at) : 'To do'}</div>
+            <div className="mt-1 text-2xs font-semibold text-ink">{s.label}</div>
+            <div className="text-2xs text-muted">{s.done_at ? dayMonth(s.done_at) : 'To do'}</div>
           </li>
         ))}
       </ol>
       {j.needs && <div className="mt-2.5"><Notice tone="warning">{j.needs}</Notice></div>}
       {j.pending.map((p) => (
-        <div key={p.id} className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+        <div key={p.id} className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
           <span className="min-w-0 flex-1 basis-48 break-words"><Tag tone="accent">To approve</Tag> {p.title}</span>
           <Button size="sm" href="#/today">Review</Button>
         </div>
@@ -69,9 +69,9 @@ export default function MaintenanceJob({ projectId, isOwner, onChange, revision 
         <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
           {facts.map(([label, value, hint, emailId]) => (
             <div key={label} className="min-w-0">
-              <dt className="text-[11px] font-medium text-muted">{label}</dt>
-              <dd className="text-[13px] font-semibold tabular-nums">{value}</dd>
-              <dd className="truncate text-[11px] text-muted" title={hint || undefined}>{emailId ? <a className="text-brand hover:underline" href={`#/email/${emailId}`}>{hint || 'Open email'}</a> : hint}</dd>
+              <dt className="text-2xs font-medium text-muted">{label}</dt>
+              <dd className="text-sm font-semibold tabular-nums">{value}</dd>
+              <dd className="truncate text-2xs text-muted" title={hint || undefined}>{emailId ? <a className="text-brand hover:underline" href={`#/email/${emailId}`}>{hint || 'Open email'}</a> : hint}</dd>
             </div>
           ))}
         </dl>

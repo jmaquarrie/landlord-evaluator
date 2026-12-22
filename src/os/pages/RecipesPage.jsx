@@ -8,7 +8,7 @@ import { recordTags, withRecordTags } from '../../lib/recipeTags.js';
 import { callHoursText, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
 import { RefineBrief, SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, EmptyState, Info, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Info, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass, Input, Glyph } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -329,7 +329,7 @@ function stepTheme(type) {
 
 function SafetyGatePill({ className, label = 'Safety gate active' }) {
   return (
-    <span className={cx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-[11.5px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20', className)}>
+    <span className={cx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-2xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20', className)}>
       <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M10 2.5 4 5v4.5c0 3.7 2.5 6.8 6 8 3.5-1.2 6-4.3 6-8V5l-6-2.5Z" />
         <path d="m7.5 10 1.7 1.7 3.3-3.4" />
@@ -912,20 +912,19 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
         <div key={f.key} className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted">{label} ({selectedList.length} selected)</span>
-            <input
+            <Input size="sm"
               type="search"
               placeholder="Filter contacts…"
               value={contactFilter}
               onChange={(e) => setContactFilter(e.target.value)}
-              className="h-7 rounded border border-line bg-white px-2 text-xs"
             />
           </div>
-          <div className="max-h-36 space-y-1 overflow-y-auto rounded border border-line bg-white p-2">
+          <div className="panel-inset max-h-36 space-y-1 overflow-y-auto p-2">
             {filtered.length === 0 ? (
               <p className="text-xs text-muted">No saved contacts match.</p>
             ) : (
               filtered.map((c) => (
-                <label key={c.id} className="flex cursor-pointer items-center justify-between gap-2 rounded px-1.5 py-1 text-xs hover:bg-paper">
+                <label key={c.id} className="flex cursor-pointer items-center justify-between gap-2 rounded-md px-1.5 py-1 text-xs hover:bg-paper">
                   <span className="flex items-center gap-2 min-w-0">
                     <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => toggleContact(c)} className="accent-brand" />
                     <span className="truncate font-medium text-ink">{c.name}</span>
@@ -947,9 +946,9 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
             </div>
           )}
           <div className="grid gap-1.5 sm:grid-cols-4">
-            <input placeholder="Name" value={manualContact.name} onChange={(e) => setManualContact({ ...manualContact, name: e.target.value })} className="h-8 rounded border border-line bg-white px-2 text-xs" />
-            <input placeholder="Email" value={manualContact.email} onChange={(e) => setManualContact({ ...manualContact, email: e.target.value })} className="h-8 rounded border border-line bg-white px-2 text-xs" />
-            <input placeholder="Phone" value={manualContact.phone} onChange={(e) => setManualContact({ ...manualContact, phone: e.target.value })} className="h-8 rounded border border-line bg-white px-2 text-xs" />
+            <Input size="sm" placeholder="Name" value={manualContact.name} onChange={(e) => setManualContact({ ...manualContact, name: e.target.value })}  />
+            <Input size="sm" placeholder="Email" value={manualContact.email} onChange={(e) => setManualContact({ ...manualContact, email: e.target.value })}  />
+            <Input size="sm" placeholder="Phone" value={manualContact.phone} onChange={(e) => setManualContact({ ...manualContact, phone: e.target.value })}  />
             <Button size="sm" onClick={addManual}>Add contact</Button>
           </div>
         </div>
@@ -965,7 +964,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
           </div>
           {slots.map((s, idx) => (
             <div key={idx} className="flex items-center gap-2">
-              <input
+              <Input
                 value={typeof s === 'string' ? s : s.label ?? ''}
                 placeholder="e.g. Tue 23 Dec, 10:00–12:00"
                 onChange={(e) => {
@@ -973,7 +972,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
                   next[idx] = { ...(typeof s === 'object' ? s : {}), label: e.target.value };
                   setVal(next);
                 }}
-                className="h-8 flex-1 rounded-md border border-line bg-white px-2.5 text-sm"
+                className="flex-1"
               />
               <Button size="sm" variant="ghost" onClick={() => setVal(slots.filter((_, j) => j !== idx))}>Remove</Button>
             </div>
@@ -1097,7 +1096,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
             <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted">Tighten-only limits</span>
-                <span className="text-[11px] text-muted">Can only be equal to or stricter than the recipe defaults</span>
+                <span className="text-2xs text-muted">Can only be equal to or stricter than the recipe defaults</span>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <TextInput
@@ -1148,13 +1147,13 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
 
             {!simple && firstTwo.length > 0 && (
               <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">Preview of first steps</div>
+                <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Preview of first steps</div>
                 <ol className="space-y-1.5">
                   {firstTwo.map((s, idx) => {
                     const meta = stepMeta(s.type);
                     const theme = stepTheme(s.type);
                     return (
-                      <li key={s.id || idx} className="flex items-start gap-2.5 rounded-xl border border-line bg-white px-2.5 py-2 text-xs shadow-card">
+                      <li key={s.id || idx} className="panel flex items-start gap-2.5 px-2.5 py-2 text-xs">
                         <span className={cx('mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>{meta.icon}</span>
                         <div className="min-w-0">
                           <div className="font-semibold text-ink">{idx + 1}. {s.label || meta.label}</div>
@@ -1275,11 +1274,11 @@ function StepPickerModal({ onPick, onClose }) {
             <div className="flex min-w-0 items-center gap-2.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-white">{ifType.icon}</span>
               <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-ink">Quick add · If (AI Condition)</div>
+                <div className="text-sm font-semibold text-ink">Quick add · If (AI Condition)</div>
                 <div className="truncate text-xs text-muted">Branch on replies using AI — book viewings, file invoices, notify, or draft replies</div>
               </div>
             </div>
-            <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-300">
+            <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-2xs font-semibold text-amber-800 ring-1 ring-amber-300">
               + Insert
             </span>
           </button>
@@ -1295,11 +1294,11 @@ function StepPickerModal({ onPick, onClose }) {
                     key={s.label}
                     type="button"
                     onClick={() => onPick(s)}
-                    className="flex min-h-[52px] items-start gap-2.5 rounded-xl border border-line bg-white p-2.5 text-left shadow-card transition hover:border-brand/50 hover:shadow-card-hover"
+                    className="panel flex min-h-[52px] items-start gap-2.5 p-2.5 text-left transition hover:border-brand/50 hover:shadow-card-hover"
                   >
                     <span className={cx('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>{s.icon}</span>
                     <div className="min-w-0">
-                      <div className="text-[13px] font-semibold text-ink">{s.label}</div>
+                      <div className="text-sm font-semibold text-ink">{s.label}</div>
                       <div className="text-xs leading-snug text-muted">{s.description}</div>
                     </div>
                   </button>
@@ -1355,7 +1354,7 @@ function IfRulesEditor({ rules = [], onChange, otherStepOptions }) {
           {list.map((r, i) => (
             <div key={i} className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Rule {i + 1}</span>
+                <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Rule {i + 1}</span>
                 <TextButton tone="danger"
                   onClick={() => onChange(list.filter((_, j) => j !== i))}
                 >
@@ -1537,7 +1536,7 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, onSave, onMov
         </div>
 
         <div className="rounded-lg border border-line bg-paper/50 p-2.5">
-          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
+          <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">
             Insert template variable (click a field first, then click a chip)
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -1547,7 +1546,7 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, onSave, onMov
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => insertToken(c.token)}
-                className="rounded-md border border-line bg-white px-2 py-0.5 font-mono text-[11px] text-brand hover:border-brand hover:bg-brand-soft/40"
+                className="panel-inset px-2 py-0.5 font-mono text-2xs text-brand hover:border-brand hover:bg-brand-soft/40"
               >
                 {c.token}
               </button>
@@ -1925,7 +1924,7 @@ function LockedRulesModal({ onClose }) {
       <ul className="space-y-1.5 text-xs">
         {LOCKED_SAFETY_RULES.map((rule, i) => (
           <li key={rule.id} className="flex items-start gap-2 rounded-lg border border-line bg-paper/60 px-3 py-2">
-            <span aria-hidden="true" className="mt-0.5 text-emerald-600">✓</span>
+            <Glyph name="check" className="mt-0.5 text-emerald-600" />
             <div className="min-w-0">
               <div className="font-semibold text-ink">{i + 1}. {rule.title}</div>
               <div className="text-muted">{rule.detail}</div>
@@ -1951,7 +1950,7 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
         </div>
         <TextArea label="Description" rows={2} value={recipe.description || ''} onChange={(v) => update((r) => ({ ...r, description: v }))} />
 
-        {!recipe.is_one_shot && <div className="rounded-xl border border-line bg-paper/40 p-3">
+        {!recipe.is_one_shot && <div className="rounded-lg border border-line bg-paper/40 p-3">
           <RecordAttachmentField
             label="Attach recipe to record (optional)"
             recordType={recipe.attached_record_type || null}
@@ -1964,7 +1963,7 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
           />
         </div>}
 
-        <div className="space-y-2.5 rounded-xl border border-line bg-paper/50 p-3">
+        <div className="space-y-2.5 rounded-lg border border-line bg-paper/50 p-3">
           <div className="text-xs font-semibold text-ink">Trigger</div>
           <div className="grid gap-2.5 sm:grid-cols-3">
             <Select
@@ -2024,11 +2023,11 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
           </div>
         </div>
 
-        <div className="space-y-2 rounded-xl border border-line p-3">
+        <div className="space-y-2 rounded-lg border border-line p-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-xs font-semibold text-ink">Inputs</div>
-              <div className="text-[11px] text-muted">Fields prompted when someone starts this recipe</div>
+              <div className="text-2xs text-muted">Fields prompted when someone starts this recipe</div>
             </div>
             <Button
               size="sm"
@@ -2045,7 +2044,7 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
           ) : (
             <div className="space-y-2">
               {recipe.inputs.map((inp, idx) => (
-                <div key={idx} className="grid items-end gap-2 rounded-xl border border-line bg-paper/40 p-2.5 sm:grid-cols-12">
+                <div key={idx} className="grid items-end gap-2 rounded-lg border border-line bg-paper/40 p-2.5 sm:grid-cols-12">
                   <TextInput
                     className="sm:col-span-3"
                     label="Key"
@@ -2145,7 +2144,7 @@ function RecipeLimitsModal({ recipe, onChange, onClose }) {
           checked={Boolean(limits.mayCommit)}
           onChange={(mayCommit) => update((r) => ({ ...r, limits: { ...(r.limits || {}), mayCommit } }))}
         />
-        <div className="space-y-2 rounded-xl border border-line bg-paper/50 p-2.5">
+        <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-2.5">
           <Toggle
             label="Use the call hours in Settings"
             info="Turn this off to keep this recipe to shorter hours. A call must then fit both."
@@ -2300,7 +2299,7 @@ function RecipeQuickSearch({ currentId }) {
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-3.5-3.5" />
         </svg>
-        <input
+        <Input look="bare"
           type="search"
           value={query}
           onFocus={() => setOpen(true)}
@@ -2311,7 +2310,7 @@ function RecipeQuickSearch({ currentId }) {
         />
       </div>
       {open && (
-        <div className="absolute left-0 top-full z-40 mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-white p-1.5 shadow-float">
+        <div className="panel-pop absolute left-0 top-full z-40 mt-1.5 w-72 max-w-[calc(100vw-2rem)] p-1.5">
           {matches.length === 0 ? (
             <div className="px-2.5 py-2 text-xs text-muted">{loaded ? 'No matching recipes.' : 'Loading recipes…'}</div>
           ) : (
@@ -2326,7 +2325,7 @@ function RecipeQuickSearch({ currentId }) {
                 )}
               >
                 <span className="truncate">{r.name || 'Untitled recipe'}</span>
-                <span className="shrink-0 text-[10.5px] text-muted">{r.is_example ? 'Sample' : `v${r.version || 1}`}</span>
+                <span className="shrink-0 text-2xs text-muted">{r.is_example ? 'Sample' : `v${r.version || 1}`}</span>
               </a>
             ))
           )}
@@ -2596,7 +2595,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   return (
     <div className="space-y-3 pb-20">
       {/* Mockup Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-line bg-white px-3 py-2.5 shadow-card sm:px-4">
+      <div className="panel flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:px-4">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <a href="#/recipes" className="text-xs font-medium text-muted hover:text-brand">Recipes</a>
           <span className="text-xs text-muted">/</span>
@@ -2609,7 +2608,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             {recipe.name || 'Untitled recipe'} <span className="font-normal text-muted">(v{recipe.version || 1})</span>
           </button>
           <span className={cx(
-            'rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset',
+            'rounded-full px-2 py-0.5 text-2xs font-medium ring-1 ring-inset',
             dirty
               ? 'bg-amber-50 text-amber-800 ring-amber-500/20'
               : recipe.enabled !== false
@@ -2662,7 +2661,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       {/* 2-Column Builder + Safety Limits */}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Left Pane: Automation Recipe Builder */}
-        <div className="rounded-2xl border border-line bg-white p-4 shadow-card sm:p-5">
+        <div className="panel p-4 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <Heading as="h2">Steps</Heading>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -2676,7 +2675,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
 
           {validation && (errCount > 0 || warnCount > 0) && (
             <div className={cx(
-              'mb-3 rounded-xl border px-3 py-2 text-xs',
+              'mb-3 rounded-lg border px-3 py-2 text-xs',
               errCount > 0 ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-amber-200 bg-amber-50 text-amber-900',
             )}>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2700,11 +2699,11 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             </div>
           )}
 
-          <div className="rounded-xl bg-paper/45 p-3 sm:p-4">
+          <div className="rounded-lg bg-paper/45 p-3 sm:p-4">
             {steps.length === 0 ? (
               <div className="flex flex-col items-center gap-2 py-8 text-center">
                 <StepConnector top={false} bottom={false} onInsert={() => setPickerIndex(0)} label="Add first step" />
-                <span className="text-xs text-muted">Click + to add your first recipe step</span>
+                <span className="text-xs text-muted">Choose Add step to add your first recipe step</span>
               </div>
             ) : (
               <div className="flex flex-col">
@@ -2726,7 +2725,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                             setEditingStepIdx(idx);
                           }
                         }}
-                        className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3 shadow-card transition hover:border-brand/50 focus:outline-none focus:ring-2 focus:ring-brand-soft cursor-pointer"
+                        className="panel group flex items-center justify-between gap-3 px-4 py-3 transition hover:border-brand/50 focus:outline-none focus:ring-2 focus:ring-brand-soft cursor-pointer"
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           <span className={cx('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>
@@ -2734,14 +2733,14 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                           </span>
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-[13.5px] font-semibold leading-snug text-ink group-hover:text-brand">
+                              <span className="text-sm font-semibold leading-snug text-ink group-hover:text-brand">
                                 {s.name || s.label || meta.label}
                               </span>
-                              <span className="rounded-md border border-line bg-paper/70 px-1.5 py-0.5 text-[10.5px] font-medium text-muted">
+                              <span className="rounded-md border border-line bg-paper/70 px-1.5 py-0.5 text-2xs font-medium text-muted">
                                 {meta.pill || meta.label}
                               </span>
                               {isLoop && (
-                                <span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10.5px] font-medium text-sky-700">
+                                <span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-2xs font-medium text-sky-700">
                                   forEach
                                 </span>
                               )}
@@ -2761,10 +2760,10 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                             <button type="button" aria-pressed={source===idx && focus?.index===ri}
                               onClick={()=>setFocus(source===idx && focus?.index===ri ? null : {id:s.id,index:ri})}
                               key={ri}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-2.5 py-1.5 text-[11.5px] shadow-sm aria-pressed:ring-2 aria-pressed:ring-brand"
+                              className="panel inline-flex items-center gap-1.5 px-2.5 py-1.5 text-2xs aria-pressed:ring-2 aria-pressed:ring-brand"
                             >
                               <span className={cx(
-                                'rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold text-white',
+                                'rounded-md px-1.5 py-0.5 text-2xs font-semibold text-white',
                                 rt.tone === 'emerald' ? 'bg-emerald-600' : 'bg-amber-500',
                               )}>
                                 {rt.badge}
@@ -2794,14 +2793,14 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         </div>
 
         {/* Right Pane: Safety Limits & Live Run Timeline */}
-        <div className="space-y-3 rounded-2xl border border-line bg-white p-4 shadow-card">
+        <div className="panel space-y-3 p-4">
           <Heading>Safety and preview</Heading>
 
           {/* Locked Safety Rules */}
-          <div className="space-y-2.5 rounded-xl border border-line bg-paper/30 p-3.5">
+          <div className="space-y-2.5 rounded-lg border border-line bg-paper/30 p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <span className="text-emerald-600" aria-hidden="true">🛡</span>
+                <Glyph name="shield" className="text-emerald-600" />
                 Locked safety rules
               </div>
               <TextButton onClick={() => setRulesOpen(true)}>
@@ -2816,22 +2815,19 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                 'Instant Kill Switch',
                 'Full Audio & Text Audit',
               ].map((pill) => (
-                <span
-                  key={pill}
-                  className="inline-flex items-center gap-1 rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-ink"
-                >
-                  <span className="text-emerald-600" aria-hidden="true">✓</span>
+                <Tag key={pill}>
+                  <Glyph name="check" className="!h-3 !w-3 text-emerald-600" />
                   {pill}
-                </span>
+                </Tag>
               ))}
             </div>
           </div>
 
           {/* Budget & Schedule Guards */}
-          <div className="space-y-2.5 rounded-xl border border-line bg-paper/30 p-3.5">
+          <div className="space-y-2.5 rounded-lg border border-line bg-paper/30 p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <span className="text-brand" aria-hidden="true">📅</span>
+                <Glyph name="calendar" className="text-brand" />
                 Budget and schedule
               </div>
               <TextButton onClick={() => setLimitsOpen(true)}>
@@ -2839,18 +2835,18 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
               </TextButton>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              <span className="rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-ink">
+              <Tag>
                 Max £{maxSpend} / run
-              </span>
-              <span className="rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-ink">
+              </Tag>
+              <Tag>
                 Calls: {callHoursText(settingsLoad.data, limits)}
-              </span>
-              <span className="rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-muted">
+              </Tag>
+              <Tag>
                 {limits.mayCommit ? 'Commit enabled (gated)' : 'Info only'}
-              </span>
+              </Tag>
             </div>
             <div className="space-y-1 pt-0.5">
-              <div className="flex items-center justify-between text-[11.5px]">
+              <div className="flex items-center justify-between text-2xs">
                 <span className="text-muted">Estimated run cost:</span>
                 <span className="font-semibold tabular-nums text-ink">£{estCost.toFixed(2)}</span>
               </div>
@@ -2861,13 +2857,13 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           </div>
 
           {/* Live Run Timeline (Preview) */}
-          <div className="space-y-2.5 rounded-xl border border-line bg-paper/30 p-3.5">
+          <div className="space-y-2.5 rounded-lg border border-line bg-paper/30 p-3.5">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-              <span className="text-brand" aria-hidden="true">🕒</span>
+              <Glyph name="clock" className="text-brand" />
               Run preview
             </div>
             <div className="space-y-2.5">
-              <div className="flex items-start gap-2.5 text-[11.5px]">
+              <div className="flex items-start gap-2.5 text-2xs">
                 <span className="w-11 shrink-0 tabular-nums text-muted">09:00</span>
                 <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-600" aria-hidden="true" />
                 <span className="text-ink">Triggered: {summariseTrigger(trigger)}</span>
@@ -2880,7 +2876,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                     ? 'bg-emerald-600'
                     : 'bg-line';
                 return (
-                  <div key={`${s.id}-pv-${idx}`} className="flex items-start gap-2.5 text-[11.5px]">
+                  <div key={`${s.id}-pv-${idx}`} className="flex items-start gap-2.5 text-2xs">
                     <span className="w-11 shrink-0 tabular-nums text-muted">09:0{Math.min(9, idx + 1)}</span>
                     <span className={cx('mt-1 h-2 w-2 shrink-0 rounded-full', dotColor)} aria-hidden="true" />
                     <span className="min-w-0 truncate text-ink">
@@ -2890,13 +2886,13 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                 );
               })}
               {steps.length > 6 && (
-                <div className="pl-[62px] text-[11px] text-muted">+{steps.length - 6} more step{steps.length - 6 === 1 ? '' : 's'}</div>
+                <div className="pl-[62px] text-2xs text-muted">+{steps.length - 6} more step{steps.length - 6 === 1 ? '' : 's'}</div>
               )}
             </div>
           </div>
 
           {/* Bottom Safety Score Pill */}
-          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3.5 py-2.5 shadow-sm">
+          <div className="panel flex items-center gap-2.5 px-3.5 py-2.5">
             <ScoreRing score={scoreOf(validation)} />
           </div>
         </div>
@@ -3174,7 +3170,7 @@ function RunTimelineView({ runId }) {
           </div>
         </div>
         {!isFinished && (
-          <p className="mt-2 text-[11.5px] text-muted">
+          <p className="mt-2 text-2xs text-muted">
             Cancelling stops future steps. Messages or calls already sent cannot be unsent.
           </p>
         )}
@@ -3193,7 +3189,7 @@ function RunTimelineView({ runId }) {
             </div>
           }
         >
-          <div className="space-y-1 text-xs sm:text-[13px]">
+          <div className="space-y-1 text-xs sm:text-sm">
             {run.ai_review.summary && <p className="text-ink">{run.ai_review.summary}</p>}
             {run.ai_review.recommendedAction && (
               <p className="text-muted"><span className="font-semibold text-ink">Recommended next:</span> {run.ai_review.recommendedAction}</p>
@@ -3210,12 +3206,12 @@ function RunTimelineView({ runId }) {
               const options = a.payload?.options || a.payload?.choices || [];
               const pending = a.status === 'pending';
               return (
-                <div key={a.id} className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/70 p-2.5 sm:p-3">
+                <div key={a.id} className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 sm:p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-[13px] font-semibold text-ink">{a.title}</div>
+                    <div className="text-sm font-semibold text-ink">{a.title}</div>
                     <Tag tone={a.status === 'pending' ? 'warning' : a.status === 'rejected' ? 'danger' : 'success'}>{a.status}</Tag>
                   </div>
-                  {a.summary && <p className="text-xs leading-snug text-ink/90 sm:text-[13px]">{a.summary}</p>}
+                  {a.summary && <p className="text-xs leading-snug text-ink/90 sm:text-sm">{a.summary}</p>}
                   {pending && Array.isArray(options) && options.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {options.map((opt, idx) => {
@@ -3255,7 +3251,7 @@ function RunTimelineView({ runId }) {
         <Card title="Calendar events">
           <div className="space-y-1.5">
             {calendarEvents.map((ev) => (
-              <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-paper/50 px-2.5 py-2 text-xs sm:text-[13px]">
+              <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper/50 px-2.5 py-2 text-xs sm:text-sm">
                 <div className="min-w-0">
                   <div className="font-medium text-ink">{ev.title}</div>
                   <div className="text-xs text-muted">
@@ -3287,7 +3283,7 @@ function RunTimelineView({ runId }) {
               const theme = def ? stepTheme(def.type) : null;
               const dotTone = sr.status === 'succeeded' ? 'bg-emerald-600 ring-emerald-100' : sr.status === 'failed' ? 'bg-rose-600 ring-rose-100' : sr.status === 'waiting' ? 'bg-amber-500 ring-amber-100' : sr.status === 'running' ? 'bg-brand ring-brand-soft' : 'bg-muted/50 ring-paper';
               return (
-                <div key={sr.id} className="relative space-y-2 rounded-xl border border-line bg-white p-2.5 shadow-card sm:p-3">
+                <div key={sr.id} className="panel relative space-y-2 p-2.5 sm:p-3">
                   <span className={cx('absolute -left-4 top-3.5 h-2.5 w-2.5 -translate-x-[0.5px] rounded-full ring-2', dotTone)} aria-hidden="true" />
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -3296,15 +3292,15 @@ function RunTimelineView({ runId }) {
                           {meta.icon}
                         </span>
                       )}
-                      <span className="text-[13px] font-semibold text-ink">{stepName(sr.step_id)}</span>
-                      <code className="rounded bg-paper px-1.5 py-0.5 text-[10.5px] text-muted">{sr.step_id}</code>
+                      <span className="text-sm font-semibold text-ink">{stepName(sr.step_id)}</span>
+                      <code className="rounded-md bg-paper px-1.5 py-0.5 text-2xs text-muted">{sr.step_id}</code>
                       <Tag tone={STEP_STATUS_TONES[sr.status] || 'neutral'}>{sr.status}</Tag>
                       <Tag>Attempt #{sr.attempt || 1}</Tag>
                       {sr.item_index !== null && sr.item_index !== undefined && (
                         <Tag tone="accent">Item #{sr.item_index + 1}</Tag>
                       )}
                     </div>
-                    <span className="text-[11.5px] tabular-nums text-muted">
+                    <span className="text-2xs tabular-nums text-muted">
                       {sr.finished_at ? formatLondonTime(sr.finished_at) : sr.started_at ? formatLondonTime(sr.started_at) : sr.wake_at ? `Wakes ${formatLondonTime(sr.wake_at)}` : ''}
                     </span>
                   </div>
@@ -3338,7 +3334,7 @@ function RunTimelineView({ runId }) {
                     });
                     return (
                       <div className="rounded-lg border border-line/80 bg-paper/70 px-3 py-2 text-xs">
-                        <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Simplified Output</div>
+                        <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Simplified Output</div>
                         <p className="mt-0.5 leading-snug text-ink">{summary}</p>
                       </div>
                     );
@@ -3347,14 +3343,14 @@ function RunTimelineView({ runId }) {
                   {sr.resolved_config && (
                     <details className="text-xs">
                       <summary>Resolved config</summary>
-                      <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-paper p-2 font-mono text-[11px]">{JSON.stringify(sr.resolved_config, null, 2)}</pre>
+                      <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-paper p-2 font-mono text-2xs">{JSON.stringify(sr.resolved_config, null, 2)}</pre>
                     </details>
                   )}
 
                   {sr.output && (
                     <details className="text-xs">
                       <summary>Raw output (JSON)</summary>
-                      <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-paper p-2 font-mono text-[11px]">{JSON.stringify(sr.output, null, 2)}</pre>
+                      <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-paper p-2 font-mono text-2xs">{JSON.stringify(sr.output, null, 2)}</pre>
                     </details>
                   )}
 
@@ -3382,7 +3378,7 @@ function RunTimelineView({ runId }) {
                           </Button>
                         )}
                       </div>
-                      <div className="text-[11px] text-muted">
+                      <div className="text-2xs text-muted">
                         From: {em.from_address} → To: {(em.to_addresses || []).join(', ')} · Thread: <code>{em.thread_id}</code>
                       </div>
                       <p className="whitespace-pre-wrap text-ink">{em.body}</p>
@@ -3428,7 +3424,7 @@ function RunTimelineView({ runId }) {
                             {c.extracted && (
                               <div>
                                 <div className="font-semibold text-muted">Extracted fields</div>
-                                <pre className="mt-1 overflow-auto rounded-lg bg-white p-2 font-mono text-[11px]">{JSON.stringify(c.extracted, null, 2)}</pre>
+                                <pre className="mt-1 overflow-auto rounded-lg bg-white p-2 font-mono text-2xs">{JSON.stringify(c.extracted, null, 2)}</pre>
                               </div>
                             )}
                             <div>
@@ -3481,7 +3477,7 @@ function RunTimelineView({ runId }) {
 
       {propertyLog.length > 0 && (
         <Card title="Property log entries">
-          <ul className="divide-y divide-line text-xs sm:text-[13px]">
+          <ul className="divide-y divide-line text-xs sm:text-sm">
             {propertyLog.map((entry) => (
               <li key={entry.id} className="py-1.5 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
@@ -3667,7 +3663,7 @@ function OneShotsView({ onOpenRun }) {
               <div key={r.id} className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <a href={`#/recipes/${r.id}`} className="text-[13.5px] font-semibold text-ink hover:text-brand">{r.name}</a>
+                    <a href={`#/recipes/${r.id}`} className="text-sm font-semibold text-ink hover:text-brand">{r.name}</a>
                     <Tag tone="accent">One Shot</Tag>
                     {r.attached_record_type && <Tag tone="info">{r.attached_record_type}</Tag>}
                     {r.last_run?.status && (
@@ -3795,12 +3791,12 @@ function AutomationsAsRecipesView({ onConverted }) {
               <div key={rule.id} className="flex flex-col gap-2.5 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[13.5px] font-semibold text-ink">{rule.name}</span>
+                    <span className="text-sm font-semibold text-ink">{rule.name}</span>
                     {rule.trigger && <Tag>{rule.trigger}</Tag>}
                     {rule.needs_approval && <Tag tone="warning">Asks approval</Tag>}
                   </div>
                   {rule.description && <p className="text-xs text-muted">{rule.description}</p>}
-                  {rule.action && <p className="text-[11.5px] text-muted">Action: {rule.action}</p>}
+                  {rule.action && <p className="text-2xs text-muted">Action: {rule.action}</p>}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -3840,7 +3836,7 @@ function RecipeListCard({ r, busy, onEdit, onToggle, onRun, onDuplicate, onDelet
             <a
               href={`#/recipes/${r.id}`}
               onClick={isSequence(r) ? (e) => { e.preventDefault(); onEdit(r); } : undefined}
-              className="font-display text-[15px] font-semibold text-ink hover:text-brand"
+              className="font-display text-base font-semibold text-ink hover:text-brand"
             >
               {r.name}
             </a>
@@ -3853,8 +3849,8 @@ function RecipeListCard({ r, busy, onEdit, onToggle, onRun, onDuplicate, onDelet
               </Tag>
             )}
           </div>
-          {r.description && <p className="text-xs leading-snug text-muted sm:text-[13px]">{r.description}</p>}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted">
+          {r.description && <p className="text-xs leading-snug text-muted sm:text-sm">{r.description}</p>}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted">
             {isSequence(r) ? (
               <span>{r.steps.filter((s) => s.type !== 'approval.ask').map((s) => stepMeta(s.type).label).join(' → ')}</span>
             ) : (
@@ -4111,13 +4107,13 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
         ) : (
           <div className="space-y-4">
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-              <input
+              <Input
                 type="search"
                 aria-label="Search recipes"
                 placeholder="Search recipes by name or description…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[13px] placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft sm:h-8 sm:max-w-xs"
+                className="w-full sm:max-w-xs"
               />
 
               <div className="flex flex-wrap items-center gap-2">

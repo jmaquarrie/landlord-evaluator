@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Modal, Select, Tag, TextArea, TextInput, cx, TextButton, Heading, Segmented } from '../../components/ui.jsx';
+import { Button, Modal, Select, Tag, TextArea, TextInput, cx, TextButton, Heading, Segmented, Input } from '../../components/ui.jsx';
 import { calendarDay } from '../../lib/calendar.js';
 import { locationName } from '../../lib/floorPlan.js';
 import { api } from '../api.js';
@@ -185,9 +185,9 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
       {!spot && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Segmented size="sm" label="Show" value={filter} onChange={setFilter} options={['All', 'Open', 'Fixed'].map((value) => ({ value, label: value }))} />
-          <input
+          <Input
             type="search"
-            className="min-w-0 rounded-lg border border-line px-3 py-2 text-sm"
+            className="min-w-0"
             placeholder="Search repairs and notes"
             aria-label="Search repairs and notes"
             value={query}
@@ -252,7 +252,7 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
                       </a>
                     )}
                     {!spot && loc && !placed(loc) && (
-                      <p className="text-xs text-orange-800">
+                      <p className="text-xs text-amber-800">
                         {group === 'Open' ? 'Not placed: removed from the plan' : 'Since removed from the plan'}
                       </p>
                     )}

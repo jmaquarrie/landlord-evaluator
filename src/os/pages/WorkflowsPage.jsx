@@ -125,19 +125,12 @@ function Editor() {
       {useProxy && !proxyReady ? (
         <div className="flex h-full items-center justify-center bg-paper p-4">
           {proxySession.status === 'error' ? (
-            <div className="max-w-md space-y-3 rounded-xl border border-line bg-white p-4 shadow-card">
+            <div className="panel max-w-md space-y-3 p-4">
               <Heading as="h2">Could not start n8n proxy session</Heading>
               <ErrorNotice error={proxySession.error} onRetry={() => setRevision((r) => r + 1)} />
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="primary" onClick={() => setRevision((r) => r + 1)}>Retry</Button>
-                <a
-                  className="inline-flex h-7 items-center rounded-md border border-line bg-white px-2.5 text-xs font-medium text-brand hover:bg-paper"
-                  href={directUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open n8n directly ↗
-                </a>
+                <Button size="sm" href={directUrl} target="_blank" rel="noopener noreferrer">Open n8n directly ↗</Button>
               </div>
             </div>
           ) : (
@@ -159,13 +152,13 @@ function Editor() {
       )}
 
       {(!useProxy ? directUrl.startsWith('http://') : location.protocol==='http:') &&
-        <div className="absolute bottom-3 left-3 max-w-[60%] rounded-lg border border-line bg-white p-2 text-xs shadow">
+        <div className="panel-pop absolute bottom-3 left-3 max-w-[60%] p-2 text-xs">
           Cookie error? <a className="text-brand underline" href={directUrl} target="_blank" rel="noreferrer">Open n8n</a> or <a className="text-brand underline" href="#/settings/workflows">set an HTTPS address</a>.
         </div>}
       {/* Tiny floating corner button for reload / proxy / troubleshooting */}
       <div className="fixed bottom-3 right-3 lg:right-44 z-30 flex flex-col items-end gap-2">
         {(menuOpen || iframeFailed) && (
-          <div className="w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-white p-3 text-xs shadow-lg space-y-2.5">
+          <div className="panel-pop w-80 max-w-[calc(100vw-2rem)] p-3 text-xs space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-ink">n8n connection</span>
               <IconButton icon="close" label="Close n8n options" onClick={() => { setMenuOpen(false); setIframeFailed(false); }} />
@@ -184,22 +177,15 @@ function Editor() {
               >
                 {useProxy ? 'Using proxy' : 'Try built-in proxy'}
               </Button>
-              <a
-                className="inline-flex h-7 items-center rounded-md border border-line bg-white px-2.5 text-xs font-medium text-brand hover:bg-paper"
-                href={directUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open tab ↗
-              </a>
+              <Button size="sm" href={directUrl} target="_blank" rel="noopener noreferrer">Open tab ↗</Button>
             </div>
-            <div className="rounded bg-paper p-2 text-[11px] text-muted space-y-1">
+            <div className="rounded-md bg-paper p-2 text-2xs text-muted space-y-1">
               <div><strong className="text-ink">Target:</strong> <span className="break-all">{directUrl}</span></div>
               <div>If blocked by <code>X-Frame-Options</code> / <code>CSP</code> or self-signed cert: open in a new tab once to accept the LAN certificate, or configure <code>N8N_EDITOR_BASE_URL</code> and strip frame headers on n8n&apos;s reverse proxy.</div>
             </div>
             <div className="flex justify-between items-center pt-1 border-t border-line">
               <a href="#/settings/workflows" className="text-brand underline">Settings › Workflows</a>
-              <span className="text-[11px] text-muted">{useProxy ? 'Proxied' : 'Direct'}</span>
+              <span className="text-2xs text-muted">{useProxy ? 'Proxied' : 'Direct'}</span>
             </div>
           </div>
         )}

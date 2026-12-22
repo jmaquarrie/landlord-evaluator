@@ -114,7 +114,7 @@ export default function DealPage({ id, tab = 'brr' }) {
               {deal.sample && <Tag title="Example deal with made-up figures. Delete it whenever you like.">Sample</Tag>}
               {a.needsAppraisal ? <Tag tone="warning">Needs appraisal</Tag> : a.passes ? <Tag tone="success">Passes buy box</Tag> : <Tag tone="danger">Misses buy box</Tag>}
             </div>
-            <p className="mt-0.5 text-[13px] text-muted">
+            <p className="mt-0.5 text-sm text-muted">
               {[deal.postcode, deal.beds != null && deal.beds+' bed', deal.baths != null && deal.baths+' bath',deal.propertyType,deal.floorArea && deal.floorArea+'m²','EPC '+(deal.epc||'—'),deal.tenure].filter(Boolean).join(' · ')}
               {deal.tenure === 'leasehold' && deal.leaseYears ? ` (${deal.leaseYears} yrs)` : ''} · asking {gbpK(deal.askingPrice)}
               {deal.listingUrl && (

@@ -1,7 +1,7 @@
 // Goals and pace (Finance > Goals, Today card), sell vs hold (property tab), area rule flags and
 // editor, calendar feed link, deal stages editor. Server: server/src/routes/planning.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Select, Tag, cx, Chip, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, cx, Chip, TextButton, DataTable, Input, Picker } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { AREA_RULE_KINDS } from '../../lib/areaRules.js';
 import { dealStages, inactiveFrom, milestoneStage } from '../../lib/defaults.js';
@@ -100,7 +100,7 @@ export function SellOrHold({ p }) {
           <Chip active={years === y} key={y} onClick={() => setYears(y)}>{y} years</Chip>
         ))}
       </div>
-      <div className="rounded-xl border border-line bg-white p-3 sm:p-4 text-ink shadow-card">
+      <div className="panel p-3 sm:p-4 text-ink">
         <div className="text-xs font-medium text-muted">After {x.years} years, in today's assumptions</div>
         <div className="mt-1 font-display text-2xl font-bold text-ink"><span className="text-brand">{x.better === 'hold' ? 'Holding' : 'Selling now'}</span> comes out about {g(x.difference)} ahead</div>
       </div>
@@ -123,12 +123,12 @@ export function SellOrHold({ p }) {
       </div>
       <Card padded={false}>
         <div className="overflow-x-auto px-3 sm:px-4 py-4">
-          <table className="w-full text-sm">
-            <thead><tr className="text-left text-xs text-muted"><th className="py-1 font-medium">Year</th><th className="text-right font-medium">Rent</th><th className="text-right font-medium">Costs</th><th className="text-right font-medium">Interest</th><th className="text-right font-medium">Tax</th><th className="text-right font-medium">Cash after tax</th><th className="text-right font-medium">Value</th></tr></thead>
+          <DataTable flush>
+            <thead><tr><th>Year</th><th className="text-right">Rent</th><th className="text-right">Costs</th><th className="text-right">Interest</th><th className="text-right">Tax</th><th className="text-right">Cash after tax</th><th className="text-right">Value</th></tr></thead>
             <tbody>{x.hold.rows.map((row) => (
-              <tr key={row.year} className="border-t border-line tabular-nums"><td className="py-1.5">{row.year}</td><td className="text-right">{g(row.rent)}</td><td className="text-right">{g(row.costs)}</td><td className="text-right">{g(row.interest)}</td><td className="text-right">{g(row.tax)}</td><td className="text-right font-medium">{g(row.net)}</td><td className="text-right">{g(row.value)}</td></tr>
+              <tr key={row.year} className="tabular-nums"><td>{row.year}</td><td className="text-right">{g(row.rent)}</td><td className="text-right">{g(row.costs)}</td><td className="text-right">{g(row.interest)}</td><td className="text-right">{g(row.tax)}</td><td className="text-right font-medium">{g(row.net)}</td><td className="text-right">{g(row.value)}</td></tr>
             ))}</tbody>
-          </table>
+          </DataTable>
         </div>
       </Card>
       <p className="text-xs text-muted">
@@ -140,9 +140,9 @@ export function SellOrHold({ p }) {
 
 function Table2({ rows }) {
   return (
-    <table className="w-full text-sm"><tbody>
-      {rows.map(([l, v, strong]) => <tr key={l} className={cx('border-t border-line first:border-t-0', strong && 'font-semibold')}><td className="py-1.5">{l}</td><td className="text-right tabular-nums">{v}</td></tr>)}
-    </tbody></table>
+    <DataTable flush><tbody>
+      {rows.map(([l, v, strong]) => <tr key={l} className={cx(strong && 'font-semibold')}><td>{l}</td><td className="text-right tabular-nums">{v}</td></tr>)}
+    </tbody></DataTable>
   );
 }
 
@@ -166,26 +166,25 @@ export function AreaRulesEditor({ rules, canEdit, onSave }) {
   const [rows, setRows] = useState(rules || []);
   const dirty = JSON.stringify(rows) !== JSON.stringify(rules || []);
   const set = (i, patch) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
-  const input = 'h-8 w-full rounded-md border border-line bg-white px-2 text-sm';
   return (
     <Card title="Licensing and Article 4 areas" info="Per council, by district, sector or postcode"
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave(rows.filter((r) => r.match))}>Save areas</Button>}>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead><tr className="text-left text-xs text-muted"><th className="py-1 font-medium">Postcode area</th><th className="font-medium">Rule</th><th className="font-medium">Name</th><th className="font-medium">Ends</th><th className="font-medium">Link</th><th /></tr></thead>
+        <DataTable flush>
+          <thead><tr><th>Postcode area</th><th>Rule</th><th>Name</th><th>Ends</th><th>Link</th><th /></tr></thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={i} className="border-t border-line">
-                <td className="py-1.5 pr-2"><input aria-label="Postcode area" disabled={!canEdit} className={input} value={r.match || ''} onChange={(e) => set(i, { match: e.target.value.toUpperCase() })} /></td>
-                <td className="pr-2"><select aria-label="Rule" disabled={!canEdit} className={input} value={r.kind || 'selective_licensing'} onChange={(e) => set(i, { kind: e.target.value })}>{AREA_RULE_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}</select></td>
-                <td className="pr-2"><input aria-label="Name" disabled={!canEdit} className={input} value={r.label || ''} onChange={(e) => set(i, { label: e.target.value })} /></td>
-                <td className="pr-2"><input aria-label="Ends" type="date" disabled={!canEdit} className={input} value={r.until || ''} onChange={(e) => set(i, { until: e.target.value || undefined })} /></td>
-                <td className="pr-2"><input aria-label="Link" disabled={!canEdit} className={input} value={r.url || ''} onChange={(e) => set(i, { url: e.target.value })} /></td>
+              <tr key={i}>
+                <td><Input aria-label="Postcode area" disabled={!canEdit} className="w-full" value={r.match || ''} onChange={(e) => set(i, { match: e.target.value.toUpperCase() })} /></td>
+                <td><Picker aria-label="Rule" disabled={!canEdit} className="w-full" value={r.kind || 'selective_licensing'} onChange={(e) => set(i, { kind: e.target.value })}>{AREA_RULE_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}</Picker></td>
+                <td><Input aria-label="Name" disabled={!canEdit} className="w-full" value={r.label || ''} onChange={(e) => set(i, { label: e.target.value })} /></td>
+                <td><Input aria-label="Ends" type="date" disabled={!canEdit} className="w-full" value={r.until || ''} onChange={(e) => set(i, { until: e.target.value || undefined })} /></td>
+                <td><Input aria-label="Link" disabled={!canEdit} className="w-full" value={r.url || ''} onChange={(e) => set(i, { url: e.target.value })} /></td>
                 <td>{canEdit && <TextButton tone="muted" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>Remove</TextButton>}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       </div>
       {canEdit && <TextButton className="mt-2" onClick={() => setRows((r) => [...r, { match: '', kind: 'selective_licensing', label: '' }])}>Add an area</TextButton>}
     </Card>
@@ -200,7 +199,6 @@ export function DealStagesEditor() {
   const dirty = JSON.stringify(rows) !== JSON.stringify(current);
   const used = (s) => deals.filter((d) => d.stage === s).length;
   const move = (i, d) => setRows((r) => { const x = [...r]; const [it] = x.splice(i, 1); x.splice(i + d, 0, it); return x; });
-  const input = 'h-8 w-full rounded-md border border-line bg-white px-2 text-sm';
   return (
     <Card title="Deal stages" info="Lead first, Dropped last"
       actions={dirty && <Button variant="primary" onClick={() => setSettings({ stages: rows.map((s) => s.trim()).filter(Boolean) })}>Save stages</Button>}>
@@ -209,7 +207,7 @@ export function DealStagesEditor() {
         {rows.map((s, i) => (
           <li key={i} className="flex items-center gap-2">
             <span className="w-5 text-sm text-muted">{i + 2}.</span>
-            <input aria-label={`Stage ${i + 2}`} className={input} value={s} onChange={(e) => setRows((r) => r.map((x, j) => (j === i ? e.target.value : x)))} />
+            <Input aria-label={`Stage ${i + 2}`} className="w-full" value={s} onChange={(e) => setRows((r) => r.map((x, j) => (j === i ? e.target.value : x)))} />
             <span className="w-20 shrink-0 text-xs text-muted">{used(s) ? `${used(s)} deal${used(s) === 1 ? '' : 's'}` : ''}</span>
             <TextButton tone="muted" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">Up</TextButton>
             <TextButton tone="muted" disabled={i === rows.length - 1} onClick={() => move(i, 1)} aria-label="Move down">Down</TextButton>
@@ -251,7 +249,7 @@ export function CalendarSettings() {
       {link.data && (
         <>
           <div className="flex flex-wrap gap-2">
-            <input aria-label="Calendar address" readOnly className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-paper px-3 font-mono text-xs" value={link.data.url} onFocus={(e) => e.target.select()} />
+            <Input size="sm" aria-label="Calendar address" readOnly className="min-w-0 flex-1 font-mono" value={link.data.url} onFocus={(e) => e.target.select()} />
             <Button onClick={async () => { await navigator.clipboard?.writeText(link.data.url); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
             <Button onClick={rotate}>New address</Button>
           </div>

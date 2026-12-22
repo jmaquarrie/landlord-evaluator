@@ -427,7 +427,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
         </div>
       </Card>
       <ErrorNotice error={error} />
-      <div className="sticky bottom-2 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white p-3 shadow-sm">
+      <div className="panel sticky bottom-2 z-10 flex flex-wrap items-center gap-2 p-3">
         <Button type="submit" variant="primary" disabled={saving}>
           {saving ? 'Saving…' : 'Save search'}
         </Button>
@@ -483,7 +483,7 @@ function RunReport({ run }) {
             <>
               <p className="text-rose-700">{site.error}</p>
               {site.diagnostic && (
-                <p className="mt-0.5 text-[11px] text-muted">
+                <p className="mt-0.5 text-2xs text-muted">
                   Diagnostic:{' '}
                   {[
                     site.diagnostic.phase && `step=${site.diagnostic.phase}`,

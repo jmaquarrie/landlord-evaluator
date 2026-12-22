@@ -22,7 +22,47 @@ html {
 }
 
 body {
-  @apply bg-paper text-ink font-sans text-[13.5px] leading-snug;
+  @apply bg-paper text-ink font-sans text-sm leading-snug;
+}
+
+@layer components {
+  /* Surfaces. panel: a card. panel-inset: a box or row inside one. panel-pop: floats over the page. */
+  .panel {
+    @apply rounded-xl border border-line bg-white shadow-card;
+  }
+  .panel-inset {
+    @apply rounded-lg border border-line bg-white;
+  }
+  .panel-pop {
+    @apply rounded-xl border border-line bg-white shadow-float;
+  }
+
+  /* DataTable. :where keeps these weak, so a cell can still set its own padding or alignment. */
+  .data-table {
+    @apply w-full text-sm;
+  }
+  :where(.data-table) :where(th, td) {
+    padding: 0.4375rem 0.75rem;
+  }
+  :where(.data-table) :where(th) {
+    text-align: inherit;
+    font-weight: 600;
+  }
+  :where(.data-table:not(.table-flush) > thead > tr) {
+    background: rgb(247 248 250 / 0.7);
+  }
+  :where(.data-table > tbody > tr, .data-table > tfoot > tr) {
+    border-top: 1px solid theme('colors.line');
+  }
+  :where(.table-flush > * > tr) > :where(:first-child) {
+    padding-left: 0;
+  }
+  :where(.table-flush > * > tr) > :where(:last-child) {
+    padding-right: 0;
+  }
+  :where(.table-tight) :where(th, td) {
+    padding: 0.25rem;
+  }
 }
 
 /* Crisp compact scrollbars on desktop */
@@ -138,6 +178,14 @@ html { scroll-padding-top: 3.5rem; }
   [role="dialog"] :is(form, fieldset, label, .grid > *) { min-width: 0; }
 }
 
+/* A field in a table keeps a readable width; the table scrolls instead. */
+.data-table td > :is(input:not([type="checkbox"], [type="radio"]), select) {
+  min-width: 6rem;
+}
+.data-table td > input[type="date"] {
+  min-width: 8.5rem;
+}
+
 [data-folded="true"] > :not(:first-child) { display: none; }
 [data-folded="true"] > :first-child { margin-bottom: 0; }
 
@@ -204,7 +252,7 @@ details[open] > summary::before {
   background: transparent;
   box-shadow: none;
   padding: 0.5rem 0.625rem;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 500;
   line-height: 1.25;
   color: theme('colors.ink.DEFAULT');
@@ -231,7 +279,7 @@ details[open] > summary::before {
 
 /* Every table header reads the same, whichever page drew it. */
 table > thead th {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.025em;
   text-transform: uppercase;

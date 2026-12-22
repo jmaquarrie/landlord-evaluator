@@ -1,7 +1,7 @@
 // Area data for a property or deal: EPC from the register, planning constraints and ONS rents.
 // Server: server/src/routes/area.js. Sources that aren't set up or don't answer are named, never guessed.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextButton, TextBox } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -160,7 +160,7 @@ export function OnsRentsImport() {
       {session.isOwner && (
         <div className="space-y-3">
           <input type="file" accept=".csv,text/csv" aria-label="ONS rents CSV file" onChange={(e) => readFile(e.target.files?.[0])} className="text-sm" />
-          <textarea aria-label="ONS rents CSV" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Time period,Area code,Area name,Bedrooms,Rental price" className="w-full rounded-lg border border-line bg-white px-3 py-2 font-mono text-xs" />
+          <TextBox aria-label="ONS rents CSV" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Time period,Area code,Area name,Bedrooms,Rental price" className="w-full font-mono" />
           <div className="flex gap-2">
             <Button onClick={() => run(false)} disabled={!text.trim()}>Preview</Button>
             {preview && <Button variant="primary" onClick={() => run(true)}>Save {preview.count} rents</Button>}

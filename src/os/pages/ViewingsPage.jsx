@@ -1,6 +1,6 @@
 import { calendarDay, calendarRows } from '../../lib/calendar.js';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Chip, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton, Heading } from '../../components/ui.jsx';
+import { Button, Card, Chip, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton, Heading, Input } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
 import { VIEWING_ANSWERS, viewingChecklist } from '../../lib/viewing.js';
 import { api, loadAll, openAttachment, useLoad } from '../api.js';
@@ -89,9 +89,9 @@ function ChecklistPhotoThumb({ att, onDelete }) {
         className="flex items-center gap-1.5 text-left text-xs text-brand hover:underline"
       >
         {url ? (
-          <img src={url} alt="" className="h-9 w-9 rounded object-cover" />
+          <img src={url} alt="" className="h-9 w-9 rounded-md object-cover" />
         ) : (
-          <span className="h-9 w-9 rounded bg-line/60" aria-hidden="true" />
+          <span className="h-9 w-9 rounded-md bg-line/60" aria-hidden="true" />
         )}
         <span className="max-w-[110px] truncate">{att.filename}</span>
       </button>
@@ -585,13 +585,13 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
                     </div>
                     {(a.value === 'issue' || a.value === 'unknown' || a.note) && (
                       <div className="mt-2 flex gap-2">
-                        <input
+                        <Input size="sm"
                           aria-label={`Note on ${q.label}`}
                           placeholder="What did you see?"
                           value={a.note || ''}
                           onChange={(e) => setAnswer(q.key, { note: e.target.value })}
                           onBlur={() => syncToServerAndDeal({ checklist: { answers } }, answers, notes)}
-                          className="h-8 flex-1 rounded-md border border-line bg-white px-2.5 text-xs"
+                          className="flex-1"
                         />
                       </div>
                     )}
@@ -916,7 +916,7 @@ function CalendarSyncModal({ settings, onClose, onSynced }) {
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-white p-3">
+        <div className="panel-inset flex flex-wrap items-center justify-between gap-2 p-3">
           <div>
             <div className="flex items-center gap-2 text-sm font-semibold text-ink">
               <span>Outbound webhook sync</span>
@@ -1042,7 +1042,7 @@ function CalendarView({ initialId = null }) {
           <Loading />
         ) : (
           <div className="w-full overflow-hidden">
-            <div className="grid grid-cols-7 border-b border-line bg-paper text-center text-[10px] font-semibold uppercase tracking-wide text-muted sm:text-[11px]">
+            <div className="grid grid-cols-7 border-b border-line bg-paper text-center text-2xs font-semibold uppercase tracking-wide text-muted">
               {WEEKDAYS.map((d) => (
                 <div key={d} className="py-1.5 sm:py-2">
                   <span className="sm:hidden">{d.slice(0, 1)}</span>
@@ -1074,13 +1074,13 @@ function CalendarView({ initialId = null }) {
                     <div className="mb-0.5 flex items-center justify-between sm:mb-1">
                       <span
                         className={cx(
-                          'inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-medium sm:h-6 sm:w-6 sm:text-xs',
+                          'inline-flex h-5 w-5 items-center justify-center rounded-full text-2xs font-medium sm:h-6 sm:w-6 sm:text-xs',
                           isToday ? 'bg-ink text-brand-bright font-semibold' : cell.inMonth ? 'text-ink' : 'text-muted',
                         )}
                       >
                         {cell.day}
                       </span>
-                      {list.length > 0 && <span className="hidden text-[10px] text-muted sm:inline">{list.length}</span>}
+                      {list.length > 0 && <span className="hidden text-2xs text-muted sm:inline">{list.length}</span>}
                     </div>
                     {list.length > 0 && (
                       <div className="flex flex-wrap gap-0.5 px-0.5 sm:hidden">
@@ -1093,7 +1093,7 @@ function CalendarView({ initialId = null }) {
                             )}
                           />
                         ))}
-                        {list.length > 3 && <span className="text-[9px] leading-none text-muted">+{list.length - 3}</span>}
+                        {list.length > 3 && <span className="text-2xs leading-none text-muted">+{list.length - 3}</span>}
                       </div>
                     )}
                     <div className="hidden space-y-1 sm:block">
@@ -1108,7 +1108,7 @@ function CalendarView({ initialId = null }) {
                               openEntry(v);
                             }}
                             className={cx(
-                              'block w-full truncate rounded border px-1.5 py-1 text-left text-xs transition',
+                              'block w-full truncate rounded-md border px-1.5 py-1 text-left text-xs transition',
                               v.status === 'cancelled'
                                 ? 'border-line bg-paper text-muted line-through'
                                 : v.status === 'completed'
@@ -1121,7 +1121,7 @@ function CalendarView({ initialId = null }) {
                             <span className="font-semibold tabular-nums">
                               {v.category==='Tasks' ? 'Due' : new Date(v.scheduled_for).toLocaleTimeString('en-GB', { timeZone:'Europe/London',hour: '2-digit', minute: '2-digit' })}
                             </span>{' '}
-                            {v.calendar_target === 'personal' && <span className="text-[10px] font-semibold text-indigo-700">[P] </span>}
+                            {v.calendar_target === 'personal' && <span className="text-2xs font-semibold text-indigo-700">[P] </span>}
                             {v.title}
                           </button>
                         );

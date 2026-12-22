@@ -135,7 +135,7 @@ export function RecordSection({ title, subtitle, info, path, query, fields, defa
       <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
       {list.loading ? <Loading /> : (
         <Table rows={list.data} onRowClick={canWrite ? setEditing : undefined} columns={[...columns, ...customCols]}
-          empty={<p className="px-3 sm:px-4 pb-3 text-[13px] text-muted">{empty}</p>} />
+          empty={<p className="px-3 sm:px-4 pb-3 text-sm text-muted">{empty}</p>} />
       )}
       {editing && (
         <RecordModal

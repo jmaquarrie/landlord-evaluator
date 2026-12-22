@@ -3,7 +3,7 @@ import {closedByDefault} from '../../lib/dealRetention.js';
 // user-created Custom Dashboards housing saved custom reports.
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tag, cx, TextButton, IconButton, Chip } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, cx, TextButton, IconButton, Chip, DataTable, Input } from '../../components/ui.jsx';
 import { dealStages } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
@@ -91,19 +91,19 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
     >
       <div className={compact ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-2 gap-1.5 sm:grid-cols-4'}>
         <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-[10.5px] font-medium text-muted">Active deals</div>
+          <div className="truncate text-2xs font-medium text-muted">Active deals</div>
           <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">{activeCount}</div>
         </div>
         <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-[10.5px] font-medium text-muted">Weighted pipeline</div>
+          <div className="truncate text-2xs font-medium text-muted">Weighted pipeline</div>
           <div className="font-display text-lg font-bold leading-tight tabular-nums text-brand">{gbp(weightedValue)}</div>
         </div>
         <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-[10.5px] font-medium text-muted">Closed deals</div>
+          <div className="truncate text-2xs font-medium text-muted">Closed deals</div>
           <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">{closedCount}</div>
         </div>
         <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-[10.5px] font-medium text-muted">Won deals</div>
+          <div className="truncate text-2xs font-medium text-muted">Won deals</div>
           <div className="font-display text-lg font-bold leading-tight tabular-nums text-emerald-700">{wonCount}</div>
         </div>
       </div>
@@ -116,9 +116,9 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
               <div className="flex items-center justify-between gap-2 text-xs">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate font-medium text-ink">{r.stage}</span>
-                  <span className="shrink-0 text-[10.5px] tabular-nums text-muted">{r.completionPct}%</span>
-                  {r.won && <Tag tone="success" className="py-0 text-[9.5px]">Won</Tag>}
-                  {!r.won && r.closed && <Tag tone="neutral" className="py-0 text-[9.5px]">Closed</Tag>}
+                  <span className="shrink-0 text-2xs tabular-nums text-muted">{r.completionPct}%</span>
+                  {r.won && <Tag tone="success">Won</Tag>}
+                  {!r.won && r.closed && <Tag tone="neutral">Closed</Tag>}
                 </div>
                 <span className="shrink-0 tabular-nums text-muted">
                   <strong className="font-semibold text-ink">{r.count}</strong>
@@ -241,7 +241,7 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
   const selectValue = activeMode === 'custom' ? (activeCustomId || '') : activeMode;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white px-2.5 py-2 shadow-card">
+    <div className="panel flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
       {/* Mobile dropdown for quick switching when many dashboards exist */}
       <div className="w-full sm:hidden">
         <Select
@@ -256,7 +256,7 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
             { value: 'sales', label: 'Sales', group: 'Built-in' },
             ...customDashboards.map((d) => ({
               value: d.id,
-              label: `${d.is_default ? '★ ' : ''}${d.name} (${d.report_count ?? 0})`,
+              label: `${d.name} (${d.report_count ?? 0})${d.is_default ? ', default' : ''}`,
               group: 'Custom dashboards',
             })),
           ]}
@@ -282,7 +282,7 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
                 </svg>
               )}
               <span className="max-w-[180px] truncate">{d.name}</span>
-              <span className={cx('rounded-full px-1.5 py-0 text-[10px] font-semibold tabular-nums', isActive ? 'bg-white/80 text-brand' : 'bg-paper text-muted')}>
+              <span className={cx('rounded-full px-1.5 py-0 text-2xs font-semibold tabular-nums', isActive ? 'bg-white/80 text-brand' : 'bg-paper text-muted')}>
                 {d.report_count ?? 0}
               </span>
             </Chip>
@@ -453,24 +453,24 @@ function FreeAgentPnl({ connected, year }) {
       <TableHeader title="Profit and loss in FreeAgent" info="Straight from each account's P&L summary" />
       {data.loading ? <Loading /> : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted">
-              <th className="px-3 sm:px-4 py-2.5 font-medium">Account</th><th className="px-3 py-2.5 text-right font-medium">Income</th><th className="px-3 py-2.5 text-right font-medium">Expenses</th><th className="px-3 py-2.5 text-right font-medium">Operating profit</th><th className="px-3 sm:px-4 py-2.5 text-right font-medium">Retained profit</th>
+          <DataTable>
+            <thead><tr className="border-t">
+              <th>Account</th><th className="text-right">Income</th><th className="text-right">Expenses</th><th className="text-right">Operating profit</th><th className="text-right">Retained profit</th>
             </tr></thead>
             <tbody>
               {(data.data || []).map((r) => (
-                <tr key={r.entity_id} className="border-b border-line last:border-0">
-                  <td className="px-3 sm:px-4 py-2.5 font-medium">{r.account || connected.find((c) => c.entity_id === r.entity_id)?.company_name || 'FreeAgent'}</td>
+                <tr key={r.entity_id}>
+                  <td className="font-medium">{r.account || connected.find((c) => c.entity_id === r.entity_id)?.company_name || 'FreeAgent'}</td>
                   {r.error ? <td colSpan={4} className="px-3 py-2.5 text-rose-700">{r.error}</td> : <>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{gbp(r.income, 2)}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{gbp(r.expenses, 2)}</td>
-                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{gbp(r.operating_profit, 2)}</td>
-                    <td className="px-3 sm:px-4 py-2.5 text-right tabular-nums">{gbp(r.retained_profit, 2)}</td>
+                    <td className="text-right tabular-nums">{gbp(r.income, 2)}</td>
+                    <td className="text-right tabular-nums">{gbp(r.expenses, 2)}</td>
+                    <td className="text-right font-semibold tabular-nums">{gbp(r.operating_profit, 2)}</td>
+                    <td className="text-right tabular-nums">{gbp(r.retained_profit, 2)}</td>
                   </>}
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
     </Card>
@@ -503,10 +503,10 @@ function MonthlySales({meta}) {
       <XAxis dataKey="month" tick={AXIS}/><YAxis allowDecimals={false}/><Tooltip/><Legend/>
       <Bar dataKey="added" name="New" fill="#527ba5"/><Bar dataKey="won" name="Won" fill="#087963"/><Bar dataKey="lost" name="Lost" fill="#c65154"/>
     </BarChart></ResponsiveContainer></div>
-    <div className="overflow-x-auto"><table className="w-full text-right text-sm"><thead><tr>{['Month','New','Won','Lost','Win rate','Won value'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead>
-    <tbody>{[...data].reverse().map(r=><tr className="border-t border-line" key={r.month}>
+    <div className="overflow-x-auto"><DataTable flush className="text-right"><thead><tr>{['Month','New','Won','Lost','Win rate','Won value'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead>
+    <tbody>{[...data].reverse().map(r=><tr  key={r.month}>
       {[r.month,r.added,r.won,r.lost,r.won+r.lost ? Math.round(100*r.won/(r.won+r.lost))+'%' : '—',gbp(r.value)].map((v,i)=><td className="p-2" key={i}>{v}</td>)}
-    </tr>)}</tbody></table></div>
+    </tr>)}</tbody></DataTable></div>
   </Card>;
 }
 
@@ -668,7 +668,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         commitInlineRename();
       }}
     >
-      <input
+      <Input size="title"
         type="text"
         value={renameDraft}
         onChange={(e) => setRenameDraft(e.target.value)}
@@ -677,7 +677,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         }}
         autoFocus
         aria-label="Dashboard name"
-        className="h-9 min-w-[200px] rounded-lg border border-brand bg-white px-2.5 font-display text-xl font-bold text-ink focus:outline-none focus:ring-2 focus:ring-brand-soft"
+        className="min-w-[200px]"
       />
       <Button size="sm" variant="primary" type="submit" disabled={busy || !renameDraft.trim()}>Save</Button>
       <Button size="sm" variant="ghost" onClick={() => setInlineRenaming(false)}>Cancel</Button>
@@ -746,7 +746,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
 
       {editingLayout && reports.length > 0 && (
         <Notice tone="info">
-          Layout mode: use <strong>← / →</strong> to reorder tiles, toggle <strong>Half / Full width</strong>, or remove reports from this dashboard. Removing a tile keeps the saved report.
+          Layout mode: use the arrow buttons to reorder tiles, toggle <strong>Half / Full width</strong>, or remove reports from this dashboard. Removing a tile keeps the saved report.
         </Notice>
       )}
 

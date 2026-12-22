@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { confidenceLabel } from '../../lib/evidence.js';
 import { gbp, gbpK, shortDate, titleCase } from '../../lib/format.js';
-import { Button, Card, Metric, Notice, Spinner, Tag, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Metric, Notice, Spinner, Tag, TextButton, DataTable } from '../../components/ui.jsx';
 import CeilingChart from '../../components/CeilingChart.jsx';
 
 export default function EvidenceTab({ deal, a, update, evidence }) {
@@ -92,32 +92,32 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
         <Card title="Recent sales" padded={false}>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px] text-sm">
+            <DataTable className="min-w-[520px]">
               <thead>
-                <tr className="text-left text-xs text-muted">
-                  <th className="px-3 sm:px-4 py-2 font-medium">Address</th>
-                  <th className="px-3 py-2 font-medium">Type</th>
-                  <th className="px-3 py-2 font-medium">Date</th>
-                  <th className="px-3 sm:px-4 py-2 text-right font-medium">Price</th>
+                <tr>
+                  <th>Address</th>
+                  <th>Type</th>
+                  <th>Date</th>
+                  <th className="text-right">Price</th>
                 </tr>
               </thead>
               <tbody>
                 {shown.map((s, i) => (
-                  <tr key={`${s.date}-${s.paon}-${i}`} className="border-t border-line">
-                    <td className="px-3 sm:px-4 py-2 text-ink/80">
+                  <tr key={`${s.date}-${s.paon}-${i}`}>
+                    <td className="text-ink/80">
                       {[s.saon, s.paon, titleCase(s.street)].filter(Boolean).join(' ')} · {s.postcode}
                     </td>
-                    <td className="px-3 py-2 text-muted">
+                    <td className="text-muted">
                       {s.propertyType}
                       {s.tenure === 'leasehold' ? ' · leasehold' : ''}
                       {s.newBuild ? ' · new' : ''}
                     </td>
-                    <td className="px-3 py-2 text-muted">{shortDate(s.date)}</td>
-                    <td className="px-3 sm:px-4 py-2 text-right font-medium tabular-nums">{gbp(s.price)}</td>
+                    <td className="text-muted">{shortDate(s.date)}</td>
+                    <td className="text-right font-medium tabular-nums">{gbp(s.price)}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
           {sales.length > 10 && (
             <div className="border-t border-line px-3 sm:px-4 py-2">

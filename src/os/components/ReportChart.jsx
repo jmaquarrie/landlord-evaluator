@@ -16,7 +16,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { cx } from '../../components/ui.jsx';
+import { cx, DataTable } from '../../components/ui.jsx';
 
 // The first eight are checked together for colour-blind separation and contrast (docs/ui/STYLE-GUIDE.md).
 export const REPORT_PALETTE = [
@@ -103,13 +103,13 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
         {metrics.map((m, idx) => (
           <div
             key={m.key}
-            className="flex flex-col justify-center rounded-2xl border border-line bg-paper/60 px-4 py-4"
+            className="flex flex-col justify-center rounded-lg border border-line bg-paper/60 px-4 py-4"
           >
-            <div className="truncate text-[11px] font-semibold uppercase tracking-wide text-muted">{m.label}</div>
+            <div className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{m.label}</div>
             <div className={cx('mt-1 font-display font-bold tabular-nums tracking-tight', compact ? 'text-2xl' : 'text-3xl sm:text-4xl', idx === 0 ? 'text-brand' : 'text-ink')}>
               {formatReportValue(result.totals?.[m.key] ?? 0, m.format)}
             </div>
-            <div className="mt-1 text-[11px] text-muted">
+            <div className="mt-1 text-2xs text-muted">
               Across {(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} matching {result.objectLabel?.toLowerCase() || 'records'}
             </div>
           </div>
@@ -126,13 +126,13 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
     const maxRows = compact ? rows.slice(0, 8) : rows;
     return (
       <div className="overflow-x-auto">
-        <table className="w-full text-[13px]">
+        <DataTable>
           <thead>
-            <tr className="border-y border-line bg-paper/70 text-left text-[10.5px] font-semibold uppercase tracking-wide text-muted">
+            <tr className="border-t">
               {columns.map((c) => (
                 <th
                   key={c.key}
-                  className={cx('whitespace-nowrap px-2.5 py-2 font-semibold', ['number', 'currency', 'percent'].includes(c.type) && 'text-right')}
+                  className={cx('whitespace-nowrap', ['number', 'currency', 'percent'].includes(c.type) && 'text-right')}
                 >
                   {c.label}
                 </th>
@@ -150,13 +150,13 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
                     if (onRecordClick) onRecordClick(row, href);
                     else if (href) window.location.hash = href.replace(/^#/, '');
                   } : undefined}
-                  className={cx('border-b border-line/70 last:border-b-0', clickable && 'cursor-pointer transition hover:bg-paper/60')}
+                  className={cx(clickable && 'cursor-pointer hover:bg-paper/60')}
                 >
                   {columns.map((c, ci) => (
                     <td
                       key={c.key}
                       className={cx(
-                        'max-w-[260px] truncate px-2.5 py-1.5',
+                        'max-w-[260px] truncate',
                         ['number', 'currency', 'percent'].includes(c.type) && 'text-right tabular-nums',
                         ci === 0 && 'font-medium text-ink',
                       )}
@@ -169,9 +169,9 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
               );
             })}
           </tbody>
-        </table>
+        </DataTable>
         {compact && rows.length > maxRows.length && (
-          <div className="border-t border-line px-3 py-1.5 text-[11px] text-muted">
+          <div className="border-t border-line px-3 py-1.5 text-2xs text-muted">
             Showing {maxRows.length} of {rows.length} rows — open the report to view all.
           </div>
         )}
@@ -195,27 +195,27 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
     }
     return (
       <div className="overflow-x-auto">
-        <table className="w-full text-[13px]">
+        <DataTable>
           <thead>
-            <tr className="border-y border-line bg-paper/70 text-left text-[10.5px] font-semibold uppercase tracking-wide text-muted">
-              <th className="whitespace-nowrap px-3 py-2">{dimLabel}</th>
+            <tr className="border-t">
+              <th className="whitespace-nowrap">{dimLabel}</th>
               {series.map((s) => (
-                <th key={s.key} className="whitespace-nowrap px-3 py-2 text-right">{s.label}</th>
+                <th key={s.key} className="whitespace-nowrap text-right">{s.label}</th>
               ))}
-              {isBreakdown && <th className="whitespace-nowrap px-3 py-2 text-right text-ink">Total</th>}
+              {isBreakdown && <th className="whitespace-nowrap text-right text-ink">Total</th>}
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.dimension} className="border-b border-line/70 last:border-b-0 hover:bg-paper/40">
-                <td className="px-3 py-1.5 font-medium text-ink">{r.dimension}</td>
+              <tr key={r.dimension} className="hover:bg-paper/40">
+                <td className="font-medium text-ink">{r.dimension}</td>
                 {series.map((s) => (
-                  <td key={s.key} className="px-3 py-1.5 text-right tabular-nums text-ink/85">
+                  <td key={s.key} className="text-right tabular-nums text-ink/85">
                     {formatReportValue(r[s.key] ?? 0, s.format)}
                   </td>
                 ))}
                 {isBreakdown && (
-                  <td className="px-3 py-1.5 text-right font-semibold tabular-nums text-ink">
+                  <td className="text-right font-semibold tabular-nums text-ink">
                     {formatReportValue(r.__total ?? 0, primaryFormat)}
                   </td>
                 )}
@@ -223,21 +223,21 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
             ))}
           </tbody>
           <tfoot>
-            <tr className="border-t-2 border-line bg-paper/70 font-semibold text-ink">
-              <td className="px-3 py-2">Total</td>
+            <tr className="border-t-2 bg-paper/70 font-semibold text-ink">
+              <td>Total</td>
               {series.map((s) => (
-                <td key={s.key} className="px-3 py-2 text-right tabular-nums">
+                <td key={s.key} className="text-right tabular-nums">
                   {formatReportValue(colTotals[s.key] ?? 0, s.format)}
                 </td>
               ))}
               {isBreakdown && (
-                <td className="px-3 py-2 text-right tabular-nums">
+                <td className="text-right tabular-nums">
                   {formatReportValue(grandTotal, primaryFormat)}
                 </td>
               )}
             </tr>
           </tfoot>
-        </table>
+        </DataTable>
       </div>
     );
   }
@@ -281,7 +281,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pb-5">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">Total</span>
+          <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Total</span>
           <span className={cx('font-display font-bold tabular-nums text-ink', compact ? 'text-base' : 'text-xl')}>
             {formatReportValue(total, primaryFormat, { compact: true })}
           </span>

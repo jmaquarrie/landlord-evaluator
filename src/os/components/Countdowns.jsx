@@ -45,7 +45,7 @@ export default function Countdowns(){
   return <aside aria-label="Upcoming recipe actions" className="fixed bottom-16 right-3 z-[110] max-h-[55dvh] w-80 max-w-[calc(100vw-1.5rem)] space-y-2 overflow-auto sm:bottom-20">
     {items.map(item=>{
       const left=Math.max(0,item.end-now);
-      return <section key={item.id} className="rounded-xl border border-line bg-white p-3 text-sm shadow-float">
+      return <section key={item.id} className="panel-pop p-3 text-sm">
         <details>
           <summary>{item.step_type} · {left ? Math.ceil(left/1000)+'s' : 'Queued'}</summary>
           <a className="block text-brand underline" href={'#/recipes/runs/'+item.run_id}>{item.name} · {item.step_id}</a>

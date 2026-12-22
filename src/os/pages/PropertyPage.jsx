@@ -5,7 +5,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, Modal, Notice, Row, Segmented, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink, Heading, Caret } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Segmented, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink, Heading, Caret, Input } from '../../components/ui.jsx';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
@@ -286,13 +286,13 @@ function PropertyEmails({ p }) {
       actions={<a href="#/email" className="text-xs font-medium text-brand hover:underline">Open Email</a>}
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
-        <input
+        <Input
           type="search"
           value={q}
           onChange={(ev) => setQ(ev.target.value)}
           placeholder="Search property emails"
           aria-label="Search property emails"
-          className="h-8 min-w-[180px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] focus:border-brand focus:bg-white focus:outline-none"
+          className="min-w-[180px] flex-1"
         />
         <Segmented
           size="sm"
@@ -772,7 +772,7 @@ function PropertyPhotos({ p, canWrite, reload }) {
 
   return (
     <section
-      className={cx('rounded-lg border border-line bg-white p-3 sm:p-4', dragging && 'border-brand bg-brand-soft/20')}
+      className={cx('panel-inset p-3 sm:p-4', dragging && 'border-brand bg-brand-soft/20')}
       onDragOver={(e) => {
         if (!canWrite) return;
         e.preventDefault();
@@ -1022,7 +1022,7 @@ function Compliance({ p, canWrite }) {
           <p className="px-3 pb-5 text-sm text-muted sm:px-4">Nothing yet.</p>
         ) : (
           <div className="divide-y divide-line border-t border-line">
-            <div className="hidden grid-cols-[minmax(0,1.6fr)_110px_130px_110px_140px] gap-3 bg-paper/60 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted sm:grid sm:px-4">
+            <div className="hidden grid-cols-[minmax(0,1.6fr)_110px_130px_110px_140px] gap-3 bg-paper/60 px-3 py-2 text-2xs font-semibold uppercase tracking-wide text-muted sm:grid sm:px-4">
               <span>Check</span>
               <span>Last done</span>
               <span>Next due</span>

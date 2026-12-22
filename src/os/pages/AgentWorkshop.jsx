@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Card, Notice, Select, TextInput, Tag, cx, Heading } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, TextInput, Tag, cx, Heading, TextBox, Glyph } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
@@ -118,7 +118,7 @@ function Editor({ initial, inventory: { options, styles }, close, done }) {
                     style={{ backgroundColor: colour }}
                     className="h-9 w-9 rounded-full text-white"
                   >
-                    {draft.colour === colour ? '✓' : ''}
+                    {draft.colour === colour && <Glyph name="check" />}
                   </button>
                 ))}
               </div>
@@ -156,8 +156,8 @@ function Editor({ initial, inventory: { options, styles }, close, done }) {
           )}
           <label className="block text-sm font-medium">
             Context and instructions
-            <textarea
-              className="mt-1 block w-full rounded-lg border border-line p-3 font-normal"
+            <TextBox
+              className="mt-1 block w-full"
               required
               rows={5}
               maxLength={6000}
@@ -372,7 +372,7 @@ function Workshop() {
                 : 'Create an agent to give a connected profile a name, a role and a model.'}
             </Notice>
           )}
-          <details className="rounded-lg border border-line bg-white p-4 text-sm">
+          <details className="panel-inset p-4 text-sm">
             <summary>
               Profile sync · {targets.length} of 2 destinations connected
             </summary>

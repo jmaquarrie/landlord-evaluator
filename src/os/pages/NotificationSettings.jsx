@@ -153,7 +153,7 @@ export default function NotificationSettings() {
                 <Heading size="label">
                   {group.label}
                 </Heading>
-                <div className="divide-y divide-line rounded-xl border border-line bg-paper/35">
+                <div className="divide-y divide-line rounded-lg border border-line bg-paper/35">
                   {group.items.map((item) => {
                     const isEnabled = !disabledSet.has(item.id);
                     return (

@@ -98,7 +98,7 @@ export default function EmailSettingsSection() {
       <HermesJobCard form={form} set={set} canEdit={canEdit} />
       <TimelineCard settings={all.data} canEdit={canEdit} onSaved={all.reload} />
       {canEdit && (dirty || msg) && (
-        <div className="sticky bottom-3 z-10 flex items-center justify-end gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5 shadow-card">
+        <div className="panel sticky bottom-3 z-10 flex items-center justify-end gap-3 px-3.5 py-2.5">
           {msg && !dirty ? <span className="text-sm text-muted">{msg}</span> : <span className="text-sm text-muted">Unsaved changes</span>}
           {dirty && <Button variant="primary" disabled={saving} onClick={()=>save()}>{saving ? 'Saving…' : 'Save email settings'}</Button>}
         </div>

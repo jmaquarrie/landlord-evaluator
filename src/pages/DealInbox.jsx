@@ -139,9 +139,9 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
           .join(' · ');
         return (
           <div key={item.id} className="space-y-1.5 py-2 first:pt-0 last:pb-0">
-            <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+            <div className="flex items-center justify-between gap-2 text-2xs text-muted">
               <span className="truncate">{l.website || 'Listing'}{m ? ` · ${miles(m.distance)}` : ''}</span>
-              <Tag tone={item.status === 'shortlisted' ? 'success' : 'neutral'} className="px-1.5 py-0 text-[10px]">
+              <Tag tone={item.status === 'shortlisted' ? 'success' : 'neutral'}>
                 {item.status}
               </Tag>
             </div>
@@ -150,9 +150,9 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
               <strong className="text-sm font-semibold tabular-nums text-ink">
                 {l.askingPrice ? gbp(l.askingPrice) : 'Price unknown'}
               </strong>
-              {scoreText && <Tag tone="accent" className="px-1.5 py-0 text-[10px]">{scoreText}</Tag>}
+              {scoreText && <Tag tone="accent">{scoreText}</Tag>}
             </div>
-            {facts && <div className="text-[11px] text-muted">{facts}</div>}
+            {facts && <div className="text-2xs text-muted">{facts}</div>}
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <Button
                 size="sm"

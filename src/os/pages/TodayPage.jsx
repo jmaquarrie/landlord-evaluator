@@ -1,6 +1,6 @@
 import {calendarRows,calendarDay,weekOf} from '../../lib/calendar.js';
 import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
-import { Button, Card as BaseCard, Notice, Tag, cx, TextButton, Heading, Caret } from '../../components/ui.jsx';
+import { Button, Card as BaseCard, Notice, Tag, cx, TextButton, Heading, Caret, DataTable } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -51,13 +51,13 @@ function MoneyLines({day,detail,entity,property}){
     JSON.stringify([day,detail,entity,property]));
   if(lines.loading) return <Loading/>;
   if(lines.error) return <ErrorNotice error={lines.error}/>;
-  return <div className="mt-3 max-h-64 overflow-auto"><table className="w-full text-left text-xs">
+  return <div className="mt-3 max-h-64 overflow-auto"><DataTable flush size="sm">
     <caption className="py-2 text-left font-semibold capitalize">{detail} this month</caption>
     <thead><tr><th>Date</th><th>Item</th><th>Property</th><th className="text-right">Amount</th></tr></thead>
-    <tbody>{lines.data?.lines?.map(l=><tr key={l.id} className="border-t border-line">
-      <td className="whitespace-nowrap py-2">{dayMonth(l.date)}</td><td>{l.description||l.category}</td>
+    <tbody>{lines.data?.lines?.map(l=><tr key={l.id}>
+      <td className="whitespace-nowrap">{dayMonth(l.date)}</td><td>{l.description||l.category}</td>
       <td>{l.property_name||'—'}</td><td className="text-right">{money(Math.abs(l.amount))}</td></tr>)}</tbody>
-    </table>{!lines.data?.lines?.length && <p>No entries this month.</p>}</div>;
+    </DataTable>{!lines.data?.lines?.length && <p>No entries this month.</p>}</div>;
 }
 function greeting() {
   const h = new Date().getHours();
@@ -103,17 +103,17 @@ function KpiLink({ onReview, expanded, href, label, value, hint, tone = 'neutral
   return (
     <section
       onClick={e=>{if(!e.target.closest('button,a')) { if(closed) cards.toggle(label); else onReview?.(); }}}
-      className={cx("group min-w-0 rounded-2xl border border-line bg-white px-3.5 py-2.5 shadow-card transition hover:border-brand/50 hover:shadow-card-hover",closed && 'cursor-pointer self-start')}
+      className={cx("panel group min-w-0 px-3.5 py-2.5 transition hover:border-brand/50 hover:shadow-card-hover",closed && 'cursor-pointer self-start')}
     >
       <button type="button" aria-expanded={onReview && !closed ? expanded : !closed} onClick={()=>onReview && !closed ? onReview() : cards ? cards.toggle(label) : location.hash=href} className="flex w-full items-center justify-between gap-1">
-        <span className="truncate text-[10.5px] font-semibold uppercase tracking-wide text-muted">{label}</span>
+        <span className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{label}</span>
         <Caret open={!closed} />
       </button>
       {!closed && <a className="block" href={href} onClick={onReview ? e=>{e.preventDefault();onReview();} : undefined}>
       <div className={cx('mt-0.5 truncate font-display text-xl font-bold leading-tight tabular-nums', valueTone)}>
         {value}
       </div>
-      {hint && <div className="truncate text-[11px] text-muted">{hint}</div>}
+      {hint && <div className="truncate text-2xs text-muted">{hint}</div>}
       </a>}
     </section>
   );
@@ -184,19 +184,19 @@ function TodayBriefing() {
       actions={<a href="#/finance/bank" className="text-xs font-medium text-brand hover:underline">Finance &amp; bank</a>}
     >
       {!forecasts.length ? (
-        <p className="text-[13px] text-muted">
+        <p className="text-sm text-muted">
           Add an owning entity in <a href="#/portfolio" className="text-brand hover:underline">Portfolio</a> to track cash available.
         </p>
       ) : (
-        <div className="rounded-xl border border-line bg-paper/60 px-3.5 py-2.5">
+        <div className="rounded-lg border border-line bg-paper/60 px-3.5 py-2.5">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div className="grid w-full gap-2 sm:grid-cols-2">
-              {enrichedForecasts.map(f => <a key={f.entity_id} href={`#/entity/${f.entity_id}`} className="rounded-xl border border-line bg-white p-3 hover:border-brand">
+              {enrichedForecasts.map(f => <a key={f.entity_id} href={`#/entity/${f.entity_id}`} className="panel-inset p-3 hover:border-brand">
                 <div className="text-xs text-muted">Cash in bank · {f.name}</div>
                 <strong className="text-xl tabular-nums">{cash(f.bankCash)}</strong>
               </a>)}
             </div>
-            <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums">
+            <div className="flex flex-wrap gap-1.5 text-2xs tabular-nums">
               <span
                 className="rounded-full border border-line bg-white px-2.5 py-0.5 font-medium text-muted"
                 title={`Entity reserves (${money(totalReserve)}) + active project commitments (${money(totalCommitted)})`}
@@ -251,7 +251,7 @@ function TodayBriefing() {
 
       <div className="mt-3 border-t border-line pt-2.5">
         <div className="mb-1.5 flex items-baseline justify-between gap-2">
-          <span className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Net worth by property</span>
+          <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Net worth by property</span>
           <a href="#/portfolio" className="text-xs font-medium tabular-nums text-brand hover:underline">
             {knownProps.length > 0 ? `${money(totalPropEquity)} equity · All` : 'Portfolio'}
           </a>
@@ -267,7 +267,7 @@ function TodayBriefing() {
               return (
                 <li key={p.property_id}>
                   <a href={`#/property/${p.property_id}/value`} className="group block rounded-lg px-1 py-0.5 transition hover:bg-paper/80">
-                    <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
                       <span className="min-w-0 truncate font-medium text-ink group-hover:text-brand">{p.name}</span>
                       <span className={cx('shrink-0 font-semibold tabular-nums', p.equity != null && p.equity < 0 ? 'text-rose-700' : 'text-ink')}>
                         {p.equity != null ? money(p.equity) : 'Unknown'}
@@ -365,7 +365,7 @@ function WeeklySummaryCard() {
       {summary.loading && !s ? (
         <Loading />
       ) : !item ? (
-        <div className="space-y-1.5 text-[13px] text-muted">
+        <div className="space-y-1.5 text-sm text-muted">
           <p>No summary generated yet for <strong>{scopeLabel}</strong>. Automatic summaries run Fridays at 6pm.</p>
           <p className="text-xs">Click <strong>Generate</strong> to create one from your current figures.</p>
         </div>
@@ -376,7 +376,7 @@ function WeeklySummaryCard() {
               Showing the previous week&apos;s summary ({item.week_key}). This week&apos;s summary runs Friday at 6pm, or click Refresh to generate it now.
             </Notice>
           )}
-          <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink/90">{item.summary}</p>
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink/90">{item.summary}</p>
         </div>
       )}
       {(m.income != null || m.net != null || m.equity != null) && (
@@ -430,8 +430,8 @@ function RecipeNotices({ notices, onCleared }) {
           <li key={n.id} className="flex items-start justify-between gap-2.5 py-1.5 first:pt-0 last:pb-0">
             <div className="min-w-0 flex-1">
               {n.run_id
-                ? <a href={`#/recipes/runs/${encodeURIComponent(n.run_id)}`} className="text-[13px] font-medium text-ink hover:text-brand hover:underline">{n.title}</a>
-                : <span className="text-[13px] font-medium text-ink">{n.title}</span>}
+                ? <a href={`#/recipes/runs/${encodeURIComponent(n.run_id)}`} className="text-sm font-medium text-ink hover:text-brand hover:underline">{n.title}</a>
+                : <span className="text-sm font-medium text-ink">{n.title}</span>}
               {n.message && <p className="whitespace-pre-line break-words text-xs text-muted">{n.message}</p>}
             </div>
             <Button size="sm" disabled={busy === n.id} aria-label={`Clear ${n.title}`} onClick={() => clear(n.id)}>Clear</Button>
@@ -455,8 +455,8 @@ function DueRow({ i }) {
             )}
           />
           <span className="min-w-0">
-            <span className="block truncate text-[13px] font-medium text-ink group-hover:text-brand">{i.title}</span>
-            {i.detail && <span className="block truncate text-[11px] text-muted">{i.detail}</span>}
+            <span className="block truncate text-sm font-medium text-ink group-hover:text-brand">{i.title}</span>
+            {i.detail && <span className="block truncate text-2xs text-muted">{i.detail}</span>}
           </span>
         </span>
         <Tag tone={i.tone} className="shrink-0 tabular-nums">{i.badge || (i.due_on ? dueLabel(i.due_on) : 'missing')}</Tag>
@@ -501,7 +501,7 @@ function WeekAheadCard({ items, week, showCalendar }) {
         <div className="min-w-0">
           <Heading size="label" className="mb-1">Tasks and due dates</Heading>
           {items.length === 0 ? (
-            <p className="text-[13px] text-muted">Nothing else coming up. Compliance dates and tasks appear here automatically.</p>
+            <p className="text-sm text-muted">Nothing else coming up. Compliance dates and tasks appear here automatically.</p>
           ) : (
             <ul className="divide-y divide-line/80">{visible.map((i) => <DueRow key={i.key} i={i} />)}</ul>
           )}
@@ -515,15 +515,15 @@ function WeekAheadCard({ items, week, showCalendar }) {
           <div className="min-w-0 lg:border-l lg:border-line lg:pl-5">
             <Heading size="label" className="mb-1">Calendar this week</Heading>
             {week.length === 0 ? (
-              <p className="text-[13px] text-muted">No calendar entries this week.</p>
+              <p className="text-sm text-muted">No calendar entries this week.</p>
             ) : (
               <ul className="divide-y divide-line/80">
                 {cal.map((v) => (
                   <li key={v.id}>
-                    <a href={v.href} className="group -mx-1 flex items-center gap-3 rounded-lg px-1 py-1.5 text-[13px] transition hover:bg-paper/70">
+                    <a href={v.href} className="group -mx-1 flex items-center gap-3 rounded-lg px-1 py-1.5 text-sm transition hover:bg-paper/70">
                       <span className="w-12 shrink-0 text-xs tabular-nums text-muted">{dayMonth(calendarDay(v.scheduled_for))}</span>
                       <span className="min-w-0 flex-1 truncate font-medium text-ink group-hover:text-brand">{v.title}</span>
-                      {v.category && <span className="shrink-0 text-[11px] text-brand">{v.category}</span>}
+                      {v.category && <span className="shrink-0 text-2xs text-brand">{v.category}</span>}
                     </a>
                   </li>
                 ))}
@@ -559,9 +559,9 @@ function QuickLinksStrip({ newListingsCount }) {
           <a
             key={l.href}
             href={l.href}
-            className="group rounded-xl border border-line bg-white px-3 py-2 shadow-card transition hover:border-brand/50 hover:shadow-card-hover"
+            className="panel group px-3 py-2 transition hover:border-brand/50 hover:shadow-card-hover"
           >
-            <div className="flex items-center justify-between gap-1 text-[13px] font-semibold text-ink group-hover:text-brand">
+            <div className="flex items-center justify-between gap-1 text-sm font-semibold text-ink group-hover:text-brand">
               <span className="truncate">{l.title}</span>
             </div>
 
@@ -649,7 +649,7 @@ function Dashboard() {
           href={session.isOwner ? "#/viewings":"#/tasks"}
           label="Calendar this week"
           value={String(week.length)}
-          hint={week.find(v=>calendarDay(v.scheduled_for)>=day)?.title || 'Open calendar →'}
+          hint={week.find(v=>calendarDay(v.scheduled_for)>=day)?.title || 'Open calendar'}
         />
         {session.isOwner && <>
           <KpiLink href="#/email?unread=1" label="Emails waiting" value={waiting?.emails ?? '—'} hint="Unread emails" />

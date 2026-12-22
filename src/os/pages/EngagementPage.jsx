@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { hashQuery } from '../../router.js';
-import { Button, Card, Field, Modal, Notice, Select, Tag, TextArea, TextInput, cx, Heading } from '../../components/ui.jsx';
+import { Button, Card, Field, Modal, Notice, Select, Tag, TextArea, TextInput, cx, Heading, Input, Picker, TextBox } from '../../components/ui.jsx';
 import { dayAfter, expandMail } from '../../lib/engagement.js';
 import { useStore } from '../../state/store.jsx';
 import ObjectActions from '../components/ObjectActions.jsx';
@@ -12,9 +12,6 @@ import { useSession } from '../session.jsx';
 const root = '/api/engagement';
 const link = 'text-sm font-medium text-brand underline';
 const approval = (id) => '#/?approval=' + encodeURIComponent(id);
-
-const inputClass =
-  'h-9 w-full rounded-md border border-line bg-white px-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft';
 
 const PRIMARY_TOKENS = [
   { key: 'first_name', label: 'first name', group: 'Contact' },
@@ -374,10 +371,10 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
 
           <Field label="Subject">
             {(id) => (
-              <input
+              <Input
                 id={id}
                 ref={subjectRef}
-                className={inputClass}
+                className="w-full"
                 value={form.subject ?? ''}
                 maxLength={200}
                 onFocus={(e) => recordSelection('subject', e.currentTarget)}
@@ -395,12 +392,12 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
 
           <Field label="Message">
             {(id) => (
-              <textarea
+              <TextBox
                 id={id}
                 ref={bodyRef}
                 rows={7}
                 maxLength={12000}
-                className={cx(inputClass, 'h-auto py-2')}
+                className="w-full"
                 value={form.body ?? ''}
                 onFocus={(e) => recordSelection('body', e.currentTarget)}
                 onClick={(e) => recordSelection('body', e.currentTarget)}
@@ -429,13 +426,13 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
                 </Button>
               ))}
               <ObjectActions size="sm" label="More fields" buttonProps={{ onMouseDown: (e) => e.preventDefault() }}>
-                <input
+                <Input size="sm"
                       type="search"
                       value={moreFilter}
                       onChange={(e) => setMoreFilter(e.target.value)}
                       placeholder="Filter properties…"
                       aria-label="Filter auto-fill properties"
-                      className="mb-1.5 h-8 w-full rounded-md border border-line bg-paper/60 px-2.5 text-xs focus:border-brand focus:outline-none"
+                      className="mb-1.5 w-full"
                     />
                     <div className="action-menu">
                       {filteredMore.length === 0 ? (
@@ -449,7 +446,7 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
                             onClick={() => insertToken(t.key)}
                           >
                             <span className="truncate font-medium text-ink">{t.label}</span>
-                            <span className="shrink-0 font-mono text-[11px] text-muted">{`{{${t.key}}}`}</span>
+                            <span className="shrink-0 font-mono text-2xs text-muted">{`{{${t.key}}}`}</span>
                           </button>
                         ))
                       )}
@@ -669,7 +666,7 @@ function AutofillEditorModal({ items, onClose, onSaved }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-ink">{it.label || it.key}</span>
-                      <code className="rounded bg-paper px-1.5 py-0.5 text-xs text-brand">{`{{${it.key}}}`}</code>
+                      <code className="rounded-md bg-paper px-1.5 py-0.5 text-xs text-brand">{`{{${it.key}}}`}</code>
                     </div>
                     <p className="mt-1 whitespace-pre-wrap break-words text-xs text-muted">
                       {it.value ?? it.template ?? ''}
@@ -873,13 +870,13 @@ function Engagement() {
                           <label className="text-xs text-muted" htmlFor={`plan-agent-${p.id}`}>
                             Agent
                           </label>
-                          <select
+                          <Picker size="sm"
                             id={`plan-agent-${p.id}`}
                             aria-label={`Agent for ${p.name}`}
                             disabled={busy}
                             value={p.agent || ''}
                             onChange={(e) => changeAgent(p, e.target.value)}
-                            className="h-7 max-w-[260px] rounded-md border border-line bg-white px-2 text-xs text-ink focus:border-brand focus:outline-none"
+                            className="max-w-[260px]"
                           >
                             <option value="">
                               {defaultAgent ? `Default (${agentLabel(defaultAgent, agents)})` : 'Default engagement agent'}
@@ -889,7 +886,7 @@ function Engagement() {
                                 {a.name ? `${a.icon || '✦'} ${a.name} · ${a.model}` : `${a.connectionLabel} · ${a.model}`}
                               </option>
                             ))}
-                          </select>
+                          </Picker>
                         </div>
                         {p.delivery && (
                           <p className="text-sm">

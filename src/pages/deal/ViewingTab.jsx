@@ -1,6 +1,6 @@
 // Viewing checklist: big buttons for a phone, a note per question, photos on the deal, and
 // problems tick refurb items in the estimator on the BRR tab.
-import { Button, Card, Notice, Tag, TextArea, TextInput, cx, Chip } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextArea, TextInput, cx, Chip, Input } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { VIEWING_ANSWERS, viewingChecklist, viewingSummary } from '../../lib/viewing.js';
 import { LINE_ITEMS } from '../../lib/refurb.js';
@@ -39,7 +39,7 @@ export default function ViewingTab({ deal, update }) {
                   return (
                     <li key={q.key} className="py-2 first:pt-0 last:pb-0">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[13px] font-medium">{q.label}</span>
+                        <span className="text-sm font-medium">{q.label}</span>
                         <div role="group" aria-label={q.label} className="flex gap-1.5">
                           {VIEWING_ANSWERS.map((o) => (
                             <Chip key={o.value} tone={ANSWER_TONE[o.value]} active={a.value === o.value} onClick={() => answer(q.key, { value: a.value === o.value ? null : o.value })}>{o.label}</Chip>
@@ -47,9 +47,9 @@ export default function ViewingTab({ deal, update }) {
                         </div>
                       </div>
                       {(a.value === 'issue' || a.value === 'unknown' || a.note) && (
-                        <input aria-label={`Note on ${q.label}`} placeholder="What did you see?" value={a.note || ''}
+                        <Input aria-label={`Note on ${q.label}`} placeholder="What did you see?" value={a.note || ''}
                           onChange={(e) => answer(q.key, { note: e.target.value })}
-                          className="mt-2 h-10 w-full sm:h-8 rounded-lg border border-line bg-white px-3 text-sm" />
+                          className="mt-2 w-full" />
                       )}
                     </li>
                   );

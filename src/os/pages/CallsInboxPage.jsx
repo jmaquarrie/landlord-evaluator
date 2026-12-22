@@ -5,7 +5,7 @@ import EventLink from '../components/EventLink.jsx';
 // with chat-style transcript bubbles, caller attribution, related object links,
 // inline notes, follow-up tasks, AI next-step one-shots, AI callbacks, and tel: device calling.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton, Heading, DataTable, Input } from '../../components/ui.jsx';
 import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -303,15 +303,15 @@ function CallsInboxView({ routeCallId }) {
       </div>
 
       {/* Filter Bar */}
-      <div className="space-y-2 rounded-xl border border-line bg-white p-2 shadow-card">
+      <div className="panel space-y-2 p-2">
         <div className="flex flex-wrap items-center gap-2">
-          <input
+          <Input
             type="search"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search callers, phones, summaries, transcripts, properties…"
             aria-label="Search calls"
-            className="h-8 min-w-[200px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-soft"
+            className="min-w-[200px] flex-1"
           />
           <Segmented
             size="sm"
@@ -358,7 +358,7 @@ function CallsInboxView({ routeCallId }) {
       <div className="grid gap-3 lg:grid-cols-[380px_minmax(0,1fr)]">
         {/* LEFT PANE: Call list */}
         <aside className={cx('min-w-0', selectedId && 'hidden lg:block')}>
-          <div className="overflow-hidden rounded-xl border border-line bg-white shadow-card lg:max-h-[calc(100vh-260px)] lg:overflow-y-auto">
+          <div className="panel overflow-hidden lg:max-h-[calc(100vh-260px)] lg:overflow-y-auto">
             {callsLoad.loading && !callsLoad.data ? (
               <div className="p-4"><Loading /></div>
             ) : items.length === 0 ? (
@@ -399,11 +399,11 @@ function CallsInboxView({ routeCallId }) {
                           <DirectionIcon direction={c.direction} />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-2">
-                              <span className={cx('flex min-w-0 items-center gap-1.5 text-[13px]', isUnread ? 'font-bold text-ink' : 'font-semibold text-ink/90')}>
+                              <span className={cx('flex min-w-0 items-center gap-1.5 text-sm', isUnread ? 'font-bold text-ink' : 'font-semibold text-ink/90')}>
                                 {isUnread && <span className="h-2 w-2 shrink-0 rounded-full bg-brand" aria-label="Unread" />}
                                 <span className="truncate">{title}</span>
                               </span>
-                              <span className="shrink-0 text-[10.5px] tabular-nums text-muted">{formatCallShortTime(c.started_at)}</span>
+                              <span className="shrink-0 text-2xs tabular-nums text-muted">{formatCallShortTime(c.started_at)}</span>
                             </div>
                             <p className="mt-0.5 line-clamp-1 text-xs text-muted">
                               {c.summary || `${c.direction === 'inbound' ? 'Inbound' : 'Outbound'} call (${c.status})`}
@@ -411,33 +411,33 @@ function CallsInboxView({ routeCallId }) {
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1 pl-8">
-                          {isUrgent && <Tag tone="solidDanger" className="py-0 text-[9.5px] uppercase tracking-wider">Urgent</Tag>}
-                          <span className={cx('inline-flex items-center rounded border px-1.5 py-0 text-[10px] font-semibold', prov.cls)}>
+                          {isUrgent && <Tag tone="solidDanger">Urgent</Tag>}
+                          <span className={cx('inline-flex items-center rounded-md border px-1.5 py-0 text-2xs font-semibold', prov.cls)}>
                             {prov.label}
                           </span>
-                          <span className="rounded bg-paper px-1.5 py-0 font-mono text-[10px] tabular-nums text-ink/75">
+                          <span className="rounded-md bg-paper px-1.5 py-0 font-mono text-2xs tabular-nums text-ink/75">
                             {formatDuration(c.duration_sec)}
                           </span>
                           {c.status && c.status !== 'completed' && (
-                            <span className="rounded bg-amber-50 px-1.5 py-0 text-[10px] font-medium text-amber-800">
+                            <span className="rounded-md bg-amber-50 px-1.5 py-0 text-2xs font-medium text-amber-800">
                               {c.status.replace('_', ' ')}
                             </span>
                           )}
-                          <span className="truncate text-[10.5px] text-muted" title={`${attr.verb} ${attr.who}`}>
+                          <span className="truncate text-2xs text-muted" title={`${attr.verb} ${attr.who}`}>
                             {attr.who}
                           </span>
                           {c.property_name && (
-                            <span className="max-w-[120px] truncate rounded-full border border-line bg-white px-1.5 py-0 text-[10px] font-medium text-brand">
+                            <span className="max-w-[120px] truncate rounded-full border border-line bg-white px-1.5 py-0 text-2xs font-medium text-brand">
                               {c.property_name}
                             </span>
                           )}
                           {c.task_count > 0 && (
-                            <span className="rounded-full bg-paper px-1.5 py-0 text-[10px] font-medium text-ink/75">
+                            <span className="rounded-full bg-paper px-1.5 py-0 text-2xs font-medium text-ink/75">
                               {c.task_count} {c.task_count === 1 ? 'task' : 'tasks'}
                             </span>
                           )}
                           {c.note_count > 0 && (
-                            <span className="rounded-full bg-paper px-1.5 py-0 text-[10px] font-medium text-ink/75">
+                            <span className="rounded-full bg-paper px-1.5 py-0 text-2xs font-medium text-ink/75">
                               {c.note_count} {c.note_count === 1 ? 'note' : 'notes'}
                             </span>
                           )}
@@ -590,7 +590,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
                   <span>{formatLondonDateTime(call.started_at)}</span>
-                  <span className="rounded bg-paper px-1.5 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums text-ink">
+                  <span className="rounded-md bg-paper px-1.5 py-0.5 font-mono text-2xs font-semibold tabular-nums text-ink">
                     {formatDuration(call.duration_sec)}
                   </span>
                   <span className="capitalize">{call.direction}</span>
@@ -600,11 +600,11 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                   <span>
                     {attr.verb} <strong className="font-semibold text-ink">{attr.who}</strong>
                   </span>
-                  <span className={cx('inline-flex items-center rounded border px-1.5 py-0 text-[10px] font-semibold', prov.cls)}>
+                  <span className={cx('inline-flex items-center rounded-md border px-1.5 py-0 text-2xs font-semibold', prov.cls)}>
                     {attr.source}
                   </span>
                   {call.from_number && call.to_number && (
-                    <span className="font-mono text-[10.5px] text-muted">
+                    <span className="font-mono text-2xs text-muted">
                       {call.from_number} → {call.to_number}
                     </span>
                   )}
@@ -612,8 +612,8 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1">
-              <Tag tone={URGENCY_TONE[urgency] || 'neutral'} className="text-[10px] uppercase tracking-wider">{urgency}</Tag>
-              <Tag tone={CATEGORY_TONE[category] || 'neutral'} className="text-[10px] uppercase tracking-wider">{category}</Tag>
+              <Tag tone={URGENCY_TONE[urgency] || 'neutral'}>{urgency}</Tag>
+              <Tag tone={CATEGORY_TONE[category] || 'neutral'}>{category}</Tag>
               {call.contact_do_not_call && <Tag tone="danger">Do not call</Tag>}
             </div>
           </div>
@@ -681,7 +681,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
 
           {/* Related Objects Bar */}
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Related:</span>
+            <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Related:</span>
             {call.contact_id && (
               <Button size="sm" href={`#/contact/${encodeURIComponent(call.contact_id)}`}>
                 Contact: {call.contact_name || 'Open'}
@@ -716,8 +716,8 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
           </div>
 
           {call.recording_url && (
-            <div className="rounded-xl border border-line bg-paper/40 p-2.5">
-              <div className="mb-1 flex items-center justify-between text-[11px] text-muted">
+            <div className="rounded-lg border border-line bg-paper/40 p-2.5">
+              <div className="mb-1 flex items-center justify-between text-2xs text-muted">
                 <span className="font-semibold uppercase tracking-wide">Recording</span>
                 {call.recording_expires_at && <span>Retained until {formatLondonDateTime(call.recording_expires_at, { hour: undefined, minute: undefined })}</span>}
               </div>
@@ -741,20 +741,20 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
           {tab === 'transcript' && (
             <div className="space-y-3">
               {call.summary && (
-                <div className="rounded-xl border border-line bg-paper/50 p-3">
-                  <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Summary</div>
+                <div className="rounded-lg border border-line bg-paper/50 p-3">
+                  <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Summary</div>
                   <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink">{call.summary}</p>
                 </div>
               )}
 
               {actionItems.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Suggested follow-ups</div>
+                  <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Suggested follow-ups</div>
                   <ul className="space-y-1">
                     {actionItems.map((item, i) => {
                       const label = typeof item === 'string' ? item : item?.title || item?.text || item?.name || JSON.stringify(item);
                       return (
-                        <li key={i} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-3 py-1.5 text-xs text-ink">
+                        <li key={i} className="panel-inset flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-ink">
                           <span className="min-w-0 flex-1">{label}</span>
                           <Button
                             size="sm"
@@ -778,24 +778,24 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               />
 
               {extractedEntries.length > 0 && (
-                <div className="overflow-hidden rounded-xl border border-line">
-                  <div className="border-b border-line bg-paper/60 px-3 py-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-muted">
+                <div className="overflow-hidden rounded-lg border border-line">
+                  <div className="border-b border-line bg-paper/60 px-3 py-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">
                     Extracted details
                   </div>
-                  <table className="w-full text-xs">
+                  <DataTable size="sm">
                     <tbody>
                       {extractedEntries.map(([k, v]) => (
-                        <tr key={k} className="border-b border-line/70 last:border-0">
-                          <th scope="row" className="w-1/3 bg-paper/40 px-3 py-1.5 text-left font-medium text-muted">
+                        <tr key={k}>
+                          <th scope="row" className="w-1/3 bg-paper/40 text-left font-medium text-muted">
                             {k.replace(/_/g, ' ')}
                           </th>
-                          <td className="px-3 py-1.5 text-ink">
+                          <td className="text-ink">
                             {typeof v === 'object' ? JSON.stringify(v) : String(v)}
                           </td>
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </DataTable>
                 </div>
               )}
             </div>
@@ -813,18 +813,18 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                   <Button size="sm" variant="primary" onClick={() => setTaskModalCall(call)}>Add task</Button><EventLink/>
                 </div>
                 {linkedTasks.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-line bg-paper/40 p-3 text-xs text-muted">
+                  <p className="rounded-lg border border-dashed border-line bg-paper/40 p-3 text-xs text-muted">
                     No follow-up tasks linked to this call yet.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-line rounded-xl border border-line bg-white">
+                  <ul className="panel-inset divide-y divide-line">
                     {linkedTasks.map((t) => (
                       <li key={t.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
                         <div className="min-w-0">
                           <a href={`#/tasks?task=${encodeURIComponent(t.id)}`} className={cx('font-semibold text-brand hover:underline', t.done_at && 'line-through text-muted')}>
                             {t.name}
                           </a>
-                          <div className="text-[11px] text-muted">
+                          <div className="text-2xs text-muted">
                             {t.project_name || 'Project'}{t.due_on ? ` · Due ${t.due_on}` : ''}
                           </div>
                         </div>
@@ -844,11 +844,11 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                   </Button>
                 </div>
                 {attachedRecipes.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-line bg-paper/40 p-3 text-xs text-muted">
+                  <p className="rounded-lg border border-dashed border-line bg-paper/40 p-3 text-xs text-muted">
                     No one-shot automations attached to this call yet.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-line rounded-xl border border-line bg-white">
+                  <ul className="panel-inset divide-y divide-line">
                     {attachedRecipes.map((r) => (
                       <li key={r.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
                         <a href={`#/recipes/${encodeURIComponent(r.id)}`} className="font-medium text-brand hover:underline">
@@ -864,11 +864,11 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               {auditEvents.length > 0 && (
                 <div className="space-y-2">
                   <Heading size="label">Call events ({auditEvents.length})</Heading>
-                  <ul className="divide-y divide-line/70 rounded-xl border border-line bg-paper/40 text-xs">
+                  <ul className="divide-y divide-line/70 rounded-lg border border-line bg-paper/40 text-xs">
                     {auditEvents.slice(0, 20).map((ev) => (
                       <li key={ev.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
                         <span className="font-medium text-ink">{ev.type}</span>
-                        <span className="text-[11px] text-muted">{ev.actor} · {formatCallShortTime(ev.at)}</span>
+                        <span className="text-2xs text-muted">{ev.actor} · {formatCallShortTime(ev.at)}</span>
                       </li>
                     ))}
                   </ul>

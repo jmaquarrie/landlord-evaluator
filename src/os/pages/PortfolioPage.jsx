@@ -125,7 +125,7 @@ function EntitiesTab() {
         {session.entities.map((e, i) => {
           const o = ownership.data?.[i];
           return (
-            <button key={e.id} type="button" onClick={() => navigate(`/entity/${e.id}`)} className="rounded-lg border border-line bg-white p-3 sm:p-4 text-left transition hover:border-ink/30">
+            <button key={e.id} type="button" onClick={() => navigate(`/entity/${e.id}`)} className="panel-inset p-3 sm:p-4 text-left transition hover:border-ink/30">
               <div className="flex items-center gap-2">
                 <EntityDot entity={e} className="h-3 w-3" />
                 <Heading size="title">{e.name}</Heading>

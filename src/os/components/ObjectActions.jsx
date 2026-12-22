@@ -47,7 +47,7 @@ export default function ObjectActions({children,label='Actions',size,disabled,ic
       : icon ? <IconButton icon={icon} label={label} disabled={disabled} className={className} aria-expanded={!!position} aria-haspopup="true" onClick={e=>{e.stopPropagation();toggle();}}/>
       : <Button size={size} disabled={disabled} className={className} aria-expanded={!!position} aria-haspopup="true" onClick={toggle} {...buttonProps}>{label}<Glyph name="down" className="text-muted"/></Button>}
     {createPortal(<div ref={panel} style={position||{display:'none'}} role="group" aria-label={label==='Actions'?'Record actions':label}
-      className="action-menu fixed z-[115] flex w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-auto rounded-xl border border-line bg-white p-1.5 text-[13px] shadow-float"
+      className="panel-pop action-menu fixed z-[115] flex w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-auto p-1.5 text-sm"
       onClick={e=>{e.stopPropagation();if(e.target.closest('button,a')) setPosition(null);}}
       onKeyDown={e=>{
         if(!['ArrowDown','ArrowUp'].includes(e.key) || e.target.matches('input,textarea,select')) return;

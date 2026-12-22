@@ -1,5 +1,5 @@
 import {lazy,Suspense,useState} from 'react';
-import { Button, Modal, TextButton } from '../../components/ui.jsx';
+import { Button, Modal, TextButton, TextBox } from '../../components/ui.jsx';
 import {historyType} from '../../lib/activityTypes.js';
 import {api,useLoad} from '../api.js';
 import {ErrorNotice,Loading} from '../components.jsx';
@@ -45,7 +45,7 @@ export function ActivityList({type,id}) {
   }
   return <div className="space-y-3 break-words text-left">
     <ErrorNotice error={error || history.error}/>
-    <textarea aria-label="Activity note" placeholder="Add a note or call update…" className="w-full rounded-lg border border-line p-2 text-sm" rows={2} disabled={busy} maxLength={4000} value={text} onChange={e=>setText(e.target.value)}/>
+    <TextBox aria-label="Activity note" placeholder="Add a note or call update…" className="w-full" rows={2} disabled={busy} maxLength={4000} value={text} onChange={e=>setText(e.target.value)}/>
     <div className="flex justify-between">
       <Button size="sm" onClick={history.reload} disabled={history.loading}>Refresh</Button>
       <Button size="sm" variant="primary" onClick={save} disabled={busy || !text.trim()}>Add note</Button>

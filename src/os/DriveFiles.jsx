@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Modal, Notice, Spinner, Tag, TextInput, cx, IconButton, TextButton, Segmented, Chip, Heading, Caret } from '../components/ui.jsx';
+import { Button, Modal, Notice, Spinner, Tag, TextInput, cx, IconButton, TextButton, Segmented, Chip, Heading, Caret, Input } from '../components/ui.jsx';
 import { apiBase, getServerConfig } from '../state/sync.js';
 import { api, openAttachment, useLoad } from './api.js';
 import { confirmDialog } from './ConfirmDialog.jsx';
@@ -130,9 +130,9 @@ function CompactThumb({ att }) {
   }, [att.id, isImage]);
   if (!isImage) return <FileIcon />;
   return url ? (
-    <img src={url} alt="" className="h-7 w-7 shrink-0 rounded object-cover ring-1 ring-line" />
+    <img src={url} alt="" className="h-7 w-7 shrink-0 rounded-md object-cover ring-1 ring-line" />
   ) : (
-    <span className="h-7 w-7 shrink-0 rounded bg-line/60" aria-hidden="true" />
+    <span className="h-7 w-7 shrink-0 rounded-md bg-line/60" aria-hidden="true" />
   );
 }
 
@@ -179,22 +179,22 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
           type="button"
           onClick={toggle}
           aria-expanded={expanded}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-1 py-0.5 text-left hover:bg-paper"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left hover:bg-paper"
           title={att.filename}
         >
           <Caret open={expanded} />
           <FolderIcon />
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink">{att.filename}</span>
         </button>
-        <Tag tone="accent" className="px-1.5 py-0 text-[10px]">Drive folder</Tag>
+        <Tag tone="accent">Drive folder</Tag>
         {att.tags?.map((t) => (
-          <Tag key={t} className="px-1.5 py-0 text-[10px]">{t}</Tag>
+          <Tag key={t}>{t}</Tag>
         ))}
         <a
           href={driveUrl}
           target="_blank"
           rel="noreferrer"
-          className="shrink-0 text-[11px] font-medium text-brand hover:underline"
+          className="shrink-0 text-2xs font-medium text-brand hover:underline"
         >
           Open in Drive ↗
         </a>
@@ -204,7 +204,7 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
       </div>
 
       {expanded && (
-        <div className="ml-5 mt-1.5 rounded border border-line bg-paper/50 px-2.5 py-2">
+        <div className="ml-5 mt-1.5 rounded-md border border-line bg-paper/50 px-2.5 py-2">
           {!isOwner ? (
             <p className="text-xs text-muted">
               Only the owner can browse Drive folder contents here.{' '}
@@ -230,7 +230,7 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
             </div>
           ) : (
             <div>
-              <div className="mb-1 flex items-center justify-between text-[11px] text-muted">
+              <div className="mb-1 flex items-center justify-between text-2xs text-muted">
                 <span>{contents.length} item{contents.length === 1 ? '' : 's'}</span>
                 <TextButton onClick={loadFolder}>
                   Refresh
@@ -256,7 +256,7 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
                       >
                         {item.name}
                       </a>
-                      <span className="shrink-0 text-[11px] tabular-nums text-muted">
+                      <span className="shrink-0 text-2xs tabular-nums text-muted">
                         {[subFolder ? 'Folder' : formatSize(item.size), item.modifiedTime ? dayMonth(item.modifiedTime.slice(0, 10)) : null]
                           .filter(Boolean)
                           .join(' · ')}
@@ -463,8 +463,8 @@ export function RecordFiles({
 
   const count = rows.length;
   const wrapperClass = compact
-    ? 'rounded-lg border border-line bg-white p-2.5'
-    : 'rounded-lg border border-line bg-white p-2.5 sm:p-3';
+    ? 'panel-inset p-2.5'
+    : 'panel-inset p-2.5 sm:p-3';
 
   return (
     <section
@@ -485,7 +485,7 @@ export function RecordFiles({
         <div className="flex min-w-0 items-center gap-1.5">
           <Heading size="label" className="truncate">{title}</Heading>
           {count > 0 && (
-            <span className="rounded-full bg-paper px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted">
+            <span className="rounded-full bg-paper px-1.5 py-0.5 text-2xs font-medium tabular-nums text-muted">
               {count}
             </span>
           )}
@@ -528,13 +528,13 @@ export function RecordFiles({
 
       {canWrite && showTags && (
         <div className="mt-2 flex items-center gap-2">
-          <input
+          <Input size="sm"
             type="text"
             aria-label="Tags for new files"
             placeholder="Tags (comma-separated, e.g. certificate, gas)"
             value={tags}
             onChange={(e) => setTags(e.target.value)}
-            className="h-7 min-w-0 flex-1 rounded-md border border-line bg-paper/60 px-2 text-xs text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none"
+            className="min-w-0 flex-1"
           />
         </div>
       )}
@@ -547,13 +547,13 @@ export function RecordFiles({
             linkFolderId(folderUrl);
           }}
         >
-          <input
+          <Input size="sm"
             type="text"
             aria-label="Google Drive folder URL or ID"
             placeholder="Paste Google Drive folder URL or ID…"
             value={folderUrl}
             onChange={(e) => setFolderUrl(e.target.value)}
-            className="h-7 min-w-0 flex-1 rounded border border-line bg-white px-2 text-xs text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none"
+            className="min-w-0 flex-1"
           />
           <Button type="submit" size="sm" variant="primary" disabled={busy || !folderUrl.trim()}>
             Link folder
@@ -566,7 +566,7 @@ export function RecordFiles({
       )}
 
       {canWrite && session.isOwner && drive.data && !driveConnected && (
-        <p className="mt-1.5 text-[11px] text-muted">
+        <p className="mt-1.5 text-2xs text-muted">
           Drop files here to upload, or{' '}
           <a className="text-brand underline" href="#/settings/drive">
             connect Google Drive
@@ -576,7 +576,7 @@ export function RecordFiles({
       )}
 
       {canWrite && session.isOwner && driveConnected && !showFolderInput && (
-        <div className="mt-1 flex items-center justify-between text-[11px] text-muted">
+        <div className="mt-1 flex items-center justify-between text-2xs text-muted">
           <span>Drop files anywhere on this box</span>
           <TextButton
             onClick={() => setShowFolderInput(true)}
@@ -593,13 +593,13 @@ export function RecordFiles({
       )}
 
       {(count > 2 || q) && (
-        <input
+        <Input size="sm"
           type="search"
           aria-label="Search inside documents"
           placeholder="Search inside documents…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="mt-2 h-8 w-full rounded-md border border-line bg-paper/70 px-2.5 text-xs placeholder:text-muted/70 focus:border-brand focus:bg-white focus:outline-none"
+          className="mt-2 w-full"
         />
       )}
 
@@ -615,10 +615,10 @@ export function RecordFiles({
                     {h.filename}
                   </TextButton>
                   {h.record_type !== recordType && (
-                    <span className="ml-1.5 text-[11px] text-muted">from {h.record_type}</span>
+                    <span className="ml-1.5 text-2xs text-muted">from {h.record_type}</span>
                   )}
                   {h.passages?.slice(0, 2).map((p, i) => (
-                    <p key={i} className="mt-0.5 line-clamp-2 text-[11px] text-muted">
+                    <p key={i} className="mt-0.5 line-clamp-2 text-2xs text-muted">
                       …{p}…
                     </p>
                   ))}
@@ -652,27 +652,27 @@ export function RecordFiles({
                   </TextButton>
                   <div className="flex shrink-0 items-center gap-1">
                     {a.tags?.filter((t) => t !== tag).map((t) => (
-                      <Tag key={t} className="px-1.5 py-0 text-[10px]">{t}</Tag>
+                      <Tag key={t}>{t}</Tag>
                     ))}
                     {a.storage === 'gdrive-link' ? (
-                      <Tag tone="accent" className="px-1.5 py-0 text-[10px]" title="Linked from your Google Drive">
+                      <Tag tone="accent" title="Linked from your Google Drive">
                         From Drive
                       </Tag>
                     ) : (
                       a.drive_file_id && (
-                        <Tag tone="success" className="px-1.5 py-0 text-[10px]" title="A copy is in Google Drive">
+                        <Tag tone="success" title="A copy is in Google Drive">
                           Drive
                         </Tag>
                       )
                     )}
                     {a.text_status === 'ocr_pending' && (
-                      <Tag className="px-1.5 py-0 text-[10px]">Reading…</Tag>
+                      <Tag>Reading…</Tag>
                     )}
                     {a.text_status === 'no_text' && (
-                      <Tag className="px-1.5 py-0 text-[10px]">No text</Tag>
+                      <Tag>No text</Tag>
                     )}
                   </div>
-                  <span className="hidden shrink-0 text-[11px] tabular-nums text-muted sm:inline">
+                  <span className="hidden shrink-0 text-2xs tabular-nums text-muted sm:inline">
                     {formatSize(a.size) ? `${formatSize(a.size)} · ` : ''}
                     {a.created_at ? dayMonth(a.created_at.slice(0, 10)) : ''}
                   </span>

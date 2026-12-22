@@ -4,7 +4,7 @@ import { calcBrr, maxOffer, modelOfferPoints, stressTests } from '../../lib/fina
 import { purchaseTaxName } from '../../lib/finance/tax.js';
 import { lenderFlags } from '../../lib/signals.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
-import { Button, Card, Notice, NumberInput, Row, Segmented, Tag, cx, verdictTone, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Notice, NumberInput, Row, Segmented, Tag, cx, verdictTone, TextButton, DataTable } from '../../components/ui.jsx';
 import RefurbEstimator from '../../components/RefurbEstimator.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, serverConfigured } from '../../os/api.js';
@@ -108,7 +108,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
         <Card title="Deal inputs" info="Change any figure and everything updates.">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <div className="mb-1 text-[11px] font-medium text-muted">Purchase financing mode</div>
+              <div className="mb-1 text-2xs font-medium text-muted">Purchase financing mode</div>
               <Segmented
                 size="sm"
                 label="Purchase financing mode"
@@ -291,28 +291,28 @@ export default function BrrTab({ deal, a, update, buyBox }) {
 
       {!needsAppraisal && <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
         <Card title="Stress test" info="Does the deal survive when things go wrong?">
-          <table className="w-full text-sm">
+          <DataTable flush>
             <thead>
-              <tr className="text-left text-xs text-muted">
-                <th className="pb-2 font-medium">Scenario</th>
-                <th className="pb-2 text-right font-medium">Left in</th>
-                <th className="pb-2 text-right font-medium">Cashflow</th>
-                <th className="pb-2 text-right font-medium">Verdict</th>
+              <tr>
+                <th>Scenario</th>
+                <th className="text-right">Left in</th>
+                <th className="text-right">Cashflow</th>
+                <th className="text-right">Verdict</th>
               </tr>
             </thead>
             <tbody>
               {stress.map((s) => (
-                <tr key={s.id} className="border-t border-line">
-                  <td className="py-2 text-ink/80">{s.label}</td>
-                  <td className="py-2 text-right tabular-nums">{gbpK(s.moneyLeftIn)}</td>
-                  <td className="py-2 text-right tabular-nums">{gbpK(s.monthly)}/mo</td>
-                  <td className="py-2 text-right">
+                <tr key={s.id}>
+                  <td className="text-ink/80">{s.label}</td>
+                  <td className="text-right tabular-nums">{gbpK(s.moneyLeftIn)}</td>
+                  <td className="text-right tabular-nums">{gbpK(s.monthly)}/mo</td>
+                  <td className="text-right">
                     <Tag tone={verdictTone(s.verdict)}>{{ works: 'Works', tight: 'Tight', fails: 'Fails' }[s.verdict]}</Tag>
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
           <p className="mt-3 text-xs text-muted">
             Works: within target and cash positive. Tight: up to {gbpK(Math.max(5000, buyBox.maxLeftIn))} over.
           </p>
@@ -364,46 +364,46 @@ export default function BrrTab({ deal, a, update, buyBox }) {
         >
           <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[600px] text-sm">
+              <DataTable flush className="min-w-[600px]">
                 <thead>
-                  <tr className="text-left text-xs text-muted">
-                    <th className="pb-2 font-medium">Offer</th>
-                    <th className="pb-2 text-right font-medium">Offer price</th>
-                    <th className="pb-2 text-right font-medium">{purchaseTaxName(A.buyer.nation)}</th>
-                    <th className="pb-2 text-right font-medium">Cash left in</th>
-                    <th className="pb-2 text-right font-medium">Cashflow</th>
-                    <th className="pb-2 text-right font-medium">ROI %</th>
-                    <th className="pb-2 text-right font-medium" title="10-year annualised IRR on equity left in, including net sale proceeds at year 10">10y IRR</th>
-                    <th className="pb-2 text-right font-medium">Yield %</th>
-                    <th className="pb-2 text-right font-medium" />
+                  <tr>
+                    <th>Offer</th>
+                    <th className="text-right">Offer price</th>
+                    <th className="text-right">{purchaseTaxName(A.buyer.nation)}</th>
+                    <th className="text-right">Cash left in</th>
+                    <th className="text-right">Cashflow</th>
+                    <th className="text-right">ROI %</th>
+                    <th className="text-right" title="10-year annualised IRR on equity left in, including net sale proceeds at year 10">10y IRR</th>
+                    <th className="text-right">Yield %</th>
+                    <th className="text-right" />
                   </tr>
                 </thead>
                 <tbody>
                   {offerRows.map((r) => (
                     <tr
                       key={r.key}
-                      className={r.isCurrent ? 'border-t border-line bg-brand-soft/40 font-medium' : 'border-t border-line'}
+                      className={r.isCurrent ? 'bg-brand-soft/40 font-medium' : ''}
                     >
-                      <td className="py-2">
+                      <td>
                         <span className="text-ink">{r.label}</span>
                         {r.isCurrent && <Tag tone="accent" className="ml-1.5">Active</Tag>}
                       </td>
-                      <td className="py-2 text-right tabular-nums">{gbp(r.offerPrice)}</td>
-                      <td className="py-2 text-right tabular-nums text-muted">{gbp(r.stampDuty)}</td>
+                      <td className="text-right tabular-nums">{gbp(r.offerPrice)}</td>
+                      <td className="text-right tabular-nums text-muted">{gbp(r.stampDuty)}</td>
                       <td className={`py-2 text-right tabular-nums ${r.moneyLeftIn <= buyBox.maxLeftIn ? 'text-emerald-700 font-medium' : 'text-rose-700'}`}>
                         {gbp(r.moneyLeftIn)}
                       </td>
-                      <td className={`py-2 text-right tabular-nums ${r.monthly >= 0 ? 'text-ink' : 'text-rose-700'}`}>
+                      <td className={`py-2 text-right tabular-nums ${r.monthly>= 0 ? 'text-ink' : 'text-rose-700'}`}>
                         {gbp(r.monthly)}/mo
                       </td>
-                      <td className="py-2 text-right tabular-nums">
+                      <td className="text-right tabular-nums">
                         {r.roiPct != null ? `${r.roiPct.toFixed(1)}%` : r.netYearly > 0 ? 'Infinite' : '—'}
                       </td>
                       <td
                         className={cx(
-                          'py-2 text-right tabular-nums',
+                          'text-right tabular-nums',
                           r.irrInfinite || r.meetsTargetIrr
-                            ? 'font-medium text-brand'
+                            ? 'font-medium text-emerald-700'
                             : r.irrPct != null
                               ? 'text-rose-700'
                               : 'text-muted',
@@ -411,8 +411,8 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                       >
                         {r.irrInfinite ? 'Infinite' : r.irrPct != null ? `${r.irrPct.toFixed(1)}%` : '—'}
                       </td>
-                      <td className="py-2 text-right tabular-nums">{pct(r.grossYield, 1)}</td>
-                      <td className="py-2 text-right">
+                      <td className="text-right tabular-nums">{pct(r.grossYield, 1)}</td>
+                      <td className="text-right">
                         {!r.isCurrent && (
                           <Button size="sm" variant="ghost" onClick={() => update({ purchasePrice: r.offerPrice })}>
                             Use
@@ -422,7 +422,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
 
             <div className="min-w-0">

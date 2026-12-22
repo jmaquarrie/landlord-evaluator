@@ -4,7 +4,7 @@ import { requiredIcr } from '../lib/finance/deal.js';
 import { marginalRate } from '../lib/finance/tax.js';
 import { pct } from '../lib/format.js';
 import { PageHeader } from '../os/components.jsx';
-import { confirmDialog } from '../os/ConfirmDialog.jsx';
+import { confirmDialog, noticeDialog } from '../os/ConfirmDialog.jsx';
 import { Button, Card, NumberInput, Segmented, Select, Tag, TextInput, Toggle, IconButton } from '../components/ui.jsx';
 
 function Section({ title, info, children }) {
@@ -76,7 +76,7 @@ export default function AssumptionsPage() {
         danger: true,
       })) store.replaceAll(data);
     } catch (e) {
-      window.alert(`That file couldn't be read: ${e.message}`);
+      noticeDialog({ title: "That file couldn't be read", message: e.message });
     }
   };
 

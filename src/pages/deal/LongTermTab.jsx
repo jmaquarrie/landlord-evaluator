@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { dealIrr, project } from '../../lib/finance/deal.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
-import { Card, Metric, Segmented, Slider, Toggle, TextButton, Caret } from '../../components/ui.jsx';
+import { Card, Metric, Segmented, Slider, Toggle, TextButton, Caret, DataTable } from '../../components/ui.jsx';
 
 const COLORS = { property: '#C2410C', index: '#7c3aed', equity: '#94a3b8' };
 
@@ -115,11 +115,11 @@ export default function LongTermTab({ deal, a, update }) {
         </button>
         {showTable && (
           <div className="overflow-x-auto border-t border-line">
-            <table className="w-full min-w-[720px] text-sm tabular-nums">
+            <DataTable className="min-w-[720px] tabular-nums">
               <thead>
-                <tr className="text-right text-xs text-muted">
+                <tr className="text-right">
                   {['Year', 'Rent/mo', 'Rate', 'Value', 'Mortgage', 'Cashflow', 'Cumulative', 'Property wealth', 'Index fund'].map((h, i) => (
-                    <th key={h} className={i === 0 ? 'px-3 sm:px-4 py-2 text-left font-medium' : 'px-3 py-2 font-medium'}>
+                    <th key={h} className={i === 0 ? 'text-left' : ''}>
                       {h}
                     </th>
                   ))}
@@ -127,20 +127,20 @@ export default function LongTermTab({ deal, a, update }) {
               </thead>
               <tbody>
                 {rows.slice(1).map((r) => (
-                  <tr key={r.year} className={r.year === exitYear ? 'bg-brand-soft' : 'border-t border-line'}>
-                    <td className="px-3 sm:px-4 py-1.5">{r.year}</td>
-                    <td className="px-3 py-1.5 text-right">{gbp(r.rent)}</td>
-                    <td className="px-3 py-1.5 text-right">{pct(r.rate, 1)}</td>
-                    <td className="px-3 py-1.5 text-right">{gbpK(r.value)}</td>
-                    <td className="px-3 py-1.5 text-right">{gbpK(r.balance)}</td>
-                    <td className="px-3 py-1.5 text-right">{gbpK(r.cashflow)}</td>
-                    <td className="px-3 py-1.5 text-right">{gbpK(r.cumCash)}</td>
-                    <td className="px-3 py-1.5 text-right font-semibold text-brand">{gbpK(r.propertyWealth)}</td>
-                    <td className="px-3 py-1.5 text-right text-violet-700">{gbpK(r.indexFund)}</td>
+                  <tr key={r.year} className={r.year === exitYear ? 'bg-brand-soft' : ''}>
+                    <td>{r.year}</td>
+                    <td className="text-right">{gbp(r.rent)}</td>
+                    <td className="text-right">{pct(r.rate, 1)}</td>
+                    <td className="text-right">{gbpK(r.value)}</td>
+                    <td className="text-right">{gbpK(r.balance)}</td>
+                    <td className="text-right">{gbpK(r.cashflow)}</td>
+                    <td className="text-right">{gbpK(r.cumCash)}</td>
+                    <td className="text-right font-semibold text-brand">{gbpK(r.propertyWealth)}</td>
+                    <td className="text-right text-violet-700">{gbpK(r.indexFund)}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
       </Card>

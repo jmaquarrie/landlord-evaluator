@@ -2,7 +2,7 @@
 // a task moves among those under the same parent, takes its subtasks with it, and an orange slot marks
 // where it will land. The order is shared with the Gantt chart (task.data.ganttOrder).
 import { useRef, useState } from 'react';
-import { cx } from '../../components/ui.jsx';
+import { cx, Glyph } from '../../components/ui.jsx';
 import { rankOf, reorderRanks } from '../../lib/reorder.js';
 import { measure, useDragSort } from '../useDragSort.js';
 
@@ -98,10 +98,10 @@ export default function SortableTaskRows({ rows, canMove, onUpdateTask, onError,
                 aria-label={`Move ${task.name}`}
                 title="Drag to move this task (or use the up and down keys)"
                 disabled={saving}
-                className={cx('-ml-1.5 shrink-0 touch-none rounded px-1 text-muted hover:text-ink', mine ? 'cursor-grabbing text-brand' : 'cursor-grab')}
+                className={cx('-ml-1.5 shrink-0 touch-none rounded-md px-1 text-muted hover:text-ink', mine ? 'cursor-grabbing text-brand' : 'cursor-grab')}
                 onKeyDown={(e) => nudge(e, task)}
                 onPointerDown={(e) => start(e, task)}
-              >⠿</button>
+              ><Glyph name="grip" /></button>
             ) : null)}
           </div>
         );

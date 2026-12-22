@@ -1,6 +1,6 @@
 import {ActivityButton} from '../components/Activity.jsx';
 import { useState } from 'react';
-import { Button, Modal, Select, TextArea, TextInput } from '../../components/ui.jsx';
+import { Button, Modal, Select, TextArea, TextInput, Input, TextBox } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
 import { registerDates, readActions, sequenceFields, sequenceRecipe } from '../../lib/sequence.js';
@@ -22,7 +22,7 @@ export function TimelineStep({type, children}) {
     <span className={'relative mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full ring-4 ring-white '+colour}>
       <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round"><path d={icons[type] || icons['wait.duration']}/></svg>
     </span>
-    <div className="min-w-0 flex-1 rounded-lg border border-line bg-white text-sm">{children}</div>
+    <div className="panel-inset min-w-0 flex-1 text-sm">{children}</div>
   </li>;
 }
 
@@ -91,14 +91,14 @@ export default function SequenceBuilder({record, recordType, recipe, onClose, on
       <Button variant="primary" disabled={busy || !actions.length} onClick={save}>{record ? 'Save and review' : 'Save recipe'}</Button></>}>
     <fieldset disabled={busy} className="min-w-0 space-y-4 text-left">
       <ActivityButton type={recordType || recipe?.attached_record_type} id={record?.id || recipe?.attached_record_id} label="Review calls and activity"/>
-      <section className="space-y-2 rounded-xl bg-brand-soft p-3">
+      <section className="space-y-2 rounded-lg bg-brand-soft p-3">
         <label htmlFor="recipe-prompt" className="flex items-center gap-2 text-sm font-semibold text-ink">
           <span aria-hidden="true" className="text-lg text-brand">✦</span> Describe what you want to automate
         </label>
-        <textarea id="recipe-prompt" rows={3} maxLength={4000} value={prompt}
+        <TextBox id="recipe-prompt" rows={3} maxLength={4000} value={prompt}
           onChange={e => setPrompt(e.target.value)}
           placeholder="Email the sender to arrange a viewing, wait two days, then call to confirm a time."
-          className="block w-full resize-y rounded-lg border border-brand/20 bg-white p-2.5 text-sm text-ink focus:outline-brand"/>
+          className="block w-full resize-y"/>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Select aria-label="Insert field in prompt" value="" options={options}
             onChange={key => setPrompt((prompt+' {{'+key+'}}').trimStart())}/>
@@ -115,8 +115,8 @@ export default function SequenceBuilder({record, recordType, recipe, onClose, on
         setActions(previous.actions); setName(previous.name); setPrevious(null); setExpanded(null);
       }}>Undo redraft</Button>}
       {actions.length > 0 && <>
-        <input aria-label="Recipe name" placeholder="Recipe name (optional)" value={name}
-          onChange={e => setName(e.target.value)} className="w-full rounded border-b border-line py-1 font-display text-lg font-bold focus:outline-brand"/>
+        <Input size="title" look="quiet" aria-label="Recipe name" placeholder="Recipe name (optional)" value={name}
+          onChange={e => setName(e.target.value)} className="w-full"/>
         {!record && <details open={!!source} className="rounded-lg border border-line p-3 text-sm">
           <summary>{source ? 'Start automatically · '+registerDates[source] : 'Start manually · Set an automatic start'}</summary>
           <div className="mt-3 space-y-2">

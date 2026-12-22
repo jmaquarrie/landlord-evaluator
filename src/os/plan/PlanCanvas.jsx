@@ -418,7 +418,7 @@ export default function PlanCanvas({
         <div
           role="dialog"
           aria-label={'Place ' + drop.task.name}
-          className="absolute z-10 w-56 rounded-xl border border-line bg-white p-3 text-sm shadow-float"
+          className="panel-pop absolute z-10 w-56 p-3 text-sm"
           style={{
             left: clamp((dropped.x - left) * scale - 112, 8, Math.max(8, width - 232)),
             top: clamp((dropped.y - top) * scale + 20, 8, Math.max(8, height - 130)),
@@ -437,7 +437,7 @@ export default function PlanCanvas({
           </div>
         </div>
       )}
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-line bg-white/95 px-3 py-2 text-xs font-semibold">
+      <div className="pointer-events-none absolute bottom-3 left-3 panel-pop px-3 py-2 text-xs font-semibold">
         {preview && hover ? distance(preview, hover).toFixed(2) + ' m' : '1 m × 1 m'}
       </div>
       <div className="absolute bottom-3 right-3 flex gap-1">

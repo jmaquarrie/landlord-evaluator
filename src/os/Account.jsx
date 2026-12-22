@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Modal, Notice, TextInput, IconButton } from '../components/ui.jsx';
+import { Button, Modal, Notice, TextInput, IconButton, Picker } from '../components/ui.jsx';
 import { useSession } from './session.jsx';
 import { api } from './api.js';
 import { ErrorNotice } from './components.jsx';
@@ -258,8 +258,8 @@ export function AccountMenu() {
       </button>
       {open && (
         <div className="absolute right-0 top-full z-50 w-60 pt-1">
-          <div className="space-y-1 rounded-lg border border-line bg-white p-2 text-left shadow-lg">
-            <div className="break-words px-2 py-1 font-semibold">{user.name}</div>
+          <div className="panel-pop action-menu p-1.5 text-left">
+            <div className="break-words px-2.5 py-1.5 font-semibold">{user.name}</div>
             <a
               href="#/settings/account"
               onClick={() => setOpen(false)}
@@ -343,12 +343,12 @@ export function WorkspaceSwitcher({ mobile = false, onSelect }) {
     onSelect?.();
   };
   return (
-    <select
+    <Picker
       aria-label="Household, entity or property"
       value={value}
       onChange={(e) => change(e.target.value)}
       className={
-        'h-8 min-w-0 rounded-md border border-line bg-white px-2 text-sm font-medium text-ink ' +
+        'min-w-0 ' +
         (mobile ? 'w-full' : 'max-w-[min(24vw,18rem)]')
       }
     >
@@ -369,6 +369,6 @@ export function WorkspaceSwitcher({ mobile = false, onSelect }) {
           ))}
         </optgroup>
       )}
-    </select>
+    </Picker>
   );
 }

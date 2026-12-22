@@ -1,11 +1,11 @@
 // CRM table, HubSpot style: choose columns (custom fields included), sort, filter by trade,
 // star the core team, save views, act on many rows at once.
 import { useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, Heading, tabClass } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, Heading, tabClass, DataTable, Input, Picker, Glyph, StarButton } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import ObjectActions from '../components/ObjectActions.jsx';
 import { api, useLoad } from '../api.js';
-import { confirmDialog } from '../ConfirmDialog.jsx';
+import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { CustomFieldInputs, ErrorNotice, Loading, PageHeader, RequireServer, formatCustom, useContextMenu, useFieldDefs } from '../components.jsx';
 import { dayMonth, initials } from '../format.js';
@@ -39,7 +39,7 @@ const PRESET_VIEWS = [
 const KIND_TONE = {
   'Estate agent': 'bg-brand-soft text-brand',
   'Letting agent': 'bg-sky-50 text-sky-800',
-  Tradesperson: 'bg-orange-50 text-orange-800',
+  Tradesperson: 'bg-amber-50 text-amber-800',
   'JV partner': 'bg-violet-50 text-violet-800',
 };
 
@@ -247,8 +247,8 @@ function Contacts({ initialTab = 'contacts' }) {
 
   const sortBy = (key) => setView((v) => ({ ...v, sort: key, dir: v.sort === key && v.dir === 'asc' ? 'desc' : 'asc' }));
   const toggleColumn = (key) => setView((v) => ({ ...v, columns: v.columns.includes(key) ? v.columns.filter((k) => k !== key) : [...v.columns, key] }));
-  const saveView = () => {
-    const name = window.prompt('Name this view', view.name === 'All' ? '' : view.name);
+  const saveView = async () => {
+    const name = await promptDialog({ title: 'Save this view', label: 'View name', value: view.name === 'All' ? '' : view.name, confirmLabel: 'Save view' });
     if (!name) return;
     const next = [...savedViews.filter((v) => v.name !== name), { ...view, name, trade }];
     setSavedViews(next);
@@ -333,7 +333,7 @@ function Contacts({ initialTab = 'contacts' }) {
       case 'tags':
         return c[key]?.length ? (
           <span className="flex flex-wrap gap-1">
-            {c[key].map((t) => <span key={t} className={cx('rounded-full px-2 py-0.5 text-xs font-medium', key === 'trades' ? 'bg-orange-50 text-orange-800' : 'bg-paper text-ink/80')}>{t}</span>)}
+            {c[key].map((t) => <span key={t} className={cx('rounded-full px-2 py-0.5 text-xs font-medium', key === 'trades' ? 'bg-amber-50 text-amber-800' : 'bg-paper text-ink/80')}>{t}</span>)}
           </span>
         ) : '—';
       case 'updated_at':
@@ -353,13 +353,13 @@ function Contacts({ initialTab = 'contacts' }) {
   const companiesCard = (
     <Card padded={false}>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-2.5 py-2">
-        <input
+        <Input
           type="search"
           value={companyQ}
           onChange={(e) => { setCompanyQ(e.target.value); setCompanyLimit(PAGE_SIZE); }}
           placeholder="Search companies"
           aria-label="Search companies"
-          className="h-8 min-w-[160px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] focus:border-brand focus:bg-white focus:outline-none"
+          className="min-w-[160px] flex-1"
         />
         <Segmented
           size="sm"
@@ -377,7 +377,7 @@ function Contacts({ initialTab = 'contacts' }) {
         <Loading />
       ) : companyLayout === 'cards' ? (
         companyRows.length === 0 ? (
-          <p className="p-4 text-center text-[13px] text-muted">
+          <p className="p-4 text-center text-sm text-muted">
             {companyList.length ? 'No companies match.' : 'No companies yet. Add agencies, brokers, solicitors and contractors.'}
           </p>
         ) : (
@@ -388,17 +388,17 @@ function Contacts({ initialTab = 'contacts' }) {
                 <article
                   key={co.id}
                   onContextMenu={(e) => companyMenu(e, co)}
-                  className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-2.5 shadow-card transition hover:border-brand/40 hover:shadow-card-hover"
+                  className="panel flex flex-col gap-1.5 p-2.5 transition hover:border-brand/40 hover:shadow-card-hover"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <a href={companyHref(co)} className="flex min-w-0 items-center gap-2 text-left font-semibold text-ink hover:text-brand hover:underline">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">{initials(co.name)}</span>
-                      <span className="truncate text-[13px]">{co.name}</span>
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-2xs font-bold text-brand">{initials(co.name)}</span>
+                      <span className="truncate text-sm">{co.name}</span>
                     </a>
                     <div className="flex shrink-0 items-center gap-1">
                       <a
                         href={companyHref(co)}
-                        className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-semibold tabular-nums text-brand ring-1 ring-inset ring-line hover:bg-brand-soft"
+                        className="rounded-full bg-paper px-2 py-0.5 text-2xs font-semibold tabular-nums text-brand ring-1 ring-inset ring-line hover:bg-brand-soft"
                         title="Attached contacts"
                       >
                         {count}
@@ -408,12 +408,12 @@ function Contacts({ initialTab = 'contacts' }) {
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
                     {co.kind && (
-                      <span className={cx('rounded-full px-2 py-0.5 text-[11px] font-medium', KIND_TONE[co.kind] || 'bg-paper text-ink/80')}>
+                      <span className={cx('rounded-full px-2 py-0.5 text-2xs font-medium', KIND_TONE[co.kind] || 'bg-paper text-ink/80')}>
                         {co.kind}
                       </span>
                     )}
                     {co.tags?.map((t) => (
-                      <span key={t} className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-medium text-ink/80">
+                      <span key={t} className="rounded-full bg-paper px-2 py-0.5 text-2xs font-medium text-ink/80">
                         {t}
                       </span>
                     ))}
@@ -442,9 +442,9 @@ function Contacts({ initialTab = 'contacts' }) {
         )
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-[13px]">
+          <DataTable>
             <thead>
-              <tr className="border-b border-line bg-paper/70 text-left text-[10.5px] font-semibold uppercase tracking-wide text-muted">
+              <tr>
                 {[
                   ['name', 'Name'],
                   ['kind', 'Type'],
@@ -457,61 +457,61 @@ function Contacts({ initialTab = 'contacts' }) {
                   <th
                     key={key}
                     scope="col"
-                    className="whitespace-nowrap px-2.5 py-1.5 font-semibold"
+                    className="whitespace-nowrap"
                     aria-sort={companySort.key === key ? (companySort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
                   >
                     <button type="button" onClick={() => sortCompaniesBy(key)} className="inline-flex items-center gap-1 hover:text-ink">
                       {label}
-                      {companySort.key === key && <span aria-hidden="true">{companySort.dir === 'asc' ? '↑' : '↓'}</span>}
+                      {companySort.key === key && <Glyph name={companySort.dir === 'asc' ? 'up' : 'down'} className="!h-3 !w-3" />}
                     </button>
                   </th>
                 ))}
-                {canWrite && <th scope="col" className="whitespace-nowrap px-2.5 py-1.5 text-right font-semibold">Actions</th>}
+                {canWrite && <th scope="col" className="whitespace-nowrap text-right">Actions</th>}
               </tr>
             </thead>
             <tbody>
               {companyRows.slice(0,companyLimit).map((co) => {
                 const count = contactCountByCompany.get(co.id) || 0;
                 return (
-                  <tr key={co.id} onContextMenu={(e) => companyMenu(e, co)} className="border-b border-line/80 last:border-0 hover:bg-paper/50">
-                    <td className="whitespace-nowrap px-2.5 py-1.5">
+                  <tr key={co.id} onContextMenu={(e) => companyMenu(e, co)} className="hover:bg-paper/50">
+                    <td className="whitespace-nowrap">
                       <a href={companyHref(co)} className="flex items-center gap-2 text-left font-medium text-ink hover:text-brand hover:underline">
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[10px] font-bold text-brand">{initials(co.name)}</span>
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-2xs font-bold text-brand">{initials(co.name)}</span>
                         {co.name}
                       </a>
                     </td>
-                    <td className="whitespace-nowrap px-2.5 py-1.5">
+                    <td className="whitespace-nowrap">
                       {co.kind ? (
-                        <span className={cx('rounded-full px-2 py-0.5 text-[11px] font-medium', KIND_TONE[co.kind] || 'bg-paper text-ink/80')}>{co.kind}</span>
+                        <span className={cx('rounded-full px-2 py-0.5 text-2xs font-medium', KIND_TONE[co.kind] || 'bg-paper text-ink/80')}>{co.kind}</span>
                       ) : '—'}
                     </td>
-                    <td className="whitespace-nowrap px-2.5 py-1.5 tabular-nums">
+                    <td className="whitespace-nowrap tabular-nums">
                       <a href={companyHref(co)} className="font-medium text-brand hover:underline">
                         {count}
                       </a>
                     </td>
-                    <td className="whitespace-nowrap px-2.5 py-1.5">
+                    <td className="whitespace-nowrap">
                       {co.email ? <a href={`mailto:${co.email}`} className="text-brand hover:underline">{co.email}</a> : '—'}
                     </td>
-                    <td className="whitespace-nowrap px-2.5 py-1.5">
+                    <td className="whitespace-nowrap">
                       {co.phone ? <a href={`tel:${co.phone}`} className="text-brand hover:underline">{co.phone}</a> : '—'}
                     </td>
-                    <td className="whitespace-nowrap px-2.5 py-1.5">
+                    <td className="whitespace-nowrap">
                       {co.website ? (
                         <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="text-brand hover:underline">
                           {co.website.replace(/^https?:\/\//i, '')}
                         </a>
                       ) : '—'}
                     </td>
-                    <td className="whitespace-nowrap px-2.5 py-1.5">
+                    <td className="whitespace-nowrap">
                       {co.tags?.length ? (
                         <span className="flex flex-wrap gap-1">
-                          {co.tags.map((t) => <span key={t} className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-medium text-ink/80">{t}</span>)}
+                          {co.tags.map((t) => <span key={t} className="rounded-full bg-paper px-2 py-0.5 text-2xs font-medium text-ink/80">{t}</span>)}
                         </span>
                       ) : '—'}
                     </td>
                     {canWrite && (
-                      <td className="whitespace-nowrap px-2.5 py-1.5 text-right">
+                      <td className="whitespace-nowrap text-right">
                         <span className="inline-flex items-center gap-1">
                           <Button size="sm" variant="ghost" onClick={() => setEditingCompany(co)}>Edit</Button>
                           <Button size="sm" variant="danger" onClick={() => deleteCompany(co)}>Delete</Button>
@@ -522,15 +522,15 @@ function Contacts({ initialTab = 'contacts' }) {
                 );
               })}
             </tbody>
-          </table>
+          </DataTable>
           {companyRows.length === 0 && (
-            <p className="p-4 text-center text-[13px] text-muted">
+            <p className="p-4 text-center text-sm text-muted">
               {companyList.length ? 'No companies match.' : 'No companies yet. Add agencies, brokers, solicitors and contractors.'}
             </p>
           )}
         </div>
       )}
-      <div className="flex justify-between border-t border-line px-2.5 py-1.5 text-[11px] text-muted">
+      <div className="flex justify-between border-t border-line px-2.5 py-1.5 text-2xs text-muted">
         <span className="tabular-nums" role="status">{companyLimit < companyRows.length ? companyLimit+' of ' : ''}{companyRows.length} companies</span>
         {companyLimit < companyRows.length && <Button size="sm" onClick={() => setCompanyLimit(n => n+PAGE_SIZE)}>Show more companies</Button>}
         <span className="hidden sm:inline">Click a company to view attached contacts and notes</span>
@@ -609,7 +609,7 @@ function Contacts({ initialTab = 'contacts' }) {
                     aria-pressed={on}
                     className={cx('-mb-px', tabClass(on))}
                   >
-                    {v.name} {!saved && <span className="text-[11px] tabular-nums text-muted">{viewCounts.get(v.name)}</span>}
+                    {v.name} {!saved && <span className="text-2xs tabular-nums text-muted">{viewCounts.get(v.name)}</span>}
                   </button>
                   {saved && on && (
                     <IconButton label={`Delete view ${v.name}`} onClick={() => deleteView(v.name)} />
@@ -640,13 +640,13 @@ function Contacts({ initialTab = 'contacts' }) {
 
           <Card padded={false}>
             <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-2.5 py-2">
-              <input
+              <Input
                 type="search"
                 value={q}
                 onChange={(e) => { setQ(e.target.value); setContactLimit(PAGE_SIZE); setSelected(new Set()); }}
                 placeholder="Search contacts"
                 aria-label="Search contacts"
-                className="h-8 min-w-[160px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] focus:border-brand focus:bg-white focus:outline-none"
+                className="min-w-[160px] flex-1"
               />
               {(q || trade || view.name !== 'All') && <Button size="sm" variant="ghost" onClick={() => {setQ(''); applyView(DEFAULT_VIEW);}}>Reset</Button>}
               <Segmented
@@ -682,7 +682,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 <Button size="sm" variant="inverse" onClick={() => patchMany(() => ({ core_team: false }))}>
                   Remove from core team
                 </Button>
-                <select
+                <Picker look="bare"
                   aria-label="Tag trade"
                   className="h-7 rounded-lg border-0 bg-white/10 px-2 text-xs text-white"
                   value=""
@@ -697,12 +697,12 @@ function Contacts({ initialTab = 'contacts' }) {
                       {t}
                     </option>
                   ))}
-                </select>
+                </Picker>
                 <Button
                   size="sm"
                   variant="inverse"
-                  onClick={() => {
-                    const t = window.prompt('Tag to add');
+                  onClick={async () => {
+                    const t = await promptDialog({ title: 'Add a tag', label: 'Tag', confirmLabel: 'Add tag' });
                     if (t) patchMany((c) => (c.tags?.includes(t) ? null : { tags: [...(c.tags || []), t] }));
                   }}
                 >
@@ -723,7 +723,7 @@ function Contacts({ initialTab = 'contacts' }) {
               <Loading />
             ) : contactLayout === 'cards' ? (
               rows.length === 0 ? (
-                <p className="p-4 text-center text-[13px] text-muted">
+                <p className="p-4 text-center text-sm text-muted">
                   {contacts.data?.length ? 'No contacts match.' : 'No contacts yet. Add your agents, broker, solicitor and trades.'}
                 </p>
               ) : (
@@ -755,24 +755,16 @@ function Contacts({ initialTab = 'contacts' }) {
                                 })
                               }
                             />
-                            <button
-                              type="button"
-                              disabled={!canWrite}
-                              onClick={() => toggleStar(c)}
-                              aria-label={c.core_team ? `Remove ${c.name} from core team` : `Add ${c.name} to core team`}
-                              className={cx('shrink-0 text-base leading-none', c.core_team ? 'text-ink' : 'text-muted/50 hover:text-muted')}
-                            >
-                              {c.core_team ? '★' : '☆'}
-                            </button>
+                            <StarButton on={!!c.core_team} disabled={!canWrite} onClick={() => toggleStar(c)} label={c.core_team ? `Remove ${c.name} from core team` : `Add ${c.name} to core team`} />
                             <button
                               type="button"
                               onClick={() => navigate(`/contact/${c.id}`)}
                               className="flex min-w-0 items-center gap-2 text-left font-semibold text-ink hover:text-brand hover:underline"
                             >
-                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-2xs font-bold text-brand">
                                 {initials(c.name)}
                               </span>
-                              <span className="truncate text-[13px]">{c.name}</span>
+                              <span className="truncate text-sm">{c.name}</span>
                             </button>
                             {c.do_not_call && (
                               <Tag tone="danger" title="Do not call (hard block)">
@@ -784,7 +776,7 @@ function Contacts({ initialTab = 'contacts' }) {
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
                           {c.kind && (
-                            <span className={cx('rounded-full px-2 py-0.5 text-[11px] font-medium', KIND_TONE[c.kind] || 'bg-paper text-ink/80')}>
+                            <span className={cx('rounded-full px-2 py-0.5 text-2xs font-medium', KIND_TONE[c.kind] || 'bg-paper text-ink/80')}>
                               {c.kind}
                             </span>
                           )}
@@ -807,12 +799,12 @@ function Contacts({ initialTab = 'contacts' }) {
                         {(c.trades?.length > 0 || c.tags?.length > 0) && (
                           <div className="flex flex-wrap gap-1">
                             {(c.trades || []).map((t) => (
-                              <span key={t} className="rounded-full bg-orange-50 px-2 py-0.5 text-[10.5px] font-medium text-orange-800">
+                              <span key={t} className="rounded-full bg-amber-50 px-2 py-0.5 text-2xs font-medium text-amber-800">
                                 {t}
                               </span>
                             ))}
                             {(c.tags || []).map((t) => (
-                              <span key={t} className="rounded-full bg-paper px-2 py-0.5 text-[10.5px] font-medium text-ink/80">
+                              <span key={t} className="rounded-full bg-paper px-2 py-0.5 text-2xs font-medium text-ink/80">
                                 {t}
                               </span>
                             ))}
@@ -825,10 +817,10 @@ function Contacts({ initialTab = 'contacts' }) {
               )
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-[13px]">
+                <DataTable>
                   <thead>
-                    <tr className="border-b border-line bg-paper/70 text-left text-[10.5px] font-semibold uppercase tracking-wide text-muted">
-                      <th className="w-8 px-2.5 py-1.5">
+                    <tr>
+                      <th className="w-8">
                         <input
                           type="checkbox"
                           aria-label="Select visible contacts"
@@ -837,18 +829,18 @@ function Contacts({ initialTab = 'contacts' }) {
                           onChange={() => setSelected(allSelected ? new Set() : new Set(visible.map((r) => r.id)))}
                         />
                       </th>
-                      <th className="w-7 px-1 py-1.5" aria-label="Core team" />
+                      <th className="w-7" aria-label="Core team" />
                       {['name', ...visibleCols].map((k) => (
                         <th
                           key={k}
                           scope="col"
-                          className="group whitespace-nowrap px-2.5 py-1.5 font-semibold"
+                          className="group whitespace-nowrap"
                           aria-sort={view.sort === k ? (view.dir === 'asc' ? 'ascending' : 'descending') : undefined}
                         >
                           <span className="flex items-center justify-between gap-2">
                             <button type="button" onClick={() => sortBy(k)} className="inline-flex items-center gap-1 hover:text-ink">
                               {k === 'name' ? 'Name' : allColumns.find((c) => c.key === k)?.label}
-                              {view.sort === k && <span aria-hidden="true">{view.dir === 'asc' ? '↑' : '↓'}</span>}
+                              {view.sort === k && <Glyph name={view.dir === 'asc' ? 'up' : 'down'} className="!h-3 !w-3" />}
                             </button>
                             {/* Hide a column from its header (F-262). */}
                             {k !== 'name' && (
@@ -864,9 +856,9 @@ function Contacts({ initialTab = 'contacts' }) {
                       <tr
                         key={c.id}
                         onContextMenu={(e) => rowMenu(e, c)}
-                        className={cx('border-b border-line/80 last:border-0 hover:bg-paper/50', selected.has(c.id) && 'bg-brand-soft/40')}
+                        className={cx('hover:bg-paper/50', selected.has(c.id) && 'bg-brand-soft/40')}
                       >
-                        <td className="px-2.5 py-1.5">
+                        <td>
                           <input
                             type="checkbox"
                             aria-label={`Select ${c.name}`}
@@ -881,21 +873,13 @@ function Contacts({ initialTab = 'contacts' }) {
                             }
                           />
                         </td>
-                        <td className="px-1 py-1.5">
-                          <button
-                            type="button"
-                            disabled={!canWrite}
-                            onClick={() => toggleStar(c)}
-                            aria-label={c.core_team ? `Remove ${c.name} from core team` : `Add ${c.name} to core team`}
-                            className={cx('text-base leading-none', c.core_team ? 'text-ink' : 'text-muted/50 hover:text-muted')}
-                          >
-                            {c.core_team ? '★' : '☆'}
-                          </button>
+                        <td>
+                          <StarButton on={!!c.core_team} disabled={!canWrite} onClick={() => toggleStar(c)} label={c.core_team ? `Remove ${c.name} from core team` : `Add ${c.name} to core team`} />
                         </td>
-                        <td className="whitespace-nowrap px-2.5 py-1.5">
+                        <td className="whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
                             <button type="button" onClick={() => navigate(`/contact/${c.id}`)} className="flex items-center gap-2 text-left font-medium text-ink hover:text-brand hover:underline">
-                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[10px] font-bold text-brand">
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-2xs font-bold text-brand">
                                 {initials(c.name)}
                               </span>
                               <span className="min-w-0 truncate">{c.name}
@@ -910,22 +894,22 @@ function Contacts({ initialTab = 'contacts' }) {
                           </div>
                         </td>
                         {visibleCols.map((k) => (
-                          <td key={k} className="whitespace-nowrap px-2.5 py-1.5">
+                          <td key={k} className="whitespace-nowrap">
                             {renderCell(c, k)}
                           </td>
                         ))}
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </DataTable>
                 {rows.length === 0 && (
-                  <p className="p-4 text-center text-[13px] text-muted">
+                  <p className="p-4 text-center text-sm text-muted">
                     {contacts.data?.length ? 'No contacts match.' : 'No contacts yet. Add your agents, broker, solicitor and trades.'}
                   </p>
                 )}
               </div>
             )}
-            <div className="flex justify-between border-t border-line px-2.5 py-1.5 text-[11px] text-muted">
+            <div className="flex justify-between border-t border-line px-2.5 py-1.5 text-2xs text-muted">
               <span className="tabular-nums" role="status">{contactLimit < rows.length ? contactLimit+' of ' : ''}{rows.length} contact{rows.length === 1 ? "" : "s"}</span>
               {contactLimit < rows.length && <Button size="sm" onClick={() => setContactLimit(n => n+PAGE_SIZE)}>Show more contacts</Button>}
               <span className="hidden sm:inline">Click a column name to sort · right-click a row for actions</span>
@@ -979,27 +963,27 @@ function ArchivedContacts({ canWrite, onChanged }) {
         <p className="text-xs text-muted">Deleted contacts stay here for {days} days, then go for good.</p>
       </div>
       <div className="px-2.5"><ErrorNotice error={error || list.error} /></div>
-      {list.loading ? <Loading /> : (list.data || []).length === 0 ? <p className="p-4 text-center text-[13px] text-muted">The archive is empty.</p> : (
+      {list.loading ? <Loading /> : (list.data || []).length === 0 ? <p className="p-4 text-center text-sm text-muted">The archive is empty.</p> : (
         <div className="overflow-x-auto">
-          <table className="w-full text-[13px]">
+          <DataTable>
             <thead>
-              <tr className="border-b border-line bg-paper/70 text-left text-[10.5px] font-semibold uppercase tracking-wide text-muted">
-                <th className="px-2.5 py-1.5 font-semibold">Name</th>
-                <th className="px-2.5 py-1.5 font-semibold">Deleted</th>
-                <th className="px-2.5 py-1.5 font-semibold">Removed for good</th>
-                <th className="px-2.5 py-1.5" />
+              <tr>
+                <th>Name</th>
+                <th>Deleted</th>
+                <th>Removed for good</th>
+                <th />
               </tr>
             </thead>
             <tbody>
               {list.data.map((c) => (
-                <tr key={c.id} className="border-b border-line/80 last:border-0 hover:bg-paper/50">
-                  <td className="px-2.5 py-1.5">
+                <tr key={c.id} className="hover:bg-paper/50">
+                  <td>
                     <div className="font-medium">{c.name}</div>
                     <div className="text-xs text-muted">{[c.kind, c.company].filter(Boolean).join(' · ')}</div>
                   </td>
-                  <td className="whitespace-nowrap px-2.5 py-1.5">{dayMonth(c.deleted_at.slice(0, 10))}</td>
-                  <td className="whitespace-nowrap px-2.5 py-1.5">{dayMonth(goesOn(c))}</td>
-                  <td className="px-2.5 py-1.5 text-right">
+                  <td className="whitespace-nowrap">{dayMonth(c.deleted_at.slice(0, 10))}</td>
+                  <td className="whitespace-nowrap">{dayMonth(goesOn(c))}</td>
+                  <td className="text-right">
                     {canWrite && (
                       <span className="flex justify-end gap-1.5">
                         <Button size="sm" onClick={() => run(() => api.post(`/api/contacts/${c.id}/restore`))}>Restore</Button>
@@ -1019,7 +1003,7 @@ function ArchivedContacts({ canWrite, onChanged }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
     </Card>
@@ -1125,7 +1109,7 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
       <div className="space-y-4">
         <ErrorNotice error={error} />
         <div className="grid gap-3 sm:grid-cols-2">
-          {!isEdit && isOwner && <label className="cursor-pointer rounded-xl border border-dashed border-brand p-3 text-sm text-brand sm:col-span-2">
+          {!isEdit && isOwner && <label className="cursor-pointer rounded-lg border border-dashed border-brand p-3 text-sm text-brand sm:col-span-2">
             {scanning?'Reading photo…':'Scan contact with AI'} · Send photo to your selected agent and review before saving
             <input className="block w-full text-xs" type="file" accept="image/*" capture="environment" disabled={scanning} onChange={e=>scan(e.target.files[0])}/>
           </label>}

@@ -4,7 +4,7 @@ import { analyseDeal } from '../lib/analyse.js';
 import { useDealEvidence } from '../lib/data/useDealEvidence.js';
 import { LINE_ITEMS, lineItemCost } from '../lib/refurb.js';
 import { gbp, shortDate } from '../lib/format.js';
-import { Button, Spinner, BackLink } from '../components/ui.jsx';
+import { Button, Spinner, BackLink, TextBox } from '../components/ui.jsx';
 
 /**
  * One-page pack to send an agent with an offer: comparable sales, the works
@@ -46,12 +46,12 @@ export default function OfferPackPage({ id }) {
 
         <section>
           <h2 className="text-base font-semibold text-ink">Offer: {gbp(offer)}</h2>
-          <textarea
+          <TextBox
             aria-label="Your position as a buyer"
             rows={3}
             value={pitch}
             onChange={(e) => updateDeal(deal.id, { packPitch: e.target.value })}
-            className="no-print mt-2 w-full rounded-lg border border-dashed border-line bg-paper px-3 py-2 text-sm text-ink/80 focus:border-brand focus:outline-none"
+            className="no-print mt-2 w-full"
           />
           <p className="no-print mt-1 text-xs text-muted/70">Edit this to describe your position honestly. Only this text is printed.</p>
           <p className="mt-1 hidden whitespace-pre-line text-muted print:block">{pitch}</p>
