@@ -6,10 +6,10 @@ import EventLink from '../components/EventLink.jsx';
 // inline notes, follow-up tasks, AI next-step one-shots, AI callbacks, and tel: device calling.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
-import { navigate } from '../../router.js';
+import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
-import { useSession } from '../session.jsx';
+import { useSession, entityFilter } from '../session.jsx';
 import { ActivityList } from '../components/Activity.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import {
@@ -158,7 +158,7 @@ export default function CallsInboxPage({ id = null }) {
 
 function CallsInboxView({ routeCallId }) {
   const session = useSession();
-  const [bucket, setBucket] = useState('active'); // active | unread | urgent | archived | all
+  const [bucket, setBucket] = useState(() => hashQuery().unread ? 'unread' : 'active'); // active | unread | urgent | archived | all
   const [direction, setDirection] = useState('all');
   const [provider, setProvider] = useState('');
   const [category, setCategory] = useState('');
@@ -184,14 +184,14 @@ function CallsInboxView({ routeCallId }) {
     sort: 'recent',
     limit: 200,
     ...(bucket === 'active' ? { inbox: 'new,read,forwarded,actioned' } : {}),
-    ...(bucket === 'unread' ? { inbox: 'new' } : {}),
+    ...(bucket === 'unread' ? { inbox: 'new', ...entityFilter(session), property_id:session.property?.id } : {}),
     ...(bucket === 'urgent' ? { inbox: 'new,read,forwarded,actioned', urgency: 'urgent' } : {}),
     ...(bucket === 'archived' ? { inbox: 'archived' } : {}),
     ...(direction !== 'all' ? { direction } : {}),
     ...(provider ? { provider } : {}),
     ...(category ? { category } : {}),
     ...(query ? { q: query } : {}),
-  }), [bucket, direction, provider, category, query]);
+  }), [bucket, direction, provider, category, query, session.entityId, session.property?.id]);
 
   const callsLoad = useLoad(
     () => (session.isOwner ? api.get('/api/calls', listParams) : Promise.resolve([])),

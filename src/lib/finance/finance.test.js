@@ -121,6 +121,13 @@ describe('BRR', () => {
     const tests = stressTests({ purchasePrice: 120000, refurbCost: 5000, arv: 120000, rent: 950, monthsToRefi: 0 }, A, 40000);
     expect(tests.some((t) => t.id === 'time')).toBe(false);
   });
+  it('models the entered day-one deposit even when rent cover falls short', () => {
+    const m = calcBrr({ purchaseMode:'mortgage', purchasePrice:120000, mortgageDeposit:0.3, rent:100, arv:190000 }, A);
+    expect(m.deposit).toBeCloseTo(36000);
+    expect(m.refiLoan).toBeCloseTo(84000);
+    expect(m.icrLoan).toBeLessThan(m.refiLoan);
+    expect(m.moneyLeftIn).toBeCloseTo(m.deposit + m.purchaseFees + m.stampDuty + m.mortgageFee);
+  });
   it('supports explicit purchaseMode mortgage with day-1 mortgage arrangement fee and zero bridge/refi costs', () => {
     const m = calcBrr(
       { purchasePrice: 120000, refurbCost: 10000, arv: 145000, rent: 950, purchaseMode: 'mortgage', monthsToRefi: 6 },

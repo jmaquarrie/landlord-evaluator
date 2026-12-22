@@ -99,7 +99,7 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
 
   app.get('/api/approvals', async (req) => {
     requireOwner(accessOf(req));
-    return listApprovals(db, { status: req.query.status || null, executor: req.query.executor || null, limit: req.query.limit,
+    return listApprovals(db, { recordId: req.query.record_id, status: req.query.status || null, executor: req.query.executor || null, limit: req.query.limit,
       todayAccount: req.query.view === 'today' && !accessOf(req).automation ? todayAccount(req) : null });
   });
 

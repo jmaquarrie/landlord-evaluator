@@ -11,7 +11,9 @@ import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.j
 import EmailFiles from '../components/EmailFiles.jsx';
 import RemindMenu from '../components/RemindMenu.jsx';
 import { initials } from '../format.js';
-import { navigate } from '../../router.js';
+import { entityFilter, useSession } from '../session.jsx';
+import { PendingApprovalsStrip } from '../components/CallsInbox.jsx';
+import { navigate, hashQuery } from '../../router.js';
 import { remindLabel } from '../../lib/remind.js';
 import { toggleSelection } from '../../lib/selection.js';
 import { Conversation } from './ChatPage.jsx';
@@ -57,7 +59,9 @@ export default function EmailPage({ id }) {
 }
 
 function Email({ id }) {
-  const [status, setStatus] = useState('open');
+  const session = useSession();
+  const [status, setStatus] = useState(() => hashQuery().unread ? 'unread' : 'open');
+  const scope = status === 'unread' ? { ...entityFilter(session), property_id: session.property?.id } : {};
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [type, setType] = useState('');
   const [tag, setTag] = useState('');
@@ -77,6 +81,7 @@ function Email({ id }) {
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t); }, [q]);
   const list = useLoad(
     () => api.get('/api/email', {
+      ...scope,
       status: status === 'all' ? undefined : status,
       needs_attention: attentionOnly ? 'true' : undefined,
       type: type || undefined,
@@ -84,7 +89,7 @@ function Email({ id }) {
       inbox: inbox || undefined,
       q: term || undefined,
     }),
-    `email:${status}:${attentionOnly}:${type}:${tag}:${inbox}:${term}`,
+    `email:${JSON.stringify(scope)}:${status}:${attentionOnly}:${type}:${tag}:${inbox}:${term}`,
   );
   const counts = useLoad(() => api.get('/api/email/counts').catch(() => ({ drafts: 0, attention: 0, later: 0, open: 0 })), 'email-counts');
   const allTags = useLoad(() => api.get('/api/email/tags'), 'email-tags');
@@ -256,6 +261,7 @@ function Email({ id }) {
           onChange={setStatus}
           options={[
             { value: 'open', label: 'To do' },
+            { value: 'unread', label: 'Unread' },
             { value: 'later', label: laterCount > 0 ? `Later (${laterCount})` : 'Later' },
             { value: 'drafts', label: draftsCount > 0 ? `Drafts (${draftsCount})` : 'Drafts' },
             { value: 'done', label: 'Archived' },
@@ -435,6 +441,7 @@ function Email({ id }) {
 }
 
 function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged }) {
+  const sessionOwner = useSession().isOwner;
   const detail = useLoad(() => api.get(`/api/email/${id}`, { timeline: 1 }), `email/${id}`);
   // Bulk changes, imported messages and delivery receipts refresh the open conversation.
   const { reload: reloadDetail } = detail;
@@ -511,6 +518,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
     try {
       const res = await api.post(`/api/email/${id}/extract-invoice`, typeof fileId === 'string' ? { attachment_id: fileId } : {});
       setProposedInvoice({
+        lines: res.proposed?.lines || [],
         supplier: res.proposed?.supplier || '',
         amount: res.proposed?.amount != null ? String(res.proposed.amount) : '',
         date: res.proposed?.date || '',
@@ -535,6 +543,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
     setConfirmingInvoice(true);
     try {
       const res = await api.post(`/api/email/${id}/confirm-invoice`, {
+        lines: proposedInvoice.lines,
         supplier: proposedInvoice.supplier,
         amount: Number(proposedInvoice.amount),
         date: proposedInvoice.date,
@@ -589,6 +598,10 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
   return (
     <div className="min-w-0 space-y-3">
       <button type="button" className="text-sm text-muted hover:text-ink lg:hidden" onClick={() => navigate('/email')}>← Email</button>
+      {d.invoices?.map(inv=><Notice key={inv.id} tone="success">
+        Invoice saved · {inv.contact_name} · {inv.reference || inv.dated_on} · £{Number(inv.total_value).toFixed(2)}
+      </Notice>)}
+      {sessionOwner && <PendingApprovalsStrip key={id} recordPath={`/email/${id}`} onChanged={()=>{detail.reload();onChanged();}} />}
       <EmailTimeline key={e.id} email={e} timeline={d.timeline} attachments={
         <EmailFiles key={id} emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} />
       }>
@@ -792,6 +805,13 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                 options={[{ value: '', label: 'Select property…' }, ...(targets.data?.properties || []).map((p) => ({ value: p.id, label: p.name }))]} />
             </div>
             <TextInput label="Description" value={proposedInvoice.description} onChange={(v) => setProposedInvoice({ ...proposedInvoice, description: v })} />
+            {proposedInvoice.lines.length>0 && <div className="rounded-lg bg-paper p-3 text-sm">
+              <strong>Invoice breakdown</strong>
+              {proposedInvoice.lines.map((l,i)=><div key={i} className="flex justify-between gap-2 py-1">
+                <span>{l.description}</span><span>£{l.amount.toFixed(2)}</span>
+              </div>)}
+              <Button size="sm" onClick={()=>setProposedInvoice({...proposedInvoice,lines:[]})}>Use total only</Button>
+            </div>}
             <TextArea label="Notes" rows={2} value={proposedInvoice.notes} onChange={(v) => setProposedInvoice({ ...proposedInvoice, notes: v })} />
             {proposedInvoice.attachments?.length > 0 && (
               <p className="text-xs text-muted">

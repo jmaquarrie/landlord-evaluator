@@ -74,11 +74,16 @@ async function insertApproval(db, body, actor, cfg) {
   return a;
 }
 
-export async function listApprovals(db, { status = null, executor = null, limit = 100, todayAccount = null } = {}) {
+export async function listApprovals(db, { recordId = null, status = null, executor = null, limit = 100, todayAccount = null } = {}) {
   await expireOld(db);
   const where = [];
   const params = [];
   if (status) { params.push(String(status).split(',')); where.push(`status = ANY($${params.length})`); }
+  if (recordId) {
+    // Include approvals whose destination is inferred from payload references or a route.
+    const ref = '$' + params.push(String(recordId));
+    where.push(`(a.record_id=${ref} OR a.entity_id=${ref} OR strpos(a.payload::text,${ref})>0)`);
+  }
   if (executor) { params.push(executor); where.push(`executor = $${params.length}`); }
   const join = todayAccount
     ? 'LEFT JOIN decision_snoozes s ON s.approval_id = a.id AND s.account_key = $' + params.push(todayAccount)

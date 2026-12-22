@@ -111,6 +111,7 @@ function Workspace({projectId,taskId}) {
   const contacts = useLoad(()=>loadAll('contacts',{sort:'name'}),'contacts');
   const [view,setView] = useState(()=>sessionStorage.getItem('nectar:taskView') || 'List');
   const [search,setSearch] = useState('');
+  const [hideDone,setHideDone] = useState(true);
   const [status,setStatus] = useState('');
   const [owner,setOwner] = useState('');
   const archive = useLoad(()=>loadAll('projects',{...filter,archived:'true'}),'archived-projects');
@@ -136,6 +137,7 @@ function Workspace({projectId,taskId}) {
   const person = t => people.get(t.owner_contact_id) || t.data?.owner;
   const blocked = t => t.depends_on?.some(id=>!byId.get(id)?.done_at);
   const matches = rows.filter(t=>
+    (!hideDone || !t.done_at) &&
     (!status || (status==='late' ? due(t) : status==='open' ? !t.done_at : statusOf(t)===status)) &&
     (!owner || (owner==='me' ? !!session.me?.user?.id && t.data?.ownerUserId===session.me.user.id : owner==='none' ? !t.owner_contact_id && !t.data?.owner : t.owner_contact_id===owner)) &&
     [t.name,t.stage,t.description,person(t),byProject.get(t.project_id).name,...(t.tags||[])].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
@@ -237,8 +239,9 @@ function Workspace({projectId,taskId}) {
     </div>}
     <ErrorNotice error={error || contacts.error || propertiesLoad.error}/>
     {scope.length>0 && <div className="flex flex-wrap items-center gap-2">
+      <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={hideDone} onChange={e=>{setHideDone(e.target.checked); if(status==='done') setStatus('');}}/>Hide completed</label>
       <input className={box+' flex-1 basis-full md:basis-48'} type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
-      <select className={box+' flex-1 md:flex-none'} aria-label="Filter status" value={status} onChange={e=>setStatus(e.target.value)}>
+      <select className={box+' flex-1 md:flex-none'} aria-label="Filter status" value={status} onChange={e=>{setStatus(e.target.value); if(e.target.value==='done') setHideDone(false);}}>
         <option value="">All statuses</option><option value="open">Open</option><option value="late">Overdue</option>
         {Object.entries(states).map(([k,v])=><option key={k} value={k}>{v}</option>)}
       </select>

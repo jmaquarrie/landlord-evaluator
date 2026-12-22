@@ -7,7 +7,7 @@ import { entityFilter, useSession } from '../session.jsx';
 import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, money } from '../fields.js';
-import { dayMonth, dueTone, todayIso } from '../format.js';
+import { dayMonth, dueTone } from '../format.js';
 import { StatementsList } from './StatementsPage.jsx';
 import { BankReconciliation } from './FreeAgentPage.jsx';
 import { NetWorth, ProfitAndLoss } from './ReportsPage.jsx';
@@ -15,8 +15,9 @@ import { Cashflow } from './CashflowPage.jsx';
 import { CapitalPlanner } from './LendingPage.jsx';
 import { Goals } from './PlanningPage.jsx';
 import { Incorporation } from './ReviewPage.jsx';
+import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
-import { COSTS, CategoryList, INCOME, KpiTile, PropertyTable, SyncBar, Transactions, gbp, taxYears, useBooks } from './Books.jsx';
+import { COSTS, CategoryList, INCOME, KpiTile, PropertyTable, SyncBar, Transactions, gbp, useBooks } from './Books.jsx';
 
 const MAIN_TABS = [
   { id: 'overview', label: 'Overview' },
@@ -292,7 +293,7 @@ function Finance({ tab }) {
   const session = useSession();
   const filter = entityFilter(session);
   const key = JSON.stringify(filter);
-  const [overviewYear, setOverviewYear] = useState(taxYears()[0].value);
+  const {period,picker} = useFinancePeriod();
   const [hash, setHash] = useState(() => (typeof window !== 'undefined' ? window.location.hash : ''));
   useEffect(() => {
     const onHash = () => setHash(window.location.hash);
@@ -320,21 +321,7 @@ function Finance({ tab }) {
         info="Mirrored from FreeAgent"
         actions={(
           <div className="flex flex-wrap items-center gap-3">
-            {tab === 'overview' && (
-              <label className="flex items-center gap-1.5 text-xs font-medium text-muted">
-                <span>Tax year</span>
-                <select
-                  aria-label="Tax year"
-                  value={overviewYear}
-                  onChange={(e) => setOverviewYear(e.target.value)}
-                  className="h-8 rounded-md border border-line bg-white px-2.5 text-sm font-medium text-ink focus:border-teal focus:outline-none"
-                >
-                  {taxYears().map((y) => (
-                    <option key={y.value} value={y.value}>{y.label}</option>
-                  ))}
-                </select>
-              </label>
-            )}
+            {(['overview','pnl','balance-sheet'].includes(tab) || (tab==='transactions' && !(filterFrom && filterTo))) && picker}
             {session.isOwner && <a href="#/growth" className="text-sm text-teal hover:underline">Model a purchase →</a>}
           </div>
         )}
@@ -359,11 +346,11 @@ function Finance({ tab }) {
         <OtherReportsDropdown activeTab={tab} onSelect={(t) => navigate(`/finance/${t}`)} />
       </div>
 
-      {tab === 'overview' && <FinanceOverview filter={filter} year={overviewYear} />}
+      {tab === 'overview' && <FinanceOverview filter={filter} period={period} />}
       {tab === 'transactions' && (
         filterFrom && filterTo
           ? <MonthBankTransactions filter={filter} from={filterFrom} to={filterTo} onClear={() => navigate('/finance/transactions')} />
-          : <Transactions filter={filter} />
+          : <Transactions period={period} filter={filter} />
       )}
       {tab === 'statements' && <StatementsList />}
       {tab === 'invoices' && <InvoicesPanel key={filter.entity_id || 'all'} entityId={filter.entity_id || null} />}
@@ -375,8 +362,8 @@ function Finance({ tab }) {
           <BankReconciliation />
         </div>
       )}
-      {tab === 'pnl' && <ProfitAndLoss filter={filter} />}
-      {tab === 'balance-sheet' && <BalanceSheet filter={filter} />}
+      {tab === 'pnl' && <ProfitAndLoss period={period} filter={filter} />}
+      {tab === 'balance-sheet' && <BalanceSheet period={period} filter={filter} />}
       {tab === 'cashflow' && <Cashflow filter={filter} />}
       {tab === 'networth' && <NetWorth filter={filter} />}
       {tab === 'capital' && <CapitalPlanner filter={filter} />}
@@ -404,10 +391,10 @@ function Finance({ tab }) {
 }
 
 /** F-43 + F-58: Overview with compact header year selector and Vacancy report. */
-function FinanceOverview({ filter, year }) {
-  const books = useBooks(filter, year);
+function FinanceOverview({ filter, period }) {
+  const books = useBooks(filter, period);
   const loans = useLoad(() => api.get('/api/loans', filter), `loans-${JSON.stringify(filter)}`);
-  const vacancies = useLoad(() => api.get('/api/reports/vacancies', { ...filter, tax_year: year }), `vacancies-${JSON.stringify(filter)}-${year}`);
+  const vacancies = useLoad(() => api.get('/api/reports/vacancies', { ...filter, from:period.from,to:period.to }), `vacancies-${JSON.stringify(filter)}-${period.key}`);
 
   if (books.loading) return <Loading />;
   if (books.error) return <ErrorNotice error={books.error} onRetry={books.reload} />;
@@ -420,7 +407,7 @@ function FinanceOverview({ filter, year }) {
     <div className="space-y-3 sm:space-y-4">
       <SyncBar books={b} onSynced={() => { books.reload(); vacancies.reload(); }} />
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <KpiTile label={`Money in ${b.label}`} value={gbp(b.totals.income)} />
+        <KpiTile label={`Money in ${period.label}`} value={gbp(b.totals.income)} />
         <KpiTile label="Costs" value={gbp(b.totals.costs)} />
         <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint="Before tax, revenue only" />
         <KpiTile label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint={debt ? `Borrowing ${gbp(debt)}` : `${b.bank.length} account${b.bank.length === 1 ? '' : 's'}`} />
@@ -428,12 +415,12 @@ function FinanceOverview({ filter, year }) {
       {b.unexplained.count > 0 && (
         <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then Fetch now.</Notice>
       )}
-      <Card title="Money in and out by month" subtitle={`${b.label} tax year · Click any month to view transactions`}>
+      <Card title="Money in and out by month" subtitle={`${period.label} · Click any month to view transactions`}>
         <ClickableMonthsChart
           months={b.months}
           onSelectMonth={(ym) => {
             const range = monthRange(ym);
-            if (range) navigate(`/finance/bank?from=${range.from}&to=${range.to}`);
+            if (range) navigate(`/finance/bank?from=${range.from < period.from ? period.from : range.from}&to=${range.to > period.to ? period.to : range.to}`);
           }}
         />
       </Card>
@@ -567,15 +554,11 @@ function VacancyReportCard({ state, label }) {
 }
 
 /** F-52: Balance sheet for the fiscal year with Full year / Split by quarter / Split by month toggle. */
-function BalanceSheet({ filter }) {
-  const currentStart = () => {
-    const t = todayIso();
-    return t.slice(5) >= '04-06' ? Number(t.slice(0, 4)) : Number(t.slice(0, 4)) - 1;
-  };
-  const [year, setYear] = useState(currentStart());
-  const [granularity, setGranularity] = useState('full');
-  const years = [currentStart(), currentStart() - 1, currentStart() - 2, currentStart() - 3];
-  const query = { ...filter, tax_year: year, granularity };
+function BalanceSheet({ filter, period }) {
+  const [split, setSplit] = useState('full');
+  const fullYear = period.key.length===4;
+  const granularity = fullYear ? split : 'full';
+  const query = { ...filter, from:period.from, to:period.to, granularity };
   const bs = useLoad(() => api.get('/api/reports/balance-sheet', query), JSON.stringify(query));
 
   if (bs.loading && !bs.data) return <Loading />;
@@ -601,32 +584,16 @@ function BalanceSheet({ filter }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Fiscal year">
-          {years.map((y) => (
-            <button
-              key={y}
-              type="button"
-              aria-pressed={y === year}
-              onClick={() => setYear(y)}
-              className={cx(
-                'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition',
-                y === year ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink',
-              )}
-            >
-              {`${y}/${String(y + 1).slice(2)}`}
-            </button>
-          ))}
-        </div>
-        <Segmented
+        {fullYear && <Segmented
           label="Display period split"
           value={granularity}
-          onChange={setGranularity}
+          onChange={setSplit}
           options={[
             { value: 'full', label: 'Full year' },
             { value: 'quarter', label: 'Split by quarter' },
             { value: 'month', label: 'Split by month' },
           ]}
-        />
+        />}
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
@@ -644,7 +611,7 @@ function BalanceSheet({ filter }) {
       )}
 
       {granularity !== 'full' && chartData.length > 1 && (
-        <Card title="Balance sheet trajectory" subtitle={`${r.taxYear} · ${granularity === 'quarter' ? 'by quarter' : 'by month'}`}>
+        <Card title="Balance sheet trajectory" subtitle={`${period.label} · ${granularity === 'quarter' ? 'by quarter' : 'by month'}`}>
           <div className="h-52 sm:h-64" role="img" aria-label="Assets, liabilities and net equity over the fiscal year">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} barGap={2} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -664,7 +631,7 @@ function BalanceSheet({ filter }) {
 
       <Card padded={false}>
         <TableHeader
-          title={`Balance sheet · ${r.taxYear}`}
+          title={`Balance sheet · ${period.label}`}
           subtitle={granularity === 'full' ? `Position as at ${dayMonth(r.asAt)}` : 'Period-end snapshots (future periods shown as —)'}
         />
         <div className="overflow-x-auto">

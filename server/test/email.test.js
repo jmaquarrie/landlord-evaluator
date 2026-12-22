@@ -25,7 +25,7 @@ const fakeFetch = async (url, init = {}) => {
     }
     const file = body.messages[0].content.includes('You read one document') ? { type: 'Invoice', is_invoice: true, summary: 'Damp works.',
       fields: [{ label: 'Total', value: '£1,245.00' }, { label: 'VAT', value: '£207.50' }, { label: 'Empty', value: '' }], actions: ['Pay by 1 January'] }
-      : body.messages[0].content.includes('You extract supplier invoice details') ? { supplier: 'Sample Damp Co Ltd', amount: 1245, date: '2026-12-18' } : null;
+      : body.messages[0].content.includes('You extract supplier invoice details') ? { supplier: 'Sample Damp Co Ltd', amount: 1245, lines:[{description:'Labour',amount:1000},{description:'Materials',amount:245}], date: '2026-12-18' } : null;
     if (file) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(file) } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }), { headers: { 'content-type': 'application/json' } });
     return new Response(JSON.stringify({ choices: [{ message: { content: 'Thanks, please send the gas certificate.' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }), { headers: { 'content-type': 'application/json' } });
   }
@@ -78,6 +78,13 @@ describe('Email intake', () => {
     expect(email.property_id).toBe(property.id);
     expect(email.contact_id).toBe(null);
     expect(email.proposed).toHaveLength(2);
+    const decisions = (await call('GET','/api/approvals?status=pending&record_id='+email.id)).body;
+    expect(decisions.some(a=>a.payload.action==='add_lines')).toBe(true);
+    expect((await call('GET','/api/approvals?record_id=nonexistent')).body).toEqual([]);
+    const waiting = async filter=>(await call('GET','/api/email/counts?waiting=true&'+filter)).body;
+    expect(await waiting('property_id='+property.id)).toEqual({emails:1,calls:0});
+    expect(await waiting('entity_id=unrelated')).toEqual({emails:0,calls:0});
+    expect((await call('GET','/api/email?status=unread&property_id='+property.id)).body.map(e=>e.id)).toEqual([email.id]);
     expect(email.draft_id).toBeTruthy();
     // Nobody joins Contacts by themselves: not the sender, not people in copy.
     expect((await call('GET', '/api/contacts')).body).toEqual([]);
@@ -653,6 +660,12 @@ describe('Inboxes and files on an email (F-289, F-290)', () => {
     expect(asked.length).toBe(before + 1);
     expect((await call('GET', `/api/email/${mail.id}`)).body.attachments[0].details.type).toBe('Invoice');
     const invoice = (await call('POST', `/api/email/${mail.id}/extract-invoice`, { attachment_id: att.id })).body;
+    const saved = (await call('POST',`/api/email/${mail.id}/confirm-invoice`,invoice.proposed)).body;
+    expect(saved.invoice.items.map(i=>i.price)).toEqual([1000,245]);
+    expect(saved.invoice).toMatchObject({source_attachment_id:att.id,source_email_id:mail.id});
+    const invoices = (await call('GET','/api/freeagent/invoices')).body;
+    expect(invoices.find(i=>i.id===saved.invoice.id).files).toEqual([{filename:att.filename,id:att.id}]);
+    expect((await call('GET',`/api/email/${mail.id}`)).body.invoices[0].id).toBe(saved.invoice.id);
     expect(invoice).toMatchObject({ unread: [], proposed: { supplier: 'Sample Damp Co Ltd', amount: 1245, property_id: property.id, attachment_id: att.id } });
   });
 });

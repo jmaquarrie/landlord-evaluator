@@ -73,6 +73,7 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
     bank: bank.map((b) => ({ ...b, current_balance: b.current_balance == null ? null : Number(b.current_balance) })),
     unexplained: { count: unexplained.n, total: round2(Number(unexplained.total)) },
     lineCount: lines.length,
+    ...(detail==='property' && propertyId && {lines:lines.filter(l=>l.property_id===propertyId)}),
     ...(['income','costs'].includes(detail) && {lines:lines.filter(l=>
       (!propertyId || l.property_id===propertyId) && l.capital_or_revenue!=='capital' && (Number(l.amount)>=0)===(detail==='income'))}),
   };

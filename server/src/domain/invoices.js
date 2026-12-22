@@ -135,17 +135,18 @@ export async function syncInvoices(db, cfg, entityId, { fetchImpl = fetch, actor
     if (!inv.url) continue;
     const f = fromFreeagent(inv);
     const existing = (await db.query('SELECT id, contact_name FROM invoices WHERE freeagent_url = $1', [inv.url])).rows[0];
+    const items = (inv.invoice_items || []).map((it) => ({ description: it.description, item_type: it.item_type, quantity: num(it.quantity), price: num(it.price), sales_tax_rate: num(it.sales_tax_rate) }));
     if (existing) {
       await db.query(
-        `UPDATE invoices SET status = $2, reference = $3, total_value = $4, due_value = $5, due_on = $6, currency = $7, dated_on = coalesce($8, dated_on), updated_at = now()
+        `UPDATE invoices SET status = $2, reference = $3, total_value = $4, due_value = $5, due_on = $6, currency = $7, dated_on = coalesce($8, dated_on), items=coalesce($9::jsonb,items), updated_at = now()
           WHERE id = $1`,
-        [existing.id, f.status, f.reference, f.total_value, f.due_value, f.due_on, f.currency, inv.dated_on || null],
+        [existing.id, f.status, f.reference, f.total_value, f.due_value, f.due_on, f.currency, inv.dated_on || null, Array.isArray(inv.invoice_items) ? JSON.stringify(items) : null],
       );
     } else {
       if (inv.contact && !names.has(inv.contact)) {
         try { names.set(inv.contact, faName((await client.get(inv.contact)).contact || {})); } catch { names.set(inv.contact, null); }
       }
-      const items = (inv.invoice_items || []).map((it) => ({ description: it.description, item_type: it.item_type, quantity: num(it.quantity), price: num(it.price), sales_tax_rate: num(it.sales_tax_rate) }));
+
       await db.query(
         `INSERT INTO invoices (id, entity_id, freeagent_url, freeagent_contact, contact_name, reference, dated_on, due_on, payment_terms_in_days,
            status, total_value, due_value, currency, items, comments, created_by)
@@ -185,7 +186,10 @@ export async function listInvoices(db, { entityId = null, propertyId = null, con
   if (contactId) where.push(`i.contact_id = $${params.push(contactId)}`);
   params.push(Math.min(1000, Number(limit) || 200));
   const rows = (await db.query(
-    `SELECT i.*, p.name AS property_name, f.subdomain, f.environment FROM invoices i
+    `SELECT i.*, p.name AS property_name, f.subdomain, f.environment,
+            (SELECT json_agg(json_build_object('id',a.id,'filename',a.filename)) FROM attachments a
+             WHERE a.email_id=i.source_email_id AND (i.source_attachment_id IS NULL OR a.id=i.source_attachment_id)) AS files
+       FROM invoices i
        LEFT JOIN properties p ON p.id = i.property_id LEFT JOIN freeagent_connections f ON f.entity_id = i.entity_id
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY i.dated_on DESC, i.created_at DESC LIMIT $${params.length}`,
     params,

@@ -1,36 +1,47 @@
 name: Version merged PR
 on:
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Merge commit to retry
+        required: true
 permissions:
   contents: write
+  pull-requests: read
 jobs:
   release:
-    if: github.event.pull_request.merged == true
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      # Only run code from the trusted default branch. Never check out a PR head.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: main
           fetch-depth: 0
       - name: Bump once per merge
         env:
-          PR: ${{ github.event.pull_request.number }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          MERGED: ${{ github.event.pull_request.merge_commit_sha }}
+          GH_TOKEN: ${{ github.token }}
+          MERGED: ${{ inputs.sha || github.sha }}
         run: |
           set -eu
-          # The installation PR already ships 0.1.1.
-          if ! git cat-file -e "$BASE:.github/workflows/version.yml" 2>/dev/null && git diff --name-only "$BASE" "$MERGED" | grep -qx '.github/workflows/version.yml'; then exit 0; fi
+          [[ "$MERGED" =~ ^[a-f0-9]{40}$ ]]
+          git merge-base --is-ancestor "$MERGED" HEAD
+          gh api "repos/$GITHUB_REPOSITORY/commits/$MERGED/pulls" |
+            jq --arg sha "$MERGED" '[.[] | select(.base.ref=="main" and .merged_at and .merge_commit_sha==$sha)][0]' > "$RUNNER_TEMP/pr.json"
+          PR=$(jq -r '.number // empty' "$RUNNER_TEMP/pr.json")
+          if [ -z "$PR" ]; then echo "No merged PR for $MERGED"; exit 0; fi
+          # A release that already advances the manifest supplies its own version.
+          before=$(git show "$MERGED^1:package.json" | jq -r .version)
+          after=$(git show "$MERGED:package.json" | jq -r .version)
+          if [ "$before" != "$after" ]; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for attempt in 1 2 3 4 5 6; do
             git fetch origin main
             git switch --detach origin/main
             if [ -n "$(git log -1 --format=%H --grep="^NectarOS release for PR #$PR$" origin/main -- package.json)" ]; then exit 0; fi
-            version=$(node scripts/bump-version.mjs)
+            version=$(node scripts/bump-version.mjs "$RUNNER_TEMP/pr.json")
             git add package.json package-lock.json
             git commit -m "Release v$version" -m "NectarOS release for PR #$PR"
             if git push origin HEAD:main; then exit 0; fi
