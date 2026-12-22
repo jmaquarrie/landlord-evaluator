@@ -742,7 +742,7 @@ function ProvidersCard({ canEdit }) {
             <h4 className="font-semibold">Integration health</h4>
             <p className="mb-2 text-xs text-muted">Saved settings and recent reports. This check places no calls and sends no messages.</p>
             <dl className="grid gap-x-5 sm:grid-cols-2">
-              {[...vapiStatus.checks, ['Last Vapi report', vapiStatus.last.report ? new Date(vapiStatus.last.report).toLocaleString('en-GB') : 'None received'],
+              {[...vapiStatus.checks, ['Last verified Vapi report', vapiStatus.last.report ? new Date(vapiStatus.last.report).toLocaleString('en-GB') : 'None received'],
                 ['Last transcript',vapiStatus.last.transcript ? new Date(vapiStatus.last.transcript).toLocaleString('en-GB') : 'None received']].map(([key,value]) =>
                 <div key={key} className="flex justify-between gap-3 border-t border-line py-2">
                   <dt>{key}</dt><dd className="text-right font-medium">{value}</dd>

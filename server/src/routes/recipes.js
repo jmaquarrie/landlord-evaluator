@@ -655,8 +655,8 @@ export default async function recipeRoutes(
     const secrets = await getProviderSecrets(db, env);
     const cfg = await recipeProviderSettings(db,env);
     const calendar = await setting(db, 'calendar_sync') || {};
-    const { rows: [last] } = await db.query(`SELECT max(created_at) AS report,
-      max(created_at) FILTER (WHERE jsonb_array_length(transcript)>0) AS transcript
+    const { rows: [last] } = await db.query(`SELECT max(verified_report_at) AS report,
+      max(verified_report_at) FILTER (WHERE jsonb_array_length(transcript)>0) AS transcript
       FROM call_records WHERE provider='vapi' AND status<>'queued'`);
     const status = {
       configured: Boolean(secrets.vapiApiKey), assistants: [], phoneNumbers: [],
@@ -1416,9 +1416,9 @@ export default async function recipeRoutes(
       if (parsed.type === 'status-update') {
         return { ok: true, type: 'status-update', providerCallId: parsed.providerCallId, status: parsed.status };
       }
-      if (parsed.type === 'end-of-call-report' || parsed.providerCallId) {
+      if (parsed.type === 'end-of-call-report') {
         if (!parsed.providerCallId) throw badRequest('Missing Vapi call ID');
-        const saved = await processCallEvent(db, parsed, {
+        const saved = await processCallEvent(db, {...parsed,verifiedReport:Boolean(secrets.vapiWebhookSecret)}, {
           providers,
           notify,
           onStepWake: (c) => handleCallStepWake(db, c, { providers, baseUrl: baseUrlOf(req) }),
