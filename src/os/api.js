@@ -160,6 +160,11 @@ export function useLoad(loader, key, { remember: keep = false } = {}) {
     run();
     return () => { requestId.current += 1; };
   }, [run]);
+  // The assistant changed something behind this page (AssistantCards.jsx).
+  useEffect(() => {
+    window.addEventListener('nectar:refresh', run);
+    return () => window.removeEventListener('nectar:refresh', run);
+  }, [run]);
   const setData = useCallback((fn) => setState((s) => {
     const data = typeof fn === 'function' ? fn(s.data) : fn;
     if (keep) remember(key, data);

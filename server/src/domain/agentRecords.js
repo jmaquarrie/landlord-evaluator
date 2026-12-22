@@ -117,6 +117,41 @@ export async function inspectRecords(db,{type,id,query,filters={},limit=8,offset
   return result;
 }
 
+/** Record types and the word for one of them, such as contacts: 'contact'. */
+export const recordLabel = type => definition(type).label;
+export const recordRevision = async (db,type,id) => describe(definition(type),await getRecord(db,type,id)).revision;
+
+/** Active records with the same name, email or phone, so asking twice doesn't add someone twice. */
+export async function similarRecords(db,type,fields) {
+  const {r,create,label} = definition(type);
+  const where = [], args = [];
+  const same = (key,sql) => { if (create.includes(key) && typeof fields[key]==='string' && fields[key].trim()) where.push(sql('$'+args.push(fields[key].trim()))); };
+  const exact = key => same(key,p=>'lower(trim('+key+'))=lower('+p+')');
+  exact('name'); exact('title');
+  if (type==='contacts' || type==='companies') {
+    exact('email');
+    same('phone',p=>"length(regexp_replace("+p+",'\\D','','g'))>6 AND right(regexp_replace(phone,'\\D','','g'),10)=right(regexp_replace("+p+",'\\D','','g'),10)");
+  }
+  if (type==='properties') exact('address');
+  if (!where.length) return [];
+  const parent = ['project_id','deal_id'].find(k=>create.includes(k) && fields[k]);
+  const scope = [r.softDelete ? 'deleted_at IS NULL' : '', parent ? parent+'=$'+args.push(fields[parent]) : '',
+    type==='projects' && fields.entity_id ? 'entity_id=$'+args.push(fields.entity_id) : ''].filter(Boolean);
+  const {rows} = await db.query('SELECT * FROM '+r.table+' WHERE ('+where.join(' OR ')+')'+(scope.length?' AND '+scope.join(' AND '):'')+' ORDER BY id LIMIT 5',args);
+  return rows.map(row=>{ const d=describe(definition(type),row); return {type:label,id:d.id,label:d.label,path:d.path,email:row.email,phone:row.phone}; });
+}
+
+/** Make a change the owner asked for, through the same checks a reviewed proposal gets. */
+export async function changeRecord(tx,{type,id,fields,expected},actor) {
+  const a = {kind:'other',executor:'app',record_id:id,payload:{operation:id?'update':'create',type,fields,
+    expected:id ? expected || describe(definition(type),await active(tx,definition(type),id,true)).revision : undefined}};
+  const proposal = await prepareRecordChange(tx,a);
+  const payload = JSON.parse(JSON.stringify(proposal.payload));
+  const saved = await prepareRecordChange(tx,{...a,payload},true,actor);
+  const record = describe(definition(type),await getRecord(tx,type,saved.id));
+  return {type,id:saved.id,label:record.label,path:record.path,revision:record.revision,changes:payload.changes,references:payload.references};
+}
+
 async function write(tx,def,prior,fields,actor) {
   const body = {...fields};
   const data = select(fields,def.data);

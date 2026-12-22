@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { sequenceRecipe } from '../../../src/lib/sequence.js';
 import { chatJson } from '../domain/ai.js';
 import { createApproval, decide } from '../domain/approvals.js';
+import { contactsWithoutAsking } from '../domain/recipes/askFirst.js';
 import { resolveAiForFunction } from '../domain/hermes.js';
 import { planCallNextStep } from '../domain/nextStepAi.js';
 // Recipes, runs, calls & transcription inbox, settings, signed approvals, and public webhooks.
@@ -218,6 +219,11 @@ export default async function recipeRoutes(
     requireOwner(accessOf(req));
     if (accessOf(req).automation) throw forbidden('Sign in to do this.');
   };
+  // An automation can't set a call or text going unless the recipe asks the owner first.
+  const mustAskFirst = (req, recipe) => {
+    if (accessOf(req).automation && contactsWithoutAsking(recipe).length)
+      throw forbidden('This recipe calls or texts someone without asking the owner first. Add an approval step before it, or sign in to run it.');
+  };
   const tickRun = async (req, run) => tickScheduler(db, {
     onlyRunId: run.id,
     providers: await providersFor(Boolean(run.dry_run), req),
@@ -331,6 +337,7 @@ export default async function recipeRoutes(
 
   app.post('/api/recipes', async (req, reply) => {
     requireOwner(accessOf(req));
+    if (req.body?.enabled !== false) mustAskFirst(req, req.body);
     const created = await createRecipe(db, req.body || {}, { actor: actorOf(req) });
     reply.code(201);
     return created;
@@ -377,6 +384,7 @@ export default async function recipeRoutes(
     const recordType = body.record_type || body.recordType || null;
     const recordId = body.record_id || body.recordId || null;
     const dryRun = Boolean(body.dryRun ?? body.dry_run);
+    if (!dryRun) personOnly(req);
 
     let recipe = null;
     if (body.templateId || body.recipeId) {
@@ -523,7 +531,7 @@ export default async function recipeRoutes(
   });
 
   app.post('/api/recipes/calls/one-shot', async (req, reply) => {
-    requireOwner(accessOf(req));
+    personOnly(req);
     const result = await placeOneShotCall(db, req.body || {}, {
       providers: await providersFor(false, req),
       actor: actorOf(req),
@@ -693,11 +701,15 @@ export default async function recipeRoutes(
 
   app.put('/api/recipes/:id', async (req) => {
     requireOwner(accessOf(req));
+    const next = { ...(await getRecipe(db, req.params.id)), ...(req.body || {}) };
+    if (next.enabled !== false) mustAskFirst(req, next);
     return updateRecipe(db, req.params.id, req.body || {}, { actor: actorOf(req) });
   });
 
   app.patch('/api/recipes/:id', async (req) => {
     requireOwner(accessOf(req));
+    const next = { ...(await getRecipe(db, req.params.id)), ...(req.body || {}) };
+    if (next.enabled !== false) mustAskFirst(req, next);
     return updateRecipe(db, req.params.id, req.body || {}, { actor: actorOf(req) });
   });
 
@@ -724,6 +736,7 @@ export default async function recipeRoutes(
     requireOwner(accessOf(req));
     const body = req.body || {};
     if (body.rerun) personOnly(req);
+    if (!body.dryRun) mustAskFirst(req, await getRecipe(db, req.params.id));
     const run = await startRun(db, req.params.id, {
       ...body,
       actor: actorOf(req),
@@ -811,7 +824,7 @@ export default async function recipeRoutes(
   });
 
   app.post('/api/runs/:id/resume', async (req) => {
-    requireOwner(accessOf(req));
+    personOnly(req);
     return resumeRun(db, req.params.id, { actor: actorOf(req) });
   });
 
@@ -821,7 +834,7 @@ export default async function recipeRoutes(
   });
 
   app.post('/api/runs/:id/skip-step', async (req) => {
-    requireOwner(accessOf(req));
+    personOnly(req);
     let stepRunId = req.body?.stepRunId;
     if (!stepRunId) {
       const active = (await db.query(
@@ -938,7 +951,7 @@ export default async function recipeRoutes(
   });
 
   app.post('/api/calls/:id/forward', async (req) => {
-    requireOwner(accessOf(req));
+    personOnly(req);
     return forwardCall(db, req.params.id, {
       to: req.body?.to,
       providers: await providersFor(false, req),
@@ -952,7 +965,7 @@ export default async function recipeRoutes(
   });
 
   app.post('/api/calls/:id/callback', async (req) => {
-    requireOwner(accessOf(req));
+    personOnly(req);
     const res = await callbackFromCall(db, req.params.id, {
       providers: await providersFor(false, req),
       actor: actorOf(req),

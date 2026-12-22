@@ -1,6 +1,6 @@
 # Working across NectarOS with Hermes
 
-Use the **Ask 🤖** bubble from a workspace screen, **Ask AI** on a message or the full Chat page. A saved task has its own Ask Hermes button. The assistant sees the saved record, not unsaved form edits. Turn off page sharing to leave the page out of your next question. This does not revoke the connector's portfolio access.
+Use the **Ask** button from a workspace screen, **Ask AI** on a message or the full Chat page. A saved task has its own Ask AI button. The assistant sees the saved record, not unsaved form edits. Turn off page sharing to leave the page out of your next question. This does not revoke the connector's portfolio access.
 
 Try these requests with your own records.
 
@@ -9,7 +9,18 @@ Try these requests with your own records.
 - From an email, “Find the matching property and propose a valuation using the amount and date in this message.”
 - From a task, “Create a subtask to check the contractor’s insurance.”
 
-Follow the review link to **Today**, check the linked records and changed values, then approve or reject. A pending proposal has made no persistent change to the target record. If the record changes, reject the outdated proposal and ask again.
+Ask makes the change and shows a card with a link and **Undo**. Undo is refused if the record has changed since. It asks first only when a fact is missing or several records match.
+
+- “Add Sam Sample from Sample Roofing” adds the contact and the company, and links them.
+- “Add units £2,400 and worktop £600 to the kitchen project” adds two budget lines.
+- “Email Sam to ask for a quote” shows the email with **Send**, **Edit** and **Discard**. Only those buttons send it. It also waits on Today.
+- “Email Sam, chase after 3 days, then ring” makes a recipe, switched off, and explains each step. You turn it on from its page, and it still asks you before each email, text and call.
+
+Ask has no action to send, call, text, approve, delete, or start a recipe. Settings › AI and Hermes › **Let Ask change records** switches the changes off.
+
+This covers NectarOS. If you have given Hermes its own email or phone tools, NectarOS tells it not to use them but can't block them. Remove those tools from the agent you chat with if you want certainty.
+
+Assistants connected from outside (Hermes on its own, n8n) still propose changes for approval on Today, using the contract below.
 
 ## Deployment
 

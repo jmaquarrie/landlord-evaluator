@@ -172,7 +172,7 @@ export default function TaskEditorModal({
               disabled={busy}
               onClick={() => window.dispatchEvent(new CustomEvent('nectar:ask-task', { detail: task.id }))}
             >
-              Ask Hermes
+              Ask AI
             </Button>
           )}
           {task.id && isOwner && onOneShot && (

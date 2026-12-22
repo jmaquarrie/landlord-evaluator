@@ -273,7 +273,10 @@ MCP server for assistants: `connectors/hermes-mcp/`.
 | GET | `/api/hermes/agents` | Each connection's `/v1/models`; agent id is `connection::model` |
 | GET | `/api/hermes/setup` | `.env` and `config.yaml` lines for Hermes |
 | GET/PATCH/DELETE | `/api/hermes/conversations[/:id]` | Saved chats (`chat_conversations`, `chat_messages`) |
-| POST | `/api/hermes/chat` | `{ conversationId?, message, context?, agent? }`, answers as Server-Sent Events: `start`, `delta`, `done`, `error` |
+| POST | `/api/hermes/chat` | `{ conversationId?, message, context?, agent? }`, answers as Server-Sent Events: `start`, `delta`, `step`, `card`, `done`, `error`. A signed-in owner's message can change records over several rounds (`domain/assistant.js`) |
+| POST | `/api/hermes/conversations/:id/stop` | Stop working on an answer (a person only) |
+| POST | `/api/hermes/actions/:id/undo` | Put back one change the assistant made; 409 if the record has moved on (a person only) |
+| PUT | `/api/hermes/emails/:id` | `{ to, subject, body, mailbox }` edit a drafted email; sending is `/api/approvals/:id/decide` (a person only) |
 
 ### FreeAgent books (`domain/freeagentBooks.js`, `domain/executors.js`)
 
