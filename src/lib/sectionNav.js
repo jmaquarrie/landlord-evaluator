@@ -121,7 +121,10 @@ export const SECTION_BARS = [
   {
     key: 'history',
     title: 'History',
-    tabs: [page('history', 'Activity', '#/history', ['history'])],
+    tabs: [
+      page('history', 'Activity', '#/history', ['history'], { when: (id) => id !== 'logs' }),
+      page('history', 'Logs', '#/history/logs', ['history'], { when: (id) => id === 'logs' }),
+    ],
     extras: [],
   },
 ];

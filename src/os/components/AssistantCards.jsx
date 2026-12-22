@@ -5,8 +5,9 @@ import { Button, Glyph, Input, Modal, Notice, Select, TextBox, TextButton, cx } 
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
 
-const ICON = { email: 'mail', recipe: 'refresh', report: 'note', note: 'note', file: 'clip', statement: 'clip' };
+const ICON = { email: 'mail', call: 'phone', recipe: 'refresh', report: 'note', note: 'note', file: 'clip', statement: 'clip' };
 const STATE = { queued: 'Sent for delivery', sent: 'Sent', failed: 'Not delivered', discarded: 'Discarded', expired: 'Expired', gone: 'No longer available' };
+const CALL_STATE = { placing: 'Placing the call', placed: 'Call placed', failed: 'Call not confirmed', discarded: 'Call cancelled', expired: 'Expired, so nobody was rung', gone: 'No longer available' };
 const show = (v) => (v === null || v === undefined || v === '' ? '—' : Array.isArray(v) ? v.map((x) => (typeof x === 'object' ? x?.text || x?.name || '' : x)).join(', ') : v === true ? 'Yes' : v === false ? 'No' : typeof v === 'object' ? JSON.stringify(v)
   : /^\d{4}-\d\d-\d\d(T|$)/.test(v) ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : String(v));
 
@@ -44,11 +45,12 @@ function Card({ card, onChange }) {
       <div className="flex items-start gap-2">
         <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-brand" aria-hidden="true"><Glyph name={ICON[now.kind] || 'check'} /></span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs text-muted">{now.undone ? `${now.title}, then undone` : now.kind === 'email' && now.state !== 'draft' ? STATE[now.state] : now.title}</p>
+          <p className="text-xs text-muted">{now.undone ? `${now.title}, then undone` : now.kind === 'email' && now.state !== 'draft' ? STATE[now.state] : now.kind === 'call' && now.state !== 'waiting' ? (now.call?.simulated ? 'Practice call only' : CALL_STATE[now.state]) : now.title}</p>
           {d.name && (now.path && !now.undone ? <a href={now.path} className="break-words font-semibold text-brand underline">{d.name}</a> : <p className={cx('break-words font-semibold', off && 'line-through')}>{d.name}</p>)}
         </div>
       </div>
       {now.kind === 'email' && now.email && <EmailPreview email={now.email} />}
+      {now.kind === 'call' && now.call && <CallRequest card={now} busy={busy} run={run} />}
       {now.kind === 'recipe' && !now.undone && <RecipeSteps detail={d} />}
       {now.kind !== 'recipe' && d.body && <p className="mt-2 whitespace-pre-wrap break-words">{d.body}</p>}
       {d.rows?.length > 0 && !now.undone && (
@@ -72,7 +74,7 @@ function Card({ card, onChange }) {
           </div>
         </>
       )}
-      {now.kind !== 'email' && !now.undone && (now.path || now.canUndo) && (
+      {!['email', 'call'].includes(now.kind) && !now.undone && (now.path || now.canUndo) && (
         <div className="mt-2 flex flex-wrap items-center gap-3">
           {now.path && <a href={now.path} className="text-xs font-medium text-brand underline">Open {now.kind === 'note' ? 'property' : ['record', 'file'].includes(now.kind) ? d.type : now.kind}</a>}
           {now.canUndo && <TextButton tone="muted" disabled={busy} onClick={() => run(() => api.post(`/api/hermes/actions/${now.id}/undo`))}>{busy ? 'Undoing…' : 'Undo'}</TextButton>}
@@ -81,6 +83,38 @@ function Card({ card, onChange }) {
       {editing && <EditEmail id={now.approval_id} email={now.email} close={() => setEditing(false)}
         done={(email, state) => { setEditing(false); const next = { ...now, email, state }; setNow(next); onChange?.(next); window.dispatchEvent(new Event('nectar:approvals')); }} />}
     </section>
+  );
+}
+
+/** Who will be rung, on what number and what for. Call now is the only thing that rings them. */
+function CallRequest({ card, busy, run }) {
+  const { call, state } = card;
+  const [brief, setBrief] = useState(null);
+  const decide = (decision, more) => run(async () => {
+    const a = await api.post(`/api/approvals/${card.approval_id}/decide`, { decision, ...more });
+    if (decision === 'reject') return { state: 'discarded' };
+    return { state: a.status === 'done' ? 'placed' : a.status === 'failed' ? 'failed' : 'placing',
+      call: { ...call, brief: a.payload.brief, id: a.result?.callId || null, simulated: Boolean(a.result?.simulated), error: a.result?.error || null } };
+  });
+  return (
+    <>
+      <div className="mt-2 rounded-lg bg-paper p-3">
+        <p className="text-xs"><span className="text-muted">Number</span> {call.to}</p>
+        {brief === null ? <p className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap break-words border-t border-line pt-2">{call.brief}</p>
+          : <TextBox aria-label="What the call is for" className="mt-2 w-full" rows={6} value={brief} onChange={(e) => setBrief(e.target.value)} />}
+      </div>
+      {state === 'placed' && <p className="mt-2 text-xs">{call.simulated
+        ? <>Nobody was rung. Calls are set to simulated in <a className="font-medium text-brand underline" href="#/settings/recipes">Settings › Recipes</a>.</>
+        : <>The summary appears in <a className="font-medium text-brand underline" href={call.id ? `#/calls/${call.id}` : '#/calls'}>Calls</a> when it ends.</>}</p>}
+      {state === 'failed' && <Notice tone="danger">{call.error || 'The call was not confirmed.'}</Notice>}
+      {state === 'waiting' && (
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+          <Button size="sm" disabled={busy} onClick={() => decide('reject', { note: 'Cancelled in chat' })}>Cancel call</Button>
+          {brief === null && <Button size="sm" disabled={busy} onClick={() => setBrief(call.brief)}>Edit</Button>}
+          <Button size="sm" variant="primary" disabled={busy || (brief !== null && !brief.trim())} onClick={() => decide('approve', brief !== null ? { payload: { brief } } : {})}>{busy ? 'Calling…' : 'Call now'}</Button>
+        </div>
+      )}
+    </>
   );
 }
 

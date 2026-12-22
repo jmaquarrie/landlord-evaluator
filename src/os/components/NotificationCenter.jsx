@@ -426,6 +426,8 @@ export function NotificationCenterPanel() {
         });
         if (res?.status === 'failed') {
           setActionError(new Error(res.result?.error || 'The approved action failed. Check approval history.'));
+        } else if (res?.payload?.action === 'place_call' && res.result?.simulated) {
+          setActionError(new Error('Nobody was rung. Calls are set to simulated in Settings › Recipes.'));
         }
         window.dispatchEvent(new Event('nectar:approvals'));
       } else if (action.id === 'email_done') {

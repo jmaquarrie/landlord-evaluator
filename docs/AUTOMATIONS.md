@@ -135,7 +135,11 @@ full BRR score instead. Tune in Settings > Rules (`digest`, `listing_intake`) an
 
 The rule: an assistant may read anything and draft anything, but whatever leaves the system
 (an email, a message) or changes money (posting to the books, FreeAgent) goes through the
-approval queue first. The app never carries out an approved item itself; the executor does.
+approval queue first. The executor carries out an approved item. Items with executor
+`app`, such as a phone call, are done by NectarOS the moment you approve.
+
+A phone call is `{ "kind": "call", "payload": { "contactId": "<id>", "brief": "..." } }`. The number comes
+from the saved contact. If it can't be made yet (call hours, daily limit, paused), it stays waiting and says why.
 
 1. **Propose**: `POST /api/approvals` with the automation token and `X-Actor: hermes`:
    ```json

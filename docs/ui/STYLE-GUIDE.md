@@ -76,6 +76,7 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 
 - **List pages** use the section bar: section name, tabs, (i), page buttons, settings icon. Pass
   `info` and `actions` to `PageHeader` and it puts them there. Don't add a second header row.
+  On a phone the tabs stay on one line in their box and the page's buttons sit under it, outside the box.
 - **Record pages** have their own header: name, one line of facts, then on the right, in this order:
   status and owner chips, view switch, other buttons, Actions menu, main button ✓.
 - `BackLink` sits above the name and says the list ("Contacts"), not "Back".

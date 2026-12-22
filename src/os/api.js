@@ -2,6 +2,7 @@
 // (Settings > Server, saved in this browser).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiBase, getServerConfig } from '../state/sync.js';
+import { logEvent } from './appLog.js';
 
 export class ApiError extends Error {
   constructor(status, message, details) {
@@ -34,6 +35,7 @@ export async function request(method, path, body, { query, cfg = getServerConfig
   } catch {
     data = reply.text;
   }
+  if (!reply.ok) logEvent(`${method} ${path.split('?')[0]} refused: ${data?.error || reply.status}`, { level: reply.status >= 500 ? 'error' : 'warning', details: { status: reply.status } });
   if (!reply.ok) throw new ApiError(reply.status, data?.error || `Server replied ${reply.status}`, data?.details);
   if (method !== 'GET' && /^\/api\/(?:properties|property-ownership|investor\/complete|import)(?:\/|$)/.test(path)) {
     window.dispatchEvent(new Event('nectar:properties'));
@@ -58,7 +60,8 @@ async function send(url, method, body, cfg, signal) {
       },
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
-  } catch {
+  } catch (e) {
+    if (e?.name !== 'AbortError') logEvent(`Couldn't reach the server: ${method} ${url.split('?')[0]}`, { level: 'error', details: { reason: e?.message } });
     throw new ApiError(0, "Can't reach the server. Check the address and that it's running.");
   }
   return { ok: res.ok, status: res.status, text: await res.text() };

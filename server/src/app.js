@@ -20,6 +20,8 @@ import reportRoutes from './routes/reports.js';
 import lenderPackRoutes from './routes/lenderPack.js';
 import reportBuilderRoutes from './routes/reportBuilder.js';
 import historyRoutes from './routes/history.js';
+import logRoutes from './routes/logs.js';
+import { createLogs, jobLogger, watchServer } from './domain/logs.js';
 import prospectingRoutes from './routes/prospecting.js';
 import agentRoutes, { askAiConfig } from './routes/agent.js';
 import planningRoutes from './routes/planning.js';
@@ -52,7 +54,9 @@ import { sessionFromToken, usersExist } from './domain/auth.js';
  * @param {boolean} [opts.runAlerts]         send the daily brief and urgent alerts to people's phones
  */
 export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey, freeagent, agent = {}, runScheduled = false, runEngagement = false, runRecipes = false, runAlerts = false }) {
-  const app = Fastify({ logger, bodyLimit: 20 * 1024 * 1024 });
+  const logs = createLogs(db);
+  const app = Fastify({ logger: logger === true ? jobLogger(logs) : logger, bodyLimit: 20 * 1024 * 1024 });
+  watchServer(app, logs);
 
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
     req.rawBody = body;
@@ -141,6 +145,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
       return reply.code(400).send({ error: err.message, code: err.code });
     }
     if (err.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.message });
+    req.crash = err;
     req.log.error(err);
     return reply.code(500).send({ error: 'Server error' });
   });
@@ -162,6 +167,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(lenderPackRoutes, { db, storage });
   await app.register(reportBuilderRoutes, { db });
   await app.register(historyRoutes, { db });
+  await app.register(logRoutes, { db, logs });
   await app.register(prospectingRoutes, { db, fetchImpl, askAi: agent.askAi !== undefined ? agent.askAi : askAiConfig() });
   await app.register(planningRoutes, { db });
   await app.register(feedbackRoutes, { db });

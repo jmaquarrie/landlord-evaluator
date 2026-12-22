@@ -152,7 +152,14 @@ export function createServer({ url, token, actor = 'hermes', fetchImpl } = {}) {
   tool('list_approvals', 'Items in the approval queue.', { status: z.enum(['pending', 'approved', 'rejected', 'done', 'failed', 'expired']).optional() }, async ({ status }) =>
     api('GET', `/api/approvals${q({ status })}`));
 
-  tool('propose', 'Propose an action for a person to approve (an email to send, a task, a ledger change). Nothing happens until approved.', {
+  tool('propose_call', 'Ask the owner to approve one phone call to a saved contact. NectarOS rings the saved number itself as soon as the owner approves, so do nothing else. Use this for every single call, never propose. Find the contact_id with find_contacts.', {
+    contact_id: z.string(), brief: z.string().max(6000).describe('What to say, ask and find out, with the facts needed'), property_id: z.string().optional(),
+  }, async ({ contact_id: contactId, brief, property_id: propertyId }) => {
+    const a = await api('POST', '/api/approvals', { kind: 'call', payload: { contactId, brief, propertyId } });
+    return { status: a.status, title: a.title, review: '#/today?approval=' + encodeURIComponent(a.id) };
+  });
+
+  tool('propose', 'Propose an action for a person to approve (an email to send, a task, a ledger change). Not for phone calls: use propose_call. Texts need a recipe. Nothing happens until approved.', {
     kind: z.enum(['email', 'message', 'ledger', 'freeagent', 'task', 'payment', 'other']),
     title: z.string().max(200), summary: z.string().max(4000), payload: z.record(z.string(), z.any()).optional(),
     record_type: z.string().optional(), record_id: z.string().optional(), executor: z.string().optional(),

@@ -306,7 +306,7 @@ export async function listNotifications(
         } else {
           actions.push({
             id: 'approve',
-            label: a.payload?.action === 'send_email' ? 'Send' : 'Approve',
+            label: a.payload?.action === 'send_email' ? 'Send' : a.payload?.action === 'place_call' ? 'Call now' : 'Approve',
             kind: 'api',
             variant: 'primary',
           });
