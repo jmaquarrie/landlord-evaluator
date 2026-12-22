@@ -582,6 +582,17 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
   );
 }
 
+/** One icon in the row at the foot of the sidebar. The name shows on hover and to screen readers. */
+function SidebarIcon({ label, href, on, onClick, children }) {
+  const Tag = href ? 'a' : 'button';
+  return (
+    <Tag href={href} type={href ? undefined : 'button'} title={label} aria-label={label} aria-current={on ? 'page' : undefined} onClick={onClick}
+      className={cx('flex h-9 flex-1 items-center justify-center rounded-lg transition', on ? 'bg-white/[0.11] text-brand-bright ring-1 ring-inset ring-white/10' : 'text-white/60 hover:bg-white/[0.07] hover:text-white')}>
+      {children}
+    </Tag>
+  );
+}
+
 function Sidebar({ active, onNavigate }) {
   const session = useSession();
   const [menu,setMenu]=useState(null);
@@ -596,11 +607,12 @@ function Sidebar({ active, onNavigate }) {
   const summary=useResearchSummary(session.isOwner);
   const count=summary.data?.newCount || 0;
   const badge=count>0 && <span className="ml-auto rounded-full bg-brand-bright px-2 text-xs font-bold text-ink">{count}</span>;
+  const leave = () => { setMenu(null); onNavigate?.(); };
   const item = (n) => (
     <a
       key={n.id}
       href={n.href}
-      onClick={()=>{setMenu(null);onNavigate?.();}}
+      onClick={leave}
       aria-current={active === n.id ? 'page' : undefined}
       className={cx(
         'relative flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium transition',
@@ -678,16 +690,12 @@ function Sidebar({ active, onNavigate }) {
       </nav>
       <div className="mt-auto flex flex-col gap-1 border-t border-white/10 pt-2.5">
         <SidebarWorkspaceCard onNavigate={onNavigate} />
-        {session.isOwner && item(byId.history)}
-        <div className="flex items-center gap-1">
-          <div className="min-w-0 flex-1">{item(byId.settings)}</div>
-          <button
-            type="button"
-            title="Edit menu" aria-label="Edit menu" onClick={() => { setMenu(null); setEditOpen(true); }}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white/55 transition hover:bg-white/[0.07] hover:text-white"
-          >
+        <div className="flex gap-1">
+          {session.isOwner && <SidebarIcon label="History" href={byId.history.href} on={active === 'history'} onClick={leave}>{byId.history.icon}</SidebarIcon>}
+          <SidebarIcon label="Settings" href={byId.settings.href} on={active === 'settings'} onClick={leave}>{byId.settings.icon}</SidebarIcon>
+          <SidebarIcon label="Edit menu" onClick={() => { setMenu(null); setEditOpen(true); }}>
             {icon(<><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" /></>)}
-          </button>
+          </SidebarIcon>
         </div>
         <StatusCard />
       </div>

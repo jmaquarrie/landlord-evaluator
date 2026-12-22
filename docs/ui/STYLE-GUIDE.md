@@ -143,6 +143,8 @@ robot belongs to Ask.
 - Can't be used now: grey. Not allowed for this person: hidden.
 - One extra action is a button, not a menu.
 
+- Foot of the sidebar: History, Settings and Edit menu are icons on one row, named on hover.
+
 ## Things that open in place
 
 - `Caret` points right when closed and down when open ✓. `<details>` gets the same arrow by itself.
