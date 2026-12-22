@@ -482,6 +482,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
   const [convo, setConvo] = useState(() => sessionStorage.getItem(`email-chat:${id}`) || null);
   const [newTag, setNewTag] = useState('');
   const [addingNewTag, setAddingNewTag] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [extractingInvoice, setExtractingInvoice] = useState(false);
   const [proposedInvoice, setProposedInvoice] = useState(null);
   const [confirmingInvoice, setConfirmingInvoice] = useState(false);
@@ -493,6 +494,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
     setConvo(sessionStorage.getItem(`email-chat:${id}`) || null);
     setChat(false);
     setAddingContact(false);
+    setEditing(false);
     setProposedInvoice(null);
     setInvoiceSaved(null);
     setStatementResult(null);
@@ -613,6 +615,9 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
   // Counted from the timeline below, so the whole conversation is what is on screen.
   const inTodo = (d.timeline || []).filter((m) => ['new', 'read'].includes(m.status)).length;
   const archived = (d.timeline || []).filter((m) => m.status === 'done').length;
+  const reminder = e.remind_at && ['new', 'read'].includes(e.status)
+    && (new Date(e.remind_at) > new Date() ? `Later · ${remindLabel(e.remind_at)}` : 'Reminder');
+  const place = placeOf(e, targets.data);
   const archiveAll = () => onBulk({ ids: [id], action: 'archive', conversation: true }, 'archived');
   const active = d.drafts.find((x) => ['proposed', 'draft', 'failed'].includes(x.status));
   return (
@@ -665,14 +670,25 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
           </div>
         </div>
 
-        {/* What is known about it: one labelled line each on a phone, side by side when there is room. */}
-        <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5">
+        {/* What is known about it. A phone shows it as one short line; Edit opens the same fields a computer always shows. */}
+        {!editing && (
+          <div role="group" aria-label="Details" className="mt-3 flex items-center gap-2 border-t border-line pt-2 sm:hidden">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-xs">
+              <ConversationTag email={e} />
+              {reminder && <Tag tone="accent">{reminder}</Tag>}
+              {place ? <a className="max-w-full truncate font-medium text-brand hover:underline" href={place.href}>{place.name}</a> : <span className="text-muted">No property</span>}
+              {emailTags.map((t) => <Tag key={t} tone={tagTone(t)}>#{t}</Tag>)}
+            </div>
+            <TextButton aria-label="Edit property and tags" onClick={() => setEditing(true)}>Edit</TextButton>
+          </div>
+        )}
+        <div className={cx(editing ? 'flex' : 'hidden sm:flex', 'mt-3 flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5')}>
           {(e.conversation_status || e.remind_at) && (
             <EmailFact label="Status">
               <ConversationTag email={e} />
-              {e.remind_at && ['new', 'read'].includes(e.status) && (
+              {reminder && (
                 <Tag tone="accent">
-                  {new Date(e.remind_at) > new Date() ? `Later · ${remindLabel(e.remind_at)}` : 'Reminder'}
+                  {reminder}
                   <IconButton icon="close" label="Clear reminder" className="ml-1" onClick={() => patch({ remind_at: null })} />
                 </Tag>
               )}
@@ -732,6 +748,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged,
             </form>
           )}
           </EmailFact>
+          {editing && <Button size="sm" className="self-start sm:hidden" onClick={() => setEditing(false)}>Done</Button>}
         </div>
         {e.reply_kind==='bounce' && <p className="mt-2 text-sm text-muted">Check the address and review any scheduled chasers.</p>}
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 empty:hidden">
@@ -904,14 +921,26 @@ function AddContactModal({ email, onClose, onSaved }) {
   );
 }
 
+const PLACES = [
+  { label: 'MY PROPERTIES', key: 'property_id', list: 'properties', path: 'property' },
+  { label: 'OPPORTUNITIES', key: 'deal_id', list: 'deals', path: 'deal' },
+  { label: 'PROSPECTS', key: 'candidate_id', list: 'candidates', path: 'deal-inbox' },
+];
+/** The property, deal or prospect an email is linked to: its name and page. */
+function placeOf(email, options) {
+  const group = PLACES.find(g => email[g.key]);
+  if (!group) return null;
+  const id = email[group.key];
+  const row = options?.[group.list]?.find(r => r.id === id);
+  return { id, name: row ? targetName(row) : email.property_name || 'Linked listing',
+    href: '#/' + group.path + '/' + encodeURIComponent(id) + (group.key === 'property_id' ? '/activity' : '') };
+}
+
 function PropertySelect({ email, options, onChange }) {
-  const groups = [
-    { label: 'MY PROPERTIES', key: 'property_id', rows: options?.properties, path: 'property' },
-    { label: 'OPPORTUNITIES', key: 'deal_id', rows: options?.deals, path: 'deal' },
-    { label: 'PROSPECTS', key: 'candidate_id', rows: options?.candidates, path: 'deal-inbox' },
-  ];
+  const groups = PLACES.map(g => ({ ...g, rows: options?.[g.list] }));
   const current = groups.find(g => email[g.key]);
-  const id = current && email[current.key];
+  const place = placeOf(email, options);
+  const id = place?.id;
   const select = value => {
     const group = groups.find(g => value.startsWith(g.key + ':'));
     onChange(group ? { [group.key]: value.slice(group.key.length + 1) } : { property_id: null });
@@ -925,13 +954,13 @@ function PropertySelect({ email, options, onChange }) {
           <optgroup key={g.key} label={g.label}>
             {g.rows?.map(row => <option key={row.id} value={g.key + ':' + row.id}>{targetName(row)}</option>)}
             {g === current && !g.rows?.some(row => row.id === id) &&
-              <option value={g.key + ':' + id}>{email.property_name || 'Linked listing'}</option>}
+              <option value={g.key + ':' + id}>{place.name}</option>}
           </optgroup>
         ))}
         <option value="">No property</option>
       </Picker>
       {current && <a className="whitespace-nowrap text-xs font-medium text-brand hover:underline"
-        href={'#/' + current.path + '/' + encodeURIComponent(id) + (current.key === 'property_id' ? '/activity' : '')}>Open</a>}
+        href={place.href}>Open</a>}
     </span>
   );
 }

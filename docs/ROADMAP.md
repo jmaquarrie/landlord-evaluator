@@ -313,7 +313,7 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] Repairs followed from the agent's email to the paid invoice (`server/src/domain/maintenance.js`).
 - [x] One set of headings, buttons and menus, with a [style guide](ui/STYLE-GUIDE.md) checked by a test.
 - [x] The same for fields, tables, boxes, text sizes, icons and pop-ups; no browser pop-ups left.
-- [x] Email: one row of buttons, with property, tags and status on their own labelled lines. A whole conversation can be archived, with Undo.
+- [x] Email: one row of buttons, with property, tags and status below (one short line with Edit on a phone). A whole conversation can be archived, with Undo.
 - [ ] Tasks page: load long lists in pages.
 - [ ] Side panels: open a record beside its list.
 

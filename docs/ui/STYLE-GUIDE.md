@@ -107,7 +107,7 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 - **Decisions** are the one exception: Approve, then Reject, on every card. Habit must not press the
   wrong one.
 - An open item has at most three buttons on one line on a phone, the last being Actions. Facts you can
-  change, such as property and tags, go on labelled lines below, never among the buttons.
+  change, such as property and tags, go below, never among the buttons: labelled fields on a computer, one short line with Edit on a phone.
 - "New" in the top bar is on every page, so it is white.
 
 ## Form fields
