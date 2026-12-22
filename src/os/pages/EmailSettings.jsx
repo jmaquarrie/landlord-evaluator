@@ -306,7 +306,7 @@ function RepliesCard({ form, set, canEdit }) {
             value={String(form.examples ?? 6)} onChange={(v) => set({ examples: Number(v) || 0 })} />
           <TextInput label="Follow up after (days)" type="number" min={0} step={1} disabled={!canEdit} info="Shows on Today when no one has replied"
             value={String(form.followUpDays ?? 0)} onChange={(v) => set({ followUpDays: Number(v) })} />
-          <TextInput label="Remind me at" type="time" disabled={!canEdit} info="Time of day used by Remind me later: tomorrow, next week and in a month"
+          <TextInput label="Remind me at" type="time" disabled={!canEdit} info="Time of day used by Remind me: tomorrow, next week and in a month"
             value={form.remindAt || '09:00'} onChange={(remindAt) => set({ remindAt })} />
           <Select label="Approved emails sent by" disabled={!canEdit} value={form.sendVia || 'hermes'} onChange={(sendVia) => set({ sendVia })}
             options={[{ value: 'n8n', label: 'n8n' }, { value: 'hermes', label: 'Hermes' }]} />

@@ -3,8 +3,8 @@ import { Button, Input } from '../../components/ui.jsx';
 import { localInputValue, remindLabel, remindOptions } from '../../lib/remind.js';
 import ObjectActions from './ObjectActions.jsx';
 
-/** "Remind me later" with quick times and a date picker. onPick gets an ISO time. */
-export default function RemindMenu({ onPick, remindAt, label = 'Remind me later', disabled, children }) {
+/** "Remind me" with quick times and a date picker. onPick gets an ISO time. */
+export default function RemindMenu({ onPick, remindAt, label = 'Remind me', disabled, children }) {
   const options = remindOptions(new Date(), remindAt);
   const [custom, setCustom] = useState('');
   const valid = custom && new Date(custom) > new Date();

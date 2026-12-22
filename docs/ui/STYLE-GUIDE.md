@@ -88,6 +88,8 @@ Text sizes ✓. Never write a size in pixels.
 - **Dialogs:** Delete far left, then Cancel, then the main button ✓.
 - **Decisions** are the one exception: Approve, then Reject, on every card. Habit must not press the
   wrong one.
+- An open item has at most three buttons on one line on a phone, the last being Actions. Facts you can
+  change, such as property and tags, go on labelled lines below, never among the buttons.
 - "New" in the top bar is on every page, so it is white.
 
 ## Form fields

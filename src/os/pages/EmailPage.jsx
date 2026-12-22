@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import EmailFiles from '../components/EmailFiles.jsx';
 import RemindMenu from '../components/RemindMenu.jsx';
 import { initials } from '../format.js';
@@ -39,6 +39,16 @@ function KnownContact({ contact, small }) {
       className={cx('flex shrink-0 items-center justify-center rounded-full bg-brand-soft font-bold text-brand', small ? 'h-6 w-6 text-2xs' : 'h-9 w-9 text-sm')}>
       <span aria-hidden="true">{initials(contact.name)}</span><span className="sr-only">In Contacts: </span>
     </span>
+  );
+}
+
+/** One labelled line under an email's header. Labels line up on a phone. */
+function EmailFact({ label, children }) {
+  return (
+    <div role="group" aria-label={label} className="flex min-w-0 items-start gap-2">
+      <span className="w-16 shrink-0 text-xs leading-7 text-muted sm:w-auto">{label}</span>
+      <div className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-1.5">{children}</div>
+    </div>
   );
 }
 
@@ -238,6 +248,12 @@ function Email({ id }) {
     }
   };
   const pickedIds = picked.map((e) => e.id);
+  const undoBar = undo && (
+    <div role="status" className="flex items-center justify-between gap-2 border-b border-line bg-brand-soft px-3 py-1.5 text-xs text-ink">
+      <span>{undo.message}</span>
+      <TextButton disabled={bulkBusy} onClick={() => bulk({ action: 'restore', items: undo.items })}>Undo</TextButton>
+    </div>
+  );
   const laterCount = counts.data?.later || 0;
 
   const draftsCount = counts.data?.drafts || 0;
@@ -316,6 +332,8 @@ function Email({ id }) {
         {filtered && <Button size="sm" variant="ghost" onClick={clearQueryBuilder}>Clear filters</Button>}
       </div>
       </div>
+      {/* On a phone the list is hidden behind the open email, so its messages show here. */}
+      {selected && (undo || problem) && <div className="mb-2 overflow-hidden rounded-lg lg:hidden">{undoBar}<ErrorNotice error={problem} /></div>}
       <ErrorNotice error={list.error} onRetry={list.reload} />
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <Card padded={false} className={cx('self-start lg:sticky lg:top-14 lg:max-h-[calc(100dvh-4.5rem)] lg:overflow-y-auto', selected && 'hidden lg:block')}>
@@ -332,17 +350,15 @@ function Email({ id }) {
                     : <Button size="sm" disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'archive' }, 'archived')}>Archive</Button>}
                   <RemindMenu disabled={bulkBusy} remindAt={prefs.data?.remindAt}
                     onPick={(at) => bulk({ ids: pickedIds, action: 'later', remind_at: at }, `put off until ${remindLabel(at)}`)} />
+                  <ActionsMenu icon="more" label="More for selected emails" disabled={bulkBusy} items={[status === 'done'
+                    ? { label: 'Move whole conversations to To do', onClick: () => bulk({ ids: pickedIds, action: 'reopen', conversation: true }, 'moved to To do') }
+                    : { label: 'Archive whole conversations', onClick: () => bulk({ ids: pickedIds, action: 'archive', conversation: true }, 'archived') }]} />
                   <IconButton icon="close" label="Clear selection" className="ml-auto"  onClick={() => setTicked(new Set())} />
                 </>
               ) : <span className="text-xs text-muted">{rows.length} email{rows.length === 1 ? '' : 's'}</span>}
             </div>
           )}
-          {undo && (
-            <div role="status" className="flex items-center justify-between gap-2 border-b border-line bg-brand-soft px-3 py-1.5 text-xs text-ink">
-              <span>{undo.message}</span>
-              <TextButton disabled={bulkBusy} onClick={() => bulk({ action: 'restore', items: undo.items })}>Undo</TextButton>
-            </div>
-          )}
+          {undoBar}
           {list.loading ? <div className="p-3 sm:p-4"><Loading /></div> : rows.length === 0 ? (
             <p className="p-3 sm:p-4 text-sm text-muted">
               {filtered
@@ -432,7 +448,7 @@ function Email({ id }) {
             </ul>
           )}
         </Card>
-        {selected ? <EmailDetail accounts={prefs.data?.accounts} accountError={prefs.error} id={selected} version={version} remindAt={prefs.data?.remindAt} onChanged={reloadAll} /> : (
+        {selected ? <EmailDetail accounts={prefs.data?.accounts} accountError={prefs.error} id={selected} version={version} remindAt={prefs.data?.remindAt} onChanged={reloadAll} onBulk={bulk} bulkBusy={bulkBusy} /> : (
           <div className="hidden min-h-[240px] items-center justify-center self-start rounded-lg border border-dashed border-line text-sm text-muted lg:flex">Pick an email to read it here</div>
         )}
       </div>
@@ -440,7 +456,7 @@ function Email({ id }) {
   );
 }
 
-function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged }) {
+function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged, onBulk, bulkBusy }) {
   const sessionOwner = useSession().isOwner;
   const detail = useLoad(() => api.get(`/api/email/${id}`, { timeline: 1 }), `email/${id}`);
   // Bulk changes, imported messages and delivery receipts refresh the open conversation.
@@ -594,6 +610,10 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
     await patch({ tags: emailTags.filter((x) => x !== t) });
   };
 
+  // Counted from the timeline below, so the whole conversation is what is on screen.
+  const inTodo = (d.timeline || []).filter((m) => ['new', 'read'].includes(m.status)).length;
+  const archived = (d.timeline || []).filter((m) => m.status === 'done').length;
+  const archiveAll = () => onBulk({ ids: [id], action: 'archive', conversation: true }, 'archived');
   const active = d.drafts.find((x) => ['proposed', 'draft', 'failed'].includes(x.status));
   return (
     <div className="min-w-0 space-y-3">
@@ -605,41 +625,61 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
       <EmailTimeline key={e.id} email={e} timeline={d.timeline} attachments={
         <EmailFiles key={id} emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} />
       }>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-2.5">
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
             {e.known_contact && <a href={`#/contact/${e.known_contact.id}`} className="rounded-full hover:ring-2 hover:ring-brand/30"><KnownContact contact={e.known_contact} /></a>}
-            <div className="min-w-0">
-            <p className="mt-1 text-sm text-muted">
-              {e.direction === 'out' && 'To '}
-              {e.known_contact ?
-                <a className="text-brand underline" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
-                : (e.direction === 'out' ? e.to_addresses.join(', ') : e.from_name || e.from_address)}
-              {e.domain_type && <> · {e.domain_type}</>}
-            </p>
-            {e.received_by && <p className="text-sm text-muted">{e.direction === 'out' ? 'From' : 'To'} <span className="font-medium text-ink">{e.received_by}</span></p>}
+            <div className="min-w-0 break-words text-sm text-muted">
+              <p>
+                {e.direction === 'out' && 'To '}
+                {e.known_contact ?
+                  <a className="text-brand underline" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
+                  : (e.direction === 'out' ? e.to_addresses.join(', ') : e.from_address || e.from_name)}
+                {e.domain_type && <> · {e.domain_type}</>}
+                {!e.known_contact && e.counterpart && <TextButton className="ml-2" onClick={() => setAddingContact(true)}>Add contact</TextButton>}
+              </p>
+              {e.received_by && <p>{e.direction === 'out' ? 'From' : 'To'} <span className="font-medium text-ink">{e.received_by}</span></p>}
             </div>
           </div>
-          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-            {e.remind_at && ['new', 'read'].includes(e.status) && (
-              <Tag tone="accent">
-                {new Date(e.remind_at) > new Date() ? `Later · ${remindLabel(e.remind_at)}` : 'Reminder'}
-                <IconButton icon="close" label="Clear reminder" className="ml-1" onClick={() => patch({ remind_at: null })} />
-              </Tag>
-            )}
-            {!e.known_contact && e.counterpart && <Button size="sm" variant="primary" onClick={() => setAddingContact(true)}>Add contact</Button>}
+          {/* What you do with the email: always these three, on one line. Everything else is in Actions. */}
+          <div className="flex items-center gap-1.5">
             {e.status === 'done'
               ? <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>
-              : <Button size="sm" onClick={() => patch({ status: 'done' })}>Archive</Button>}
+              : inTodo > 1
+                ? <ActionsMenu size="sm" label="Archive" disabled={bulkBusy} items={[
+                  { label: 'This email', onClick: () => onBulk({ ids: [id], action: 'archive' }, 'archived') },
+                  { label: `Whole conversation (${inTodo})`, onClick: archiveAll }]} />
+                : <Button size="sm" disabled={bulkBusy} onClick={() => onBulk({ ids: [id], action: 'archive' }, 'archived')}>Archive</Button>}
             <RemindMenu remindAt={remindAt} onPick={(at) => patch({ remind_at: at })} />
-            <div className="inline-flex items-center gap-1.5">
-              <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm">
-                <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
-                {e.status !== 'ignored'
-                  ? <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>
-                  : <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>}
-              </RecordRecipe>
-        <div role="group" aria-label="Tags" className="flex flex-wrap items-center gap-1.5">
+            <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm">
+              <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
+              {e.status === 'done' && inTodo > 0 && <Button size="sm" onClick={archiveAll}>Archive conversation ({inTodo})</Button>}
+              {archived > 1 && <Button size="sm" onClick={() => onBulk({ ids: [id], action: 'reopen', conversation: true }, 'moved to To do')}>Move conversation to To do</Button>}
+              {e.resolved
+                ? <Button size="sm" onClick={() => patch({ resolved: false, following: true })}>Reopen conversation</Button>
+                : <Button size="sm" onClick={() => patch({ following: !e.following })}>{e.following ? 'Unfollow conversation' : 'Follow conversation'}</Button>}
+              {!e.resolved && e.following && <Button size="sm" onClick={() => patch({ resolved: true })}>Resolve conversation</Button>}
+              {e.status !== 'ignored'
+                ? <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>
+                : <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>}
+            </RecordRecipe>
+          </div>
+        </div>
 
+        {/* What is known about it: one labelled line each on a phone, side by side when there is room. */}
+        <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5">
+          {(e.conversation_status || e.remind_at) && (
+            <EmailFact label="Status">
+              <ConversationTag email={e} />
+              {e.remind_at && ['new', 'read'].includes(e.status) && (
+                <Tag tone="accent">
+                  {new Date(e.remind_at) > new Date() ? `Later · ${remindLabel(e.remind_at)}` : 'Reminder'}
+                  <IconButton icon="close" label="Clear reminder" className="ml-1" onClick={() => patch({ remind_at: null })} />
+                </Tag>
+              )}
+            </EmailFact>
+          )}
+          <EmailFact label="Property"><PropertySelect email={e} options={targets.data} onChange={patch} /></EmailFact>
+          <EmailFact label="Tags">
           {emailTags.map((t) => (
             <Tag key={t} tone={tagTone(t)}>
               <span>#{t}</span>
@@ -658,15 +698,15 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                   addTag(v);
                 }
               }}
-              className="w-20"
+              className="w-28 sm:w-24"
             >
-              <option value="">Tags</option>
+              <option value="">Add tag</option>
               {[...new Set([...(Array.isArray(tagChoices.data) ? tagChoices.data : []), ...QUICK_TAGS])]
                 .filter((t) => !emailTags.includes(t))
                 .map((t) => (
                   <option key={t} value={t}>#{t}</option>
                 ))}
-              <option value="__add_new__">+ Add new…</option>
+              <option value="__add_new__">New tag…</option>
             </Picker>
           )}
           {addingNewTag && (
@@ -691,8 +731,10 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
               <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
             </form>
           )}
+          </EmailFact>
         </div>
-            </div>
+        {e.reply_kind==='bounce' && <p className="mt-2 text-sm text-muted">Check the address and review any scheduled chasers.</p>}
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 empty:hidden">
             {e.direction !== 'out' && (e.always_ignored ? (
               <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-paper px-2.5 text-xs text-muted">
                 Sender always ignored
@@ -704,35 +746,18 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                 <Button size="sm" variant="primary" onClick={() => alwaysIgnore(true)}>Yes</Button>
               </span>
             ))}
-          </div>
-        </div>
-
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <ConversationTag email={e}/>
-          {e.resolved ?
-            <Button size="sm" onClick={()=>patch({resolved:false,following:true})}>Reopen conversation</Button> :
-            <>
-              <Button size="sm" onClick={()=>patch({following:!e.following})}>{e.following ? 'Unfollow conversation' : 'Follow conversation'}</Button>
-              {e.following && <Button size="sm" variant="ghost" onClick={()=>patch({resolved:true})}>Resolve conversation</Button>}
-            </>}
-          {e.reply_kind==='bounce' && <span className="text-sm text-muted">Check the address and review any scheduled chasers.</span>}
           {d.maintenance?.suggestions?.map(job=>
             <Button size="sm" key={job.id} onClick={()=>patch({linkProject:job.id})}>Link to {job.name}?</Button>)}
-          <div className="flex flex-wrap gap-1.5 empty:hidden">
-            {emailTags.includes('invoice') && (
-              <Button size="sm" variant="primary" disabled={extractingInvoice} onClick={extractInvoice}>
-                {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
-              </Button>
-            )}
-            {emailTags.includes('statement') && (
-              <Button size="sm" variant="primary" disabled={extractingStatement} onClick={extractStatement}>
-                {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
-              </Button>
-            )}
-          </div>
-          <div className="flex min-w-0 max-w-full flex-1 basis-40 justify-end">
-            <PropertySelect email={e} options={targets.data} onChange={patch} />
-          </div>
+          {emailTags.includes('invoice') && (
+            <Button size="sm" variant="primary" disabled={extractingInvoice} onClick={extractInvoice}>
+              {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
+            </Button>
+          )}
+          {emailTags.includes('statement') && (
+            <Button size="sm" variant="primary" disabled={extractingStatement} onClick={extractStatement}>
+              {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
+            </Button>
+          )}
         </div>
         <ErrorNotice error={targets.error} onRetry={targets.reload} />
         {e.needs_attention && !e.resolved && (
@@ -892,10 +917,10 @@ function PropertySelect({ email, options, onChange }) {
     onChange(group ? { [group.key]: value.slice(group.key.length + 1) } : { property_id: null });
   };
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5">
+    <span className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
       <Picker size="sm" aria-label="Property" value={current ? current.key + ':' + id : ''} disabled={!options}
         onChange={ev => select(ev.target.value)}
-        className="min-w-0 max-w-[220px]">
+        className="min-w-0 flex-1 sm:max-w-[220px]">
         {groups.map(g => (
           <optgroup key={g.key} label={g.label}>
             {g.rows?.map(row => <option key={row.id} value={g.key + ':' + row.id}>{targetName(row)}</option>)}
