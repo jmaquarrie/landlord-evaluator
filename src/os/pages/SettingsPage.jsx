@@ -35,6 +35,7 @@ const OnsRentsImport = named(() => import('./AreaPage.jsx'), 'OnsRentsImport');
 const StorageSettings = named(() => import('./StorageSettings.jsx'), 'StorageSettings');
 const WorkflowSettings = named(() => import('./WorkflowsPage.jsx'), 'WorkflowSettings');
 const RecipesSettings = lazy(() => import('./RecipesSettings.jsx'));
+const McpSettings = lazy(() => import('./McpSettings.jsx'));
 const NotificationSettings = lazy(() => import('./NotificationSettings.jsx'));
 const EnhancementsSettings = named(() => import('../Feedback.jsx'), 'EnhancementsSettings');
 const EmailSettingsSection = lazy(() => import('./EmailSettings.jsx'));
@@ -64,6 +65,7 @@ const GROUPS = [
   { label: 'Admin', items: [
     { id: 'server', label: 'Server, data and import' },
     { id: 'users', label: 'People and access' },
+    { id: 'mcp', label: 'Outside agents' },
     { id: 'enhancements', label: 'Enhancements' },
   ] },
 ];
@@ -115,6 +117,7 @@ export default function SettingsPage({ section = 'server' }) {
               )}
               {active === 'automations' && <AutomationsSection />}
               {active === 'users' && <UsersSection />}
+              {active === 'mcp' && session.isOwner && <McpSettings />}
               {active === 'freeagent' && <FreeAgentSettings />}
               {active === 'email' && <EmailSettingsSection />}
               {active === 'research' && <ResearchSettings />}

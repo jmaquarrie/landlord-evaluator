@@ -132,6 +132,7 @@ is `same-origin` when the API serves the app. Sign in on other devices afterward
 
 Use a private network or authenticated tunnel for access away from home. Keep
 PostgreSQL and the app port off the public internet.
+Outside AI agents have [their own port](MCP.md), the only one that may face the internet.
 
 ## Chrome extension: save listings as deals
 

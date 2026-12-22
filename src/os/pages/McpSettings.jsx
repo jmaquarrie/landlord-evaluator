@@ -1,0 +1,107 @@
+// Settings › Outside agents: read-only keys for AI agents outside NectarOS (server/src/mcp, docs/MCP.md).
+import { useState } from 'react';
+import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle } from '../../components/ui.jsx';
+import { confirmDialog } from '../ConfirmDialog.jsx';
+import { api, useLoad } from '../api.js';
+import { ErrorNotice, Loading } from '../components.jsx';
+import { useSession } from '../session.jsx';
+
+const day = (at) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const stateOf = (k) => (k.revoked_at ? ['Cancelled', 'neutral'] : new Date(k.expires_at) <= new Date() ? ['Expired', 'warning'] : ['Working', 'success']);
+
+export default function McpSettings() {
+  const session = useSession();
+  const list = useLoad(() => api.get('/api/mcp'), 'mcp');
+  const [error, setError] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const run = async (fn) => {
+    setError(null);
+    try { await fn(); list.reload(); } catch (e) { setError(e); }
+  };
+  const cancel = async (k) => {
+    if (await confirmDialog({ title: `Cancel ${k.name}?`, message: 'It stops working straight away and can’t be turned back on.', confirmLabel: 'Cancel key', cancelLabel: 'Keep it', danger: true })) run(() => api.del(`/api/mcp/keys/${k.id}`));
+  };
+  const data = list.data;
+  return (
+    <Card title="Outside agents" info="Lets AI agents outside NectarOS look things up. They can only read, and only what their key allows. Every request is listed in History › Logs."
+      actions={data && <Button variant="primary" onClick={() => setAdding(true)}>New key</Button>}>
+      <ErrorNotice error={error || list.error} />
+      {!data ? !list.error && <Loading /> : (
+        <div className="space-y-4">
+          <Toggle label="Allow outside agents" hint="Off stops every key at once" checked={data.enabled} onChange={(enabled) => run(() => api.put('/api/mcp', { enabled }))} />
+          {!data.running ? <Notice>Not reachable yet. The server needs <code>MCP_PORT</code> set and a restart. Steps are in <code>docs/MCP.md</code>.</Notice>
+            : <p className="break-words text-xs text-muted">Address for agents: {data.url ? <code>{data.url}</code> : 'only this server for now'}</p>}
+          {data.keys.length > 0 && (
+            <ul className="divide-y divide-line border-t border-line">
+              {data.keys.map((k) => {
+                const [label, tone] = stateOf(k);
+                return (
+                  <li key={k.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+                    <div className="min-w-0 flex-1 basis-60">
+                      <div className="flex flex-wrap items-center gap-2 text-sm font-medium">{k.name}<Tag tone={tone}>{label}</Tag></div>
+                      <div className="text-xs text-muted">{k.areas.map((a) => data.areas.find((x) => x.id === a)?.label || a).join(', ')} · {k.entity_ids.map((id) => session.entityById[id]?.name || 'removed owner').join(', ')}</div>
+                      <div className="text-xs text-muted">Ends in {k.hint} · {label === 'Expired' ? 'Ran out' : 'Runs out'} {day(k.expires_at)} · {k.last_used_at ? `Last used ${day(k.last_used_at)}, ${k.uses} ${k.uses === 1 ? 'request' : 'requests'}` : 'Never used'}</div>
+                    </div>
+                    {label === 'Working' && <Button size="sm" onClick={() => cancel(k)}>Cancel key</Button>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+      {adding && <NewKey areas={data.areas} onClose={() => { setAdding(false); list.reload(); }} />}
+    </Card>
+  );
+}
+
+function NewKey({ areas, onClose }) {
+  const { entities } = useSession();
+  const [form, setForm] = useState({ name: '', areas: ['portfolio'], entity_ids: [], days: '90', password: '' });
+  const [made, setMade] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const flip = (field, id, on) => set({ [field]: on ? [...form[field], id] : form[field].filter((x) => x !== id) });
+  const save = async () => {
+    setError(null);
+    setBusy(true);
+    try { setMade(await api.post('/api/mcp/keys', { ...form, days: Number(form.days) })); } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(made.key); setCopied(true); } catch { setError(new Error('Couldn’t copy. Select the key and copy it by hand.')); }
+  };
+  if (made) return (
+    <Modal open title="Copy the key now" onClose={onClose} footer={<><Button onClick={copy}>{copied ? 'Copied' : 'Copy key'}</Button><Button variant="primary" onClick={onClose}>Done</Button></>}>
+      <div className="space-y-3">
+        <ErrorNotice error={error} />
+        <p className="text-sm">It is shown only once. Treat it like a password: anyone who has it can read what you chose.</p>
+        <code className="panel-inset block select-all break-all p-3 text-xs">{made.key}</code>
+      </div>
+    </Modal>
+  );
+  return (
+    <Modal open wide title="New key" onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={busy || !form.name.trim() || !form.areas.length || !form.entity_ids.length || !form.password}>{busy ? 'Making…' : 'Make key'}</Button></>}>
+      <div className="space-y-4">
+        <ErrorNotice error={error} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextInput label="Agent" hint="Use one key for each agent" maxLength={60} value={form.name} onChange={(name) => set({ name })} />
+          <Select label="Runs out after" value={form.days} onChange={(days) => set({ days })} options={[7, 30, 90, 180, 365].map((n) => ({ value: String(n), label: `${n} days` }))} />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <div className="text-xs font-medium text-muted">What it can read</div>
+            {areas.map((a) => <Toggle key={a.id} label={a.label} hint={a.hint} checked={form.areas.includes(a.id)} onChange={(on) => flip('areas', a.id, on)} />)}
+          </div>
+          <div className="space-y-2">
+            <div className="text-xs font-medium text-muted">Whose records</div>
+            {entities.map((e) => <Toggle key={e.id} label={e.name} checked={form.entity_ids.includes(e.id)} onChange={(on) => flip('entity_ids', e.id, on)} />)}
+          </div>
+        </div>
+        <TextInput label="Your password" type="password" autoComplete="current-password" value={form.password} onChange={(password) => set({ password })} />
+      </div>
+    </Modal>
+  );
+}

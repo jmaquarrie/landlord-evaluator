@@ -21,6 +21,7 @@ import lenderPackRoutes from './routes/lenderPack.js';
 import reportBuilderRoutes from './routes/reportBuilder.js';
 import historyRoutes from './routes/history.js';
 import logRoutes from './routes/logs.js';
+import mcpRoutes from './routes/mcp.js';
 import { createLogs, jobLogger, watchServer } from './domain/logs.js';
 import prospectingRoutes from './routes/prospecting.js';
 import agentRoutes, { askAiConfig } from './routes/agent.js';
@@ -57,6 +58,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   const logs = createLogs(db);
   const app = Fastify({ logger: logger === true ? jobLogger(logs) : logger, bodyLimit: 20 * 1024 * 1024 });
   watchServer(app, logs);
+  app.decorate('logs', logs);
 
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
     req.rawBody = body;
@@ -168,6 +170,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(reportBuilderRoutes, { db });
   await app.register(historyRoutes, { db });
   await app.register(logRoutes, { db, logs });
+  await mcpRoutes(app, { db });
   await app.register(prospectingRoutes, { db, fetchImpl, askAi: agent.askAi !== undefined ? agent.askAi : askAiConfig() });
   await app.register(planningRoutes, { db });
   await app.register(feedbackRoutes, { db });

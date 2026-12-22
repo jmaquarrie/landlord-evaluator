@@ -5,7 +5,7 @@ import diagnostics from 'node:diagnostics_channel';
 import { sanitizeValue } from './history.js';
 
 export const KEEP_HOURS = 24;
-export const LOG_SOURCES = ['app', 'server', 'job', 'service', 'change', 'ai'];
+export const LOG_SOURCES = ['app', 'server', 'job', 'service', 'mcp', 'change', 'ai'];
 const LEVELS = ['info', 'warning', 'error'];
 const SECRET = /pass|token|secret|cookie|auth|api_?key|^(code|state|sig|signature|file)$/i;
 const MAX_WAITING = 2000;
