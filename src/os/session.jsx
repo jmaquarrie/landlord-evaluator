@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { useStore } from '../state/store.jsx';
 import { apiBase } from '../state/sync.js';
 import { api, request, useLoad } from './api.js';
+import { turnOff } from './push.js';
 
 const SessionContext = createContext(null);
 const ENTITY_KEY = 'property-os:entity';
@@ -140,11 +141,13 @@ export function SessionProvider({ children }) {
         { cfg: { url: server.url, token: server.token } },
       );
       if (res.user) setSavedAccounts(upsertSavedAccount(server.url, res.user));
+      // The last person's alerts must not keep arriving here.
+      if (res.user?.id !== state.me?.user?.id) await turnOff().catch(() => {});
       selectProperty(null);
       setServerSettings({ url: server.url, token: res.token });
       return res;
     },
-    [server.url, server.token, setServerSettings],
+    [server.url, server.token, setServerSettings, state.me?.user?.id],
   );
 
   const removeSavedAccount = useCallback(
@@ -183,6 +186,8 @@ export function SessionProvider({ children }) {
   );
 
   const signOut = useCallback(async () => {
+    // Alerts are this person's, so they stop on this device with them.
+    await turnOff().catch(() => {});
     try {
       await api.post('/api/auth/logout');
     } catch {

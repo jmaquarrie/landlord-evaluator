@@ -9,6 +9,7 @@ import { navigate } from '../../router.js';
 import { api } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
 import { addDays, todayIso } from '../format.js';
+import { listenForAlerts } from '../push.js';
 import { entityFilter, useSession } from '../session.jsx';
 
 const CreateTaskModal = lazy(() => import('./CallsInbox.jsx').then((m) => ({ default: m.CreateTaskModal })));
@@ -117,6 +118,7 @@ export function NotificationCenterProvider({ children }) {
   const [error, setError] = useState(null);
   const entityId = entityFilter(session).entity_id || null;
   const reqIdRef = useRef(0);
+  useEffect(listenForAlerts, []);
 
   const load = useCallback(async ({ includeDismissed = showDismissed, silent = false } = {}) => {
     if (session.status !== 'ready') {

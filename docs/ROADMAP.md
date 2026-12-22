@@ -331,5 +331,5 @@ One pull request each, in this order. Each one makes something the app already k
 - [x] What to do with a property: keep, refinance, sell, raise the rent or move to a company. One answer from real costs in the books, the figures behind it, and what would change it. Property › What to do, Portfolio › What to do, and in Ask (`holding.js`, `advice.js`, migration 062).
 - [x] Simpler menus: six tabs at most on any page, the rest as sections that open in place (`src/lib/pageSections.js`). Old links still work.
 - [x] Lender pack with documents and a list of gaps: one owner at a time, found by fixed rules, downloaded as one zip (`lenderPack.js`, `lenderPdf.js`, `zip.js`, migration 063). A fixed rate that is ending leads to it. Nothing is sent.
-- [ ] Daily brief and phone alerts.
+- [x] Daily brief and phone alerts: up to five things first on Today, ranked by fixed rules, each with why and one button. “Not useful” ranks that kind lower; legal deadlines can only wait. The brief and anything urgent can go to your phone, switched on per device in Settings › Notifications (`brief.js`, `push.js`, `public/sw.js`, migration 064).
 

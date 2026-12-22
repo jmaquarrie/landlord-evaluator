@@ -20,6 +20,7 @@ import { createCustomReport, deleteCustomReport, getCustomReport, getReportSchem
 import { createRecipe, deleteRecipe, getRecipe, updateRecipe } from './recipes/engine.js';
 import { autoFixRecipeApprovals, canonicalStepType, STEP_TYPES, validateRecipe } from './recipes/validation.js';
 import { portfolioAdvice, propertyAdvice } from './advice.js';
+import { briefView, buildBrief } from './brief.js';
 import { buildPack, documentGaps } from './lenderPack.js';
 import { askFirst } from './recipes/askFirst.js';
 import { listFiles, placeFor, putFiles, readForModel, takeBack } from './assistantFiles.js';
@@ -237,6 +238,10 @@ export const TOOLS = {
           ORDER BY received_at DESC LIMIT 10`, [contactId || null, propertyId || null, text(query)]);
       return { result: { emails: rows.map((e) => ({ ...e, path: `#/email/${e.id}` })) } };
     },
+  },
+  brief: {
+    label: () => 'Checking what comes first',
+    async run(db) { return { result: { ...briefView(await buildBrief(db, { access: FULL_ACCESS })), page: '#/' } }; },
   },
   advice: {
     label: () => 'Working out the options',
@@ -656,6 +661,7 @@ records {} lists types. records {type} gives its fields, required fields and lin
 activity {type,id}: recent history of a record. type is singular, such as contact.
 emails {contact_id?,property_id?,query?} or {id}. advice {property_id?}: whether to keep, raise the rent, refinance, sell or move to a company, and what would change that. Without an id, a line for each property.
 lender_pack {entity_id? or property_id?}: what a lender or broker needs, what is found and what is missing.
+brief {}: what to do first today, ranked, with why and a link for each.
 documents {query}. files {type,id}: files on a record. read_file {file_id,offset?}.
 attach_files {file_ids,type,id,tags?,as_photo?}. save_document {file_ids,kind,property_id,rule_key?,fields,confirmed?}. import_statement {file_id,agent_contact_id?}.
 create_record {type,fields,allow_duplicate?}. One for each record. Create the parent first and use its returned id in the next block.
@@ -673,6 +679,7 @@ CHOOSING WELL
 - A series of steps over time (chase, wait, follow up, remind), or anything to repeat, is a recipe. Build it with save_recipe without being asked, then walk the owner through it step by step.
 - What to do with a property is always the advice action. Give its answer and figures as they are, never your own sums, and say what to check first.
 - Remortgages and lender or broker packs start with lender_pack. Say what is missing and link its page, where the owner downloads it. You can't attach or send the pack.
+- What needs doing, what is urgent or what to do first is the brief action. Keep its order and reasons, and link each item.
 - One message to one person is draft_email, not a recipe. A text or a call is a recipe, because they need the owner's approval too.
 
 FILES

@@ -10,6 +10,7 @@ import { money } from '../fields.js';
 import { useDealReport } from '../summaries.js';
 import { isInactiveDeal, milestoneStage } from '../../lib/defaults.js';
 import { useResearchSummary } from '../research.js';
+import DailyBrief from '../components/DailyBrief.jsx';
 // The chart library and the approvals strip load after the first paint, not before it.
 const MonthsChart = lazy(() => import('./Books.jsx').then((m) => ({ default: m.MonthsChart })));
 const PendingApprovalsStrip = lazy(() => import('../components/CallsInbox.jsx').then((m) => ({ default: m.PendingApprovalsStrip })));
@@ -465,21 +466,6 @@ function DueRow({ i }) {
   );
 }
 
-/** Decisions, late work and exceptions, before anything that is only coming up. */
-function AttentionCard({ items, onClose }) {
-  const [all, setAll] = useState(false);
-  return (
-    <BaseCard title="Needs attention" actions={<Button size="sm" onClick={onClose}>Hide</Button>}>
-      <ul className="divide-y divide-line/80">{(all ? items : items.slice(0, 6)).map((i) => <DueRow key={i.key} i={i} />)}</ul>
-      {items.length > 6 && (
-        <TextButton onClick={() => setAll((v) => !v)} className="mt-2">
-          {all ? 'Show less' : `Show all (${items.length})`}
-        </TextButton>
-      )}
-    </BaseCard>
-  );
-}
-
 /** One card for the week ahead: tasks and due dates on the left, calendar entries on the right (F-267). */
 function WeekAheadCard({ items, week, showCalendar }) {
   const [showAll, setShowAll] = useState(false);
@@ -657,7 +643,11 @@ function Dashboard() {
         </>}
       </div>
       <ErrorNotice error={data.error} onRetry={data.reload} />
-      {review && attention.length > 0 && <AttentionCard items={attention} onClose={() => setReview(false)} />}
+      {review && (
+        <DailyBrief filter={filter} count={attention.length} onClose={() => setReview(false)}>
+          <ul className="divide-y divide-line/80">{attention.map((i) => <DueRow key={i.key} i={i} />)}</ul>
+        </DailyBrief>
+      )}
 
       <RecipeNotices notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />
       <WeekAheadCard items={items.filter((i) => !i.alert)} week={week} showCalendar />

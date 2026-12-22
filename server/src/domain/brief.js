@@ -1,0 +1,283 @@
+// The daily brief: the few things worth doing first, out of everything the app knows.
+//
+// Ranking is a fixed sum, not AI: points for the kind of thing (setting `daily_brief.points`), for how
+// close its deadline is and for the money at stake. "Not useful" takes points off that kind for the
+// person who said it. Anything with a legal deadline can be put off, but never past the deadline and
+// never hidden or pushed down.
+import { calendarDay } from '../../../src/lib/calendar.js';
+import { portfolioAdvice } from './advice.js';
+import { attentionEmails, attentionRuns, attentionScope, dueItems } from './attention.js';
+import { audit } from './audit.js';
+import { badRequest, notFound } from './errors.js';
+import { newId } from './ids.js';
+import { duePhrase, userKeyOf } from './notifications.js';
+import { latestSettings } from './settings.js';
+
+export const LEGAL = new Set(['deposit', 'compliance', 'rental_rule', 'filing']);
+export const KIND_LABELS = {
+  deposit: 'Deposits', compliance: 'Certificates', rental_rule: 'Rental rules', filing: 'Company filings', email_urgent: 'Urgent emails',
+  call_urgent: 'Urgent calls', insurance: 'Insurance', loan: 'Mortgages', payment_missing: 'Missing payments', maintenance: 'Repairs',
+  agent_watch: 'Letting agent questions', email: 'Emails', recipe: 'Recipes', tenancy: 'Tenancies', scan: 'Scans',
+  advice: 'What to do with a property', task: 'Tasks', details: 'Missing details', follow_up: 'Follow-ups',
+};
+const PER_KIND = 2;
+const NUMBERS = { items: 5, urgentDays: 3, laterDays: 3, notUsefulDays: 90, minGainGbp: 1000 };
+
+const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const gbp = (n) => `£${Math.round(n).toLocaleString('en-GB')}`;
+const at = (path, id) => `#/${path}/${encodeURIComponent(id)}`;
+const lower = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+const list = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+export const sentences = (...parts) => parts.filter(Boolean).map((p) => (/[.?!]$/.test(p) ? p : `${p}.`)).join(' ');
+
+/** The `daily_brief` setting with anything missing or out of range put right. */
+export function briefConfig(settings = {}) {
+  const raw = settings.daily_brief || {};
+  const n = Object.fromEntries(Object.entries(NUMBERS).map(([k, v]) => [k, raw[k] != null && Number(raw[k]) >= 0 ? Number(raw[k]) : v]));
+  const time = (v, fallback) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(v || '') ? v : fallback);
+  return {
+    ...n, items: Math.max(1, Math.min(10, Math.round(n.items))), laterDays: Math.max(1, Math.round(n.laterDays)), notUsefulDays: Math.max(1, Math.round(n.notUsefulDays)),
+    briefAt: time(raw.briefAt, '07:30'), quietFrom: time(raw.quietFrom, '21:00'), quietTo: time(raw.quietTo, '07:30'), points: raw.points || {},
+  };
+}
+
+/** A due item's kind in the brief. Renewals split by what they are, because the risk differs. */
+function kindOf(i) {
+  if (i.type === 'task_due') return 'task';
+  if (i.type !== 'renewal_due') return i.type;
+  if (i.record_type === 'entity') return 'filing';
+  if (i.record_type === 'tenancy') return i.deposit ? 'deposit' : 'tenancy';
+  return i.record_type;
+}
+
+/** Why it matters. The date has its own label, so it isn't repeated here. */
+function dueWhy(kind, i) {
+  switch (kind) {
+    case 'deposit': return sentences('No protection date is recorded', 'Protecting it late can bring a penalty');
+    case 'rental_rule': return sentences('Legal rule', i.detail);
+    case 'filing': return sentences(i.detail, 'Filing late can bring a penalty');
+    case 'insurance': return sentences(i.detail, 'Cover stops if it is not renewed');
+    case 'loan': return sentences(i.detail, /^Fixed/.test(i.title) ? 'The lender’s standard rate usually applies after it ends' : 'The balance has to be repaid or refinanced by then');
+    default: return sentences(i.detail);
+  }
+}
+
+/** One line for each property's certificates, so a new property doesn't fill the whole brief. */
+function certificates(items, day) {
+  const groups = new Map();
+  for (const i of items) groups.set(i.property_id, [...(groups.get(i.property_id) || []), i]);
+  return [...groups.values()].map((g) => {
+    const names = g.map((i) => i.title.split(' · ')[0]);
+    const place = g[0].title.split(' · ').slice(1).join(' · ');
+    const missing = g.filter((i) => i.status === 'missing').length;
+    const dates = g.map((i) => i.due_on).filter(Boolean).sort();
+    const due = dates[0] || null;
+    const first = g.find((i) => i.due_on === due && due);
+    return {
+      key: `compliance:${g[0].property_id}:${g.map((i) => i.rule_key).sort().join('+')}`, kind: 'compliance', due_on: due,
+      title: `${g.length > 2 ? `${g.length} certificates` : list(names.map((n, x) => (x ? lower(n) : n)))} · ${place}`,
+      why: sentences('Legal check', missing && (g.length === 1 ? 'No certificate recorded' : `${missing} with no certificate recorded`),
+        due && g.length > 1 && `${names[g.indexOf(first)]}: ${lower(duePhrase(due, day))}`,
+        g.length === 1 && g[0].status === 'requested' && 'Requested from the letting agent'),
+      action: { label: 'Open certificates', href: g[0].href }, entity_id: g[0].entity_id, property_id: g[0].property_id, missing: missing > 0,
+    };
+  });
+}
+
+const DUE_ACTIONS = { task_due: 'Open task', follow_up: 'Open contact', payment_missing: 'Check the bank' };
+
+async function dueCandidates(db, opts, day) {
+  const items = (await dueItems(db, opts)).filter((i) => i.alert);
+  return [
+    ...certificates(items.filter((i) => i.type === 'compliance'), day),
+    ...items.filter((i) => i.type !== 'compliance').map((i) => {
+      const kind = kindOf(i);
+      return {
+        key: i.key, kind, due_on: i.due_on || null, title: i.title, why: dueWhy(kind, i), money: i.amount || 0,
+        high: i.priority === 'high' || i.priority === 'urgent', action: { label: DUE_ACTIONS[i.type] || i.open || 'Open', href: i.href },
+        entity_id: i.entity_id, property_id: i.property_id,
+      };
+    }),
+  ];
+}
+
+async function inboxCandidates(db, { ids, propertyId }) {
+  const params = [];
+  const where = [];
+  if (propertyId) where.push(`c.property_id = $${params.push(propertyId)}`);
+  else if (ids) where.push(`p.entity_id = ANY($${params.push(ids)})`);
+  const [emails, runs, calls] = await Promise.all([
+    attentionEmails(db, { ids, propertyId }),
+    attentionRuns(db, { ids, propertyId }),
+    db.query(`SELECT c.id, c.summary, c.from_number, ct.name AS contact_name, p.name AS property_name, p.entity_id, c.property_id
+        FROM call_records c LEFT JOIN contacts ct ON ct.id = c.contact_id LEFT JOIN properties p ON p.id = c.property_id
+       WHERE c.inbox_state = 'new' AND c.triage->>'urgency' = 'urgent'${where.map((w) => ` AND ${w}`).join('')} ORDER BY c.started_at DESC LIMIT 20`, params).then((r) => r.rows),
+  ]);
+  return [
+    ...emails.map((e) => ({
+      key: `email:${e.id}`, kind: e.needs_attention && e.attention_level === 'urgent' ? 'email_urgent' : 'email', due_on: null,
+      title: e.subject || '(no subject)', why: sentences(`From ${e.from_name || e.from_address}`, e.attention_reason || (e.remind_at ? 'You asked to be reminded' : 'It needs a reply')),
+      action: { label: 'Open email', href: at('email', e.id) }, entity_id: e.property_entity_id, property_id: e.property_id,
+    })),
+    ...runs.map((r) => ({
+      key: `recipe:${r.id}`, kind: 'recipe', due_on: null, title: [r.recipe_name || 'Recipe', r.property_name].filter(Boolean).join(' · '),
+      why: sentences(r.status === 'awaiting_approval' ? 'It is waiting for your answer before it goes on' : r.ai_review?.summary || 'Its last check found something to look at'),
+      action: { label: 'Review run', href: at('recipes/runs', r.id) }, entity_id: r.property_entity_id, property_id: r.property_id,
+    })),
+    ...calls.map((c) => ({
+      key: `call:${c.id}`, kind: 'call_urgent', due_on: null, title: `Urgent call · ${c.contact_name || c.from_number || 'Unknown caller'}`,
+      why: sentences(c.property_name, c.summary || 'No summary yet'), action: { label: 'Open call', href: at('calls', c.id) }, entity_id: c.entity_id, property_id: c.property_id,
+    })),
+  ];
+}
+
+/** The biggest gain on offer, and details the app needs before it can warn about dates or work out options. */
+async function planningCandidates(db, { ids, propertyId, day, cfg }) {
+  const params = [];
+  const where = ["p.status <> 'sold'"];
+  if (ids) where.push(`p.entity_id = ANY($${params.push(ids)})`);
+  if (propertyId) where.push(`p.id = $${params.push(propertyId)}`);
+  const [advice, { rows: props }] = await Promise.all([
+    portfolioAdvice(db, { on: day, entityIds: ids }),
+    db.query(`SELECT p.id, p.name, p.entity_id,
+          EXISTS (SELECT 1 FROM insurance_policies i WHERE i.property_id = p.id) AS insured,
+          EXISTS (SELECT 1 FROM insurance_policies i WHERE i.property_id = p.id AND i.renews_on IS NOT NULL) AS renewal,
+          EXISTS (SELECT 1 FROM loans l WHERE l.property_id = p.id AND coalesce(l.balance, 1) > 0 AND l.fixed_until IS NULL AND l.term_end IS NULL) AS undated
+        FROM properties p WHERE ${where.join(' AND ')} ORDER BY p.name`, params),
+  ]);
+  const out = [];
+  const known = new Map(advice.map((a) => [a.property_id, a]));
+  const best = advice.find((a) => a.pick && a.pick !== 'keep' && a.gain >= cfg.minGainGbp && a.action?.href && (!propertyId || a.property_id === propertyId));
+  if (best) {
+    out.push({ key: `advice:${best.property_id}:${best.pick}`, kind: 'advice', due_on: null, title: `${best.label} · ${best.name}`, why: best.why, money: best.gain,
+      action: { label: 'See the figures', href: `${at('property', best.property_id)}/sell` }, entity_id: best.entity_id, property_id: best.property_id });
+  }
+  for (const p of props) {
+    const gaps = [
+      !p.insured && ['insurance', 'an insurance policy', 'insurance'], p.insured && !p.renewal && ['renewal', 'the insurance renewal date', 'insurance'],
+      p.undated && ['loan', 'the date the mortgage deal ends', 'loans'],
+      ...(known.get(p.id)?.missing || []).map((m) => [m.replace(/ \(.*/, ''), m.replace(/ \(.*/, ''), /rent/.test(m) ? 'tenancy' : 'value']),
+    ].filter(Boolean);
+    if (!gaps.length) continue;
+    out.push({
+      key: `details:${p.id}:${gaps.map((g) => g[0]).sort().join('+')}`, kind: 'details', due_on: null, title: `Details missing · ${p.name}`,
+      why: `Not recorded: ${list(gaps.map((g) => g[1]))}. Without ${gaps.length > 1 ? 'them' : 'it'} the app can’t warn you in time or work out your options.`,
+      action: { label: 'Add details', href: `${at('property', p.id)}/${gaps[0][2]}` }, entity_id: p.entity_id, property_id: p.id,
+    });
+  }
+  return out;
+}
+
+/** Points for one item. Pure, so the order can be tested and explained. */
+export function scoreItem(item, { points, day, lessons = {} }) {
+  const p = (k) => Number(points[k]) || 0;
+  let score = p(item.kind);
+  if (item.due_on || item.missing) {
+    if (item.missing || item.due_on < day) score += p('late');
+    else if (item.due_on === day) score += p('today');
+    else score += [[3, 'days3'], [7, 'days7'], [30, 'days30']].filter(([n]) => item.due_on <= addDays(day, n)).map(([, k]) => p(k))[0] || 0;
+  }
+  if (item.high) score += p('highPriority');
+  score += [[5000, 'money5000'], [1000, 'money1000'], [250, 'money250']].filter(([n]) => (item.money || 0) >= n).map(([, k]) => p(k))[0] || 0;
+  if (!LEGAL.has(item.kind)) score -= p('notUseful') * Math.min(3, lessons[item.kind] || 0);
+  return score;
+}
+
+/** Can't wait for the morning: a legal or money deadline that is close or gone, or something marked urgent. */
+const isUrgent = (i, day, cfg) => ['email_urgent', 'call_urgent', 'payment_missing'].includes(i.kind)
+  || ((LEGAL.has(i.kind) || ['insurance', 'loan'].includes(i.kind)) && Boolean(i.due_on) && i.due_on <= addDays(day, cfg.urgentDays));
+
+/** The best `max`, at most two of a kind while there is something else to show. Legal ones are never held back. */
+export function pickTop(sorted, max) {
+  const count = {};
+  const first = sorted.filter((i) => LEGAL.has(i.kind) || (count[i.kind] = (count[i.kind] || 0) + 1) <= PER_KIND).slice(0, max);
+  const chosen = new Set([...first, ...sorted.filter((i) => !first.includes(i)).slice(0, max - first.length)]);
+  return sorted.filter((i) => chosen.has(i));
+}
+
+/**
+ * @param {{ access: object, user?: object|null, entityId?: string|null, propertyId?: string|null, now?: Date, quick?: boolean }} opts
+ *   `quick` leaves out planning (nothing in it is urgent), for the check that runs every minute.
+ */
+export async function buildBrief(db, { access, user = null, entityId = null, propertyId = null, now = new Date(), quick = false }) {
+  const settings = await latestSettings(db);
+  const cfg = briefConfig(settings);
+  const day = calendarDay(now);
+  const ids = attentionScope(access, entityId);
+  const owner = Boolean(access?.isOwner);
+  const nothing = ids && !ids.length;
+  const [due, inbox, planning, said, decisions] = await Promise.all([
+    dueCandidates(db, { access, entityId, propertyId, now, settings }, day),
+    owner ? inboxCandidates(db, { ids, propertyId }) : [],
+    owner && !quick && !nothing ? planningCandidates(db, { ids, propertyId, day, cfg }) : [],
+    db.query('SELECT item_key, kind, choice FROM brief_feedback WHERE user_key = $1 AND until > $2', [userKeyOf(access, user), day]).then((r) => r.rows),
+    owner ? pendingDecisions(db, { ids, account: user ? `user:${user.id}` : 'local-owner' }) : [],
+  ]);
+  const hidden = new Set(said.map((s) => s.item_key));
+  const lessons = {};
+  for (const s of said) if (s.choice === 'not_useful') lessons[s.kind] = (lessons[s.kind] || 0) + 1;
+  const all = [...due, ...inbox, ...planning]
+    .map((i) => ({ ...i, legal: LEGAL.has(i.kind), urgent: isUrgent(i, day, cfg), score: scoreItem(i, { points: cfg.points, day, lessons }) }))
+    .sort((a, b) => b.score - a.score || (a.due_on || '9999').localeCompare(b.due_on || '9999') || a.title.localeCompare(b.title));
+  const open = all.filter((i) => !hidden.has(i.key));
+  return { day, items: pickTop(open, cfg.items), all: open, total: open.length, putOff: all.length - open.length, decisions, cfg };
+}
+
+/** Decisions waiting that this person has not put off. */
+async function pendingDecisions(db, { ids, account }) {
+  const params = [account];
+  const scope = ids ? ` AND (a.entity_id IS NULL OR a.entity_id = ANY($${params.push(ids)}))` : '';
+  return (await db.query(
+    `SELECT a.id, a.title, a.created_at, s.until_at AS put_off_until FROM approvals a LEFT JOIN decision_snoozes s ON s.approval_id = a.id AND s.account_key = $1
+      WHERE a.status = 'pending' AND (a.expires_at IS NULL OR a.expires_at > now()) AND (s.until_at IS NULL OR s.until_at <= now())${scope}
+      ORDER BY a.created_at DESC LIMIT 200`, params)).rows;
+}
+
+/** What the screen and the assistant get. */
+export function briefView(b) {
+  return {
+    day: b.day, total: b.total, put_off: b.putOff, decisions: b.decisions.length,
+    items: b.items.map(({ key, kind, title, why, due_on, legal, urgent, action, property_id, entity_id }) => (
+      { key, kind, label: KIND_LABELS[kind] || kind, title, why, due_on, legal, urgent, action, property_id: property_id || null, entity_id: entity_id || null })),
+  };
+}
+
+/** "Not now" or "Not useful" on an item that is in this person's list. */
+export async function answerItem(db, { key, choice }, { access, user = null, actor = 'owner', now = new Date() }) {
+  if (!['later', 'not_useful'].includes(choice)) throw badRequest('Choose “Not now” or “Not useful”.');
+  const b = await buildBrief(db, { access, user, now });
+  const item = b.all.find((i) => i.key === key);
+  if (!item) throw notFound('That is no longer in your brief.');
+  let until = addDays(b.day, choice === 'later' ? b.cfg.laterDays : b.cfg.notUsefulDays);
+  if (item.legal) {
+    if (choice === 'not_useful') throw badRequest('This has a legal deadline, so it can’t be hidden. Choose “Not now”.');
+    // Late already: back tomorrow. Otherwise back by the deadline at the latest.
+    if (!item.due_on || item.due_on <= b.day) until = addDays(b.day, 1);
+    else if (item.due_on < until) until = item.due_on;
+  }
+  const userKey = userKeyOf(access, user);
+  const { rows: [row] } = await db.query(
+    `INSERT INTO brief_feedback (id, user_key, item_key, kind, title, choice, until) VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (user_key, item_key) DO UPDATE SET choice = EXCLUDED.choice, until = EXCLUDED.until, kind = EXCLUDED.kind, title = EXCLUDED.title, created_at = now()
+     RETURNING id`, [newId(), userKey, item.key, item.kind, item.title.slice(0, 200), choice, until]);
+  await audit(db, { actor, action: choice === 'later' ? 'put_off' : 'not_useful', recordType: 'brief', recordId: item.key, after: { until, title: item.title } });
+  return { id: row.id, until, title: item.title, choice };
+}
+
+/** Takes an answer back: one item, or everything said about a kind. Only the person's own. */
+export async function takeBack(db, { id = null, kind = null }, { access, user = null, actor = 'owner' }) {
+  const { rows } = await db.query(
+    `DELETE FROM brief_feedback WHERE user_key = $1 AND ${id ? 'id = $2' : "kind = $2 AND choice = 'not_useful'"} RETURNING item_key, choice, title`,
+    [userKeyOf(access, user), id || kind]);
+  if (!rows.length) throw notFound('Nothing to undo.');
+  for (const r of rows) await audit(db, { actor, action: 'restore', recordType: 'brief', recordId: r.item_key, before: r });
+  return { restored: rows.length };
+}
+
+/** Kinds that rank lower because of what this person said. */
+export async function learned(db, { access, user = null, now = new Date() }) {
+  const { rows } = await db.query(
+    "SELECT kind, count(*)::int AS count FROM brief_feedback WHERE user_key = $1 AND choice = 'not_useful' AND until > $2 GROUP BY kind ORDER BY kind",
+    [userKeyOf(access, user), calendarDay(now)]);
+  return rows.map((r) => ({ ...r, label: KIND_LABELS[r.kind] || r.kind }));
+}
