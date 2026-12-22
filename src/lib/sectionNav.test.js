@@ -7,8 +7,8 @@ describe('section bar (F-259)', () => {
   it('shows the section title with every page in it and marks the current one', () => {
     const bar = sectionBarFor('deal-inbox');
     expect(bar.title).toBe('Portfolio');
-    expect(bar.tabs.map((t) => t.label)).toEqual(['Properties', 'Pipeline', 'Opportunities', 'Buy box & assumptions', 'Outreach', 'Area finder', 'Rents']);
-    expect(sectionBarFor('portfolio').tabs.map((t) => t.label)).toEqual(['Properties', 'Pipeline', 'Opportunities', 'Area finder', 'Rents']);
+    expect(bar.tabs.map((t) => t.label)).toEqual(['Properties', 'Pipeline', 'Opportunities', 'Buy box & assumptions', 'Outreach', 'Area finder', 'Rents', 'Rental rules']);
+    expect(sectionBarFor('portfolio').tabs.map((t) => t.label)).toEqual(['Properties', 'Pipeline', 'Opportunities', 'Area finder', 'Rents', 'Rental rules']);
     expect(bar.tabs.find((t) => t.active).label).toBe('Opportunities');
     expect(bar.extras[0].href).toBe('#/settings/research');
   });

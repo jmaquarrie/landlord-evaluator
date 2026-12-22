@@ -34,6 +34,7 @@ import { createProviders } from '../domain/recipes/providers.js';
 import { resolveAiForFunction } from '../domain/hermes.js';
 import engagementRoutes from './engagement.js';
 import emailRoutes from './email.js';
+import rentalLawRoutes from './rentalLaw.js';
 import maintenanceRoutes from './maintenance.js';
 import captureRoutes, { scanReader } from './captures.js';
 import { advanceJobs, jobApprovalChanged } from '../domain/maintenance.js';
@@ -58,6 +59,7 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     homeAssistantNotifier({ url: process.env.HA_URL, token: process.env.HA_TOKEN, service: process.env.HA_NOTIFY_SERVICE, fetchImpl }),
   );
   await app.register(engagementRoutes,{db,runEngagement,notify:notifier,fetchImpl,env:env||process.env});
+  await app.register(rentalLawRoutes, { db, fetchImpl, notify: notifier, timer: runEngagement });
   await app.register(maintenanceRoutes, { db, notify: notifier, timer: runEngagement });
   // New evidence or a decision may move a repair on. The request that brought it never fails for it.
   const followJobs = () => advanceJobs(db, { notify: notifier })

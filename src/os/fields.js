@@ -52,7 +52,7 @@ export function tenancyFields(schemes = [], agents = []) {
     { key: 'tenants', label: 'Tenants', type: 'list', hint: 'Names, separated by commas' },
     { key: 'status', label: 'Status', type: 'select', options: [{ value: 'current', label: 'Current (fixed term)' }, { value: 'periodic', label: 'Periodic (rolling)' }, { value: 'upcoming', label: 'Starting soon' }, { value: 'ended', label: 'Ended' }] },
     { key: 'start_on', label: 'Started', type: 'date' },
-    { key: 'fixed_term_end', label: 'Fixed term ends', type: 'date', hint: 'Today shows a reminder before this date' },
+    { key: 'fixed_term_end', label: 'Fixed term ends', type: 'date', hint: 'Ignored in England since 1 May 2026: tenancies now roll on. Elsewhere, Today reminds you' },
     { key: 'ended_on', label: 'Ended on', type: 'date' },
     { key: 'rent', label: 'Rent (£)', type: 'money' },
     { key: 'rent_frequency', label: 'Rent is paid', type: 'select', options: RENT_FREQUENCIES },
@@ -63,6 +63,7 @@ export function tenancyFields(schemes = [], agents = []) {
     { key: 'deposit_protected_on', label: 'Deposit protected on', type: 'date', hint: 'Must be within 30 days of receiving it (England and Wales)' },
     { key: 'prescribed_info_on', label: 'Prescribed information given on', type: 'date' },
     { key: 'how_to_rent_on', label: 'How to Rent guide given on', type: 'date' },
+    { key: 'terms_given_on', label: 'Rental terms or information sheet given on', type: 'date', hint: 'England: see Portfolio › Rental rules' },
     { key: 'agent_contact_id', label: 'Letting agent', type: 'select', options: [{ value: '', label: '—' }, ...agents.map((c) => ({ value: c.id, label: c.name }))] },
     { key: 'notes', label: 'Notes', type: 'textarea' },
   ];

@@ -6,7 +6,7 @@ import ObjectActions from './os/components/ObjectActions.jsx';
 import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
-import { Button, Modal, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, Input } from './components/ui.jsx';
+import { Button, Modal, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input } from './components/ui.jsx';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
 import { AccountMenu } from './os/Account.jsx';
@@ -60,6 +60,7 @@ const StatementPage = lazy(() => import('./os/pages/StatementsPage.jsx'));
 const SettingsPage = lazy(() => import('./os/pages/SettingsPage.jsx'));
 const LenderPackPage = lazy(() => import('./os/pages/LendingPage.jsx'));
 const RentsPage = lazy(() => import('./os/pages/RentsPage.jsx'));
+const RentalRulesPage = lazy(() => import('./os/pages/RentalRulesPage.jsx'));
 const AskPage = lazy(() => import('./os/pages/AssistantPage.jsx'));
 const ChatPage = lazy(() => import('./os/pages/ChatPage.jsx'));
 const EmailPage = lazy(() => import('./os/pages/EmailPage.jsx'));
@@ -88,6 +89,7 @@ const NAV = [
   { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
   { id: 'areas', label: 'Area finder', href: '#/areas', icon: icon(<><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></>) },
   { id: 'rents', label: 'Rents', href: '#/rents', icon: icon(<><path d="M3 10.5 12 3l9 7.5" /><path d="M5 10v10h14V10" /><path d="M9.5 15h5M12 12.5v5" /></>) },
+  { id: 'rental-rules', label: 'Rental rules', href: '#/rental-rules', icon: icon(<><path d="M12 4v16M7 20h10M5 7h14" /><path d="M5 7l-2.5 6h5L5 7ZM19 7l-2.5 6h5L19 7Z" /></>) },
   { id: 'viewings', label: 'Calendar', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>) },
   { id: 'projects', label: 'Projects and tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'portfolio', label: 'Portfolio', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
@@ -107,7 +109,7 @@ const NAV = [
 const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','calls','history','scan'].includes(id);
 
 const SECTION_NAV = {
-  'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', calendar: 'viewings', areas: 'areas', rents: 'rents', outreach: 'deals', assumptions: 'deals',
+  'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects', tasks: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
@@ -137,6 +139,7 @@ const BREADCRUMB_LABELS = {
   outreach: ['Portfolio', 'Outreach'],
   areas: ['Portfolio', 'Area finder'],
   rents: ['Portfolio', 'Rents'],
+  'rental-rules': ['Portfolio', 'Rental rules'],
   tasks: ['Work', 'Projects & tasks'],
   projects: ['Work', 'Projects'],
   project: ['Work', 'Projects', 'Project'],
@@ -163,7 +166,7 @@ const BREADCRUMB_LABELS = {
 const CRUMB_HREF = {
   Today: '#/', Dashboards: '#/dashboards', 'Custom reports': '#/reports', Calls: '#/calls', History: '#/history',
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
-  Rents: '#/rents', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', Projects: '#/projects',
+  Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', Projects: '#/projects',
   Properties: '#/portfolio', Workflows: '#/workflows', Recipes: '#/recipes', Engagement: '#/engagement', Overview: '#/finance',
   'Capital & growth': '#/growth', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
   'Ask Docs': '#/ask', Agents: '#/workshop', Settings: '#/settings',
@@ -1500,11 +1503,12 @@ function MobileBottomNav({ active, onOpenMore }) {
  */
 function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
   const tabbed = bar.tabs.length > 1;
+  const strip = useTabInView(bar.tabs.find((t) => t.active)?.href, window.location.hash);
   return (
     <div className="panel mb-3 flex flex-wrap items-center gap-x-2 px-2.5 sm:flex-nowrap sm:gap-x-3 sm:px-3 no-print">
       <Heading as="h1" size="title" className={cx('shrink-0 py-2', tabbed && 'hidden sm:block')}>{bar.title}</Heading>
       {tabbed && (
-        <nav aria-label={bar.title} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
+        <nav ref={strip} aria-label={bar.title} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
           {bar.tabs.map((t) => (
             <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined}
               className={cx(tabClass(t.active), 'flex items-center pt-2')}>
@@ -1634,6 +1638,7 @@ function Shell() {
       break;
     case 'areas': page = <AreasPage />; break;
     case 'rents': page = <RentsPage />; break;
+    case 'rental-rules': page = <RentalRulesPage tab={id} />; break;
     case 'outreach': page = <OutreachPage id={id} />; break;
     case 'ask': page = <AskPage />; break;
     case 'chat': page = <ChatPage id={id} />; break;

@@ -461,3 +461,8 @@ property it is about, then shows the exact fields that would change. Nothing on 
 - Settings › Rules › Scans: whether photos go to the AI model, whether emailed certificates become scans, and how early reminders are suggested.
 
 n8n or Hermes may add a scan with the automation token (`POST /api/captures`, multipart `files` and an optional `note`). Only a person can save or remove one.
+
+## Rental rules
+
+**Portfolio › Rental rules** can draft two emails to the letting agent: serve Form 4A for a rent increase, and pass on an answer to a pet
+request. Both wait in Approvals and are sent like any other. The wording is in Settings › Assistant (`rentSubject`, `rentBody`, `petSubject`, `petBody`).

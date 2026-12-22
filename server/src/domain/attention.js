@@ -5,6 +5,8 @@
 // each looks is the `attention_windows` setting, plus tenancy_alerts and company_alerts.
 import { calendarDay } from '../../../src/lib/calendar.js';
 import { KINDS } from '../../../src/lib/captures.js';
+import { fixedTermsApply } from '../../../src/lib/rentalLaw.js';
+import { rentalAttention } from './rentalLaw.js';
 import { reconciliation } from './freeagent.js';
 import { followUps } from './prospecting.js';
 import { latestSettings } from './settings.js';
@@ -58,7 +60,7 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
   };
   const unsold = "(p.id IS NULL OR p.status <> 'sold')";
 
-  const [compliance, tasks, loans, insurance, entities, tenancies, repairs, contacts, payments, scans] = await Promise.all([
+  const [compliance, tasks, loans, insurance, entities, tenancies, repairs, contacts, payments, scans, legal] = await Promise.all([
     rows(`SELECT c.id, c.property_id, c.rule_key, c.next_due, c.status, c.created_at, c.updated_at, p.name AS property_name, p.entity_id
             FROM compliance_items c JOIN properties p ON p.id = c.property_id
            WHERE p.status <> 'sold' AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due <= $1)`,
@@ -79,7 +81,7 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
            WHERE archived_at IS NULL AND (accounts_due <= $1 OR confirmation_due <= $2)`,
       { entity: 'id' }, [addDays(on, w.accountsDays), addDays(on, w.confirmationDays)]),
     rows(`SELECT t.id, t.property_id, t.status, t.start_on, t.fixed_term_end, t.deposit, t.deposit_protected_on, t.created_at, t.updated_at,
-                 p.name AS property_name, p.entity_id
+                 p.name AS property_name, p.nation, p.entity_id
             FROM tenancies t JOIN properties p ON p.id = t.property_id
            WHERE p.status <> 'sold' AND t.status <> 'ended'
              AND ((t.status = 'current' AND t.fixed_term_end <= $1) OR (t.deposit > 0 AND t.deposit_protected_on IS NULL))`,
@@ -95,6 +97,7 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
     owner ? rows(`SELECT c.id, c.reading, c.created_at, c.updated_at, p.id AS property_id, p.name AS property_name, p.entity_id
             FROM captures c LEFT JOIN properties p ON p.id = c.reading->>'property_id' WHERE c.status = 'review'`,
       { entity: 'p.entity_id', property: 'p.id' }) : [],
+    rentalAttention(db, { ids, propertyId, on, settings: cfg }),
   ]);
 
   const labels = Object.fromEntries((cfg.compliance_rules || []).map((r) => [r.key, r.label]));
@@ -167,7 +170,7 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
         detail: 'Ask the agent for the deposit certificate', href, tone: !due || due < on ? 'danger' : 'warning', alert: true, open: 'Open tenancy',
       });
     }
-    if (t.status === 'current' && within(t.fixed_term_end, w.fixedTermDays)) {
+    if (t.status === 'current' && fixedTermsApply(t.nation, on) && within(t.fixed_term_end, w.fixedTermDays)) {
       add('renewal_due', 'tenancy', t, {
         key: `renewal_tenancy${unprotected ? '_term' : ''}:${t.id}`, due_on: t.fixed_term_end,
         title: `${t.fixed_term_end < on ? 'Fixed term ended' : 'Fixed term ending'} · ${t.property_name}`,
@@ -186,6 +189,11 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
     add('maintenance', 'project', r, {
       key: `maintenance:${r.id}`, due_on: null, title: r.needs, detail: `${r.name} · ${r.property_name}`,
       href: at('project', r.id), tone: 'warning', alert: true, open: 'Open job',
+    });
+  }
+  for (const { id, record_type: recordType, soon, tab, ...l } of legal) {
+    add('rental_rule', recordType, { id, ...l }, {
+      ...l, href: `#/rental-rules/${tab}`, tone: l.due_on ? tone(l.due_on, soon) : 'warning', alert: !l.due_on || within(l.due_on, soon), open: 'Open rules',
     });
   }
   for (const s of scans) {

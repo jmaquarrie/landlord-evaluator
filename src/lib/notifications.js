@@ -117,6 +117,14 @@ export const NOTIFICATION_TYPES = [
     tone: 'warning',
   },
   {
+    id: 'rental_rule',
+    label: 'Rental rules',
+    shortLabel: 'Rental rule',
+    description: 'Landlord register deadlines, pet requests, rent increases and papers tenants must have.',
+    group: 'portfolio',
+    tone: 'warning',
+  },
+  {
     id: 'maintenance',
     label: 'Repairs that need you',
     shortLabel: 'Repair',

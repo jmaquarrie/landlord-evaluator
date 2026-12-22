@@ -79,3 +79,6 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 73 | Headings, buttons, menus, fields, tables, boxes, text sizes and icons follow docs/ui/STYLE-GUIDE.md, checked by `src/lib/uiRules.test.js`. Approve stays before Reject, against the usual "main button last" | One look across screens; a familiar order prevents a wrong decision |
 | 74 | AI reads a scan; fixed rules decide what would change, and the owner presses the button. The plan is worked out again on saving and refused if the record moved. An older certificate never replaces a newer one | A misread date must be seen before it counts, and never overwrite a better one |
 | 75 | Bills added as a scan are only filed. They are not paid or booked | FreeAgent stays the source of truth for money (#61) |
+| 76 | Rental law is fixed rules with a GOV.UK or legislation.gov.uk source and the date it was checked. AI is never asked for a legal date | A wrong deadline can cost thousands; a source can be checked |
+| 77 | Where the Act (52 or 53 weeks) and GOV.UK (a year) differ on rent increases, use the later date, and start on a rent day | A rent increase that starts too early is not valid |
+| 78 | Possession is dates and checks only. The app does not draft notices to leave | It needs legal advice, and a wrong notice can bring a fine |

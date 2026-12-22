@@ -35,9 +35,10 @@ export const SECTION_BARS = [
       { id: 'deals', label: 'Outreach', href: '#/outreach', sections: ['outreach'], hideWithId: true, only: DEAL_PAGES },
       { id: 'areas', label: 'Area finder', href: '#/areas', sections: ['areas'] },
       { id: 'rents', label: 'Rents', href: '#/rents', sections: ['rents'] },
+      { id: 'rental-rules', label: 'Rental rules', href: '#/rental-rules', sections: ['rental-rules'] },
     ],
     extras: [
-      { label: 'Rules and thresholds', href: '#/settings/rules', ownerOnly: true, sections: ['portfolio'] },
+      { label: 'Rules and thresholds', href: '#/settings/rules', ownerOnly: true, sections: ['portfolio', 'rental-rules'] },
       { label: 'Deal research settings', href: '#/settings/research', ownerOnly: true, sections: DEAL_PAGES },
     ],
   },
