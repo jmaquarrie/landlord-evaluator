@@ -128,7 +128,7 @@ function escapeHtml(str) {
 }
 
 function renderApprovalHtml({ title, heading, body, ok }) {
-  const accent = ok ? '#0f766e' : '#b91c1c';
+  const accent = ok ? '#047857' : '#b91c1c';
   const bg = ok ? '#f0fdfa' : '#fef2f2';
   return `<!doctype html>
 <html lang="en">
