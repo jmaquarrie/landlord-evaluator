@@ -254,7 +254,7 @@ Two links, both set up once:
 1. **Hermes reads the app** through the MCP server in `connectors/hermes-mcp/` (today's work,
    properties, deals, contacts, documents, cashflow; it proposes emails and tasks into the approval
    queue and can't approve). Setup: `connectors/hermes-mcp/README.md`.
-2. **You chat with Hermes from the app** (Chat page, or "Ask Hermes" on any page). The app talks
+2. **You chat with Hermes from the app** (Chat page, or **Ask** on any page). The app talks
    to Hermes's OpenAI-compatible API server. Settings › Hermes chat lists each Hermes server (one
    per profile), finds the agents with "Find my agents", and picks the one to use. The panel tells
    Hermes which page you're on, so "is this one compliant?" works from a property.

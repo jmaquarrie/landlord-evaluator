@@ -1,7 +1,7 @@
 // Chat with your Hermes agent. A full page (#/chat) and a panel that opens from any page and tells
 // the agent what you're looking at. Settings > Hermes chat picks the agent and holds the setup steps.
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Card, Notice, Select, TextInput, Toggle, cx, IconButton, Heading, Picker, TextBox } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, TextInput, Toggle, cx, IconButton, Heading, Picker, TextBox, Glyph } from '../../components/ui.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -9,6 +9,8 @@ import { useStore } from '../../state/store.jsx';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 
+import { AssistantCards, refreshPage } from '../components/AssistantCards.jsx';
+import { AddFiles, SentFiles, WaitingFiles, useChatFiles } from '../components/ChatFiles.jsx';
 import {chatLocation} from '../../lib/chatContext.js';
 import {createPortal} from 'react-dom';
 import { useMobileKeyboardOpen } from '../useMobileKeyboard.js';
@@ -145,6 +147,7 @@ async function startChatRun({
   conversationId,
   body,
   userText,
+  files = [],
   agentName,
   prepareEvidence,
   onStart,
@@ -156,11 +159,12 @@ async function startChatRun({
     initialKey,
     conversationId: conversationId || null,
     busy: true,
-    userMessage: { id: `local-${Date.now()}`, role: 'user', content: userText, at: new Date().toISOString() },
+    userMessage: { id: `local-${Date.now()}`, role: 'user', content: userText, files, at: new Date().toISOString() },
     assistantMessage: { id: 'streaming', role: 'assistant', content: '', streaming: true, ...(agentName ? { agent_name: agentName } : {}) },
     completedMessage: null,
     error: null,
     draftOnError: null,
+    filesOnError: files,
     draftRestored: false,
     controller: ctrl,
   };
@@ -190,8 +194,16 @@ async function startChatRun({
           } else if (event === 'delta') {
             run.assistantMessage = { ...run.assistantMessage, content: (run.assistantMessage?.content || '') + data.text };
             notifyChatRuns();
+          } else if (event === 'step') {
+            // Anything said before acting was thinking aloud; the answer comes after.
+            run.assistantMessage = { ...run.assistantMessage, content: '', doing: data.label };
+            notifyChatRuns();
+          } else if (event === 'card') {
+            run.assistantMessage = { ...run.assistantMessage, actions: [...(run.assistantMessage?.actions || []), data.card] };
+            notifyChatRuns();
           } else if (event === 'done') {
             run.busy = false;
+            if (data.message.actions?.length) refreshPage();
             run.completedMessage = data.message;
             run.assistantMessage = null;
             window.dispatchEvent(new Event('nectar:approvals'));
@@ -260,7 +272,7 @@ const prompts={
   company:['Help me add a contact to this company.'],
   entity:['Help me create a project for this buyer.'],
   deal:['Challenge this appraisal and cite evidence gaps.','Compare the maximum offer with a delayed refinance.','Draft a due diligence request for approval.'],
-  contact:['Summarise our recent conversations and commitments.','Draft the next follow-up for approval.'],
+  contact:['Summarise our recent conversations and commitments.','Draft a follow-up email.'],
   'deal-inbox':['Compare the shortlisted properties with my buying criteria.','Check the source and missing details for this listing.','Which of the new listings should I review first, and why?'],
   project:['Which dependencies are blocking progress?','Compare quotes and allocated costs with the original plan.','Draft a chase for the next overdue task.'],
   property:['Explain recent costs and compare rent with plan.','Review refinance readiness and missing documents.','What should I request from the agent?'],
@@ -284,10 +296,11 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   const [includePlan,setIncludePlan] = useState(reviewPlan);
   const section = window.location.hash.split('?')[0].split('/')[1];
   const offerPlan = withContext && section === 'growth' && !!document.querySelector('[data-purchase-plan]');
-  const questions = prompts[context?.recordType || (withContext && section)] || ['Prepare a weekly business briefing with source links.','Help me create a project or update a record.'];
+  const questions = prompts[context?.recordType || (withContext && section)] || ['Add a new contact.','Draft an email to one of my contacts.','Build a recipe that chases a quote.'];
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState(reviewPlan && withContext ? prompts.growth[0] : '');
   const [error, setError] = useState(null);
+  const attach = useChatFiles(setError);
   const [, setRunTick] = useState(0);
   const idRef = useRef(conversationId);
   const endRef = useRef(null);
@@ -352,6 +365,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
     if (activeRun?.error && activeRun.draftOnError && !activeRun.draftRestored) {
       activeRun.draftRestored = true;
       setDraft((d) => d || activeRun.draftOnError);
+      attach.restore(activeRun.filesOnError);
     }
   }, [activeRun]);
 
@@ -370,13 +384,26 @@ export function Conversation({ conversationId, onConversation, compact = false, 
     return out;
   })();
 
+  // A draft reworded later in the chat shows once, at its latest place.
+  const newest = new Map(displayedMessages.flatMap((m) => m.actions || []).filter((c) => c.approval_id).map((c) => [c.approval_id, c.id]));
+
   useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [displayedMessages.length, activeRun?.assistantMessage?.content]);
+
+  // The server keeps working if a phone drops the connection, so Stop has to tell it.
+  const stop = async () => {
+    const cid = activeRun?.conversationId;
+    if (!cid) { activeRun?.controller.abort(); return; }
+    try { await api.post(`/api/hermes/conversations/${cid}/stop`); } catch { activeRun?.controller.abort(); }
+  };
+  const updateCard = (card) => setMessages((list) => list.map((m) => (m.actions?.some((x) => x.id === card.id) ? { ...m, actions: m.actions.map((x) => (x.id === card.id ? card : x)) } : m)));
 
   const send = () => {
     if (!chosen && !directory.loading && !directory.error) { setError(new Error('Choose the agent to answer.')); return; }
-    const text = draft.trim();
-    if (!text || busy) return;
+    const files = attach.files;
+    const text = draft.trim() || (files.length ? `What ${files.length === 1 ? 'is this' : 'are these'}, and what should I do with ${files.length === 1 ? 'it' : 'them'}?` : '');
+    if (!text || busy || attach.uploading) return;
     setDraft('');
+    attach.clear();
     setError(null);
     const evidenceSnapshot = !includePage ? null : context || (withContext ? pageContext({
       entityId: session.entity?.id, sharePlan: !!(offerPlan && includePlan),
@@ -386,8 +413,9 @@ export function Conversation({ conversationId, onConversation, compact = false, 
       scopeKey: resolvedScope,
       conversationId: idRef.current,
       userText: text,
+      files,
       agentName: currentAgent?.name || currentAgent?.model || null,
-      body: { conversationId: idRef.current, message: text, ...(chosen ? { agent: chosen } : {}) },
+      body: { conversationId: idRef.current, message: text, ...(files.length ? { files: files.map((f) => f.id) } : {}), ...(chosen ? { agent: chosen } : {}) },
       prepareEvidence: async () => {
         if (evidenceSnapshot?.sharePlan || evidenceSnapshot?.recordType === 'deal') await syncNow(false);
         return evidenceSnapshot;
@@ -401,12 +429,16 @@ export function Conversation({ conversationId, onConversation, compact = false, 
 
   const shownError = error || activeRun?.error || null;
 
+  // Only files are taken over here: pasted or dropped words behave as usual.
+  const takeFiles = (e, data) => { if (data?.files?.length) { e.preventDefault(); attach.add(data.files); } };
+
   return (
-    <div className={cx('flex min-h-0 flex-col', compact ? 'h-full' : 'h-[calc(100dvh-13.5rem)] min-h-[360px] sm:h-[calc(100dvh-14rem)]')}>
+    <div onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={(e) => takeFiles(e, e.dataTransfer)}
+      className={cx('flex min-h-0 flex-col', compact ? 'h-full' : 'h-[calc(100dvh-13.5rem)] min-h-[360px] sm:h-[calc(100dvh-14rem)]')}>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
         {!displayedMessages.length && (
           <div className="rounded-lg bg-white p-4 text-sm text-muted ring-1 ring-line">
-            {placeholder || 'Ask about any record or request a change anywhere in NectarOS. Review proposed changes on Today.'}
+            {placeholder || 'Ask a question, or say what you want done: add a contact, change a project, draft an email, build a recipe. Add a file with the clip to have it read or saved. Changes can be undone, and nothing is sent until you press Send.'}
             <div className="mt-3 flex flex-wrap gap-2">
               {questions.map(q=>
                 <button type="button" className="rounded-lg bg-brand-soft px-3 py-2 text-left text-xs text-brand" key={q} onClick={()=>setDraft(q)}>{q}</button>)}
@@ -415,10 +447,12 @@ export function Conversation({ conversationId, onConversation, compact = false, 
         )}
         {displayedMessages.map((m) => (
           <div key={m.id} className={cx('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
-            <div className={cx('max-w-[85%] rounded-lg px-4 py-2.5', m.role === 'user' ? 'bg-ink text-white' : m.ok === false ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-white text-ink ring-1 ring-line')}>
+            <div className={cx('min-w-0', m.actions?.length ? 'w-full sm:w-[85%]' : 'max-w-[85%]')}><div className={cx('rounded-lg px-4 py-2.5', m.role === 'user' ? 'bg-ink text-white' : m.ok === false ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-white text-ink ring-1 ring-line')}>
               {m.agent_name && <div className="mb-1 text-xs font-semibold text-brand">{m.agent_name}</div>}
-              {m.role === 'user' ? <p className="whitespace-pre-wrap text-sm">{m.content}</p> : m.content ? <Markdown text={m.content} /> : <p className="text-sm text-muted">Thinking…</p>}
+              {m.role === 'user' ? <><p className="whitespace-pre-wrap text-sm">{m.content}</p><SentFiles files={m.files} onError={setError} /></> : m.content ? <Markdown text={m.content} /> : <p className="text-sm text-muted">{m.doing ? `${m.doing}…` : 'Thinking…'}</p>}
               {m.at && !compact && <p className={cx('mt-1 text-2xs', m.role === 'user' ? 'text-white/60' : 'text-muted')}>{new Date(m.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
+            </div>
+              <AssistantCards cards={m.actions?.filter((c) => !c.approval_id || newest.get(c.approval_id) === c.id)} onChange={updateCard} />
             </div>
           </div>
         ))}
@@ -450,20 +484,25 @@ export function Conversation({ conversationId, onConversation, compact = false, 
       </div>
       {directory.error && <ErrorNotice error={directory.error} onRetry={directory.reload}/>}
       {chosen&&choice&&choice!==directory.data?.defaultId&&!!displayedMessages.length&&<p className="mt-1 text-xs text-muted">This agent receives recent messages in this thread.</p>}
+      <WaitingFiles files={attach.files} onRemove={attach.remove} />
       <form className="mt-2 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <label className="sr-only" htmlFor={compact ? 'chat-input-panel' : 'chat-input'}>Message</label>
+        <div className="relative min-w-0 flex-1">
         <TextBox
           id={compact ? 'chat-input-panel' : 'chat-input'}
           rows={compact ? 2 : 3}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-          placeholder="Ask Hermes…"
-          className="min-w-0 flex-1 resize-none"
+          onPaste={(e) => takeFiles(e, e.clipboardData)}
+          placeholder="Ask, or say what to do…"
+          className="w-full resize-none pl-10"
         />
+          <AddFiles disabled={busy} onPick={attach.add} className="absolute left-1.5 top-1.5" />
+        </div>
         {busy
-          ? <Button onClick={() => activeRun?.controller.abort()}>Stop</Button>
-          : <Button variant="primary" type="submit" disabled={!draft.trim()||(!chosen&&!directory.loading&&!directory.error)}>Send</Button>}
+          ? <Button onClick={stop}>Stop</Button>
+          : <Button variant="primary" type="submit" disabled={(!draft.trim()&&!attach.files.length)||attach.uploading||(!chosen&&!directory.loading&&!directory.error)}>Send</Button>}
       </form>
     </div>
   );
@@ -534,7 +573,7 @@ function ChatPageInner({ id }) {
   const remove = async (c) => {
     if (!(await confirmDialog({
       title: 'Delete conversation',
-      message: `Delete "${c.title}"?`,
+      message: `Delete "${c.title}"? Files in it that you haven't saved to a record go too.`,
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,
@@ -636,12 +675,11 @@ function agentLabel(agent, connections = []) {
 
 // ---------------------------------------------------------------- panel on every page
 
-/** "Ask 🤖": a chat bubble at the bottom right of every page, above the menu on phones (F-281). */
+/** "Ask": a chat bubble at the bottom right of every page, above the menu on phones (F-281). */
 export function ChatLauncher({ hideOnPhone }) {
   const session = useSession();
   if (session.status !== 'ready' || !session.isOwner) return null;
-  // A record change starts with a fresh thread and a fresh sharing choice.
-  return <ContextChat key={[session.me?.user?.id,session.entityId,window.location.hash].join('/')} hideOnPhone={hideOnPhone}/>;
+  return <ContextChat key={[session.me?.user?.id,session.entityId].join('/')} hideOnPhone={hideOnPhone}/>;
 }
 
 function ContextChat({ hideOnPhone }) {
@@ -651,10 +689,35 @@ function ContextChat({ hideOnPhone }) {
   const [open, setOpen] = useState(false);
   const [convo, setConvo] = useState(null);
   const [cfg, setCfg] = useState(null);
+  // Following a link from the chat keeps the conversation. On a phone the panel steps aside to show
+  // the page, and Ask brings it back. Any other move to a new page starts a fresh one.
+  const following = useRef(false);
+  const state = useRef({});
+  state.current = { open };
+  useEffect(() => {
+    const moved = () => {
+      const keep = following.current || state.current.open;
+      following.current = false;
+      setTask(null);
+      setReviewPlan(false);
+      if (!keep) setConvo(null);
+    };
+    window.addEventListener('hashchange', moved);
+    return () => window.removeEventListener('hashchange', moved);
+  }, []);
+  const followed = (e) => {
+    const link = e.target.closest?.('a[href^="#/"]');
+    if (!link || link.target === '_blank' || link.dataset.leave) return;
+    following.current = link.getAttribute('href') !== window.location.hash;
+    if (window.innerWidth < 640) setOpen(false);
+  };
   const load = useCallback(() => { setProblem(null); api.get('/api/hermes/config').then(setCfg).catch(setProblem); }, []);
   useEffect(() => { if (open && !cfg) load(); }, [open, cfg, load]);
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e) => {
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      if (e.key === 'Escape' && !e.defaultPrevented && (!dialogs.length || dialogs[dialogs.length - 1].hasAttribute('data-assistant'))) setOpen(false);
+    };
     const ask = e => {
       setTask({page:'#/tasks',recordType:'task',recordId:e.detail});
       setReviewPlan(false);setConvo(null);setOpen(true);
@@ -673,22 +736,22 @@ function ContextChat({ hideOnPhone }) {
   return (
     <Fragment>
       {!open && !keyboardOpen && createPortal(
-        <button type="button" onClick={launch} aria-label="Ask Hermes" title="Ask Hermes"
+        <button type="button" onClick={launch} aria-label="Ask the assistant" title="Ask the assistant"
           className={cx('fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 h-11 items-center justify-center gap-1.5 rounded-full rounded-br-md bg-ink px-4 text-sm font-semibold text-white shadow-float hover:bg-ink-soft lg:bottom-4 no-print', hideOnPhone ? 'hidden lg:flex' : 'flex')}>
-          Ask <span className="text-lg leading-none" aria-hidden="true">🤖</span>
+          <Glyph name="ai" filled className="!h-5 !w-5 text-brand-bright" />Ask
         </button>,
         document.body,
       )}
       {open && createPortal(
-        <section role="dialog" aria-label="Chat with Hermes" className="fixed inset-x-2 bottom-2 z-[110] flex h-[min(620px,calc(100dvh-16px))] flex-col rounded-lg bg-paper p-3 shadow-2xl ring-1 ring-line sm:left-auto sm:w-[420px] no-print">
+        <section role="dialog" data-assistant="" onClick={followed} aria-label="Assistant" className="fixed inset-x-2 bottom-2 z-[110] flex h-[min(620px,calc(100dvh-16px))] flex-col rounded-lg bg-paper p-3 shadow-2xl ring-1 ring-line sm:left-auto sm:w-[420px] no-print">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
-              <p className="font-display text-base font-bold">Hermes</p>
+              <p className="flex items-center gap-1.5 font-display text-base font-bold"><Glyph name="ai" filled className="!h-4 !w-4 text-brand" />Assistant</p>
               {cfg?.agent && <p className="text-xs text-muted">{cfg.sendPageContext === false ? 'page sharing off' : 'page sharing available'}</p>}
             </div>
             <div className="flex items-center gap-1">
               {convo && <Button size="sm" onClick={() => setConvo(null)}>New</Button>}
-              <a href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:bg-white">Full page</a>
+              <a data-leave="" href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:bg-white">Full page</a>
               <IconButton icon="close" label="Close chat" onClick={() => setOpen(false)} />
             </div>
           </div>
@@ -785,6 +848,7 @@ export function HermesSettings() {
           <Toggle checked={value.sendPageContext !== false} onChange={(v) => save({ sendPageContext: v })} label="Tell Hermes which page I'm on" info="So 'this property' works from the chat panel" />
           <Select label="Messages of history sent each time" value={String(value.historyMessages || 20)} onChange={(v) => save({ historyMessages: Number(v) })}
             options={[6, 10, 20, 40].map((n) => ({ value: String(n), label: String(n) }))} />
+          <Toggle checked={value.actions !== false} onChange={(v) => save({ actions: v })} label="Let Ask change records" info="Adds and edits records, recipes and reports, each with Undo. It can never send, call or text: you press Send" />
         </div>
         <label className="mt-4 block text-sm font-medium" htmlFor="hermes-prompt">Instructions sent with every chat</label>
         <TextBox id="hermes-prompt" defaultValue={value.systemPrompt || ''} rows={4} disabled={!owner}
@@ -835,7 +899,7 @@ export function HermesSettings() {
             <pre className="mt-2 overflow-x-auto rounded-lg bg-ink p-3 text-xs text-white">{setup.data?.mcp}</pre>
           </li>
           <li>Add the Hermes address and the <code>API_SERVER_KEY</code> above, press <strong>Find my agents</strong> and pick one.</li>
-          <li>Ask something from the <a className="font-medium underline" href="#/chat">Chat</a> page or the <strong>Ask 🤖</strong> bubble on any page.</li>
+          <li>Ask something from the <a className="font-medium underline" href="#/chat">Chat</a> page or the <strong>Ask</strong> button on any page.</li>
         </ol>
       </Card>
     </>

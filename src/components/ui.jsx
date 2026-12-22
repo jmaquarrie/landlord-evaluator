@@ -176,6 +176,8 @@ export function Button({ variant = 'secondary', size, className, children, href,
 }
 
 const GLYPHS = {
+  ai: 'M6.8 3 8 6.8 11.8 8 8 9.2 6.8 13 5.6 9.2 1.8 8l3.8-1.2ZM12.6 1.8l.5 1.6 1.6.5-1.6.5-.5 1.6-.5-1.6-1.6-.5 1.6-.5Z',
+  clip: 'm13 7.4-5.3 5.3a3.2 3.2 0 0 1-4.5-4.5l5.5-5.5a2.1 2.1 0 0 1 3 3l-5.4 5.4a1 1 0 0 1-1.5-1.5l4.9-4.9',
   close: 'm4 4 8 8M12 4l-8 8',
   more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
   add: 'M8 3v10M3 8h10',
@@ -600,7 +602,8 @@ export function Row({ label, value, strong, tone, hint, info }) {
   );
 }
 
-export function Modal({ open, title, onClose, children, footer, wide }) {
+/** `above`: opened from the chat panel, which itself sits over other dialogs. */
+export function Modal({ open, title, onClose, children, footer, wide, above }) {
   const panel = useRef(null);
   useEffect(() => {
     if (!open) return;
@@ -620,7 +623,7 @@ export function Modal({ open, title, onClose, children, footer, wide }) {
   }, [open, onClose]);
   if (!open) return null;
   return createPortal(
-    <div className="modal-overlay fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto overscroll-contain bg-ink/45 backdrop-blur-[1px] sm:items-start sm:p-6" onMouseDown={onClose}>
+    <div className={cx('modal-overlay fixed inset-0 flex items-end justify-center overflow-y-auto overscroll-contain bg-ink/45 backdrop-blur-[1px] sm:items-start sm:p-6', above ? 'z-[120]' : 'z-[100]')} onMouseDown={onClose}>
       <div
         ref={panel}
         tabIndex={-1}

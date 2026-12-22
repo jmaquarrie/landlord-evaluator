@@ -8,8 +8,12 @@
 //   GET    /api/hermes/conversations/:id       one chat with its messages
 //   PATCH  /api/hermes/conversations/:id       { title }
 //   DELETE /api/hermes/conversations/:id
-//   POST   /api/hermes/chat                    { conversationId?, message, context?, agent? }
-//          Streams Server-Sent Events: "start" {conversationId}, "delta" {text}, "done" {message}, "error" {error}
+//   POST   /api/hermes/chat                    { conversationId?, message, context?, agent?, files? } files: IDs from POST /api/attachments/chat/pending
+//          Streams Server-Sent Events: "start" {conversationId}, "delta" {text}, "step" {label},
+//          "card" {card}, "done" {message}, "error" {error}
+//   POST   /api/hermes/conversations/:id/stop  stop working on an answer (a person only)
+//   POST   /api/hermes/actions/:id/undo        put back one thing the assistant did (a person only)
+//   PUT    /api/hermes/emails/:id              { to, subject, body, mailbox } edit a drafted email (a person only)
 import http from 'node:http';
 import https from 'node:https';
 import { requestPublish, saveAgent, workshopStatus } from '../domain/workshop.js';
@@ -17,13 +21,15 @@ import { WORKSHOP_RESOURCE } from '../domain/resources.js';
 import { forbidden, requireOwner } from '../domain/access.js';
 import { HttpError, badRequest } from '../domain/errors.js';
 import { audit } from '../domain/audit.js';
+import { dropChatFiles, dropUnsentFiles } from '../domain/assistantFiles.js';
 import { setting } from '../domain/settings.js';
 import { createRecord, getRecord, listRecords, resource, updateRecord } from '../domain/records.js';
 import { calendarSyncPayload, pushCalendarSync } from '../domain/calendar.js';
 import {
   workshopInventory, chat, connections, getConversation, hermesSettings, listAgents,
-  listConversations, runWebhookAgent, setKey, setupSnippet, testConnection,
+  listConversations, runWebhookAgent, stopChat, setKey, setupSnippet, testConnection,
 } from '../domain/hermes.js';
+import { editEmail, undoAction } from '../domain/assistant.js';
 import { workflowUrl } from '../../../src/lib/workflowUrl.js';
 import { accessOf, actorOf } from './records.js';
 
@@ -81,7 +87,7 @@ function proxyRequest(targetUrl, method, headers, bodyBuf) {
   });
 }
 
-export default async function hermesRoutes(app, { db, fetchImpl = fetch, env = process.env }) {
+export default async function hermesRoutes(app, { db, storage = null, fetchImpl = fetch, env = process.env }) {
   const owner = (req) => requireOwner(accessOf(req));
 
   app.get('/api/hermes/config', async (req) => {
@@ -157,6 +163,7 @@ export default async function hermesRoutes(app, { db, fetchImpl = fetch, env = p
     owner(req);
     const row = (await db.query('DELETE FROM chat_conversations WHERE id = $1 RETURNING id', [req.params.id])).rows[0];
     if (!row) throw new HttpError(404, 'Conversation not found');
+    await dropChatFiles(db, storage, row.id);
     return row;
   });
 
@@ -171,16 +178,40 @@ export default async function hermesRoutes(app, { db, fetchImpl = fetch, env = p
     const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     try {
       const out = await chat(db, body, {
-        actor: actorOf(req), fetchImpl, env,
+        actor: actorOf(req), fetchImpl, env, storage,
+        // Only a signed-in person's own message can change records.
+        act: !accessOf(req).automation, log: (e) => req.log?.error?.(e),
+        onStep: (label) => send('step', { label }),
+        onCard: (card) => send('card', { card }),
         onStart: (c) => send('start', { conversationId: c.id, title: c.title, agent: c.agent }),
         onDelta: (text) => send('delta', { text }),
       });
       send('done', { message: out.message });
+      if (body.files?.length) await dropUnsentFiles(db, storage).catch((e) => req.log?.error?.(e));
     } catch (e) {
       send('error', { error: e instanceof HttpError ? e.message : 'Something went wrong talking to Hermes' });
       if (!(e instanceof HttpError)) req.log?.error?.(e);
     }
     res.end();
+  });
+
+  const personOnly = (req) => {
+    owner(req);
+    if (accessOf(req).automation) throw forbidden('Sign in to do this.');
+  };
+  app.post('/api/hermes/conversations/:id/stop', async (req) => {
+    personOnly(req);
+    return stopChat(req.params.id);
+  });
+  app.post('/api/hermes/actions/:id/undo', async (req) => {
+    personOnly(req);
+    return undoAction(db, req.params.id, { actor: actorOf(req), storage });
+  });
+  // Saves the owner's edits to a drafted email. Sending it is POST /api/approvals/:id/decide.
+  app.put('/api/hermes/emails/:id', async (req) => {
+    personOnly(req);
+    const { to, subject, body, mailbox } = req.body || {};
+    return editEmail(db, req.params.id, { to, subject, body, mailbox }, { actor: actorOf(req) });
   });
 
   // ---- F-69: Common n8n <-> Hermes API/Webhook framework ----

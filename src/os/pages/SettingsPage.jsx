@@ -1139,7 +1139,7 @@ function UserModal({ user, onClose, onSaved }) {
 // ---------------------------------------------------------------- Default agent by function (F-37 & F-41)
 
 const AGENT_FUNCTIONS = [
-  { key: 'chat', label: 'Assistant Chat', hint: 'Chat conversations and the Ask Hermes drawer' },
+  { key: 'chat', label: 'Assistant Chat', hint: 'Chat conversations and the Ask button' },
   { key: 'contact_scan', label: 'Contact photo scan', hint: 'Choose an agent that supports images' },
   { key: 'listing_contact', label: 'Listing contact lookup', hint: 'Find agent details from an existing listing' },
   { key: 'project_description', label: 'Project description', hint: 'Write project descriptions' },
