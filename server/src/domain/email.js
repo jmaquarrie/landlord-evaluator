@@ -1621,15 +1621,15 @@ export async function discardDraft(db, id, { actor }) {
 /** Keeps drafts in step when an approval is decided on Today or finished by Hermes/n8n. */
 export async function syncDraftWithApproval(db, a) {
   if (a?.kind !== 'email' || a.payload?.action !== 'send_email') return;
-  if (a.status === 'done') await recordDelivery(db,a.result,{...a.payload,approvalId:a.id},'app');
+  const sentId = a.status === 'done' ? await recordDelivery(db,a.result,{...a.payload,approvalId:a.id},'app') : null;
   if (!a.payload.draftId) return;
   const status = { approved: 'queued', rejected: 'rejected', done: 'sent', failed: 'failed' }[a.status];
   if (!status) return;
   const body = a.status === 'approved' ? a.payload.body : null;
   await db.query(
-    `UPDATE email_drafts SET status = $2, body = coalesce($3, body), feedback = CASE WHEN $2 = 'rejected' THEN coalesce(feedback, $4) ELSE feedback END, updated_at = now()
+    `UPDATE email_drafts SET status = $2, sent_email_id = coalesce($5, sent_email_id), body = coalesce($3, body), feedback = CASE WHEN $2 = 'rejected' THEN coalesce(feedback, $4) ELSE feedback END, updated_at = now()
       WHERE id = $1`,
-    [a.payload.draftId, status, body, a.decision_note || null],
+    [a.payload.draftId, status, body, a.decision_note || null, sentId || null],
   );
   if (status === 'queued' || status === 'sent') {
     await db.query("UPDATE emails SET status = 'done', needs_attention = false, updated_at = now() WHERE id = $1", [a.payload.emailId]);

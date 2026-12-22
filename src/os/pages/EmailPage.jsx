@@ -1,4 +1,5 @@
-import { emailText, replyMailbox, targetName } from '../../lib/emailView.js';
+import EmailTimeline from '../components/EmailTimeline.jsx';
+import { replyMailbox, targetName } from '../../lib/emailView.js';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
@@ -94,7 +95,7 @@ function Email({ id }) {
       try {
         const result=await api.get('/api/email/changes',undefined,controller.signal);
         if(controller.signal.aborted)return;
-        if(result.changed){ list.reload(); allTags.reload(); counts.reload(); }
+        if(result.changed){ list.reload(); allTags.reload(); counts.reload(); setVersion(v => v + 1); }
         timer=setTimeout(wait,100);
       } catch {
         if(!controller.signal.aborted)timer=setTimeout(wait,5000);
@@ -434,10 +435,21 @@ function Email({ id }) {
 }
 
 function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged }) {
-  const detail = useLoad(() => api.get(`/api/email/${id}`), `email/${id}`);
-  // The list's tick boxes may have changed the email that is open.
+  const detail = useLoad(() => api.get(`/api/email/${id}`, { timeline: 1 }), `email/${id}`);
+  // Bulk changes, imported messages and delivery receipts refresh the open conversation.
   const { reload: reloadDetail } = detail;
-  useEffect(() => { if (version) reloadDetail(); }, [version, reloadDetail]);
+  const previousVersion = useRef(version);
+  useEffect(() => {
+    if (previousVersion.current !== version) reloadDetail();
+    previousVersion.current = version;
+  }, [version, reloadDetail]);
+  // Cover receipts arriving while the change listener is reconnecting.
+  const queued = detail.data?.timeline?.some(message => message.draft_status === 'queued');
+  useEffect(() => {
+    if (!queued) return;
+    const timer = setInterval(() => { if (!document.hidden) reloadDetail(); }, 30000);
+    return () => clearInterval(timer);
+  }, [queued, reloadDetail]);
   const targets = useLoad(() => api.get('/api/email/property-options'), 'email-targets');
   const tagChoices = useLoad(() => api.get('/api/email/tags').catch(() => []), 'email-tags');
   const [error, setError] = useState(null);
@@ -574,22 +586,21 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
   };
 
   const active = d.drafts.find((x) => ['proposed', 'draft', 'failed'].includes(x.status));
-  const done = d.drafts.filter((x) => ['queued', 'sent'].includes(x.status));
   return (
     <div className="min-w-0 space-y-3">
-      <Card>
-        <button type="button" className="mb-3 text-sm text-muted hover:text-ink lg:hidden" onClick={() => navigate('/email')}>← Email</button>
+      <button type="button" className="text-sm text-muted hover:text-ink lg:hidden" onClick={() => navigate('/email')}>← Email</button>
+      <EmailTimeline key={e.id} email={e} timeline={d.timeline} attachments={
+        <EmailFiles key={id} emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} />
+      }>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2.5">
             {e.known_contact && <a href={`#/contact/${e.known_contact.id}`} className="rounded-full hover:ring-2 hover:ring-teal/30"><KnownContact contact={e.known_contact} /></a>}
             <div className="min-w-0">
-            <h2 className="break-words font-display text-lg font-bold leading-snug tracking-tight">{e.subject || '(no subject)'}</h2>
             <p className="mt-1 text-sm text-muted">
               {e.direction === 'out' && 'To '}
               {e.known_contact ?
                 <a className="text-teal underline" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
                 : (e.direction === 'out' ? e.to_addresses.join(', ') : e.from_name || e.from_address)}
-              {' · '}{new Date(e.received_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
               {e.domain_type && <> · {e.domain_type}</>}
             </p>
             {e.received_by && <p className="text-sm text-muted">{e.direction === 'out' ? 'From' : 'To'} <span className="font-medium text-ink">{e.received_by}</span></p>}
@@ -614,6 +625,60 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                   ? <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>
                   : <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>}
               </RecordRecipe>
+        <div role="group" aria-label="Tags" className="flex flex-wrap items-center gap-1.5">
+
+          {emailTags.map((t) => (
+            <Tag key={t} tone={tagTone(t)}>
+              <span>#{t}</span>
+              <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
+            </Tag>
+          ))}
+          {!addingNewTag && (
+            <select
+              aria-label="Add email tag"
+              value=""
+              onChange={(ev) => {
+                const v = ev.target.value;
+                if (v === '__add_new__') {
+                  setAddingNewTag(true);
+                } else if (v) {
+                  addTag(v);
+                }
+              }}
+              className="h-7 min-h-[30px] w-20 rounded-md sm:min-h-0 border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none"
+            >
+              <option value="">Tags</option>
+              {[...new Set([...(Array.isArray(tagChoices.data) ? tagChoices.data : []), ...QUICK_TAGS])]
+                .filter((t) => !emailTags.includes(t))
+                .map((t) => (
+                  <option key={t} value={t}>#{t}</option>
+                ))}
+              <option value="__add_new__">+ Add new…</option>
+            </select>
+          )}
+          {addingNewTag && (
+            <form
+              className="flex items-center gap-1"
+              onSubmit={(ev) => {
+                ev.preventDefault();
+                if (newTag.trim()) addTag(newTag);
+                setAddingNewTag(false);
+              }}
+            >
+              <input
+                type="text"
+                autoFocus
+                aria-label="New email tag"
+                placeholder="New tag…"
+                value={newTag}
+                onChange={(ev) => setNewTag(ev.target.value)}
+                className="h-7 w-28 rounded-md border border-line bg-white px-2 text-xs focus:border-teal focus:outline-none"
+              />
+              <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
+              <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
+            </form>
+          )}
+        </div>
             </div>
             {e.direction !== 'out' && (e.always_ignored ? (
               <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-paper px-2.5 text-xs text-muted">
@@ -697,63 +762,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
         )}
 
         <MaintenanceBar email={e} maintenance={d.maintenance} onCreated={() => { detail.reload(); onChanged(); }} />
-        <div className="mt-4 whitespace-pre-wrap break-words rounded-lg bg-paper p-4 text-sm leading-relaxed">{emailText(e.body_text) || '(no text)'}</div>
-        <EmailFiles key={id} emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} />
-        <div role="group" aria-label="Tags" className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-line pt-3">
-          <span className="text-xs font-semibold text-muted">Tags</span>
-          {emailTags.map((t) => (
-            <Tag key={t} tone={tagTone(t)}>
-              <span>#{t}</span>
-              <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
-            </Tag>
-          ))}
-          {!addingNewTag && (
-            <select
-              aria-label="Add email tag"
-              value=""
-              onChange={(ev) => {
-                const v = ev.target.value;
-                if (v === '__add_new__') {
-                  setAddingNewTag(true);
-                } else if (v) {
-                  addTag(v);
-                }
-              }}
-              className="h-7 min-h-[30px] w-32 rounded-md sm:w-24 sm:min-h-0 border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none"
-            >
-              <option value="">+ Add tag</option>
-              {[...new Set([...(Array.isArray(tagChoices.data) ? tagChoices.data : []), ...QUICK_TAGS])]
-                .filter((t) => !emailTags.includes(t))
-                .map((t) => (
-                  <option key={t} value={t}>#{t}</option>
-                ))}
-              <option value="__add_new__">+ Add new…</option>
-            </select>
-          )}
-          {addingNewTag && (
-            <form
-              className="flex items-center gap-1"
-              onSubmit={(ev) => {
-                ev.preventDefault();
-                if (newTag.trim()) addTag(newTag);
-                setAddingNewTag(false);
-              }}
-            >
-              <input
-                type="text"
-                autoFocus
-                aria-label="New email tag"
-                placeholder="New tag…"
-                value={newTag}
-                onChange={(ev) => setNewTag(ev.target.value)}
-                className="h-7 w-28 rounded-md border border-line bg-white px-2 text-xs focus:border-teal focus:outline-none"
-              />
-              <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
-              <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
-            </form>
-          )}
-        </div>
-      </Card>
+      </EmailTimeline>
 
       <Modal
         open={!!proposedInvoice}
@@ -806,28 +815,6 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
       )}
       <ErrorNotice error={accountError} />
       <DraftCard accounts={accounts} key={active?.id || 'none'} email={e} draft={active} onChanged={() => { detail.reload(); onChanged(); }} />
-      {done.length > 0 && (
-        <Card title="Replies">
-          <ul className="space-y-3">
-            {done.map((x) => (
-              <li key={x.id} className="text-sm">
-                <Tag tone={DRAFT_TAG[x.status][0]}>{DRAFT_TAG[x.status][1]}</Tag>
-                 {x.from_mailbox && <span className="ml-2 text-xs text-muted">From {x.from_mailbox}</span>}
-                <p className="mt-1 whitespace-pre-wrap break-words text-muted">{emailText(x.body)}</p>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-      {d.thread.length > 0 && (
-        <Card title="Same conversation">
-          <ul className="divide-y divide-line">
-            {d.thread.map((t) => (
-              <li key={t.id}><a href={`#/email/${t.id}`} className="flex justify-between gap-3 py-2 text-sm hover:underline"><span className="truncate">{t.subject || '(no subject)'}</span><span className="shrink-0 text-xs text-muted">{when(t.received_at)}</span></a></li>
-            ))}
-          </ul>
-        </Card>
-      )}
     </div>
   );
 }

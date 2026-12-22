@@ -133,6 +133,7 @@ describe('per-entity access', () => {
       expect((await call('POST',path,{},'spouse')).status).toBe(403);
     }
     expect((await call("GET","/api/email/property-options",null,"spouse")).status).toBe(403);
+    expect((await call("GET","/api/email/x?timeline=1",null,"spouse")).status).toBe(403);
     expect((await call("PATCH","/api/email/drafts/unknown",{mailbox:"invalid"},"automation-secret")).status).toBe(403);
     expect((await call('GET','/api/email/changes',null,'spouse')).status).toBe(403);
     expect((await call('PUT','/api/email/follow/x',{follow:true},'spouse')).status).toBe(403);

@@ -4,6 +4,7 @@ Five phases, each useful on its own. Work top to bottom; one PR per item where p
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
 - [x] F-271–F-282. Floor plan bulldozer, right-click door swing, scroll zoom and maintenance that survives removals; service charge reports, a main property photo and created dates on maintenance; project buttons in one row; Ask 🤖 bubble; decisions on Today open their record. [Checks for the owner](DEC21-UAT.md#f-271f-282).
+- [x] Show sent and received email together on a newest-first dotted timeline. Expand or collapse each message and keep replies linked across sending inboxes.
 - [x] Link emails to portfolio properties, pipeline opportunities or inbox prospects. Show Check with Hermes only without configured email accounts. Group tags beside Actions with the property selector below, pick a reply account, write in a 15-row editor and collapse extra blank lines in displayed messages.
 - [x] Explain pending decisions on Today, expand supporting details, and snooze individual decisions until a UK date and time with early restore.
 - [x] Draw [property floor plans](FLOOR-PLANS.md) on a metre grid, label rooms, record finishes and track project tasks and dated repairs by wall or square.

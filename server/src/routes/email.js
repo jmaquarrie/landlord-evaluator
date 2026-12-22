@@ -1,3 +1,4 @@
+import { emailTimeline } from '../domain/emailThreads.js';
 import { createApproval, decide } from '../domain/approvals.js';
 import { addressesIn } from '../domain/emails.js';
 import { badRequest } from '../domain/errors.js';
@@ -42,7 +43,7 @@ import { createTaskFromEmail, planEmailNextStep } from '../domain/nextStepAi.js'
 import { emailFileDetails, emailFileText } from '../domain/emailFiles.js';
 import { skippedByAi } from '../domain/emailTriage.js';
 
-export default async function emailRoutes(app, { db, storage, notify = null, fetchImpl = fetch, env = process.env, statementAi = aiConfig() }) {
+export default async function emailRoutes(app, { db, listeners = new Set(), storage, notify = null, fetchImpl = fetch, env = process.env, statementAi = aiConfig() }) {
   app.addHook('preHandler', async (req) => {
     if (req.url.startsWith('/api/email')) requireOwner(accessOf(req));
   });
@@ -88,7 +89,6 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
   });
 
   // An open inbox waits for an insert. Never pass mailbox content to listeners.
-  const listeners = new Set();
   app.get('/api/email/changes',async (req,reply)=>{
     human(req);
     reply.header('cache-control','no-store');
@@ -179,7 +179,11 @@ export default async function emailRoutes(app, { db, storage, notify = null, fet
   app.post('/api/email/classify-attention', async (req) => classifyPendingAttention(db, {
     limit: req.body?.limit, force: req.body?.force === true, ai: statementAi, env, fetchImpl, actor: actorOf(req),
   }));
-  app.get('/api/email/:id', async (req) => getEmail(db, req.params.id));
+  app.get('/api/email/:id', async (req) => {
+    const detail = await getEmail(db, req.params.id);
+    if (req.query.timeline === '1') detail.timeline = await emailTimeline(db, req.params.id);
+    return detail;
+  });
   app.post('/api/email/:id/classify-attention', async (req) => {
     const classification = await classifyEmailAttention(db, req.params.id, { ai: statementAi, env, fetchImpl, persist: true, actor: actorOf(req), resolveAi: true });
     return { ...(await getEmail(db, req.params.id)), classification };

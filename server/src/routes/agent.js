@@ -55,7 +55,8 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     homeAssistantNotifier({ url: process.env.HA_URL, token: process.env.HA_TOKEN, service: process.env.HA_NOTIFY_SERVICE, fetchImpl }),
   );
   await app.register(engagementRoutes,{db,runEngagement,notify:notifier,fetchImpl,env:env||process.env});
-  await app.register(emailRoutes, { db, storage, notify: notifier, fetchImpl, ...(env ? { env } : {}), ...(statementAi !== undefined ? { statementAi } : {}) });
+  const emailListeners = new Set();
+  await app.register(emailRoutes, { db, listeners: emailListeners, storage, notify: notifier, fetchImpl, ...(env ? { env } : {}), ...(statementAi !== undefined ? { statementAi } : {}) });
 
   app.post('/api/agent/activity', async req => {
     requireOwner(accessOf(req));
@@ -115,6 +116,7 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     if (a.status === 'approved' && a.executor === 'app') return runAppExecutor(db, a, { freeagent, fetchImpl, env:env||process.env, actor });
     if (a.status === 'rejected') await afterRejected(db, a);
     await syncDraftWithApproval(db, a);
+    if (a.payload?.action === 'send_email') for (const wake of emailListeners) wake();
     if (a.record_type === 'recipe_run') {
       const wokenRun = await onRecipeApprovalDecided(db, a, { actor });
       if (wokenRun && ['running', 'waiting'].includes(wokenRun.status)) {
@@ -141,6 +143,7 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     const a = await complete(db, req.params.id, { ok: req.body?.ok !== false, result: req.body?.result ?? null }, { actor: actorOf(req) });
     if (a.status === 'done') await afterDone(db, a);
     await syncDraftWithApproval(db, a);
+    if (a.payload?.action === 'send_email') for (const wake of emailListeners) wake();
     return a;
   });
 
