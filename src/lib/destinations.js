@@ -1,21 +1,28 @@
-// Where every page lives: five places for the work itself, then people and the assistant.
+// Where every page lives: five places for the work itself, then people and automations. Ask is a
+// button on every page, so it has no place in the menu.
 // The sidebar, phone menu, bottom bar, section bars and breadcrumbs all follow this one list.
 export const DESTINATIONS = [
   { label: null, ids: ['today'] },
   { label: 'Inbox', ids: ['email', 'calls', 'scan'] },
-  { label: 'Portfolio', ids: ['portfolio', 'deals', 'deal-inbox', 'areas', 'rents', 'rental-rules'] },
-  { label: 'Work', ids: ['projects', 'viewings', 'recipes'] },
-  { label: 'Finance', ids: ['finance', 'growth', 'dashboards'] },
-  { label: 'Contacts', ids: ['contacts', 'companies'], secondary: true },
-  { label: 'Assistant', ids: ['chat', 'ask', 'workshop', 'workflows'], secondary: true },
+  { label: 'Portfolio', ids: ['portfolio', 'deals', 'areas', 'rental-rules'] },
+  { label: 'Work', ids: ['projects', 'viewings'] },
+  { label: 'Finance', ids: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-suppliers'] },
+  { label: 'Contacts', ids: ['contacts', 'companies', 'owners'], secondary: true },
+  { label: 'Automations', ids: ['recipes', 'workflows', 'workshop'], secondary: true },
 ];
 
 /** Pages reached from inside another one count as that page. */
-const PART_OF = { reports: 'dashboards' };
+const PART_OF = {
+  'deal-inbox': 'deals', rents: 'areas', dashboards: 'finance-reports', reports: 'finance-reports', growth: 'finance-borrowing',
+  call: 'recipes', engagement: 'recipes',
+};
 
-/** The destination a page belongs to, or null for Today, History and Settings. */
+/** The page in the menu that this one belongs to. */
+export const menuPage = (id) => PART_OF[id] || id;
+
+/** The destination a page belongs to, or null for Today, Ask, History and Settings. */
 export function destinationOf(id) {
-  return DESTINATIONS.find((d) => d.label && d.ids.includes(PART_OF[id] || id)) || null;
+  return DESTINATIONS.find((d) => d.label && d.ids.includes(menuPage(id))) || null;
 }
 
 /**
@@ -25,14 +32,15 @@ export function destinationOf(id) {
 export function activeTab(tabIds, active) {
   if (tabIds.includes(active)) return active;
   const home = destinationOf(active);
-  return home ? tabIds.find((id) => home.ids.includes(id)) || null : null;
+  return home ? tabIds.find((id) => destinationOf(id) === home) || null : null;
 }
 
-// Menus people arranged before the five destinations: which pages a hidden group held.
+// Menus people arranged before: which pages a group that has gone held.
 export const EARLIER_GROUPS = {
-  Deals: ['deals', 'deal-inbox'],
-  Research: ['areas', 'rents'],
+  Deals: ['deals'],
+  Research: ['areas'],
   Deliver: ['projects', 'recipes'],
   Manage: ['portfolio'],
   Relationships: ['contacts', 'companies'],
+  Assistant: ['workshop', 'workflows'],
 };

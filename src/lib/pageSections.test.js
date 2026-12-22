@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { DEAL_TABS, FINANCE_TABS, MAX_TABS, OWNERS_SECTIONS, PROPERTY_TABS, RENTAL_RULES_SECTIONS, SECTION_LINKS, findSection, tabsFor } from './pageSections.js';
+import { DESTINATIONS, EARLIER_GROUPS, destinationOf } from './destinations.js';
+
+// Every address these pages had when each was its own tab. Emails, calendar entries and saved chats
+// still use them, so none may ever be dropped.
+const OLD = {
+  property: [PROPERTY_TABS, ['overview', 'floor-plan', 'maintenance', 'tenancy', 'compliance', 'value', 'loans', 'insurance', 'money', 'invoices', 'emails', 'area', 'sell', 'documents', 'activity']],
+  finance: [FINANCE_TABS, ['overview', 'transactions', 'pnl', 'balance-sheet', 'cashflow', 'networth', 'goals', 'loans', 'insurance', 'invoices', 'statements', 'agents', 'bank', 'capital', 'incorporation']],
+  deal: [DEAL_TABS, ['brr', 'strategy', 'value-add', 'cashflow', 'long-term', 'viewing', 'evidence', 'files', 'notes', 'who-buys']],
+};
+
+describe('tabs and their sections', () => {
+  it('has six tabs at most on every page', () => {
+    for (const tabs of [PROPERTY_TABS, FINANCE_TABS, DEAL_TABS]) expect(tabs.length).toBeLessThanOrEqual(MAX_TABS);
+  });
+
+  it('still opens every old address, on a tab that has it', () => {
+    for (const [name, [tabs, ids]] of Object.entries(OLD)) {
+      for (const id of ids) {
+        const { tab } = findSection(tabs, id);
+        expect([name, id, tab.sections.some((s) => s.id === id)]).toEqual([name, id, true]);
+      }
+    }
+    expect(findSection(FINANCE_TABS, 'ledger').tab.id).toBe('transactions');
+    expect(findSection(FINANCE_TABS, 'guarantees')).toMatchObject({ tab: { id: 'borrowing' }, section: 'loans' });
+  });
+
+  it('names the section to open, but not one that always shows', () => {
+    expect(findSection(PROPERTY_TABS, 'loans')).toMatchObject({ tab: { id: 'finances' }, section: 'loans' });
+    expect(findSection(PROPERTY_TABS, 'finances').section).toBeNull();
+    expect(findSection(PROPERTY_TABS, 'tenancy').section).toBeNull();
+    expect(findSection(PROPERTY_TABS, 'nonsense').tab.id).toBe('overview');
+    expect(findSection(PROPERTY_TABS, undefined).tab.id).toBe('overview');
+  });
+
+  it('gives every section one home, and every tab something to show on arrival', () => {
+    for (const tabs of [PROPERTY_TABS, FINANCE_TABS, DEAL_TABS]) {
+      const ids = tabs.flatMap((t) => t.sections.map((s) => s.id));
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const t of tabs) expect([t.id, t.sections.some((s) => s.main || s.open)]).toEqual([t.id, true]);
+      // A tab and a section with the same id must be the same place.
+      for (const t of tabs) if (ids.includes(t.id)) expect(t.sections.find((s) => s.id === t.id).main).toBe(true);
+    }
+    for (const list of [RENTAL_RULES_SECTIONS, OWNERS_SECTIONS]) expect(list.some((s) => s.main || s.open)).toBe(true);
+  });
+
+  it('puts closed parts first, so a long list never buries them', () => {
+    const lists = [PROPERTY_TABS, FINANCE_TABS, DEAL_TABS].flatMap((tabs) => tabs.map((t) => t.sections)).concat([RENTAL_RULES_SECTIONS, OWNERS_SECTIONS]);
+    for (const list of lists) {
+      const showing = list.map((s) => Boolean(s.main || s.open));
+      expect([list.map((s) => s.id), showing]).toEqual([list.map((s) => s.id), [...showing].sort()]);
+    }
+  });
+
+  it('hides owner-only parts from members', () => {
+    const tabs = tabsFor(PROPERTY_TABS, false);
+    expect(tabs.map((t) => t.id)).not.toContain('timeline');
+    expect(findSection(tabs, 'sell').tab.id).toBe('overview');
+    expect(findSection(tabs, 'loans').section).toBe('loans');
+  });
+
+  it('lets search jump to a section', () => {
+    expect(SECTION_LINKS.find((s) => s.title === 'Insurance')).toMatchObject({ path: '/finance/insurance', sub: 'Finance › Borrowing and insurance' });
+    for (const s of SECTION_LINKS) expect(DESTINATIONS.some((d) => d.ids.includes(s.nav))).toBe(true);
+  });
+});
+
+describe('the main menu', () => {
+  it('has five pages at most in a group, one for each Finance tab', () => {
+    for (const d of DESTINATIONS) expect(d.ids.length).toBeLessThanOrEqual(5);
+    expect(DESTINATIONS.find((d) => d.label === 'Finance').ids).toEqual(FINANCE_TABS.map((t) => t.nav));
+  });
+  it('finds a home for pages that left the menu, and for groups that have gone', () => {
+    expect(['deal-inbox', 'rents', 'dashboards', 'growth'].map((id) => destinationOf(id).label)).toEqual(['Portfolio', 'Portfolio', 'Finance', 'Finance']);
+    const all = DESTINATIONS.flatMap((d) => d.ids);
+    for (const ids of Object.values(EARLIER_GROUPS)) for (const id of ids) expect(all).toContain(id);
+  });
+});

@@ -10,9 +10,10 @@ import { Button, Modal, Tag, TextInput, cx, IconButton, TextButton, Heading, Gly
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
 import { AccountMenu } from './os/Account.jsx';
-import { SectionBarContext, SignInLink } from './os/components.jsx';
+import { ActionsMenu, SectionBarContext, SignInLink } from './os/components.jsx';
 import { sectionBarFor } from './lib/sectionNav.js';
-import { DESTINATIONS, activeTab } from './lib/destinations.js';
+import { FINANCE_TABS, SECTION_LINKS, findSection } from './lib/pageSections.js';
+import { DESTINATIONS, activeTab, menuPage } from './lib/destinations.js';
 import { MOBILE_NAV_BY_ID, resolveMobileNavIds } from './lib/mobileNav.js';
 import {
   entriesToPreference,
@@ -43,6 +44,7 @@ const Investor = lazy(() => import('./os/pages/Investor.jsx'));
 const TodayPage = lazy(() => import('./os/pages/TodayPage.jsx'));
 const PortfolioPage = lazy(() => import('./os/pages/PortfolioPage.jsx'));
 const PropertyPage = lazy(() => import('./os/pages/PropertyPage.jsx'));
+const OwnersPage = lazy(() => import('./os/pages/PortfolioPage.jsx').then((m) => ({ default: m.OwnersPage })));
 const EntityPage = lazy(() => import('./os/pages/EntityPage.jsx'));
 const ContactsPage = lazy(() => import('./os/pages/ContactsPage.jsx'));
 const ContactPage = lazy(() => import('./os/pages/ContactPage.jsx'));
@@ -79,15 +81,15 @@ const icon = (d) => (
 
 const RecordDecisions = lazy(() => import('./os/components/CallsInbox.jsx').then(m=>({default:m.PendingApprovalsStrip})));
 const NAV = [
-  { id: 'growth', label: 'Capital & growth', href: '#/growth', icon: icon(<path d="M2 18l7-7 4 4 9-10M14 5h8v8" />) },
+  { id: 'growth', label: 'Capital and growth', href: '#/growth', icon: icon(<path d="M2 18l7-7 4 4 9-10M14 5h8v8" />) },
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M3 12h4l3-8 4 16 3-8h4" />) },
   { id: 'dashboards', label: 'Dashboards', href: '#/dashboards', icon: icon(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>) },
-  { id: 'reports', label: 'Reports', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
+  { id: 'reports', label: 'Custom reports', href: '#/reports', icon: icon(<><path d="M3 3v18h18" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>) },
   { id: 'calls', label: 'Calls', href: '#/calls', icon: icon(<path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />) },
   { id: 'history', label: 'History', href: '#/history', icon: icon(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>) },
   { id: 'deal-inbox', label: 'Opportunities', href: '#/deal-inbox', icon: icon(<><path d="M3 12h4l2 3h6l2-3h4" /><path d="M5.4 5h13.2a2 2 0 0 1 2 1.7L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6l1.4-5.3A2 2 0 0 1 5.4 5Z" /></>) },
   { id: 'deals', label: 'Deals', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
-  { id: 'areas', label: 'Area finder', href: '#/areas', icon: icon(<><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></>) },
+  { id: 'areas', label: 'Research', href: '#/areas', icon: icon(<><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></>) },
   { id: 'rents', label: 'Rents', href: '#/rents', icon: icon(<><path d="M3 10.5 12 3l9 7.5" /><path d="M5 10v10h14V10" /><path d="M9.5 15h5M12 12.5v5" /></>) },
   { id: 'rental-rules', label: 'Rental rules', href: '#/rental-rules', icon: icon(<><path d="M12 4v16M7 20h10M5 7h14" /><path d="M5 7l-2.5 6h5L5 7ZM19 7l-2.5 6h5L19 7Z" /></>) },
   { id: 'viewings', label: 'Calendar', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>) },
@@ -98,8 +100,13 @@ const NAV = [
   { id: 'email', label: 'Email', href: '#/email', icon: icon(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>) },
   { id: 'scan', label: 'Scans', href: '#/scan', icon: icon(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></>) },
   { id: 'chat', label: 'Chat', href: '#/chat', icon: icon(<><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9.5h8M8 12.5h5" /></>) },
-  { id: 'ask', label: 'Ask Docs', href: '#/ask', icon: icon(<><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.2M12 16.5h0" /></>) },
+  { id: 'ask', label: 'Search documents', href: '#/ask', icon: icon(<><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.2M12 16.5h0" /></>) },
   { id: 'finance', label: 'Finance', href: '#/finance', icon: icon(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />) },
+  { id: 'finance-transactions', label: 'Transactions', href: '#/finance/transactions', icon: icon(<path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4" />) },
+  { id: 'finance-reports', label: 'Finance reports', href: '#/finance/reports', icon: icon(<><path d="M6 3h9l4 4v14H6z" /><path d="M9 17v-3M12 17v-6M15 17v-4" /></>) },
+  { id: 'finance-borrowing', label: 'Borrowing and insurance', href: '#/finance/borrowing', icon: icon(<><path d="M3 9 12 4l9 5H3ZM5 9v8M10 9v8M14 9v8M19 9v8M3 20h18" /></>) },
+  { id: 'finance-suppliers', label: 'Agents and invoices', href: '#/finance/suppliers', icon: icon(<><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6" /></>) },
+  { id: 'owners', label: 'Owners', href: '#/owners', icon: icon(<><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l3 3" /></>) },
   { id: 'workshop', label: 'Agents', href: '#/workshop', icon: icon(<><path d="M12 2v4m-7 4H2m20 0h-3M9 12h.1m5.9 0h.1M9 16h6"/><rect x="5" y="6" width="14" height="14" rx="4"/></>) },
   { id: 'workflows', label: 'Workflows', href: '#/workflows', icon: icon(<><rect x="3" y="3" width="6" height="6" rx="1"/><path d="M6 9v9h9m-3-3 3 3-3 3"/><rect x="15" y="15" width="6" height="6" rx="1"/></>) },
   { id: 'recipes', label: 'Recipes', href: '#/recipes', icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
@@ -109,17 +116,24 @@ const NAV = [
 const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','calls','history','scan'].includes(id);
 
 const SECTION_NAV = {
-  'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
+  'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', owners: 'owners', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects', tasks: 'projects',
-  portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
+  portfolio: 'portfolio', property: 'portfolio', entity: 'owners',
   contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
-  growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', reports: 'dashboards', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email', scan: 'scan',
+  growth:'growth', finance: 'finance', statement: 'finance-suppliers', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email', scan: 'scan',
 };
+
+/** The menu page an address belongs to. */
+function activePage(section, id) {
+  if (section === 'finance') return findSection(FINANCE_TABS, id).tab.nav;
+  if (section === 'portfolio' && ['entities', 'people'].includes(id)) return 'owners';
+  return SECTION_NAV[section] ?? 'today';
+}
 
 // Breadcrumbs: [label, href] pairs, every part a link (F-263). Record pages add the list they belong to.
 const GROUP_HOME = {
   Home: '#/', Inbox: '#/email', Portfolio: '#/portfolio', Work: '#/tasks', Finance: '#/finance',
-  Contacts: '#/contacts', Assistant: '#/chat', System: '#/settings',
+  Contacts: '#/contacts', Automations: '#/recipes', Ask: '#/chat', System: '#/settings',
 };
 const BREADCRUMB_LABELS = {
   '': ['Home', 'Today'],
@@ -130,7 +144,8 @@ const BREADCRUMB_LABELS = {
   scan: ['Inbox', 'Scans'],
   portfolio: ['Portfolio', 'Properties'],
   property: ['Portfolio', 'Properties', 'Property'],
-  entity: ['Portfolio', 'Properties', 'Entity'],
+  entity: ['Contacts', 'Owners', 'Entity'],
+  owners: ['Contacts', 'Owners'],
   deals: ['Portfolio', 'Pipeline'],
   deal: ['Portfolio', 'Pipeline', 'Deal'],
   'deal-inbox': ['Portfolio', 'Opportunities'],
@@ -145,22 +160,22 @@ const BREADCRUMB_LABELS = {
   project: ['Work', 'Projects', 'Project'],
   viewings: ['Work', 'Calendar'],
   calendar: ['Work', 'Calendar'],
-  recipes: ['Work', 'Recipes'],
-  engagement: ['Work', 'Engagement'],
-  call: ['Work', 'Recipes', 'One-shot'],
+  recipes: ['Automations', 'Recipes'],
+  engagement: ['Automations', 'Engagement'],
+  call: ['Automations', 'Recipes', 'One-shot'],
   finance: ['Finance', 'Overview'],
-  statement: ['Finance', 'Overview', 'Statement'],
-  growth: ['Finance', 'Capital & growth'],
+  statement: ['Finance', 'Agents and invoices', 'Statement'],
+  growth: ['Finance', 'Capital and growth'],
   dashboards: ['Finance', 'Dashboards'],
   reports: ['Finance', 'Custom reports'],
   contacts: ['Contacts', 'People'],
   contact: ['Contacts', 'People', 'Contact'],
   companies: ['Contacts', 'Companies'],
   company: ['Contacts', 'Companies', 'Company'],
-  chat: ['Assistant', 'Chat'],
-  ask: ['Assistant', 'Ask Docs'],
-  workshop: ['Assistant', 'Agents'],
-  workflows: ['Assistant', 'Workflows'],
+  chat: ['Ask', 'Chat'],
+  ask: ['Ask', 'Search documents'],
+  workshop: ['Automations', 'Agents'],
+  workflows: ['Automations', 'Workflows'],
   settings: ['System', 'Settings'],
 };
 const CRUMB_HREF = {
@@ -168,12 +183,17 @@ const CRUMB_HREF = {
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
   Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', Projects: '#/projects',
   Properties: '#/portfolio', Workflows: '#/workflows', Recipes: '#/recipes', Engagement: '#/engagement', Overview: '#/finance',
-  'Capital & growth': '#/growth', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
-  'Ask Docs': '#/ask', Agents: '#/workshop', Settings: '#/settings',
+  'Capital and growth': '#/growth', 'Agents and invoices': '#/finance/suppliers', Owners: '#/owners', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
+  'Search documents': '#/ask', Agents: '#/workshop', Settings: '#/settings',
 };
 /** @returns {Array<[string, string]>} breadcrumb labels with links for a route */
 function breadcrumbs(section, id) {
-  const labels = BREADCRUMB_LABELS[section || ''] || ['Home', section || 'Today'];
+  if (section === 'finance') {
+    const { tab } = findSection(FINANCE_TABS, id);
+    return [['Finance', '#/finance'], [tab.label, tab.id === 'overview' ? '#/finance' : `#/finance/${tab.id}`]];
+  }
+  const owners = section === 'portfolio' && ['entities', 'people'].includes(id);
+  const labels = BREADCRUMB_LABELS[owners ? 'owners' : section || ''] || ['Home', section || 'Today'];
   return labels.map((label, i) => {
     if (i === 0) return [label, GROUP_HOME[label] || '#/'];
     // The last part of a record page links to the record itself.
@@ -599,7 +619,8 @@ function SidebarIcon({ label, href, on, onClick, children }) {
   );
 }
 
-function Sidebar({ active, onNavigate }) {
+function Sidebar({ active: here, onNavigate }) {
+  const active = menuPage(here);
   const session = useSession();
   const [menu,setMenu]=useState(null);
   const [editOpen, setEditOpen] = useState(false);
@@ -629,8 +650,8 @@ function Sidebar({ active, onNavigate }) {
     >
       <span className={cx('shrink-0', active === n.id ? 'text-brand-bright' : 'text-white/60')}>{n.icon}</span>
       <span className="min-w-0 flex-1 truncate">{n.label}</span>
-      {n.id === 'deal-inbox' && badge}
-      {active === n.id && n.id !== 'deal-inbox' && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" aria-hidden="true" />}
+      {n.id === 'deals' && badge}
+      {active === n.id && !(n.id === 'deals' && badge) && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" aria-hidden="true" />}
     </a>
   );
   const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
@@ -1159,6 +1180,7 @@ function RecordSearch({ autoFocus, onDone }) {
     { id: 'act-ai-agents', title: 'Configure AI agents', sub: 'Settings › AI and Hermes', path: '/settings/ai', ownerOnly: true, action: true },
     { id: 'act-deal-inbox', title: 'Open Deal Inbox', sub: 'New portal matches & map view', path: '/deal-inbox', ownerOnly: true, action: true },
     { id: 'act-telegram', title: 'Open Telegram approvals', sub: 'Settings › Recipes & calls', path: '/settings/recipes', ownerOnly: true, action: true },
+    { id: 'act-documents', title: 'Search inside documents', sub: 'Ask a question about your files', path: '/ask', action: true },
     { id: 'act-notifications', title: 'Notification settings', sub: 'Settings › Notifications', path: '/settings/notifications', action: true },
     { id: 'act-shortcuts', title: 'Show keyboard shortcuts', sub: 'Press ? anytime', onSelect: () => window.dispatchEvent(new Event('nectar:shortcuts')), action: true },
   ].filter((a) => !a.ownerOnly || session.status !== 'ready' || session.isOwner);
@@ -1167,7 +1189,8 @@ function RecordSearch({ autoFocus, onDone }) {
     : quickActions.filter((a) => `${a.title} ${a.sub}`.toLowerCase().includes(term));
 
   const pages = term.length < 2 ? [] : NAV.filter(n => canNavigate(n.id, session.isOwner) && n.label.toLowerCase().includes(term))
-    .map(n => ({...n,title:n.label,path:n.href,page:true}));
+    .map(n => ({...n,title:n.label,path:n.href,page:true}))
+    .concat(SECTION_LINKS.filter(s => canNavigate(s.nav, session.isOwner) && s.title.toLowerCase().includes(term)).map(s => ({...s,page:true})));
   const groups = [
     { label: 'Quick actions', rows: matchedActions },
     { label: 'Pages', rows: pages },
@@ -1400,7 +1423,8 @@ function TopBar({ section, id, onOpenShortcuts }) {
   );
 }
 
-function MobileMenu({active, close}) {
+function MobileMenu({active: here, close}) {
+  const active = menuPage(here);
   const session = useSession();
   const start = useRef(null);
   const menu = useRef(null);
@@ -1414,7 +1438,7 @@ function MobileMenu({active, close}) {
         <span className="h-1.5 w-12 rounded-full bg-ink/30"/>
       </button>
       <nav className="overflow-y-auto overscroll-contain" aria-label="Mobile pages">
-        {[...DESTINATIONS.filter(d=>d.label),{label:'More',ids:['history','settings']}].map(d=>{
+        {[...DESTINATIONS.filter(d=>d.label),{label:'More',ids:['chat','ask','history','settings']}].map(d=>{
           const pages=d.ids.map(id=>NAV.find(n=>n.id===id)).filter(n=>canNavigate(n.id,session.isOwner));
           return !!pages.length && <section key={d.label} aria-label={d.label} className="border-t border-line py-1.5 first:border-t-0">
             <Heading as="h2" size="label" className="px-1">{d.label}</Heading>
@@ -1509,12 +1533,19 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
       <Heading as="h1" size="title" className={cx('shrink-0 py-2', tabbed && 'hidden sm:block')}>{bar.title}</Heading>
       {tabbed && (
         <nav ref={strip} aria-label={bar.title} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
-          {bar.tabs.map((t) => (
+          {bar.tabs.map((t) => (t.pages ? (
+            <ActionsMenu key={t.href} label={`${t.label} pages`} items={t.pages.map((p) => ({ label: p.label, selected: p.active, onClick: () => navigate(p.href) }))}
+              trigger={({ open, toggle }) => (
+                <button type="button" aria-current="page" aria-haspopup="true" aria-expanded={open} onClick={toggle} className={cx(tabClass(true), 'flex items-center gap-1 pt-2')}>
+                  {bar.page === t.label ? t.label : `${t.label}: ${bar.page}`}<Glyph name="down" />
+                </button>
+              )} />
+          ) : (
             <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined}
               className={cx(tabClass(t.active), 'flex items-center pt-2')}>
               {t.label}
             </a>
-          ))}
+          )))}
         </nav>
       )}
       <span ref={setInfoSlot} className="flex shrink-0 items-center empty:hidden" />
@@ -1532,7 +1563,7 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
 
 // Pages that open records or tabs inside themselves: they stay mounted, so filters, scroll and
 // half-typed text survive. Other pages start afresh when any part of the address changes.
-const KEEP_MOUNTED = ['email', 'finance', 'settings', 'portfolio'];
+const KEEP_MOUNTED = ['email', 'finance', 'settings', 'portfolio', 'owners', 'rental-rules'];
 function pageKey(route) {
   const [section, id] = route;
   if (KEEP_MOUNTED.includes(section)) return section;
@@ -1650,6 +1681,7 @@ function Shell() {
     case 'projects': page = <ProjectsPage />; break;
     case 'project': page = <ProjectPage key={id} id={id} />; break;
     case 'portfolio': page = <PortfolioPage tab={id} />; break;
+    case 'owners': page = <OwnersPage section={id} />; break;
     case 'property': page = <PropertyPage key={id} id={id} tab={tab} />; break;
     case 'entity': page = <EntityPage id={id} />; break;
     case 'contacts': page = <ContactsPage initialTab="contacts" />; break;
@@ -1666,11 +1698,11 @@ function Shell() {
     case 'settings': page = <SettingsPage section={id} />; break;
     default: page = <TodayPage />;
   }
-  const active = SECTION_NAV[section] ?? 'today';
+  const active = activePage(section, id);
   const fullBleed = section === 'workflows';
   const bar = fullBleed ? null : sectionBarFor(section, id, { canNavigate: (navId) => canNavigate(navId, session.isOwner), isOwner: session.status !== 'ready' || session.isOwner });
 
-  const barContext = bar ? { title: bar.title, tab: bar.tabs.find((t) => t.active)?.label, infoSlot, actionsSlot } : null;
+  const barContext = bar ? { title: bar.title, tab: bar.page, group: bar.tabs.find((t) => t.active)?.label, infoSlot, actionsSlot } : null;
 
   return (
     <div className="min-h-screen min-h-[100dvh] bg-paper">

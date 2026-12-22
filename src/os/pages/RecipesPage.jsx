@@ -4050,40 +4050,6 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
         <ErrorNotice error={killSwitchLoad.error} onRetry={killSwitchLoad.reload} />
         <ErrorNotice error={actionError} />
 
-        {/* Sub-nav Tabs when at list level */}
-        {!resolvedRunId && !isEditor && (
-          <nav aria-label="Recipes sections" className="-mb-px flex flex-wrap gap-0.5 border-b border-line">
-            <a
-              href="#/recipes"
-              aria-current={showLibrary ? 'page' : undefined}
-              className={tabClass(showLibrary)}
-            >
-              Recipes
-            </a>
-            <a
-              href="#/recipes/one-shots"
-              aria-current={isOneShotsTab ? 'page' : undefined}
-              className={tabClass(isOneShotsTab)}
-            >
-              One-shots
-            </a>
-            <a
-              href="#/recipes/automations"
-              aria-current={isAutomationsTab ? 'page' : undefined}
-              className={tabClass(isAutomationsTab)}
-            >
-              Automations
-            </a>
-            <a
-              href="#/recipes/runs"
-              aria-current={isRunsTab ? 'page' : undefined}
-              className={tabClass(isRunsTab)}
-            >
-              Runs
-            </a>
-          </nav>
-        )}
-
         {/* View switcher */}
         {resolvedRunId ? (
           <RunTimelineView runId={resolvedRunId} />

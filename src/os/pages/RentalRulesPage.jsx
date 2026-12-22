@@ -1,9 +1,9 @@
 // Rental rules, England: the landlord register, rent increases, pet requests, papers tenants must
 // have, and ending a tenancy. Dates: src/lib/rentalLaw.js. Server: server/src/domain/rentalLaw.js.
 import { useState } from 'react';
-import { Button, Card, DataTable, EmptyState, Modal, Notice, Select, Tabs, Tag, TextButton, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, DataTable, EmptyState, Modal, Notice, Sections, Select, Tag, TextButton, TextInput, cx } from '../../components/ui.jsx';
 import { addMonths, groundDates, noticeBy, petReplyBy, registerFee, rentIncrease } from '../../lib/rentalLaw.js';
-import { navigate } from '../../router.js';
+import { RENTAL_RULES_SECTIONS } from '../../lib/pageSections.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -11,32 +11,30 @@ import { RENT_FREQUENCIES, money } from '../fields.js';
 import { dayMonth, dueLabel, dueTone, todayIso } from '../format.js';
 import { entityFilter, useSession } from '../session.jsx';
 
-const TABS = [
-  { id: 'register', label: 'Register' }, { id: 'requests', label: 'Rent and pets' },
-  { id: 'papers', label: 'Tenant papers' }, { id: 'ending', label: 'Ending a tenancy' },
-];
 const who = (t) => t.tenants?.join(', ') || 'Tenant not named';
 const often = (f) => RENT_FREQUENCIES.find((x) => x.value === f)?.label.toLowerCase() || '';
 const pounds = (n) => `£${Number(n).toLocaleString('en-GB', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 export default function RentalRulesPage({ tab }) {
-  return <RequireServer title="Rental rules"><Rules tab={TABS.some((t) => t.id === tab) ? tab : 'register'} /></RequireServer>;
+  return <RequireServer title="Rental rules"><Rules wanted={RENTAL_RULES_SECTIONS.some((s) => s.id === tab) ? tab : null} /></RequireServer>;
 }
 
-function Rules({ tab }) {
+function Rules({ wanted }) {
   const session = useSession();
   const query = { ...entityFilter(session), ...(session.property ? { property_id: session.property.id } : {}) };
   const load = useLoad(() => api.get('/api/rental-rules', query), `rental-rules:${JSON.stringify(query)}`);
   const d = load.data;
-  const Tab = { register: Register, requests: Requests, papers: Papers, ending: Ending }[tab];
+  const parts = { register: Register, requests: Requests, papers: Papers, ending: Ending };
   return (
     <>
       <PageHeader title="Rental rules" info="England only for now. Dates are worked out from the rules on GOV.UK, not by AI. This is not legal advice: check with a solicitor before giving a tenant notice to leave." />
-      <div className="mb-3"><Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/rental-rules/${t}`)} /></div>
       <ErrorNotice error={load.error} onRetry={load.reload} />
       {load.loading && !d ? <Loading /> : d && (!d.properties.length
         ? <EmptyState title="No homes to rent in England" body="Properties in England show here. Commercial lets and serviced accommodation have different rules." />
-        : <><Tab d={d} reload={load.reload} /><Sources d={d} tab={tab} /></>)}
+        : <Sections name="rental-rules" sections={RENTAL_RULES_SECTIONS} wanted={wanted}>{(id) => {
+          const Part = parts[id];
+          return <><Part d={d} reload={load.reload} /><Sources d={d} tab={id} /></>;
+        }}</Sections>)}
     </>
   );
 }

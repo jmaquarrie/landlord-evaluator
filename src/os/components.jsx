@@ -3,7 +3,7 @@ import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
 import { createPortal } from 'react-dom';
 import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
-import { Button, Card, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons, DataTable, Input, Glyph } from '../components/ui.jsx';
+import { Button, Card, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons, DataTable, Input, Glyph, useSaidAbove } from '../components/ui.jsx';
 // Drive picker loads only when opened, keeping it out of the first page load.
 const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
 import { useStore } from '../state/store.jsx';
@@ -44,7 +44,7 @@ export function useTitleInBar(title) {
   const bar = useContext(SectionBarContext);
   if (!bar || typeof title !== 'string') return false;
   const t = title.trim().toLowerCase();
-  return t === String(bar.title || '').toLowerCase() || t === String(bar.tab || '').toLowerCase();
+  return [bar.title, bar.group, bar.tab].some((x) => t === String(x || '').toLowerCase());
 }
 
 /**
@@ -112,11 +112,13 @@ export function Loading() {
 
 /** Header row for a Card that holds a full-width table (Card padded={false}). */
 export function TableHeader({ title, subtitle, info, actions }) {
+  const said = useSaidAbove(title);
+  if (said && !subtitle && !info && !actions) return null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-3.5">
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
-          <Heading as="h2">{title}</Heading>
+          {!said && <Heading as="h2">{title}</Heading>}
           {info && <Info>{info}</Info>}
         </div>
         {subtitle && <p className="text-2xs text-muted">{subtitle}</p>}

@@ -3,7 +3,7 @@ import {closedByDefault} from '../../lib/dealRetention.js';
 // user-created Custom Dashboards housing saved custom reports.
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tag, cx, TextButton, IconButton, Chip, DataTable, Input } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, cx, TextButton, IconButton, DataTable, Input } from '../../components/ui.jsx';
 import { dealStages } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
@@ -242,8 +242,7 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
 
   return (
     <div className="panel flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
-      {/* Mobile dropdown for quick switching when many dashboards exist */}
-      <div className="w-full sm:hidden">
+      <div className="min-w-0 flex-1 sm:max-w-xs">
         <Select
           value={selectValue}
           aria-label="Choose dashboard"
@@ -262,33 +261,6 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
           ]}
         />
       </div>
-
-      {/* Desktop scrollable pill bar */}
-      <nav aria-label="Dashboards" className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto sm:flex">
-        <Chip active={activeMode === 'finance'} onClick={() => navigate('/dashboards/finance')}>Finance</Chip>
-        <Chip active={activeMode === 'sales'} onClick={() => navigate('/dashboards/sales')}>Sales</Chip>
-        {customDashboards.length > 0 && <span className="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden="true" />}
-        {customDashboards.map((d) => {
-          const isActive = activeMode === 'custom' && activeCustomId === d.id;
-          return (
-            <Chip active={isActive}
-              key={d.id}
-              onClick={() => navigate(`/dashboards/${encodeURIComponent(d.id)}`)}
-              title={d.description || d.name}
-            >
-              {d.is_default && (
-                <svg viewBox="0 0 24 24" className="h-3 w-3 shrink-0 text-amber-500" fill="currentColor" aria-hidden="true">
-                  <path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.5 1.3 6.6L12 17.2l-5.9 3.3 1.3-6.6-4.9-4.5 6.6-.8L12 2.5z" />
-                </svg>
-              )}
-              <span className="max-w-[180px] truncate">{d.name}</span>
-              <span className={cx('rounded-full px-1.5 py-0 text-2xs font-semibold tabular-nums', isActive ? 'bg-white/80 text-brand' : 'bg-paper text-muted')}>
-                {d.report_count ?? 0}
-              </span>
-            </Chip>
-          );
-        })}
-      </nav>
 
       <div className="flex shrink-0 items-center gap-1.5">
         {isOwner && (

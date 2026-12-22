@@ -72,15 +72,75 @@ export function Card(props) {
   return <PlainCard {...props} />;
 }
 
+// The heading of the open section around this one, so a card or table with the same name doesn't repeat it.
+const SectionLabel = createContext(null);
+export const useSaidAbove = (title) => {
+  const label = useContext(SectionLabel);
+  return typeof title === 'string' && !!label && title.trim().toLowerCase() === label;
+};
+// What you opened and closed yourself, by page, until the app is reloaded: the next property looks the same.
+const leftOpen = new Map();
+
+/**
+ * The parts of one tab, in place of a second row of tabs. `main` parts always show; the others are
+ * rows that open in place and load only then. `wanted` is a part an address asked for: it opens
+ * alone and comes into view.
+ * @param {{ name: string, sections: Array<{id: string, label: string, hint?: string, main?: boolean, open?: boolean}>, wanted?: string|null, children: (id: string) => any }} props
+ */
+export function Sections({ name, sections, wanted = null, children }) {
+  const [open, setOpen] = useState(() => new Set(wanted ? [wanted] : leftOpen.get(name) || sections.filter((s) => s.open).map((s) => s.id)));
+  const shown = useRef(wanted);
+  if (wanted !== shown.current) { // the address changed while the page stayed up
+    shown.current = wanted;
+    if (wanted) setOpen(new Set([wanted]));
+  }
+  const box = useRef(null);
+  useEffect(() => {
+    const row = wanted && box.current?.querySelector(`[data-section="${wanted}"]`);
+    if (!row) return undefined;
+    // What is above it may still be loading and push it down, so follow it until it settles or you move.
+    const show = () => row.scrollIntoView({ block: 'start' });
+    const follow = new ResizeObserver(show);
+    const stop = () => { follow.disconnect(); clearTimeout(timer); moves.forEach((m) => window.removeEventListener(m, stop, true)); };
+    const moves = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    const timer = setTimeout(stop, 2500);
+    moves.forEach((m) => window.addEventListener(m, stop, true));
+    show();
+    follow.observe(box.current);
+    return stop;
+  }, [wanted]);
+  const toggle = (id) => {
+    const next = new Set(open);
+    if (!next.delete(id)) next.add(id);
+    leftOpen.set(name, next);
+    setOpen(next);
+  };
+  return (
+    <div ref={box} className="space-y-2">
+      {sections.map((s) => (s.main ? <div key={s.id} className="pt-1">{children(s.id)}</div> : (
+        <section key={s.id} data-section={s.id} aria-label={s.label} className="scroll-mt-16">
+          <button type="button" aria-expanded={open.has(s.id)} onClick={() => toggle(s.id)} className="panel flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left hover:border-brand/30">
+            <Caret open={open.has(s.id)} />
+            <Heading as="h2" className="shrink-0">{s.label}</Heading>
+            {s.hint && !open.has(s.id) && <span className="min-w-0 truncate text-xs text-muted">{s.hint}</span>}
+          </button>
+          {open.has(s.id) && <SectionLabel.Provider value={s.label.toLowerCase()}><div className="mt-2">{children(s.id)}</div></SectionLabel.Provider>}
+        </section>
+      )))}
+    </div>
+  );
+}
+
 function PlainCard({ title, subtitle, info, actions, children, className, padded = true, onHeaderClick, collapsed }) {
+  if (useSaidAbove(title)) title = null;
   return (
     <section onClick={collapsed ? onHeaderClick : undefined} className={cx('panel', collapsed && 'cursor-pointer self-start', padded && 'p-3 sm:p-3.5', className)}>
-      {(title || actions) && (
+      {(title || actions || info || subtitle) && (
         <header onClick={collapsed ? undefined : onHeaderClick} className={cx('flex flex-wrap items-center justify-between gap-x-2 gap-y-1',!collapsed && 'mb-2',onHeaderClick && 'cursor-pointer')}>
           <div className="min-w-0">
-            {title && (
+            {(title || info) && (
               <div className="flex items-center gap-1.5">
-                <Heading as="h2">{title}</Heading>
+                {title && <Heading as="h2">{title}</Heading>}
                 {info && <Info>{info}</Info>}
               </div>
             )}

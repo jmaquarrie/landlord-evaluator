@@ -9,9 +9,10 @@ import { api,serverConfigured } from '../os/api.js';
 import { confirmDialog } from '../os/ConfirmDialog.jsx';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
-import { Button, Modal, TextInput, EmptyState, Notice, Stat, Tabs, Tag, cx, scoreTone, BackLink, Heading } from '../components/ui.jsx';
+import { Button, Modal, TextInput, EmptyState, Notice, Sections, Stat, Tabs, Tag, cx, scoreTone, BackLink, Heading } from '../components/ui.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import { navigate } from '../router.js';
+import { DEAL_TABS, findSection } from '../lib/pageSections.js';
 import { useDealEvidence } from '../lib/data/useDealEvidence.js';
 import BrrTab from './deal/BrrTab.jsx';
 import ValueAddTab from './deal/ValueAddTab.jsx';
@@ -24,18 +25,6 @@ import ViewingTab from './deal/ViewingTab.jsx';
 import StrategyTab from './deal/StrategyTab.jsx';
 import { DealArea } from '../os/pages/AreaPage.jsx';
 
-const TABS = [
-  { id: 'brr', label: 'BRR' },
-  { id: 'strategy', label: 'Strategy (HMO / SA)' },
-  { id: 'value-add', label: 'Value-add options' },
-  { id: 'cashflow', label: 'Monthly cashflow' },
-  { id: 'long-term', label: 'Long-term vs index fund' },
-  { id: 'viewing', label: 'Viewing' },
-  { id: 'evidence', label: 'Evidence' },
-  { id: 'files', label:'Files' },
-  { id: 'notes', label: 'Notes and offers' },
-  { id: 'who-buys', label: 'Which entity buys' },
-];
 
 function AgentDetails({deal,update}) {
   const [draft,setDraft]=useState(null);
@@ -88,7 +77,19 @@ export default function DealPage({ id, tab = 'brr' }) {
   const stages = dealStages(settings);
   const stageIndex = stages.indexOf(deal.stage);
   const props = { deal, a, update, evidence, assumptions, buyBox };
-  const activeTab = TABS.some((t) => t.id === tab) ? tab : 'brr';
+  const { tab: activeTab, section } = findSection(DEAL_TABS, tab);
+  const parts = {
+    brr: () => <BrrTab {...props} />,
+    cashflow: () => <CashflowTab {...props} />,
+    'long-term': () => <LongTermTab {...props} />,
+    strategy: () => <StrategyTab {...props} />,
+    'value-add': () => <ValueAddTab {...props} />,
+    'who-buys': () => <WhoBuysTab {...props} />,
+    viewing: () => <ViewingTab {...props} />,
+    evidence: () => <><EvidenceTab {...props} /><div className="mt-5"><DealArea deal={deal} /></div></>,
+    notes: () => <NotesTab {...props} />,
+    files: () => (serverConfigured() ? <AttachmentsPanel recordType="deal" recordId={deal.id} canWrite title="Files" /> : <Notice>Connect to NectarOS to attach files.</Notice>),
+  };
 
   const remove = async () => {
     if (!(await confirmDialog({
@@ -225,24 +226,13 @@ export default function DealPage({ id, tab = 'brr' }) {
         <Stat label="Deal score" value={a.score} tone={scoreTone(a.score)} hint={a.ceiling.status === 'unknown' ? 'ARV not checked yet' : `ARV ${a.ceiling.status === 'over' ? 'over' : a.ceiling.status === 'near' ? 'near' : 'within'} street ceiling`} />
       </div>}
 
-      <Tabs tabs={TABS} active={activeTab} onChange={(t) => navigate(`/deal/${deal.id}/${t}`)} />
+      <Tabs tabs={DEAL_TABS} active={activeTab.id} onChange={(t) => navigate(`/deal/${deal.id}/${t}`)} />
 
-      <div>
-        {a.needsAppraisal && ['cashflow','long-term','value-add','who-buys'].includes(activeTab)
+      <Sections key={activeTab.id} name={`deal:${activeTab.id}`} sections={activeTab.sections} wanted={section}>{(part) => (
+        a.needsAppraisal && ['cashflow','long-term','value-add','who-buys'].includes(part)
           ? <p className="text-sm text-muted">Complete the deal inputs to compare returns and buyers. <a className="text-brand underline" href={'#/deal/'+deal.id+'/brr'}>Add figures</a></p>
-          : <>
-        {activeTab === 'brr' && <BrrTab {...props} />}
-        {activeTab === 'value-add' && <ValueAddTab {...props} />}
-        {activeTab === 'cashflow' && <CashflowTab {...props} />}
-        {activeTab === 'long-term' && <LongTermTab {...props} />}
-        {activeTab === 'evidence' && <><EvidenceTab {...props} /><div className="mt-5"><DealArea deal={deal} /></div></>}
-        {activeTab === 'files' && (serverConfigured() ? <AttachmentsPanel recordType="deal" recordId={deal.id} canWrite title="Deal files" /> : <Notice>Connect to NectarOS to attach files.</Notice>)}
-        {activeTab === 'notes' && <NotesTab {...props} />}
-        {activeTab === 'who-buys' && <WhoBuysTab {...props} />}
-        {activeTab === 'viewing' && <ViewingTab {...props} />}
-        {activeTab === 'strategy' && <StrategyTab {...props} />}
-        </>}
-      </div>
+          : parts[part]()
+      )}</Sections>
     </div>
   );
 }

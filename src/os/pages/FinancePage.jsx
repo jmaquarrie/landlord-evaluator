@@ -1,11 +1,12 @@
 import AgentWatch from '../components/AgentWatch.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Info, Notice, Segmented, Select, Stat, Tag, cx, Glyph, Heading, tabClass, DataTable, Input, useTabInView } from '../../components/ui.jsx';
+import { Button, Card, Info, Notice, Sections, Segmented, Select, Stat, Tag, cx, Heading, DataTable, Input } from '../../components/ui.jsx';
+import { FINANCE_TABS, findSection } from '../../lib/pageSections.js';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, ActionsMenu } from '../components.jsx';
+import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, money } from '../fields.js';
 import { dayMonth, dueTone } from '../format.js';
@@ -20,54 +21,15 @@ import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { COSTS, CategoryList, INCOME, KpiTile, PropertyTable, SyncBar, Transactions, gbp, useBooks } from './Books.jsx';
 
-const MAIN_TABS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'transactions', label: 'Transactions' },
-  { id: 'pnl', label: 'Profit and loss' },
-  { id: 'balance-sheet', label: 'Balance sheet' },
-  { id: 'cashflow', label: 'Cashflow' },
-  { id: 'networth', label: 'Net worth' },
-  { id: 'goals', label: 'Goals' },
-  { id: 'loans', label: 'Loans & guarantees' },
-  { id: 'insurance', label: 'Insurance' },
-  { id: 'invoices', label: 'Invoices' },
-  { id: 'statements', label: 'Agent statements' },
-  { id: 'agents', label: 'Letting agents' },
-  { id: 'bank', label: 'Bank' },
-];
-
-const OTHER_REPORT_TABS = [
-  { id: 'capital', label: 'Equity release' },
-  { id: 'incorporation', label: 'Incorporation' },
-];
-
-const VALID_TABS = new Set([...MAIN_TABS.map((t) => t.id), ...OTHER_REPORT_TABS.map((t) => t.id)]);
-const ALIAS_TABS = { ledger: 'transactions', guarantees: 'loans' };
-
 const gbp2 = (n) => gbp(n, 2);
 const gbp0 = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Math.round(Number(n))).toLocaleString('en-GB')}`);
 const monYear = (ym) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
 
-export default function FinancePage({ tab = 'overview' }) {
-  const mapped = ALIAS_TABS[tab] || tab;
+export default function FinancePage({ tab }) {
   return (
     <RequireServer title="Finance">
-      <Finance tab={VALID_TABS.has(mapped) ? mapped : 'overview'} />
+      <Finance address={tab} />
     </RequireServer>
-  );
-}
-
-function OtherReportsDropdown({ activeTab, onSelect }) {
-  const activeItem = OTHER_REPORT_TABS.find((t) => t.id === activeTab);
-  return (
-    <ActionsMenu label="Other reports"
-      items={OTHER_REPORT_TABS.map((t) => ({ label: t.label, selected: t.id === activeTab, onClick: () => onSelect(t.id) }))}
-      trigger={({ open, toggle }) => (
-        <button type="button" aria-haspopup="true" aria-expanded={open} onClick={toggle}
-          className={cx('-mb-px flex items-center gap-1', tabClass(activeItem))}>
-          {activeItem ? `Other reports: ${activeItem.label}` : 'Other reports'}<Glyph name="down" />
-        </button>
-      )} />
   );
 }
 
@@ -248,8 +210,7 @@ function MonthBankTransactions({ filter, from, to, onClear }) {
   );
 }
 
-function Finance({ tab }) {
-  const strip = useTabInView(tab);
+function Finance({ address }) {
   const session = useSession();
   const filter = entityFilter(session);
   const key = JSON.stringify(filter);
@@ -274,61 +235,22 @@ function Finance({ tab }) {
   const propName = (id) => props.data?.find((p) => p.id === id)?.name ?? '—';
   const pickEntity = !session.entity && <Notice>Choose one entity in the switcher (top right) to add records here, or add them on a property's page.</Notice>;
 
-  return (
-    <>
-      <PageHeader
-        title="Finance"
-        info="Mirrored from FreeAgent"
-        actions={(
-          <div className="flex flex-wrap items-center gap-3">
-            {(['overview','pnl','balance-sheet'].includes(tab) || (tab==='transactions' && !(filterFrom && filterTo))) && picker}
-            {session.isOwner && <a href="#/growth" className="text-sm text-brand hover:underline">Model a purchase</a>}
-          </div>
-        )}
-      />
-      <div className="mb-4 flex items-center border-b border-line">
-        <nav ref={strip} className="no-scrollbar -mb-px flex min-w-0 flex-1 gap-0.5 overflow-x-auto" aria-label="Sections">
-          {MAIN_TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => navigate(`/finance/${t.id}`)}
-              aria-current={tab === t.id ? 'page' : undefined}
-              className={tabClass(tab === t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
-        <OtherReportsDropdown activeTab={tab} onSelect={(t) => navigate(`/finance/${t}`)} />
-      </div>
-
-      {tab === 'overview' && <FinanceOverview filter={filter} period={period} />}
-      {tab === 'transactions' && (
-        filterFrom && filterTo
-          ? <MonthBankTransactions filter={filter} from={filterFrom} to={filterTo} onClear={() => navigate('/finance/transactions')} />
-          : <Transactions period={period} filter={filter} />
-      )}
-      {tab === 'statements' && <StatementsList />}
-      {tab === 'invoices' && <InvoicesPanel key={filter.entity_id || 'all'} entityId={filter.entity_id || null} />}
-      {tab === 'bank' && (
-        <div className="space-y-4">
-          {filterFrom && filterTo && (
-            <MonthBankTransactions filter={filter} from={filterFrom} to={filterTo} onClear={() => navigate('/finance/bank')} />
-          )}
-          <BankReconciliation />
-        </div>
-      )}
-      {tab === 'pnl' && <ProfitAndLoss period={period} filter={filter} />}
-      {tab === 'balance-sheet' && <BalanceSheet period={period} filter={filter} />}
-      {tab === 'cashflow' && <Cashflow filter={filter} />}
-      {tab === 'networth' && <NetWorth filter={filter} />}
-      {tab === 'capital' && <CapitalPlanner filter={filter} />}
-      {tab === 'agents' && <>{session.isOwner && <AgentWatch />}<LettingAgentsByCompany properties={props.data || []} /></>}
-      {tab === 'goals' && <Goals />}
-      {tab === 'incorporation' && <Incorporation />}
-      {tab === 'loans' && <LoansAndGuarantees filter={filter} properties={props.data || []} propName={propName} />}
-      {tab === 'insurance' && (
+  const { tab, section } = findSection(FINANCE_TABS, address);
+  // One month of bank lines, from a bar on the Overview chart.
+  const month = tab.id === 'transactions' && filterFrom && filterTo;
+  const parts = {
+    overview: () => <FinanceOverview filter={filter} period={period} />,
+    goals: () => <Goals />,
+    transactions: () => (month
+      ? <MonthBankTransactions filter={filter} from={filterFrom} to={filterTo} onClear={() => navigate('/finance/transactions')} />
+      : <Transactions period={period} filter={filter} />),
+    bank: () => <BankReconciliation />,
+    pnl: () => <ProfitAndLoss period={period} filter={filter} />,
+    'balance-sheet': () => <BalanceSheet period={period} filter={filter} />,
+    cashflow: () => <Cashflow filter={filter} />,
+    networth: () => <NetWorth filter={filter} />,
+    loans: () => <LoansAndGuarantees filter={filter} properties={props.data || []} propName={propName} />,
+    insurance: () => (
         <div className="space-y-3">
           {pickEntity}
           <RecordSection key={key} title="Insurance" path="insurance" query={{ ...filter, sort: 'renews_on' }} fields={[propertyField, ...INSURANCE_FIELDS]}
@@ -342,7 +264,18 @@ function Finance({ tab }) {
               { key: 'sum_insured', label: 'Sum insured', align: 'right', render: (x) => money(x.sum_insured) },
             ]} />
         </div>
-      )}
+    ),
+    capital: () => <CapitalPlanner filter={filter} />,
+    incorporation: () => <Incorporation />,
+    statements: () => <StatementsList />,
+    agents: () => <>{session.isOwner && <AgentWatch />}<LettingAgentsByCompany properties={props.data || []} /></>,
+    invoices: () => <InvoicesPanel key={filter.entity_id || 'all'} entityId={filter.entity_id || null} />,
+  };
+  return (
+    <>
+      <PageHeader title="Finance" info="Mirrored from FreeAgent"
+        actions={['overview', 'transactions', 'reports'].includes(tab.id) && !month && picker} />
+      <Sections key={tab.id} name={`finance:${tab.id}`} sections={tab.sections} wanted={month ? null : section}>{(part) => parts[part]()}</Sections>
     </>
   );
 }
@@ -377,7 +310,7 @@ function FinanceOverview({ filter, period }) {
           months={b.months}
           onSelectMonth={(ym) => {
             const range = monthRange(ym);
-            if (range) navigate(`/finance/bank?from=${range.from < period.from ? period.from : range.from}&to=${range.to > period.to ? period.to : range.to}`);
+            if (range) navigate(`/finance/transactions?from=${range.from < period.from ? period.from : range.from}&to=${range.to > period.to ? period.to : range.to}`);
           }}
         />
       </Card>

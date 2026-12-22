@@ -35,7 +35,7 @@ function parent(a) {
     chat: '/chat/' + id,
     deal: '/deal/' + id + '/viewing',
     entity: '/entity/' + id,
-    person: '/portfolio/people',
+    person: '/owners/people',
     task: a.project_id ? '/project/' + encodeURIComponent(a.project_id) + '?task=' + id : '/tasks',
     loan: '/finance/loans',
     insurance: '/finance/insurance',

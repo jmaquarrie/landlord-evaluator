@@ -1,11 +1,10 @@
-// What to do with a property: the answer, the options and what would change it (property tab), and
-// one line for each property (Portfolio > What to do). Server: server/src/domain/advice.js.
+// What to do with a property: the answer, the options and what would change it (property, under
+// Money), and the short answer in the Properties list. Server: server/src/domain/advice.js.
 import { useState } from 'react';
 import { Button, Card, Chip, Input, Metric, Notice, Row, Tag, cx } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { useSession } from '../session.jsx';
-import { ErrorNotice, Loading, SectionEmpty, TableHeader } from '../components.jsx';
+import { ErrorNotice, Loading } from '../components.jsx';
 import { dayMonth } from '../format.js';
 import { SellOrHold } from './PlanningPage.jsx';
 
@@ -106,33 +105,13 @@ export function WhatToDo({ p }) {
   );
 }
 
-/** Portfolio > What to do: a line for each property. */
-export function PortfolioAdvice() {
-  const session = useSession();
-  const entity = session.entity?.id || null;
-  const list = useLoad(async () => {
-    const rows = await api.get('/api/advice', entity ? { entity_id: entity } : {});
-    return session.property ? rows.filter((x) => x.property_id === session.property.id) : rows;
-  }, `${entity}-${session.property?.id}`);
+/** The answer for one property, in the Properties list. */
+export function AdviceTag({ advice: x, loading }) {
+  if (!x) return <span className="text-muted">{loading ? '…' : '—'}</span>;
   return (
-    <Card padded={false}>
-      <TableHeader title="What to do" info="Fixed rules over your own figures, after tax. Most to gain first. Open a property to see why and what would change it." />
-      <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
-      {list.loading ? <Loading /> : !list.data?.length ? <div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body="Add a property to see what to do with it." /></div> : (
-        <ul>
-          {list.data.map((x) => (
-            <li key={x.property_id} className="border-t border-line">
-              <a className="block px-3 py-3 hover:bg-paper sm:px-4" href={`#/property/${x.property_id}/sell`}>
-                <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">{x.name} <Tag tone={TONES[x.pick] || 'neutral'}>{x.label || 'Needs figures'}</Tag></span>
-                  {x.gain > 0 && <span className="text-sm font-semibold tabular-nums text-ink">{signed(x.gain)}<span className="text-xs font-normal text-muted"> over {x.years} years</span></span>}
-                </span>
-                <span className="mt-0.5 block text-sm text-muted">{x.why || `Add ${x.missing.map((m) => m.replace(/ \(.*\)/, '')).join(', ')}.`}{x.fixEnds && x.pick !== 'refinance' ? ` Fixed rate ends ${dayMonth(x.fixEnds)}.` : ''}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
+    <a href={`#/property/${x.property_id}/sell`} title={x.why || `Add ${x.missing.join(', ')}`} onClick={(e) => e.stopPropagation()} className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 hover:underline">
+      <Tag tone={TONES[x.pick] || 'neutral'}>{x.label || 'Needs figures'}</Tag>
+      {x.gain > 0 && <span className="text-xs tabular-nums text-muted">{signed(x.gain)} over {x.years} years</span>}
+    </a>
   );
 }

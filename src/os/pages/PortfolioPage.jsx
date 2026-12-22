@@ -1,42 +1,33 @@
 import { PropertyEdit } from './PropertyPage.jsx';
 import { useState } from 'react';
-import { Button, Card, Modal, Select, Tabs, Tag, TextInput, Toggle, Heading } from '../../components/ui.jsx';
-import { PortfolioAdvice } from './AdvicePage.jsx';
+import { Button, Card, Modal, Sections, Select, Tag, TextInput, Toggle, Heading } from '../../components/ui.jsx';
+import { OWNERS_SECTIONS } from '../../lib/pageSections.js';
+import { AdviceTag } from './AdvicePage.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, Table, TableHeader, useFieldDefs } from '../components.jsx';
 import { ENTITY_KINDS, NATIONS, dayMonth, kindLabel, sharePct, todayIso, STRATEGIES } from '../format.js';
 
-const TABS = [
-  { id: 'properties', label: 'Properties' },
-  { id: 'entities', label: 'Owning entities' },
-  { id: 'people', label: 'People' },
-  { id: 'advice', label: 'What to do' },
-];
-
-export default function PortfolioPage({ tab = 'properties' }) {
+export default function PortfolioPage({ tab }) {
+  if (OWNERS_SECTIONS.some((s) => s.id === tab)) return <OwnersPage section={tab} />;
   return (
     <RequireServer title="Portfolio">
-      <Portfolio tab={TABS.some((t) => t.id === tab) ? tab : 'properties'} />
+      <PageHeader title="Portfolio" />
+      <PropertiesTab />
     </RequireServer>
   );
 }
 
-function Portfolio({ tab }) {
-  const session = useSession();
-  const tabs = TABS.filter((t) => t.id !== 'advice' || session.isOwner);
+/** Contacts > Owners: who owns the properties, and the people behind them. */
+export function OwnersPage({ section }) {
   return (
-    <>
-      <PageHeader title="Portfolio"  />
-      <div className="mb-5">
-        <Tabs tabs={tabs} active={tab} onChange={(t) => navigate(`/portfolio/${t}`)} />
-      </div>
-      {tab === 'properties' && <PropertiesTab />}
-      {tab === 'entities' && <EntitiesTab />}
-      {tab === 'people' && <PeopleTab />}
-      {tab === 'advice' && session.isOwner && <PortfolioAdvice />}
-    </>
+    <RequireServer title="Owners">
+      <PageHeader title="Owners" />
+      <Sections name="owners" sections={OWNERS_SECTIONS} wanted={section === 'people' ? 'people' : null}>
+        {(id) => (id === 'people' ? <PeopleTab /> : <EntitiesTab />)}
+      </Sections>
+    </RequireServer>
   );
 }
 
@@ -48,6 +39,7 @@ function PropertiesTab() {
     return session.property ? rows.filter((p) => p.id === session.property.id) : rows;
   }, JSON.stringify([filter, session.property?.id]));
   const [adding, setAdding] = useState(false);
+  const advice = useLoad(async () => (session.isOwner ? Object.fromEntries((await api.get('/api/advice', filter)).map((x) => [x.property_id, x])) : {}), `advice-${JSON.stringify(filter)}`);
   const writable = session.entities.filter((e) => session.canWrite(e.id));
   return (
     <Card padded={false}>
@@ -58,9 +50,10 @@ function PropertiesTab() {
         <Table
           rows={list.data}
           onRowClick={(p) => navigate(`/property/${p.id}`)}
-          empty={<div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Owning entities tab), then add properties to it.'} /></div>}
+          empty={<div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Contacts › Owners), then add properties to it.'} /></div>}
           columns={[
             { key: 'name', label: 'Property', render: (p) => <div><div className="font-medium text-ink">{p.name}</div>{p.postcode && <div className="text-xs text-muted">{p.postcode}</div>}</div> },
+            ...(session.isOwner ? [{ key: 'advice', label: 'What to do', render: (p) => <AdviceTag advice={advice.data?.[p.id]} loading={advice.loading} /> }] : []),
             { key: 'entity_id', label: 'Owner', render: (p) => <EntityChip id={p.entity_id} /> },
             { key: 'nation', label: 'Nation', render: (p) => NATIONS.find((n) => n.value === p.nation)?.label ?? p.nation },
             { key: 'status', label: 'Status', render: (p) => <Tag>{p.status}</Tag> },
