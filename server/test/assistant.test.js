@@ -117,7 +117,7 @@ describe('nothing leaves the app without the owner', () => {
   const draft = async () => say('Email Sam', [[{ tool: 'draft_email', args: { contact_id: (await contact()).id, subject: 'Roof quote', body: 'Hello Sam,\n\nCan you quote?' } }], 'Drafted. Press Send when ready.']);
 
   it('has no action that sends, calls, texts, approves, deletes, starts or switches on', () => {
-    expect(TOOL_NAMES.sort()).toEqual(['activity', 'add_note', 'create_record', 'documents', 'draft_email', 'emails', 'records', 'report_fields', 'save_recipe', 'save_report', 'search', 'update_record']);
+    expect(TOOL_NAMES.sort()).toEqual(['activity', 'add_note', 'attach_files', 'create_record', 'documents', 'draft_email', 'emails', 'files', 'import_statement', 'read_file', 'records', 'report_fields', 'save_document', 'save_recipe', 'save_report', 'search', 'update_record']);
   });
 
   it('drafts to the saved address, and only a signed-in person can edit or send it', async () => {

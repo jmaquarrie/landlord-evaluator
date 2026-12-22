@@ -18,7 +18,8 @@ import { indexAttachment } from '../domain/documents.js';
 async function checkRecord(db, req, recordType, recordId, mode) {
   // Files from a sender who isn't in Contacts stay on the email, which only the owner can see.
   // The same goes for a scan nobody has filed yet.
-  if (['email', 'capture'].includes(recordType)) return requireOwner(accessOf(req));
+  // And for files in an Ask chat.
+  if (['email', 'capture', 'chat'].includes(recordType)) return requireOwner(accessOf(req));
   if (!RECORD_TYPES.includes(recordType)) throw badRequest(`record type must be one of: ${RECORD_TYPES.join(', ')}`);
   const access = accessOf(req);
   if (access.isOwner) return;
@@ -45,6 +46,8 @@ export default async function attachmentRoutes(app, { db, attachmentsDir, storag
   app.post('/api/attachments/:recordType/:recordId', async (req, reply) => {
     const { recordType, recordId } = req.params;
     await checkRecord(db, req, recordType, recordId, 'write');
+    // A chat claims its files when the message is sent (domain/assistantFiles.js).
+    if (recordType === 'chat' && recordId !== 'pending') throw badRequest('Send the file with a message');
     const tags = String(req.query.tags || '').split(',').map((t) => t.trim()).filter(Boolean);
     const saved = [];
     for await (const part of req.files()) {

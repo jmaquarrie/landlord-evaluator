@@ -327,6 +327,7 @@ One pull request each, in this order. Each one makes something the app already k
 - [x] Rental rules for England: register deadlines and fees, rent increases, pet requests, tenant papers and possession dates, each linked to GOV.UK (`src/lib/rentalLaw.js`, migration 058). Wales, Scotland and Northern Ireland still to do.
 - [x] Letting agent watchdog: short rent, fees, double charges, repairs over the limit, slow repairs, low rents and missing statements, with one drafted email for each agent (`server/src/domain/agentWatch.js`, migration 059).
 - [x] Ask does the work: adds and edits records, budget lines, reports and recipes with Undo, drafts emails to check, and explains each recipe step by step. It has no way to send, call or text (`server/src/domain/assistant.js`, migration 060).
+- [x] Files in Ask: add, paste or drop a file; it is read, answered from, and saved to the page, a named record or one just created. Certificates, policies and similar go through the Scans rules (`assistantFiles.js`, migration 061).
 - [ ] What to do with a property: keep, refinance, sell, raise the rent or move to a company.
 - [ ] Lender pack with documents and a list of gaps.
 - [ ] Daily brief and phone alerts.

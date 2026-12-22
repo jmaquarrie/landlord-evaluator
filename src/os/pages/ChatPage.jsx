@@ -10,6 +10,7 @@ import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 
 import { AssistantCards, refreshPage } from '../components/AssistantCards.jsx';
+import { AddFiles, SentFiles, WaitingFiles, useChatFiles } from '../components/ChatFiles.jsx';
 import {chatLocation} from '../../lib/chatContext.js';
 import {createPortal} from 'react-dom';
 import { useMobileKeyboardOpen } from '../useMobileKeyboard.js';
@@ -146,6 +147,7 @@ async function startChatRun({
   conversationId,
   body,
   userText,
+  files = [],
   agentName,
   prepareEvidence,
   onStart,
@@ -157,11 +159,12 @@ async function startChatRun({
     initialKey,
     conversationId: conversationId || null,
     busy: true,
-    userMessage: { id: `local-${Date.now()}`, role: 'user', content: userText, at: new Date().toISOString() },
+    userMessage: { id: `local-${Date.now()}`, role: 'user', content: userText, files, at: new Date().toISOString() },
     assistantMessage: { id: 'streaming', role: 'assistant', content: '', streaming: true, ...(agentName ? { agent_name: agentName } : {}) },
     completedMessage: null,
     error: null,
     draftOnError: null,
+    filesOnError: files,
     draftRestored: false,
     controller: ctrl,
   };
@@ -297,6 +300,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState(reviewPlan && withContext ? prompts.growth[0] : '');
   const [error, setError] = useState(null);
+  const attach = useChatFiles(setError);
   const [, setRunTick] = useState(0);
   const idRef = useRef(conversationId);
   const endRef = useRef(null);
@@ -361,6 +365,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
     if (activeRun?.error && activeRun.draftOnError && !activeRun.draftRestored) {
       activeRun.draftRestored = true;
       setDraft((d) => d || activeRun.draftOnError);
+      attach.restore(activeRun.filesOnError);
     }
   }, [activeRun]);
 
@@ -394,9 +399,11 @@ export function Conversation({ conversationId, onConversation, compact = false, 
 
   const send = () => {
     if (!chosen && !directory.loading && !directory.error) { setError(new Error('Choose the agent to answer.')); return; }
-    const text = draft.trim();
-    if (!text || busy) return;
+    const files = attach.files;
+    const text = draft.trim() || (files.length ? `What ${files.length === 1 ? 'is this' : 'are these'}, and what should I do with ${files.length === 1 ? 'it' : 'them'}?` : '');
+    if (!text || busy || attach.uploading) return;
     setDraft('');
+    attach.clear();
     setError(null);
     const evidenceSnapshot = !includePage ? null : context || (withContext ? pageContext({
       entityId: session.entity?.id, sharePlan: !!(offerPlan && includePlan),
@@ -406,8 +413,9 @@ export function Conversation({ conversationId, onConversation, compact = false, 
       scopeKey: resolvedScope,
       conversationId: idRef.current,
       userText: text,
+      files,
       agentName: currentAgent?.name || currentAgent?.model || null,
-      body: { conversationId: idRef.current, message: text, ...(chosen ? { agent: chosen } : {}) },
+      body: { conversationId: idRef.current, message: text, ...(files.length ? { files: files.map((f) => f.id) } : {}), ...(chosen ? { agent: chosen } : {}) },
       prepareEvidence: async () => {
         if (evidenceSnapshot?.sharePlan || evidenceSnapshot?.recordType === 'deal') await syncNow(false);
         return evidenceSnapshot;
@@ -421,12 +429,16 @@ export function Conversation({ conversationId, onConversation, compact = false, 
 
   const shownError = error || activeRun?.error || null;
 
+  // Only files are taken over here: pasted or dropped words behave as usual.
+  const takeFiles = (e, data) => { if (data?.files?.length) { e.preventDefault(); attach.add(data.files); } };
+
   return (
-    <div className={cx('flex min-h-0 flex-col', compact ? 'h-full' : 'h-[calc(100dvh-13.5rem)] min-h-[360px] sm:h-[calc(100dvh-14rem)]')}>
+    <div onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={(e) => takeFiles(e, e.dataTransfer)}
+      className={cx('flex min-h-0 flex-col', compact ? 'h-full' : 'h-[calc(100dvh-13.5rem)] min-h-[360px] sm:h-[calc(100dvh-14rem)]')}>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
         {!displayedMessages.length && (
           <div className="rounded-lg bg-white p-4 text-sm text-muted ring-1 ring-line">
-            {placeholder || 'Ask a question, or say what you want done: add a contact, change a project, draft an email, build a recipe. Changes can be undone, and nothing is sent until you press Send.'}
+            {placeholder || 'Ask a question, or say what you want done: add a contact, change a project, draft an email, build a recipe. Add a file with the clip to have it read or saved. Changes can be undone, and nothing is sent until you press Send.'}
             <div className="mt-3 flex flex-wrap gap-2">
               {questions.map(q=>
                 <button type="button" className="rounded-lg bg-brand-soft px-3 py-2 text-left text-xs text-brand" key={q} onClick={()=>setDraft(q)}>{q}</button>)}
@@ -437,7 +449,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           <div key={m.id} className={cx('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
             <div className={cx('min-w-0', m.actions?.length ? 'w-full sm:w-[85%]' : 'max-w-[85%]')}><div className={cx('rounded-lg px-4 py-2.5', m.role === 'user' ? 'bg-ink text-white' : m.ok === false ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-white text-ink ring-1 ring-line')}>
               {m.agent_name && <div className="mb-1 text-xs font-semibold text-brand">{m.agent_name}</div>}
-              {m.role === 'user' ? <p className="whitespace-pre-wrap text-sm">{m.content}</p> : m.content ? <Markdown text={m.content} /> : <p className="text-sm text-muted">{m.doing ? `${m.doing}…` : 'Thinking…'}</p>}
+              {m.role === 'user' ? <><p className="whitespace-pre-wrap text-sm">{m.content}</p><SentFiles files={m.files} onError={setError} /></> : m.content ? <Markdown text={m.content} /> : <p className="text-sm text-muted">{m.doing ? `${m.doing}…` : 'Thinking…'}</p>}
               {m.at && !compact && <p className={cx('mt-1 text-2xs', m.role === 'user' ? 'text-white/60' : 'text-muted')}>{new Date(m.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
             </div>
               <AssistantCards cards={m.actions?.filter((c) => !c.approval_id || newest.get(c.approval_id) === c.id)} onChange={updateCard} />
@@ -472,20 +484,25 @@ export function Conversation({ conversationId, onConversation, compact = false, 
       </div>
       {directory.error && <ErrorNotice error={directory.error} onRetry={directory.reload}/>}
       {chosen&&choice&&choice!==directory.data?.defaultId&&!!displayedMessages.length&&<p className="mt-1 text-xs text-muted">This agent receives recent messages in this thread.</p>}
+      <WaitingFiles files={attach.files} onRemove={attach.remove} />
       <form className="mt-2 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <label className="sr-only" htmlFor={compact ? 'chat-input-panel' : 'chat-input'}>Message</label>
+        <div className="relative min-w-0 flex-1">
         <TextBox
           id={compact ? 'chat-input-panel' : 'chat-input'}
           rows={compact ? 2 : 3}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
+          onPaste={(e) => takeFiles(e, e.clipboardData)}
           placeholder="Ask, or say what to do…"
-          className="min-w-0 flex-1 resize-none"
+          className="w-full resize-none pl-10"
         />
+          <AddFiles disabled={busy} onPick={attach.add} className="absolute left-1.5 top-1.5" />
+        </div>
         {busy
           ? <Button onClick={stop}>Stop</Button>
-          : <Button variant="primary" type="submit" disabled={!draft.trim()||(!chosen&&!directory.loading&&!directory.error)}>Send</Button>}
+          : <Button variant="primary" type="submit" disabled={(!draft.trim()&&!attach.files.length)||attach.uploading||(!chosen&&!directory.loading&&!directory.error)}>Send</Button>}
       </form>
     </div>
   );
@@ -556,7 +573,7 @@ function ChatPageInner({ id }) {
   const remove = async (c) => {
     if (!(await confirmDialog({
       title: 'Delete conversation',
-      message: `Delete "${c.title}"?`,
+      message: `Delete "${c.title}"? Files in it that you haven't saved to a record go too.`,
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
       danger: true,

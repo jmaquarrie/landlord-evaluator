@@ -16,6 +16,15 @@ Ask makes the change and shows a card with a link and **Undo**. Undo is refused 
 - “Email Sam to ask for a quote” shows the email with **Send**, **Edit** and **Discard**. Only those buttons send it. It also waits on Today.
 - “Email Sam, chase after 3 days, then ring” makes a recipe, switched off, and explains each step. You turn it on from its page, and it still asks you before each email, text and call.
 
+Add a file with the clip in the message box, or paste or drop it. PDFs, Word, Excel, text and photos can be read; any file can be saved.
+
+- “File this here” saves it on the page you are looking at.
+- “Add this person” with a business card creates the contact and saves the card on it.
+- A certificate, policy, mortgage letter, tenancy agreement or valuation updates the property's record too. If a value isn't written in the file, Ask checks with you first.
+- An agent statement becomes a draft in Agent statements for you to check and post. A bill is filed only: book it in FreeAgent.
+
+Photos go to the agent you chat with. To stop that, turn off **Send photos to your AI model** under Scans in Settings. Scanned PDFs need the text reader (OCR), which the Docker image includes. Emails can't carry files yet.
+
 Ask has no action to send, call, text, approve, delete, or start a recipe. Settings › AI and Hermes › **Let Ask change records** switches the changes off.
 
 This covers NectarOS. If you have given Hermes its own email or phone tools, NectarOS tells it not to use them but can't block them. Remove those tools from the agent you chat with if you want certainty.

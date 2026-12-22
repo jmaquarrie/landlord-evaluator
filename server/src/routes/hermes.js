@@ -8,7 +8,7 @@
 //   GET    /api/hermes/conversations/:id       one chat with its messages
 //   PATCH  /api/hermes/conversations/:id       { title }
 //   DELETE /api/hermes/conversations/:id
-//   POST   /api/hermes/chat                    { conversationId?, message, context?, agent? }
+//   POST   /api/hermes/chat                    { conversationId?, message, context?, agent?, files? } files: IDs from POST /api/attachments/chat/pending
 //          Streams Server-Sent Events: "start" {conversationId}, "delta" {text}, "step" {label},
 //          "card" {card}, "done" {message}, "error" {error}
 //   POST   /api/hermes/conversations/:id/stop  stop working on an answer (a person only)
@@ -21,6 +21,7 @@ import { WORKSHOP_RESOURCE } from '../domain/resources.js';
 import { forbidden, requireOwner } from '../domain/access.js';
 import { HttpError, badRequest } from '../domain/errors.js';
 import { audit } from '../domain/audit.js';
+import { dropChatFiles, dropUnsentFiles } from '../domain/assistantFiles.js';
 import { setting } from '../domain/settings.js';
 import { createRecord, getRecord, listRecords, resource, updateRecord } from '../domain/records.js';
 import { calendarSyncPayload, pushCalendarSync } from '../domain/calendar.js';
@@ -86,7 +87,7 @@ function proxyRequest(targetUrl, method, headers, bodyBuf) {
   });
 }
 
-export default async function hermesRoutes(app, { db, fetchImpl = fetch, env = process.env }) {
+export default async function hermesRoutes(app, { db, storage = null, fetchImpl = fetch, env = process.env }) {
   const owner = (req) => requireOwner(accessOf(req));
 
   app.get('/api/hermes/config', async (req) => {
@@ -162,6 +163,7 @@ export default async function hermesRoutes(app, { db, fetchImpl = fetch, env = p
     owner(req);
     const row = (await db.query('DELETE FROM chat_conversations WHERE id = $1 RETURNING id', [req.params.id])).rows[0];
     if (!row) throw new HttpError(404, 'Conversation not found');
+    await dropChatFiles(db, storage, row.id);
     return row;
   });
 
@@ -176,7 +178,7 @@ export default async function hermesRoutes(app, { db, fetchImpl = fetch, env = p
     const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     try {
       const out = await chat(db, body, {
-        actor: actorOf(req), fetchImpl, env,
+        actor: actorOf(req), fetchImpl, env, storage,
         // Only a signed-in person's own message can change records.
         act: !accessOf(req).automation, log: (e) => req.log?.error?.(e),
         onStep: (label) => send('step', { label }),
@@ -185,6 +187,7 @@ export default async function hermesRoutes(app, { db, fetchImpl = fetch, env = p
         onDelta: (text) => send('delta', { text }),
       });
       send('done', { message: out.message });
+      if (body.files?.length) await dropUnsentFiles(db, storage).catch((e) => req.log?.error?.(e));
     } catch (e) {
       send('error', { error: e instanceof HttpError ? e.message : 'Something went wrong talking to Hermes' });
       if (!(e instanceof HttpError)) req.log?.error?.(e);
@@ -202,7 +205,7 @@ export default async function hermesRoutes(app, { db, fetchImpl = fetch, env = p
   });
   app.post('/api/hermes/actions/:id/undo', async (req) => {
     personOnly(req);
-    return undoAction(db, req.params.id, { actor: actorOf(req) });
+    return undoAction(db, req.params.id, { actor: actorOf(req), storage });
   });
   // Saves the owner's edits to a drafted email. Sending it is POST /api/approvals/:id/decide.
   app.put('/api/hermes/emails/:id', async (req) => {

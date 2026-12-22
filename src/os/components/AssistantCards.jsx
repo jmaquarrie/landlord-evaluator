@@ -5,7 +5,7 @@ import { Button, Glyph, Input, Modal, Notice, Select, TextBox, TextButton, cx } 
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
 
-const ICON = { email: 'mail', recipe: 'refresh', report: 'note', note: 'note' };
+const ICON = { email: 'mail', recipe: 'refresh', report: 'note', note: 'note', file: 'clip', statement: 'clip' };
 const STATE = { queued: 'Sent for delivery', sent: 'Sent', failed: 'Not delivered', discarded: 'Discarded', expired: 'Expired', gone: 'No longer available' };
 const show = (v) => (v === null || v === undefined || v === '' ? '—' : Array.isArray(v) ? v.map((x) => (typeof x === 'object' ? x?.text || x?.name || '' : x)).join(', ') : v === true ? 'Yes' : v === false ? 'No' : typeof v === 'object' ? JSON.stringify(v)
   : /^\d{4}-\d\d-\d\d(T|$)/.test(v) ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : String(v));
@@ -74,7 +74,7 @@ function Card({ card, onChange }) {
       )}
       {now.kind !== 'email' && !now.undone && (now.path || now.canUndo) && (
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          {now.path && <a href={now.path} className="text-xs font-medium text-brand underline">Open {now.kind === 'record' ? d.type : now.kind}</a>}
+          {now.path && <a href={now.path} className="text-xs font-medium text-brand underline">Open {now.kind === 'note' ? 'property' : ['record', 'file'].includes(now.kind) ? d.type : now.kind}</a>}
           {now.canUndo && <TextButton tone="muted" disabled={busy} onClick={() => run(() => api.post(`/api/hermes/actions/${now.id}/undo`))}>{busy ? 'Undoing…' : 'Undo'}</TextButton>}
         </div>
       )}
