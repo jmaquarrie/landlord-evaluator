@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Button, Card, NumberInput, Notice, Select, Stat, TextInput, cx, TextButton, Heading } from '../../components/ui.jsx';
+import { Button, Card, NumberInput, Notice, Select, Stat, TextInput, cx, TextButton, Heading, DataTable, Input, Picker } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { canModel, earliestStart, projectReleases, scenario, simulate } from '../../lib/investor.js';
 import { uid } from '../../lib/format.js';
@@ -135,14 +135,14 @@ function MonthTable({ plan }) {
     <details className="mt-3 text-sm">
       <summary>View monthly figures</summary>
       <div className="mt-2 overflow-x-auto">
-        <table className="w-full text-right text-xs tabular-nums">
+        <DataTable size="sm" className="text-right tabular-nums">
           <caption className="pb-2 text-left text-muted">
             Cumulative figures at each month end, before tax. Negative refinance means cash needed to repay borrowing.
           </caption>
           <thead>
             <tr>
               {labels.map((l) => (
-                <th key={l} className="px-2 py-1 font-medium first:text-left">
+                <th key={l} className="first:text-left">
                   {l}
                 </th>
               ))}
@@ -150,22 +150,22 @@ function MonthTable({ plan }) {
           </thead>
           <tbody>
             {plan.months.map((r) => (
-              <tr key={r.month} className="border-t border-line">
-                <th scope="row" className="whitespace-nowrap px-2 py-2 text-left font-normal">
+              <tr key={r.month}>
+                <th scope="row" className="whitespace-nowrap text-left font-normal">
                   {period(r.month)}
                 </th>
                 {[r.reserved, r.existing, r.income, r.returned + r.planned].map((v, i) => (
-                  <td key={i} className="px-2">
+                  <td key={i}>
                     {money(v)}
                   </td>
                 ))}
-                <td className={cx('px-2 font-semibold', r.headroom < 0 && 'text-rose-700')}>
+                <td className={cx('font-semibold', r.headroom < 0 && 'text-rose-700')}>
                   {r.headroom == null ? 'Unknown' : money(r.headroom)}
                 </td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       </div>
     </details>
   );
@@ -175,7 +175,7 @@ function Funds({ f, projects, releaseIds, pickRelease }) {
   const releases = projectReleases(projects, f);
   const own = projects.filter((p) => p.entity_id === f.entity_id && p.active);
   return (
-    <details className="rounded-lg border border-line bg-white text-sm">
+    <details className="panel-inset text-sm">
       <summary className="p-3 sm:px-4">
         Funding details · {cash(f.committed)} committed · {f.opportunities.length} refinance{' '}
         {f.opportunities.length === 1 ? 'option' : 'options'}
@@ -273,9 +273,9 @@ function PlanLibrary({ f, plan, options, restore, ids, stress }) {
     <div className="space-y-2 text-sm">
       <div className="flex flex-wrap gap-2">
         {mine.length > 0 && (
-          <select
+          <Picker
             aria-label="Open saved plan"
-            className="min-w-0 max-w-full rounded-md border border-line bg-white px-2 py-1 text-sm"
+            className="min-w-0 max-w-full"
             value=""
             onChange={(e) => {
               const p = mine.find((x) => x.id === e.target.value);
@@ -288,7 +288,7 @@ function PlanLibrary({ f, plan, options, restore, ids, stress }) {
                 {p.name} · {p.saved}
               </option>
             ))}
-          </select>
+          </Picker>
         )}
         <Button size="sm" disabled={!ids.length} onClick={() => setOpen(!open)}>
           {open ? 'Cancel' : 'Save plan'}
@@ -588,11 +588,11 @@ function BuyerPlan({ f, projects, goals, suggested }) {
               );
             })}
             {base.length > 5 && (
-              <input
+              <Input
                 type="search"
                 aria-label="Find a deal"
                 placeholder="Find a deal"
-                className="my-2 w-full rounded-md border border-line px-2 py-1 text-sm"
+                className="my-2 w-full"
                 value={search}
                 onChange={(e) => filter(e.target.value)}
               />

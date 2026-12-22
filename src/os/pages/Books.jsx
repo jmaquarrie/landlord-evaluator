@@ -4,7 +4,7 @@
 // Server: /api/reports/books, /api/reports/bank-lines, /api/freeagent/* (server/src/domain/books.js).
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tag, cx, Stat, IconButton } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, cx, Stat, IconButton, Input, Picker } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityChip, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
@@ -57,7 +57,7 @@ export function SyncBar({ books, onSynced }) {
   const errors = connected.filter((c) => c.last_error);
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-3 py-1.5 text-xs">
+      <div className="panel-inset flex items-center justify-between gap-2 px-3 py-1.5 text-xs">
         <span className="flex min-w-0 items-center gap-2 truncate">
           <span className={cx('h-2 w-2 shrink-0 rounded-full', connected.length ? 'bg-brand' : 'bg-muted/40')} aria-hidden="true" />
           <span className="truncate text-muted">
@@ -196,8 +196,8 @@ export function Transactions({ filter, period }) {
       {books.data && <SyncBar books={books.data} onSynced={() => { books.reload(); lines.reload(); }} />}
       <Card padded={false}>
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description or category" aria-label="Search transactions"
-            className="h-9 min-w-0 w-full rounded-lg border border-line bg-white px-3 text-sm focus:border-brand focus:outline-none sm:min-w-[220px] sm:flex-1" />
+          <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description or category" aria-label="Search transactions"
+            className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" />
           <Select value={dir} onChange={setDir} aria-label="Direction" options={[{ value: '', label: 'All flows' }, { value: 'out', label: 'Costs (out)' }, { value: 'in', label: 'Income (in)' }]} />
           <Select value={status} onChange={setStatus} aria-label="Status" options={[{ value: '', label: 'All lines' }, { value: 'explained', label: 'Explained' }, { value: 'unexplained', label: 'To explain in FreeAgent' }]} />
 
@@ -258,11 +258,11 @@ export function PropertyLinks({ entityId, name }) {
         columns={[
           { key: 'name', label: 'In NectarOS' },
           { key: 'fa', label: 'In FreeAgent', render: (p) => (
-            <select aria-label={`FreeAgent ${kind} for ${p.name}`} className="h-8 w-full max-w-[320px] rounded-md border border-line bg-white px-2 text-sm" disabled={busy}
+            <Picker aria-label={`FreeAgent ${kind} for ${p.name}`} className="w-full max-w-[320px]" disabled={busy}
               value={p.freeagent_ref || ''} onChange={(e) => link(p.id, e.target.value)}>
               <option value="">Not linked</option>
               {targets.map((t) => <option key={t.url} value={t.url}>{t.name}</option>)}
-            </select>
+            </Picker>
           ) },
           { key: 'hint', label: '', render: (p) => (p.freeagent_ref ? <Tag tone="success">Linked</Tag> : p.suggestion ? <span className="text-xs text-muted">Suggest {p.suggestion.name}</span> : null) },
         ]} />

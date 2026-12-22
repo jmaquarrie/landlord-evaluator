@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, FoldingCards, Notice, Select, Tag, TextInput, Toggle, cx, Chip, IconButton, Heading } from '../../components/ui.jsx';
+import { Button, Card, FoldingCards, Notice, Select, Tag, TextInput, Toggle, cx, Chip, IconButton, Heading, Input } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -50,14 +50,14 @@ function SecretInput({ label, hint, configured, value, onChange, disabled }) {
         <span className="text-xs font-medium text-muted">{label}</span>
         <Tag tone={configured ? 'success' : 'neutral'}>{configured ? 'Configured' : 'Not set'}</Tag>
       </div>
-      <input
+      <Input
         type="password"
         autoComplete="new-password"
         disabled={disabled}
         placeholder={configured ? 'Enter new value to replace (write-only)' : 'Enter value (write-only)'}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 w-full rounded-md border border-line bg-white px-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft disabled:bg-paper"
+        className="w-full"
       />
       {hint && <p className="text-xs text-muted">{hint}</p>}
     </div>
@@ -448,12 +448,12 @@ function TriageRulesCard({ canEdit }) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
                     <span className="text-xs font-semibold text-muted">{idx + 1}.</span>
-                    <input
+                    <Input
                       aria-label="Rule label"
                       disabled={!canEdit}
                       value={r.label || ''}
                       onChange={(e) => updateRule(idx, { label: e.target.value })}
-                      className="h-8 flex-1 min-w-[160px] rounded-md border border-line bg-white px-2.5 text-sm font-medium text-ink focus:border-brand focus:outline-none"
+                      className="flex-1 min-w-[160px]"
                     />
                     <Tag>{describeMatch(r.match)}</Tag>
                   </div>
@@ -495,14 +495,14 @@ function TriageRulesCard({ canEdit }) {
                   })}
                   <label className="ml-auto flex items-center gap-1.5 text-xs text-muted">
                     Retain (days):
-                    <input
+                    <Input size="sm"
                       type="number"
                       min="1"
                       placeholder="Default"
                       disabled={!canEdit}
                       value={r.retainDays ?? ''}
                       onChange={(e) => updateRule(idx, { retainDays: e.target.value === '' ? undefined : Number(e.target.value) })}
-                      className="h-7 w-20 rounded border border-line bg-white px-2 text-xs text-ink"
+                      className="w-20"
                     />
                   </label>
                 </div>
@@ -736,7 +736,7 @@ function ProvidersCard({ canEdit }) {
             </Button>
           </div>
 
-          {vapiStatus?.checks && <div className="rounded-lg border border-line bg-white p-3 text-sm">
+          {vapiStatus?.checks && <div className="panel-inset p-3 text-sm">
             <Heading as="h4">Integration health</Heading>
             <p className="mb-2 text-xs text-muted">Saved settings and recent reports. This check places no calls and sends no messages.</p>
             <dl className="grid gap-x-5 sm:grid-cols-2">
@@ -926,7 +926,7 @@ function ProvidersCard({ canEdit }) {
               onChange={(v) => setSecrets({ ...secrets, TELEGRAM_WEBHOOK_SECRET: v })}
             />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-white px-2.5 py-1.5 text-xs">
+          <div className="panel-inset flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 text-xs">
             <span className="truncate font-mono text-muted">{`${origin}/api/recipes/webhooks/telegram`}</span>
             <Button size="sm" onClick={() => copyText('tg-webhook', `${origin}/api/recipes/webhooks/telegram`)}>
               {copiedKey === 'tg-webhook' ? 'Copied' : 'Copy URL'}
@@ -977,13 +977,13 @@ function ProvidersCard({ canEdit }) {
         <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-3.5 text-xs">
           <div className="font-semibold text-ink">Public Webhook URLs</div>
           <p className="text-muted">
-            Configure Nginx Proxy Manager to expose <strong>ONLY</strong> <code className="rounded bg-white px-1 py-0.5 text-ink">/webhooks/*</code> over HTTPS to the public internet. Keep <code className="rounded bg-white px-1 py-0.5 text-ink">/api/*</code> private on your LAN or VPN.
+            Configure Nginx Proxy Manager to expose <strong>ONLY</strong> <code className="rounded-md bg-white px-1 py-0.5 text-ink">/webhooks/*</code> over HTTPS to the public internet. Keep <code className="rounded-md bg-white px-1 py-0.5 text-ink">/api/*</code> private on your LAN or VPN.
           </p>
           <ul className="space-y-1.5 pt-1">
             {webhooks.map((w) => {
               const full = (w.id === 'vapi' && vapiStatus?.callback) || origin + w.path;
               return (
-                <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-white px-2.5 py-1.5">
+                <li key={w.id} className="panel-inset flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5">
                   <div className="min-w-0">
                     <span className="font-medium text-ink">{w.label}: </span>
                     <code className="break-all font-mono text-brand">{w.path}</code>
@@ -1008,7 +1008,7 @@ function ProvidersCard({ canEdit }) {
           <p className="text-muted">
             The NectarOS backend uses the Vapi REST API above, while Hermes uses Vapi&apos;s OAuth MCP endpoint for interactive assistant and schema management (no API key header needed).
           </p>
-          <pre className="overflow-x-auto rounded border border-line bg-white p-2.5 font-mono text-xs text-ink">
+          <pre className="panel-inset overflow-x-auto p-2.5 font-mono text-xs text-ink">
             {HERMES_VAPI_MCP_YAML}
           </pre>
         </div>

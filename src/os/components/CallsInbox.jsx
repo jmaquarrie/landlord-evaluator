@@ -3,7 +3,7 @@ import EventLink from './EventLink.jsx';
 import { ActivityButton, ActivityList } from '../components/Activity.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, cx, TextButton, Heading, Caret } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, cx, TextButton, Heading, Caret, DataTable, Input, TextBox } from '../../components/ui.jsx';
 import { decisionHref } from '../../lib/decisions.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
@@ -246,7 +246,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex items-center gap-2">
           <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-amber-500 ring-2 ring-amber-200" aria-hidden="true" />
-          <button type="button" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink sm:text-sm" aria-expanded={!cards?.hidden.includes('approvals')} onClick={()=>cards?.toggle('approvals')}>
+          <button type="button" className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink" aria-expanded={!cards?.hidden.includes('approvals')} onClick={()=>cards?.toggle('approvals')}>
             <Caret open={!cards?.hidden.includes('approvals')} /> Needs your decision
           </button>
           <Tag tone="warning" className="tabular-nums">{items.length}</Tag>
@@ -292,11 +292,11 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                 <div className="min-w-0 flex-1 break-words">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {href
-                      ? <a href={href} className="text-[13px] font-semibold leading-snug text-ink hover:text-brand hover:underline">{a.title}</a>
-                      : <span className="text-[13px] font-semibold leading-snug text-ink">{a.title}</span>}
+                      ? <a href={href} className="text-sm font-semibold leading-snug text-ink hover:text-brand hover:underline">{a.title}</a>
+                      : <span className="text-sm font-semibold leading-snug text-ink">{a.title}</span>}
                     {a.kind && <Tag tone="warning">{a.kind}</Tag>}
                   </div>
-                  {question && <p className="mt-0.5 text-[13px] font-medium leading-snug text-ink/90">{question}</p>}
+                  {question && <p className="mt-0.5 text-sm font-medium leading-snug text-ink/90">{question}</p>}
                   {recordPath && a.payload?.action === 'add_lines' && Array.isArray(a.payload.lines) &&
                     <div className="my-2 rounded-lg bg-paper p-3 text-xs">
                       <strong>Extracted from email · awaiting approval</strong>
@@ -372,7 +372,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
         <details className="mt-2 text-xs">
           <summary className="w-fit py-1">Snoozed until {decisionDate(sleeping[0].snoozed_until)} · UK time</summary>
           {sleeping.map(a => (
-            <div key={a.id} className="mt-1 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white p-2">
+            <div key={a.id} className="panel-inset mt-1 flex flex-wrap items-center gap-2 p-2">
               <div className="min-w-0 flex-1 basis-40 break-words">
                 <strong>{a.title}</strong>
                 <p className="text-muted">{decisionDate(a.snoozed_until)}</p>
@@ -902,7 +902,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
         <ErrorNotice error={error} />
 
         {/* Source context strip */}
-        <div className="rounded-xl border border-line bg-paper/60 px-3 py-2 text-xs">
+        <div className="rounded-lg border border-line bg-paper/60 px-3 py-2 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-ink">{data?.title || item.subject || item.contact_name || 'Item'}</span>
             {data?.property?.name && <Tag tone="accent">{data.property.name}</Tag>}
@@ -931,7 +931,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
         ) : data ? (
           <>
             {/* Rationale banner */}
-            <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-brand/25 bg-brand-soft/40 px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-brand/25 bg-brand-soft/40 px-3 py-2 text-xs">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Tag tone={data.aiPowered ? 'accent' : 'neutral'}>
@@ -941,7 +941,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                   <span className="text-ink">{data.plan?.rationale}</span>
                 </div>
                 {!data.aiPowered && (
-                  <p className="mt-1 text-[11px] text-muted">
+                  <p className="mt-1 text-2xs text-muted">
                     Configure a Workshop agent in{' '}
                     <a href="#/settings/ai" onClick={onClose} className="font-medium text-brand hover:underline">
                       Settings › AI and Hermes
@@ -962,7 +962,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                 </div>
                 <div className="space-y-2">
                   {recipeActions.map((a, idx) => (
-                    <div key={idx} className="space-y-2 rounded-xl border border-line bg-paper/40 p-2.5">
+                    <div key={idx} className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <Tag tone={a.type === 'email.send' ? 'info' : a.type === 'call.place' ? 'warning' : 'neutral'}>
                           Step {idx + 1} · {a.type === 'email.send' ? 'Email' : a.type === 'call.place' ? 'AI call' : 'Wait'}
@@ -981,9 +981,9 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                             <TextInput label="To" type="email" value={a.to || ''} onChange={(v) => updateRecipeAction(idx, { to: v })} />
                             <TextInput label="Subject" value={a.subject || ''} onChange={(v) => updateRecipeAction(idx, { subject: v })} />
                           </div>
-                          <textarea
+                          <TextBox
                             rows={3}
-                            className="w-full rounded-lg border border-line bg-white p-2 text-[13px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft"
+                            className="w-full"
                             value={a.body || ''}
                             onChange={(e) => updateRecipeAction(idx, { body: e.target.value })}
                           />
@@ -1014,9 +1014,9 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                       {a.type === 'call.place' && (
                         <>
                           <TextInput label="Phone number" value={a.to || ''} onChange={(v) => updateRecipeAction(idx, { to: v })} />
-                          <textarea
+                          <TextBox
                             rows={2}
-                            className="w-full rounded-lg border border-line bg-white p-2 text-[13px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft"
+                            className="w-full"
                             value={a.brief || ''}
                             onChange={(e) => updateRecipeAction(idx, { brief: e.target.value })}
                           />
@@ -1037,11 +1037,11 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                   <TextInput label="To" type="email" value={emailTo} onChange={setEmailTo} placeholder="recipient@example.co.uk" />
                   <TextInput label="Subject" value={emailSubject} onChange={setEmailSubject} />
                 </div>
-                <label className="block text-[11px] font-medium text-muted">
+                <label className="block text-2xs font-medium text-muted">
                   Message
-                  <textarea
+                  <TextBox
                     rows={6}
-                    className="mt-1 w-full rounded-lg border border-line bg-white p-2.5 text-[13px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft"
+                    className="mt-1 w-full"
                     value={emailBody}
                     onChange={(e) => setEmailBody(e.target.value)}
                   />
@@ -1082,11 +1082,11 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
             {mode === 'callback' && (
               <div className="space-y-2.5">
                 <TextInput label="Goal" value={cbGoal} onChange={setCbGoal} />
-                <label className="block text-[11px] font-medium text-muted">
+                <label className="block text-2xs font-medium text-muted">
                   AI call script
-                  <textarea
+                  <TextBox
                     rows={4}
-                    className="mt-1 w-full rounded-lg border border-line bg-white p-2.5 text-[13px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft"
+                    className="mt-1 w-full"
                     value={cbScript}
                     onChange={(e) => setCbScript(e.target.value)}
                   />
@@ -1341,7 +1341,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                 <div className="flex min-w-0 items-center gap-2">
                   <DirectionIcon direction={call.direction} />
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-semibold text-ink">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold text-ink">
                       {call.contact_id ? (
                         <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="text-brand hover:underline" onClick={onClose}>
                           {callerTitle}
@@ -1355,13 +1355,13 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                       {call.from_number && <span>From {call.from_number}</span>}
                       {call.to_number && <span>→ {call.to_number}</span>}
                       <span>· {formatLondonDateTime(call.started_at)}</span>
-                      <span className="inline-flex items-center rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-semibold leading-none tabular-nums text-ink/75 ring-1 ring-inset ring-line">
+                      <span className="inline-flex items-center rounded-md bg-white px-1.5 py-0.5 text-2xs font-semibold leading-none tabular-nums text-ink/75 ring-1 ring-inset ring-line">
                         {formatDuration(call.duration_sec)}
                       </span>
                       {call.status && call.status !== 'completed' && <span>· {call.status.replace('_', ' ')}</span>}
                     </div>
                     {(call.resolved_initiated_by || call.assistant_name || call.provider) && (
-                      <div className="mt-0.5 text-[11px] text-muted">
+                      <div className="mt-0.5 text-2xs text-muted">
                         {call.direction === 'inbound' ? 'Answered by' : 'Made by'}{' '}
                         <span className="font-medium text-ink">
                           {call.assistant_name || call.resolved_initiated_by || call.provider}
@@ -1372,17 +1372,17 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1">
-                  <Tag tone={URGENCY_TONE[urgency] || 'neutral'} className="text-[10px] uppercase tracking-wider">
+                  <Tag tone={URGENCY_TONE[urgency] || 'neutral'}>
                     {urgency}
                   </Tag>
-                  <Tag tone={CATEGORY_TONE[category] || 'neutral'} className="text-[10px] uppercase tracking-wider">
+                  <Tag tone={CATEGORY_TONE[category] || 'neutral'}>
                     {category}
                   </Tag>
                   {call.resolved_company_id && (
                     <a
                       href={`#/company/${encodeURIComponent(call.resolved_company_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
+                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
                     >
                       {call.company_name || 'Company'}
                     </a>
@@ -1391,7 +1391,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/property/${encodeURIComponent(call.property_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
+                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
                     >
                       {call.property_name || 'Property'}
                     </a>
@@ -1400,7 +1400,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
+                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
                     >
                       {call.deal_title || 'Deal'}
                     </a>
@@ -1409,7 +1409,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-brand/25 bg-brand-soft/60 px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
+                      className="inline-flex items-center rounded-full border border-brand/25 bg-brand-soft/60 px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
                     >
                       {call.run_recipe_name || 'Recipe run'}
                     </a>
@@ -1417,7 +1417,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   <a
                     href={`#/calls/${encodeURIComponent(call.id)}`}
                     onClick={onClose}
-                    className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink/75 hover:border-brand hover:text-brand"
+                    className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-ink/75 hover:border-brand hover:text-brand"
                   >
                     Open in calls
                   </a>
@@ -1425,7 +1425,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
               </div>
 
               {call.recording_url && (
-                <div className="rounded-md border border-line bg-white p-2.5">
+                <div className="panel-inset p-2.5">
                   <div className="mb-1.5 text-xs font-medium text-muted">Recording</div>
                   <audio controls src={call.recording_url} className="w-full" />
                 </div>
@@ -1466,20 +1466,20 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                 <div>
                   <Heading size="label" className="mb-1.5">Extracted details</Heading>
                   <div className="overflow-hidden rounded-md border border-line">
-                    <table className="w-full text-sm">
+                    <DataTable>
                       <tbody>
                         {extractedEntries.map(([k, v]) => (
-                          <tr key={k} className="border-b border-line last:border-b-0">
-                            <th scope="row" className="w-1/3 bg-paper/50 px-3 py-1.5 text-left text-xs font-medium text-muted">
+                          <tr key={k}>
+                            <th scope="row" className="w-1/3 bg-paper/50 text-left text-xs font-medium text-muted">
                               {k.replace(/_/g, ' ')}
                             </th>
-                            <td className="px-3 py-1.5 text-ink">
+                            <td className="text-ink">
                               {typeof v === 'object' ? JSON.stringify(v) : String(v)}
                             </td>
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </DataTable>
                   </div>
                 </div>
               )}
@@ -1494,7 +1494,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                 />
               </div>
 
-              <details className="rounded-xl border border-line bg-white p-3">
+              <details className="panel-inset p-3">
                 <summary className="text-xs">
                   Notes & activity
                 </summary>
@@ -1706,7 +1706,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
               </Tag>
             )}
             {newCallCount > 0 && (
-              <span className="rounded-full bg-brand-bright px-2 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-ink">
+              <span className="rounded-full bg-brand-bright px-2 py-0.5 text-2xs font-semibold leading-none tabular-nums text-ink">
                 {newCallCount} new
               </span>
             )}
@@ -1745,7 +1745,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
           {calls.loading && !calls.data && effectiveView !== 'emails' ? (
             <Loading />
           ) : mergedItems.length === 0 ? (
-            <p className="py-1.5 text-[13px] text-muted">
+            <p className="py-1.5 text-sm text-muted">
               {isArchivedView
                 ? 'No archived calls.'
                 : effectiveView === 'emails'
@@ -1780,12 +1780,12 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                               )}
                               <a
                                 href={`#/email/${encodeURIComponent(e.id)}`}
-                                className="truncate text-[13px] font-semibold text-ink hover:text-brand hover:underline"
+                                className="truncate text-sm font-semibold text-ink hover:text-brand hover:underline"
                               >
                                 {e.subject || '(no subject)'}
                               </a>
                             </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-muted">
                               <span className="font-medium text-ink/80">{sender}</span>
                               <span>· {formatCallShortTime(e.received_at)}</span>
                               {e.files > 0 && <span>· {e.files} file{e.files === 1 ? '' : 's'}</span>}
@@ -1796,22 +1796,21 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         <div className="flex flex-wrap items-center gap-1">
                           <Tag
                             tone={isUrgent ? 'solidDanger' : 'warning'}
-                            className="text-[10px] uppercase tracking-wider"
                           >
                             {isUrgent ? 'Urgent' : 'Needs reply'}
                           </Tag>
-                          <Tag tone="info" className="text-[10px] uppercase tracking-wider">
+                          <Tag tone="info">
                             {e.domain_type && e.domain_type !== 'other' ? e.domain_type : 'Email'}
                           </Tag>
                           {e.draft_status && (
-                            <Tag tone="accent" className="text-[10px] uppercase tracking-wider">
+                            <Tag tone="accent">
                               Draft
                             </Tag>
                           )}
                           {e.property_id && (
                             <a
                               href={`#/property/${encodeURIComponent(e.property_id)}`}
-                              className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
+                              className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
                             >
                               {e.property_name || 'Property'}
                             </a>
@@ -1820,7 +1819,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                       </div>
 
                       {preview && (
-                        <p className="mt-1.5 line-clamp-2 text-[13px] leading-snug text-ink/90 sm:line-clamp-1" title={preview}>
+                        <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-ink/90 sm:line-clamp-1" title={preview}>
                           {preview}
                         </p>
                       )}
@@ -1878,12 +1877,12 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                             {c.contact_id ? (
                               <a
                                 href={`#/contact/${encodeURIComponent(c.contact_id)}`}
-                                className="truncate text-[13px] font-semibold text-brand hover:underline"
+                                className="truncate text-sm font-semibold text-brand hover:underline"
                               >
                                 {displayName}
                               </a>
                             ) : (
-                              <span className="truncate text-[13px] font-semibold text-ink">{displayName}</span>
+                              <span className="truncate text-sm font-semibold text-ink">{displayName}</span>
                             )}
                             {c.contact_company && (
                               <span className="truncate text-xs text-muted">{c.contact_company}</span>
@@ -1892,9 +1891,9 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                               <span className="text-xs tabular-nums text-muted">{phoneNumber}</span>
                             )}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-muted">
                             <span>{formatCallShortTime(c.started_at)}</span>
-                            <span className="inline-flex items-center rounded-md bg-paper px-1.5 py-0.5 text-[10.5px] font-semibold leading-none tabular-nums text-ink/75 ring-1 ring-inset ring-line">
+                            <span className="inline-flex items-center rounded-md bg-paper px-1.5 py-0.5 text-2xs font-semibold leading-none tabular-nums text-ink/75 ring-1 ring-inset ring-line">
                               {formatDuration(c.duration_sec)}
                             </span>
                             {c.status && c.status !== 'completed' && (
@@ -1907,20 +1906,18 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                       <div className="flex flex-wrap items-center gap-1">
                         <Tag
                           tone={URGENCY_TONE[urgency] || 'neutral'}
-                          className="text-[10px] uppercase tracking-wider"
                         >
                           {urgency}
                         </Tag>
                         <Tag
                           tone={CATEGORY_TONE[category] || 'neutral'}
-                          className="text-[10px] uppercase tracking-wider"
                         >
                           {category}
                         </Tag>
                         {c.property_id && (
                           <a
                             href={`#/property/${encodeURIComponent(c.property_id)}`}
-                            className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
+                            className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
                           >
                             {c.property_name || 'Property'}
                           </a>
@@ -1928,7 +1925,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {c.run_id && (
                           <a
                             href={`#/recipes/runs/${encodeURIComponent(c.run_id)}`}
-                            className="inline-flex items-center rounded-full border border-brand/25 bg-brand-soft/60 px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
+                            className="inline-flex items-center rounded-full border border-brand/25 bg-brand-soft/60 px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
                           >
                             {c.run_recipe_name || 'Recipe run'}
                           </a>
@@ -1937,7 +1934,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                     </div>
 
                     {c.summary && (
-                      <p className="mt-1.5 line-clamp-2 text-[13px] leading-snug text-ink/90 sm:line-clamp-1" title={c.summary}>
+                      <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-ink/90 sm:line-clamp-1" title={c.summary}>
                         {c.summary}
                       </p>
                     )}
@@ -2069,9 +2066,9 @@ export function CallbackBuilder({call,close}) {
       {call.summary && <p>{call.summary}</p>}
       <ActivityButton type="call" id={call.id} label="Review calls and activity"/>
       <label className="block">What should the assistant do?
-        <textarea className="mt-1 w-full rounded border border-line p-2" rows={4} value={goal} onChange={e=>setGoal(e.target.value)} placeholder="Ask whether Tuesday at 10 is still available and report back."/></label>
+        <TextBox className="mt-1 w-full" rows={4} value={goal} onChange={e=>setGoal(e.target.value)} placeholder="Ask whether Tuesday at 10 is still available and report back."/></label>
       <label className="block">Earliest callback in your local time
-        <input className="mt-1 block rounded border border-line p-2" type="datetime-local" value={when} onChange={e=>setWhen(e.target.value)}/></label>
+        <Input className="mt-1 block" type="datetime-local" value={when} onChange={e=>setWhen(e.target.value)}/></label>
       <p>Leave blank for the next permitted calling window. Review the script and start the run to request approval. The call still follows your calling hours and cannot commit to a booking.</p>
     </div>
   </Modal>;

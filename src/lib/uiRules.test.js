@@ -29,7 +29,7 @@ const each = (names, check) => files.flatMap(({ f, s }) => names.flatMap((n) => 
 
 describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
   it('plain labels use Button, TextButton, Chip or Segmented, never a hand-drawn <button>', () => {
-    expect(each(['button'], (e, f) => !SHARED.includes(f) && e.body && !/[<{]/.test(e.body) && !/action-menu|role="tab"/.test(e.tag) && f !== 'os/Account.jsx' && !/^[★⠿?]$/.test(e.body))).toEqual([]);
+    expect(each(['button'], (e, f) => !SHARED.includes(f) && e.body && !/[<{]/.test(e.body) && !/action-menu|role="tab"/.test(e.tag) && f !== 'os/Account.jsx' && e.body !== '?')).toEqual([]);
   });
   it('icons on buttons come from IconButton, not typed characters', () => {
     expect(each(['button', 'Button'], (e, f) => !SHARED.includes(f) && /^[×✕⋯↑↓←→‹›+]$/.test(e.body))).toEqual([]);
@@ -46,7 +46,7 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
   });
   it('headings use Heading, except stage badges and printed pages', () => {
     const printed = ['pages/OfferPackPage.jsx', 'os/pages/LendingPage.jsx', 'os/pages/OutreachPage.jsx'];
-    expect(each(['h1', 'h2', 'h3', 'h4'], (e, f) => ![...SHARED, ...printed].includes(f) && !/stageBadgeClass|TONES\[/.test(e.tag))).toEqual([]);
+    expect(each(['h1', 'h2', 'h3', 'h4'], (e, f) => ![...SHARED, ...printed].includes(f) && !/stageBadgeClass|statusTone\[/.test(e.tag))).toEqual([]);
   });
   it('open and close arrows are Caret, and tab strips use Tabs or tabClass', () => {
     expect(files.filter(({ s }) => /[▾▸]['"]?\s*:\s*['"]?[▾▸]/.test(s)).map(({ f }) => f)).toEqual([]);
@@ -55,6 +55,34 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
   it('className on a shared control is for spacing, not its size or colour', () => {
     const look = /(^|[\s'"`!])((sm:)?!?(h|min-h)-|bg-|rounded|border-|text-(xs|sm|white|ink|brand|muted|rose|\[))/;
     expect(each(['Button', 'IconButton', 'TextButton', 'BackLink', 'Chip', 'Heading'], (e) => look.test((e.tag.match(/className=("[^"]*"|\{[^}]*\})/) || [])[1] || ''))).toEqual([]);
+  });
+  it('fields are Input, Picker, TextBox or a labelled one from ui.jsx', () => {
+    expect(each(['input'], (e, f) => f !== 'components/ui.jsx' && !/type="(checkbox|radio|file|hidden|range|color)"/.test(e.tag))).toEqual([]);
+    expect(each(['select', 'textarea'], (e, f) => f !== 'components/ui.jsx')).toEqual([]);
+    const look = /(^|[\s'"`])((sm:)?h-|bg-|rounded|border|text-(2xs|xs|sm|base|lg|xl|ink|muted)|font-(display|bold))/;
+    expect(each(['Input', 'Picker', 'TextBox'], (e) => !/look="bare"/.test(e.tag) && look.test((e.tag.match(/className=("[^"]*"|\{[^}]*\})/) || [])[1] || ''))).toEqual([]);
+  });
+  it('tables are Table or DataTable, except printed pages', () => {
+    const allowed = ['components/ui.jsx', 'pages/OfferPackPage.jsx', 'os/pages/LendingPage.jsx'];
+    expect(each(['table'], (e, f) => !allowed.includes(f))).toEqual([]);
+  });
+  it('text uses the scale, and nothing is smaller than 11px', () => {
+    expect(files.filter(({ s }) => /text-\[[\d.]+(px|rem)\]/.test(s)).map(({ f }) => f)).toEqual([]);
+  });
+  it('boxes are panel, panel-inset or panel-pop, with the shared corners', () => {
+    const boxes = files.flatMap(({ f, s }) => (SHARED.includes(f) ? [] : [...s.matchAll(/(['"])([^'"\n]*)\1/g)].map((m) => m[2]).filter((c) => {
+      const has = c.split(/\s+/);
+      return /^rounded-(2xl|3xl)$|^rounded$/.test(has.find((x) => /^rounded(-(2xl|3xl))?$/.test(x)) || '') || (has.includes('border') && has.includes('border-line') && has.includes('bg-white')
+        && has.some((x) => /^p-/.test(x)) && has.some((x) => /^rounded-(md|lg|xl)$/.test(x)));
+    }).map((c) => `${f}: ${c.slice(0, 80)}`)));
+    expect(boxes).toEqual([]);
+  });
+  it('icons are Glyph, and orange classes are brand', () => {
+    expect(each(['span', 'button', 'p'], (e) => /^[★☆✎☎✉⌂⧉◎☑⠿↻✓🛡📅🕒↑↓]$/u.test(e.body))).toEqual([]);
+    expect(files.filter(({ s }) => /(text|bg|border|ring)-orange-/.test(s)).map(({ f }) => f)).toEqual([]);
+  });
+  it('questions use confirmDialog, promptDialog or noticeDialog, never the browser pop-ups', () => {
+    expect(files.filter(({ f, s }) => f !== 'os/ConfirmDialog.jsx' && /(window\.|[^\w.])(prompt|alert|confirm)\(/.test(s)).map(({ f }) => f)).toEqual([]);
   });
   it('there is one dropdown menu', () => {
     const allowed = ['os/components.jsx', 'os/components/ObjectActions.jsx', 'App.jsx', 'os/Account.jsx'];

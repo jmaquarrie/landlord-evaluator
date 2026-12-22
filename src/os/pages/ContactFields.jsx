@@ -1,7 +1,7 @@
 // Contact page: every contact field in one place, HubSpot-style. Starring a custom field shows it on
 // every contact's left panel, for every user (the star lives on the field definition).
 import { useState } from 'react';
-import { Button, Modal, cx, TextButton } from '../../components/ui.jsx';
+import { Button, Modal, cx, TextButton, Input, Glyph, StarButton } from '../../components/ui.jsx';
 import { api } from '../api.js';
 import { useSession } from '../session.jsx';
 import { CustomFieldInputs, ErrorNotice, Loading, useFieldDefs } from '../components.jsx';
@@ -56,16 +56,16 @@ export function AllFieldsModal({ contact, canWrite, onClose, onSaved, onEdit }) 
       </>}>
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <input type="search" aria-label="Search fields" placeholder="Search fields" value={q} onChange={(e) => setQ(e.target.value)}
-            className="h-8 min-w-[160px] flex-1 rounded-md border border-line bg-white px-2.5 text-sm placeholder:text-muted/70" />
+          <Input type="search" aria-label="Search fields" placeholder="Search fields" value={q} onChange={(e) => setQ(e.target.value)}
+            className="min-w-[160px] flex-1" />
           {session.isOwner && <Button size="sm" onClick={() => setAdding(true)}>New field</Button>}
         </div>
         <ErrorNotice error={error || defs.error} />
-        <p className="text-xs text-muted">★ = shown on every contact</p>
+        <p className="text-xs text-muted">Starred fields show on every contact.</p>
         <ul className="divide-y divide-line rounded-lg border border-line">
           {CORE.filter(([label]) => match(label)).map(([label, get]) => (
             <li key={label} className="group flex items-center gap-3 px-3 py-2 text-sm">
-              <span className="w-6 text-center text-ink" title="Always shown">★</span>
+              <span className="flex w-6 justify-center" title="Always shown"><Glyph name="star" filled className="!h-4 !w-4" /></span>
               <span className="w-40 shrink-0 text-muted">{label}</span>
               <span className="min-w-0 flex-1 truncate">{get(contact) || '—'}</span>
               {canWrite && onEdit && <TextButton disabled={dirty} title={dirty?'Save custom changes first':'Edit '+label} onClick={onEdit} className="sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100">Edit</TextButton>}
@@ -73,9 +73,7 @@ export function AllFieldsModal({ contact, canWrite, onClose, onSaved, onEdit }) 
           ))}
           {defs.loading ? <li className="p-3"><Loading /></li> : active.map((d) => (
             <li key={d.id} className="flex items-start gap-3 px-3 py-2 text-sm">
-              <button type="button" disabled={!session.isOwner} onClick={() => star(d)} aria-pressed={!!d.starred}
-                aria-label={d.starred ? `Unstar ${d.label}` : `Star ${d.label}`} title={session.isOwner ? (d.starred ? 'Unstar' : 'Star') : 'Only an owner can change this'}
-                className={cx('mt-2 w-6 text-center text-base', d.starred ? 'text-ink' : 'text-line hover:text-muted', !session.isOwner && 'cursor-default')}>★</button>
+              <StarButton on={!!d.starred} disabled={!session.isOwner} onClick={() => star(d)} label={session.isOwner ? `${d.starred ? 'Unstar' : 'Star'} ${d.label}` : 'Only an owner can change this'} className="mt-2 w-6 justify-center" />
               <div className="min-w-0 flex-1">
                 {canWrite
                   ? <CustomFieldInputs defs={[d]} value={custom} onChange={(v) => { setCustom(v); setDirty(true); }} />

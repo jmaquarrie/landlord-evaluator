@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Button, Card, Modal, Notice, Row, Select, Tag, TextInput, BackLink } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { confirmDialog } from '../ConfirmDialog.jsx';
+import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { AttachmentsPanel, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import { dayMonth, dueLabel, dueTone, kindLabel, sharePct, todayIso } from '../format.js';
@@ -46,7 +46,7 @@ function Entity({ id }) {
     ownership.reload();
   };
   const endShare = async (s) => {
-    const to = window.prompt('Share ends on (YYYY-MM-DD). Add the new share from the next day.', todayIso());
+    const to = await promptDialog({ title: 'End this share', label: 'Last day of the share', hint: 'Add the new share from the next day.', type: 'date', value: todayIso(), confirmLabel: 'End share' });
     if (!to) return;
     try {
       await api.patch(`/api/entity-shares/${s.id}`, { effective_to: to });
@@ -56,7 +56,7 @@ function Entity({ id }) {
     }
   };
   const setForm17 = async (s) => {
-    const d = window.prompt('Date the Form 17 declaration was signed (YYYY-MM-DD). Leave blank to clear.', s.form17_signed_on || '');
+    const d = await promptDialog({ title: 'Form 17 declaration', label: 'Date signed', hint: 'Leave blank to clear it.', type: 'date', value: String(s.form17_signed_on || '').slice(0, 10), optional: true });
     if (d === null) return;
     try {
       await api.patch(`/api/entity-shares/${s.id}`, { form17_signed_on: d || null });

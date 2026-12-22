@@ -3,7 +3,7 @@
 // - AddToDashboardModal: assign a report to one or more custom dashboards (+ quick-create)
 // - AddReportsToDashboardModal: pick saved reports to display on a custom dashboard
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Modal, Tag, TextInput, cx, TextButton } from '../../components/ui.jsx';
+import { Button, Modal, Tag, TextInput, cx, TextButton, Input } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { navigate } from '../../router.js';
@@ -80,7 +80,7 @@ export function DashboardFormModal({ open, dashboard = null, onClose, onSaved })
           onChange={setDescription}
           placeholder="What this dashboard tracks"
         />
-        <label className="flex items-start gap-2.5 rounded-xl border border-line bg-paper/50 p-3 text-xs text-ink">
+        <label className="flex items-start gap-2.5 rounded-lg border border-line bg-paper/50 p-3 text-xs text-ink">
           <input
             type="checkbox"
             checked={isDefault}
@@ -199,7 +199,7 @@ export function AddToDashboardModal({
         <ErrorNotice error={error} />
 
         {dashboards.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-line bg-paper/40 p-3 text-xs text-muted">
+          <div className="rounded-lg border border-dashed border-line bg-paper/40 p-3 text-xs text-muted">
             No custom dashboards yet. Create your first dashboard below.
           </div>
         ) : (
@@ -210,7 +210,7 @@ export function AddToDashboardModal({
                 <label
                   key={d.id}
                   className={cx(
-                    'flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm transition',
+                    'flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition',
                     isOn ? 'border-brand/50 bg-brand-soft/50 text-ink' : 'border-line bg-white hover:border-brand/30',
                   )}
                 >
@@ -222,7 +222,7 @@ export function AddToDashboardModal({
                       className="h-4 w-4 shrink-0 accent-brand"
                     />
                     <span className="truncate font-medium">{d.name}</span>
-                    {d.is_default && <Tag tone="accent" className="py-0 text-[10px]">Default</Tag>}
+                    {d.is_default && <Tag tone="accent">Default</Tag>}
                   </span>
                   <span className="shrink-0 text-xs tabular-nums text-muted">
                     {d.report_count ?? 0} {d.report_count === 1 ? 'report' : 'reports'}
@@ -234,11 +234,11 @@ export function AddToDashboardModal({
         )}
 
         <div className="border-t border-line pt-3">
-          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
+          <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">
             + Create new dashboard
           </div>
           <div className="flex items-center gap-2">
-            <input
+            <Input
               type="text"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
@@ -250,7 +250,7 @@ export function AddToDashboardModal({
               }}
               placeholder="New dashboard name…"
               aria-label="New dashboard name"
-              className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-white px-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft"
+              className="min-w-0 flex-1"
             />
             <Button
               size="sm"
@@ -341,19 +341,19 @@ export function AddReportsToDashboardModal({ open, dashboard, onClose, onSaved }
     >
       <div className="space-y-3">
         <ErrorNotice error={error || reportsLoad.error} />
-        <input
+        <Input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search saved reports…"
           aria-label="Search saved reports"
-          className="h-9 w-full rounded-lg border border-line bg-paper/50 px-3 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-soft"
+          className="w-full"
         />
 
         {reportsLoad.loading ? (
           <Loading />
         ) : filtered.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-line bg-paper/40 p-4 text-center text-xs text-muted">
+          <div className="rounded-lg border border-dashed border-line bg-paper/40 p-4 text-center text-xs text-muted">
             {(reportsLoad.data || []).length === 0
               ? 'No saved custom reports yet. Click "+ Build new report" to create one.'
               : 'No reports match your search.'}
@@ -366,7 +366,7 @@ export function AddReportsToDashboardModal({ open, dashboard, onClose, onSaved }
                 <label
                   key={r.id}
                   className={cx(
-                    'flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition',
+                    'flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition',
                     isOn ? 'border-brand/50 bg-brand-soft/50' : 'border-line bg-white hover:border-brand/30',
                   )}
                 >

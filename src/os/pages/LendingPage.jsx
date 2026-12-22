@@ -1,7 +1,7 @@
 // Lender pack (printable, #/lender-pack?entity=...) and Finance > Capital planner.
 // Server: server/src/domain/lending.js.
 import { useState } from 'react';
-import { Button, Card, NumberInput, Tag, cx, Stat, BackLink } from '../../components/ui.jsx';
+import { Button, Card, NumberInput, Tag, cx, Stat, BackLink, Input } from '../../components/ui.jsx';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading, RequireServer, Table, TableHeader } from '../components.jsx';
@@ -35,7 +35,7 @@ function LenderPack() {
         <BackLink href="#/finance/capital">Finance</BackLink>
         <div className="flex items-center gap-3">
           <label className="flex items-center gap-2 text-sm text-muted">As at
-            <input type="date" className="h-9 rounded-lg border border-line bg-white px-2 text-ink" value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
+            <Input type="date"  value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
           </label>
           <Button variant="primary" onClick={() => window.print()}>Print or save as PDF</Button>
         </div>

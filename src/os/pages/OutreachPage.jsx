@@ -1,7 +1,7 @@
 // Vendor outreach: letters to owners of houses you'd like to buy. The app fills in and prints
 // the letters; you post them and mark them as sent. Replies become deals with a vendor contact.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, TextArea, TextInput, cx, Chip, BackLink } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextArea, TextInput, cx, Chip, BackLink, DataTable, Picker } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
@@ -137,21 +137,21 @@ function Campaign({ id }) {
             })}
           </div>
           <div className="-mx-3 -mb-3 overflow-x-auto sm:-mx-3.5 sm:-mb-3.5">
-            <table className="w-full text-sm">
-              <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted"><th className="px-3 sm:px-4 py-2 font-medium">Address</th><th className="font-medium">Owner</th><th className="font-medium">Letters</th><th className="font-medium">Next</th><th className="font-medium">Status</th><th /></tr></thead>
+            <DataTable>
+              <thead><tr className="border-t"><th>Address</th><th>Owner</th><th>Letters</th><th>Next</th><th>Status</th><th /></tr></thead>
               <tbody>
                 {rows.map((t) => (
-                  <tr key={t.id} className="border-b border-line">
-                    <td className="px-3 sm:px-4 py-2">{t.address}<div className="text-xs text-muted">{t.postcode}</div></td>
+                  <tr key={t.id}>
+                    <td>{t.address}<div className="text-xs text-muted">{t.postcode}</div></td>
                     <td>{t.owner_name || <span className="text-muted">—</span>}</td>
                     <td className="tabular-nums">{t.sends}{t.sent_on ? <span className="text-xs text-muted"> · {dayMonth(t.sent_on)}</span> : ''}</td>
                     <td className="text-xs">{t.follow_up_on ? dayMonth(t.follow_up_on) : '—'}</td>
                     <td>
-                      <select aria-label={`Status of ${t.address}`} value={t.status} onChange={(e) => setStatus(t, e.target.value)} className="h-8 rounded-md border border-line bg-white px-1.5 text-xs">
+                      <Picker size="sm" aria-label={`Status of ${t.address}`} value={t.status} onChange={(e) => setStatus(t, e.target.value)} >
                         {TARGET_STATUSES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                      </select>
+                      </Picker>
                     </td>
-                    <td className="pr-5 text-right">
+                    <td className="text-right">
                       {t.deal_id && t.status === 'deal' ? <a className="text-xs text-brand underline" href={`#/deal/${t.deal_id}`}>Deal</a>
                         : ['replied', 'interested'].includes(t.status) && <Button size="sm" onClick={() => toDeal(t)}>Make a deal</Button>}
                     </td>
@@ -159,7 +159,7 @@ function Campaign({ id }) {
                 ))}
                 {!rows.length && <tr><td colSpan={6} className="px-3 sm:px-4 py-6 text-center text-muted">No addresses yet. Paste some on the right.</td></tr>}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         </Card>
         <div className="space-y-3 sm:space-y-4">
@@ -223,7 +223,7 @@ export function OutreachLetters({ id }) {
         )}
       </div>
       {x.letters.map((l) => (
-        <article key={l.target.id} className="mx-auto mb-4 min-h-[1000px] max-w-[800px] whitespace-pre-wrap bg-white p-16 font-serif text-[15px] leading-relaxed shadow-sm ring-1 ring-line print:mb-0 print:min-h-0 print:shadow-none print:ring-0" style={{ breakAfter: 'page' }}>
+        <article key={l.target.id} className="mx-auto mb-4 min-h-[1000px] max-w-[800px] whitespace-pre-wrap bg-white p-16 font-serif text-base leading-relaxed shadow-sm ring-1 ring-line print:mb-0 print:min-h-0 print:shadow-none print:ring-0" style={{ breakAfter: 'page' }}>
           {l.text}
         </article>
       ))}

@@ -1,7 +1,7 @@
 // Settings > Import (CSV), learned statement wording, Finance > Capital or revenue, and small
 // editors for list-valued settings.
 import { useState } from 'react';
-import { Button, Card, Notice, Select, Tag, TextInput, cx, TextButton } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, TextInput, cx, TextButton, DataTable, Picker } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice } from '../components.jsx';
@@ -89,27 +89,27 @@ export function ImportSection() {
             {fields.map((f) => (
               <label key={f} className="text-xs">
                 <span className="mb-1 block font-medium text-muted">{FIELD_LABELS[f] || f}</span>
-                <select className="h-8 w-full rounded-md border border-line bg-white px-1.5" value={mapping[f] || ''} onChange={(e) => { const m = { ...mapping, [f]: e.target.value }; setMapping(m); run(true, m); }}>
+                <Picker className="w-full" value={mapping[f] || ''} onChange={(e) => { const m = { ...mapping, [f]: e.target.value }; setMapping(m); run(true, m); }}>
                   <option value="">Not in the file</option>
                   {preview.headers.map((h) => <option key={h} value={h}>{h}</option>)}
-                </select>
+                </Picker>
               </label>
             ))}
           </div>
           <div className="-mx-3 overflow-x-auto sm:-mx-3.5">
-            <table className="w-full text-sm">
-              <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted"><th className="px-3 sm:px-4 py-1.5 font-medium">Line</th><th className="font-medium">Property</th><th className="font-medium">What it becomes</th><th className="pr-5 font-medium">Problems</th></tr></thead>
+            <DataTable>
+              <thead><tr className="border-t"><th>Line</th><th>Property</th><th>What it becomes</th><th>Problems</th></tr></thead>
               <tbody>
                 {preview.rows.map((r) => (
-                  <tr key={r.line} className={cx('border-b border-line', !r.ok && 'bg-amber-50/60')}>
-                    <td className="px-3 sm:px-4 py-1.5 tabular-nums text-muted">{r.line}</td>
+                  <tr key={r.line} className={cx(!r.ok && 'bg-amber-50/60')}>
+                    <td className="tabular-nums text-muted">{r.line}</td>
                     <td>{r.property || '—'}</td>
-                    <td className="py-1.5">{describe(kind, r.record)}</td>
-                    <td className="pr-5 text-xs">{r.duplicate ? <Tag>already in</Tag> : r.errors.join(', ')}</td>
+                    <td>{describe(kind, r.record)}</td>
+                    <td className="text-xs">{r.duplicate ? <Tag>already in</Tag> : r.errors.join(', ')}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         </Card>
       )}
@@ -149,11 +149,11 @@ export function LearnedWording() {
     <Card title="Wording learned from your corrections" info="Phrases learned from your fixes">
       <ErrorNotice error={error || list.error} />
       {!list.data?.length ? <p className="text-sm text-muted">Nothing yet. Fix a category or a property on a statement line and it shows here.</p> : (
-        <table className="w-full text-sm">
-          <thead><tr className="text-left text-xs text-muted"><th className="py-1 font-medium">Words</th><th className="font-medium">Means</th><th className="font-medium">Seen</th><th className="font-medium">Status</th><th /></tr></thead>
+        <DataTable flush>
+          <thead><tr><th>Words</th><th>Means</th><th>Seen</th><th>Status</th><th /></tr></thead>
           <tbody>{list.data.map((w) => (
-            <tr key={w.id} className="border-t border-line">
-              <td className="py-1.5 font-medium">"{w.phrase}"</td>
+            <tr key={w.id}>
+              <td className="font-medium">"{w.phrase}"</td>
               <td>{w.kind === 'category' ? <Tag>{w.category}</Tag> : <span>Property: {w.property_name}</span>}</td>
               <td className="tabular-nums">{w.times}×</td>
               <td>{w.status === 'rejected' ? <Tag tone="danger">Not used</Tag> : w.active ? <Tag tone="success">In use</Tag> : <Tag tone="warning">Suggested</Tag>}</td>
@@ -165,7 +165,7 @@ export function LearnedWording() {
               )}</td>
             </tr>
           ))}</tbody>
-        </table>
+        </DataTable>
       )}
     </Card>
   );

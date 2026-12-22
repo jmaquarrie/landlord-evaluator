@@ -5,7 +5,7 @@ import { projectStages, stageMatches } from '../../lib/projectStages.js';
 // Shared popup modal for creating and editing tasks across TasksPage, ProjectPage,
 // ProjectsPage, Calendar, Kanban, and Gantt chart.
 import { useEffect, useState } from 'react';
-import { Button, Modal, Select, TextArea, TextInput, IconButton, Heading } from '../../components/ui.jsx';
+import { Button, Modal, Select, TextArea, TextInput, IconButton, Heading, Input, Glyph } from '../../components/ui.jsx';
 import { priorities, states, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
 import { useSession } from '../session.jsx';
 import { api, useLoad } from '../api.js';
@@ -14,7 +14,6 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActivityButton } from './Activity.jsx';
 
 const options = (obj) => Object.entries(obj).map(([value, label]) => ({ value, label }));
-const box = 'h-9 min-w-0 rounded-md border border-line bg-white px-2.5 text-sm focus:border-brand';
 
 export default function TaskEditorModal({
   task,
@@ -270,8 +269,8 @@ export default function TaskEditorModal({
                     checked={item.done}
                     onChange={(e) => change({ done: e.target.checked })}
                   />
-                  <input
-                    className={`${box} flex-1`}
+                  <Input
+                    className="min-w-0 flex-1"
                     aria-label={`Checklist item ${i + 1}`}
                     value={item.text}
                     onChange={(e) => change({ text: e.target.value })}
@@ -300,7 +299,7 @@ export default function TaskEditorModal({
                         })
                       }
                     />
-                    {t.name} {t.done_at ? '✓' : ''}
+                    {t.name} {t.done_at && <Glyph name="check" className="inline" />}
                   </label>
                 ))}
               </div>
@@ -321,8 +320,8 @@ export default function TaskEditorModal({
               ))}
               {canWrite && (
                 <div className="flex gap-2">
-                  <input
-                    className={`${box} flex-1`}
+                  <Input
+                    className="min-w-0 flex-1"
                     aria-label="Comment"
                     placeholder="Write a comment…"
                     value={comment}
@@ -419,9 +418,9 @@ function TaskEmails({ data, canWrite, onChange }) {
       </ul>
       {open && (
         <div className="mt-2 rounded-lg border border-line p-2">
-          <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search email by subject, sender or text"
-            aria-label="Search email" className="mb-1.5 h-8 w-full rounded-md border border-line px-2.5 text-sm" />
-          <p className="px-2 pb-1 text-[10.5px] font-semibold uppercase tracking-wide text-muted">{q.trim() ? 'Results' : 'Recent'}</p>
+          <Input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search email by subject, sender or text"
+            aria-label="Search email" className="mb-1.5 w-full" />
+          <p className="px-2 pb-1 text-2xs font-semibold uppercase tracking-wide text-muted">{q.trim() ? 'Results' : 'Recent'}</p>
           {hits.loading ? <p className="px-2 py-1 text-xs text-muted">Loading…</p> : (hits.data || []).length === 0 ? (
             <p className="px-2 py-1 text-xs text-muted">No emails found.</p>
           ) : (hits.data || []).map((e) => (
@@ -474,8 +473,8 @@ function TaskContacts({ taskId, canWrite }) {
       </ul>
       {open && (
         <div className="mt-2 rounded-lg border border-line p-2">
-          <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search contacts"
-            aria-label="Search contacts" className="mb-1.5 h-8 w-full rounded-md border border-line px-2.5 text-sm" />
+          <Input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search contacts"
+            aria-label="Search contacts" className="mb-1.5 w-full" />
           {hits.loading ? <p className="px-2 py-1 text-xs text-muted">Loading…</p> : (hits.data || []).filter((c) => !ids.includes(c.id)).length === 0 ? (
             <p className="px-2 py-1 text-xs text-muted">No contacts found.</p>
           ) : (hits.data || []).filter((c) => !ids.includes(c.id)).map((c) => (

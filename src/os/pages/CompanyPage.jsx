@@ -1,7 +1,7 @@
 import {ActivityList} from '../components/Activity.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag, TextArea, TextButton, BackLink, Heading } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Tag, TextArea, TextButton, BackLink, Heading, Glyph, QuickAction } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -136,11 +136,11 @@ function Company({ id }) {
     });
 
   const quick = [
-    { label: 'Website', icon: '↗', href: websiteHref, external: true },
-    { label: 'Email', icon: '✉', href: co.email ? `mailto:${co.email}` : null },
-    { label: 'Call', icon: '☎', href: co.phone ? `tel:${co.phone}` : null },
-    { label: 'Edit', icon: '✎', onClick: () => setEditing(true), hide: !canWrite || co.deleted_at },
-  ].filter((q) => !q.hide);
+    { label: 'Website', icon: 'external', href: websiteHref, external: true },
+    { label: 'Email', icon: 'mail', href: co.email ? `mailto:${co.email}` : null },
+    { label: 'Call', icon: 'phone', href: co.phone ? `tel:${co.phone}` : null },
+    { label: 'Edit', icon: 'edit', onClick: () => setEditing(true), hide: !canWrite || co.deleted_at },
+  ].filter((q) => !q.hide).map(({ hide, ...q }) => q);
 
   return (
     <>
@@ -185,7 +185,7 @@ function Company({ id }) {
 
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
         <div className="space-y-4">
-          <section className="rounded-lg border border-line bg-white p-3 text-center sm:p-4">
+          <section className="panel p-3 text-center sm:p-4">
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-xl font-bold text-brand">
               {initials(co.name)}
             </span>
@@ -200,40 +200,7 @@ function Company({ id }) {
               </p>
             )}
             <div className="mt-4 flex justify-center gap-3">
-              {quick.map((q) => {
-                const inner = (
-                  <>
-                    <span
-                      className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-paper text-base text-ink group-hover:border-brand group-hover:text-brand"
-                      aria-hidden="true"
-                    >
-                      {q.icon}
-                    </span>
-                    <span className="mt-1 text-[11px] text-muted">{q.label}</span>
-                  </>
-                );
-                return q.href || q.onClick ? (
-                  q.href ? (
-                    <a
-                      key={q.label}
-                      href={q.href}
-                      target={q.external ? '_blank' : undefined}
-                      rel={q.external ? 'noreferrer' : undefined}
-                      className="group flex flex-col items-center"
-                    >
-                      {inner}
-                    </a>
-                  ) : (
-                    <button key={q.label} type="button" onClick={q.onClick} className="group flex flex-col items-center">
-                      {inner}
-                    </button>
-                  )
-                ) : (
-                  <span key={q.label} className="flex flex-col items-center opacity-40">
-                    {inner}
-                  </span>
-                );
-              })}
+              {quick.map((q) => <QuickAction key={q.label} {...q} />)}
             </div>
           </section>
 
@@ -342,7 +309,7 @@ function Company({ id }) {
                           <a href={`#/contact/${encodeURIComponent(c.id)}`} className="font-medium text-brand hover:underline">
                             {c.name}
                           </a>
-                          {c.core_team && <span title="Core team">★</span>}
+                          {c.core_team && <span title="Core team"><Glyph name="star" filled /></span>}
                           {c.kind && <Tag>{c.kind}</Tag>}
                           {!c.company_id && <Tag tone="warning">Matched by name</Tag>}
                         </div>

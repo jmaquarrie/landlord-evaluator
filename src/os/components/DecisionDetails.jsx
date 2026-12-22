@@ -101,7 +101,7 @@ export function DecisionSnooze({ item, close, save, busy, error }) {
             Choose a time before this decision expires on {decisionDate(expiry)}.
           </p>
         )}
-        <div className="divide-y divide-line rounded-xl border border-line">
+        <div className="divide-y divide-line rounded-lg border border-line">
           {decisionPresets(now).map(({ label, time }) => (
             <button
               key={label}

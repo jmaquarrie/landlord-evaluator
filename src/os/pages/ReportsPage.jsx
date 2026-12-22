@@ -1,11 +1,12 @@
 // Finance > Profit and loss: per property, per entity, per person (Self Assessment share) and
 // the MTD quarterly figures. Server: server/src/domain/reports.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, cx, Segmented, Stat } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx, Segmented, Stat, DataTable, Input } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityDot, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
 import { todayIso } from '../format.js';
+import { shortDate } from '../../lib/format.js';
 import { FreeAgentPnl } from './Invoices.jsx';
 
 const gbp = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Number(n)).toLocaleString('en-GB', { maximumFractionDigits: 0 })}`);
@@ -59,7 +60,7 @@ function Report({ r, split }) {
       <Card padded={false}>
         <TableHeader title={split==='month'?'Monthly breakdown':'Tax quarter breakdown'} subtitle="Only dates inside the selected period are included"/>
         <Table rows={r.breakdown[split]} rowKey={p=>p.label} columns={[
-          {key:'label',label:'Period'},
+          {key:'label',label:'Period',render:p=>/^\d{4}-\d{2}$/.test(p.label)?shortDate(p.label+'-01'):p.label},
           ...Object.entries({income:'Income',expenses:'Running costs',financeCosts:'Finance',profit:'Profit'}).map(([key,label])=>({key,label,align:'right',render:p=>gbp(p[key])}))
         ]}/>
       </Card>
@@ -104,30 +105,30 @@ function Mtd({ m }) {
     <Card padded={false}>
       <TableHeader title={`Making Tax Digital, ${m.taxYear}`} info="To check FreeAgent's quarterly updates" />
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <DataTable>
           <thead>
-            <tr className="border-b border-line bg-paper/60 text-left text-xs text-muted">
-              <th className="px-4 py-2.5 font-medium">Person</th>
-              {m.quarters.map((q) => <th key={q.q} className="px-4 py-2.5 text-right font-medium">Q{q.q} to {q.to.slice(8)}/{q.to.slice(5, 7)}</th>)}
-              <th className="px-4 py-2.5 font-medium">MTD from {m.qualifying[0]?.appliesFromTaxYear || ''}</th>
+            <tr>
+              <th>Person</th>
+              {m.quarters.map((q) => <th key={q.q} className="text-right">Q{q.q} to {q.to.slice(8)}/{q.to.slice(5, 7)}</th>)}
+              <th>MTD from {m.qualifying[0]?.appliesFromTaxYear || ''}</th>
             </tr>
           </thead>
           <tbody>
             {m.qualifying.map((p) => (
-              <tr key={p.person_id} className="border-b border-line last:border-b-0">
-                <td className="px-4 py-3 font-medium">{p.name}</td>
+              <tr key={p.person_id}>
+                <td className="font-medium">{p.name}</td>
                 {m.quarters.map((q) => {
                   const x = q.persons.find((y) => y.person_id === p.person_id);
-                  return <td key={q.q} className="px-4 py-3 text-right tabular-nums">{gbp(x?.income)}<div className="text-xs text-muted">costs {gbp((x?.expenses || 0) + (x?.financeCosts || 0))}</div></td>;
+                  return <td key={q.q} className="text-right tabular-nums">{gbp(x?.income)}<div className="text-xs text-muted">costs {gbp((x?.expenses || 0) + (x?.financeCosts || 0))}</div></td>;
                 })}
-                <td className="px-4 py-3">
+                <td>
                   <Tag tone={p.overThreshold ? 'warning' : 'neutral'}>{p.overThreshold ? 'Over' : 'Under'} {gbp(p.threshold)}</Tag>
                   <div className="mt-1 text-xs text-muted">Property income only</div>
                 </td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
         {!m.qualifying.length && <p className="px-3 sm:px-4 py-5 text-sm text-muted">No personally held property income this year.</p>}
       </div>
     </Card>
@@ -156,7 +157,7 @@ export function NetWorth({ filter }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <label className="flex items-center gap-2 text-sm text-muted">As at
-        <input type="date" className="h-9 rounded-lg border border-line bg-white px-2 text-ink" value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
+        <Input type="date"  value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
       </label>
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <Big dark label="Equity" value={gbp(r.household.equity)} hint="Value − borrowing + cash" />

@@ -263,7 +263,7 @@ export function NotificationBellButton({ mobile = false }) {
         <span
           aria-hidden="true"
           className={cx(
-            'absolute -right-1 -top-1 flex min-w-[17px] items-center justify-center rounded-full px-1 text-[10px] font-bold leading-[17px] text-white tabular-nums ring-2',
+            'absolute -right-1 -top-1 flex min-w-[17px] items-center justify-center rounded-full px-1 text-2xs font-bold leading-[17px] text-white tabular-nums ring-2',
             mobile ? 'ring-ink' : 'ring-white',
             urgent > 0 ? 'bg-rose-600' : 'bg-amber-500',
           )}
@@ -479,12 +479,12 @@ export function NotificationCenterPanel() {
                   Notifications
                 </Heading>
                 {total > 0 && (
-                  <Tag tone={nc.data?.urgentCount > 0 ? 'danger' : 'warning'} className="tabular-nums">
+                  <Tag tone={nc.data?.urgentCount> 0 ? 'danger' : 'warning'} className="tabular-nums">
                     {total}
                   </Tag>
                 )}
               </div>
-              <p className="mt-0.5 truncate text-[11.5px] text-muted">
+              <p className="mt-0.5 truncate text-2xs text-muted">
                 Most recent first{session.entity ? ` · ${session.entity.name}` : ''}
               </p>
             </div>
@@ -533,7 +533,7 @@ export function NotificationCenterPanel() {
             {undoItem && (
               <div
                 role="status"
-                className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-brand/25 bg-brand-soft px-3 py-2 text-xs text-ink"
+                className="mb-2.5 flex items-center justify-between gap-2 rounded-lg border border-brand/25 bg-brand-soft px-3 py-2 text-xs text-ink"
               >
                 <span className="min-w-0 truncate">
                   Dismissed from notifications (record unchanged).
@@ -547,7 +547,7 @@ export function NotificationCenterPanel() {
             )}
 
             {session.status !== 'ready' ? (
-              <div className="rounded-xl border border-line bg-white p-4 text-sm shadow-card">
+              <div className="panel p-4 text-sm">
                 <p className="font-semibold text-ink">Connect a server to use notifications</p>
                 <p className="mt-1 text-xs text-muted">
                   Tasks, calls, transcripts, urgent emails and approvals appear here once connected.
@@ -561,11 +561,11 @@ export function NotificationCenterPanel() {
             ) : nc.loading && !nc.data ? (
               <div className="space-y-2">
                 {[0, 1, 2].map((n) => (
-                  <div key={n} className="h-24 animate-pulse rounded-xl border border-line bg-white" />
+                  <div key={n} className="panel-inset h-24 animate-pulse" />
                 ))}
               </div>
             ) : visibleItems.length === 0 ? (
-              <div className="rounded-xl border border-line bg-white px-4 py-8 text-center shadow-card">
+              <div className="panel px-4 py-8 text-center">
                 <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-brand-soft text-brand">
                   <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="m5 13 4 4L19 7" />
@@ -621,7 +621,7 @@ export function NotificationCenterPanel() {
                               <time
                                 dateTime={item.occurred_at}
                                 title={item.occurred_at ? new Date(item.occurred_at).toLocaleString('en-GB') : ''}
-                                className="text-[11px] tabular-nums text-muted"
+                                className="text-2xs tabular-nums text-muted"
                               >
                                 {formatNotificationTime(item.occurred_at)}
                               </time>
@@ -641,7 +641,7 @@ export function NotificationCenterPanel() {
                           <button
                             type="button"
                             onClick={() => go(item.href)}
-                            className="mt-1 block w-full text-left text-[13px] font-semibold leading-snug text-ink hover:text-brand"
+                            className="mt-1 block w-full text-left text-sm font-semibold leading-snug text-ink hover:text-brand"
                           >
                             {item.title}
                           </button>

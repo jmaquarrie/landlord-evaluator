@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Modal, TextArea, TextInput, cx, Heading } from '../../components/ui.jsx';
+import { Button, Card, Modal, TextArea, TextInput, cx, Heading, Picker, Glyph } from '../../components/ui.jsx';
 import {
   findOpening,
   locationName,
@@ -280,16 +280,16 @@ function Editor({ property, canWrite, data, refresh, updated }) {
   return (
     <div
       className={cx(
-        'overflow-hidden rounded-xl border border-line bg-white shadow-card',
+        'panel overflow-hidden',
         expanded && 'fixed inset-0 z-[60] overflow-y-auto overscroll-contain',
       )}
     >
       <fieldset disabled={busy} className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2 p-3">
           <div className="flex flex-wrap items-center gap-1">
-            <select
+            <Picker
               aria-label="Floor"
-              className="max-w-[180px] rounded-md border border-line bg-white p-1 text-sm font-semibold"
+              className="max-w-[180px] font-semibold"
               value={floor.id}
               onChange={(e) => switchFloor(e.target.value)}
             >
@@ -298,7 +298,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                   {f.name}
                 </option>
               ))}
-            </select>
+            </Picker>
             {canWrite && (
               <>
                 <Button size="sm" variant="ghost" onClick={() => show({ title: 'Rename floor', name: floor.name })}>
@@ -352,15 +352,15 @@ function Editor({ property, canWrite, data, refresh, updated }) {
               ),
           )}
           {tool === 'wall' && (
-            <select
-              className="rounded border border-line bg-white p-1 text-xs"
+            <Picker size="sm"
+              
               aria-label="Snap distance"
               value={step}
               onChange={(e) => setStep(+e.target.value)}
             >
               <option value={1}>Snap 1 m</option>
               <option value={0.25}>Snap 25 cm</option>
-            </select>
+            </Picker>
           )}
           {start && (
             <Button size="sm" variant="primary" onClick={() => choose('select')}>
@@ -426,12 +426,12 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                 ))}
                 <p className="text-sm text-muted">Select a wall, door, window or square to see paint colours, notes and repairs.</p>
                 <p className="text-xs">
-                  <span className="text-orange-700">● Open work</span>　<span className="text-brand">✓ Fixed</span>
+                  <span className="mr-3 text-amber-800">● Open work</span><span className="text-emerald-700"><Glyph name="check" className="mr-0.5 inline !h-3 !w-3" />Fixed</span>
                 </p>
               </div>
             )}
             {waiting.length > 0 && (
-              <section className="rounded-lg border border-orange-200 bg-orange-50 p-2 text-xs">
+              <section className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs">
                 <Heading>Not placed · {waiting.length}</Heading>
                 <p className="mb-1">
                   {canWrite

@@ -3,7 +3,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, Picker, TextBox, Glyph } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -12,7 +12,7 @@ import DriveFiles from '../DriveFiles.jsx';
 import { RecordSection } from '../records.jsx';
 import { money } from '../fields.js';
 import { dayMonth, daysUntil } from '../format.js';
-import { states, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
+import { states, statusOf, statusPatch, statusTone } from '../../lib/taskWorkspace.js';
 import { ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
 import { ProjectReview } from './ReviewPage.jsx';
 import GanttChart from '../components/GanttChart.jsx';
@@ -204,7 +204,7 @@ function Project({ id }) {
         switcher={false}
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
-            <Tag tone={overallPct === 100 && prog.total > 0 ? 'solidSuccess' : overallPct > 0 ? 'accent' : 'neutral'} className="tabular-nums">
+            <Tag tone={overallPct === 100 && prog.total> 0 ? 'solidSuccess' : overallPct > 0 ? 'accent' : 'neutral'} className="tabular-nums">
               {overallPct}% complete · {prog.done}/{prog.total}
             </Tag>
             {p.entity_id && <EntityChip id={p.entity_id} />}
@@ -238,7 +238,7 @@ function Project({ id }) {
         </Card>
       )}
       {stageNames.length > 0 && (
-        <section className="mb-2.5 rounded-xl border border-line bg-white p-2.5 shadow-card">
+        <section className="panel mb-2.5 p-2.5">
           <ol ref={stripRef} className={cx('no-scrollbar -m-1 grid gap-2 overflow-x-auto p-1', strip.drag && 'select-none')} style={{ gridTemplateColumns: `repeat(${Math.max(stageNames.length, 1)}, minmax(92px, 1fr))` }}>
             {stageNames.map((s) => {
               const place = (strip.drag ? moveItem(stageNames, strip.drag.from, strip.drag.to) : stageNames).indexOf(s) + 1;
@@ -254,14 +254,14 @@ function Project({ id }) {
                   <div className={cx('h-1.5 rounded-full', st === 'Done' ? 'bg-emerald-600' : st === 'In progress' ? 'bg-brand' : 'bg-line')} />
                   <div className="mt-1.5 flex items-start gap-1">
                     <div className="min-w-0 flex-1">
-                      <div title={s} className="truncate text-[11.5px] font-semibold leading-tight text-ink">{place}. {s}</div>
-                      <div className={cx('text-[10.5px] font-medium', st === 'Done' ? 'text-emerald-700' : st === 'In progress' ? 'text-brand' : 'text-muted')}>{st}</div>
+                      <div title={s} className="truncate text-2xs font-semibold leading-tight text-ink">{place}. {s}</div>
+                      <div className={cx('text-2xs font-medium', st === 'Done' ? 'text-emerald-700' : st === 'In progress' ? 'text-brand' : 'text-muted')}>{st}</div>
                     </div>
                     {movable && (
                       <button type="button" aria-label={`Move stage ${s}`} title="Drag to move this stage (or use the left and right keys)"
-                        className="shrink-0 cursor-[inherit] touch-none rounded px-1 text-xs leading-none text-muted/70 hover:text-ink"
+                        className="shrink-0 cursor-[inherit] touch-none rounded-md px-1 text-xs leading-none text-muted/70 hover:text-ink"
                         onKeyDown={(e) => nudgeStage(e, stageNames, s, 'ArrowLeft', 'ArrowRight')}
-                        onPointerDown={(e) => { if (e.pointerType !== 'mouse') startStageDrag(e, strip, stripRef, 'x', stageNames, s); }}>⠿</button>
+                        onPointerDown={(e) => { if (e.pointerType !== 'mouse') startStageDrag(e, strip, stripRef, 'x', stageNames, s); }}><Glyph name="grip" /></button>
                     )}
                   </div>
                 </li>
@@ -350,7 +350,7 @@ function Project({ id }) {
             return (
               <section key={s} data-stage={s}
                 style={{ transform: sections.drag ? `translateY(${sections.shift(s)}px)` : undefined }}
-                className={cx('overflow-hidden rounded-xl border bg-white',
+                className={cx('overflow-hidden rounded-lg border bg-white',
                   sections.drag?.id === s ? 'relative z-20 border-brand shadow-float ring-2 ring-brand/60' : 'border-line shadow-card',
                   sections.drag && 'select-none', sections.drag && sections.drag.id !== s && 'transition-transform duration-150')}>
                 <div className={cx('flex items-stretch', !isCollapsed && 'border-b border-line bg-paper/35')}>
@@ -358,7 +358,7 @@ function Project({ id }) {
                   <button type="button" aria-label={`Move stage ${s} in the list`} title="Drag to move this stage (or use the up and down keys)"
                     className={cx('shrink-0 touch-none pl-2 pr-0.5 text-muted hover:text-ink', sections.drag?.id === s ? 'cursor-grabbing' : 'cursor-grab')}
                     onKeyDown={(e) => nudgeStage(e, listedStages, s, 'ArrowUp', 'ArrowDown')}
-                    onPointerDown={(e) => startStageDrag(e, sections, sectionsRef, 'y', listedStages, s)}>⠿</button>
+                    onPointerDown={(e) => startStageDrag(e, sections, sectionsRef, 'y', listedStages, s)}><Glyph name="grip" /></button>
                 )}
                 <button
                   type="button"
@@ -367,11 +367,11 @@ function Project({ id }) {
                   className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2 text-left transition hover:bg-paper/60"
                 >
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="w-3 shrink-0 text-[11px] text-muted" aria-hidden="true">
+                    <span className="w-3 shrink-0 text-2xs text-muted" aria-hidden="true">
                       <Caret open={!isCollapsed} />
                     </span>
                     <Heading as="h2" className="truncate">{s}</Heading>
-                    <span className="shrink-0 rounded-full bg-paper px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-muted ring-1 ring-inset ring-line">
+                    <span className="shrink-0 rounded-full bg-paper px-1.5 py-0.5 text-2xs font-semibold tabular-nums text-muted ring-1 ring-inset ring-line">
                       {doneCount}/{ts.length}
                     </span>
                   </div>
@@ -380,9 +380,9 @@ function Project({ id }) {
                       <div className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-brand')} style={{ width: `${pct}%` }} />
                     </div>
                     {pct === 100 ? (
-                      <Tag tone="solidSuccess" className="text-[10px] tracking-wide">100% COMPLETE</Tag>
+                      <Tag tone="solidSuccess">100% COMPLETE</Tag>
                     ) : (
-                      <Tag tone={pct > 0 ? 'accent' : 'neutral'} className="tabular-nums">{pct}%</Tag>
+                      <Tag tone={pct> 0 ? 'accent' : 'neutral'} className="tabular-nums">{pct}%</Tag>
                     )}
                   </div>
                 </button>
@@ -410,32 +410,32 @@ function Project({ id }) {
                               disabled={!canWrite}
                               onChange={() => toggle(t)}
                               aria-label={`Done: ${t.name}`}
-                              className="h-4 w-4 cursor-pointer rounded accent-brand"
+                              className="h-4 w-4 cursor-pointer rounded-md accent-brand"
                             />
                           </label>
                           <button type="button" onClick={() => setEditingTask(t)} className="min-w-0 flex-1 py-0.5 text-left">
-                            <div className={cx('truncate text-[13px] font-medium leading-snug', t.done_at ? 'text-muted line-through' : 'text-ink')}>{t.name}</div>
-                            {t.data?.evidence?.length > 0 && <div className="truncate text-[11px] text-muted">Needs: {t.data.evidence.join(', ')}</div>}
+                            <div className={cx('truncate text-sm font-medium leading-snug', t.done_at ? 'text-muted line-through' : 'text-ink')}>{t.name}</div>
+                            {t.data?.evidence?.length > 0 && <div className="truncate text-2xs text-muted">Needs: {t.data.evidence.join(', ')}</div>}
                           </button>
-                          <select className="w-[104px] shrink-0 rounded-full bg-brand-soft px-2 py-1 text-xs text-brand" disabled={!canWrite||busy}
+                          <Picker look="bare" className={cx('w-[104px] shrink-0 rounded-md px-1.5 py-1 text-xs font-semibold', statusTone[statusOf(t)])} disabled={!canWrite||busy}
                             aria-label={'Status of '+t.name} value={statusOf(t)} onChange={e=>changeTaskStatus(t,e.target.value)}>
-                            {Object.entries(states).map(([key,label])=><option key={key} value={key}>{label}</option>)}
-                          </select>
+                            {Object.entries(states).map(([key,label])=><option className="bg-white text-ink" key={key} value={key}>{label}</option>)}
+                          </Picker>
                           {!assignee ? <span className="hidden w-[130px] shrink-0 md:inline" /> : (
                             t.owner_contact_id ? (
                               <a
                                 href={'#/contact/'+t.owner_contact_id}
                                 title={assignee}
-                                className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-medium text-muted hover:text-brand md:w-[130px]"
+                                className="inline-flex shrink-0 items-center gap-1.5 text-2xs font-medium text-muted hover:text-brand md:w-[130px]"
                               >
-                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[10px] font-bold text-brand ring-1 ring-brand/15">
+                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-soft text-2xs font-bold text-brand ring-1 ring-brand/15">
                                   {initials(assignee)}
                                 </span>
                                 <span className="hidden max-w-[110px] truncate md:inline">{assignee}</span>
                               </a>
                             ) : (
-                              <span title={assignee} className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] text-muted md:w-[130px]">
-                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-paper text-[10px] font-bold text-muted ring-1 ring-line">
+                              <span title={assignee} className="inline-flex shrink-0 items-center gap-1.5 text-2xs text-muted md:w-[130px]">
+                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-paper text-2xs font-bold text-muted ring-1 ring-line">
                                   {initials(assignee)}
                                 </span>
                                 <span className="hidden max-w-[110px] truncate md:inline">{assignee}</span>
@@ -444,7 +444,7 @@ function Project({ id }) {
                           )}
                           <span
                             className={cx(
-                              'inline-flex w-[78px] shrink-0 whitespace-nowrap items-center justify-center rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums',
+                              'inline-flex w-[78px] shrink-0 whitespace-nowrap items-center justify-center rounded-md px-1.5 py-0.5 text-2xs font-medium tabular-nums',
                               late
                                 ? 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20'
                                 : dueSoon
@@ -533,17 +533,17 @@ function ProjectBudgetDonut({ projectId, revision }) {
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-2">
             <div>
-              <div className="text-[10.5px] font-medium uppercase tracking-wide text-muted">Total budget</div>
+              <div className="text-2xs font-medium uppercase tracking-wide text-muted">Total budget</div>
               <div className="font-display text-base font-bold leading-tight tabular-nums text-ink">{money(totalBudget)}</div>
             </div>
             <div>
-              <div className="text-[10.5px] font-medium uppercase tracking-wide text-muted">Spent to date</div>
+              <div className="text-2xs font-medium uppercase tracking-wide text-muted">Spent to date</div>
               <div className={cx('font-display text-base font-bold leading-tight tabular-nums', pct > 100 ? 'text-rose-700' : 'text-ink')}>
                 {money(totalActual)}
               </div>
             </div>
             {rows.slice(0, 2).map((row) => (
-              <div key={row.category} className="flex items-center justify-between gap-1 text-[11px]">
+              <div key={row.category} className="flex items-center justify-between gap-1 text-2xs">
                 <span className="truncate text-muted">{row.category}</span>
                 <span className="shrink-0 font-medium tabular-nums text-ink">
                   {money(row.actual)} / {money(row.budget)}
@@ -570,7 +570,7 @@ function ProjectBudgetDonut({ projectId, revision }) {
               <span className={cx('font-display text-base font-bold leading-none tabular-nums', pct > 100 ? 'text-rose-700' : 'text-ink')}>
                 {pct}%
               </span>
-              <span className="mt-0.5 text-[9.5px] font-medium leading-none tabular-nums text-muted">
+              <span className="mt-0.5 text-2xs font-medium leading-none tabular-nums text-muted">
                 {pct > 100 ? 'over' : 'spent'}
               </span>
             </div>
@@ -644,14 +644,14 @@ function Budget({ p, canWrite, changed, onLinked }) {
           <ul className="space-y-2.5">
             {rows.map((r) => (
               <li key={r.category}>
-                <div className="flex items-baseline justify-between gap-2 text-[13px]">
-                  <span className="font-medium text-ink">{r.category}{r.unbudgeted && <span className="ml-2 text-[11px] font-normal text-amber-700">not in budget</span>}</span>
+                <div className="flex items-baseline justify-between gap-2 text-sm">
+                  <span className="font-medium text-ink">{r.category}{r.unbudgeted && <span className="ml-2 text-2xs font-normal text-amber-700">not in budget</span>}</span>
                   <span className="tabular-nums"><span className={r.over ? 'font-semibold text-rose-700' : ''}>{money(r.actual)}</span><span className="text-muted"> / {money(r.budget)}</span></span>
                 </div>
                 <div className="mt-1 h-1.5 rounded-full bg-paper ring-1 ring-inset ring-line/60">
                   <div className={cx('h-1.5 rounded-full', r.over ? 'bg-rose-600' : pct(r) > 85 ? 'bg-amber-500' : 'bg-emerald-600')} style={{ width: `${pct(r)}%` }} />
                 </div>
-                <div className="mt-0.5 text-[11px] text-muted">{r.over ? `${money(-r.remaining)} over` : `${money(r.remaining)} left`}{r.lines ? ` · ${r.lines} payment${r.lines === 1 ? '' : 's'}` : ''}</div>
+                <div className="mt-0.5 text-2xs text-muted">{r.over ? `${money(-r.remaining)} over` : `${money(r.remaining)} left`}{r.lines ? ` · ${r.lines} payment${r.lines === 1 ? '' : 's'}` : ''}</div>
               </li>
             ))}
           </ul>
@@ -764,7 +764,7 @@ function ProjectNotes({project,canWrite,reload}) {
   if(!canWrite && !description) return null;
   return <Card title="Project description">
     <ErrorNotice error={error}/>
-    <textarea disabled={!canWrite || busy} aria-label="Project description" rows={5} className="w-full rounded border border-line p-2 text-sm" value={description} onChange={e=>setDescription(e.target.value)}/>
+    <TextBox disabled={!canWrite || busy} aria-label="Project description" rows={5} className="w-full" value={description} onChange={e=>setDescription(e.target.value)}/>
     {canWrite && <>
       {Object.keys(hidden).map(k=><label className="mr-3 text-sm" key={k}><input type="checkbox" checked={!hidden[k]} onChange={()=>setHidden({...hidden,[k]:!hidden[k]})}/> Show {k.slice(4)}</label>)}
       <div className="mt-2 flex gap-2">{isOwner && <Button size="sm" disabled={busy} onClick={()=>submit(true)}>Help me draft</Button>}<Button size="sm" disabled={busy} onClick={()=>submit(false)}>Save</Button></div>

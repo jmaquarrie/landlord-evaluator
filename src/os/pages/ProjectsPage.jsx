@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../state/store.jsx';
 import { money } from '../fields.js';
-import { Button, Modal, Segmented, Select, Tag, TextInput, cx, Chip, IconButton, Heading } from '../../components/ui.jsx';
+import { Button, Modal, Segmented, Select, Tag, TextInput, cx, Chip, IconButton, Heading, Picker } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, serverConfigured, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -319,15 +319,15 @@ function Projects() {
               <div
                 key={p.id}
                 onClick={() => navigate(`/project/${p.id}`)}
-                className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5 shadow-card transition hover:border-brand/40 hover:shadow-card-hover"
+                className="panel flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 transition hover:border-brand/40 hover:shadow-card-hover"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Heading className="truncate">{p.name}</Heading>
-                    {colLabel && <Tag tone={pct === 100 ? 'success' : 'neutral'} className="px-1.5 py-0 text-[10.5px]">{colLabel}</Tag>}
+                    {colLabel && <Tag tone={pct === 100 ? 'success' : 'neutral'}>{colLabel}</Tag>}
                     {p.entity_id && <EntityChip id={p.entity_id} />}
                     {prog.behind > 0 && (
-                      <Tag tone="warning" className="px-1.5 py-0 text-[10px] tabular-nums">{prog.behind}d behind</Tag>
+                      <Tag tone="warning" className="tabular-nums">{prog.behind}d behind</Tag>
                     )}
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
@@ -388,14 +388,14 @@ function Projects() {
                   if (proj) moveProjectToColumn(proj, col);
                 }}
                 className={cx(
-                  'relative flex min-w-[240px] flex-1 flex-col rounded-xl border p-2.5 transition-colors',
+                  'relative flex min-w-[240px] flex-1 flex-col rounded-lg border p-2.5 transition-colors',
                   isOver ? 'border-brand bg-brand-soft/50 ring-1 ring-brand/30' : tint,
                 )}
               >
                 <header className="mb-2 flex items-center justify-between gap-1.5 px-0.5">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <Heading as="h2" size="label" className="truncate">{col.label}</Heading>
-                    <Tag tone={col.id === 'done' ? 'success' : 'neutral'} className="px-1.5 py-0 text-[10.5px] tabular-nums">
+                    <Tag tone={col.id === 'done' ? 'success' : 'neutral'} className="tabular-nums">
                       {colCards.length}
                     </Tag>
                   </div>
@@ -428,7 +428,7 @@ function Projects() {
                         }}
                         onClick={() => navigate(`/project/${p.id}`)}
                         className={cx(
-                          'w-full rounded-xl border border-line bg-white p-2.5 text-left shadow-card transition hover:border-brand/40 hover:shadow-card-hover',
+                          'panel w-full p-2.5 text-left transition hover:border-brand/40 hover:shadow-card-hover',
                           canWrite ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
                         )}
                       >
@@ -443,24 +443,24 @@ function Projects() {
                               style={{ width: `${pct}%` }}
                             />
                           </div>
-                          <span className="shrink-0 text-[11px] font-semibold tabular-nums text-muted">
+                          <span className="shrink-0 text-2xs font-semibold tabular-nums text-muted">
                             {prog.done}/{prog.total}
                           </span>
                         </div>
                         {prog.next && (
-                          <div className="mt-1.5 flex items-center justify-between gap-2 text-[11.5px] text-muted">
+                          <div className="mt-1.5 flex items-center justify-between gap-2 text-2xs text-muted">
                             <span className="min-w-0 truncate">Next: <span className="font-medium text-ink">{prog.next.name}</span></span>
                             {prog.next.due_on && <span className="shrink-0 tabular-nums">{dayMonth(prog.next.due_on)}</span>}
                           </div>
                         )}
                         <div className="mt-2 flex items-center justify-between gap-2 border-t border-line/70 pt-1.5">
                           {prog.behind > 0 ? (
-                            <Tag tone="warning" className="px-1.5 py-0 text-[10px] tabular-nums">{prog.behind}d behind</Tag>
+                            <Tag tone="warning" className="tabular-nums">{prog.behind}d behind</Tag>
                           ) : (
-                            <span className="text-[10.5px] text-muted">{typeOf(p)}</span>
+                            <span className="text-2xs text-muted">{typeOf(p)}</span>
                           )}
                           {canWrite && (
-                            <select
+                            <Picker size="sm"
                               aria-label={`Move ${p.name} to column`}
                               value={col.id}
                               onClick={(e) => e.stopPropagation()}
@@ -468,12 +468,11 @@ function Projects() {
                                 const targetCol = columns.find((c) => c.id === e.target.value);
                                 if (targetCol) moveProjectToColumn(p, targetCol);
                               }}
-                              className="h-6 rounded border border-line bg-paper px-1 text-[11px] text-ink"
                             >
                               {columns.map((c) => (
                                 <option key={c.id} value={c.id}>{c.label}</option>
                               ))}
-                            </select>
+                            </Picker>
                           )}
                         </div>
                       </article>
@@ -631,7 +630,7 @@ export function ProjectsCalendar({ cards, onTask }) {
   }
 
   return (
-    <div className="rounded-xl border border-line bg-white p-2.5 shadow-card sm:p-3">
+    <div className="panel p-2.5 sm:p-3">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <IconButton icon="left" label="Previous month" onClick={() => shiftMonth(-1)} />
@@ -671,7 +670,7 @@ export function ProjectsCalendar({ cards, onTask }) {
       ) : (
         <div className="overflow-x-auto rounded-lg border border-line">
           <div className="min-w-[640px]">
-            <div className="grid grid-cols-7 border-b border-line bg-paper/70 text-center text-[10.5px] font-semibold uppercase tracking-wide text-muted">
+            <div className="grid grid-cols-7 border-b border-line bg-paper/70 text-center text-2xs font-semibold uppercase tracking-wide text-muted">
               {WEEKDAYS.map((w) => (
                 <div key={w} className="py-1">{w}</div>
               ))}
@@ -691,14 +690,14 @@ export function ProjectsCalendar({ cards, onTask }) {
                     <div className="mb-0.5 flex items-center justify-between">
                       <span
                         className={cx(
-                          'inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[10.5px] font-semibold tabular-nums',
+                          'inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-2xs font-semibold tabular-nums',
                           isToday ? 'bg-brand text-white' : cell.inMonth ? 'text-ink' : 'text-muted',
                         )}
                       >
                         {cell.day}
                       </span>
                       {cell.items.length > 0 && (
-                        <span className="text-[10px] font-medium tabular-nums text-muted">{cell.items.length}</span>
+                        <span className="text-2xs font-medium tabular-nums text-muted">{cell.items.length}</span>
                       )}
                     </div>
                     <div className="space-y-0.5">
@@ -709,7 +708,7 @@ export function ProjectsCalendar({ cards, onTask }) {
                           title={item.title}
                           onClick={() => item.task && onTask ? onTask(item.task) : navigate(item.href)}
                           className={cx(
-                            'block w-full truncate rounded border px-1 py-0.5 text-left text-[10.5px] leading-tight transition',
+                            'block w-full truncate rounded-md border px-1 py-0.5 text-left text-2xs leading-tight transition',
                             item.kind === 'project'
                               ? 'border-brand/30 bg-brand-soft font-medium text-brand hover:bg-brand/15'
                               : item.done

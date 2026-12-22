@@ -1,8 +1,9 @@
+import { dayMonth } from './format.js';
 import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
 import { createPortal } from 'react-dom';
 import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
-import { Button, Card, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons } from '../components/ui.jsx';
+import { Button, Card, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons, DataTable, Input, Glyph } from '../components/ui.jsx';
 // Drive picker loads only when opened, keeping it out of the first page load.
 const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
 import { useStore } from '../state/store.jsx';
@@ -66,7 +67,7 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions }) {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <div className="min-w-0">
-        {eyebrow && <div className="text-[10.5px] font-semibold uppercase tracking-wide text-brand">{eyebrow}</div>}
+        {eyebrow && <div className="text-2xs font-semibold uppercase tracking-wide text-brand">{eyebrow}</div>}
         <div className="flex items-center gap-1.5">
           <Heading as="h1" size="page">{title}</Heading>
           {info && <Info>{info}</Info>}
@@ -118,7 +119,7 @@ export function TableHeader({ title, subtitle, info, actions }) {
           <Heading as="h2">{title}</Heading>
           {info && <Info>{info}</Info>}
         </div>
-        {subtitle && <p className="text-[11px] text-muted">{subtitle}</p>}
+        {subtitle && <p className="text-2xs text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-1.5"><Buttons size="sm">{actions}</Buttons></div>}
     </div>
@@ -130,11 +131,11 @@ export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }
   if (!rows?.length) return empty ?? null;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-[13px]">
+      <DataTable>
         <thead>
-          <tr className="border-y border-line bg-paper/70 text-left text-[10.5px] font-semibold uppercase tracking-wide text-muted">
+          <tr className="border-t">
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={cx('whitespace-nowrap px-3 py-1.5 font-semibold', c.align === 'right' && 'text-right', c.className)}>
+              <th key={c.key} scope="col" className={cx('whitespace-nowrap', c.align === 'right' && 'text-right', c.className)}>
                 {c.label}
               </th>
             ))}
@@ -149,17 +150,17 @@ export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }
                 if (e.target === e.currentTarget && e.key === 'Enter') onRowClick(r);
               } : undefined}
               onClick={onRowClick ? () => onRowClick(r) : undefined}
-              className={cx('border-b border-line/80 last:border-b-0', onRowClick && 'cursor-pointer hover:bg-paper/60')}
+              className={cx(onRowClick && 'cursor-pointer hover:bg-paper/60')}
             >
               {columns.map((c) => (
-                <td key={c.key} className={cx('px-3 py-1.5 align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}>
+                <td key={c.key} className={cx('align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}>
                   {c.render ? c.render(r) : (r[c.key] ?? '—')}
                 </td>
               ))}
             </tr>
           ))}
         </tbody>
-      </table>
+      </DataTable>
     </div>
   );
 }
@@ -555,8 +556,8 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
         </div>
       )}
       {!compact && (files.data?.length > 0 || q) && (
-        <input type="search" aria-label="Search inside documents" placeholder="Search inside documents" value={q} onChange={(e) => setQ(e.target.value)}
-          className="mb-3 h-10 w-full rounded-full border border-line bg-paper px-4 text-sm placeholder:text-muted/70 focus:border-ink/30 focus:outline-none" />
+        <Input type="search" aria-label="Search inside documents" placeholder="Search inside documents" value={q} onChange={(e) => setQ(e.target.value)}
+          className="mb-3 w-full" />
       )}
       {hits ? (
         hits.length ? (
@@ -584,7 +585,7 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
               {a.storage === 'gdrive-link' ? <Tag tone="accent" title="Linked from your Google Drive">{compact ? 'Drive' : 'From Drive'}</Tag> : !compact && a.drive_file_id && <Tag tone="success" title="A copy is in Google Drive">Drive</Tag>}
               {a.text_status === 'ocr_pending' && <Tag title="Reading the text from this scan">Reading…</Tag>}
               {a.text_status === 'no_text' && !compact && <Tag title="No text found, so it won't show in searches">No text</Tag>}
-              <span className="shrink-0 text-[11px] text-muted">{compact ? a.created_at?.slice(5, 10) : `${Math.max(1, Math.round((a.size || 0) / 1024))} KB · ${a.created_at?.slice(0, 10)}`}</span>
+              <span className="shrink-0 text-2xs text-muted">{compact ? dayMonth(a.created_at?.slice(0, 10)) : `${Math.max(1, Math.round((a.size || 0) / 1024))} KB · ${dayMonth(a.created_at?.slice(0, 10))}`}</span>
               {!compact && session.isOwner && reviewConfig.data?.aiAvailable && ['ok','ocr'].includes(a.text_status) &&
                 <div className="order-last w-full"><Insights config={reviewConfig.data} attachment={a.id} projectId={recordType==='project'?recordId:null}/></div>}
               {canWrite && (
@@ -764,7 +765,7 @@ export function useContextMenu() {
 
 function MenuList({ items, onPick, style }) {
   return (
-    <div role="menu" style={style} className="action-menu z-[115] flex max-h-[calc(100dvh-1rem)] w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-y-auto rounded-xl border border-line bg-white p-1.5 text-[13px] shadow-float" onClick={(e) => e.stopPropagation()}>
+    <div role="menu" style={style} className="panel-pop action-menu z-[115] flex max-h-[calc(100dvh-1rem)] w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-y-auto p-1.5 text-sm" onClick={(e) => e.stopPropagation()}>
       <MenuItems items={items} onPick={onPick} />
     </div>
   );
@@ -776,7 +777,7 @@ function MenuItems({ items, onPick }) {
       onClick={() => { onPick?.(); it.onClick(); }} className={it.danger ? 'text-rose-700' : undefined}>
       <span className="min-w-0 flex-1">{it.label}</span>
       {it.hint && <span className="text-xs font-normal text-muted">{it.hint}</span>}
-      {it.selected && <span aria-hidden="true" className="text-xs text-brand">✓</span>}
+      {it.selected && <Glyph name="check" className="text-brand" />}
     </button>
   )));
 }

@@ -45,6 +45,15 @@ Always use `Heading` ✓ (or a component that has one: `PageHeader`, `Card`, `Ta
 
 Stage badges on boards and printed pages are the only exceptions.
 
+Text sizes ✓. Never write a size in pixels.
+
+| Class | Size | For |
+| --- | --- | --- |
+| `text-2xs` | 11px | Tags, table headers, counts. The smallest allowed |
+| `text-xs` | 12px | Field labels, help, small buttons, dense tables |
+| `text-sm` | 13.5px | Everything else |
+| `text-base` and up | 16px+ | Names and figures, through `Heading`, `Stat` or `size="title"` |
+
 ## Page headers
 
 - **List pages** use the section bar: section name, tabs, (i), page buttons, settings icon. Pass
@@ -81,9 +90,54 @@ Stage badges on boards and printed pages are the only exceptions.
   wrong one.
 - "New" in the top bar is on every page, so it is white.
 
+## Form fields
+
+| Need | Use |
+| --- | --- |
+| A field with a label | `TextInput`, `NumberInput`, `Select`, `TextArea` |
+| The same box without a label, such as a search or a table cell | `Input`, `Picker`, `TextBox` with `aria-label` ✓ |
+| In a toolbar or a row | `size="sm"` |
+| A name or one big figure you can edit | `size="title"` |
+| Edit in place, no border until pointed at | `look="quiet"` |
+| A coloured task status | `Picker look="bare"` with `statusTone`, the same colours on every screen |
+
+`className` sets width and spacing only ✓. Labels sit above, 12px, and optional fields say so.
+
+## Asking a question
+
+Never the browser's own pop-ups ✓. All three are in `src/os/ConfirmDialog.jsx`.
+
+- Yes or no: `useConfirm` or `confirmDialog`.
+- One value, such as a name or a date: `promptDialog`. It gives back null on Cancel, and `validate`
+  explains a wrong answer without closing. Two or more values need a `Modal`.
+- It went wrong and there is nowhere on the page to say so: `noticeDialog`.
+
+## Tables
+
+`Table` when rows are plain data; `DataTable` when you need your own rows ✓. Lines, padding and the
+header come with it, so cells set only alignment, colour and wrapping. Numbers go right, with `tabular-nums`.
+Use `flush` inside a padded card, `tight` when cells hold fields, `size="sm"` for long lists of figures.
+Both scroll sideways on a phone by themselves.
+
+## Boxes
+
+| Class | For | Corners |
+| --- | --- | --- |
+| `Card`, or `panel` | A card on the page | 12px, light shadow |
+| `panel-inset` | A box or row inside a card | 8px, no shadow |
+| `panel-pop` | Anything floating: menus, pickers, pop-ups | 12px, deep shadow |
+
+Tinted boxes inside a card use `rounded-lg`. Nothing is rounder than 12px except pills ✓.
+
+## Icons
+
+`Glyph` draws every icon ✓: one line weight, never a typed symbol or emoji. Add new ones to `GLYPHS`.
+`StarButton` for a star, `QuickAction` for the round buttons under a name. ✦ marks AI, and the
+robot belongs to Ask.
+
 ## Menus
 
-- One dropdown ✓: `ActionsMenu`, or `ObjectActions` around buttons. `useContextMenu` for right-click.
+- One dropdown ✓, account menu included: `ActionsMenu`, or `ObjectActions` around buttons. `useContextMenu` for right-click.
 - "Actions" with a chevron on a record. ⋯ on a row or column. + to add to a row.
 - Everyday actions first, a line, then Delete last in red.
 - Can't be used now: grey. Not allowed for this person: hidden.
@@ -123,7 +177,7 @@ Orange. Underlined inside a sentence; on their own, underlined on hover.
 ## Layout
 
 - Page padding 12px on phones, 24px on desktop. 12–16px between cards.
-- `Card` for panels, `Table` for tables, `Stat` for headline figures (two across on phones).
+- `Stat` for headline figures (two across on phones).
 - Tabs, chips and stages are one row that scrolls sideways on phones. Tables scroll, cells don't wrap.
 - Loading: `useLoad` keeps the old data on screen. No full-page loader over data already showing.
 - New page: add it to `src/lib/destinations.js`, which feeds the sidebar, phone menu, bottom bar and tabs.

@@ -1,7 +1,7 @@
 import {ActivityList} from '../components/Activity.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag, IconButton, TextButton, BackLink, Heading } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Tag, IconButton, TextButton, BackLink, Heading, Input, Picker, TextBox, Glyph, QuickAction } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
@@ -261,19 +261,19 @@ function Contact({ id }) {
   const mailLink=canEmail ? <TextButton onClick={()=>setCompose(true)}>{c.email}</TextButton> : c.email;
   const editCore=canWrite && !c.deleted_at ? ()=>setEditing(true) : null;
   const quick = [
-    { label: 'Email', icon: '✉', onClick: canEmail ? ()=>setCompose(true) : null },
-    { label: 'Call', icon: '☎', href: c.phone && !c.do_not_call ? `tel:${c.phone}` : null },
-    { label: 'Log', icon: '✎', onClick: () => document.getElementById('contact-timeline')?.scrollIntoView({ behavior: 'smooth' }) },
-    { label: 'Link', icon: '⧉', onClick: () => setLinking(true), hide: !canWrite },
+    { label: 'Email', icon: 'mail', onClick: canEmail ? ()=>setCompose(true) : null },
+    { label: 'Call', icon: 'phone', href: c.phone && !c.do_not_call ? `tel:${c.phone}` : null },
+    { label: 'Log', icon: 'edit', onClick: () => document.getElementById('contact-timeline')?.scrollIntoView({ behavior: 'smooth' }) },
+    { label: 'Link', icon: 'link', onClick: () => setLinking(true), hide: !canWrite },
     {
       label: 'Follow',
-      icon: '★',
+      icon: 'star',
       active: isFollowingEmail,
       title: isFollowingEmail ? `Following emails from ${primaryFollow?.address || c.email} (click to unfollow)` : `Follow emails from ${primaryFollow?.address || c.email}`,
       onClick: primaryFollow && !followBusy ? toggleFollow : null,
       hide: !canEmail,
     },
-  ].filter((q) => !q.hide);
+  ].filter((q) => !q.hide).map(({ hide, ...q }) => q);
   const toggleDnc = () => {
     if (busy || !canWrite || c.deleted_at) return;
     act(async () => {
@@ -346,11 +346,11 @@ function Contact({ id }) {
       )}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_300px]">
         <div className="space-y-4">
-          <section className="rounded-lg border border-line bg-white p-3 sm:p-4 text-center">
+          <section className="panel p-3 sm:p-4 text-center">
             <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-xl font-bold text-brand">{initials(c.name)}</span>
             <Heading as="h1" size="page" className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
               <span>{c.name}</span>
-              {c.core_team && <span title="Core team">★</span>}
+              {c.core_team && <span title="Core team"><Glyph name="star" filled /></span>}
               {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}
             </Heading>
             <p className="text-sm text-muted">
@@ -362,25 +362,7 @@ function Contact({ id }) {
             </p>
             {c.email && <p className="mt-1 truncate text-sm">{mailLink}</p>}
             <div className="mt-4 flex flex-wrap justify-center gap-2.5">
-              {quick.map((q) => {
-                const circleCls = q.active
-                  ? 'border-brand/40 bg-brand-soft text-brand'
-                  : q.label === 'Follow'
-                    ? 'border-line bg-paper text-muted group-hover:border-brand group-hover:text-brand'
-                    : 'border-line bg-paper text-ink group-hover:border-brand group-hover:text-brand';
-                const inner = (
-                  <>
-                    <span className={`flex h-9 w-9 items-center justify-center rounded-full border text-base transition ${circleCls}`} aria-hidden="true">
-                      {q.icon}
-                    </span>
-                    <span className={`mt-1 text-[11px] ${q.active ? 'font-semibold text-brand' : 'text-muted'}`}>{q.label}</span>
-                  </>
-                );
-                return q.href || q.onClick ? (
-                  q.href ? <a key={q.label} href={q.href} title={q.title} className="group flex flex-col items-center">{inner}</a>
-                    : <button key={q.label} type="button" onClick={q.onClick} title={q.title} aria-pressed={q.label === 'Follow' ? Boolean(q.active) : undefined} className="group flex flex-col items-center">{inner}</button>
-                ) : <span key={q.label} className="flex flex-col items-center opacity-40" title={q.title || (q.label === 'Call' && c.do_not_call ? 'Do not call' : `No ${q.label === 'Email' ? 'email' : 'phone'}`)}>{inner}</span>;
-              })}
+              {quick.map((q) => <QuickAction key={q.label} {...q} title={q.title || (q.href || q.onClick ? undefined : q.label === 'Call' && c.do_not_call ? 'Do not call' : `No ${q.label === 'Email' ? 'email' : 'phone number'}`)} />)}
             </div>
           </section>
           <Card title="About this contact">
@@ -488,7 +470,7 @@ function LinkModal({ contactId, onClose, onSaved }) {
   );
 }
 
-const KIND_ICON = { call: '☎', email: '✉', meeting: '◎', viewing: '⌂', offer: '£', message: '✎', note: '•' };
+const KIND_ICON = { call: 'phone', email: 'mail', meeting: 'people', viewing: 'home', offer: 'money', message: 'edit', note: 'note' };
 
 /** Calls, emails, meetings, viewings and notes, newest first, with a quick log form. */
 function Timeline({ contactId, canWrite, kinds, onLogged }) {
@@ -519,21 +501,21 @@ function Timeline({ contactId, canWrite, kinds, onLogged }) {
         <div className="mb-4 space-y-2 rounded-lg bg-paper p-3">
           <ErrorNotice error={error} />
           <div className="flex flex-wrap gap-2">
-            <select aria-label="Kind" className="h-9 rounded-lg border border-line bg-white px-2 text-sm" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+            <Picker aria-label="Kind"  value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
               {(kinds || Object.keys(KIND_ICON)).map((k) => <option key={k} value={k}>{k[0].toUpperCase() + k.slice(1)}</option>)}
-            </select>
+            </Picker>
             {form.kind !== 'note' && (
-              <select aria-label="Direction" className="h-9 rounded-lg border border-line bg-white px-2 text-sm" value={form.direction} onChange={(e) => setForm({ ...form, direction: e.target.value })}>
+              <Picker aria-label="Direction"  value={form.direction} onChange={(e) => setForm({ ...form, direction: e.target.value })}>
                 <option value="out">I contacted them</option>
                 <option value="in">They contacted me</option>
-              </select>
+              </Picker>
             )}
             <label className="flex items-center gap-1 text-xs text-muted">Next follow-up
-              <input type="date" className="h-9 rounded-lg border border-line bg-white px-2 text-sm text-ink" value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} />
+              <Input type="date"  value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} />
             </label>
           </div>
           <div className="flex gap-2">
-            <input aria-label="What happened" placeholder="What happened?" className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-white px-3 text-sm" value={form.summary}
+            <Input aria-label="What happened" placeholder="What happened?" className="min-w-0 flex-1" value={form.summary}
               onChange={(e) => setForm({ ...form, summary: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && log()} />
             <Button variant="primary" onClick={log} disabled={!form.summary.trim()}>Log</Button>
           </div>
@@ -544,7 +526,7 @@ function Timeline({ contactId, canWrite, kinds, onLogged }) {
         <ol className="space-y-3">
           {list.data.map((a) => (
             <li key={a.id} className="flex gap-3 text-sm">
-              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand" aria-hidden="true">{KIND_ICON[a.kind] || '•'}</span>
+              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand" aria-hidden="true"><Glyph name={KIND_ICON[a.kind] || 'note'} /></span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-medium">{a.kind[0].toUpperCase() + a.kind.slice(1)}{a.direction === 'in' ? ', from them' : a.direction === 'out' ? ', by me' : ''}</span>
@@ -595,8 +577,8 @@ function ContactEmail({contact,close}) {
       <Select label="From" value={mailbox} onChange={setFrom} options={(settings.data || []).map(a=>({value:a.trim().toLowerCase(),label:a}))}/>
       {!mailbox && <a href="#/settings/email" className="text-sm underline">Add your email accounts in Settings › Email</a>}
       <Select label="To" value={to} onChange={setTo} options={addresses.map(a=>({value:a,label:a}))}/>
-      <input aria-label="Subject" className="w-full rounded border border-line p-2" placeholder="Subject" value={subject} onChange={e=>setSubject(e.target.value)}/>
-      <textarea aria-label="Message" className="w-full rounded border border-line p-2" rows={9} placeholder="Write your message or give AI a topic" value={body} onChange={e=>setBody(e.target.value)}/>
+      <Input aria-label="Subject" className="w-full" placeholder="Subject" value={subject} onChange={e=>setSubject(e.target.value)}/>
+      <TextBox aria-label="Message" className="w-full" rows={9} placeholder="Write your message or give AI a topic" value={body} onChange={e=>setBody(e.target.value)}/>
     </div>}
   </Modal>;
 }

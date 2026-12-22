@@ -12,7 +12,7 @@
 //  - Full-screen mode (Esc to exit) and Day / Week / Month zoom scales.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Info, Segmented, Tag, Toggle, cx, IconButton, TextButton, Caret, Chip } from '../../components/ui.jsx';
+import { Button, Info, Segmented, Tag, Toggle, cx, IconButton, TextButton, Caret, Chip, Glyph } from '../../components/ui.jsx';
 import {
   DEFAULT_GANTT_SETTINGS,
   GANTT_COLUMNS,
@@ -38,7 +38,7 @@ const ROW_HEIGHT = 40;
 const GROUP_ROW_HEIGHT = 34;
 const HEADER_HEIGHT = 54;
 const BLANK_HEIGHT = ROW_HEIGHT * 2;
-const ROW_HINT = 'pointer-events-none sticky left-3 md:left-[calc(var(--pane)+12px)] top-1/2 hidden -translate-y-1/2 rounded bg-white/90 px-2 py-0.5 text-[11px] font-medium text-brand shadow-sm ring-1 ring-brand/20 group-hover/row:inline-block';
+const ROW_HINT = 'pointer-events-none sticky left-3 md:left-[calc(var(--pane)+12px)] top-1/2 hidden -translate-y-1/2 rounded-md bg-white/90 px-2 py-0.5 text-2xs font-medium text-brand shadow-sm ring-1 ring-brand/20 group-hover/row:inline-block';
 const DRAG_THRESHOLD_PX = 4;
 
 const STATUS_BAR_CLS = {
@@ -57,7 +57,7 @@ const STATUS_BADGE_CLS = {
 
 const PRIORITY_TONE = {
   urgent: 'text-rose-600 font-semibold',
-  high: 'text-orange-600 font-medium',
+  high: 'text-amber-700 font-medium',
   normal: 'text-muted',
   low: 'text-muted/70',
 };
@@ -719,7 +719,7 @@ export default function GanttChart({
               onClick={() => onTaskClick?.(row.task)}
               title={t.name}
               className={cx(
-                'min-w-0 flex-1 truncate text-left text-[12.5px] font-medium hover:text-brand',
+                'min-w-0 flex-1 truncate text-left text-xs font-medium hover:text-brand',
                 t.done_at ? 'text-muted line-through' : 'text-ink',
               )}
             >
@@ -729,59 +729,59 @@ export default function GanttChart({
         );
       case 'status':
         return (
-          <span className={cx('inline-flex truncate rounded px-1.5 py-0.5 text-[10.5px] font-semibold', STATUS_BADGE_CLS[st] || STATUS_BADGE_CLS.todo)}>
+          <span className={cx('inline-flex truncate rounded-md px-1.5 py-0.5 text-2xs font-semibold', STATUS_BADGE_CLS[st] || STATUS_BADGE_CLS.todo)}>
             {states[st] || 'To do'}
           </span>
         );
       case 'assignee':
         return assignee ? (
-          <span title={assignee} className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-ink">
-            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-soft text-[9.5px] font-bold text-brand">
+          <span title={assignee} className="flex min-w-0 items-center gap-1.5 text-2xs text-ink">
+            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-soft text-2xs font-bold text-brand">
               {initials(assignee)}
             </span>
             <span className="truncate">{assignee.split(' ')[0]}</span>
           </span>
         ) : (
-          <span className="text-[11px] text-muted/60">—</span>
+          <span className="text-2xs text-muted/60">—</span>
         );
       case 'start_on':
         return (
-          <span className="text-[11.5px] tabular-nums text-muted">
+          <span className="text-2xs tabular-nums text-muted">
             {span.scheduled ? dayMonth(span.start) : '—'}
           </span>
         );
       case 'due_on': {
         const overdue = !t.done_at && t.due_on && daysUntil(t.due_on) < 0;
         return (
-          <span className={cx('text-[11.5px] tabular-nums', overdue ? 'font-semibold text-rose-700' : 'text-muted')}>
+          <span className={cx('text-2xs tabular-nums', overdue ? 'font-semibold text-rose-700' : 'text-muted')}>
             {t.due_on ? dayMonth(t.due_on) : '—'}
           </span>
         );
       }
       case 'duration':
         return (
-          <span className="text-[11.5px] tabular-nums text-muted">
+          <span className="text-2xs tabular-nums text-muted">
             {span.scheduled ? `${span.durationDays}d` : '—'}
           </span>
         );
       case 'priority':
         return (
-          <span className={cx('text-[11.5px]', PRIORITY_TONE[t.priority || 'normal'])}>
+          <span className={cx('text-2xs', PRIORITY_TONE[t.priority || 'normal'])}>
             {priorities[t.priority || 'normal'] || 'Normal'}
           </span>
         );
       case 'stage':
-        return <span className="truncate text-[11.5px] text-muted">{t.stage || '—'}</span>;
+        return <span className="truncate text-2xs text-muted">{t.stage || '—'}</span>;
       case 'checklist':
         return t.checklist?.length ? (
-          <span className="text-[11.5px] tabular-nums text-muted">
+          <span className="text-2xs tabular-nums text-muted">
             {t.checklist.filter((c) => c.done).length}/{t.checklist.length}
           </span>
         ) : (
-          <span className="text-[11px] text-muted/60">—</span>
+          <span className="text-2xs text-muted/60">—</span>
         );
       case 'project':
-        return <span className="truncate text-[11.5px] text-muted">{row.project?.name || '—'}</span>;
+        return <span className="truncate text-2xs text-muted">{row.project?.name || '—'}</span>;
       default:
         return null;
     }
@@ -831,12 +831,12 @@ export default function GanttChart({
             </Button>
             {settingsOpen && (
               <div
-                className="absolute right-0 top-full z-40 mt-1.5 w-72 rounded-xl border border-line bg-white p-3.5 text-left shadow-float"
+                className="panel-pop absolute right-0 top-full z-40 mt-1.5 w-72 p-3.5 text-left"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="space-y-3">
                   <div>
-                    <div className="mb-2 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
+                    <div className="mb-2 text-2xs font-semibold uppercase tracking-wider text-muted">
                       Display options
                     </div>
                     <div className="space-y-2">
@@ -861,7 +861,7 @@ export default function GanttChart({
 
                   <div className="border-t border-line pt-2.5">
                     <div className="mb-1.5 flex items-center justify-between">
-                      <span className="text-[10.5px] font-semibold uppercase tracking-wider text-muted">
+                      <span className="text-2xs font-semibold uppercase tracking-wider text-muted">
                         Left-hand columns
                       </span>
                       <TextButton
@@ -891,7 +891,7 @@ export default function GanttChart({
                               />
                               <span className="font-medium text-ink">{col.label}</span>
                             </span>
-                            {col.required && <span className="text-[10px] text-muted">Pinned</span>}
+                            {col.required && <span className="text-2xs text-muted">Pinned</span>}
                           </label>
                         );
                       })}
@@ -982,7 +982,7 @@ export default function GanttChart({
                 <div
                   key={col.id}
                   className={cx(
-                    'flex h-full items-center justify-between gap-1 px-2.5 text-[11px] font-semibold uppercase tracking-wide text-muted',
+                    'flex h-full items-center justify-between gap-1 px-2.5 text-2xs font-semibold uppercase tracking-wide text-muted',
                     idx > 0 && 'border-l border-line/60',
                   )}
                   style={{ width: col.width }}
@@ -1002,7 +1002,7 @@ export default function GanttChart({
                 {months.map((m) => (
                   <div
                     key={m.key}
-                    className="flex items-center truncate border-r border-line/70 px-2 text-[11px] font-semibold text-ink"
+                    className="flex items-center truncate border-r border-line/70 px-2 text-2xs font-semibold text-ink"
                     style={{ width: m.count * dayWidth }}
                   >
                     {m.label}
@@ -1020,7 +1020,7 @@ export default function GanttChart({
                     <div
                       key={d.iso}
                       className={cx(
-                        'flex shrink-0 flex-col items-center justify-center border-r border-line/40 text-[10px] tabular-nums',
+                        'flex shrink-0 flex-col items-center justify-center border-r border-line/40 text-2xs tabular-nums',
                         d.isWeekend && 'bg-ink/[0.03]',
                         d.isToday && 'bg-brand-soft font-bold text-brand',
                       )}
@@ -1028,11 +1028,11 @@ export default function GanttChart({
                     >
                       {settings.scale === 'day' ? (
                         <>
-                          <span className="leading-none text-[9px] text-muted">{d.weekday}</span>
+                          <span className="leading-none text-2xs text-muted">{d.weekday}</span>
                           <span className="leading-tight text-ink">{d.dayOfMonth}</span>
                         </>
                       ) : showLabel ? (
-                        <span className="whitespace-nowrap text-[10px] text-muted">{d.dayOfMonth}</span>
+                        <span className="whitespace-nowrap text-2xs text-muted">{d.dayOfMonth}</span>
                       ) : null}
                     </div>
                   );
@@ -1095,12 +1095,12 @@ export default function GanttChart({
                         >
                           {idx===0 && onUpdateTask && canWriteProject(row.project) && <button
                             type="button"
-                            className={cx('mr-1 shrink-0 touch-none rounded px-1 text-muted hover:text-ink', draggedIds.has(row.id) ? 'cursor-grabbing text-brand' : 'cursor-grab')}
+                            className={cx('mr-1 shrink-0 touch-none rounded-md px-1 text-muted hover:text-ink', draggedIds.has(row.id) ? 'cursor-grabbing text-brand' : 'cursor-grab')}
                             aria-label={'Move ' + row.task.name}
                             title="Drag to move this task (or use the up and down keys)"
                             onKeyDown={(e) => nudgeRow(e, row)}
                             onPointerDown={(e) => startRowDrag(e, row)}
-                          >⠿</button>}
+                          ><Glyph name="grip" /></button>}
                           {renderLeftCell(col, row)}
                         </div>
                       ))}
@@ -1316,7 +1316,7 @@ export default function GanttChart({
                       {/* Bar label */}
                       <div className="pointer-events-none flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-2">
                         {settings.showBarLabels && (
-                          <span className="truncate text-[11px] font-medium leading-none">
+                          <span className="truncate text-2xs font-medium leading-none">
                             {effTask.name}
                           </span>
                         )}
@@ -1366,7 +1366,7 @@ export default function GanttChart({
 
                       {/* Floating date tooltip while moving/resizing */}
                       {isDragging && (
-                        <div className="pointer-events-none absolute -top-7 left-1/2 z-40 -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-0.5 text-[10.5px] font-semibold text-white shadow-float tabular-nums">
+                        <div className="pointer-events-none absolute -top-7 left-1/2 z-40 -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-0.5 text-2xs font-semibold text-white shadow-float tabular-nums">
                           {formatShortRange(bar.span.start, bar.span.end)} ({bar.span.durationDays}d)
                         </div>
                       )}

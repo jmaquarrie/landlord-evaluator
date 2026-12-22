@@ -1,7 +1,7 @@
 // Invoices in FreeAgent (one account per entity) and the FreeAgent profit and loss for an entity.
 // Server: server/src/domain/invoices.js, routes under /api/freeagent/.
 import { useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, TextArea, TextButton, IconButton } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, TextArea, TextButton, IconButton, Picker } from '../../components/ui.jsx';
 import { api, openAttachment, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
@@ -65,10 +65,10 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
       <TableHeader title="Invoices" subtitle={owed ? `${money(owed)} owed` : 'FreeAgent and received invoices'}
         actions={<div className="flex flex-wrap gap-2">
           {!entityId && fa.connected.length > 0 && (
-            <select aria-label="FreeAgent account" value={id} onChange={(e) => fa.setPicked(e.target.value)} className="h-8 rounded-md border border-line bg-white px-3 text-sm">
+            <Picker aria-label="FreeAgent account" value={id} onChange={(e) => fa.setPicked(e.target.value)} >
               <option value="">All entities</option>
               {fa.connected.map((c) => <option key={c.entity_id} value={c.entity_id}>{c.name}</option>)}
-            </select>
+            </Picker>
           )}
           {fa.isConnected && !propertyId && <Button size="sm" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Refreshing…' : 'Refresh'}</Button>}
           {fa.isConnected && <Button size="sm" variant="primary" onClick={() => setAdding(true)}>New invoice</Button>}
@@ -208,9 +208,9 @@ export function FreeAgentPnl({ entityId, from, to, report, appProfit = null }) {
     <Card title="FreeAgent" subtitle={p?.account || 'Profit and loss from your books'}
       actions={<div className="flex gap-2">
         {!entityId && fa.connected.length > 1 && (
-          <select aria-label="FreeAgent account" value={fa.id} onChange={(e) => fa.setPicked(e.target.value)} className="h-8 rounded-md border border-line bg-white px-3 text-sm">
+          <Picker aria-label="FreeAgent account" value={fa.id} onChange={(e) => fa.setPicked(e.target.value)} >
             {fa.connected.map((c) => <option key={c.entity_id} value={c.entity_id}>{c.name}</option>)}
-          </select>
+          </Picker>
         )}
         <Button size="sm" onClick={pnl.reload} disabled={pnl.loading}>{pnl.loading ? 'Syncing…' : 'Sync'}</Button>
       </div>}>

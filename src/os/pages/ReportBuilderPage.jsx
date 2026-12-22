@@ -3,7 +3,7 @@
 // typed filters, date bucketing, multi-metric aggregation, 9 visualisations, CSV export,
 // saved report CRUD, starter templates, and pinning directly to Dashboards.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Segmented, Select, Tag, TextInput, cx, Chip, TextButton, BackLink, Heading } from '../../components/ui.jsx';
+import { Button, Card, Notice, Segmented, Select, Tag, TextInput, cx, Chip, TextButton, BackLink, Heading, Input } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -271,14 +271,14 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
 
       <ErrorNotice error={err || reportsLoad.error} />
 
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white p-2.5 shadow-card">
-        <input
+      <div className="panel flex flex-wrap items-center gap-2 p-2.5">
+        <Input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search reports & templates…"
           aria-label="Search reports and templates"
-          className="h-8 min-w-[200px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-soft"
+          className="min-w-[200px] flex-1"
         />
         <div className="w-52">
           <Select value={objFilter} onChange={setObjFilter} aria-label="Filter by object type" options={objectOptions} />
@@ -315,7 +315,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
               return (
                 <div
                   key={r.id}
-                  className="group flex flex-col justify-between rounded-2xl border border-line bg-white p-3.5 shadow-card transition hover:border-brand/40 hover:shadow-card-hover"
+                  className="panel group flex flex-col justify-between p-3.5 transition hover:border-brand/40 hover:shadow-card-hover"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
@@ -338,7 +338,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
                           key={d.id}
                           href={`#/dashboards/${encodeURIComponent(d.id)}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-medium text-brand hover:bg-brand/15"
+                          className="inline-flex items-center rounded-full bg-brand-soft px-2 py-0.5 text-2xs font-medium text-brand hover:bg-brand/15"
                         >
                           {d.name}
                         </a>
@@ -381,7 +381,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
                 key={t.id}
                 type="button"
                 onClick={() => onUseTemplate(t)}
-                className="flex flex-col items-start rounded-2xl border border-line bg-white p-3 text-left shadow-card transition hover:border-brand/50 hover:bg-paper/40"
+                className="panel flex flex-col items-start p-3 text-left transition hover:border-brand/50 hover:bg-paper/40"
               >
                 <div className="flex w-full items-center justify-between gap-2">
                   <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-brand-soft text-brand">
@@ -389,8 +389,8 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
                   </span>
                   <Tag tone="neutral">{obj?.label || t.object_type}</Tag>
                 </div>
-                <div className="mt-2 text-[13px] font-semibold text-ink">{t.name}</div>
-                <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted">{t.description}</div>
+                <div className="mt-2 text-sm font-semibold text-ink">{t.name}</div>
+                <div className="mt-0.5 line-clamp-2 text-2xs leading-snug text-muted">{t.description}</div>
               </button>
             );
           })}
@@ -640,15 +640,15 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
   return (
     <div className="space-y-2.5">
       {/* Top Studio Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white px-3 py-2 shadow-card">
+      <div className="panel flex flex-wrap items-center justify-between gap-2 px-3 py-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           <BackLink onClick={() => navigate('/reports')}>Reports</BackLink>
-          <input
+          <Input size="title" look="quiet"
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             aria-label="Report name"
-            className="h-8 min-w-[180px] flex-1 rounded-lg border border-transparent bg-transparent px-2 font-display text-base font-bold text-ink hover:border-line focus:border-brand focus:bg-white focus:outline-none sm:max-w-sm"
+            className="min-w-[180px] flex-1 sm:max-w-sm"
           />
           <Tag tone="neutral">{activeObj?.label}</Tag>
           {session.entity && <Tag tone="accent">Scope: {session.entity.name}</Tag>}
@@ -707,7 +707,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
       {/* 3-Pane HubSpot Studio Layout */}
       <div className="grid gap-3 xl:grid-cols-[260px_minmax(0,1fr)_310px]">
         {/* LEFT PANE: Object & Field Browser */}
-        <aside className={cx('flex flex-col gap-2.5 rounded-2xl border border-line bg-white p-3 shadow-card xl:max-h-[calc(100vh-148px)]', mobilePane !== 'fields' && 'hidden xl:flex')}>
+        <aside className={cx('panel flex flex-col gap-2.5 p-3 xl:max-h-[calc(100vh-148px)]', mobilePane !== 'fields' && 'hidden xl:flex')}>
           <Select
             label="Primary object type"
             value={objectType}
@@ -716,26 +716,25 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
           />
           {activeObj?.associations?.length > 0 && (
             <div className="flex flex-wrap items-center gap-1">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">Joined:</span>
+              <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Joined:</span>
               {activeObj.associations.map((a) => (
-                <span key={a.key} className="rounded-md bg-brand-soft/70 px-1.5 py-0.5 text-[10px] font-medium text-brand">
+                <span key={a.key} className="rounded-md bg-brand-soft/70 px-1.5 py-0.5 text-2xs font-medium text-brand">
                   + {a.label}
                 </span>
               ))}
             </div>
           )}
-          <input
+          <Input size="sm"
             type="search"
             value={fieldQuery}
             onChange={(e) => setFieldQuery(e.target.value)}
             placeholder="Search fields…"
             aria-label="Search object fields"
-            className="h-8 rounded-lg border border-line bg-paper/60 px-2.5 text-xs text-ink placeholder:text-muted/70 focus:border-brand focus:bg-white focus:outline-none"
           />
           <div className="no-scrollbar flex-1 space-y-3 overflow-y-auto pr-0.5">
             {groupedFields.map(([groupLabel, fields]) => (
               <div key={groupLabel}>
-                <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">{groupLabel}</div>
+                <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-muted">{groupLabel}</div>
                 <ul className="space-y-1">
                   {fields.map((field) => {
                     const badge = TYPE_BADGE[field.type] || TYPE_BADGE.text;
@@ -752,7 +751,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                         )}
                       >
                         <div className="flex items-center gap-1.5">
-                          <span className={cx('inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-[9px] font-bold', badge.cls)}>
+                          <span className={cx('inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-md text-2xs font-bold', badge.cls)}>
                             {badge.glyph}
                           </span>
                           <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink" title={field.label}>
@@ -797,7 +796,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
         {/* CENTRE PANE: Visualisation Picker & Live Canvas */}
         <section className={cx('flex min-w-0 flex-col gap-2.5', mobilePane !== 'preview' && 'hidden xl:flex')}>
           {/* Chart Picker Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white px-2.5 py-2 shadow-card">
+          <div className="panel flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
             <div className="flex flex-wrap gap-1" role="group" aria-label="Chart type">
               {CHART_OPTIONS.map((opt) => {
                 const active = config.chartType === opt.id;
@@ -833,15 +832,15 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
           {/* Totals Summary Strip */}
           {result && (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-              <div className="rounded-xl border border-line bg-white px-3 py-2 shadow-card">
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-muted">Matching records</div>
+              <div className="panel px-3 py-2">
+                <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Matching records</div>
                 <div className="font-display text-lg font-bold tabular-nums text-ink">
                   {(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')}
                 </div>
               </div>
               {(result.metrics || []).slice(0, 3).map((m) => (
-                <div key={m.key} className="rounded-xl border border-line bg-white px-3 py-2 shadow-card">
-                  <div className="truncate text-[10px] font-semibold uppercase tracking-wide text-muted">{m.label}</div>
+                <div key={m.key} className="panel px-3 py-2">
+                  <div className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{m.label}</div>
                   <div className="font-display text-lg font-bold tabular-nums text-brand">
                     {formatReportValue(result.totals?.[m.key] ?? 0, m.format)}
                   </div>
@@ -872,7 +871,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
           </Card>
 
           {/* Optional Description */}
-          <div className="rounded-2xl border border-line bg-white px-3 py-2 shadow-card">
+          <div className="panel px-3 py-2">
             <TextInput
               label="Description (optional)"
               value={description}
@@ -883,7 +882,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
         </section>
 
         {/* RIGHT PANE: Configure & Filters */}
-        <aside className={cx('flex flex-col gap-3 rounded-2xl border border-line bg-white p-3 shadow-card xl:max-h-[calc(100vh-148px)] xl:overflow-y-auto', !['configure', 'filters'].includes(mobilePane) && 'hidden xl:flex')}>
+        <aside className={cx('panel flex flex-col gap-3 p-3 xl:max-h-[calc(100vh-148px)] xl:overflow-y-auto', !['configure', 'filters'].includes(mobilePane) && 'hidden xl:flex')}>
           <div className="hidden xl:block">
             <Segmented
               label="Settings panel"
@@ -899,7 +898,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
           {(rightTab === 'configure' || mobilePane === 'configure') && mobilePane !== 'filters' && (
             <div className="space-y-3">
               {showGroupings && (
-                <div className="space-y-2 rounded-xl border border-line bg-paper/40 p-2.5">
+                <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
                   <Select
                     label="Group by (X-axis / Rows)"
                     value={config.groupBy || ''}
@@ -927,7 +926,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               )}
 
               {showBreakdown && (
-                <div className="space-y-2 rounded-xl border border-line bg-paper/40 p-2.5">
+                <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
                   <Select
                     label="Breakdown (Stack / Columns)"
                     value={config.breakDownBy || ''}
@@ -949,9 +948,9 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               )}
 
               {config.chartType !== 'table' && (
-                <div className="space-y-2 rounded-xl border border-line bg-paper/40 p-2.5">
+                <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Metrics (Y-axis)</span>
+                    <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Metrics (Y-axis)</span>
                     <TextButton
                       onClick={() => addMetric(numericFields[0]?.key || 'id', numericFields[0] ? 'sum' : 'count')}
                       disabled={(config.metrics || []).length >= 5}
@@ -964,9 +963,9 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                     const isNum = f && ['number', 'currency', 'percent'].includes(f.type);
                     const aggOpts = (schema.aggregations || []).filter((a) => isNum || ['count', 'count_distinct'].includes(a.id));
                     return (
-                      <div key={idx} className="space-y-1.5 rounded-lg border border-line bg-white p-2">
+                      <div key={idx} className="panel-inset space-y-1.5 p-2">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-[10px] font-semibold uppercase text-muted">Metric {idx + 1}</span>
+                          <span className="text-2xs font-semibold uppercase text-muted">Metric {idx + 1}</span>
                           {config.metrics.length > 1 && (
                             <TextButton tone="danger" onClick={() => removeMetric(idx)}>
                               Remove
@@ -996,19 +995,19 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                     );
                   })}
                   {config.breakDownBy && (config.metrics || []).length > 1 && (
-                    <p className="text-[10.5px] text-muted">Breakdown charts plot Metric 1 across breakdown series.</p>
+                    <p className="text-2xs text-muted">Breakdown charts plot Metric 1 across breakdown series.</p>
                   )}
                 </div>
               )}
 
               {config.chartType === 'table' && (
-                <div className="space-y-2 rounded-xl border border-line bg-paper/40 p-2.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
+                  <div className="text-2xs font-semibold uppercase tracking-wide text-muted">
                     Visible columns ({config.columns?.length || 0})
                   </div>
                   <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
                     {(activeObj?.fields || []).map((f) => (
-                      <label key={f.key} className="flex items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-white">
+                      <label key={f.key} className="flex items-center gap-2 rounded-md px-1 py-0.5 text-xs hover:bg-white">
                         <input
                           type="checkbox"
                           className="h-3.5 w-3.5 accent-brand"
@@ -1016,14 +1015,14 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                           onChange={() => toggleColumn(f.key)}
                         />
                         <span className="min-w-0 flex-1 truncate">{f.label}</span>
-                        {f.source !== 'core' && <span className="text-[10px] text-muted">{f.source}</span>}
+                        {f.source !== 'core' && <span className="text-2xs text-muted">{f.source}</span>}
                       </label>
                     ))}
                   </div>
                 </div>
               )}
 
-              <div className="space-y-2 rounded-xl border border-line bg-paper/40 p-2.5">
+              <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
                 <div className="grid grid-cols-2 gap-1.5">
                   <Select
                     label="Sort by"
@@ -1061,8 +1060,8 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
           {(rightTab === 'filters' || mobilePane === 'filters') && mobilePane !== 'configure' && (
             <div className="space-y-3">
               {/* Date Range Card */}
-              <div className="space-y-2 rounded-xl border border-line bg-paper/40 p-2.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">Date range</div>
+              <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
+                <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Date range</div>
                 <Select
                   label="Date field"
                   value={config.dateRange?.field || activeObj?.defaultDate || ''}
@@ -1094,9 +1093,9 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               </div>
 
               {/* Field Filter Rules */}
-              <div className="space-y-2 rounded-xl border border-line bg-paper/40 p-2.5">
+              <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Filters (AND)</span>
+                  <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Filters (AND)</span>
                   <TextButton onClick={() => addFilter()}>
                     Add filter
                   </TextButton>
@@ -1111,9 +1110,9 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                   const needsValue = !['is_empty', 'is_not_empty', 'is_true', 'is_false'].includes(flt.op);
                   const isBetween = flt.op === 'between';
                   return (
-                    <div key={idx} className="space-y-1.5 rounded-lg border border-line bg-white p-2">
+                    <div key={idx} className="panel-inset space-y-1.5 p-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-semibold uppercase text-muted">Rule {idx + 1}</span>
+                        <span className="text-2xs font-semibold uppercase text-muted">Rule {idx + 1}</span>
                         <TextButton tone="danger" onClick={() => removeFilter(idx)}>
                           Remove
                         </TextButton>

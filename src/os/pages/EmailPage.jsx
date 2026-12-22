@@ -4,7 +4,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink } from '../../components/ui.jsx';
+import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -36,7 +36,7 @@ function ConversationTag({email}) {
 function KnownContact({ contact, small }) {
   return (
     <span title={`${contact.name} is in Contacts`}
-      className={cx('flex shrink-0 items-center justify-center rounded-full bg-brand-soft font-bold text-brand', small ? 'h-6 w-6 text-[10px]' : 'h-9 w-9 text-sm')}>
+      className={cx('flex shrink-0 items-center justify-center rounded-full bg-brand-soft font-bold text-brand', small ? 'h-6 w-6 text-2xs' : 'h-9 w-9 text-sm')}>
       <span aria-hidden="true">{initials(contact.name)}</span><span className="sr-only">In Contacts: </span>
     </span>
   );
@@ -270,29 +270,29 @@ function Email({ id }) {
         />
         <Chip active={attentionOnly} count={attentionCount || undefined} onClick={() => setAttentionOnly((v) => !v)}>Needs attention</Chip>
         {(prefs.data?.inboxes?.length > 1 || inbox) && (
-          <select aria-label="Inbox" title="Show email sent to one of your inboxes" value={inbox} onChange={(e) => setInbox(e.target.value)}
-            className="h-8 max-w-[240px] rounded-lg border border-line bg-white px-2 text-xs">
+          <Picker size="sm" aria-label="Inbox" title="Show email sent to one of your inboxes" value={inbox} onChange={(e) => setInbox(e.target.value)}
+            className="max-w-[240px]">
             <option value="">All inboxes</option>
             {(prefs.data?.inboxes || []).map((a) => <option key={a.address} value={a.address}>{a.label ? `${a.label} · ${a.address}` : a.address}</option>)}
-          </select>
+          </Picker>
         )}
-        <select aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} className="h-8 rounded-lg border border-line bg-white px-2 text-xs">
+        <Picker size="sm" aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} >
           <option value="">Every sender</option>
           {(types.data?.email_domain_types || []).map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
-        <select aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}
-          className="h-8 max-w-full rounded-lg border border-line bg-white px-2 text-xs">
+        </Picker>
+        <Picker size="sm" aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}
+          className="max-w-full">
           <option value="">All tags</option>
           {filterTags.map(t => <option key={t} value={t}>#{t}</option>)}
-        </select>
+        </Picker>
         <div className="relative flex min-w-0 basis-full items-center gap-1.5 lg:min-w-[260px] lg:flex-1">
-          <input type="search" aria-label="Search email" placeholder="Search email" value={q} onChange={(e) => setQ(e.target.value)}
-            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-white px-2.5 text-xs placeholder:text-muted/70" />
+          <Input size="sm" type="search" aria-label="Search email" placeholder="Search email" value={q} onChange={(e) => setQ(e.target.value)}
+            className="min-w-0 flex-1" />
           <Button size="sm" onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>
             Filters
           </Button>
           {builderOpen && (
-            <div className="absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-white p-3 shadow-lg space-y-2.5">
+            <div className="panel-pop absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] p-3 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-ink">Search query builder</span>
                 <IconButton icon="close" label="Close query builder" onClick={() => setBuilderOpen(false)} />
@@ -303,7 +303,7 @@ function Email({ id }) {
               <Select label="status:" value={qb.status} onChange={(v) => setQb({ ...qb, status: v })}
                 options={[{ value: '', label: 'Any status' }, { value: 'new', label: 'New' }, { value: 'read', label: 'Read' }, { value: 'later', label: 'Later' }, { value: 'done', label: 'Archived' }, { value: 'ignored', label: 'Ignored' }]} />
               <label className="flex cursor-pointer items-center gap-2 text-xs text-ink pt-1">
-                <input type="checkbox" checked={qb.hasAttachment} onChange={(e) => setQb({ ...qb, hasAttachment: e.target.checked })} className="rounded border-line" />
+                <input type="checkbox" checked={qb.hasAttachment} onChange={(e) => setQb({ ...qb, hasAttachment: e.target.checked })} className="rounded-md border-line" />
                 <span>has:attachment (only emails with files)</span>
               </label>
               <div className="flex items-center justify-end gap-2 pt-1 border-t border-line">
@@ -414,7 +414,7 @@ function Email({ id }) {
                       </div>
                     </button>
                     {attentionActive && (
-                      <div className="flex items-center justify-between gap-2 pb-1.5 pl-9 pr-3 text-[11px]">
+                      <div className="flex items-center justify-between gap-2 pb-1.5 pl-9 pr-3 text-2xs">
                         <span className="truncate text-muted" title={e.attention_reason || ''}>{e.attention_reason || 'Flagged for review'}</span>
                         <Button
                           size="sm"
@@ -433,7 +433,7 @@ function Email({ id }) {
           )}
         </Card>
         {selected ? <EmailDetail accounts={prefs.data?.accounts} accountError={prefs.error} id={selected} version={version} remindAt={prefs.data?.remindAt} onChanged={reloadAll} /> : (
-          <div className="hidden min-h-[240px] items-center justify-center self-start rounded-xl border border-dashed border-line text-sm text-muted lg:flex">Pick an email to read it here</div>
+          <div className="hidden min-h-[240px] items-center justify-center self-start rounded-lg border border-dashed border-line text-sm text-muted lg:flex">Pick an email to read it here</div>
         )}
       </div>
     </>
@@ -647,7 +647,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
             </Tag>
           ))}
           {!addingNewTag && (
-            <select
+            <Picker size="sm"
               aria-label="Add email tag"
               value=""
               onChange={(ev) => {
@@ -658,7 +658,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                   addTag(v);
                 }
               }}
-              className="h-7 min-h-[30px] w-20 rounded-md sm:min-h-0 border border-line bg-white px-2 text-xs text-ink focus:border-brand focus:outline-none"
+              className="w-20"
             >
               <option value="">Tags</option>
               {[...new Set([...(Array.isArray(tagChoices.data) ? tagChoices.data : []), ...QUICK_TAGS])]
@@ -667,7 +667,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                   <option key={t} value={t}>#{t}</option>
                 ))}
               <option value="__add_new__">+ Add new…</option>
-            </select>
+            </Picker>
           )}
           {addingNewTag && (
             <form
@@ -678,14 +678,14 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                 setAddingNewTag(false);
               }}
             >
-              <input
+              <Input size="sm"
                 type="text"
                 autoFocus
                 aria-label="New email tag"
                 placeholder="New tag…"
                 value={newTag}
                 onChange={(ev) => setNewTag(ev.target.value)}
-                className="h-7 w-28 rounded-md border border-line bg-white px-2 text-xs focus:border-brand focus:outline-none"
+                className="w-28"
               />
               <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
               <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
@@ -893,9 +893,9 @@ function PropertySelect({ email, options, onChange }) {
   };
   return (
     <span className="inline-flex max-w-full items-center gap-1.5">
-      <select aria-label="Property" value={current ? current.key + ':' + id : ''} disabled={!options}
+      <Picker size="sm" aria-label="Property" value={current ? current.key + ':' + id : ''} disabled={!options}
         onChange={ev => select(ev.target.value)}
-        className="h-7 min-w-0 max-w-[220px] rounded-md border border-line bg-white px-2 text-xs text-ink focus:border-brand focus:outline-none">
+        className="min-w-0 max-w-[220px]">
         {groups.map(g => (
           <optgroup key={g.key} label={g.label}>
             {g.rows?.map(row => <option key={row.id} value={g.key + ':' + row.id}>{targetName(row)}</option>)}
@@ -904,7 +904,7 @@ function PropertySelect({ email, options, onChange }) {
           </optgroup>
         ))}
         <option value="">No property</option>
-      </select>
+      </Picker>
       {current && <a className="whitespace-nowrap text-xs font-medium text-brand hover:underline"
         href={'#/' + current.path + '/' + encodeURIComponent(id) + (current.key === 'property_id' ? '/activity' : '')}>Open</a>}
     </span>

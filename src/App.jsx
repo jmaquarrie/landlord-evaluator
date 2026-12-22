@@ -6,7 +6,7 @@ import ObjectActions from './os/components/ObjectActions.jsx';
 import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
-import { Button, Modal, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass } from './components/ui.jsx';
+import { Button, Modal, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, Input } from './components/ui.jsx';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
 import { AccountMenu } from './os/Account.jsx';
@@ -267,7 +267,7 @@ function StatusCard() {
             href="https://github.com/jmaquarrie/landlord-evaluator"
             target="_blank"
             rel="noreferrer"
-            className="text-[11px] font-normal tabular-nums text-white/60 hover:text-brand-bright hover:underline"
+            className="text-2xs font-normal tabular-nums text-white/60 hover:text-brand-bright hover:underline"
           >
             v{String(version).replace(/^v/, '')}
           </a>
@@ -325,7 +325,7 @@ function SidebarWorkspaceCard({ onNavigate }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label="Switch workspace or entity scope"
-        className="flex w-full items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2.5 text-left text-[13px] font-medium text-white transition hover:border-white/25 hover:bg-white/10"
+        className="flex w-full items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2.5 text-left text-sm font-medium text-white transition hover:border-white/25 hover:bg-white/10"
       >
         <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-white/70" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M3 21h18" />
@@ -360,7 +360,7 @@ function SidebarWorkspaceCard({ onNavigate }) {
                 <span className="truncate">Household (All)</span>
                 {activeKey === 'household' && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" />}
               </button>
-              <div className="mt-1 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white/45">
+              <div className="mt-1 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-white/45">
                 Owning entities
               </div>
               {session.entities.map((e) => {
@@ -385,7 +385,7 @@ function SidebarWorkspaceCard({ onNavigate }) {
               })}
               {session.properties.length > 0 && (
                 <>
-                  <div className="mt-1 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white/45">
+                  <div className="mt-1 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-white/45">
                     Properties
                   </div>
                   {session.properties.map((p) => {
@@ -414,7 +414,7 @@ function SidebarWorkspaceCard({ onNavigate }) {
           ) : (
             <div className="px-2 py-1.5 text-white/75">
               <div className="font-semibold text-white">Household</div>
-              <div className="mt-0.5 text-[11px] text-white/55">
+              <div className="mt-0.5 text-2xs text-white/55">
                 {session.status === 'ready' ? 'Add entities in Portfolio to filter by scope.' : 'Connect a server to switch entities.'}
               </div>
             </div>
@@ -512,7 +512,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
     >
       <div className="space-y-2.5 text-left">
         <p className="text-xs text-muted">
-          Choose which menu items or groups to show, and use ↑ / ↓ to reorder them. Settings and Edit menu stay pinned at the bottom.
+          Choose which menu items or groups to show, and use the arrow buttons to reorder them. Settings and Edit menu stay pinned at the bottom.
         </p>
         {error && (
           <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
@@ -524,7 +524,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
             const isGroup = entry.kind === 'group';
             const isOpen = expanded.has(entry.key);
             return (
-              <div key={entry.key} className="rounded-lg border border-line bg-white">
+              <div key={entry.key} className="panel-inset">
                 <div className="flex items-center gap-2 px-2.5 py-2">
                   <input
                     type="checkbox"
@@ -541,7 +541,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
                       type="button"
                       onClick={() => toggleGroupExpand(entry.key)}
                       aria-expanded={isOpen}
-                      className="rounded px-1.5 py-0.5 text-[11px] font-medium text-brand hover:bg-brand-soft"
+                      className="rounded-md px-1.5 py-0.5 text-2xs font-medium text-brand hover:bg-brand-soft"
                     >
                       {isOpen ? 'Hide items' : `${entry.items.length} items`}
                     </button>
@@ -603,7 +603,7 @@ function Sidebar({ active, onNavigate }) {
       onClick={()=>{setMenu(null);onNavigate?.();}}
       aria-current={active === n.id ? 'page' : undefined}
       className={cx(
-        'relative flex items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium transition',
+        'relative flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium transition',
         active === n.id
           ? 'bg-white/[0.11] text-white shadow-sm ring-1 ring-inset ring-white/10'
           : 'text-white/75 hover:bg-white/[0.07] hover:text-white',
@@ -639,7 +639,7 @@ function Sidebar({ active, onNavigate }) {
               <div
                 onMouseEnter={(e) => { if (window.matchMedia('(hover: hover)').matches) show(e.currentTarget); }}
                 className={cx(
-                  'flex w-full items-center rounded-lg text-[13px] font-medium text-white/80 transition hover:bg-white/10',
+                  'flex w-full items-center rounded-lg text-sm font-medium text-white/80 transition hover:bg-white/10',
                   (expanded || links.some((l) => l.id === active)) && 'bg-white/10 text-white',
                 )}
               >
@@ -1207,11 +1207,11 @@ function RecordSearch({ autoFocus, onDone }) {
           <svg viewBox="0 0 24 24" className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
           </svg>
-          <input type="search" value={q} placeholder="Search or run a quick action…" aria-label="Search everything" autoFocus={autoFocus}
+          <Input type="search" value={q} placeholder="Search or run a quick action…" aria-label="Search everything" autoFocus={autoFocus}
             onClick={() => setOpen(true)} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
             onKeyDown={handleKey} aria-keyshortcuts="Control+k Meta+k"
-            className="h-8 w-full rounded-lg border border-line bg-paper pl-8 pr-10 lg:pr-24 text-[13px] placeholder:text-muted focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-soft [&::-webkit-search-cancel-button]:appearance-none" />
-          {!q && <kbd className="pointer-events-none absolute right-10 top-2 hidden rounded border border-line bg-white px-1.5 text-xs text-muted lg:block">{/Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>}
+            className="w-full pl-8 pr-10 lg:pr-24" />
+          {!q && <kbd className="panel-inset pointer-events-none absolute right-10 top-2 hidden px-1.5 text-xs text-muted lg:block">{/Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>}
           <button
             type="button"
             aria-label="Advanced search"
@@ -1225,18 +1225,18 @@ function RecordSearch({ autoFocus, onDone }) {
           </button>
         </div>
         {actionMsg && (
-          <div role="status" className="mt-1 rounded-md border border-brand/20 bg-brand-soft px-2.5 py-1 text-[11px] font-medium text-brand">
+          <div role="status" className="mt-1 rounded-md border border-brand/20 bg-brand-soft px-2.5 py-1 text-2xs font-medium text-brand">
             {actionMsg}
           </div>
         )}
         <span className="sr-only" role="status">{open && results[cursor]?.title}</span>
         {open && groups.length > 0 && (
-          <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-[min(440px,58dvh)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-white py-1 shadow-float">
+          <div className="panel-pop absolute left-0 right-0 top-full z-40 mt-1 max-h-[min(440px,58dvh)] overflow-y-auto overscroll-contain py-1">
             {hits.loading && <p className="px-3 py-2 text-sm text-muted">Searching…</p>}
             {hits.partial && <p role="status" className="px-3 py-2 text-xs text-amber-800">Some results could not be loaded.</p>}
             {groups.map((g) => (
               <div key={g.label}>
-                <div className="px-3 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted">{g.label}</div>
+                <div className="px-3 pb-0.5 pt-2 text-2xs font-semibold uppercase tracking-wider text-muted">{g.label}</div>
                 {g.rows.map((r) => (
                   <div key={(r.path || '') + r.id} className="flex items-center">
                   <button type="button" id={listId+'-'+positions.get(r)} onClick={() => pick(r)}
@@ -1255,7 +1255,7 @@ function RecordSearch({ autoFocus, onDone }) {
           </div>
         )}
         {open && term.length >= 2 && !hits.loading && !hits.partial && groups.length === 0 && (
-          <div className="absolute left-0 right-0 top-full z-40 mt-1 rounded-xl border border-line bg-white p-3 text-sm text-muted shadow-float">
+          <div className="panel-pop absolute left-0 right-0 top-full z-40 mt-1 p-3 text-sm text-muted">
             No matches. <TextButton onClick={() => go('/ask')}>Search inside documents</TextButton>
           </div>
         )}
@@ -1321,7 +1321,7 @@ function ShortcutsModal({ open, onClose }) {
             ].map((row) => (
               <div key={row.keys} className="flex items-center justify-between gap-2 px-3 py-2">
                 <span className="text-ink">{row.label}</span>
-                <kbd className="rounded border border-line bg-white px-1.5 py-0.5 font-mono text-[11px] font-medium text-ink shadow-sm">{row.keys}</kbd>
+                <kbd className="rounded-md border border-line bg-white px-1.5 py-0.5 font-mono text-2xs font-medium text-ink shadow-sm">{row.keys}</kbd>
               </div>
             ))}
           </div>
@@ -1330,11 +1330,11 @@ function ShortcutsModal({ open, onClose }) {
           <Heading size="label" className="mb-1.5">Go to (press g, then key)</Heading>
           <div className="grid gap-1.5 sm:grid-cols-2">
             {SHORTCUT_CHORDS.map((c) => (
-              <div key={c.key} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-2.5 py-1.5">
+              <div key={c.key} className="panel-inset flex items-center justify-between gap-2 px-2.5 py-1.5">
                 <span className="text-ink">{c.label}</span>
                 <span className="inline-flex items-center gap-1">
-                  <kbd className="rounded border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px] text-muted">g</kbd>
-                  <kbd className="rounded border border-line bg-paper px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-ink">{c.key}</kbd>
+                  <kbd className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-2xs text-muted">g</kbd>
+                  <kbd className="rounded-md border border-line bg-paper px-1.5 py-0.5 font-mono text-2xs font-semibold text-ink">{c.key}</kbd>
                 </span>
               </div>
             ))}
@@ -1350,7 +1350,7 @@ function TopBar({ section, id, onOpenShortcuts }) {
   const crumbs = breadcrumbs(section, id);
   return (
     <div className="sticky top-0 z-20 hidden h-11 items-center gap-3 border-b border-line bg-white/95 px-4 backdrop-blur lg:flex lg:px-5 no-print">
-      <nav aria-label="Breadcrumb" className="flex min-w-0 shrink-0 items-center gap-1.5 text-[13px]">
+      <nav aria-label="Breadcrumb" className="flex min-w-0 shrink-0 items-center gap-1.5 text-sm">
         {crumbs.map(([label, href], i) => (
           <span key={label + i} className="flex items-center gap-1.5">
             {i > 0 && <span className="text-muted/50" aria-hidden="true">/</span>}
@@ -1405,7 +1405,7 @@ function MobileMenu({active, close}) {
             <Heading as="h2" size="label" className="px-1">{d.label}</Heading>
             <div className="grid grid-cols-5 gap-1">{pages.map(n=>
               <a key={n.id} href={n.href} onClick={close} aria-current={active===n.id?'page':undefined}
-                 className={cx('flex flex-col items-center gap-1 rounded-xl px-0.5 py-1.5 text-center text-[11px] font-medium leading-tight',active===n.id?'bg-brand-soft text-brand':'text-ink hover:bg-paper')}>
+                 className={cx('flex flex-col items-center gap-1 rounded-xl px-0.5 py-1.5 text-center text-2xs font-medium leading-tight',active===n.id?'bg-brand-soft text-brand':'text-ink hover:bg-paper')}>
                 <span className="rounded-xl bg-paper p-2 text-brand">{n.icon}</span>{n.label}
               </a>)}</div>
           </section>;
@@ -1464,7 +1464,7 @@ function MobileBottomNav({ active, onOpenMore }) {
               href={t.href}
               aria-current={isActive ? 'page' : undefined}
               className={cx(
-                'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[10.5px] font-medium transition',
+                'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-2xs font-medium transition',
                 isActive ? 'text-brand' : 'text-muted',
               )}
             >
@@ -1489,7 +1489,7 @@ function MobileBottomNav({ active, onOpenMore }) {
 function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
   const tabbed = bar.tabs.length > 1;
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-2 rounded-xl border border-line bg-white px-2.5 shadow-card sm:flex-nowrap sm:gap-x-3 sm:px-3 no-print">
+    <div className="panel mb-3 flex flex-wrap items-center gap-x-2 px-2.5 sm:flex-nowrap sm:gap-x-3 sm:px-3 no-print">
       <Heading as="h1" size="title" className={cx('shrink-0 py-2', tabbed && 'hidden sm:block')}>{bar.title}</Heading>
       {tabbed && (
         <nav aria-label={bar.title} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
@@ -1697,7 +1697,7 @@ function Shell() {
             </SectionBarContext.Provider>
           </PageErrorBoundary>
           {['deal', 'areas'].includes(section) && (
-            <footer className="mt-4 text-[10.5px] leading-snug text-muted no-print">
+            <footer className="mt-4 text-2xs leading-snug text-muted no-print">
               Sold prices: HM Land Registry, © Crown copyright, OGL v3.0. Postcodes: postcodes.io. Estimates for screening, not financial or tax advice.
             </footer>
           )}

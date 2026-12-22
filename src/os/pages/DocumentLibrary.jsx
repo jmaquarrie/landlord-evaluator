@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, openAttachment, openFile, useLoad } from '../api.js';
-import { Button, Card, Notice, TextButton, BackLink, Heading } from '../../components/ui.jsx';
+import { Button, Card, Notice, TextButton, BackLink, Heading, Input } from '../../components/ui.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { dayMonth } from '../format.js';
 
@@ -121,13 +121,13 @@ export function Library() {
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           {type && <BackLink onClick={() => change('')}>All sections</BackLink>}
-          <input
+          <Input
             type="search"
             value={text}
             aria-label="Filter the document library"
             placeholder="Filter by file, record or tag"
             onChange={(e) => setText(e.target.value)}
-            className="h-9 min-w-0 flex-1 rounded-md border border-line bg-white px-3 text-sm sm:w-64"
+            className="min-w-0 flex-1 sm:w-64"
           />
         </div>
       </div>

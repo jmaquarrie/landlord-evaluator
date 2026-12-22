@@ -1,7 +1,8 @@
-// Styled NectarOS confirmation modal: hook (useConfirm) and imperative confirmDialog().
+// The app's own pop-ups: confirmDialog() asks yes or no, promptDialog() asks for one value,
+// noticeDialog() says something went wrong. useConfirm is the hook form of the first.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, IconButton, Heading } from '../components/ui.jsx';
+import { Button, IconButton, Heading, Field, Input } from '../components/ui.jsx';
 
 const ConfirmContext = createContext(null);
 let imperativeHandler = null;
@@ -17,9 +18,33 @@ export function confirmDialog(options) {
   return Promise.resolve(window.confirm(opts.message || opts.title || 'Are you sure?'));
 }
 
+/**
+ * Ask for one value. Resolves to the trimmed text, or null when cancelled.
+ * `validate` returns a message to show, or nothing when the value is fine. `optional` allows blank.
+ */
+export function promptDialog({ title, label, value = '', type = 'text', hint, message, confirmLabel = 'Save', optional = false, validate }) {
+  if (!imperativeHandler) return Promise.resolve(window.prompt(label || title, value));
+  return imperativeHandler({ title, message, confirmLabel, danger: false, input: { label: label || title, value, type, hint, optional, validate } });
+}
+
+/** Tell the owner something, with one button to close it. */
+export function noticeDialog({ title, message }) {
+  if (!imperativeHandler) return Promise.resolve(window.alert(message || title));
+  return imperativeHandler({ title, message, confirmLabel: 'OK', cancelLabel: null, danger: false });
+}
+
+/** What stops this answer being accepted, in words, or null. */
+export function promptProblem(input, answer) {
+  if (!answer) return input.optional ? null : `Enter ${input.type === 'date' ? 'a date' : 'a value'} first.`;
+  if (input.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(answer)) return 'Enter a full date.';
+  return input.validate?.(answer) || null;
+}
+
 export function ConfirmProvider({ children }) {
   const [queue, setQueue] = useState([]);
   const dialogRef = useRef(null);
+  const [answer, setAnswer] = useState('');
+  const [problem, setProblem] = useState(null);
   const current = queue[0] || null;
 
   const openConfirm = useCallback((options) => {
@@ -31,8 +56,9 @@ export function ConfirmProvider({ children }) {
           title: opts.title ?? 'Confirm',
           message: opts.message ?? '',
           confirmLabel: opts.confirmLabel ?? 'Delete',
-          cancelLabel: opts.cancelLabel ?? 'Cancel',
+          cancelLabel: opts.cancelLabel === undefined ? 'Cancel' : opts.cancelLabel,
           danger: opts.danger ?? true,
+          input: opts.input ?? null,
           resolve,
         },
       ]);
@@ -46,28 +72,39 @@ export function ConfirmProvider({ children }) {
     };
   }, [openConfirm]);
 
-  const finish = useCallback((answer) => {
+  const finish = useCallback((result) => {
     setQueue((q) => {
       const [head, ...rest] = q;
-      if (head) head.resolve(answer);
+      if (head) head.resolve(result);
       return rest;
     });
   }, []);
 
+  const dismiss = useCallback(() => finish(current?.input ? null : false), [current, finish]);
+  const accept = () => {
+    if (!current.input) return finish(true);
+    const text = answer.trim();
+    const wrong = promptProblem(current.input, text);
+    if (wrong) return setProblem(wrong);
+    return finish(text);
+  };
+
   useEffect(() => {
     if (!current) return undefined;
-    dialogRef.current?.querySelector('[data-confirm-cancel]')?.focus();
+    setAnswer(current.input?.value ?? '');
+    setProblem(null);
+    dialogRef.current?.querySelector(current.input ? '[data-prompt-input]' : '[data-confirm-cancel]')?.focus();
     const onKey = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation?.();
-        finish(false);
+        dismiss();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [current, finish]);
+  }, [current, dismiss]);
 
   return (
     <ConfirmContext.Provider value={openConfirm}>
@@ -76,32 +113,45 @@ export function ConfirmProvider({ children }) {
       {current && createPortal(
         <div
           className="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-ink/40 p-4"
-          onMouseDown={() => finish(false)}
+          onMouseDown={() => dismiss()}
         >
           <div
             ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-label={current.title}
-            className="w-full max-w-md rounded-lg border border-line bg-white shadow-xl"
+            className="panel-pop w-full max-w-md"
             onMouseDown={(e) => e.stopPropagation()}
           >
             <header className="flex items-center justify-between border-b border-line px-4 py-3">
               <Heading as="h2" size="title">{current.title}</Heading>
-              <IconButton icon="close" label="Close" onClick={() => finish(false)} />
+              <IconButton icon="close" label="Close" onClick={() => dismiss()} />
             </header>
             {current.message && (
               <div className="px-4 py-3.5 text-sm leading-relaxed text-ink/90 whitespace-pre-line">
                 {current.message}
               </div>
             )}
+            {current.input && (
+              <form id="prompt-form" noValidate className="px-4 py-3.5" onSubmit={(e) => { e.preventDefault(); accept(); }}>
+                <Field label={current.input.label} hint={current.input.hint}>
+                  {(id) => (
+                    <Input id={id} data-prompt-input type={current.input.type} value={answer} className="w-full"
+                      aria-invalid={!!problem} aria-describedby={problem ? 'prompt-problem' : undefined}
+                      onChange={(e) => { setAnswer(e.target.value); setProblem(null); }} />
+                  )}
+                </Field>
+                {problem && <p id="prompt-problem" role="alert" className="mt-1.5 text-xs text-rose-700">{problem}</p>}
+              </form>
+            )}
             <footer className="flex flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-2.5 rounded-b-lg">
-              <Button data-confirm-cancel onClick={() => finish(false)}>
+              {current.cancelLabel && <Button data-confirm-cancel onClick={() => dismiss()}>
                 {current.cancelLabel}
-              </Button>
+              </Button>}
               <Button
                 variant={current.danger ? 'dangerSolid' : 'primary'}
-                onClick={() => finish(true)}
+                data-confirm-cancel={current.cancelLabel ? undefined : ''}
+                onClick={accept}
               >
                 {current.confirmLabel}
               </Button>

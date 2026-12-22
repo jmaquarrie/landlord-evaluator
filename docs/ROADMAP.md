@@ -312,6 +312,7 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] Five main places, orange as the key colour, settings folded.
 - [x] Repairs followed from the agent's email to the paid invoice (`server/src/domain/maintenance.js`).
 - [x] One set of headings, buttons and menus, with a [style guide](ui/STYLE-GUIDE.md) checked by a test.
+- [x] The same for fields, tables, boxes, text sizes, icons and pop-ups; no browser pop-ups left.
 - [ ] Tasks page: load long lists in pages.
 - [ ] Side panels: open a record beside its list.
 

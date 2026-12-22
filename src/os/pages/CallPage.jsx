@@ -58,7 +58,7 @@ function TranscriptViewer({ transcript }) {
         const text = turn.text || turn.message || turn.content || '';
         return (
           <div key={idx} className="flex gap-2 text-xs leading-snug">
-            <span className="w-11 shrink-0 font-mono text-[10.5px] tabular-nums text-muted">
+            <span className="w-11 shrink-0 font-mono text-2xs tabular-nums text-muted">
               {turn.atSec != null ? formatAtSec(turn.atSec) : turn.time || `#${idx + 1}`}
             </span>
             <span className={cx('w-16 shrink-0 truncate font-semibold', isAi ? 'text-brand' : 'text-ink')}>
@@ -510,7 +510,7 @@ function OneShotCallScreen() {
               />
               <div className="rounded-lg border border-brand/20 bg-brand-soft/50 p-2.5">
                 <div className="mb-1 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-brand">AI disclosure</span>
+                  <span className="text-2xs font-semibold uppercase tracking-wide text-brand">AI disclosure</span>
                   <Tag tone="accent">Always on</Tag>
                 </div>
                 <p className="text-xs italic text-ink/85">“{AI_DISCLOSURE_TEXT}”</p>
@@ -584,7 +584,7 @@ function OneShotCallScreen() {
         {data.loading && !data.data ? (
           <Loading />
         ) : recentItems.length === 0 ? (
-          <p className="text-[13px] text-muted">No one-shot AI calls placed yet. Configure one above to get started.</p>
+          <p className="text-sm text-muted">No one-shot AI calls placed yet. Configure one above to get started.</p>
         ) : (
           <div className="divide-y divide-line">
             {recentItems.map((item) => {
@@ -595,7 +595,7 @@ function OneShotCallScreen() {
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[13px] font-semibold text-ink">{item.contactName}</span>
+                        <span className="text-sm font-semibold text-ink">{item.contactName}</span>
                         {item.phone && <span className="text-xs tabular-nums text-muted">{item.phone}</span>}
                         <Tag tone={STATUS_TONE[item.status] || 'neutral'}>{String(item.status || '').replace(/_/g, ' ')}</Tag>
                         {item.propertyName && <Tag>{item.propertyName}</Tag>}
@@ -615,18 +615,18 @@ function OneShotCallScreen() {
                   </div>
 
                   {item.summary && (
-                    <p className="text-[13px] leading-snug text-ink/90">{item.summary}</p>
+                    <p className="text-sm leading-snug text-ink/90">{item.summary}</p>
                   )}
 
                   {actions.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-medium text-muted">Autonomous actions:</span>
+                      <span className="text-2xs font-medium text-muted">Autonomous actions:</span>
                       {actions.map((a, idx) =>
                         a.href ? (
                           <a
                             key={idx}
                             href={a.href}
-                            className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand ring-1 ring-inset ring-brand/20 hover:underline"
+                            className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-2xs font-semibold text-brand ring-1 ring-inset ring-brand/20 hover:underline"
                           >
                             {a.label}
                           </a>

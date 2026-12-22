@@ -3,7 +3,7 @@ import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
 import { gbpK } from '../lib/format.js';
 import { dealStages, inactiveFrom, isInactiveDeal } from '../lib/defaults.js';
-import { Button, Card, Chip, EmptyState, Segmented, Select, Tag, cx } from '../components/ui.jsx';
+import { Button, Card, Chip, EmptyState, Segmented, Select, Tag, cx, DataTable } from '../components/ui.jsx';
 import DealBoard from '../components/DealBoard.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import AddDealModal from '../components/AddDealModal.jsx';
@@ -124,16 +124,16 @@ export default function InboxPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[780px] text-[13px]">
+              <DataTable className="min-w-[780px]">
                 <thead>
-                  <tr className="border-b border-line bg-paper/70 text-left text-[10.5px] font-semibold uppercase tracking-wide text-muted">
-                    <th className="px-2.5 py-2 font-semibold">Property and signals</th>
-                    <th className="px-2.5 py-2 text-right font-semibold">Asking</th>
-                    <th className="px-2.5 py-2 text-right font-semibold" title="Highest price that keeps money left in within your buy box">Max offer</th>
-                    <th className="px-2.5 py-2 text-right font-semibold">Left in</th>
-                    <th className="px-2.5 py-2 text-right font-semibold">Cashflow</th>
-                    <th className="px-2.5 py-2 text-right font-semibold" title="Wealth after 10 years compared with putting the same cash in an index fund">vs index, yr 10</th>
-                    <th className="px-2.5 py-2 text-right font-semibold">Score</th>
+                  <tr>
+                    <th>Property and signals</th>
+                    <th className="text-right">Asking</th>
+                    <th className="text-right" title="Highest price that keeps money left in within your buy box">Max offer</th>
+                    <th className="text-right">Left in</th>
+                    <th className="text-right">Cashflow</th>
+                    <th className="text-right" title="Wealth after 10 years compared with putting the same cash in an index fund">vs index, yr 10</th>
+                    <th className="text-right">Score</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -141,13 +141,13 @@ export default function InboxPage() {
                     <tr
                       key={deal.id}
                       onClick={() => navigate(`/deal/${deal.id}`)}
-                      className="cursor-pointer border-b border-line/80 align-top transition last:border-b-0 hover:bg-paper/60"
+                      className="cursor-pointer align-top hover:bg-paper/60"
                     >
-                      <td className="px-2.5 py-2">
+                      <td>
                         <a href={`#/deal/${deal.id}`} className="font-semibold text-ink hover:text-brand hover:underline" onClick={(e) => e.stopPropagation()}>
                           {deal.address}
                         </a>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-muted">
                           <span>
                             {[deal.postcode, deal.beds != null && deal.beds + ' bed', deal.baths != null && deal.baths + ' bath', deal.propertyType, deal.stage].filter(Boolean).join(' · ')}
                           </span>
@@ -158,7 +158,7 @@ export default function InboxPage() {
                           <SignalTags deal={deal} limit={4} />
                         </div>
                       </td>
-                      <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums text-muted">{gbpK(deal.askingPrice)}</td>
+                      <td className="whitespace-nowrap text-right tabular-nums text-muted">{gbpK(deal.askingPrice)}</td>
                       {a.needsAppraisal ? (
                         <td colSpan={5} className="whitespace-nowrap px-2.5 py-2 text-right">
                           <a href={'#/deal/' + deal.id + '/brr'} className="font-medium text-brand underline" onClick={(e) => e.stopPropagation()}>
@@ -167,18 +167,18 @@ export default function InboxPage() {
                         </td>
                       ) : (
                         <>
-                          <td className={cx('whitespace-nowrap px-2.5 py-2 text-right font-semibold tabular-nums', a.maxOffer < (deal.askingPrice || 0) * 0.85 ? 'text-rose-700' : 'text-ink')}>
+                          <td className={cx('whitespace-nowrap text-right font-semibold tabular-nums', a.maxOffer < (deal.askingPrice || 0) * 0.85 ? 'text-rose-700' : 'text-ink')}>
                             {a.maxOffer ? gbpK(a.maxOffer) : '—'}
                           </td>
-                          <td className={cx('whitespace-nowrap px-2.5 py-2 text-right font-semibold tabular-nums', a.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'text-emerald-700' : 'text-rose-700')}>
+                          <td className={cx('whitespace-nowrap text-right font-semibold tabular-nums', a.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'text-emerald-700' : 'text-rose-700')}>
                             {gbpK(a.brr.moneyLeftIn)}
                           </td>
-                          <td className={cx('whitespace-nowrap px-2.5 py-2 text-right tabular-nums', a.monthly >= 0 ? 'text-ink' : 'text-rose-700')}>{gbpK(a.monthly)}/mo</td>
-                          <td className={cx('whitespace-nowrap px-2.5 py-2 text-right tabular-nums', a.vsIndex10 >= 0 ? 'text-emerald-700' : 'text-rose-700')}>
+                          <td className={cx('whitespace-nowrap text-right tabular-nums', a.monthly>= 0 ? 'text-ink' : 'text-rose-700')}>{gbpK(a.monthly)}/mo</td>
+                          <td className={cx('whitespace-nowrap text-right tabular-nums', a.vsIndex10>= 0 ? 'text-emerald-700' : 'text-rose-700')}>
                             {a.vsIndex10 >= 0 ? '+' : ''}
                             {gbpK(a.vsIndex10)}
                           </td>
-                          <td className="px-2.5 py-2 text-right">
+                          <td className="text-right">
                             <span
                               className={cx(
                                 'ml-auto inline-flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold tabular-nums ring-1 ring-inset',
@@ -197,7 +197,7 @@ export default function InboxPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           )}
         </Card>

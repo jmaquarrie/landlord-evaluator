@@ -9,7 +9,7 @@ import { gbpK } from '../lib/format.js';
 import { navigate } from '../router.js';
 import { api, serverConfigured } from '../os/api.js';
 import { useSession } from '../os/session.jsx';
-import { confirmDialog } from '../os/ConfirmDialog.jsx';
+import { confirmDialog, promptDialog } from '../os/ConfirmDialog.jsx';
 import { ErrorNotice, ActionsMenu } from '../os/components.jsx';
 import SignalTags from './SignalTags.jsx';
 import { Button, Modal, Tag, TextInput, cx, IconButton, Glyph } from './ui.jsx';
@@ -123,7 +123,7 @@ function ScoreRing({ score, needsAppraisal, overlaid = false }) {
           strokeDashoffset={offset}
         />
       </svg>
-      <span className={cx('absolute text-[10.5px] font-bold leading-none tabular-nums', textColor)}>
+      <span className={cx('absolute text-2xs font-bold leading-none tabular-nums', textColor)}>
         {needsAppraisal ? '—' : Math.round(numeric)}
       </span>
     </span>
@@ -141,7 +141,7 @@ function DealCard({ deal, a }) {
       draggable
       onDragStart={(e) => { e.dataTransfer.setData('text/deal', deal.id); e.dataTransfer.effectAllowed = 'move'; }}
       onClick={() => navigate(`/deal/${deal.id}`)}
-      className="group cursor-grab rounded-xl border border-line bg-white p-2.5 shadow-card transition hover:border-brand/40 hover:shadow-card-hover active:cursor-grabbing"
+      className="panel group cursor-grab p-2.5 transition hover:border-brand/40 hover:shadow-card-hover active:cursor-grabbing"
     >
       {thumb && (
         <div className="relative mb-2 h-28 w-full overflow-hidden rounded-lg bg-paper">
@@ -161,28 +161,28 @@ function DealCard({ deal, a }) {
         <a
           href={`#/deal/${deal.id}`}
           onClick={(e) => e.stopPropagation()}
-          className="line-clamp-2 text-[13px] font-semibold leading-snug text-ink group-hover:text-brand hover:underline"
+          className="line-clamp-2 text-sm font-semibold leading-snug text-ink group-hover:text-brand hover:underline"
         >
           {deal.address}
         </a>
         {!thumb && <ScoreRing score={a.score} needsAppraisal={a.needsAppraisal} />}
       </div>
-      <div className="mt-0.5 truncate text-[11px] text-muted">
+      <div className="mt-0.5 truncate text-2xs text-muted">
         {[deal.postcode, deal.beds != null && `${deal.beds} bed`, deal.baths != null && `${deal.baths} bath`, deal.propertyType].filter(Boolean).join(' · ')}
       </div>
-      <dl className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-paper/70 px-2 py-1 text-[11px]">
+      <dl className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-paper/70 px-2 py-1 text-2xs">
         <div className="min-w-0">
-          <dt className="text-[10px] font-medium text-muted">Asking</dt>
+          <dt className="text-2xs font-medium text-muted">Asking</dt>
           <dd className="truncate font-semibold tabular-nums text-ink">{gbpK(deal.askingPrice)}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[10px] font-medium text-muted">Left in</dt>
+          <dt className="text-2xs font-medium text-muted">Left in</dt>
           <dd className={cx('truncate font-semibold tabular-nums', !a.needsAppraisal && a.brr.moneyLeftIn <= 0 ? 'text-brand' : 'text-ink')}>
             {a.needsAppraisal ? '—' : gbpK(a.brr.moneyLeftIn)}
           </dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[10px] font-medium text-muted">Cashflow</dt>
+          <dt className="text-2xs font-medium text-muted">Cashflow</dt>
           <dd className={cx('truncate font-semibold tabular-nums', !a.needsAppraisal && a.monthly < 0 ? 'text-rose-700' : 'text-ink')}>
             {a.needsAppraisal ? '—' : gbpK(a.monthly)}
           </dd>
@@ -190,10 +190,10 @@ function DealCard({ deal, a }) {
       </dl>
       {(!a.passes || deal.sample || hasSignals || directMortgage) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
-          {directMortgage && <Tag tone="info" className="px-1.5 py-0.5 text-[10px]">Direct Mortgage</Tag>}
-          {deal.sample && <Tag className="px-1.5 py-0.5 text-[10px]">Sample</Tag>}
+          {directMortgage && <Tag tone="info">Direct Mortgage</Tag>}
+          {deal.sample && <Tag>Sample</Tag>}
           {!a.passes && (
-            <Tag tone={a.needsAppraisal ? 'info' : 'warning'} className="px-1.5 py-0.5 text-[10px]">
+            <Tag tone={a.needsAppraisal ? 'info' : 'warning'}>
               {a.needsAppraisal ? 'Needs appraisal' : 'Misses buy box'}
             </Tag>
           )}
@@ -302,17 +302,14 @@ export default function DealBoard({ rows }) {
   };
 
   const saveMiddle = (next) => setSettings({ stages: next.map((s) => s.trim()).filter(Boolean) });
-  const addStage = () => {
-    const name = window.prompt('Name the new stage (it goes before Dropped)');
-    if (!name?.trim()) return;
-    if (stages.includes(name.trim())) return window.alert('There is already a stage with that name.');
-    saveMiddle([...middle, name.trim()]);
+  const taken = (name) => stages.includes(name) && 'There is already a stage with that name.';
+  const addStage = async () => {
+    const name = await promptDialog({ title: 'New stage', label: 'Stage name', hint: 'It goes before Dropped.', confirmLabel: 'Add stage', validate: taken });
+    if (name) saveMiddle([...middle, name]);
   };
-  const rename = (s) => {
-    const name = window.prompt(`Rename "${s}" to`, s);
-    if (!name?.trim() || name.trim() === s) return;
-    const nextName = name.trim();
-    if (stages.includes(nextName)) return window.alert('There is already a stage with that name.');
+  const rename = async (s) => {
+    const nextName = await promptDialog({ title: `Rename ${s}`, label: 'Stage name', value: s, confirmLabel: 'Rename', validate: (name) => name !== s && taken(name) });
+    if (!nextName || nextName === s) return;
     saveMiddle(middle.map((x) => (x === s ? nextName : x)));
     for (const d of deals.filter((x) => x.stage === s)) updateDeal(d.id, { stage: nextName });
     if (stageMeta[s]) {
@@ -367,7 +364,7 @@ export default function DealBoard({ rows }) {
             return !meta.closed || !(Date.parse(entered)<Date.now()-14*86400000);
           });
           if(folded.has(stage)) return <button key={stage} aria-expanded="false" onClick={()=>fold(stage)}
-            className="flex w-10 shrink-0 flex-col items-center gap-3 rounded-xl border border-line bg-white py-3 text-xs font-semibold">
+            className="panel-inset flex w-10 shrink-0 flex-col items-center gap-3 py-3 text-xs font-semibold">
             <Glyph name="right" /><span className="[writing-mode:vertical-rl]">{stage} · {cards.length}</span>
           </button>;
           const asking = cards.reduce((t, r) => t + (Number(r.deal.askingPrice) || 0), 0);
@@ -382,7 +379,7 @@ export default function DealBoard({ rows }) {
               onDragLeave={() => setOver((o) => (o === stage ? null : o))}
               onDrop={(e) => drop(e, stage)}
               className={cx(
-                'flex w-[252px] shrink-0 snap-start flex-col rounded-xl border transition-colors',
+                'flex w-[252px] shrink-0 snap-start flex-col rounded-lg border transition-colors',
                 over === stage ? 'border-brand bg-brand-soft/50 ring-1 ring-brand/30' : tint,
               )}
             >
@@ -390,30 +387,30 @@ export default function DealBoard({ rows }) {
                 <IconButton icon="left" label={'Collapse '+stage}  aria-expanded="true" onClick={()=>fold(stage)} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1">
-                    <h3 className={cx('inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
+                    <h3 className={cx('inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-2xs font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
                       <span className="truncate">{stage}</span>
                       <span className="tabular-nums opacity-90">({cards.length})</span>
                     </h3>
                     {hasPct && (
                       <span
                         title={`${meta.completionPct}% completion`}
-                        className="inline-flex h-5 shrink-0 items-center rounded-full border border-line bg-white/90 px-1.5 text-[10px] font-semibold tabular-nums text-ink"
+                        className="inline-flex h-5 shrink-0 items-center rounded-full border border-line bg-white/90 px-1.5 text-2xs font-semibold tabular-nums text-ink"
                       >
                         {meta.completionPct}%
                       </span>
                     )}
                     {meta?.won && (
-                      <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-emerald-100 px-1.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-500/25">
+                      <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-emerald-100 px-1.5 text-2xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-500/25">
                         Won
                       </span>
                     )}
                     {meta?.closed && (
-                      <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-slate-200/80 px-1.5 text-[10px] font-semibold text-slate-700">
+                      <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-slate-200/80 px-1.5 text-2xs font-semibold text-slate-700">
                         Closed
                       </span>
                     )}
                   </div>
-                  <div className="mt-1 text-[11px] font-medium tabular-nums text-muted">{asking ? `${gbpK(asking)} asking` : '\u00a0'}</div>
+                  <div className="mt-1 text-2xs font-medium tabular-nums text-muted">{asking ? `${gbpK(asking)} asking` : '\u00a0'}</div>
                 </div>
                 <ActionsMenu icon="more" label={`Stage options for ${stage}`} items={[
                   { label: 'Column settings', onClick: () => openColumnSettings(stage) },

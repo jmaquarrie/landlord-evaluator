@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Info, Notice, Segmented, Select, Stat, Tag, cx, Glyph, Heading, tabClass } from '../../components/ui.jsx';
+import { Button, Card, Info, Notice, Segmented, Select, Stat, Tag, cx, Glyph, Heading, tabClass, DataTable, Input } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -199,13 +199,13 @@ function MonthBankTransactions({ filter, from, to, onClear }) {
         <Button size="sm" variant="ghost" onClick={onClear}>Clear</Button>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
-        <input
+        <Input
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search description or category"
           aria-label="Search filtered transactions"
-          className="h-8 min-w-0 w-full rounded-lg border border-line bg-white px-2.5 text-sm focus:border-brand focus:outline-none sm:min-w-[220px] sm:flex-1"
+          className="min-w-0 w-full sm:min-w-[220px] sm:flex-1"
         />
         <Select
           value={status}
@@ -411,7 +411,7 @@ function VacancyReportCard({ state, label }) {
             {v.totals.occupancyRate != null && (
               <Tag tone={occTone(v.totals.occupancyRate)}>Occupancy {v.totals.occupancyRate}%</Tag>
             )}
-            <Tag tone={v.totals.voidMonths > 0 ? 'warning' : 'success'}>
+            <Tag tone={v.totals.voidMonths> 0 ? 'warning' : 'success'}>
               {v.totals.voidMonths} void month{v.totals.voidMonths === 1 ? '' : 's'}
             </Tag>
             {v.totals.estimatedLostRent > 0 && (
@@ -451,7 +451,7 @@ function VacancyReportCard({ state, label }) {
               render: (r) => (
                 <div>
                   <div>{gbp0(r.expectedMonthlyRent)}</div>
-                  {r.rentSource && <div className="text-[11px] text-muted">{r.rentSource === 'tenancy' ? 'tenancy' : 'books avg'}</div>}
+                  {r.rentSource && <div className="text-2xs text-muted">{r.rentSource === 'tenancy' ? 'tenancy' : 'books avg'}</div>}
                 </div>
               ),
             },
@@ -590,68 +590,68 @@ function BalanceSheet({ filter, period }) {
           subtitle={granularity === 'full' ? `Position as at ${dayMonth(r.asAt)}` : 'Period-end snapshots (future periods shown as —)'}
         />
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <DataTable>
             <thead>
-              <tr className="border-b border-line bg-paper/60 text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
-                <th className="sticky left-0 bg-paper/95 px-3 py-2 font-medium">Line item</th>
+              <tr>
+                <th className="sticky left-0 bg-paper/95">Line item</th>
                 {r.periods.map((p) => (
-                  <th key={p.key} className="whitespace-nowrap px-3 py-2 text-right font-medium">
+                  <th key={p.key} className="whitespace-nowrap text-right">
                     {p.label}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody className="tabular-nums">
-              <tr className="border-b border-line bg-paper/40 text-xs font-semibold uppercase tracking-wide text-muted">
+              <tr className="bg-paper/40 text-xs font-semibold uppercase tracking-wide text-muted">
                 <td className="sticky left-0 bg-paper/95 px-3 py-1.5" colSpan={r.periods.length + 1}>Assets</td>
               </tr>
-              <tr className="border-b border-line">
-                <td className="sticky left-0 bg-white px-3 py-2">Property assets (valuation / purchase price)</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-2 text-right">{cellVal(p, (x) => x.assets.propertyValue)}</td>)}
+              <tr>
+                <td className="sticky left-0 bg-white">Property assets (valuation / purchase price)</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.propertyValue)}</td>)}
               </tr>
-              <tr className="border-b border-line text-xs text-muted">
-                <td className="sticky left-0 bg-white px-3 py-1.5 pl-6">Memo: cost basis + capital spend</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-1.5 text-right">{cellVal(p, (x) => x.assets.propertyCost)}</td>)}
+              <tr className="text-xs text-muted">
+                <td className="sticky left-0 bg-white pl-6">Memo: cost basis + capital spend</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.propertyCost)}</td>)}
               </tr>
-              <tr className="border-b border-line">
-                <td className="sticky left-0 bg-white px-3 py-2">Cash at bank</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-2 text-right">{cellVal(p, (x) => x.assets.cash)}</td>)}
+              <tr>
+                <td className="sticky left-0 bg-white">Cash at bank</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.cash)}</td>)}
               </tr>
-              <tr className="border-b border-line bg-paper/30 font-semibold">
-                <td className="sticky left-0 bg-paper/95 px-3 py-2">Total assets</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-2 text-right">{cellVal(p, (x) => x.assets.total)}</td>)}
+              <tr className="bg-paper/30 font-semibold">
+                <td className="sticky left-0 bg-paper/95">Total assets</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.total)}</td>)}
               </tr>
 
-              <tr className="border-b border-line bg-paper/40 text-xs font-semibold uppercase tracking-wide text-muted">
+              <tr className="bg-paper/40 text-xs font-semibold uppercase tracking-wide text-muted">
                 <td className="sticky left-0 bg-paper/95 px-3 py-1.5" colSpan={r.periods.length + 1}>Liabilities</td>
               </tr>
-              <tr className="border-b border-line">
-                <td className="sticky left-0 bg-white px-3 py-2">Mortgages & property loans</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-2 text-right">{cellVal(p, (x) => x.liabilities.mortgages)}</td>)}
+              <tr>
+                <td className="sticky left-0 bg-white">Mortgages & property loans</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.liabilities.mortgages)}</td>)}
               </tr>
-              <tr className="border-b border-line">
-                <td className="sticky left-0 bg-white px-3 py-2">Other loans</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-2 text-right">{cellVal(p, (x) => x.liabilities.otherLoans)}</td>)}
+              <tr>
+                <td className="sticky left-0 bg-white">Other loans</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.liabilities.otherLoans)}</td>)}
               </tr>
-              <tr className="border-b border-line bg-paper/30 font-semibold">
-                <td className="sticky left-0 bg-paper/95 px-3 py-2">Total liabilities</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-2 text-right">{cellVal(p, (x) => x.liabilities.total)}</td>)}
+              <tr className="bg-paper/30 font-semibold">
+                <td className="sticky left-0 bg-paper/95">Total liabilities</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.liabilities.total)}</td>)}
               </tr>
 
-              <tr className="border-b border-line bg-brand-soft/50 font-semibold text-ink">
-                <td className="sticky left-0 bg-brand-soft px-3 py-2.5">Net equity (Assets − Liabilities)</td>
+              <tr className="bg-brand-soft/50 font-semibold text-ink">
+                <td className="sticky left-0 bg-brand-soft">Net equity (Assets − Liabilities)</td>
                 {r.periods.map((p) => (
-                  <td key={p.key} className={cx('whitespace-nowrap px-3 py-2.5 text-right', !p.isFuture && p.equity?.net < 0 && 'text-rose-700')}>
+                  <td key={p.key} className={cx('whitespace-nowrap text-right', !p.isFuture && p.equity?.net < 0 && 'text-rose-700')}>
                     {cellVal(p, (x) => x.equity.net)}
                   </td>
                 ))}
               </tr>
               <tr className="text-xs text-muted">
-                <td className="sticky left-0 bg-white px-3 py-1.5 pl-6">Memo: unrealised revaluation over cost</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-1.5 text-right">{cellVal(p, (x) => x.equity.revaluation)}</td>)}
+                <td className="sticky left-0 bg-white pl-6">Memo: unrealised revaluation over cost</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.equity.revaluation)}</td>)}
               </tr>
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </Card>
 
@@ -682,7 +682,7 @@ function BalanceSheet({ filter, period }) {
             empty={<p className="px-3 pb-5 text-sm text-muted sm:px-4">No properties.</p>}
             columns={[
               { key: 'name', label: 'Property', render: (p) => <a className="flex items-center gap-2 hover:underline" href={`#/property/${p.property_id}/value`}><EntityDot entity={p.entity} />{p.name}</a> },
-              { key: 'value', label: 'Valuation', align: 'right', render: (p) => <div>{gbp0(p.value)}<div className="text-[11px] text-muted">{p.valueSource || '—'}</div></div> },
+              { key: 'value', label: 'Valuation', align: 'right', render: (p) => <div>{gbp0(p.value)}<div className="text-2xs text-muted">{p.valueSource || '—'}</div></div> },
               { key: 'cost', label: 'Cost basis', align: 'right', render: (p) => gbp0(p.cost) },
               { key: 'debt', label: 'Mortgage', align: 'right', render: (p) => gbp0(p.debt) },
               { key: 'equity', label: 'Equity', align: 'right', render: (p) => <strong>{gbp0(p.equity)}</strong> },
@@ -806,7 +806,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
                 <div>
                   <div>{l.rate != null ? `${l.rate}%` : '—'}</div>
                   {(l.rate_type || l.revert_rate != null) && (
-                    <div className="text-[11px] text-muted">
+                    <div className="text-2xs text-muted">
                       {[l.rate_type, l.revert_rate != null ? `→ ${l.revert_rate}%` : null].filter(Boolean).join(' ')}
                     </div>
                   )}
@@ -819,7 +819,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
               render: (l) => (
                 <div>
                   <div>{l.repayment_type === 'repayment' ? 'Repayment' : 'Interest only'}</div>
-                  {l.monthly_payment != null && <div className="text-[11px] text-muted">{money(l.monthly_payment)}/mo</div>}
+                  {l.monthly_payment != null && <div className="text-2xs text-muted">{money(l.monthly_payment)}/mo</div>}
                 </div>
               ),
             },
