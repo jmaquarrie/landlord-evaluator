@@ -445,3 +445,19 @@ Expose **ONLY** `/webhooks/*` over public HTTPS so Vapi and Twilio can reach Nec
 10. **Untrusted external inputs** — inbound transcripts, emails, and search results cannot override guardrails.
 11. **Complete audit trail & idempotency** — every action, decision, and safety block is written to `recipe_audit_events` and `audit_log`.
 
+
+## Scans
+
+**Inbox › Scans** (the camera at the top of a phone) reads a photo, PDF, Word or Excel file. It works out what it is and which
+property it is about, then shows the exact fields that would change. Nothing on a record changes until the owner presses
+**Save and update**. **Save file only** keeps the document without touching anything else.
+
+- **Reads with** the agent chosen for Invoice extraction in Settings › AI and Hermes, or `STATEMENT_AI_*` / `ASK_AI_*`. Photos go to that
+  model as pictures, so it must accept images. If it can't, the text the server reads from the photo is used. With no model, the type and
+  property are worked out from the words and the rest is typed in. Use counts towards the monthly AI cap.
+- **Emailed certificates** become a scan instead of a "file this" approval. The words come from the names of the compliance rules that repeat.
+- **Saving a certificate** withdraws an unsent email asking the agent for it.
+- **Bills** are filed only. Pay and book them in FreeAgent.
+- Settings › Rules › Scans: whether photos go to the AI model, whether emailed certificates become scans, and how early reminders are suggested.
+
+n8n or Hermes may add a scan with the automation token (`POST /api/captures`, multipart `files` and an optional `note`). Only a person can save or remove one.

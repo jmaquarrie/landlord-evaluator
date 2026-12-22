@@ -63,6 +63,7 @@ const RentsPage = lazy(() => import('./os/pages/RentsPage.jsx'));
 const AskPage = lazy(() => import('./os/pages/AssistantPage.jsx'));
 const ChatPage = lazy(() => import('./os/pages/ChatPage.jsx'));
 const EmailPage = lazy(() => import('./os/pages/EmailPage.jsx'));
+const ScanPage = lazy(() => import('./os/pages/ScanPage.jsx'));
 const ChatLauncher = lazy(() => import('./os/pages/ChatPage.jsx').then((m) => ({ default: m.ChatLauncher })));
 const FeedbackTab = lazy(() => import('./os/Feedback.jsx'));
 const OutreachPage = lazy(() => import('./os/pages/OutreachPage.jsx'));
@@ -93,6 +94,7 @@ const NAV = [
   { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>) },
   { id: 'companies', label: 'Companies', href: '#/companies', icon: icon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" /></>) },
   { id: 'email', label: 'Email', href: '#/email', icon: icon(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>) },
+  { id: 'scan', label: 'Scans', href: '#/scan', icon: icon(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></>) },
   { id: 'chat', label: 'Chat', href: '#/chat', icon: icon(<><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9.5h8M8 12.5h5" /></>) },
   { id: 'ask', label: 'Ask Docs', href: '#/ask', icon: icon(<><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.2M12 16.5h0" /></>) },
   { id: 'finance', label: 'Finance', href: '#/finance', icon: icon(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />) },
@@ -102,14 +104,14 @@ const NAV = [
   { id: 'settings', label: 'Settings', href: '#/settings', icon: icon(<><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>) },
 ];
 
-const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','calls','history'].includes(id);
+const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','calls','history','scan'].includes(id);
 
 const SECTION_NAV = {
   'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', calendar: 'viewings', areas: 'areas', rents: 'rents', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects', tasks: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'portfolio',
   contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
-  growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', reports: 'dashboards', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email',
+  growth:'growth', finance: 'finance', statement: 'finance', dashboards: 'dashboards', reports: 'dashboards', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email', scan: 'scan',
 };
 
 // Breadcrumbs: [label, href] pairs, every part a link (F-263). Record pages add the list they belong to.
@@ -123,6 +125,7 @@ const BREADCRUMB_LABELS = {
   history: ['Home', 'History'],
   email: ['Inbox', 'Email'],
   calls: ['Inbox', 'Calls'],
+  scan: ['Inbox', 'Scans'],
   portfolio: ['Portfolio', 'Properties'],
   property: ['Portfolio', 'Properties', 'Property'],
   entity: ['Portfolio', 'Properties', 'Entity'],
@@ -1272,6 +1275,7 @@ function RecordSearch({ autoFocus, onDone }) {
 }
 
 const QUICK_CREATE_ITEMS = [
+  { id: 'scan', label: 'New scan', href: '#/scan', ownerOnly: true, icon: icon(<><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></>) },
   { id: 'deal', label: 'New deal', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
   { id: 'viewing', label: 'New event', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></>) },
   { id: 'task', label: 'New task', href: '#/tasks', icon: icon(<><path d="m9 11 3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>) },
@@ -1635,6 +1639,7 @@ function Shell() {
     case 'chat': page = <ChatPage id={id} />; break;
     case 'engagement': page=<RecipesPage/>; break;
     case 'email': page = <EmailPage id={id} />; break;
+    case 'scan': page = <ScanPage id={id} />; break;
     case 'assumptions': page = <AssumptionsPage />; break;
     case 'tasks': page = <TasksPage projectId={id} taskId={tab} />; break;
     case 'projects': page = <ProjectsPage />; break;
@@ -1672,6 +1677,7 @@ function Shell() {
           <Logo small />
           <div className="ml-auto flex items-center gap-0.5">
             <div ref={setFeedbackSlot} />
+            {session.isOwner && <a href="#/scan" aria-label="Scan a photo or file" className="rounded-full p-2 text-white">{NAV.find(n=>n.id==='scan').icon}</a>}
             {session.isOwner && <a href="#/email" aria-label="Email" className="rounded-full p-2 text-white">{NAV.find(n=>n.id==='email').icon}</a>}
             <NotificationBellButton mobile />
             <button

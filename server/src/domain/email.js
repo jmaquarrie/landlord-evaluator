@@ -21,6 +21,7 @@ import { createApproval, decide } from './approvals.js';
 import { captureContact, freeEmailDomains, isFreeDomain } from './contactCapture.js';
 import { indexAttachment } from './documents.js';
 import { withText } from './emailFiles.js';
+import { certificateInEmail, createCapture } from './captures.js';
 import { createStatement, deleteStatement } from './statements.js';
 import { projectFromTemplate, templateOfType } from './projects.js';
 import { ownerOn } from './records.js';
@@ -341,6 +342,7 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
     await audit(db, { actor, action: 'receive', recordType: 'emails', recordId: id, after: { from, subject: body.subject, always_ignored: true } });
     return { id, contact_id: contact?.id || null, property_id: propertyId, proposed: [], draft_id: null, always_ignored: true };
   }
+  const captures = [];
   const proposed = [];
   const propose = async (a) => proposed.push(await createApproval(db, { ...a, record_type: 'email', record_id: id }, { actor, notify }));
 
@@ -385,6 +387,11 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
       }
     }
     if (rule?.attachPdfs === false) continue;
+    if (!outgoing && await certificateInEmail(db, att)) {
+      const scan = await createCapture(db, { source: 'email', emailId: id, attachmentIds: [att.id], actor });
+      captures.push(scan.id);
+      continue;
+    }
     await propose({
       kind: 'other', executor: 'app', title: propName ? `File ${att.filename} on ${propName}` : `File ${att.filename} on a property`,
       summary: propName ? null : 'Pick the property before approving.',
@@ -427,7 +434,7 @@ export async function ingestEmail(db, body, { storage, actor = 'automation', not
     // Non-fatal: attention triage falls back cleanly.
   }
   await audit(db, { actor, action: 'receive', recordType: 'emails', recordId: id, after: { from, subject: body.subject, attachments: saved.length } });
-  return { id, contact_id: contact?.id || null, property_id: propertyId, proposed: proposed.map((a) => a.id), draft_id: draft?.id || null };
+  return { id, contact_id: contact?.id || null, property_id: propertyId, proposed: proposed.map((a) => a.id), draft_id: draft?.id || null, ...(captures.length ? { captures } : {}) };
 }
 
 /**

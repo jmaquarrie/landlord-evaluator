@@ -2,7 +2,7 @@
 // The sidebar, phone menu, bottom bar, section bars and breadcrumbs all follow this one list.
 export const DESTINATIONS = [
   { label: null, ids: ['today'] },
-  { label: 'Inbox', ids: ['email', 'calls'] },
+  { label: 'Inbox', ids: ['email', 'calls', 'scan'] },
   { label: 'Portfolio', ids: ['portfolio', 'deals', 'deal-inbox', 'areas', 'rents'] },
   { label: 'Work', ids: ['projects', 'viewings', 'recipes'] },
   { label: 'Finance', ids: ['finance', 'growth', 'dashboards'] },

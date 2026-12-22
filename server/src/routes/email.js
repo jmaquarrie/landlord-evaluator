@@ -43,7 +43,7 @@ import { createTaskFromEmail, planEmailNextStep } from '../domain/nextStepAi.js'
 import { emailFileDetails, emailFileText } from '../domain/emailFiles.js';
 import { skippedByAi } from '../domain/emailTriage.js';
 
-export default async function emailRoutes(app, { db, listeners = new Set(), followJobs = async () => {}, storage, notify = null, fetchImpl = fetch, env = process.env, statementAi = aiConfig() }) {
+export default async function emailRoutes(app, { db, readScan = () => {}, listeners = new Set(), followJobs = async () => {}, storage, notify = null, fetchImpl = fetch, env = process.env, statementAi = aiConfig() }) {
   app.addHook('preHandler', async (req) => {
     if (req.url.startsWith('/api/email')) requireOwner(accessOf(req));
   });
@@ -109,6 +109,7 @@ export default async function emailRoutes(app, { db, listeners = new Set(), foll
 
   app.post('/api/email/intake', { bodyLimit: 60 * 1024 * 1024 }, async (req, reply) => {
     const out = await ingestEmail(db, req.body || {}, { storage, actor: actorOf(req), notify, ask, ai: statementAi, fetchImpl });
+    for (const scan of out.captures || []) readScan(scan);
     if (out.id && !out.duplicate) {reply.code(201); await followJobs(); for (const wake of listeners) wake();}
     return out;
   });
@@ -116,11 +117,13 @@ export default async function emailRoutes(app, { db, listeners = new Set(), foll
     const access = accessOf(req);
     const actor = access.automation && !req.headers['x-actor'] ? 'n8n' : actorOf(req);
     const out = await ingestN8nEmail(db, req.body || {}, { storage, actor, notify, ai: statementAi, env, fetchImpl });
+    for (const scan of out.captures || []) readScan(scan);
     if (out.id && !out.duplicate) {reply.code(201); await followJobs(); for (const wake of listeners) wake();}
     return out;
   });
   app.post('/api/email/clip', async (req, reply) => {
     const out = await clipEmail(db, req.body || {}, { actor: actorOf(req) });
+    for (const scan of out.captures || []) readScan(scan);
     if (out.id && !out.duplicate) {reply.code(201); await followJobs(); for (const wake of listeners) wake();}
     return out;
   });

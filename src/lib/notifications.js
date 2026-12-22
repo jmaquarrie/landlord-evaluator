@@ -108,6 +108,15 @@ export const NOTIFICATION_TYPES = [
     tone: 'warning',
   },
   {
+    id: 'scan',
+    label: 'Scans to check',
+    shortLabel: 'Scan',
+    description: 'Photos and files that have been read and are waiting for you to save or remove.',
+    group: 'comms',
+    ownerOnly: true,
+    tone: 'warning',
+  },
+  {
     id: 'maintenance',
     label: 'Repairs that need you',
     shortLabel: 'Repair',

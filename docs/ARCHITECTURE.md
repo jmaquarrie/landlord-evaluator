@@ -421,3 +421,20 @@ See `.env.example`: `DATABASE_URL`, `API_TOKEN`, `PORT`, `HOST`, `ATTACHMENTS_DI
   switch to per-deal PATCH when the deal screens move to the API.
 - Live data sources (Land Registry, postcodes.io, planning.data.gov.uk) are called from the
   browser; they're not reachable from some sandboxes, so test them on a normal network.
+
+## Scans
+
+`domain/captures.js` turns a photo or file into a suggested record change. `captures.reading` is what was read;
+`planFor()` works out the change with fixed rules, never AI. Kinds and their fields are in `src/lib/captures.js`, shared by
+the reader and the form.
+
+| Kind | Changes |
+| --- | --- |
+| Certificate | That check on the property: last done, next due, OK |
+| Insurance, mortgage, tenancy, valuation | The matching record, or a new one under the property's owner |
+| Meter reading | A line in the property log |
+| Bill, letter, anything else | Files the document only. Any scan can add a calendar reminder |
+
+- `POST /api/captures` multipart `files` + `note`; `POST /api/captures/email` `{ emailId, fileId }`. Reading runs after the reply.
+- `GET /api/captures?status=open|done`, `GET /api/captures/:id` (with its plan), `POST /api/captures/:id/plan` `{ reading }`, `POST /api/captures/:id/read`.
+- `POST /api/captures/:id/apply` `{ reading, key, fileOnly, reminder: { text, on } }` and `POST /api/captures/:id/dismiss` (owner, signed in; not automation). `key` is the plan that was shown: 409 if the record has changed since.
