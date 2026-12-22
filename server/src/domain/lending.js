@@ -50,7 +50,7 @@ export async function lenderPack(db, { at, entityIds = null }) {
       entity_id: e.entity_id, name: e.name, kind: e.kind,
       owners: e.owners.map((o) => ({ name: people.get(o.person_id) || 'Unknown', share: o.share })),
       schedule, otherLoans, guarantees,
-      totals: { value: e.value, debt: e.debt, cash: e.cash, equity: e.equity, ltv: e.ltv, rentMonthly: rent, paymentMonthly: payment, netMonthly: round2(rent - payment), properties: schedule.length },
+      totals: { value: e.value, debt: e.debt, cash: e.cash, cashKnown: e.cashKnown, equity: e.equity, ltv: e.ltv, rentMonthly: rent, paymentMonthly: payment, netMonthly: round2(rent - payment), properties: schedule.length },
       unvalued: e.unvalued,
     };
   });

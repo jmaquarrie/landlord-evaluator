@@ -60,7 +60,8 @@ const CallsInboxPage = lazy(() => import('./os/pages/CallsInboxPage.jsx'));
 const HistoryPage = lazy(() => import('./os/pages/HistoryPage.jsx'));
 const StatementPage = lazy(() => import('./os/pages/StatementsPage.jsx'));
 const SettingsPage = lazy(() => import('./os/pages/SettingsPage.jsx'));
-const LenderPackPage = lazy(() => import('./os/pages/LendingPage.jsx'));
+const LenderPackPage = lazy(() => import('./os/pages/LenderPackPage.jsx'));
+const LenderFigures = lazy(() => import('./os/pages/LendingPage.jsx'));
 const RentsPage = lazy(() => import('./os/pages/RentsPage.jsx'));
 const RentalRulesPage = lazy(() => import('./os/pages/RentalRulesPage.jsx'));
 const AskPage = lazy(() => import('./os/pages/AssistantPage.jsx'));
@@ -120,7 +121,7 @@ const SECTION_NAV = {
   project: 'projects', projects: 'projects', tasks: 'projects',
   portfolio: 'portfolio', property: 'portfolio', entity: 'owners',
   contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
-  growth:'growth', finance: 'finance', statement: 'finance-suppliers', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email', scan: 'scan',
+  growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email', scan: 'scan',
 };
 
 /** The menu page an address belongs to. */
@@ -166,6 +167,7 @@ const BREADCRUMB_LABELS = {
   finance: ['Finance', 'Overview'],
   statement: ['Finance', 'Agents and invoices', 'Statement'],
   growth: ['Finance', 'Capital and growth'],
+  'lender-pack': ['Finance', 'Borrowing and insurance', 'Lender pack'],
   dashboards: ['Finance', 'Dashboards'],
   reports: ['Finance', 'Custom reports'],
   contacts: ['Contacts', 'People'],
@@ -183,7 +185,7 @@ const CRUMB_HREF = {
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
   Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', Projects: '#/projects',
   Properties: '#/portfolio', Workflows: '#/workflows', Recipes: '#/recipes', Engagement: '#/engagement', Overview: '#/finance',
-  'Capital and growth': '#/growth', 'Agents and invoices': '#/finance/suppliers', Owners: '#/owners', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
+  'Capital and growth': '#/growth', 'Agents and invoices': '#/finance/suppliers', 'Borrowing and insurance': '#/finance/borrowing', Owners: '#/owners', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
   'Search documents': '#/ask', Agents: '#/workshop', Settings: '#/settings',
 };
 /** @returns {Array<[string, string]>} breadcrumb labels with links for a route */
@@ -1649,13 +1651,14 @@ function Shell() {
   }, [section, id]);
 
   if (section === 'deal' && tab === 'pack') return <Suspense fallback={null}><OfferPackPage id={id} /></Suspense>;
-  if (section === 'lender-pack') return <Suspense fallback={null}><LenderPackPage /></Suspense>;
+  if (section === 'lender-pack' && id === 'print') return <Suspense fallback={null}><LenderFigures /></Suspense>;
   if (section === 'sign-in-link') return <div className="min-h-screen bg-paper px-4 py-10"><SignInLink /></div>;
   if (section === 'outreach-letters') return <Suspense fallback={null}><OutreachLetters id={id} /></Suspense>;
 
   let page;
   switch (section) {
     case 'deal': page = <DealPage key={id} id={id} tab={tab} />; break;
+    case 'lender-pack': page = <LenderPackPage />; break;
     case 'workshop': page=<AgentWorkshop/>; break;
     case 'workflows': page = <WorkflowsPage />; break;
     case 'recipes': page = <RecipesPage id={id} tab={id === 'runs' ? 'runs' : undefined} initialTab={id === 'runs' ? 'runs' : undefined} runId={id === 'runs' ? tab : undefined} />; break;

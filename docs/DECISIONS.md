@@ -97,3 +97,6 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 91 | At most six tabs on a page and never two rows. Everything else is a section that opens in place, or a page in the small menu on its tab. A test fails if a page goes over | Owner's request: every feature had been adding a tab, up to 15 on a property |
 | 92 | Every old address still opens the right place, and search finds sections by name | Links are in emails, calendar entries and saved chats |
 | 93 | Ask is a button on every page, not a menu group. Recipes, workflows and agents are together under Automations. Owners and people are under Contacts | One place for each kind of thing |
+| 94 | A lender pack covers one owner and is for the owner only. It is downloaded, never sent from the app | It holds ID, tax papers and bank statements |
+| 95 | Pack documents are found by where they are filed and by file name, not AI. The owner's choice is kept as a `pack:` tag on the file | The same answer every time, and every file is shown before it goes in |
+| 96 | If a ticked file can't be read, the download stops and names it | A pack that quietly lacks a document is worse than none |

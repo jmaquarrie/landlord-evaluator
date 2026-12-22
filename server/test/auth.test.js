@@ -112,6 +112,10 @@ describe('per-entity access', () => {
     const res = await call('POST', '/api/ledger', { property_id: ids.houseB, date: '2026-02-01', amount: 1, category: 'Rent' }, 'accountant');
     expect(res.status).toBe(403);
     expect((await call('PATCH', `/api/properties/${ids.houseB}`, { postcode: 'X' }, 'accountant')).status).toBe(403);
+    // ID and tax papers are gathered here, so reading the entity is not enough.
+    expect((await call('GET', `/api/lender-pack?entity_id=${(await call('GET', `/api/properties/${ids.houseB}`, null, 'accountant')).body.entity_id}`, null, 'accountant')).status).toBe(403);
+    expect((await call('POST', '/api/lender-pack/download', { entity_id: 'x', files: [] }, 'accountant')).status).toBe(403);
+    expect((await call('POST', '/api/lender-pack/files', { entity_id: 'x' }, 'accountant')).status).toBe(403);
     expect((await call('POST', '/api/contacts', { name: 'New' }, 'accountant')).status).toBe(403);
   });
 

@@ -713,7 +713,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
         <TableHeader
           title="Loans"
           subtitle={`${allLoans.length} loan${allLoans.length === 1 ? '' : 's'} · total borrowing ${money(totalDebt)}`}
-          actions={canAdd && <Button variant="primary" onClick={() => setEditing({})}>Add loan</Button>}
+          actions={<><Button href={`#/lender-pack${session.entity ? `?entity=${encodeURIComponent(session.entity.id)}` : ''}`}>Lender pack</Button>{canAdd && <Button variant="primary" onClick={() => setEditing({})}>Add loan</Button>}</>}
         />
         <Table
           rows={allLoans}

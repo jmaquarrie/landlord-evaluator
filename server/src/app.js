@@ -17,6 +17,7 @@ import authRoutes from './routes/auth.js';
 import statementRoutes from './routes/statements.js';
 import freeagentRoutes from './routes/freeagent.js';
 import reportRoutes from './routes/reports.js';
+import lenderPackRoutes from './routes/lenderPack.js';
 import reportBuilderRoutes from './routes/reportBuilder.js';
 import historyRoutes from './routes/history.js';
 import prospectingRoutes from './routes/prospecting.js';
@@ -156,6 +157,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(attachmentRoutes, { db, attachmentsDir, storage });
   await app.register(statementRoutes, { db, attachmentsDir, storage, ...(statementAi !== undefined ? { ai: statementAi } : {}), fetchImpl });
   await app.register(reportRoutes, { db });
+  await app.register(lenderPackRoutes, { db, storage });
   await app.register(reportBuilderRoutes, { db });
   await app.register(historyRoutes, { db });
   await app.register(prospectingRoutes, { db, fetchImpl, askAi: agent.askAi !== undefined ? agent.askAi : askAiConfig() });
