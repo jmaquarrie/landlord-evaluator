@@ -16,7 +16,7 @@ const names = {
 };
 
 export async function documentLibrary(db, access, { type = '', q = '', offset = 0 } = {}) {
-  if (type && !['statement', 'email'].includes(type) && !Object.hasOwn(RECORD_TYPE_PATHS, type))
+  if (type && !['statement', 'email', 'capture'].includes(type) && !Object.hasOwn(RECORD_TYPE_PATHS, type))
     throw badRequest('Choose a valid record type.');
   const start = Number(offset);
   if (!Number.isSafeInteger(start) || start < 0 || (!type && start)) throw badRequest('Choose a valid starting row.');
@@ -38,6 +38,9 @@ export async function documentLibrary(db, access, { type = '', q = '', offset = 
   }
   if (!type || type === 'email') {
     select.push("SELECT 'email' AS kind,id,'Email · '||coalesce(subject,from_address) AS label,NULL::text AS project_id FROM emails WHERE $5::boolean");
+  }
+  if (!type || type === 'capture') {
+    select.push("SELECT 'capture' AS kind,id,'Scan to check' AS label,NULL::text AS project_id FROM captures WHERE $5::boolean");
   }
   const { rows } = await db.query(
     `

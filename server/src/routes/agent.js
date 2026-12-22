@@ -35,6 +35,7 @@ import { resolveAiForFunction } from '../domain/hermes.js';
 import engagementRoutes from './engagement.js';
 import emailRoutes from './email.js';
 import maintenanceRoutes from './maintenance.js';
+import captureRoutes, { scanReader } from './captures.js';
 import { advanceJobs, jobApprovalChanged } from '../domain/maintenance.js';
 
 const sameSecret = (a, b) => {
@@ -62,7 +63,9 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
   const followJobs = () => advanceJobs(db, { notify: notifier })
     .then((r) => { for (const e of r.errors) app.log.warn(e, 'maintenance job'); }, (err) => app.log.error(err));
   const emailListeners = new Set();
-  await app.register(emailRoutes, { db, followJobs, listeners: emailListeners, storage, notify: notifier, fetchImpl, ...(env ? { env } : {}), ...(statementAi !== undefined ? { statementAi } : {}) });
+  const readScan = scanReader({ db, storage, ai: statementAi !== undefined ? statementAi : askAi, env: env || process.env, fetchImpl, log: app.log });
+  await app.register(captureRoutes, { db, storage, read: readScan });
+  await app.register(emailRoutes, { db, readScan, followJobs, listeners: emailListeners, storage, notify: notifier, fetchImpl, ...(env ? { env } : {}), ...(statementAi !== undefined ? { statementAi } : {}) });
 
   app.post('/api/agent/activity', async req => {
     requireOwner(accessOf(req));

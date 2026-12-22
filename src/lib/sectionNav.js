@@ -16,10 +16,12 @@ export const SECTION_BARS = [
     tabs: [
       { id: 'email', label: 'Email', href: '#/email', sections: ['email'] },
       { id: 'calls', label: 'Calls', href: '#/calls', sections: ['calls'] },
+      { id: 'scan', label: 'Scans', href: '#/scan', sections: ['scan'], hideWithId: true },
     ],
     extras: [
       { label: 'Email accounts and rules', href: '#/settings/email', ownerOnly: true, sections: ['email'] },
       { label: 'Recipes & calls settings', href: '#/settings/recipes', ownerOnly: true, sections: ['calls'] },
+      { label: 'Scan settings', href: '#/settings/rules', ownerOnly: true, sections: ['scan'] },
     ],
   },
   {

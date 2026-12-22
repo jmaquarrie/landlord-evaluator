@@ -17,7 +17,8 @@ import { indexAttachment } from '../domain/documents.js';
 // Files follow their record: you can see a file if you can see the record it's on.
 async function checkRecord(db, req, recordType, recordId, mode) {
   // Files from a sender who isn't in Contacts stay on the email, which only the owner can see.
-  if (recordType === 'email') return requireOwner(accessOf(req));
+  // The same goes for a scan nobody has filed yet.
+  if (['email', 'capture'].includes(recordType)) return requireOwner(accessOf(req));
   if (!RECORD_TYPES.includes(recordType)) throw badRequest(`record type must be one of: ${RECORD_TYPES.join(', ')}`);
   const access = accessOf(req);
   if (access.isOwner) return;

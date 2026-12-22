@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button, Notice, Tag, cx, Heading } from '../../components/ui.jsx';
 import { api, openAttachment } from '../api.js';
 import { ErrorNotice, Insights } from '../components.jsx';
+import { navigate } from '../../router.js';
 
 export default function EmailFiles({ emailId, files, onInvoice, invoiceBusy, onRead }) {
   if (!files.length) return null;
@@ -89,6 +90,7 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onRead }) {
           )}
           {details.partial && <p className="text-xs text-amber-800">This is a long file. Only the first part was read.</p>}
           <div className="flex flex-wrap items-center gap-1.5">
+            {details.invoice || <Button size="sm" disabled={!!busy} onClick={() => run('scan', async () => { const made = await api.post('/api/captures/email', { emailId, fileId: file.id }); navigate(`/scan/${made.id}`); })}>{busy === 'scan' ? 'Opening…' : 'Update records'}</Button>}
             {details.invoice && <Button size="sm" variant="primary" disabled={invoiceBusy} onClick={() => onInvoice(file.id)}>{invoiceBusy ? 'Reading invoice…' : 'Save as invoice'}</Button>}
             <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => read(true)}>Read again</Button>
             <span className="text-2xs text-muted">Read by {details.model}. Check it against the file.</span>

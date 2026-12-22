@@ -92,14 +92,20 @@ export function openAttachment(att) {
   return openFile(`/api/attachments/file/${att.id}`);
 }
 
-/** Opens a file the server serves (PDF, photo) in a new tab, sending the sign-in token. */
-export async function openFile(path) {
+/** The contents of an attachment, for showing a photo on the page. */
+export const fileBlob = (id) => blobAt(`/api/attachments/file/${id}`);
+async function blobAt(path) {
   const cfg = getServerConfig();
   const res = await fetch(`${apiBase(cfg.url)}${path}`, {
     headers: cfg.token ? { authorization: `Bearer ${cfg.token}` } : {},
   });
   if (!res.ok) throw new ApiError(res.status, 'Could not open the file');
-  const url = URL.createObjectURL(await res.blob());
+  return res.blob();
+}
+
+/** Opens a file the server serves (PDF, photo) in a new tab, sending the sign-in token. */
+export async function openFile(path) {
+  const url = URL.createObjectURL(await blobAt(path));
   window.open(url, '_blank', 'noopener');
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }

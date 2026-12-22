@@ -4,6 +4,7 @@
 // Each due item says whether it is only coming up or needs attention now (`alert`). How far ahead
 // each looks is the `attention_windows` setting, plus tenancy_alerts and company_alerts.
 import { calendarDay } from '../../../src/lib/calendar.js';
+import { KINDS } from '../../../src/lib/captures.js';
 import { reconciliation } from './freeagent.js';
 import { followUps } from './prospecting.js';
 import { latestSettings } from './settings.js';
@@ -57,7 +58,7 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
   };
   const unsold = "(p.id IS NULL OR p.status <> 'sold')";
 
-  const [compliance, tasks, loans, insurance, entities, tenancies, repairs, contacts, payments] = await Promise.all([
+  const [compliance, tasks, loans, insurance, entities, tenancies, repairs, contacts, payments, scans] = await Promise.all([
     rows(`SELECT c.id, c.property_id, c.rule_key, c.next_due, c.status, c.created_at, c.updated_at, p.name AS property_name, p.entity_id
             FROM compliance_items c JOIN properties p ON p.id = c.property_id
            WHERE p.status <> 'sold' AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due <= $1)`,
@@ -91,6 +92,9 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
     entityId || propertyId ? [] : followUps(db, { on, withinDays: w.followUpDays }),
     // Money is matched per entity, so a missing payment can't be pinned on one property.
     owner && !propertyId ? reconciliation(db, { entityId: entityId || undefined }) : [],
+    owner ? rows(`SELECT c.id, c.reading, c.created_at, c.updated_at, p.id AS property_id, p.name AS property_name, p.entity_id
+            FROM captures c LEFT JOIN properties p ON p.id = c.reading->>'property_id' WHERE c.status = 'review'`,
+      { entity: 'p.entity_id', property: 'p.id' }) : [],
   ]);
 
   const labels = Object.fromEntries((cfg.compliance_rules || []).map((r) => [r.key, r.label]));
@@ -182,6 +186,12 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
     add('maintenance', 'project', r, {
       key: `maintenance:${r.id}`, due_on: null, title: r.needs, detail: `${r.name} · ${r.property_name}`,
       href: at('project', r.id), tone: 'warning', alert: true, open: 'Open job',
+    });
+  }
+  for (const s of scans) {
+    add('scan', 'capture', s, {
+      key: `scan:${s.id}`, due_on: null, title: `Check scan · ${labels[s.reading?.rule_key] || KINDS[s.reading?.kind]?.label || 'File'}`,
+      detail: s.property_name || 'Choose the property', href: at('scan', s.id), tone: 'warning', alert: true, open: 'Check it',
     });
   }
   for (const p of payments.filter((r) => r.status === 'missing')) {
