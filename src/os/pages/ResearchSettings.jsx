@@ -7,7 +7,7 @@ import { ErrorNotice, Loading } from '../components.jsx';
 import { intervalParts, intervalText, intervalUnits, siteName, useResearch, whenResearch } from '../research.js';
 import { useSession } from '../session.jsx';
 
-const link = 'font-medium text-teal underline';
+const link = 'font-medium text-brand underline';
 const changeChoice = (list, v) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 const unique = (values) => [...new Set(values.filter(Boolean))];
 const capitalise = (s) => s[0].toUpperCase() + s.slice(1);
@@ -24,8 +24,8 @@ function Choices({ values, options, set, label = (x) => x }) {
           className={cx(
             'max-w-full break-all rounded-md border px-3 py-1.5 text-sm transition',
             values.includes(v)
-              ? 'border-teal bg-teal-soft font-medium text-teal'
-              : 'border-line bg-white hover:border-teal',
+              ? 'border-brand bg-brand-soft font-medium text-brand'
+              : 'border-line bg-white hover:border-brand',
           )}
         >
           {values.includes(v) && <span aria-hidden="true">✓ </span>}
@@ -56,7 +56,7 @@ function Rule({ field, rule, change, types }) {
         <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
           <input
             type="checkbox"
-            className="h-4 w-4 accent-teal"
+            className="h-4 w-4 accent-brand"
             checked={!!rule.allowMissing}
             aria-label={'Ignore if not found · ' + label}
             onChange={(e) => change({ allowMissing: e.target.checked })}
@@ -585,7 +585,7 @@ function SearchCard({ job, edit, reload }) {
       {job.running_id && last?.report.sites?.length > 0 && (
         <div role="status" className="mt-3 text-sm">
           <progress
-            className="mr-2 accent-teal"
+            className="mr-2 accent-brand"
             value={last.report.sites.filter((s) => s.seconds != null).length}
             max={last.report.total}
           />
@@ -595,7 +595,7 @@ function SearchCard({ job, edit, reload }) {
       )}
       {last && (
         <details className="my-2 text-sm">
-          <summary className="cursor-pointer text-teal">
+          <summary className="cursor-pointer text-brand">
             Latest run · {whenResearch(last.started_at)} · {last.status}
             {last.report.added != null && ' · ' + last.report.added + ' new'}
           </summary>

@@ -21,7 +21,7 @@ export function FoldingCards({ children, placeholder = 'Find a setting' }) {
   return (
     <div className="flex flex-col gap-2">
       <input type="search" aria-label={placeholder} placeholder={placeholder} value={query} onChange={(e) => setQuery(e.target.value)}
-        className="h-8 w-full rounded-lg border border-line bg-white px-2.5 text-xs placeholder:text-muted/70 focus:border-teal focus:outline-none sm:w-72" />
+        className="h-8 w-full rounded-lg border border-line bg-white px-2.5 text-xs placeholder:text-muted/70 focus:border-brand focus:outline-none sm:w-72" />
       <FoldContext.Provider value={{ query: query.trim().toLowerCase() }}>{children}</FoldContext.Provider>
     </div>
   );
@@ -76,7 +76,7 @@ function PlainCard({ title, subtitle, info, actions, children, className, padded
 
 const TONES = {
   neutral: 'bg-paper text-ink/80 ring-1 ring-inset ring-line',
-  accent: 'bg-teal-soft text-teal ring-1 ring-inset ring-teal/15',
+  accent: 'bg-brand-soft text-brand ring-1 ring-inset ring-brand/15',
   success: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/15',
   warning: 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-500/20',
   danger: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20',
@@ -94,7 +94,7 @@ export const TONE_TEXT = {
   success: 'text-emerald-700',
   warning: 'text-amber-700',
   danger: 'text-rose-700',
-  accent: 'text-teal',
+  accent: 'text-brand',
   info: 'text-sky-700',
   purple: 'text-indigo-700',
 };
@@ -133,8 +133,8 @@ export function Metric({ label, value, hint, tone = 'neutral', size = 'md' }) {
 
 export function Button({ variant = 'secondary', size = 'md', className, children, ...props }) {
   const styles = {
-    primary: 'bg-ink text-white hover:bg-ink-soft border-ink shadow-card',
-    accent: 'bg-lime text-ink hover:brightness-95 border-lime font-semibold',
+    primary: 'bg-brand-bright text-ink hover:brightness-95 border-brand-bright font-semibold shadow-card',
+    accent: 'bg-brand-bright text-ink hover:brightness-95 border-brand-bright font-semibold',
     secondary: 'bg-white text-ink hover:bg-paper border-line shadow-card',
     ghost: 'bg-transparent text-ink/80 hover:bg-paper border-transparent',
     danger: 'bg-white text-rose-700 hover:bg-rose-50 border-rose-200',
@@ -194,7 +194,7 @@ export function Field({ label, hint, info, children, className }) {
 }
 
 const inputClass =
-  'h-9 sm:h-8 w-full rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft';
+  'h-9 sm:h-8 w-full rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft';
 
 export function TextInput({ label, hint, info, value, onChange, className, ...props }) {
   return (
@@ -340,7 +340,7 @@ export function Toggle({ checked, onChange, label, hint, info }) {
     <label className="flex cursor-pointer items-start gap-2">
       <span className="relative mt-0.5 inline-flex shrink-0">
         <input type="checkbox" className="peer sr-only" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
-        <span className="h-5 w-9 rounded-full bg-line transition peer-checked:bg-teal peer-focus-visible:ring-2 peer-focus-visible:ring-teal/40" />
+        <span className="h-5 w-9 rounded-full bg-line transition peer-checked:bg-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40" />
         <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition peer-checked:translate-x-4" />
       </span>
       <span>
@@ -360,7 +360,7 @@ export function Chip({ active, count, className, children, ...props }) {
       aria-pressed={!!active}
       className={cx(
         'inline-flex h-7 min-h-[30px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0',
-        active ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:border-teal/30 hover:text-ink',
+        active ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white text-muted hover:border-brand/30 hover:text-ink',
         className,
       )}
       {...props}
@@ -391,7 +391,7 @@ export function Tabs({ tabs, active, onChange }) {
           aria-current={active === t.id ? 'page' : undefined}
           className={cx(
             'whitespace-nowrap border-b-2 px-2 py-1.5 text-[12.5px] font-semibold transition',
-            active === t.id ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
+            active === t.id ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink',
           )}
         >
           {t.label}
@@ -416,7 +416,7 @@ export function Notice({ tone = 'neutral', children }) {
     neutral: 'border-line bg-paper text-ink/80',
     warning: 'border-amber-200 bg-amber-50 text-amber-900',
     danger: 'border-rose-200 bg-rose-50 text-rose-800',
-    success: 'border-teal/20 bg-teal-soft text-teal',
+    success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
   };
   return <div className={cx('rounded-lg border px-2.5 py-1.5 text-xs leading-snug sm:text-[13px]', styles[tone])}>{children}</div>;
 }
@@ -480,7 +480,7 @@ export function Modal({ open, title, onClose, children, footer, wide }) {
 export function Spinner({ label = 'Loading' }) {
   return (
     <span className="inline-flex items-center gap-2 text-xs text-muted">
-      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-line border-t-teal" aria-hidden="true" />
+      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-line border-t-brand" aria-hidden="true" />
       {label}
     </span>
   );

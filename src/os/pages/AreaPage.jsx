@@ -41,7 +41,7 @@ export function AreaReport({ data, onUseEpc, canWrite = false }) {
           )}
           {certs.length > 0 && (
             <div className="mt-4 border-t border-line pt-3">
-              <button type="button" className="text-xs font-medium text-teal underline" onClick={() => setAll((x) => !x)}>{all ? 'Hide' : 'Show'} all {certs.length} at this postcode</button>
+              <button type="button" className="text-xs font-medium text-brand underline" onClick={() => setAll((x) => !x)}>{all ? 'Hide' : 'Show'} all {certs.length} at this postcode</button>
               {all && (
                 <ul className="mt-2 space-y-1 text-sm">
                   {certs.map((c) => (

@@ -154,7 +154,7 @@ function SwitchAccountModal({ onClose }) {
                     key={a.email}
                     className={
                       'flex items-center justify-between gap-2 px-3 py-2 text-sm ' +
-                      (selected ? 'bg-teal-soft/50' : 'hover:bg-paper')
+                      (selected ? 'bg-brand-soft/50' : 'hover:bg-paper')
                     }
                   >
                     <button
@@ -257,7 +257,7 @@ export function AccountMenu() {
       <button
         ref={button}
         type="button"
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-soft text-xs font-bold text-teal"
+        className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft text-xs font-bold text-brand"
         aria-label="Account menu"
         aria-expanded={open}
         onClick={() => setOpen(true)}
@@ -332,7 +332,7 @@ export function AccountMenu() {
               <a
                 href="#/settings/account"
                 onClick={() => setDetails(false)}
-                className="text-xs font-medium text-teal hover:underline"
+                className="text-xs font-medium text-brand hover:underline"
               >
                 Edit mobile nav &amp; preferences →
               </a>

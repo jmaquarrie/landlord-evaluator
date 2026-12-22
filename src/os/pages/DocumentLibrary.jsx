@@ -47,7 +47,7 @@ function Files({ files, onError }) {
         <li key={a.id} className="py-2">
           {a.google_id ? (
             <a
-              className="block break-words text-sm font-medium text-teal underline"
+              className="block break-words text-sm font-medium text-brand underline"
               target="_blank"
               rel="noreferrer"
               href={'https://drive.google.com/open?id=' + encodeURIComponent(a.google_id)}
@@ -56,7 +56,7 @@ function Files({ files, onError }) {
             </a>
           ) : (
             <button
-              className="block w-full break-words text-left text-sm font-medium text-teal hover:underline"
+              className="block w-full break-words text-left text-sm font-medium text-brand hover:underline"
               onClick={() =>
                 (a.record_type === 'statement'
                   ? openFile('/api/statements/' + encodeURIComponent(a.record_id) + '/file')

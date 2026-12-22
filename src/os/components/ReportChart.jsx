@@ -18,18 +18,19 @@ import {
 } from 'recharts';
 import { cx } from '../../components/ui.jsx';
 
+// The first eight are checked together for colour-blind separation and contrast (docs/ui/README.md).
 export const REPORT_PALETTE = [
-  '#0F8A6C', // NectarOS teal
-  '#3B82F6', // Blue
-  '#8B5CF6', // Indigo
-  '#F59E0B', // Amber
-  '#EF4444', // Rose
-  '#14B8A6', // Cyan
-  '#EC4899', // Pink
+  '#C2410C', // Brand orange
+  '#2F6FB3', // Blue
+  '#0F8A6C', // Green
+  '#8B5CF6', // Violet
+  '#B7791F', // Ochre
+  '#0891B2', // Cyan
+  '#DB2777', // Pink
+  '#4D7C0F', // Olive
   '#64748B', // Slate
+  '#EF4444', // Red
   '#15221D', // Ink
-  '#84CC16', // Lime-green
-  '#06B6D4', // Sky-cyan
   '#A855F7', // Purple
 ];
 
@@ -105,7 +106,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
             className="flex flex-col justify-center rounded-2xl border border-line bg-paper/60 px-4 py-4"
           >
             <div className="truncate text-[11px] font-semibold uppercase tracking-wide text-muted">{m.label}</div>
-            <div className={cx('mt-1 font-display font-bold tabular-nums tracking-tight', compact ? 'text-2xl' : 'text-3xl sm:text-4xl', idx === 0 ? 'text-teal' : 'text-ink')}>
+            <div className={cx('mt-1 font-display font-bold tabular-nums tracking-tight', compact ? 'text-2xl' : 'text-3xl sm:text-4xl', idx === 0 ? 'text-brand' : 'text-ink')}>
               {formatReportValue(result.totals?.[m.key] ?? 0, m.format)}
             </div>
             <div className="mt-1 text-[11px] text-muted">

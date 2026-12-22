@@ -89,7 +89,7 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
             { key: 'act', label: '', align: 'right', render: (r) => (
               <span onClick={e=>e.stopPropagation()} className="flex justify-end gap-1 whitespace-nowrap">
                 {r.status === 'Draft' && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => run(r.id, () => api.post(`/api/freeagent/invoices/${r.id}/mark-sent`, {}))}>{busy === r.id ? '…' : 'Mark sent'}</Button>}
-                {r.web_url && <a className="px-2 text-sm text-teal underline" href={r.web_url} target="_blank" rel="noreferrer">Open</a>}
+                {r.web_url && <a className="px-2 text-sm text-brand underline" href={r.web_url} target="_blank" rel="noreferrer">Open</a>}
               </span>
             ) },
           ]} />
@@ -105,7 +105,7 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
         {!selected.items?.length && <p>No itemised lines supplied.</p>}
         <p className="mb-3 font-semibold">Total {money(selected.total_value)}</p>
         <ErrorNotice error={error}/>
-        <div className="flex flex-wrap gap-2 text-sm text-teal">
+        <div className="flex flex-wrap gap-2 text-sm text-brand">
           {selected.files?.map(file=><button key={file.id} className="underline" onClick={()=>openAttachment(file).catch(setError)}>Open {file.filename}</button>)}
           {selected.source_email_id && <a className="underline" href={'#/email/'+selected.source_email_id}>Source email</a>}
           {selected.web_url && <a className="underline" href={selected.web_url} target="_blank" rel="noreferrer">Open original in FreeAgent</a>}

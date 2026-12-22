@@ -12,7 +12,7 @@ import { apiBase, getServerConfig } from '../../state/sync.js';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const ANSWER_STYLE = {
-  ok: 'bg-teal text-white ring-teal',
+  ok: 'bg-brand text-white ring-brand',
   issue: 'bg-amber-500 text-white ring-amber-500',
   unknown: 'bg-muted text-white ring-ink/40',
 };
@@ -90,7 +90,7 @@ function ChecklistPhotoThumb({ att, onDelete }) {
       <button
         type="button"
         onClick={() => openAttachment(att)}
-        className="flex items-center gap-1.5 text-left text-xs text-teal hover:underline"
+        className="flex items-center gap-1.5 text-left text-xs text-brand hover:underline"
       >
         {url ? (
           <img src={url} alt="" className="h-9 w-9 rounded object-cover" />
@@ -590,7 +590,7 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
                             </button>
                           ))}
                         </div>
-                        <label className="cursor-pointer rounded-md border border-line bg-paper px-2 py-1 text-xs font-medium text-teal hover:bg-teal-soft">
+                        <label className="cursor-pointer rounded-md border border-line bg-paper px-2 py-1 text-xs font-medium text-brand hover:bg-brand-soft">
                           {uploadingKey === q.key ? 'Uploading…' : '+ Photo'}
                           <input
                             type="file"
@@ -663,12 +663,12 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {viewing.deal_id && (
-              <a href={`#/deal/${viewing.deal_id}`} className="text-xs font-medium text-teal underline">
+              <a href={`#/deal/${viewing.deal_id}`} className="text-xs font-medium text-brand underline">
                 Open deal →
               </a>
             )}
             {viewing.property_id && (
-              <a href={`#/property/${viewing.property_id}`} className="text-xs font-medium text-teal underline">
+              <a href={`#/property/${viewing.property_id}`} className="text-xs font-medium text-brand underline">
                 Open property →
               </a>
             )}
@@ -797,7 +797,7 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
               {localFollowUps.map((f) => (
                 <li key={f.id} className="flex items-center justify-between gap-2 py-2">
                   <label className="flex cursor-pointer items-center gap-2">
-                    <input type="checkbox" checked={!!f.done} onChange={() => toggleLocalFollowUp(f.id)} className="accent-teal" />
+                    <input type="checkbox" checked={!!f.done} onChange={() => toggleLocalFollowUp(f.id)} className="accent-brand" />
                     <span className={f.done ? 'line-through text-muted' : ''}>{f.name}</span>
                   </label>
                   {f.due_on && <span className="text-xs text-muted">{f.due_on}</span>}
@@ -950,7 +950,7 @@ function CalendarSyncModal({ settings, onClose, onSynced }) {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <a href="#/settings/calendar" onClick={onClose} className="text-xs font-medium text-teal hover:underline">
+            <a href="#/settings/calendar" onClick={onClose} className="text-xs font-medium text-brand hover:underline">
               Settings →
             </a>
             <Button size="sm" disabled={pushing || !outbound.enabled} onClick={handlePushOutbound}>
@@ -1102,7 +1102,7 @@ function CalendarView({ initialId = null }) {
                       <span
                         className={cx(
                           'inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-medium sm:h-6 sm:w-6 sm:text-xs',
-                          isToday ? 'bg-ink text-lime font-semibold' : cell.inMonth ? 'text-ink' : 'text-muted',
+                          isToday ? 'bg-ink text-brand-bright font-semibold' : cell.inMonth ? 'text-ink' : 'text-muted',
                         )}
                       >
                         {cell.day}
@@ -1116,7 +1116,7 @@ function CalendarView({ initialId = null }) {
                             key={v.id}
                             className={cx(
                               'h-1.5 w-1.5 rounded-full',
-                              v.status === 'cancelled' ? 'bg-muted/40' : v.event_type === 'event' ? 'bg-sky-500' : 'bg-teal',
+                              v.status === 'cancelled' ? 'bg-muted/40' : v.event_type === 'event' ? 'bg-sky-500' : 'bg-brand',
                             )}
                           />
                         ))}
@@ -1139,10 +1139,10 @@ function CalendarView({ initialId = null }) {
                               v.status === 'cancelled'
                                 ? 'border-line bg-paper text-muted line-through'
                                 : v.status === 'completed'
-                                  ? 'border-teal/30 bg-teal-soft text-teal'
+                                  ? 'border-brand/30 bg-brand-soft text-brand'
                                   : isEvent
-                                    ? 'border-sky-200 bg-sky-50/70 text-ink hover:border-teal'
-                                    : 'border-line bg-white text-ink hover:border-teal',
+                                    ? 'border-sky-200 bg-sky-50/70 text-ink hover:border-brand'
+                                    : 'border-line bg-white text-ink hover:border-brand',
                             )}
                           >
                             <span className="font-semibold tabular-nums">
@@ -1176,7 +1176,7 @@ function CalendarView({ initialId = null }) {
                     <button
                       type="button"
                       onClick={() => openEntry(v)}
-                      className="text-left font-medium text-teal hover:underline"
+                      className="text-left font-medium text-brand hover:underline"
                     >
                       {v.title}
                     </button>
@@ -1205,7 +1205,7 @@ function CalendarView({ initialId = null }) {
         <div className="grid gap-2">
           {byDate[selectedDay]?.map(entry=><button key={entry.id} className="border-b border-line py-2 text-left text-sm"
             onClick={()=>{setSelectedDay(null);openEntry(entry);}}>
-            <span className="mr-2 text-teal">{entry.category}</span>{entry.title}</button>)}
+            <span className="mr-2 text-brand">{entry.category}</span>{entry.title}</button>)}
           <Button onClick={()=>{setScheduleDate(selectedDay);setSelectedDay(null);}}>+ Add to calendar</Button>
         </div>
       </Modal>}

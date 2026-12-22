@@ -60,7 +60,7 @@ export default function PropertyPlan({ property, canWrite, historyOnly }) {
       <Card
         title="Property maintenance"
         actions={
-          <a className="text-sm font-semibold text-teal" href={'#/property/' + property.id + '/floor-plan'}>
+          <a className="text-sm font-semibold text-brand" href={'#/property/' + property.id + '/floor-plan'}>
             Floor plan →
           </a>
         }
@@ -334,7 +334,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                   key={key}
                   aria-pressed={key === tool}
                   onClick={() => choose(key)}
-                  className="flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold hover:bg-white aria-pressed:bg-teal aria-pressed:text-white"
+                  className="flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold hover:bg-white aria-pressed:bg-brand aria-pressed:text-white"
                 >
                   <svg
                     width="17"
@@ -426,7 +426,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                 ))}
                 <p className="text-sm text-muted">Select a wall, door, window or square to see paint colours, notes and repairs.</p>
                 <p className="text-xs">
-                  <span className="text-orange-700">● Open work</span>　<span className="text-teal">✓ Fixed</span>
+                  <span className="text-orange-700">● Open work</span>　<span className="text-brand">✓ Fixed</span>
                 </p>
               </div>
             )}
@@ -441,7 +441,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                 {waiting.map((t) => (
                   <a
                     key={t.id}
-                    className="block break-words py-0.5 font-semibold text-teal hover:underline"
+                    className="block break-words py-0.5 font-semibold text-brand hover:underline"
                     href={'#/tasks/' + t.project_id + '/' + t.id}
                   >
                     {t.name} →
@@ -463,7 +463,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                 <Maintenance {...{ data, canWrite, refresh, spot }} />
               </>
             )}
-            <a href={'#/property/' + property.id + '/maintenance'} className="block text-sm font-semibold text-teal">
+            <a href={'#/property/' + property.id + '/maintenance'} className="block text-sm font-semibold text-brand">
               Property maintenance →
             </a>
           </aside>

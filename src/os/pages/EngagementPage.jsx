@@ -9,11 +9,11 @@ import { ErrorNotice, Loading, PageHeader, RequireServer, useFieldDefs } from '.
 import { useSession } from '../session.jsx';
 
 const root = '/api/engagement';
-const link = 'text-sm font-medium text-teal underline';
+const link = 'text-sm font-medium text-brand underline';
 const approval = (id) => '#/?approval=' + encodeURIComponent(id);
 
 const inputClass =
-  'h-9 w-full rounded-md border border-line bg-white px-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft';
+  'h-9 w-full rounded-md border border-line bg-white px-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft';
 
 const PRIMARY_TOKENS = [
   { key: 'first_name', label: 'first name', group: 'Contact' },
@@ -470,7 +470,7 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
                       onChange={(e) => setMoreFilter(e.target.value)}
                       placeholder="Filter properties…"
                       aria-label="Filter auto-fill properties"
-                      className="mb-1.5 h-8 w-full rounded-md border border-line bg-paper/60 px-2.5 text-xs focus:border-teal focus:outline-none"
+                      className="mb-1.5 h-8 w-full rounded-md border border-line bg-paper/60 px-2.5 text-xs focus:border-brand focus:outline-none"
                     />
                     <div className="max-h-60 overflow-y-auto">
                       {filteredMore.length === 0 ? (
@@ -497,7 +497,7 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
               <Button
                 size="sm"
                 variant="ghost"
-                className="text-teal"
+                className="text-brand"
                 onClick={() => setEditingAutofill(true)}
               >
                 + Add new
@@ -709,7 +709,7 @@ function AutofillEditorModal({ items, onClose, onSaved }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-ink">{it.label || it.key}</span>
-                      <code className="rounded bg-paper px-1.5 py-0.5 text-xs text-teal">{`{{${it.key}}}`}</code>
+                      <code className="rounded bg-paper px-1.5 py-0.5 text-xs text-brand">{`{{${it.key}}}`}</code>
                     </div>
                     <p className="mt-1 whitespace-pre-wrap break-words text-xs text-muted">
                       {it.value ?? it.template ?? ''}
@@ -920,7 +920,7 @@ function Engagement() {
                             disabled={busy}
                             value={p.agent || ''}
                             onChange={(e) => changeAgent(p, e.target.value)}
-                            className="h-7 max-w-[260px] rounded-md border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none"
+                            className="h-7 max-w-[260px] rounded-md border border-line bg-white px-2 text-xs text-ink focus:border-brand focus:outline-none"
                           >
                             <option value="">
                               {defaultAgent ? `Default (${agentLabel(defaultAgent, agents)})` : 'Default engagement agent'}

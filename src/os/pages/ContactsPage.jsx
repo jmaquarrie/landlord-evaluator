@@ -36,7 +36,7 @@ const PRESET_VIEWS = [
 ];
 
 const KIND_TONE = {
-  'Estate agent': 'bg-teal-soft text-teal',
+  'Estate agent': 'bg-brand-soft text-brand',
   'Letting agent': 'bg-sky-50 text-sky-800',
   Tradesperson: 'bg-orange-50 text-orange-800',
   'JV partner': 'bg-violet-50 text-violet-800',
@@ -324,7 +324,7 @@ function Contacts({ initialTab = 'contacts' }) {
         const label = co?.name || c.company;
         if (!label) return '—';
         return co?.id ? (
-          <a href={companyHref(co)} className="font-medium text-teal hover:underline">
+          <a href={companyHref(co)} className="font-medium text-brand hover:underline">
             {label}
           </a>
         ) : (
@@ -332,9 +332,9 @@ function Contacts({ initialTab = 'contacts' }) {
         );
       }
       case 'email':
-        return c.email ? <a href={'mailto:'+c.email} className="text-teal hover:underline">{c.email}</a> : '—';
+        return c.email ? <a href={'mailto:'+c.email} className="text-brand hover:underline">{c.email}</a> : '—';
       case 'phone':
-        return c.phone && !c.do_not_call ? <a href={'tel:'+c.phone} className="text-teal hover:underline">{c.phone}</a> : c.phone || '—';
+        return c.phone && !c.do_not_call ? <a href={'tel:'+c.phone} className="text-brand hover:underline">{c.phone}</a> : c.phone || '—';
       case 'trades':
       case 'tags':
         return c[key]?.length ? (
@@ -365,7 +365,7 @@ function Contacts({ initialTab = 'contacts' }) {
           onChange={(e) => { setCompanyQ(e.target.value); setCompanyLimit(PAGE_SIZE); }}
           placeholder="Search companies"
           aria-label="Search companies"
-          className="h-8 min-w-[160px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] focus:border-teal focus:bg-white focus:outline-none"
+          className="h-8 min-w-[160px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] focus:border-brand focus:bg-white focus:outline-none"
         />
         <Segmented
           size="sm"
@@ -394,17 +394,17 @@ function Contacts({ initialTab = 'contacts' }) {
                 <article
                   key={co.id}
                   onContextMenu={(e) => companyMenu(e, co)}
-                  className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-2.5 shadow-card transition hover:border-teal/40 hover:shadow-card-hover"
+                  className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-2.5 shadow-card transition hover:border-brand/40 hover:shadow-card-hover"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <a href={companyHref(co)} className="flex min-w-0 items-center gap-2 text-left font-semibold text-ink hover:text-teal hover:underline">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[11px] font-bold text-teal">{initials(co.name)}</span>
+                    <a href={companyHref(co)} className="flex min-w-0 items-center gap-2 text-left font-semibold text-ink hover:text-brand hover:underline">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">{initials(co.name)}</span>
                       <span className="truncate text-[13px]">{co.name}</span>
                     </a>
                     <div className="flex shrink-0 items-center gap-1">
                       <a
                         href={companyHref(co)}
-                        className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-semibold tabular-nums text-teal ring-1 ring-inset ring-line hover:bg-teal-soft"
+                        className="rounded-full bg-paper px-2 py-0.5 text-[11px] font-semibold tabular-nums text-brand ring-1 ring-inset ring-line hover:bg-brand-soft"
                         title="Attached contacts"
                       >
                         {count}
@@ -433,10 +433,10 @@ function Contacts({ initialTab = 'contacts' }) {
                   </div>
                   {(co.email || co.phone || co.website) && (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
-                      {co.phone && <a href={`tel:${co.phone}`} className="truncate text-teal hover:underline">{co.phone}</a>}
-                      {co.email && <a href={`mailto:${co.email}`} className="truncate text-teal hover:underline">{co.email}</a>}
+                      {co.phone && <a href={`tel:${co.phone}`} className="truncate text-brand hover:underline">{co.phone}</a>}
+                      {co.email && <a href={`mailto:${co.email}`} className="truncate text-brand hover:underline">{co.email}</a>}
                       {co.website && (
-                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="truncate text-teal hover:underline">
+                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="truncate text-brand hover:underline">
                           {co.website.replace(/^https?:\/\//i, '')}
                         </a>
                       )}
@@ -488,8 +488,8 @@ function Contacts({ initialTab = 'contacts' }) {
                 return (
                   <tr key={co.id} onContextMenu={(e) => companyMenu(e, co)} className="border-b border-line/80 last:border-0 hover:bg-paper/50">
                     <td className="whitespace-nowrap px-2.5 py-1.5">
-                      <a href={companyHref(co)} className="flex items-center gap-2 text-left font-medium text-ink hover:text-teal hover:underline">
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[10px] font-bold text-teal">{initials(co.name)}</span>
+                      <a href={companyHref(co)} className="flex items-center gap-2 text-left font-medium text-ink hover:text-brand hover:underline">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[10px] font-bold text-brand">{initials(co.name)}</span>
                         {co.name}
                       </a>
                     </td>
@@ -499,19 +499,19 @@ function Contacts({ initialTab = 'contacts' }) {
                       ) : '—'}
                     </td>
                     <td className="whitespace-nowrap px-2.5 py-1.5 tabular-nums">
-                      <a href={companyHref(co)} className="font-medium text-teal hover:underline">
+                      <a href={companyHref(co)} className="font-medium text-brand hover:underline">
                         {count}
                       </a>
                     </td>
                     <td className="whitespace-nowrap px-2.5 py-1.5">
-                      {co.email ? <a href={`mailto:${co.email}`} className="text-teal hover:underline">{co.email}</a> : '—'}
+                      {co.email ? <a href={`mailto:${co.email}`} className="text-brand hover:underline">{co.email}</a> : '—'}
                     </td>
                     <td className="whitespace-nowrap px-2.5 py-1.5">
-                      {co.phone ? <a href={`tel:${co.phone}`} className="text-teal hover:underline">{co.phone}</a> : '—'}
+                      {co.phone ? <a href={`tel:${co.phone}`} className="text-brand hover:underline">{co.phone}</a> : '—'}
                     </td>
                     <td className="whitespace-nowrap px-2.5 py-1.5">
                       {co.website ? (
-                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="text-teal hover:underline">
+                        <a href={companyUrl(co.website)} target="_blank" rel="noreferrer" className="text-brand hover:underline">
                           {co.website.replace(/^https?:\/\//i, '')}
                         </a>
                       ) : '—'}
@@ -622,7 +622,7 @@ function Contacts({ initialTab = 'contacts' }) {
                     aria-pressed={on}
                     className={cx(
                       '-mb-px whitespace-nowrap border-b-2 px-2.5 py-1.5 text-[13px] font-medium transition',
-                      on ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
+                      on ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink',
                     )}
                   >
                     {v.name} {!saved && <span className="text-[11px] tabular-nums text-muted">{viewCounts.get(v.name)}</span>}
@@ -635,7 +635,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 </span>
               );
             })}
-            <button type="button" onClick={saveView} className="shrink-0 whitespace-nowrap px-2.5 py-1.5 text-[13px] font-medium text-teal hover:text-ink">
+            <button type="button" onClick={saveView} className="shrink-0 whitespace-nowrap px-2.5 py-1.5 text-[13px] font-medium text-brand hover:text-ink">
               + Save view
             </button>
           </div>
@@ -658,7 +658,7 @@ function Contacts({ initialTab = 'contacts' }) {
               </button>
             ))}
             {session.isOwner && (
-              <a href="#/settings/lists" className="ml-1 shrink-0 whitespace-nowrap text-xs font-medium text-teal underline">
+              <a href="#/settings/lists" className="ml-1 shrink-0 whitespace-nowrap text-xs font-medium text-brand underline">
                 Edit
               </a>
             )}
@@ -672,7 +672,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 onChange={(e) => { setQ(e.target.value); setContactLimit(PAGE_SIZE); setSelected(new Set()); }}
                 placeholder="Search contacts"
                 aria-label="Search contacts"
-                className="h-8 min-w-[160px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] focus:border-teal focus:bg-white focus:outline-none"
+                className="h-8 min-w-[160px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] focus:border-brand focus:bg-white focus:outline-none"
               />
               {(q || trade || view.name !== 'All') && <Button size="sm" variant="ghost" onClick={() => {setQ(''); applyView(DEFAULT_VIEW);}}>Reset</Button>}
               <Segmented
@@ -701,7 +701,7 @@ function Contacts({ initialTab = 'contacts' }) {
                       ))}
                       {allColumns.every((c) => view.columns.includes(c.key)) && <p className="px-2.5 py-1.5 text-xs text-muted">Every field is already shown.</p>}
                       {session.isOwner && (
-                        <a href="#/settings/fields" className="mt-1 block border-t border-line px-2.5 pb-1 pt-2 text-xs font-medium text-teal">+ Create custom field</a>
+                        <a href="#/settings/fields" className="mt-1 block border-t border-line px-2.5 pb-1 pt-2 text-xs font-medium text-brand">+ Create custom field</a>
                       )}
                     </div>
                   )}
@@ -710,7 +710,7 @@ function Contacts({ initialTab = 'contacts' }) {
             </div>
             {selected.size > 0 && canWrite && (
               <div className="flex flex-wrap items-center gap-2 bg-ink px-3 py-2">
-                <span className="mr-1 text-xs font-semibold text-lime">{selected.size} selected</span>
+                <span className="mr-1 text-xs font-semibold text-brand-bright">{selected.size} selected</span>
                 <Button size="sm" variant="accent" onClick={() => patchMany(() => ({ core_team: true }))}>
                   Add to core team
                 </Button>
@@ -771,8 +771,8 @@ function Contacts({ initialTab = 'contacts' }) {
                         key={c.id}
                         onContextMenu={(e) => rowMenu(e, c)}
                         className={cx(
-                          'flex flex-col gap-1.5 rounded-xl border p-2.5 shadow-card transition hover:border-teal/40 hover:shadow-card-hover',
-                          selected.has(c.id) ? 'border-teal/50 bg-teal-soft/30' : 'border-line bg-white',
+                          'flex flex-col gap-1.5 rounded-xl border p-2.5 shadow-card transition hover:border-brand/40 hover:shadow-card-hover',
+                          selected.has(c.id) ? 'border-brand/50 bg-brand-soft/30' : 'border-line bg-white',
                         )}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -781,7 +781,7 @@ function Contacts({ initialTab = 'contacts' }) {
                               type="checkbox"
                               aria-label={`Select ${c.name}`}
                               checked={selected.has(c.id)}
-                              className="h-4 w-4 shrink-0 accent-teal"
+                              className="h-4 w-4 shrink-0 accent-brand"
                               onChange={() =>
                                 setSelected((s) => {
                                   const n = new Set(s);
@@ -802,9 +802,9 @@ function Contacts({ initialTab = 'contacts' }) {
                             <button
                               type="button"
                               onClick={() => navigate(`/contact/${c.id}`)}
-                              className="flex min-w-0 items-center gap-2 text-left font-semibold text-ink hover:text-teal hover:underline"
+                              className="flex min-w-0 items-center gap-2 text-left font-semibold text-ink hover:text-brand hover:underline"
                             >
-                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[11px] font-bold text-teal">
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
                                 {initials(c.name)}
                               </span>
                               <span className="truncate text-[13px]">{c.name}</span>
@@ -832,7 +832,7 @@ function Contacts({ initialTab = 'contacts' }) {
                           )}
                           {companyLabel && (
                             co?.id ? (
-                              <a href={companyHref(co)} className="truncate font-medium text-teal hover:underline">
+                              <a href={companyHref(co)} className="truncate font-medium text-brand hover:underline">
                                 {companyLabel}
                               </a>
                             ) : (
@@ -842,8 +842,8 @@ function Contacts({ initialTab = 'contacts' }) {
                         </div>
                         {(c.phone || c.email) && (
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
-                            {c.phone && <a href={`tel:${c.phone}`} className="truncate text-teal hover:underline">{c.phone}</a>}
-                            {c.email && <a href={`mailto:${c.email}`} className="truncate text-teal hover:underline">{c.email}</a>}
+                            {c.phone && <a href={`tel:${c.phone}`} className="truncate text-brand hover:underline">{c.phone}</a>}
+                            {c.email && <a href={`mailto:${c.email}`} className="truncate text-brand hover:underline">{c.email}</a>}
                           </div>
                         )}
                         {(c.trades?.length > 0 || c.tags?.length > 0) && (
@@ -875,7 +875,7 @@ function Contacts({ initialTab = 'contacts' }) {
                           type="checkbox"
                           aria-label="Select visible contacts"
                           checked={allSelected}
-                          className="h-4 w-4 accent-teal"
+                          className="h-4 w-4 accent-brand"
                           onChange={() => setSelected(allSelected ? new Set() : new Set(visible.map((r) => r.id)))}
                         />
                       </th>
@@ -910,14 +910,14 @@ function Contacts({ initialTab = 'contacts' }) {
                       <tr
                         key={c.id}
                         onContextMenu={(e) => rowMenu(e, c)}
-                        className={cx('border-b border-line/80 last:border-0 hover:bg-paper/50', selected.has(c.id) && 'bg-teal-soft/40')}
+                        className={cx('border-b border-line/80 last:border-0 hover:bg-paper/50', selected.has(c.id) && 'bg-brand-soft/40')}
                       >
                         <td className="px-2.5 py-1.5">
                           <input
                             type="checkbox"
                             aria-label={`Select ${c.name}`}
                             checked={selected.has(c.id)}
-                            className="h-4 w-4 accent-teal"
+                            className="h-4 w-4 accent-brand"
                             onChange={() =>
                               setSelected((s) => {
                                 const n = new Set(s);
@@ -940,8 +940,8 @@ function Contacts({ initialTab = 'contacts' }) {
                         </td>
                         <td className="whitespace-nowrap px-2.5 py-1.5">
                           <div className="flex items-center gap-1.5">
-                            <button type="button" onClick={() => navigate(`/contact/${c.id}`)} className="flex items-center gap-2 text-left font-medium text-ink hover:text-teal hover:underline">
-                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[10px] font-bold text-teal">
+                            <button type="button" onClick={() => navigate(`/contact/${c.id}`)} className="flex items-center gap-2 text-left font-medium text-ink hover:text-brand hover:underline">
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[10px] font-bold text-brand">
                                 {initials(c.name)}
                               </span>
                               <span className="min-w-0 truncate">{c.name}
@@ -1171,7 +1171,7 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
       <div className="space-y-4">
         <ErrorNotice error={error} />
         <div className="grid gap-3 sm:grid-cols-2">
-          {!isEdit && isOwner && <label className="cursor-pointer rounded-xl border border-dashed border-teal p-3 text-sm text-teal sm:col-span-2">
+          {!isEdit && isOwner && <label className="cursor-pointer rounded-xl border border-dashed border-brand p-3 text-sm text-brand sm:col-span-2">
             {scanning?'Reading photo…':'Scan contact with AI'} · Send photo to your selected agent and review before saving
             <input className="block w-full text-xs" type="file" accept="image/*" capture="environment" disabled={scanning} onChange={e=>scan(e.target.files[0])}/>
           </label>}

@@ -208,7 +208,7 @@ function Overview({ p, canWrite, reload }) {
           <Row label="Bought" value={dayMonth(p.acquired_on)} />
           <Row label="Purchase price" value={money(p.purchase_price)} />
           <Row label="UPRN" value={p.uprn || '—'} />
-          <Row label="Letting agent" value={agent.data ? <a className="text-teal underline" href={`#/contact/${agent.data.id}`}>{agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
+          <Row label="Letting agent" value={agent.data ? <a className="text-brand underline" href={`#/contact/${agent.data.id}`}>{agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
           <Row label="Calendar" value={p.calendar_target === 'personal' ? 'Personal' : p.calendar_target === 'work' ? 'Work' : 'Default'} />
           {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
         </Card>
@@ -283,7 +283,7 @@ function PropertyEmails({ p }) {
       className="[&>header]:px-4 [&>header]:pt-3"
       title="Emails"
       subtitle={`Linked to ${p.name}`}
-      actions={<a href="#/email" className="text-xs font-medium text-teal hover:underline">Open Email →</a>}
+      actions={<a href="#/email" className="text-xs font-medium text-brand hover:underline">Open Email →</a>}
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
         <input
@@ -292,7 +292,7 @@ function PropertyEmails({ p }) {
           onChange={(ev) => setQ(ev.target.value)}
           placeholder="Search property emails"
           aria-label="Search property emails"
-          className="h-8 min-w-[180px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] focus:border-teal focus:bg-white focus:outline-none"
+          className="h-8 min-w-[180px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] focus:border-brand focus:bg-white focus:outline-none"
         />
         <Segmented
           size="sm"
@@ -344,7 +344,7 @@ function PropertyEmails({ p }) {
                     <Button size="sm" variant="ghost" onClick={() => toggleExpand(e)}>
                       {isOpen ? 'Hide' : 'Preview'}
                     </Button>
-                    <a href={`#/email/${e.id}`} className="text-xs font-medium text-teal hover:underline">
+                    <a href={`#/email/${e.id}`} className="text-xs font-medium text-brand hover:underline">
                       Open →
                     </a>
                   </div>
@@ -421,7 +421,7 @@ function PropertyLogCard({ propertyId }) {
                     {entry.run_id && (
                       <a
                         href={`#/recipes/runs/${encodeURIComponent(entry.run_id)}`}
-                        className="font-medium text-teal hover:underline"
+                        className="font-medium text-brand hover:underline"
                       >
                         View recipe run →
                       </a>
@@ -430,7 +430,7 @@ function PropertyLogCard({ propertyId }) {
                       <button
                         type="button"
                         onClick={() => setOpenCallId(entry.call_id)}
-                        className="font-medium text-teal hover:underline"
+                        className="font-medium text-brand hover:underline"
                       >
                         Open call transcript →
                       </button>
@@ -502,8 +502,8 @@ function PropertyMapCard({ p }) {
     tiles.on('tileerror', () => setTileError(true)).addTo(map);
     const pinHtml =
       '<svg width="26" height="34" viewBox="0 0 26 34" xmlns="http://www.w3.org/2000/svg">' +
-      '<path d="M13 0C5.8 0 0 5.8 0 13c0 9.6 13 21 13 21s13-11.4 13-21C26 5.8 20.2 0 13 0z" fill="#0b705c" stroke="#ffffff" stroke-width="2"/>' +
-      '<circle cx="13" cy="13" r="4.5" fill="#d9f99d"/>' +
+      '<path d="M13 0C5.8 0 0 5.8 0 13c0 9.6 13 21 13 21s13-11.4 13-21C26 5.8 20.2 0 13 0z" fill="#C2410C" stroke="#ffffff" stroke-width="2"/>' +
+      '<circle cx="13" cy="13" r="4.5" fill="#FFF0EA"/>' +
       '</svg>';
     const marker = L.marker([lat, lon], {
       icon: L.divIcon({
@@ -541,7 +541,7 @@ function PropertyMapCard({ p }) {
               href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(p.postcode)}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-block text-xs font-medium text-teal underline"
+              className="inline-block text-xs font-medium text-brand underline"
             >
               Search OpenStreetMap ↗
             </a>
@@ -596,7 +596,7 @@ function PhotoTile({ photo, onOpen, onDelete, canWrite }) {
       <button
         type="button"
         onClick={() => onOpen(photo)}
-        className="block aspect-[4/3] w-full overflow-hidden text-left focus:outline-none focus:ring-2 focus:ring-teal"
+        className="block aspect-[4/3] w-full overflow-hidden text-left focus:outline-none focus:ring-2 focus:ring-brand"
         title={photo.filename}
       >
         {url ? (
@@ -710,9 +710,9 @@ function MainPhotoCard({ p, canWrite, reload }) {
           onClick={() => input.current?.click()}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); upload(e.dataTransfer.files[0]); }}
-          className="flex h-32 w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line bg-paper text-sm text-muted hover:border-teal hover:text-ink"
+          className="flex h-32 w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line bg-paper text-sm text-muted hover:border-brand hover:text-ink"
         >
-          <strong className="text-teal">{busy ? 'Uploading…' : '+ Add photo'}</strong>
+          <strong className="text-brand">{busy ? 'Uploading…' : '+ Add photo'}</strong>
           <span className="text-xs">Choose or drop an image</span>
         </button>
       )}
@@ -785,7 +785,7 @@ function PropertyPhotos({ p, canWrite, reload }) {
 
   return (
     <section
-      className={cx('rounded-lg border border-line bg-white p-3 sm:p-4', dragging && 'border-teal bg-teal-soft/20')}
+      className={cx('rounded-lg border border-line bg-white p-3 sm:p-4', dragging && 'border-brand bg-brand-soft/20')}
       onDragOver={(e) => {
         if (!canWrite) return;
         e.preventDefault();
@@ -865,7 +865,7 @@ function AgentCard({ p, agent, canWrite, onSet }) {
   if (!agent) return <Card title="Letting agent"><Loading /></Card>;
   return (
     <Card title="Letting agent" actions={canWrite && <Button size="sm" variant="ghost" onClick={onSet}>Change</Button>}>
-      <a href={`#/contact/${agent.id}`} className="font-medium text-teal hover:underline">{agent.company || agent.name}</a>
+      <a href={`#/contact/${agent.id}`} className="font-medium text-brand hover:underline">{agent.company || agent.name}</a>
       <div className="mt-1 text-sm text-muted">{[agent.company ? agent.name : null, agent.email, agent.phone].filter(Boolean).join(' · ')}</div>
       {session.isOwner && (
         <div className="mt-4">
@@ -1138,7 +1138,7 @@ function Money({ p }) {
             { key: 'description', label: 'Description' },
             { key: 'capital_or_revenue', label: 'Type', render: (l) => (l.capital_or_revenue === 'capital' ? <Tag>capital</Tag> : '—') },
             { key: 'entity_id', label: 'Booked to', render: (l) => <EntityChip id={l.entity_id} /> },
-            { key: 'amount', label: 'Amount', align: 'right', render: (l) => <span className={l.amount < 0 ? 'text-ink' : 'text-teal'}>{money(l.amount)}</span> },
+            { key: 'amount', label: 'Amount', align: 'right', render: (l) => <span className={l.amount < 0 ? 'text-ink' : 'text-brand'}>{money(l.amount)}</span> },
           ]} />
       </Card>
     </div>

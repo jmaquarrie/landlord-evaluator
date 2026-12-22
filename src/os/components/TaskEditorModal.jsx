@@ -14,7 +14,7 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActivityButton } from './Activity.jsx';
 
 const options = (obj) => Object.entries(obj).map(([value, label]) => ({ value, label }));
-const box = 'h-9 min-w-0 rounded-md border border-line bg-white px-2.5 text-sm focus:border-teal';
+const box = 'h-9 min-w-0 rounded-md border border-line bg-white px-2.5 text-sm focus:border-brand';
 
 export default function TaskEditorModal({
   task,
@@ -242,7 +242,7 @@ export default function TaskEditorModal({
             <TextInput label="Due date" type="date" {...field('due_on')} />
           </div>
           {loc && <div className="space-y-2 text-sm">
-            <a className="font-semibold text-teal" onClick={close} href={'#/property/'+loc.propertyId+'/floor-plan?floor='+encodeURIComponent(loc.floorId)+'&spot='+encodeURIComponent(loc.key)}>{loc.label} →</a>
+            <a className="font-semibold text-brand" onClick={close} href={'#/property/'+loc.propertyId+'/floor-plan?floor='+encodeURIComponent(loc.floorId)+'&spot='+encodeURIComponent(loc.key)}>{loc.label} →</a>
             {form.state === 'done' && !task.done_at && <TextArea rows={3} label="Repair notes (optional)" value={fixNotes} onChange={setFixNotes}/>}
           </div>}
           <TextArea rows={2} label="Description" placeholder="Add notes or instructions…" {...field('description')} />
@@ -417,7 +417,7 @@ function TaskEmails({ data, canWrite, onChange }) {
       <ul className="space-y-1">
         {linked.map((e) => (
           <li key={e.id} className="flex items-center gap-2 text-sm">
-            <a className="min-w-0 flex-1 truncate font-medium text-teal hover:underline" href={'#/email/' + e.id}>{e.subject}</a>
+            <a className="min-w-0 flex-1 truncate font-medium text-brand hover:underline" href={'#/email/' + e.id}>{e.subject}</a>
             <span className="shrink-0 text-xs text-muted">{e.from}{e.at ? ' · ' + when(e.at) : ''}</span>
             {canWrite && <button type="button" aria-label={'Remove ' + e.subject} className="shrink-0 text-xs text-muted hover:text-rose-700" onClick={() => save(linked.filter((x) => x.id !== e.id))}>×</button>}
           </li>
@@ -471,7 +471,7 @@ function TaskContacts({ taskId, canWrite }) {
           const c = contactOf(l.contact_id);
           return (
             <li key={l.id} className="flex items-center gap-2 text-sm">
-              <a className="min-w-0 flex-1 truncate font-medium text-teal hover:underline" href={'#/contact/' + l.contact_id}>{c?.name || '…'}</a>
+              <a className="min-w-0 flex-1 truncate font-medium text-brand hover:underline" href={'#/contact/' + l.contact_id}>{c?.name || '…'}</a>
               <span className="shrink-0 text-xs text-muted">{[c?.kind, c?.phone || c?.email].filter(Boolean).join(' · ')}</span>
               {canWrite && <button type="button" aria-label={'Remove ' + (c?.name || 'contact')} className="shrink-0 text-xs text-muted hover:text-rose-700"
                 onClick={() => act(() => api.del('/api/record-links/' + l.id))}>×</button>}

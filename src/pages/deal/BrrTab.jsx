@@ -140,7 +140,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               <p className="text-xs text-amber-800">Requested loan exceeds the rent or LTV limit. Estimated minimum deposit {gbp(b.price - Math.min(b.icrLoan,b.price*A.refi.ltv))}.</p>}
             <div>
               <NumberInput label="Refurb cost" kind="money" value={deal.refurbCost} onChange={(v) => update({ refurbCost: v })} hint={`+${pct(A.refurb.contingencyPct, 0)} contingency added`} />
-              <button type="button" className="mt-1 text-xs font-medium text-teal hover:underline" onClick={() => setShowEstimator((s) => !s)}>
+              <button type="button" className="mt-1 text-xs font-medium text-brand hover:underline" onClick={() => setShowEstimator((s) => !s)}>
                 {showEstimator ? 'Hide estimator' : 'Estimate works'}
               </button>
             </div>
@@ -184,7 +184,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                 {b.directMortgage
                   ? `Direct mortgage from day 1 · ${pct(b.price ? b.refiLoan/b.price : 0, 1)} LTV at ${pct(A.refi.rate, 1)}${A.refi.productFeePct ? ` · ${pct(A.refi.productFeePct, 1)} arrangement fee` : ''} · no bridge or refinance fees.`
                   : `Bridging ${pct(A.bridging.ltv, 0)} at ${pct(A.bridging.monthlyRate, 2)}/mo · refinance ${pct(A.refi.ltv, 0)} LTV at ${pct(A.refi.rate, 1)}.`}{' '}
-                <a href="#/assumptions" className="font-medium text-teal hover:underline">
+                <a href="#/assumptions" className="font-medium text-brand hover:underline">
                   Change
                 </a>
               </div>
@@ -206,7 +206,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
         </Card>
 
         {needsAppraisal ? <Card title="Before modelling returns" info="Complete the deal inputs to see your cashflow, maximum offer and stress test.">
-          <ul className="space-y-2 text-sm text-teal">
+          <ul className="space-y-2 text-sm text-brand">
             <li><a href={'#/deal/'+deal.id+'/evidence'}>Check local sold prices and the EPC →</a></li>
             <li><a href="#/rents">Compare asking rents →</a></li>
             <li><a href={'#/deal/'+deal.id+'/viewing'}>Plan a viewing →</a></li>
@@ -382,7 +382,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                   {offerRows.map((r) => (
                     <tr
                       key={r.key}
-                      className={r.isCurrent ? 'border-t border-line bg-teal-soft/40 font-medium' : 'border-t border-line'}
+                      className={r.isCurrent ? 'border-t border-line bg-brand-soft/40 font-medium' : 'border-t border-line'}
                     >
                       <td className="py-2">
                         <span className="text-ink">{r.label}</span>
@@ -390,7 +390,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                       </td>
                       <td className="py-2 text-right tabular-nums">{gbp(r.offerPrice)}</td>
                       <td className="py-2 text-right tabular-nums text-muted">{gbp(r.stampDuty)}</td>
-                      <td className={`py-2 text-right tabular-nums ${r.moneyLeftIn <= buyBox.maxLeftIn ? 'text-teal font-medium' : 'text-rose-700'}`}>
+                      <td className={`py-2 text-right tabular-nums ${r.moneyLeftIn <= buyBox.maxLeftIn ? 'text-emerald-700 font-medium' : 'text-rose-700'}`}>
                         {gbp(r.moneyLeftIn)}
                       </td>
                       <td className={`py-2 text-right tabular-nums ${r.monthly >= 0 ? 'text-ink' : 'text-rose-700'}`}>
@@ -403,7 +403,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                         className={cx(
                           'py-2 text-right tabular-nums',
                           r.irrInfinite || r.meetsTargetIrr
-                            ? 'font-medium text-teal'
+                            ? 'font-medium text-brand'
                             : r.irrPct != null
                               ? 'text-rose-700'
                               : 'text-muted',
@@ -433,7 +433,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                     <CartesianGrid stroke="#e2e8f0" vertical={false} />
                     <XAxis dataKey="offerPrice" tickFormatter={gbpK} tick={{ fontSize: 11, fill: '#5B6660' }} stroke="#E7E5DD" />
                     <YAxis yAxisId="left" tickFormatter={gbpK} tick={{ fontSize: 11, fill: '#5B6660' }} stroke="#E7E5DD" width={54} />
-                    <YAxis yAxisId="right" orientation="right" tickFormatter={(v) => `${v}%`} tick={{ fontSize: 11, fill: '#0B7A5E' }} stroke="#E7E5DD" width={42} />
+                    <YAxis yAxisId="right" orientation="right" tickFormatter={(v) => `${v}%`} tick={{ fontSize: 11, fill: '#64707D' }} stroke="#E7E5DD" width={42} />
                     <Tooltip
                       formatter={(val, name) => {
                         if (name === 'Cash left in') return [gbp(val), name];
@@ -451,9 +451,9 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                       label={{ value: `Target ${targetIrrPct}%`, position: 'insideTopRight', fill: '#B45309', fontSize: 10 }}
                     />
                     <Bar yAxisId="left" isAnimationActive={false} dataKey="moneyLeftIn" name="Cash left in" fill="#18221D" radius={[3, 3, 0, 0]} />
-                    <Line yAxisId="right" isAnimationActive={false} type="monotone" dataKey="roiPct" name="ROI %" stroke="#0B7A5E" strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
-                    <Line yAxisId="right" isAnimationActive={false} type="monotone" dataKey="irrPct" name="10y IRR %" stroke="#0F766E" strokeDasharray="4 3" strokeWidth={2} dot={{ r: 3 }} connectNulls />
-                    <Line yAxisId="left" isAnimationActive={false} type="monotone" dataKey="monthly" name="Monthly cashflow" stroke="#84cc16" strokeWidth={2} dot={{ r: 2.5 }} />
+                    <Line yAxisId="right" isAnimationActive={false} type="monotone" dataKey="roiPct" name="ROI %" stroke="#C2410C" strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
+                    <Line yAxisId="right" isAnimationActive={false} type="monotone" dataKey="irrPct" name="10y IRR %" stroke="#7C3AED" strokeDasharray="4 3" strokeWidth={2} dot={{ r: 3 }} connectNulls />
+                    <Line yAxisId="left" isAnimationActive={false} type="monotone" dataKey="monthly" name="Monthly cashflow" stroke="#2F6FB3" strokeWidth={2} dot={{ r: 2.5 }} />
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>

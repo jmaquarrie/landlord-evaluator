@@ -66,7 +66,7 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions }) {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <div className="min-w-0">
-        {eyebrow && <div className="text-[10.5px] font-semibold uppercase tracking-wide text-teal">{eyebrow}</div>}
+        {eyebrow && <div className="text-[10.5px] font-semibold uppercase tracking-wide text-brand">{eyebrow}</div>}
         <div className="flex items-center gap-1.5">
           <h1 className="min-w-0 break-words font-display text-lg font-bold leading-tight tracking-tight text-ink sm:text-xl">{title}</h1>
           {info && <Info>{info}</Info>}
@@ -198,7 +198,7 @@ export function CustomFieldInputs({ defs, value = {}, onChange }) {
                     return (
                       <button key={o.value} type="button" aria-pressed={on}
                         onClick={() => set(d.key, on ? (v || []).filter((x) => x !== o.value) : [...(v || []), o.value])}
-                        className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', on ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white')}>
+                        className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', on ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white')}>
                         {o.label}
                       </button>
                     );
@@ -330,7 +330,7 @@ function ProposeTask({ finding, attachment, projectId }) {
     return (
       <p role="status" className="mt-2">
         Queued for approval.{' '}
-        <a className="font-semibold text-teal underline" href={'#/?approval=' + queued}>
+        <a className="font-semibold text-brand underline" href={'#/?approval=' + queued}>
           Review on Today →
         </a>
       </p>
@@ -383,7 +383,7 @@ function Review({ attachment, entity_id, projectId, config }) {
     return (
       <p className="my-2 text-xs text-muted">
         Weekly totals come from your records.{' '}
-        <a href="#/settings/ai" className="text-teal underline">
+        <a href="#/settings/ai" className="text-brand underline">
           Set up AI reviews
         </a>
       </p>
@@ -413,7 +413,7 @@ function Review({ attachment, entity_id, projectId, config }) {
           {items.map((i, n) => (
             <div className="mt-3 border-t border-line pt-3" key={n}>
               {i.path ? (
-                <a className="font-semibold text-teal underline" href={i.path}>
+                <a className="font-semibold text-brand underline" href={i.path}>
                   {i.title}
                 </a>
               ) : (
@@ -421,7 +421,7 @@ function Review({ attachment, entity_id, projectId, config }) {
               )}
               {i.facts && <p className="mt-1 text-xs tabular-nums text-muted">{i.facts}</p>}
               <p className="mt-1">{i.finding}</p>
-              {i.quote && <blockquote className="my-1 border-l-2 border-teal pl-3">“{i.quote}”</blockquote>}
+              {i.quote && <blockquote className="my-1 border-l-2 border-brand pl-3">“{i.quote}”</blockquote>}
               <p className="text-muted">{i.next}</p>
               {(projectId || i.projectId) && (
                 <ProposeTask finding={i} attachment={attachment} projectId={projectId || i.projectId} />
@@ -542,15 +542,15 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
             <TextInput label="Tags (optional)" placeholder="certificate, gas" value={tags} onChange={setTags} className="w-48 text-left" />
             <Button disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Working…' : 'Choose files'}</Button>
             {recordType==='deal' && <>
-              <label className="cursor-pointer text-sm text-teal">Take photo<input className="hidden" type="file" accept="image/*" capture="environment" onChange={e=>upload(e.target.files)}/></label>
-              <label className="cursor-pointer text-sm text-teal">Voice note<input className="hidden" type="file" accept="audio/*" capture="user" onChange={e=>upload(e.target.files)}/></label>
+              <label className="cursor-pointer text-sm text-brand">Take photo<input className="hidden" type="file" accept="image/*" capture="environment" onChange={e=>upload(e.target.files)}/></label>
+              <label className="cursor-pointer text-sm text-brand">Voice note<input className="hidden" type="file" accept="audio/*" capture="user" onChange={e=>upload(e.target.files)}/></label>
             </>}
             {canDrive && <Button disabled={busy} onClick={fromDrive}>From Google Drive</Button>}
             {drive.data?.connected && <Button disabled={busy} onClick={() => showShared(true)}>Files shared with NectarOS</Button>}
             {shared && <Suspense fallback={<Spinner />}><DriveFiles onClose={() => showShared(false)} onPick={attachPicked} /></Suspense>}
           </div>
           {session.isOwner && drive.data && !canDrive && (
-            <p className="mt-2 text-xs text-muted">Attach from Google Drive: <a className="text-teal underline" href="#/settings/drive">check Drive settings</a></p>
+            <p className="mt-2 text-xs text-muted">Attach from Google Drive: <a className="text-brand underline" href="#/settings/drive">check Drive settings</a></p>
           )}
           <input ref={input} type="file" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
         </div>
@@ -564,7 +564,7 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
           <ul className="divide-y divide-line">
             {hits.map((h) => (
               <li key={h.id} className="py-2.5">
-                <button type="button" className="text-left text-sm font-medium text-teal hover:underline" onClick={() => openAttachment(h).catch(setError)}>{h.filename}</button>
+                <button type="button" className="text-left text-sm font-medium text-brand hover:underline" onClick={() => openAttachment(h).catch(setError)}>{h.filename}</button>
                 {h.record_type !== recordType && <span className="ml-2 text-xs text-muted">from a {h.record_type}</span>}
                 {h.passages?.slice(0, 2).map((p, i) => <p key={i} className="mt-1 line-clamp-2 text-xs text-muted">…{p}…</p>)}
               </li>
@@ -578,7 +578,7 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
           {files.data.map((a) => (
             <li key={a.id} className={cx('flex items-center gap-2', compact ? 'py-1.5 text-xs' : 'flex-wrap gap-3 py-2.5')}>
               {!compact && <Thumb att={a} />}
-              <button type="button" className={cx('min-w-0 flex-1 truncate text-left font-medium text-teal hover:underline', compact ? 'text-xs' : 'text-sm')} onClick={() => open(a).catch(setError)}>
+              <button type="button" className={cx('min-w-0 flex-1 truncate text-left font-medium text-brand hover:underline', compact ? 'text-xs' : 'text-sm')} onClick={() => open(a).catch(setError)}>
                 {a.filename}
               </button>
               {!compact && a.tags?.map((t) => <Tag key={t}>{t}</Tag>)}
@@ -674,7 +674,7 @@ export function ConnectPanel() {
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" variant="primary" disabled={busy}>Sign in</Button>
                 {session.magicLinks && (
-                  <button type="button" className="text-sm font-medium text-teal underline" disabled={busy || !email.trim()}
+                  <button type="button" className="text-sm font-medium text-brand underline" disabled={busy || !email.trim()}
                     onClick={() => run(async () => setLinkSent((await session.requestLink(email)).message))}>
                     Email me a sign-in link instead
                   </button>
@@ -711,7 +711,7 @@ export function SignInLink() {
         {error ? (
           <>
             <ErrorNotice error={error} />
-            <a className="mt-3 inline-block text-sm font-medium text-teal underline" href="#/">Go to sign in</a>
+            <a className="mt-3 inline-block text-sm font-medium text-brand underline" href="#/">Go to sign in</a>
           </>
         ) : <Spinner label="Checking the link" />}
       </Card>

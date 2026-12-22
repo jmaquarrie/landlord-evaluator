@@ -88,7 +88,7 @@ const cash = (n) => (n == null ? 'Unknown' : money(n));
 
 function SparkleIcon() {
   return (
-    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-teal-soft text-teal" aria-hidden="true">
+    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand" aria-hidden="true">
       <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor">
         <path d="M10 2.25 11.75 7.5 17 9.25l-5.25 1.75L10 16.25 8.25 11 3 9.25 8.25 7.5 10 2.25ZM15.5 13.25l.75 2 2 .75-2 .75-.75 2-.75-2-2-.75 2-.75.75-2Z" />
       </svg>
@@ -99,15 +99,15 @@ function SparkleIcon() {
 function KpiLink({ onReview, expanded, href, label, value, hint, tone = 'neutral' }) {
   const cards=useContext(DayContext);
   const closed=cards?.hidden.includes(label);
-  const valueTone = tone === 'danger' ? 'text-rose-700' : tone === 'accent' ? 'text-teal' : 'text-ink';
+  const valueTone = tone === 'danger' ? 'text-rose-700' : tone === 'accent' ? 'text-brand' : 'text-ink';
   return (
     <section
       onClick={e=>{if(!e.target.closest('button,a')) { if(closed) cards.toggle(label); else onReview?.(); }}}
-      className={cx("group min-w-0 rounded-2xl border border-line bg-white px-3.5 py-2.5 shadow-card transition hover:border-teal/50 hover:shadow-card-hover",closed && 'cursor-pointer self-start')}
+      className={cx("group min-w-0 rounded-2xl border border-line bg-white px-3.5 py-2.5 shadow-card transition hover:border-brand/50 hover:shadow-card-hover",closed && 'cursor-pointer self-start')}
     >
       <button type="button" aria-expanded={onReview && !closed ? expanded : !closed} onClick={()=>onReview && !closed ? onReview() : cards ? cards.toggle(label) : location.hash=href} className="flex w-full items-center justify-between gap-1">
         <span className="truncate text-[10.5px] font-semibold uppercase tracking-wide text-muted">{label}</span>
-        <span className="text-[11px] text-muted/60 transition group-hover:translate-x-0.5 group-hover:text-teal" aria-hidden="true">{closed?'▸':'▾'}</span>
+        <span className="text-[11px] text-muted/60 transition group-hover:translate-x-0.5 group-hover:text-brand" aria-hidden="true">{closed?'▸':'▾'}</span>
       </button>
       {!closed && <a className="block" href={href} onClick={onReview ? e=>{e.preventDefault();onReview();} : undefined}>
       <div className={cx('mt-0.5 truncate font-display text-xl font-bold leading-tight tabular-nums', valueTone)}>
@@ -181,17 +181,17 @@ function TodayBriefing() {
     <Card
       title="Business briefing"
       info="Cash reconciled with Finance & property net worth"
-      actions={<a href="#/finance/bank" className="text-xs font-medium text-teal hover:underline">Finance &amp; bank →</a>}
+      actions={<a href="#/finance/bank" className="text-xs font-medium text-brand hover:underline">Finance &amp; bank →</a>}
     >
       {!forecasts.length ? (
         <p className="text-[13px] text-muted">
-          Add an owning entity in <a href="#/portfolio" className="text-teal hover:underline">Portfolio</a> to track cash available.
+          Add an owning entity in <a href="#/portfolio" className="text-brand hover:underline">Portfolio</a> to track cash available.
         </p>
       ) : (
         <div className="rounded-xl border border-line bg-paper/60 px-3.5 py-2.5">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div className="grid w-full gap-2 sm:grid-cols-2">
-              {enrichedForecasts.map(f => <a key={f.entity_id} href={`#/entity/${f.entity_id}`} className="rounded-xl border border-line bg-white p-3 hover:border-teal">
+              {enrichedForecasts.map(f => <a key={f.entity_id} href={`#/entity/${f.entity_id}`} className="rounded-xl border border-line bg-white p-3 hover:border-brand">
                 <div className="text-xs text-muted">Cash in bank · {f.name}</div>
                 <strong className="text-xl tabular-nums">{cash(f.bankCash)}</strong>
               </a>)}
@@ -208,7 +208,7 @@ function TodayBriefing() {
                   'rounded-full border px-2.5 py-0.5 font-semibold',
                   knownForecasts.length > 0 && totalAvailable < 0
                     ? 'border-rose-200 bg-rose-50 text-rose-700'
-                    : 'border-teal/20 bg-teal-soft text-teal',
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-700',
                 )}
                 title="Bank cash minus reserves and active project commitments"
               >
@@ -226,7 +226,7 @@ function TodayBriefing() {
               <div className="mt-1 divide-y divide-line/70">
                 {enrichedForecasts.map((f) => (
                   <div key={f.entity_id} className="flex flex-wrap items-center justify-between gap-x-2 py-1 tabular-nums">
-                    <a href={`#/entity/${f.entity_id}`} className="font-medium text-teal hover:underline">{f.name}</a>
+                    <a href={`#/entity/${f.entity_id}`} className="font-medium text-brand hover:underline">{f.name}</a>
                     <span className="text-muted">
                       Bank {cash(f.bankCash)} · Res/Proj {money(f.reservedTotal)} ·{' '}
                       <strong className={f.avail != null && f.avail < 0 ? 'text-rose-700' : 'text-ink'}>
@@ -252,7 +252,7 @@ function TodayBriefing() {
       <div className="mt-3 border-t border-line pt-2.5">
         <div className="mb-1.5 flex items-baseline justify-between gap-2">
           <span className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Net worth by property</span>
-          <a href="#/portfolio" className="text-xs font-semibold tabular-nums text-teal hover:underline">
+          <a href="#/portfolio" className="text-xs font-semibold tabular-nums text-brand hover:underline">
             {knownProps.length > 0 ? `${money(totalPropEquity)} equity · All →` : 'Portfolio →'}
           </a>
         </div>
@@ -268,14 +268,14 @@ function TodayBriefing() {
                 <li key={p.property_id}>
                   <a href={`#/property/${p.property_id}/value`} className="group block rounded-lg px-1 py-0.5 transition hover:bg-paper/80">
                     <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
-                      <span className="min-w-0 truncate font-medium text-ink group-hover:text-teal">{p.name}</span>
+                      <span className="min-w-0 truncate font-medium text-ink group-hover:text-brand">{p.name}</span>
                       <span className={cx('shrink-0 font-semibold tabular-nums', p.equity != null && p.equity < 0 ? 'text-rose-700' : 'text-ink')}>
                         {p.equity != null ? money(p.equity) : 'Unknown'}
                       </span>
                     </div>
                     <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-paper ring-1 ring-inset ring-line/60">
                       <div
-                        className={cx('h-full rounded-full', p.equity != null && p.equity < 0 ? 'bg-rose-500' : 'bg-gradient-to-r from-teal to-emerald-500')}
+                        className={cx('h-full rounded-full', p.equity != null && p.equity < 0 ? 'bg-rose-500' : 'bg-brand')}
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -295,7 +295,7 @@ function TodayBriefing() {
             </a>
           )}
           {waiting.length > 0 && (
-            <a href="#/email" className="inline-flex items-center gap-1 rounded-full border border-line bg-paper px-2.5 py-0.5 font-medium text-ink hover:border-teal">
+            <a href="#/email" className="inline-flex items-center gap-1 rounded-full border border-line bg-paper px-2.5 py-0.5 font-medium text-ink hover:border-brand">
               {waiting.length} waiting on reply →
             </a>
           )}
@@ -354,7 +354,7 @@ function WeeklySummaryCard() {
       subtitle={item ? `Week ${item.week_key} · ${new Date(item.generated_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Generated weekly on Friday at 6pm'}
       actions={
         <div className="flex items-center gap-2">
-          <a href="#/dashboards" className="text-xs font-medium text-teal hover:underline">Full analytics →</a>
+          <a href="#/dashboards" className="text-xs font-medium text-brand hover:underline">Full analytics →</a>
           <Button size="sm" disabled={refreshing || summary.loading} onClick={() => refresh(Boolean(hasCurrentWeek))}>
             {refreshing ? 'Generating…' : hasCurrentWeek ? '↻ Refresh' : 'Generate'}
           </Button>
@@ -381,17 +381,17 @@ function WeeklySummaryCard() {
       )}
       {(m.income != null || m.net != null || m.equity != null) && (
         <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-line pt-2.5 text-xs">
-          <button type="button" aria-pressed={detail==='income'} onClick={()=>setDetail(detail==='income'?null:'income')} className="rounded-lg border border-line bg-paper/70 px-2.5 py-1 tabular-nums hover:border-teal aria-pressed:ring-1 aria-pressed:ring-teal">
+          <button type="button" aria-pressed={detail==='income'} onClick={()=>setDetail(detail==='income'?null:'income')} className="rounded-lg border border-line bg-paper/70 px-2.5 py-1 tabular-nums hover:border-brand aria-pressed:ring-1 aria-pressed:ring-brand">
             <span className="text-muted">Income: </span>
             <strong className="text-ink">{money(m.income)}</strong>
           </button>
-          <button type="button" aria-pressed={detail==='costs'} onClick={()=>setDetail(detail==='costs'?null:'costs')} className="rounded-lg border border-line bg-paper/70 px-2.5 py-1 tabular-nums hover:border-teal aria-pressed:ring-1 aria-pressed:ring-teal">
+          <button type="button" aria-pressed={detail==='costs'} onClick={()=>setDetail(detail==='costs'?null:'costs')} className="rounded-lg border border-line bg-paper/70 px-2.5 py-1 tabular-nums hover:border-brand aria-pressed:ring-1 aria-pressed:ring-brand">
             <span className="text-muted">Costs: </span>
             <strong className="text-ink">{money(m.costs)}</strong>
           </button>
           <span className="rounded-lg border border-line bg-paper/70 px-2.5 py-1 tabular-nums">
             <span className="text-muted">Net: </span>
-            <strong className={(m.net || 0) < 0 ? 'text-rose-700' : 'text-teal'}>{money(m.net)}</strong>
+            <strong className={(m.net || 0) < 0 ? 'text-rose-700' : 'text-emerald-700'}>{money(m.net)}</strong>
           </span>
           <span className="rounded-lg border border-line bg-paper/70 px-2.5 py-1 tabular-nums">
             <span className="text-muted">Equity: </span>
@@ -430,7 +430,7 @@ function RecipeNotices({ notices, onCleared }) {
           <li key={n.id} className="flex items-start justify-between gap-2.5 py-1.5 first:pt-0 last:pb-0">
             <div className="min-w-0 flex-1">
               {n.run_id
-                ? <a href={`#/recipes/runs/${encodeURIComponent(n.run_id)}`} className="text-[13px] font-medium text-ink hover:text-teal hover:underline">{n.title}</a>
+                ? <a href={`#/recipes/runs/${encodeURIComponent(n.run_id)}`} className="text-[13px] font-medium text-ink hover:text-brand hover:underline">{n.title}</a>
                 : <span className="text-[13px] font-medium text-ink">{n.title}</span>}
               {n.message && <p className="whitespace-pre-line break-words text-xs text-muted">{n.message}</p>}
             </div>
@@ -438,58 +438,6 @@ function RecipeNotices({ notices, onCleared }) {
           </li>
         ))}
       </ul>
-    </Card>
-  );
-}
-
-function UrgentAttentionBar({ runs }) {
-  const rows = (runs || []).map((r) => ({
-    id: `run-${r.id}`,
-    badge: r.status === 'awaiting_approval' ? 'Decision' : 'Recipe',
-    tone: 'warning',
-    title: `${r.recipe_name || 'Recipe run'}${r.property_name ? ` · ${r.property_name}` : ''}`,
-    sub: r.summary || 'Needs review',
-    href: `#/recipes/runs/${encodeURIComponent(r.id)}`,
-  }));
-  if (!rows.length) return null;
-
-  return (
-    <Card section="attention"
-      title={
-        <span className="inline-flex items-center gap-1.5">
-          <span>Recipe attention</span>
-          <Tag tone="warning" className="tabular-nums">
-            {rows.length}
-          </Tag>
-        </span>
-      }
-      actions={
-        <a href="#/recipes/runs" className="text-xs font-medium text-teal hover:underline">Runs →</a>
-      }
-    >
-      <div className="divide-y divide-line/80">
-        {rows.slice(0, 3).map((r) => (
-          <a
-            key={r.id}
-            href={r.href}
-            className="group -mx-1 flex items-center justify-between gap-2.5 rounded-lg px-1 py-1.5 transition hover:bg-paper/70"
-          >
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
-                <Tag tone={r.tone} className="shrink-0">{r.badge}</Tag>
-                <span className="truncate text-[13px] font-medium text-ink group-hover:text-teal">{r.title}</span>
-              </div>
-              {r.sub && <div className="mt-0.5 truncate text-[11px] text-muted">{r.sub}</div>}
-            </div>
-            <span className="shrink-0 text-xs font-medium text-teal">Open →</span>
-          </a>
-        ))}
-      </div>
-      {rows.length > 3 && (
-        <div className="mt-1.5 border-t border-line pt-1.5 text-xs text-muted">
-          +{rows.length - 3} more — open <a href="#/recipes/runs" className="font-medium text-teal hover:underline">Recipe Runs</a> to clear them.
-        </div>
-      )}
     </Card>
   );
 }
@@ -503,17 +451,32 @@ function DueRow({ i }) {
             aria-hidden="true"
             className={cx(
               'h-2 w-2 shrink-0 rounded-full',
-              i.tone === 'danger' ? 'bg-rose-500' : i.tone === 'warning' ? 'bg-amber-500' : i.tone === 'accent' ? 'bg-teal' : 'bg-line',
+              i.tone === 'danger' ? 'bg-rose-500' : i.tone === 'warning' ? 'bg-amber-500' : i.tone === 'accent' ? 'bg-brand' : 'bg-line',
             )}
           />
           <span className="min-w-0">
-            <span className="block truncate text-[13px] font-medium text-ink group-hover:text-teal">{i.title}</span>
+            <span className="block truncate text-[13px] font-medium text-ink group-hover:text-brand">{i.title}</span>
             {i.detail && <span className="block truncate text-[11px] text-muted">{i.detail}</span>}
           </span>
         </span>
         <Tag tone={i.tone} className="shrink-0 tabular-nums">{i.badge || (i.due_on ? dueLabel(i.due_on) : 'missing')}</Tag>
       </a>
     </li>
+  );
+}
+
+/** Decisions, late work and exceptions, before anything that is only coming up. */
+function AttentionCard({ items, onClose }) {
+  const [all, setAll] = useState(false);
+  return (
+    <BaseCard title="Needs attention" actions={<Button size="sm" onClick={onClose}>Hide</Button>}>
+      <ul className="divide-y divide-line/80">{(all ? items : items.slice(0, 6)).map((i) => <DueRow key={i.key} i={i} />)}</ul>
+      {items.length > 6 && (
+        <button type="button" onClick={() => setAll((v) => !v)} className="mt-2 text-xs font-semibold text-brand hover:underline">
+          {all ? 'Show less' : `Show all (${items.length})`}
+        </button>
+      )}
+    </BaseCard>
   );
 }
 
@@ -529,8 +492,8 @@ function WeekAheadCard({ items, week, showCalendar }) {
       title="This week and coming up"
       actions={
         <div className="flex items-center gap-2 text-xs font-medium">
-          <a href="#/tasks" className="text-teal hover:underline">Tasks →</a>
-          {showCalendar && <a href="#/viewings" className="text-teal hover:underline">Calendar →</a>}
+          <a href="#/tasks" className="text-brand hover:underline">Tasks →</a>
+          {showCalendar && <a href="#/viewings" className="text-brand hover:underline">Calendar →</a>}
         </div>
       }
     >
@@ -538,12 +501,12 @@ function WeekAheadCard({ items, week, showCalendar }) {
         <div className="min-w-0">
           <h3 className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-muted">Tasks and due dates</h3>
           {items.length === 0 ? (
-            <p className="text-[13px] text-muted">Nothing due right now. Compliance dates and tasks appear here automatically.</p>
+            <p className="text-[13px] text-muted">Nothing else coming up. Compliance dates and tasks appear here automatically.</p>
           ) : (
             <ul className="divide-y divide-line/80">{visible.map((i) => <DueRow key={i.key} i={i} />)}</ul>
           )}
           {items.length > 6 && (
-            <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 text-xs font-semibold text-teal hover:underline">
+            <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 text-xs font-semibold text-brand hover:underline">
               {showAll ? 'Show less' : `Show all (${items.length})`}
             </button>
           )}
@@ -559,15 +522,15 @@ function WeekAheadCard({ items, week, showCalendar }) {
                   <li key={v.id}>
                     <a href={v.href} className="group -mx-1 flex items-center gap-3 rounded-lg px-1 py-1.5 text-[13px] transition hover:bg-paper/70">
                       <span className="w-12 shrink-0 text-xs tabular-nums text-muted">{dayMonth(calendarDay(v.scheduled_for))}</span>
-                      <span className="min-w-0 flex-1 truncate font-medium text-ink group-hover:text-teal">{v.title}</span>
-                      {v.category && <span className="shrink-0 text-[11px] text-teal">{v.category}</span>}
+                      <span className="min-w-0 flex-1 truncate font-medium text-ink group-hover:text-brand">{v.title}</span>
+                      {v.category && <span className="shrink-0 text-[11px] text-brand">{v.category}</span>}
                     </a>
                   </li>
                 ))}
               </ul>
             )}
             {week.length > 6 && (
-              <button type="button" onClick={() => setShowAllCal((v) => !v)} className="mt-2 text-xs font-semibold text-teal hover:underline">
+              <button type="button" onClick={() => setShowAllCal((v) => !v)} className="mt-2 text-xs font-semibold text-brand hover:underline">
                 {showAllCal ? 'Show less' : `Show all (${week.length})`}
               </button>
             )}
@@ -596,11 +559,11 @@ function QuickLinksStrip({ newListingsCount }) {
           <a
             key={l.href}
             href={l.href}
-            className="group rounded-xl border border-line bg-white px-3 py-2 shadow-card transition hover:border-teal/50 hover:shadow-card-hover"
+            className="group rounded-xl border border-line bg-white px-3 py-2 shadow-card transition hover:border-brand/50 hover:shadow-card-hover"
           >
-            <div className="flex items-center justify-between gap-1 text-[13px] font-semibold text-ink group-hover:text-teal">
+            <div className="flex items-center justify-between gap-1 text-[13px] font-semibold text-ink group-hover:text-brand">
               <span className="truncate">{l.title}</span>
-              <span className="shrink-0 text-xs text-muted/60 group-hover:text-teal" aria-hidden="true">→</span>
+              <span className="shrink-0 text-xs text-muted/60 group-hover:text-brand" aria-hidden="true">→</span>
             </div>
 
           </a>
@@ -629,7 +592,7 @@ function Dashboard() {
   const {day}=cards;
   const session = useSession();
   const { deals, settings } = useStore();
-  const [review, setReview] = useState(false);
+  const [review, setReview] = useState(true);
   const researchSummary = useResearchSummary(session.isOwner);
   const filter = { ...entityFilter(session), property_id: session.property?.id };
   // One request answers the whole screen; the server decides what needs attention (attention.js).
@@ -651,9 +614,9 @@ function Dashboard() {
   const attention = [
     ...emails.map((e) => ({ key: `mail${e.id}`, title: e.subject || e.from_address, detail: e.attention_reason || e.from_name || e.from_address, badge: 'Email', href: `#/email/${encodeURIComponent(e.id)}`, tone: 'warning' })),
     ...runs.map((r) => ({ key: `run${r.id}`, title: r.recipe_name || 'Recipe', detail: r.summary || 'Awaiting review', badge: 'Recipe', href: `#/recipes/runs/${encodeURIComponent(r.id)}`, tone: 'warning' })),
-    ...notices.map((n) => ({ key: `notice${n.id}`, title: n.title, detail: n.message, badge: 'Recipe', href: n.run_id ? `#/recipes/runs/${encodeURIComponent(n.run_id)}` : '#/recipes/runs', tone: 'accent' })),
     ...urgent,
   ];
+  const waitingCount = attention.length + notices.length;
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
   const [start,end]=weekOf(day);
@@ -666,9 +629,9 @@ function Dashboard() {
         <KpiLink
           href="#attention" expanded={review} onReview={()=>setReview(!review)}
           label="Needs attention"
-          value={String(attention.length)}
+          value={String(waitingCount)}
           tone={overdue > 0 || emails.length > 0 ? 'danger' : 'neutral'}
-          hint={overdue ? `${overdue} overdue` : emails.length ? `${emails.length} flagged email${emails.length === 1 ? '' : 's'}` : attention.length ? 'Review items' : 'All clear'}
+          hint={overdue ? `${overdue} overdue` : emails.length ? `${emails.length} flagged email${emails.length === 1 ? '' : 's'}` : waitingCount ? 'Review items' : 'All clear'}
         />
         <KpiLink
           href="#/deals"
@@ -695,13 +658,10 @@ function Dashboard() {
         </>}
       </div>
       <ErrorNotice error={data.error} onRetry={data.reload} />
-      {review && <BaseCard title="Needs attention" actions={<Button onClick={()=>setReview(false)}>Close</Button>}>
-        {attention.length ? <ul className="divide-y divide-line">{attention.map(i=><DueRow key={i.key} i={i}/>)}</ul> : 'All clear'}
-      </BaseCard>}
+      {review && attention.length > 0 && <AttentionCard items={attention} onClose={() => setReview(false)} />}
 
       <RecipeNotices notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />
-      {session.isOwner && <UrgentAttentionBar runs={runs} />}
-      <WeekAheadCard items={items} week={week} showCalendar />
+      <WeekAheadCard items={items.filter((i) => !i.alert)} week={week} showCalendar />
 
       {session.isOwner && <section className="space-y-3">
         <Button aria-expanded={reports} onClick={()=>setReports(!reports)}>

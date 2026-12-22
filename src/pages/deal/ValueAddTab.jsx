@@ -118,7 +118,7 @@ export default function ValueAddTab({ deal, a, update, evidence, assumptions, bu
               onClick={() => setSelected(o.id)}
               className={cx(
                 'rounded-lg border bg-white p-4 text-left transition',
-                selected === o.id ? 'border-teal ring-2 ring-teal/20' : 'border-line hover:border-line',
+                selected === o.id ? 'border-brand ring-2 ring-brand/20' : 'border-line hover:border-line',
               )}
             >
               <div className="min-h-[22px]">{tag && <Tag tone={tag[1]}>{tag[0]}</Tag>}</div>
@@ -127,7 +127,7 @@ export default function ValueAddTab({ deal, a, update, evidence, assumptions, bu
               <div className="mt-3 space-y-0.5 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted">Left in</span>
-                  <span className={cx('font-semibold tabular-nums', res.atSurveyor.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'text-teal' : 'text-rose-700')}>
+                  <span className={cx('font-semibold tabular-nums', res.atSurveyor.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'text-emerald-700' : 'text-rose-700')}>
                     {gbpK(res.atSurveyor.brr.moneyLeftIn)}
                   </span>
                 </div>

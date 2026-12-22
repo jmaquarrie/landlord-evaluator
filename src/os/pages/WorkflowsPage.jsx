@@ -65,10 +65,10 @@ export function WorkflowSettings() {
           <Button variant="primary" disabled={!config.data} onClick={save}>
             Save
           </Button>
-          <a href="#/workflows" className="text-sm text-teal underline">
+          <a href="#/workflows" className="text-sm text-brand underline">
             Open Workflows
           </a>
-          <span role="status" className="text-xs text-teal">
+          <span role="status" className="text-xs text-brand">
             {status}
           </span>
         </div>
@@ -131,7 +131,7 @@ function Editor() {
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="primary" onClick={() => setRevision((r) => r + 1)}>Retry</Button>
                 <a
-                  className="inline-flex h-7 items-center rounded-md border border-line bg-white px-2.5 text-xs font-medium text-teal hover:bg-paper"
+                  className="inline-flex h-7 items-center rounded-md border border-line bg-white px-2.5 text-xs font-medium text-brand hover:bg-paper"
                   href={directUrl}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -160,7 +160,7 @@ function Editor() {
 
       {(!useProxy ? directUrl.startsWith('http://') : location.protocol==='http:') &&
         <div className="absolute bottom-3 left-3 max-w-[60%] rounded-lg border border-line bg-white p-2 text-xs shadow">
-          Cookie error? <a className="text-teal underline" href={directUrl} target="_blank" rel="noreferrer">Open n8n</a> or <a className="text-teal underline" href="#/settings/workflows">set an HTTPS address</a>.
+          Cookie error? <a className="text-brand underline" href={directUrl} target="_blank" rel="noreferrer">Open n8n</a> or <a className="text-brand underline" href="#/settings/workflows">set an HTTPS address</a>.
         </div>}
       {/* Tiny floating corner button for reload / proxy / troubleshooting */}
       <div className="fixed bottom-3 right-3 lg:right-44 z-30 flex flex-col items-end gap-2">
@@ -192,7 +192,7 @@ function Editor() {
                 {useProxy ? 'Using proxy' : 'Try built-in proxy'}
               </Button>
               <a
-                className="inline-flex h-7 items-center rounded-md border border-line bg-white px-2.5 text-xs font-medium text-teal hover:bg-paper"
+                className="inline-flex h-7 items-center rounded-md border border-line bg-white px-2.5 text-xs font-medium text-brand hover:bg-paper"
                 href={directUrl}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -205,7 +205,7 @@ function Editor() {
               <div>If blocked by <code>X-Frame-Options</code> / <code>CSP</code> or self-signed cert: open in a new tab once to accept the LAN certificate, or configure <code>N8N_EDITOR_BASE_URL</code> and strip frame headers on n8n&apos;s reverse proxy.</div>
             </div>
             <div className="flex justify-between items-center pt-1 border-t border-line">
-              <a href="#/settings/workflows" className="text-teal underline">Settings › Workflows</a>
+              <a href="#/settings/workflows" className="text-brand underline">Settings › Workflows</a>
               <span className="text-[11px] text-muted">{useProxy ? 'Proxied' : 'Direct'}</span>
             </div>
           </div>
@@ -217,7 +217,7 @@ function Editor() {
           aria-label="n8n editor options"
           className="flex h-8 items-center gap-1.5 rounded-full border border-line bg-white/90 px-2.5 text-xs font-medium text-ink shadow-sm backdrop-blur hover:bg-white"
         >
-          <span className="h-2 w-2 rounded-full bg-teal" />
+          <span className="h-2 w-2 rounded-full bg-brand" />
           n8n
         </button>
       </div>

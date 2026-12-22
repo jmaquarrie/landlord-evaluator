@@ -40,7 +40,7 @@ export function DecisionDetails({ item }) {
       </p>
       {item.expires_at && <p className="font-medium text-amber-900">Expires {decisionDate(item.expires_at)} UK time</p>}
       <details className="mt-1">
-        <summary className="w-fit cursor-pointer font-semibold text-teal">Details</summary>
+        <summary className="w-fit cursor-pointer font-semibold text-brand">Details</summary>
         <div className="mt-2 space-y-2 rounded-lg bg-paper p-3">
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
             {details.map(([k, v]) => (

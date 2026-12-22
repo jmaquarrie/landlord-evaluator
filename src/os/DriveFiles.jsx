@@ -87,7 +87,7 @@ async function pickFromDrive({ foldersOnly = false } = {}) {
   });
 }
 
-function FolderIcon({ className = 'h-4 w-4 text-teal' }) {
+function FolderIcon({ className = 'h-4 w-4 text-brand' }) {
   return (
     <svg className={cx('shrink-0', className)} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
       <path d="M2 5a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5Z" />
@@ -194,7 +194,7 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
           href={driveUrl}
           target="_blank"
           rel="noreferrer"
-          className="shrink-0 text-[11px] font-medium text-teal hover:underline"
+          className="shrink-0 text-[11px] font-medium text-brand hover:underline"
         >
           Open in Drive ↗
         </a>
@@ -216,7 +216,7 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
           {!isOwner ? (
             <p className="text-xs text-muted">
               Only the owner can browse Drive folder contents here.{' '}
-              <a href={driveUrl} target="_blank" rel="noreferrer" className="text-teal underline">
+              <a href={driveUrl} target="_blank" rel="noreferrer" className="text-brand underline">
                 Open in Drive ↗
               </a>
             </p>
@@ -225,14 +225,14 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
           ) : error ? (
             <div className="space-y-1 text-xs text-rose-700">
               <p>{error}</p>
-              <button type="button" onClick={loadFolder} className="font-medium text-teal underline">
+              <button type="button" onClick={loadFolder} className="font-medium text-brand underline">
                 Try again
               </button>
             </div>
           ) : !contents?.length ? (
             <div className="flex items-center justify-between text-xs text-muted">
               <span>No files found in this folder.</span>
-              <button type="button" onClick={loadFolder} className="text-teal hover:underline">
+              <button type="button" onClick={loadFolder} className="text-brand hover:underline">
                 Refresh
               </button>
             </div>
@@ -240,7 +240,7 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
             <div>
               <div className="mb-1 flex items-center justify-between text-[11px] text-muted">
                 <span>{contents.length} item{contents.length === 1 ? '' : 's'}</span>
-                <button type="button" onClick={loadFolder} className="text-teal hover:underline">
+                <button type="button" onClick={loadFolder} className="text-brand hover:underline">
                   Refresh
                 </button>
               </div>
@@ -254,13 +254,13 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
                       : `https://drive.google.com/file/d/${encodeURIComponent(item.id)}/view`);
                   return (
                     <li key={item.id} className="flex items-center gap-2 py-1 text-xs">
-                      {subFolder ? <FolderIcon className="h-3.5 w-3.5 text-teal" /> : <FileIcon className="h-3.5 w-3.5 text-muted" />}
+                      {subFolder ? <FolderIcon className="h-3.5 w-3.5 text-brand" /> : <FileIcon className="h-3.5 w-3.5 text-muted" />}
                       <a
                         href={href}
                         target="_blank"
                         rel="noreferrer"
                         title={item.name}
-                        className="min-w-0 flex-1 truncate font-medium text-teal hover:underline"
+                        className="min-w-0 flex-1 truncate font-medium text-brand hover:underline"
                       >
                         {item.name}
                       </a>
@@ -476,7 +476,7 @@ export function RecordFiles({
 
   return (
     <section
-      className={cx(wrapperClass, dragging && 'border-teal bg-teal-soft/20')}
+      className={cx(wrapperClass, dragging && 'border-brand bg-brand-soft/20')}
       onDragOver={(e) => {
         if (!canWrite) return;
         e.preventDefault();
@@ -518,7 +518,7 @@ export function RecordFiles({
               onClick={() => setShowTags((v) => !v)}
               className={cx(
                 'rounded px-1.5 py-1 text-[11px] font-medium transition',
-                showTags || tags.trim() ? 'bg-teal-soft text-teal' : 'text-muted hover:bg-paper hover:text-ink',
+                showTags || tags.trim() ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-paper hover:text-ink',
               )}
               title="Add tags to uploaded or linked items"
             >
@@ -530,7 +530,7 @@ export function RecordFiles({
       </div>
 
       {canWrite && recordType === 'deal' && (
-        <div className="mt-1.5 flex items-center gap-3 text-xs text-teal">
+        <div className="mt-1.5 flex items-center gap-3 text-xs text-brand">
           <label className="cursor-pointer hover:underline">
             Take photo
             <input className="hidden" type="file" accept="image/*" capture="environment" onChange={(e) => upload(e.target.files)} />
@@ -550,7 +550,7 @@ export function RecordFiles({
             placeholder="Tags (comma-separated, e.g. certificate, gas)"
             value={tags}
             onChange={(e) => setTags(e.target.value)}
-            className="h-7 min-w-0 flex-1 rounded-md border border-line bg-paper/60 px-2 text-xs text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none"
+            className="h-7 min-w-0 flex-1 rounded-md border border-line bg-paper/60 px-2 text-xs text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none"
           />
         </div>
       )}
@@ -569,7 +569,7 @@ export function RecordFiles({
             placeholder="Paste Google Drive folder URL or ID…"
             value={folderUrl}
             onChange={(e) => setFolderUrl(e.target.value)}
-            className="h-7 min-w-0 flex-1 rounded border border-line bg-white px-2 text-xs text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none"
+            className="h-7 min-w-0 flex-1 rounded border border-line bg-white px-2 text-xs text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none"
           />
           <Button type="submit" size="sm" variant="primary" disabled={busy || !folderUrl.trim()}>
             Link folder
@@ -591,7 +591,7 @@ export function RecordFiles({
       {canWrite && session.isOwner && drive.data && !driveConnected && (
         <p className="mt-1.5 text-[11px] text-muted">
           Drop files here to upload, or{' '}
-          <a className="text-teal underline" href="#/settings/drive">
+          <a className="text-brand underline" href="#/settings/drive">
             connect Google Drive
           </a>
           .
@@ -604,7 +604,7 @@ export function RecordFiles({
           <button
             type="button"
             onClick={() => setShowFolderInput(true)}
-            className="text-teal hover:underline"
+            className="text-brand hover:underline"
           >
             Paste folder URL/ID
           </button>
@@ -624,7 +624,7 @@ export function RecordFiles({
           placeholder="Search inside documents…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="mt-2 h-8 w-full rounded-md border border-line bg-paper/70 px-2.5 text-xs placeholder:text-muted/70 focus:border-teal focus:bg-white focus:outline-none"
+          className="mt-2 h-8 w-full rounded-md border border-line bg-paper/70 px-2.5 text-xs placeholder:text-muted/70 focus:border-brand focus:bg-white focus:outline-none"
         />
       )}
 
@@ -636,7 +636,7 @@ export function RecordFiles({
                 <li key={h.id} className="py-1.5">
                   <button
                     type="button"
-                    className="text-left text-xs font-medium text-teal hover:underline"
+                    className="text-left text-xs font-medium text-brand hover:underline"
                     onClick={() => openAttachment(h).catch((e) => setError(e.message))}
                   >
                     {h.filename}
@@ -674,7 +674,7 @@ export function RecordFiles({
                   <button
                     type="button"
                     title={a.filename}
-                    className="min-w-0 flex-1 truncate text-left text-xs font-medium text-teal hover:underline"
+                    className="min-w-0 flex-1 truncate text-left text-xs font-medium text-brand hover:underline"
                     onClick={() => openFileItem(a).catch((e) => setError(e.message))}
                   >
                     {a.filename}
@@ -809,7 +809,7 @@ function SharedDriveModal({ onClose, onPick, onPickFolder, initialKind = 'file' 
               Folders
             </button>
           </div>
-          <a className="text-xs text-teal underline" href="#/settings/drive">
+          <a className="text-xs text-brand underline" href="#/settings/drive">
             Drive settings
           </a>
         </div>

@@ -122,7 +122,7 @@ export default function DealPage({ id, tab = 'brr' }) {
               {deal.listingUrl && (
                 <>
                   {' · '}
-                  <a href={deal.listingUrl} target="_blank" rel="noreferrer" className="text-teal hover:underline">
+                  <a href={deal.listingUrl} target="_blank" rel="noreferrer" className="text-brand hover:underline">
                     Listing
                   </a>
                 </>
@@ -132,9 +132,9 @@ export default function DealPage({ id, tab = 'brr' }) {
               <SignalTags deal={deal} />
             </div>
             {deal.research && <details className="mt-2 text-sm">
-              <summary className="cursor-pointer text-teal">From Opportunities · {deal.research.searches?.join(', ')}</summary>
-              <blockquote className="my-2 border-l-2 border-teal pl-3 text-muted">“{deal.research.quote}”</blockquote>
-              <div className="flex flex-wrap gap-4 text-teal underline">
+              <summary className="cursor-pointer text-brand">From Opportunities · {deal.research.searches?.join(', ')}</summary>
+              <blockquote className="my-2 border-l-2 border-brand pl-3 text-muted">“{deal.research.quote}”</blockquote>
+              <div className="flex flex-wrap gap-4 text-brand underline">
                 <a href={'#/deal-inbox/'+deal.research.id}>Original inbox listing</a>
                 <a href={'#/deal/'+deal.id+'/notes'}>Check property details</a>
               </div>
@@ -231,7 +231,7 @@ export default function DealPage({ id, tab = 'brr' }) {
 
       <div>
         {a.needsAppraisal && ['cashflow','long-term','value-add','who-buys'].includes(activeTab)
-          ? <p className="text-sm text-muted">Complete the deal inputs to compare returns and buyers. <a className="text-teal underline" href={'#/deal/'+deal.id+'/brr'}>Add figures →</a></p>
+          ? <p className="text-sm text-muted">Complete the deal inputs to compare returns and buyers. <a className="text-brand underline" href={'#/deal/'+deal.id+'/brr'}>Add figures →</a></p>
           : <>
         {activeTab === 'brr' && <BrrTab {...props} />}
         {activeTab === 'value-add' && <ValueAddTab {...props} />}

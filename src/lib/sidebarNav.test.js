@@ -51,6 +51,14 @@ describe('sidebarNav helpers', () => {
     expect(visible.map((e) => e.key)).toEqual(['today', 'group:Deliver']);
   });
 
+  it('keeps hidden pages but not positions from a menu whose groups have gone', () => {
+    const groups = [{ label: null, ids: ['today'] }, { label: 'Portfolio', ids: ['deals'] }, { label: 'Work', ids: ['projects', 'viewings'] }];
+    const saved = { order: ['group:Deliver', 'dashboards', 'today'], hidden: ['group:Deals', 'viewings'], itemOrder: { Deliver: ['projects'] } };
+    const visible = resolveVisibleSidebarEntries(groups, BY_ID, saved);
+    expect(visible.map((e) => e.key)).toEqual(['today', 'group:Work']);
+    expect(visible[1].items.map((i) => i.id)).toEqual(['projects']);
+  });
+
   it('never allows settings to be hidden and drops invalid preference shapes', () => {
     expect(sanitizeSidebarNav('bad')).toBeNull();
     expect(sanitizeSidebarNav({ hidden: ['settings', 'history'] })).toEqual({

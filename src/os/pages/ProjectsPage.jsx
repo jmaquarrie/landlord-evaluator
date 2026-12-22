@@ -26,7 +26,7 @@ const COLUMN_TINTS = [
   'bg-amber-50/50 border-amber-200/70',
   'bg-emerald-50/50 border-emerald-200/70',
   'bg-sky-50/50 border-sky-200/70',
-  'bg-teal-50/50 border-teal-200/70',
+  'bg-brand-50/50 border-brand-200/70',
   'bg-rose-50/50 border-rose-200/70',
 ];
 
@@ -297,7 +297,7 @@ function Projects() {
               onClick={() => setType(t)}
               className={cx(
                 'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition',
-                type === t ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink',
+                type === t ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white text-muted hover:text-ink',
               )}
             >
               {t || 'All'}
@@ -326,7 +326,7 @@ function Projects() {
               <div
                 key={p.id}
                 onClick={() => navigate(`/project/${p.id}`)}
-                className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5 shadow-card transition hover:border-teal/40 hover:shadow-card-hover"
+                className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5 shadow-card transition hover:border-brand/40 hover:shadow-card-hover"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -351,7 +351,7 @@ function Projects() {
                   <div className="flex items-center gap-2">
                     <div className="h-1.5 w-24 overflow-hidden rounded-full bg-paper ring-1 ring-inset ring-line/60">
                       <div
-                        className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-teal')}
+                        className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-brand')}
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -362,7 +362,7 @@ function Projects() {
                   <a
                     href={`#/tasks/${p.id}`}
                     onClick={(e) => e.stopPropagation()}
-                    className="text-xs font-medium text-teal hover:underline"
+                    className="text-xs font-medium text-brand hover:underline"
                   >
                     Tasks →
                   </a>
@@ -396,7 +396,7 @@ function Projects() {
                 }}
                 className={cx(
                   'relative flex min-w-[240px] flex-1 flex-col rounded-xl border p-2.5 transition-colors',
-                  isOver ? 'border-teal bg-teal-soft/50 ring-1 ring-teal/30' : tint,
+                  isOver ? 'border-brand bg-brand-soft/50 ring-1 ring-brand/30' : tint,
                 )}
               >
                 <header className="mb-2 flex items-center justify-between gap-1.5 px-0.5">
@@ -494,7 +494,7 @@ function Projects() {
                         }}
                         onClick={() => navigate(`/project/${p.id}`)}
                         className={cx(
-                          'w-full rounded-xl border border-line bg-white p-2.5 text-left shadow-card transition hover:border-teal/40 hover:shadow-card-hover',
+                          'w-full rounded-xl border border-line bg-white p-2.5 text-left shadow-card transition hover:border-brand/40 hover:shadow-card-hover',
                           canWrite ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
                         )}
                       >
@@ -505,7 +505,7 @@ function Projects() {
                         <div className="mt-2 flex items-center gap-2">
                           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-paper ring-1 ring-inset ring-line/60">
                             <div
-                              className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-teal')}
+                              className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-brand')}
                               style={{ width: `${pct}%` }}
                             />
                           </div>
@@ -712,9 +712,9 @@ export function ProjectsCalendar({ cards, onTask }) {
               type="checkbox"
               checked={showProjects}
               onChange={(e) => setShowProjects(e.target.checked)}
-              className="h-4 w-4 accent-teal"
+              className="h-4 w-4 accent-brand"
             />
-            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-teal" aria-hidden="true" />
+            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-brand" aria-hidden="true" />
             Projects
           </label>
           <label className="flex cursor-pointer items-center gap-1.5 font-medium text-ink">
@@ -722,9 +722,9 @@ export function ProjectsCalendar({ cards, onTask }) {
               type="checkbox"
               checked={showTasks}
               onChange={(e) => setShowTasks(e.target.checked)}
-              className="h-4 w-4 accent-teal"
+              className="h-4 w-4 accent-brand"
             />
-            <span className="inline-block h-2.5 w-2.5 rounded-sm border border-amber-400 bg-lime" aria-hidden="true" />
+            <span className="inline-block h-2.5 w-2.5 rounded-sm border border-brand-bright bg-brand-bright/45" aria-hidden="true" />
             Tasks
           </label>
         </div>
@@ -751,14 +751,14 @@ export function ProjectsCalendar({ cards, onTask }) {
                     className={cx(
                       'min-h-[76px] border-b border-r border-line p-1 align-top sm:min-h-[88px] [&:nth-child(7n)]:border-r-0',
                       !cell.inMonth && 'bg-paper/45 text-muted/70',
-                      isToday && 'bg-teal-soft/25',
+                      isToday && 'bg-brand-soft/25',
                     )}
                   >
                     <div className="mb-0.5 flex items-center justify-between">
                       <span
                         className={cx(
                           'inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[10.5px] font-semibold tabular-nums',
-                          isToday ? 'bg-teal text-white' : cell.inMonth ? 'text-ink' : 'text-muted',
+                          isToday ? 'bg-brand text-white' : cell.inMonth ? 'text-ink' : 'text-muted',
                         )}
                       >
                         {cell.day}
@@ -777,12 +777,12 @@ export function ProjectsCalendar({ cards, onTask }) {
                           className={cx(
                             'block w-full truncate rounded border px-1 py-0.5 text-left text-[10.5px] leading-tight transition',
                             item.kind === 'project'
-                              ? 'border-teal/30 bg-teal-soft font-medium text-teal hover:bg-teal/15'
+                              ? 'border-brand/30 bg-brand-soft font-medium text-brand hover:bg-brand/15'
                               : item.done
                                 ? 'border-line bg-paper text-muted line-through hover:bg-line/40'
                                 : item.overdue
                                   ? 'border-amber-400 bg-amber-100 font-medium text-amber-950 hover:bg-amber-200'
-                                  : 'border-lime bg-lime/45 font-medium text-ink hover:bg-lime/70',
+                                  : 'border-brand-bright bg-brand-bright/45 font-medium text-ink hover:bg-brand-bright/70',
                           )}
                         >
                           {item.label}

@@ -102,7 +102,7 @@ export function TaskDialog({ property, projects, location, revision, close, refr
             ...projects.map((p) => ({ value: p.id, label: p.name + (p.property_id ? '' : ' · General') })),
           ]}
         />
-        <button type="button" className="text-sm font-semibold text-teal" onClick={() => setNewProject(true)}>
+        <button type="button" className="text-sm font-semibold text-brand" onClick={() => setNewProject(true)}>
           + New project
         </button>
         <TextArea style={{minHeight:80}} label="Instructions" rows={3} value={description} onChange={setDescription} />
@@ -190,7 +190,7 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
                 key={key}
                 aria-pressed={filter === key}
                 onClick={() => setFilter(key)}
-                className="rounded-md px-3 py-1 text-sm font-medium aria-pressed:bg-white aria-pressed:text-teal aria-pressed:shadow-sm"
+                className="rounded-md px-3 py-1 text-sm font-medium aria-pressed:bg-white aria-pressed:text-brand aria-pressed:shadow-sm"
               >
                 {key}
               </button>
@@ -244,7 +244,7 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
                   <div className="min-w-0 flex-1 basis-44 break-words">
                     {taskId && item.project_id && !item.archived_at ? (
                       <a
-                        className="font-semibold hover:text-teal hover:underline"
+                        className="font-semibold hover:text-brand hover:underline"
                         href={'#/tasks/' + item.project_id + '/' + taskId}
                       >
                         {title} →
@@ -258,7 +258,7 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
                       {created && (item.project_name ? ' · ' : '') + 'Created ' + dateLabel(created)}
                     </p>
                     {!spot && loc && (
-                      <a className="text-xs font-semibold text-teal hover:underline" href={planUrl(loc)}>
+                      <a className="text-xs font-semibold text-brand hover:underline" href={planUrl(loc)}>
                         {loc.label} →
                       </a>
                     )}

@@ -27,7 +27,7 @@ import { milestoneStage, isInactiveDeal } from '../../lib/defaults.js';
 import { NewProjectModal } from './ProjectsPage.jsx';
 import { RefurbHistoryCard } from './ReviewPage.jsx';
 
-const link = 'font-medium text-teal hover:underline';
+const link = 'font-medium text-brand hover:underline';
 const line = 'flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-sm last:border-0';
 const cash = (n) => (n == null ? 'Unknown' : money(n));
 const date = (at) => dayMonth(at);
@@ -384,7 +384,7 @@ export function Business({ compact = false }) {
 
 const gbp0 = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Math.round(Number(n))).toLocaleString('en-GB')}`);
 const HORIZONS = [5, 10, 15, 20, 25];
-const COLOR_PROP = '#0B7A5E';
+const COLOR_PROP = '#C2410C';
 const COLOR_INDEX = '#0F1A16';
 const COLOR_CASH = '#5B6660';
 
@@ -448,7 +448,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
               {portfolioCash > 0 && form.startingCash !== portfolioCash && (
                 <button
                   type="button"
-                  className="text-xs font-medium text-teal underline"
+                  className="text-xs font-medium text-brand underline"
                   onClick={() => set({ startingCash: portfolioCash })}
                 >
                   Use portfolio cash ({gbp0(portfolioCash)})
@@ -496,14 +496,14 @@ function MultiYearPlanner({ forecasts, netWorth }) {
                 <button
                   type="button"
                   onClick={() => set({ propertyValue: 160000, cashPerDeal: 25000, ltvPercent: 75 })}
-                  className="rounded border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink hover:border-teal"
+                  className="rounded border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink hover:border-brand"
                 >
                   BRR preset
                 </button>
                 <button
                   type="button"
                   onClick={() => set({ propertyValue: 180000, cashPerDeal: 52000, ltvPercent: 75 })}
-                  className="rounded border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink hover:border-teal"
+                  className="rounded border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink hover:border-brand"
                 >
                   BTL preset
                 </button>
@@ -636,7 +636,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
               { key: 'propertiesAdded', label: 'Properties', align: 'right', render: (r) => r.propertiesAdded },
               { key: 'propertyAssetValue', label: 'Prop. value', align: 'right', render: (r) => gbp0(r.propertyAssetValue) },
               { key: 'propertyDebt', label: 'Mortgages', align: 'right', render: (r) => gbp0(r.propertyDebt) },
-              { key: 'propertyNetWorth', label: 'Prop. equity', align: 'right', render: (r) => <strong className="text-teal">{gbp0(r.propertyNetWorth)}</strong> },
+              { key: 'propertyNetWorth', label: 'Prop. equity', align: 'right', render: (r) => <strong className="text-brand">{gbp0(r.propertyNetWorth)}</strong> },
               { key: 'propertyIncome', label: 'Prop. inc/yr', align: 'right', render: (r) => gbp0(r.propertyIncome) },
               { key: 'indexNetWorth', label: 'Index fund', align: 'right', render: (r) => <strong>{gbp0(r.indexNetWorth)}</strong> },
               { key: 'indexIncome', label: 'Index inc/yr', align: 'right', render: (r) => gbp0(r.indexIncome) },

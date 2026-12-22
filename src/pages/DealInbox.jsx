@@ -23,7 +23,7 @@ const tabs = [
   ['dismissed', 'Dismissed'],
   ['converted', 'Converted'],
 ];
-const link = 'font-medium text-teal underline';
+const link = 'font-medium text-brand underline';
 const miles = (m) =>
   m == null ? 'Unknown distance' : m === 0 ? 'Same postcode' : (m < 0.1 ? '<0.1' : m.toFixed(1)) + ' mi';
 const postcodePrefix = (pc) => String(pc || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
@@ -185,7 +185,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
                 </>
               ) : null}
               {l.url && (
-                <a href={l.url} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-teal underline">
+                <a href={l.url} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-brand underline">
                   Listing ↗
                 </a>
               )}
@@ -381,7 +381,7 @@ function DealInboxMap({ items, search, reload }) {
           Some map tiles are unavailable.{' '}
           <button
             type="button"
-            className="text-teal underline"
+            className="text-brand underline"
             onClick={() => {
               setTileError(false);
               setRetryTiles((n) => n + 1);
@@ -439,7 +439,7 @@ function DealInboxMap({ items, search, reload }) {
                 const l = item.listing || {};
                 const scoreText = candidateScoreLabel(item, buyBox);
                 return (
-                  <div key={item.id} className={cx('p-3', preview === g ? 'bg-teal-soft' : 'bg-white')}>
+                  <div key={item.id} className={cx('p-3', preview === g ? 'bg-brand-soft' : 'bg-white')}>
                     <button
                       type="button"
                       className="flex w-full items-center justify-between gap-2 text-left text-xs text-muted hover:underline"
@@ -449,12 +449,12 @@ function DealInboxMap({ items, search, reload }) {
                       }}
                     >
                       <span className="truncate">{l.postcode || 'Located'} · {l.website || 'Listing'}</span>
-                      <span className="shrink-0 text-teal">Locate</span>
+                      <span className="shrink-0 text-brand">Locate</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => navigate('/deal-inbox?item=' + encodeURIComponent(item.id))}
-                      className="mt-1 block text-left text-sm font-semibold text-ink hover:text-teal hover:underline"
+                      className="mt-1 block text-left text-sm font-semibold text-ink hover:text-brand hover:underline"
                     >
                       {l.address}
                     </button>
@@ -473,7 +473,7 @@ function DealInboxMap({ items, search, reload }) {
       )}
       {!loading && missing.length > 0 && (
         <details className="border-t border-line p-3 text-sm" open={!groups.length}>
-          <summary className="cursor-pointer font-medium text-teal">
+          <summary className="cursor-pointer font-medium text-brand">
             Missing or unrecognised postcodes ({missing.length})
           </summary>
           <div className="mt-2 flex flex-wrap gap-3">
@@ -482,7 +482,7 @@ function DealInboxMap({ items, search, reload }) {
                 key={item.id}
                 type="button"
                 onClick={() => navigate('/deal-inbox?item=' + encodeURIComponent(item.id))}
-                className="text-left text-teal underline"
+                className="text-left text-brand underline"
               >
                 {item.listing?.address || 'Listing'} ({item.listing?.postcode || 'no postcode'})
               </button>
@@ -529,7 +529,7 @@ function CandidatePhoto({ candidateId, photo, className, onClick }) {
   }
   if (onClick) {
     return (
-      <button type="button" onClick={() => onClick(url)} className="shrink-0 overflow-hidden rounded-md ring-1 ring-line transition hover:ring-teal">
+      <button type="button" onClick={() => onClick(url)} className="shrink-0 overflow-hidden rounded-md ring-1 ring-line transition hover:ring-brand">
         <img src={url} alt="" className={cx('object-cover', className)} />
       </button>
     );
@@ -648,7 +648,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
         ))}
       </div>
       <details className="mt-3 text-sm">
-        <summary className="cursor-pointer font-medium text-teal">Why this matched · {m.name}</summary>
+        <summary className="cursor-pointer font-medium text-brand">Why this matched · {m.name}</summary>
         <div className="mt-2 space-y-2 rounded-lg bg-paper p-3">
           {matches.map((x) => (
             <div key={x.searchId} className="text-xs">
@@ -672,7 +672,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
             </div>
           ))}
           <p className="text-xs text-muted">Reported excerpt · check against the original listing</p>
-          <blockquote className="border-l-2 border-teal pl-3">“{l.quote}”</blockquote>
+          <blockquote className="border-l-2 border-brand pl-3">“{l.quote}”</blockquote>
           {l.agent && <p>{l.agent}</p>}
           {item.price_history.map((p, i) => (
             <p key={i} className="text-xs">

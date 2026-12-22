@@ -4,7 +4,7 @@ import { dealIrr, project } from '../../lib/finance/deal.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
 import { Card, Metric, Segmented, Slider, Toggle } from '../../components/ui.jsx';
 
-const COLORS = { property: '#0B7A5E', index: '#7c3aed', equity: '#94a3b8' };
+const COLORS = { property: '#C2410C', index: '#7c3aed', equity: '#94a3b8' };
 
 export default function LongTermTab({ deal, a, update }) {
   const [mode, setMode] = useState('tied');
@@ -62,7 +62,7 @@ export default function LongTermTab({ deal, a, update }) {
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <Toggle checked={reinvest} onChange={setReinvest} label="Reinvest cashflow in the index fund" info="Property's monthly profit is invested each year instead of spent" />
           {overrides.growth && (
-            <button type="button" className="text-xs font-medium text-teal hover:underline" onClick={() => update({ overrides: { ...overrides, growth: undefined } })}>
+            <button type="button" className="text-xs font-medium text-brand hover:underline" onClick={() => update({ overrides: { ...overrides, growth: undefined } })}>
               Reset growth to my defaults
             </button>
           )}
@@ -127,7 +127,7 @@ export default function LongTermTab({ deal, a, update }) {
               </thead>
               <tbody>
                 {rows.slice(1).map((r) => (
-                  <tr key={r.year} className={r.year === exitYear ? 'bg-teal-soft' : 'border-t border-line'}>
+                  <tr key={r.year} className={r.year === exitYear ? 'bg-brand-soft' : 'border-t border-line'}>
                     <td className="px-3 sm:px-4 py-1.5">{r.year}</td>
                     <td className="px-3 py-1.5 text-right">{gbp(r.rent)}</td>
                     <td className="px-3 py-1.5 text-right">{pct(r.rate, 1)}</td>
@@ -135,7 +135,7 @@ export default function LongTermTab({ deal, a, update }) {
                     <td className="px-3 py-1.5 text-right">{gbpK(r.balance)}</td>
                     <td className="px-3 py-1.5 text-right">{gbpK(r.cashflow)}</td>
                     <td className="px-3 py-1.5 text-right">{gbpK(r.cumCash)}</td>
-                    <td className="px-3 py-1.5 text-right font-semibold text-teal">{gbpK(r.propertyWealth)}</td>
+                    <td className="px-3 py-1.5 text-right font-semibold text-brand">{gbpK(r.propertyWealth)}</td>
                     <td className="px-3 py-1.5 text-right text-violet-700">{gbpK(r.indexFund)}</td>
                   </tr>
                 ))}

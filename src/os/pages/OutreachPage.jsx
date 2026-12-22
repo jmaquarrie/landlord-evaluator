@@ -131,7 +131,7 @@ function Campaign({ id }) {
               if (o.value !== 'all' && !n) return null;
               return (
                 <button key={o.value} type="button" onClick={() => setFilter(o.value)} aria-pressed={filter === o.value}
-                  className={cx('inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium', filter === o.value ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted')}>
+                  className={cx('inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium', filter === o.value ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white text-muted')}>
                   {o.label} {n || 0}
                 </button>
               );
@@ -153,7 +153,7 @@ function Campaign({ id }) {
                       </select>
                     </td>
                     <td className="pr-5 text-right">
-                      {t.deal_id && t.status === 'deal' ? <a className="text-xs text-teal underline" href={`#/deal/${t.deal_id}`}>Deal</a>
+                      {t.deal_id && t.status === 'deal' ? <a className="text-xs text-brand underline" href={`#/deal/${t.deal_id}`}>Deal</a>
                         : ['replied', 'interested'].includes(t.status) && <Button size="sm" onClick={() => toDeal(t)}>Make a deal</Button>}
                     </td>
                   </tr>
@@ -173,7 +173,7 @@ function Campaign({ id }) {
                 <div className="mb-2 text-xs font-medium text-muted">From deals: dropped, long listed or reduced ({candidates.length})</div>
                 <ul className="max-h-48 space-y-1 overflow-y-auto text-sm">
                   {candidates.map((d) => (
-                    <li key={d.id}><label className="flex items-center gap-2"><input type="checkbox" className="accent-teal" checked={pick.includes(d.id)} onChange={() => setPick((p) => (p.includes(d.id) ? p.filter((x) => x !== d.id) : [...p, d.id]))} />{d.address}<span className="text-xs text-muted">{d.stage}</span></label></li>
+                    <li key={d.id}><label className="flex items-center gap-2"><input type="checkbox" className="accent-brand" checked={pick.includes(d.id)} onChange={() => setPick((p) => (p.includes(d.id) ? p.filter((x) => x !== d.id) : [...p, d.id]))} />{d.address}<span className="text-xs text-muted">{d.stage}</span></label></li>
                   ))}
                 </ul>
                 <Button size="sm" className="mt-2" disabled={!pick.length} onClick={() => add({ dealIds: pick })}>Add {pick.length || ''} from deals</Button>

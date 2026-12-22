@@ -89,7 +89,7 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
           <span className="shrink-0 font-mono text-[11px] text-muted">F-{item.number}</span>
           <span className={cx('min-w-0 flex-1 truncate', ['done','dropped'].includes(item.status) && 'text-muted line-through decoration-muted/40')}>{item.body}</span>
           {showPage && item.context && <span className="hidden shrink-0 truncate text-xs text-muted sm:block sm:max-w-[240px]">{item.context}</span>}
-          {item.status !== 'open' && <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium', item.status === 'done' ? 'bg-teal-soft text-teal' : 'bg-paper text-muted')}>{item.status==='uat' ? item.uat_result || 'Pending' : item.status}</span>}
+          {item.status !== 'open' && <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium', item.status === 'done' ? 'bg-emerald-50 text-emerald-700' : 'bg-paper text-muted')}>{item.status==='uat' ? item.uat_result || 'Pending' : item.status}</span>}
         </button>
       </li>
     );
@@ -102,7 +102,7 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
       </div>
       <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={4} aria-label="Feedback" autoFocus
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save(); if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }}
-        className="w-full resize-y rounded-md border border-line bg-white px-2.5 py-2 text-sm focus:border-teal focus:outline-none" />
+        className="w-full resize-y rounded-md border border-line bg-white px-2.5 py-2 text-sm focus:border-brand focus:outline-none" />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {status==='uat' ? <div className="grid w-full gap-2">
           <Segmented label="Test result" value={result} onChange={setResult} options={[{value:'',label:'Pending'},{value:'pass',label:'Pass'},{value:'fail',label:'Fail'}]}/>
@@ -175,13 +175,13 @@ export default function FeedbackTab({ route, mobileSlot }) {
           <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
             <path d="M4 4h16v12H9l-5 4zM8 8h8m-8 4h5" />
           </svg>
-          {openCount > 0 && <span className="absolute right-0 top-0 rounded-full bg-lime px-1 text-xs text-ink">{openCount}</span>}
+          {openCount > 0 && <span className="absolute right-0 top-0 rounded-full bg-brand-bright px-1 text-xs text-ink">{openCount}</span>}
         </button>, mobileSlot)}
       {!open && (
         <button type="button" onClick={() => setOpen(true)} aria-label={`Feedback${openCount ? `, ${openCount} open on this page` : ''}`}
           className="fixed right-0 top-1/2 z-40 hidden lg:flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-l-lg bg-ink px-0.5 py-2.5 text-[11px] font-semibold text-white shadow-lg hover:bg-ink-soft no-print">
           <span className="[writing-mode:vertical-rl] rotate-180 tracking-wide">Feedback</span>
-          {openCount > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-lime px-1 text-[11px] text-ink">{openCount}</span>}
+          {openCount > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-bright px-1 text-[11px] text-ink">{openCount}</span>}
         </button>
       )}
       {open && (
@@ -197,7 +197,7 @@ export default function FeedbackTab({ route, mobileSlot }) {
           <textarea ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} aria-label="New feedback"
             placeholder="What should change here?"
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) add(); }}
-            className="w-full resize-y rounded-md border border-line bg-paper/60 px-2.5 py-2 text-sm placeholder:text-muted focus:border-teal focus:bg-white focus:outline-none" />
+            className="w-full resize-y rounded-md border border-line bg-paper/60 px-2.5 py-2 text-sm placeholder:text-muted focus:border-brand focus:bg-white focus:outline-none" />
           <div className="mt-2 flex items-center justify-between">
             <span className="text-[11px] text-muted">Ctrl + Enter to save</span>
             <Button size="sm" variant="primary" onClick={add} disabled={busy || !draft.trim()}>Add</Button>
@@ -211,7 +211,7 @@ export default function FeedbackTab({ route, mobileSlot }) {
                 onDeleted={(id) => setItems((xs) => xs.filter((x) => x.id !== id))} />
             ))}
           </ul>
-          <a href="#/settings/enhancements" onClick={() => setOpen(false)} className="mt-3 text-xs font-medium text-teal hover:underline">All feedback and download</a>
+          <a href="#/settings/enhancements" onClick={() => setOpen(false)} className="mt-3 text-xs font-medium text-brand hover:underline">All feedback and download</a>
         </section>
       )}
     </Fragment>
@@ -293,13 +293,13 @@ export function EnhancementsSettings() {
         <Segmented size="sm" label="Show" value={filter} onChange={setFilter}
           options={[...STATUS_OPTIONS.map((o) => ({ ...o, label: `${o.label} ${count(o.value)}` })), { value: 'all', label: `All ${(items || []).length}` }]} />
         {error && <p className="mt-2 text-sm text-rose-700">{error.message}</p>}
-        {message && <p role="status" className="mt-2 text-sm text-teal">{message}</p>}
+        {message && <p role="status" className="mt-2 text-sm text-brand">{message}</p>}
         {!items && !error && <p className="mt-4 text-sm text-muted">Loading…</p>}
         {items && shown.length === 0 && <p className="mt-4 text-sm text-muted">Nothing here. Use the Feedback tab on the right of any page.</p>}
         {pages.map((p) => (
           <div key={p} className="mt-5">
             <div className="mb-1 flex items-baseline gap-2 px-2">
-              <a href={p.includes(':id') ? undefined : p} className={cx('text-sm font-semibold text-ink', !p.includes(':id') && 'hover:text-teal')}>{groups.get(p).title || p}</a>
+              <a href={p.includes(':id') ? undefined : p} className={cx('text-sm font-semibold text-ink', !p.includes(':id') && 'hover:text-brand')}>{groups.get(p).title || p}</a>
               <span className="font-mono text-[11px] text-muted">{p}</span>
             </div>
             <ul className="space-y-0.5">

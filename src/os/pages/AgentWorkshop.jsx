@@ -197,7 +197,7 @@ function Destination({ target, row, onSync, busy }) {
               : info.status}
       </span>
       {pending ? (
-        <a className="text-teal underline" href={'#/?approval=' + info.approvalId}>
+        <a className="text-brand underline" href={'#/?approval=' + info.approvalId}>
           Review on Today
         </a>
       ) : (
@@ -292,7 +292,7 @@ function Workshop() {
           <Card
             title="Connected profiles"
             actions={
-              <a className="text-sm text-teal underline" href="#/settings/ai">
+              <a className="text-sm text-brand underline" href="#/settings/ai">
                 Manage connections
               </a>
             }
@@ -309,7 +309,7 @@ function Workshop() {
             {!options.length && (
               <p className="text-sm">Connect your Hermes API server, then refresh this list to choose a model.</p>
             )}
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-teal underline">
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-brand underline">
               <a href="#/chat">Open Chat</a>
               <a href="#/settings/research">Choose a research agent</a>
               <button onClick={() => toggle(!archived)}>{archived ? 'Active agents' : 'Archived agents'}</button>
@@ -386,7 +386,7 @@ function Workshop() {
             </p>
             <p>n8n · {targets.includes('n8n') ? 'Configured' : 'Set N8N_AGENT_SYNC_URL and N8N_AGENT_SYNC_KEY'}</p>
             <a
-              className="mt-2 block text-teal underline"
+              className="mt-2 block text-brand underline"
               href="https://github.com/jmaquarrie/landlord-evaluator/blob/main/docs/WORKSHOP.md"
               target="_blank"
               rel="noreferrer"

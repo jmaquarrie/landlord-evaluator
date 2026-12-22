@@ -15,8 +15,8 @@ const icons = {
 };
 
 export function TimelineStep({type, children}) {
-  const colour = type === 'email.send' ? 'bg-teal-soft text-teal' :
-    type === 'call.place' ? 'bg-lime-soft text-ink' : 'bg-paper text-muted';
+  const colour = type === 'email.send' ? 'bg-brand-soft text-brand' :
+    type === 'call.place' ? 'bg-brand-soft text-ink' : 'bg-paper text-muted';
   return <li className="group relative flex items-start gap-2 pb-3 text-left last:pb-0">
     <span className="absolute bottom-0 left-4 top-8 w-px bg-line group-last:hidden" />
     <span className={'relative mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full ring-4 ring-white '+colour}>
@@ -91,19 +91,19 @@ export default function SequenceBuilder({record, recordType, recipe, onClose, on
       <Button variant="primary" disabled={busy || !actions.length} onClick={save}>{record ? 'Save and review' : 'Save recipe'}</Button></>}>
     <fieldset disabled={busy} className="min-w-0 space-y-4 text-left">
       <ActivityButton type={recordType || recipe?.attached_record_type} id={record?.id || recipe?.attached_record_id} label="Review calls and activity"/>
-      <section className="space-y-2 rounded-xl bg-teal-soft p-3">
+      <section className="space-y-2 rounded-xl bg-brand-soft p-3">
         <label htmlFor="recipe-prompt" className="flex items-center gap-2 text-sm font-semibold text-ink">
-          <span aria-hidden="true" className="text-lg text-teal">✦</span> Describe what you want to automate
+          <span aria-hidden="true" className="text-lg text-brand">✦</span> Describe what you want to automate
         </label>
         <textarea id="recipe-prompt" rows={3} maxLength={4000} value={prompt}
           onChange={e => setPrompt(e.target.value)}
           placeholder="Email the sender to arrange a viewing, wait two days, then call to confirm a time."
-          className="block w-full resize-y rounded-lg border border-teal/20 bg-white p-2.5 text-sm text-ink focus:outline-teal"/>
+          className="block w-full resize-y rounded-lg border border-brand/20 bg-white p-2.5 text-sm text-ink focus:outline-brand"/>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Select aria-label="Insert field in prompt" value="" options={options}
             onChange={key => setPrompt((prompt+' {{'+key+'}}').trimStart())}/>
           <div className="flex items-center gap-2">
-            <a href="#/settings/ai" className="text-xs font-medium text-teal hover:underline">Configure AI agent →</a>
+            <a href="#/settings/ai" className="text-xs font-medium text-brand hover:underline">Configure AI agent →</a>
             <Button variant="primary" disabled={!prompt.trim() || busy} onClick={generate}>
               {busy ? 'Working…' : actions.length ? 'Redraft recipe' : 'Draft recipe'}
             </Button>
@@ -116,7 +116,7 @@ export default function SequenceBuilder({record, recordType, recipe, onClose, on
       }}>Undo redraft</Button>}
       {actions.length > 0 && <>
         <input aria-label="Recipe name" placeholder="Recipe name (optional)" value={name}
-          onChange={e => setName(e.target.value)} className="w-full rounded border-b border-line py-1 font-display text-lg font-bold focus:outline-teal"/>
+          onChange={e => setName(e.target.value)} className="w-full rounded border-b border-line py-1 font-display text-lg font-bold focus:outline-brand"/>
         {!record && <details open={!!source} className="rounded-lg border border-line p-3 text-sm">
           <summary className="cursor-pointer font-medium">{source ? 'Start automatically · '+registerDates[source] : 'Start manually · Set an automatic start'}</summary>
           <div className="mt-3 space-y-2">
@@ -145,7 +145,7 @@ export default function SequenceBuilder({record, recordType, recipe, onClose, on
                 <span className="block font-semibold">{wait ? 'Wait '+a.days+' day'+(+a.days === 1 ? '' : 's') + (a.stopOnReply && actions[i-1]?.type === 'email.send' ? ' or until reply' : '') : labels[a.type]}</span>
                 {!wait && !open && <span className="block truncate text-muted">{(email ? a.subject : a.body) || 'Add details'}</span>}
               </span>
-              <span className="text-xs font-medium text-teal">{open ? 'Done' : 'Edit'}</span>
+              <span className="text-xs font-medium text-brand">{open ? 'Done' : 'Edit'}</span>
             </button>
             {open && <div className="space-y-2 border-t border-line p-3">
           {a.type === 'wait.duration' ? <>

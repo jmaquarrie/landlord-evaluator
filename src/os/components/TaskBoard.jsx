@@ -9,7 +9,7 @@ const TONES = {
   todo: 'bg-slate-100 text-slate-600',
   active: 'bg-sky-100 text-sky-800',
   waiting: 'bg-amber-100 text-amber-900',
-  done: 'bg-teal-soft text-teal',
+  done: 'bg-emerald-50 text-emerald-700',
 };
 
 const FLAGS = {
@@ -61,7 +61,7 @@ export default function TaskBoard({
               if (dragged) onStatusChange?.(dragged, key);
               setDragId(null);
             }}
-            className={cx('min-h-32 rounded-xl bg-black/[.035] p-2', dragId && 'ring-1 ring-teal/25')}
+            className={cx('min-h-32 rounded-xl bg-black/[.035] p-2', dragId && 'ring-1 ring-brand/25')}
           >
             <div className="mb-2 flex items-center gap-2 p-1">
               <h2 className={cx('rounded-md px-2 py-1 text-xs font-semibold', TONES[key])}>{label}</h2>
@@ -92,7 +92,7 @@ export default function TaskBoard({
                     setDragId(t.id);
                   }}
                   onDragEnd={() => setDragId(null)}
-                  className="mb-2 rounded-lg border border-line bg-white p-3 shadow-sm hover:border-teal/50"
+                  className="mb-2 rounded-lg border border-line bg-white p-3 shadow-sm hover:border-brand/50"
                 >
                   <button type="button" className="block w-full space-y-2 text-left" onClick={() => onTaskClick?.(t)}>
                     <span className="block truncate text-xs text-muted">
@@ -129,7 +129,7 @@ export default function TaskBoard({
                   </button>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-line pt-2">
                     <span title={who || 'Unassigned'} className="flex min-w-0 items-center gap-1.5 text-xs">
-                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-teal-soft text-[10px] font-bold text-teal">
+                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-[10px] font-bold text-brand">
                         {who ? initials(who) : '–'}
                       </span>
                       <span className="truncate">{who?.split(' ')[0] || 'Unassigned'}</span>

@@ -85,7 +85,7 @@ export function DashboardFormModal({ open, dashboard = null, onClose, onSaved })
             type="checkbox"
             checked={isDefault}
             onChange={(e) => setIsDefault(e.target.checked)}
-            className="mt-0.5 h-4 w-4 accent-teal"
+            className="mt-0.5 h-4 w-4 accent-brand"
           />
           <span>
             <span className="block font-semibold">Set as default dashboard</span>
@@ -185,7 +185,7 @@ export function AddToDashboardModal({
                 onClose?.();
                 navigate(`/dashboards/${encodeURIComponent(firstChecked)}`);
               }}
-              className="mr-auto text-xs font-medium text-teal hover:underline"
+              className="mr-auto text-xs font-medium text-brand hover:underline"
             >
               Open dashboard →
             </button>
@@ -213,7 +213,7 @@ export function AddToDashboardModal({
                   key={d.id}
                   className={cx(
                     'flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm transition',
-                    isOn ? 'border-teal/50 bg-teal-soft/50 text-ink' : 'border-line bg-white hover:border-teal/30',
+                    isOn ? 'border-brand/50 bg-brand-soft/50 text-ink' : 'border-line bg-white hover:border-brand/30',
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
@@ -221,7 +221,7 @@ export function AddToDashboardModal({
                       type="checkbox"
                       checked={isOn}
                       onChange={() => toggle(d.id)}
-                      className="h-4 w-4 shrink-0 accent-teal"
+                      className="h-4 w-4 shrink-0 accent-brand"
                     />
                     <span className="truncate font-medium">{d.name}</span>
                     {d.is_default && <Tag tone="accent" className="py-0 text-[10px]">Default</Tag>}
@@ -252,7 +252,7 @@ export function AddToDashboardModal({
               }}
               placeholder="New dashboard name…"
               aria-label="New dashboard name"
-              className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-white px-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft"
+              className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-white px-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft"
             />
             <Button
               size="sm"
@@ -349,7 +349,7 @@ export function AddReportsToDashboardModal({ open, dashboard, onClose, onSaved }
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search saved reports…"
           aria-label="Search saved reports"
-          className="h-9 w-full rounded-lg border border-line bg-paper/50 px-3 text-sm text-ink placeholder:text-muted/70 focus:border-teal focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-soft"
+          className="h-9 w-full rounded-lg border border-line bg-paper/50 px-3 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-soft"
         />
 
         {reportsLoad.loading ? (
@@ -369,7 +369,7 @@ export function AddReportsToDashboardModal({ open, dashboard, onClose, onSaved }
                   key={r.id}
                   className={cx(
                     'flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition',
-                    isOn ? 'border-teal/50 bg-teal-soft/50' : 'border-line bg-white hover:border-teal/30',
+                    isOn ? 'border-brand/50 bg-brand-soft/50' : 'border-line bg-white hover:border-brand/30',
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
@@ -377,7 +377,7 @@ export function AddReportsToDashboardModal({ open, dashboard, onClose, onSaved }
                       type="checkbox"
                       checked={isOn}
                       onChange={() => toggle(r.id)}
-                      className="h-4 w-4 shrink-0 accent-teal"
+                      className="h-4 w-4 shrink-0 accent-brand"
                     />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium text-ink">{r.name}</span>

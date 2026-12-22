@@ -68,7 +68,7 @@ export function AllFieldsModal({ contact, canWrite, onClose, onSaved, onEdit }) 
               <span className="w-6 text-center text-ink" title="Always shown">★</span>
               <span className="w-40 shrink-0 text-muted">{label}</span>
               <span className="min-w-0 flex-1 truncate">{get(contact) || '—'}</span>
-              {canWrite && onEdit && <button disabled={dirty} title={dirty?'Save custom changes first':'Edit '+label} onClick={onEdit} className="text-teal hover:underline disabled:opacity-50 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100">Edit</button>}
+              {canWrite && onEdit && <button disabled={dirty} title={dirty?'Save custom changes first':'Edit '+label} onClick={onEdit} className="text-brand hover:underline disabled:opacity-50 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100">Edit</button>}
             </li>
           ))}
           {defs.loading ? <li className="p-3"><Loading /></li> : active.map((d) => (

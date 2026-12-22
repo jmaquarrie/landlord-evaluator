@@ -11,6 +11,7 @@ import { SessionProvider, useSession } from './os/session.jsx';
 import { AccountMenu } from './os/Account.jsx';
 import { SectionBarContext, SignInLink } from './os/components.jsx';
 import { sectionBarFor } from './lib/sectionNav.js';
+import { DESTINATIONS, activeTab } from './lib/destinations.js';
 import { MOBILE_NAV_BY_ID, resolveMobileNavIds } from './lib/mobileNav.js';
 import {
   entriesToPreference,
@@ -102,17 +103,6 @@ const NAV = [
 
 const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement','recipes','call','calls','history'].includes(id);
 
-const GROUPS = [
-  { label: null, ids: ['today', 'dashboards', 'email', 'calls', 'viewings'] },
-  { label: 'Deals', ids: ['deals', 'deal-inbox'] },
-  { label: 'Research', ids: ['areas', 'rents'] },
-  { label: 'Deliver', ids: ['projects', 'recipes'] },
-  { label: 'Manage', ids: ['portfolio'] },
-  { label: 'Finance', ids: ['finance', 'growth'] },
-  { label: 'Relationships', ids: ['contacts', 'companies'] },
-  { label: 'Assistant', ids: ['chat', 'ask', 'workshop', 'workflows'] },
-];
-
 const SECTION_NAV = {
   'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', calendar: 'viewings', areas: 'areas', rents: 'rents', outreach: 'deals', assumptions: 'deals',
   project: 'projects', projects: 'projects', tasks: 'projects',
@@ -123,55 +113,55 @@ const SECTION_NAV = {
 
 // Breadcrumbs: [label, href] pairs, every part a link (F-263). Record pages add the list they belong to.
 const GROUP_HOME = {
-  Home: '#/', Deals: '#/deals', Research: '#/areas', Deliver: '#/tasks', Manage: '#/portfolio',
-  Finance: '#/finance', Relationships: '#/contacts', Assistant: '#/chat', System: '#/settings', Dashboards: '#/dashboards',
+  Home: '#/', Inbox: '#/email', Portfolio: '#/portfolio', Work: '#/tasks', Finance: '#/finance',
+  Contacts: '#/contacts', Assistant: '#/chat', System: '#/settings',
 };
 const BREADCRUMB_LABELS = {
   '': ['Home', 'Today'],
   today: ['Home', 'Today'],
-  dashboards: ['Home', 'Dashboards'],
-  reports: ['Dashboards', 'Custom reports'],
-  calls: ['Home', 'Calls'],
   history: ['Home', 'History'],
-  deals: ['Deals', 'Pipeline'],
-  deal: ['Deals', 'Pipeline', 'Deal'],
-  'deal-inbox': ['Deals', 'Opportunities'],
-  viewings: ['Home', 'Calendar'],
-  calendar: ['Home', 'Calendar'],
-  'buy-box': ['Deals', 'Buy box'],
-  areas: ['Research', 'Area finder'],
-  rents: ['Research', 'Rents'],
-  outreach: ['Deals', 'Outreach'],
-  assumptions: ['Deals', 'Assumptions'],
-  tasks: ['Deliver', 'Projects & tasks'],
-  projects: ['Deliver', 'Projects'],
-  project: ['Deliver', 'Projects', 'Project'],
-  portfolio: ['Manage', 'Portfolio'],
-  property: ['Manage', 'Portfolio', 'Property'],
-  entity: ['Manage', 'Portfolio', 'Entity'],
-  workflows: ['Assistant', 'Workflows'],
-  recipes: ['Deliver', 'Recipes'],
-  engagement: ['Deliver', 'Engagement'],
-  call: ['Deliver', 'Recipes', 'One-shot'],
+  email: ['Inbox', 'Email'],
+  calls: ['Inbox', 'Calls'],
+  portfolio: ['Portfolio', 'Properties'],
+  property: ['Portfolio', 'Properties', 'Property'],
+  entity: ['Portfolio', 'Properties', 'Entity'],
+  deals: ['Portfolio', 'Pipeline'],
+  deal: ['Portfolio', 'Pipeline', 'Deal'],
+  'deal-inbox': ['Portfolio', 'Opportunities'],
+  'buy-box': ['Portfolio', 'Buy box'],
+  assumptions: ['Portfolio', 'Assumptions'],
+  outreach: ['Portfolio', 'Outreach'],
+  areas: ['Portfolio', 'Area finder'],
+  rents: ['Portfolio', 'Rents'],
+  tasks: ['Work', 'Projects & tasks'],
+  projects: ['Work', 'Projects'],
+  project: ['Work', 'Projects', 'Project'],
+  viewings: ['Work', 'Calendar'],
+  calendar: ['Work', 'Calendar'],
+  recipes: ['Work', 'Recipes'],
+  engagement: ['Work', 'Engagement'],
+  call: ['Work', 'Recipes', 'One-shot'],
   finance: ['Finance', 'Overview'],
   statement: ['Finance', 'Overview', 'Statement'],
   growth: ['Finance', 'Capital & growth'],
-  contacts: ['Relationships', 'Contacts'],
-  contact: ['Relationships', 'Contacts', 'Contact'],
-  companies: ['Relationships', 'Companies'],
-  company: ['Relationships', 'Companies', 'Company'],
-  email: ['Home', 'Email'],
+  dashboards: ['Finance', 'Dashboards'],
+  reports: ['Finance', 'Custom reports'],
+  contacts: ['Contacts', 'People'],
+  contact: ['Contacts', 'People', 'Contact'],
+  companies: ['Contacts', 'Companies'],
+  company: ['Contacts', 'Companies', 'Company'],
   chat: ['Assistant', 'Chat'],
   ask: ['Assistant', 'Ask Docs'],
   workshop: ['Assistant', 'Agents'],
+  workflows: ['Assistant', 'Workflows'],
   settings: ['System', 'Settings'],
 };
 const CRUMB_HREF = {
   Today: '#/', Dashboards: '#/dashboards', 'Custom reports': '#/reports', Calls: '#/calls', History: '#/history',
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
   Rents: '#/rents', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', Projects: '#/projects',
-  Portfolio: '#/portfolio', Workflows: '#/workflows', Recipes: '#/recipes', Engagement: '#/engagement', Overview: '#/finance',
-  'Capital & growth': '#/growth', Contacts: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
+  Properties: '#/portfolio', Workflows: '#/workflows', Recipes: '#/recipes', Engagement: '#/engagement', Overview: '#/finance',
+  'Capital & growth': '#/growth', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
   'Ask Docs': '#/ask', Agents: '#/workshop', Settings: '#/settings',
 };
 /** @returns {Array<[string, string]>} breadcrumb labels with links for a route */
@@ -233,11 +223,11 @@ function NectarMark() {
 function Logo({ small }) {
   return (
     <a href="#/" className="flex items-center gap-2">
-      <span className={cx('flex items-center justify-center bg-lime text-ink', small ? 'h-7 w-7 rounded-md' : 'h-8 w-8 rounded-lg')}>
+      <span className={cx('flex items-center justify-center bg-brand-bright text-ink', small ? 'h-7 w-7 rounded-md' : 'h-8 w-8 rounded-lg')}>
         <NectarMark />
       </span>
       <span className={cx('font-display font-bold tracking-tight text-white', small ? 'text-lg max-[360px]:hidden' : 'text-xl')}>
-        Nectar<span className="text-lime">OS</span>
+        Nectar<span className="text-brand-bright">OS</span>
       </span>
     </a>
   );
@@ -268,7 +258,7 @@ function StatusCard() {
     <div className="rounded-md bg-ink-soft px-2.5 py-2 text-xs text-white/80">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 font-semibold text-white">
-          <span className={cx('h-2 w-2 rounded-full', session.status === 'ready' ? 'bg-lime' : 'bg-white/40')} />
+          <span className={cx('h-2 w-2 rounded-full', session.status === 'ready' ? 'bg-emerald-400' : 'bg-white/40')} />
           {session.status === 'ready' ? 'Connected' : 'Not connected'}
         </div>
         {version && (
@@ -276,7 +266,7 @@ function StatusCard() {
             href="https://github.com/jmaquarrie/landlord-evaluator"
             target="_blank"
             rel="noreferrer"
-            className="text-[11px] font-normal tabular-nums text-white/60 hover:text-lime hover:underline"
+            className="text-[11px] font-normal tabular-nums text-white/60 hover:text-brand-bright hover:underline"
           >
             v{String(version).replace(/^v/, '')}
           </a>
@@ -363,11 +353,11 @@ function SidebarWorkspaceCard({ onNavigate }) {
                 onClick={() => selectScope('household')}
                 className={cx(
                   'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left transition',
-                  activeKey === 'household' ? 'bg-white/10 font-semibold text-lime' : 'text-white/80 hover:bg-white/10 hover:text-white',
+                  activeKey === 'household' ? 'bg-white/10 font-semibold text-brand-bright' : 'text-white/80 hover:bg-white/10 hover:text-white',
                 )}
               >
                 <span className="truncate">Household (All)</span>
-                {activeKey === 'household' && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" />}
+                {activeKey === 'household' && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" />}
               </button>
               <div className="mt-1 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white/45">
                 Owning entities
@@ -384,11 +374,11 @@ function SidebarWorkspaceCard({ onNavigate }) {
                     onClick={() => selectScope(key)}
                     className={cx(
                       'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left transition',
-                      selected ? 'bg-white/10 font-semibold text-lime' : 'text-white/80 hover:bg-white/10 hover:text-white',
+                      selected ? 'bg-white/10 font-semibold text-brand-bright' : 'text-white/80 hover:bg-white/10 hover:text-white',
                     )}
                   >
                     <span className="truncate">{e.name}</span>
-                    {selected && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" />}
+                    {selected && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" />}
                   </button>
                 );
               })}
@@ -409,11 +399,11 @@ function SidebarWorkspaceCard({ onNavigate }) {
                         onClick={() => selectScope(key)}
                         className={cx(
                           'flex w-full items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-left transition',
-                          selected ? 'bg-white/10 font-semibold text-lime' : 'text-white/80 hover:bg-white/10 hover:text-white',
+                          selected ? 'bg-white/10 font-semibold text-brand-bright' : 'text-white/80 hover:bg-white/10 hover:text-white',
                         )}
                       >
                         <span className="min-w-0 truncate">{p.name}</span>
-                        {selected && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" />}
+                        {selected && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" />}
                       </button>
                     );
                   })}
@@ -444,7 +434,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
 
   useEffect(() => {
     if (open && !wasOpen.current) {
-      setEntries(resolveEditableSidebarEntries(GROUPS, byId, currentPref, (id) => canNavigate(id, session.isOwner)));
+      setEntries(resolveEditableSidebarEntries(DESTINATIONS, byId, currentPref, (id) => canNavigate(id, session.isOwner)));
       setError(null);
     }
     wasOpen.current = open;
@@ -540,7 +530,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
                     aria-label={`Show ${entry.label}`}
                     checked={!entry.hidden}
                     onChange={() => toggleEntryHidden(idx)}
-                    className="h-4 w-4 shrink-0 accent-teal"
+                    className="h-4 w-4 shrink-0 accent-brand"
                   />
                   <span className={cx('min-w-0 flex-1 truncate text-xs font-semibold', entry.hidden ? 'text-muted line-through' : 'text-ink')}>
                     {entry.label}
@@ -550,7 +540,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
                       type="button"
                       onClick={() => toggleGroupExpand(entry.key)}
                       aria-expanded={isOpen}
-                      className="rounded px-1.5 py-0.5 text-[11px] font-medium text-teal hover:bg-teal-soft"
+                      className="rounded px-1.5 py-0.5 text-[11px] font-medium text-brand hover:bg-brand-soft"
                     >
                       {isOpen ? 'Hide items' : `${entry.items.length} items`}
                     </button>
@@ -561,7 +551,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
                       disabled={idx === 0}
                       onClick={() => moveTop(idx, -1)}
                       aria-label={`Move ${entry.label} up`}
-                      className="flex h-6 w-6 items-center justify-center rounded border border-line bg-paper text-xs text-ink transition hover:border-teal/40 disabled:opacity-35"
+                      className="flex h-6 w-6 items-center justify-center rounded border border-line bg-paper text-xs text-ink transition hover:border-brand/40 disabled:opacity-35"
                     >
                       ↑
                     </button>
@@ -570,7 +560,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
                       disabled={idx === entries.length - 1}
                       onClick={() => moveTop(idx, 1)}
                       aria-label={`Move ${entry.label} down`}
-                      className="flex h-6 w-6 items-center justify-center rounded border border-line bg-paper text-xs text-ink transition hover:border-teal/40 disabled:opacity-35"
+                      className="flex h-6 w-6 items-center justify-center rounded border border-line bg-paper text-xs text-ink transition hover:border-brand/40 disabled:opacity-35"
                     >
                       ↓
                     </button>
@@ -585,7 +575,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
                           aria-label={`Show ${child.label}`}
                           checked={!child.hidden}
                           onChange={() => toggleChildHidden(idx, child.id)}
-                          className="h-3.5 w-3.5 shrink-0 accent-teal"
+                          className="h-3.5 w-3.5 shrink-0 accent-brand"
                         />
                         <span className={cx('min-w-0 flex-1 truncate text-xs', child.hidden ? 'text-muted line-through' : 'text-ink')}>
                           {child.label}
@@ -596,7 +586,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
                             disabled={cIdx === 0}
                             onClick={() => moveChild(idx, cIdx, -1)}
                             aria-label={`Move ${child.label} up`}
-                            className="flex h-5 w-5 items-center justify-center rounded border border-line bg-paper text-[11px] text-ink hover:border-teal/40 disabled:opacity-35"
+                            className="flex h-5 w-5 items-center justify-center rounded border border-line bg-paper text-[11px] text-ink hover:border-brand/40 disabled:opacity-35"
                           >
                             ↑
                           </button>
@@ -605,7 +595,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
                             disabled={cIdx === entry.items.length - 1}
                             onClick={() => moveChild(idx, cIdx, 1)}
                             aria-label={`Move ${child.label} down`}
-                            className="flex h-5 w-5 items-center justify-center rounded border border-line bg-paper text-[11px] text-ink hover:border-teal/40 disabled:opacity-35"
+                            className="flex h-5 w-5 items-center justify-center rounded border border-line bg-paper text-[11px] text-ink hover:border-brand/40 disabled:opacity-35"
                           >
                             ↓
                           </button>
@@ -636,7 +626,7 @@ function Sidebar({ active, onNavigate }) {
   }, []);
   const summary=useResearchSummary(session.isOwner);
   const count=summary.data?.newCount || 0;
-  const badge=count>0 && <span className="ml-auto rounded-full bg-lime px-2 text-xs font-bold text-ink">{count}</span>;
+  const badge=count>0 && <span className="ml-auto rounded-full bg-brand-bright px-2 text-xs font-bold text-ink">{count}</span>;
   const item = (n) => (
     <a
       key={n.id}
@@ -650,20 +640,20 @@ function Sidebar({ active, onNavigate }) {
           : 'text-white/75 hover:bg-white/[0.07] hover:text-white',
       )}
     >
-      <span className={cx('shrink-0', active === n.id ? 'text-lime' : 'text-white/60')}>{n.icon}</span>
+      <span className={cx('shrink-0', active === n.id ? 'text-brand-bright' : 'text-white/60')}>{n.icon}</span>
       <span className="min-w-0 flex-1 truncate">{n.label}</span>
       {n.id === 'deal-inbox' && badge}
-      {active === n.id && n.id !== 'deal-inbox' && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-lime" aria-hidden="true" />}
+      {active === n.id && n.id !== 'deal-inbox' && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" aria-hidden="true" />}
     </a>
   );
   const byId = Object.fromEntries(NAV.map((n) => [n.id, n]));
   const sidebarPref = session.preferences?.sidebarNav ?? localNav;
-  const entries = resolveVisibleSidebarEntries(GROUPS, byId, sidebarPref, (id) => canNavigate(id, session.isOwner));
+  const entries = resolveVisibleSidebarEntries(DESTINATIONS, byId, sidebarPref, (id) => canNavigate(id, session.isOwner));
   return (
     <div className="flex h-full flex-col gap-2 bg-ink px-2 py-2.5">
       <div className="px-1.5"><Logo small /></div>
       <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-1 overflow-y-auto py-1">
-        {entries.map((entry) => {
+        {entries.map((entry, index) => {
           if (entry.kind === 'item') return item(byId[entry.id]);
           const links = entry.items.map((it) => byId[it.id]).filter(Boolean);
           if (!links.length) return null;
@@ -672,6 +662,7 @@ function Sidebar({ active, onNavigate }) {
           return (
             <div
               key={entry.key}
+              className={cx(entry.secondary && !entries[index - 1]?.secondary && 'mt-1.5 border-t border-white/10 pt-2')}
               onMouseLeave={() => setMenu(null)}
               onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(null); }}
               onKeyDown={(e) => { if (e.key === 'Escape') { setMenu(null); e.currentTarget.firstElementChild.focus(); } }}
@@ -692,7 +683,7 @@ function Sidebar({ active, onNavigate }) {
                 >
                   {links[0].icon}
                   <span className="truncate">{entry.groupLabel}</span>
-                  {entry.groupLabel === 'Deals' && badge}
+                  {entry.groupLabel === 'Portfolio' && badge}
                 </a>
                 <button
                   type="button"
@@ -756,7 +747,7 @@ function QuickView({item,close,go}) {
   },[close]);
   return <div className="fixed inset-0 z-50 bg-ink/30" onClick={close}>
     <aside role="dialog" aria-label="Quick view" className="ml-auto h-full w-full max-w-md overflow-y-auto bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
-      <button autoFocus className="float-right text-sm text-teal" onClick={close}>Close ×</button>
+      <button autoFocus className="float-right text-sm text-brand" onClick={close}>Close ×</button>
       <p className="text-xs uppercase text-muted">{kind}</p><h2 className="my-4 text-xl font-bold">{item.title}</h2>
       {result.loading?'Loading…':result.error?'Could not load this record.':r&&Object.entries(r).filter(([k,v])=>v&&typeof v!=='object'&&['address','postcode','stage','company','phone','email','status','strategy','from_address','body_text','notes','acquired_on','purchase_price','askingPrice','rent'].includes(k)).map(([k,v])=>
         <div className="mb-3 break-words text-sm" key={k}><div className="text-xs text-muted">{k.replaceAll('_',' ')}</div>{String(v)}</div>)}
@@ -1014,7 +1005,7 @@ function AdvancedSearchModal({ initialQuery = '', onClose, onSelect }) {
             <div className="mb-1.5 flex items-center justify-between">
               <span className="text-xs font-medium text-muted">Record types</span>
               <div className="flex gap-2 text-xs">
-                <button type="button" className="text-teal hover:underline" onClick={() => setTypes(ALL_SEARCH_TYPES)}>
+                <button type="button" className="text-brand hover:underline" onClick={() => setTypes(ALL_SEARCH_TYPES)}>
                   Select all
                 </button>
                 <button type="button" className="text-muted hover:text-ink hover:underline" onClick={() => setTypes([])}>
@@ -1030,7 +1021,7 @@ function AdvancedSearchModal({ initialQuery = '', onClose, onSelect }) {
                     key={t.id}
                     className={cx(
                       'flex cursor-pointer items-center gap-2 rounded-md border border-line px-2.5 py-1.5 text-sm',
-                      types.includes(t.id) ? 'border-teal/40 bg-teal-soft/30 text-ink' : 'bg-white text-muted',
+                      types.includes(t.id) ? 'border-brand/40 bg-brand-soft/30 text-ink' : 'bg-white text-muted',
                       disabled && 'cursor-not-allowed opacity-50',
                     )}
                   >
@@ -1039,7 +1030,7 @@ function AdvancedSearchModal({ initialQuery = '', onClose, onSelect }) {
                       checked={types.includes(t.id)}
                       disabled={disabled}
                       onChange={() => toggleType(t.id)}
-                      className="accent-teal"
+                      className="accent-brand"
                     />
                     <span>{t.label}</span>
                   </label>
@@ -1250,7 +1241,7 @@ function RecordSearch({ autoFocus, onDone }) {
           <input type="search" value={q} placeholder="Search or run a quick action…" aria-label="Search everything" autoFocus={autoFocus}
             onClick={() => setOpen(true)} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }}
             onKeyDown={handleKey} aria-keyshortcuts="Control+k Meta+k"
-            className="h-8 w-full rounded-lg border border-line bg-paper pl-8 pr-10 lg:pr-24 text-[13px] placeholder:text-muted focus:border-teal focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-soft [&::-webkit-search-cancel-button]:appearance-none" />
+            className="h-8 w-full rounded-lg border border-line bg-paper pl-8 pr-10 lg:pr-24 text-[13px] placeholder:text-muted focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-soft [&::-webkit-search-cancel-button]:appearance-none" />
           {!q && <kbd className="pointer-events-none absolute right-10 top-2 hidden rounded border border-line bg-white px-1.5 text-xs text-muted lg:block">{/Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>}
           <button
             type="button"
@@ -1265,7 +1256,7 @@ function RecordSearch({ autoFocus, onDone }) {
           </button>
         </div>
         {actionMsg && (
-          <div role="status" className="mt-1 rounded-md border border-teal/20 bg-teal-soft px-2.5 py-1 text-[11px] font-medium text-teal">
+          <div role="status" className="mt-1 rounded-md border border-brand/20 bg-brand-soft px-2.5 py-1 text-[11px] font-medium text-brand">
             {actionMsg}
           </div>
         )}
@@ -1280,14 +1271,14 @@ function RecordSearch({ autoFocus, onDone }) {
                 {g.rows.map((r) => (
                   <div key={(r.path || '') + r.id} className="flex items-center">
                   <button type="button" id={listId+'-'+positions.get(r)} onClick={() => pick(r)}
-                    className={cx('min-w-0 flex-1 break-words px-3 py-2 text-left hover:bg-paper',results[cursor] === r && 'bg-teal-soft')}>
+                    className={cx('min-w-0 flex-1 break-words px-3 py-2 text-left hover:bg-paper',results[cursor] === r && 'bg-brand-soft')}>
                     <div className="flex items-center gap-1.5 text-sm font-medium text-ink">
-                      {r.action && <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-teal" aria-hidden="true" />}
+                      {r.action && <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />}
                       <span className="truncate">{r.title}</span>
                     </div>
                     {r.sub && <div className="text-xs text-muted">{r.sub}</div>}
                   </button>
-                  {!r.page && !r.action && r.path && !r.path.startsWith('file/') && g.label!=='Tasks' && r.kind!=='inbox' && <button type="button" onClick={()=>{setOpen(false);setPreview(r);}} className="px-3 py-2 text-xs text-teal">Preview</button>}
+                  {!r.page && !r.action && r.path && !r.path.startsWith('file/') && g.label!=='Tasks' && r.kind!=='inbox' && <button type="button" onClick={()=>{setOpen(false);setPreview(r);}} className="px-3 py-2 text-xs text-brand">Preview</button>}
                   </div>
                 ))}
               </div>
@@ -1296,7 +1287,7 @@ function RecordSearch({ autoFocus, onDone }) {
         )}
         {open && term.length >= 2 && !hits.loading && !hits.partial && groups.length === 0 && (
           <div className="absolute left-0 right-0 top-full z-40 mt-1 rounded-xl border border-line bg-white p-3 text-sm text-muted shadow-float">
-            No matches. <button type="button" className="text-teal underline" onClick={() => go('/ask')}>Search inside documents</button>
+            No matches. <button type="button" className="text-brand underline" onClick={() => go('/ask')}>Search inside documents</button>
           </div>
         )}
       </div>
@@ -1346,7 +1337,7 @@ function QuickCreateMenu() {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="inline-flex h-8 items-center gap-1 rounded-lg bg-lime px-2.5 text-xs font-semibold text-ink shadow-card transition hover:brightness-95"
+        className="inline-flex h-8 items-center gap-1 rounded-lg bg-brand-bright px-2.5 text-xs font-semibold text-ink shadow-card transition hover:brightness-95"
       >
         <span aria-hidden="true">+</span>
         <span>New</span>
@@ -1441,7 +1432,7 @@ function TopBar({ section, id, onOpenShortcuts }) {
             <a
               href={href}
               aria-current={i === crumbs.length - 1 ? 'page' : undefined}
-              className={cx('no-underline transition hover:text-teal', i === crumbs.length - 1 ? 'font-semibold text-ink' : 'text-muted')}
+              className={cx('no-underline transition hover:text-brand', i === crumbs.length - 1 ? 'font-semibold text-ink' : 'text-muted')}
             >
               {label}
             </a>
@@ -1459,7 +1450,7 @@ function TopBar({ section, id, onOpenShortcuts }) {
           onClick={onOpenShortcuts}
           aria-label="Keyboard shortcuts"
           title="Keyboard shortcuts (?)"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-xs font-bold text-muted shadow-card transition hover:border-teal/40 hover:bg-paper hover:text-ink"
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-xs font-bold text-muted shadow-card transition hover:border-brand/40 hover:bg-paper hover:text-ink"
         >
           ?
         </button>
@@ -1482,15 +1473,21 @@ function MobileMenu({active, close}) {
       <button className="flex w-full shrink-0 justify-center py-4" aria-label="Close menu" onClick={close}>
         <span className="h-1.5 w-12 rounded-full bg-ink/30"/>
       </button>
-      <nav className="grid grid-cols-4 gap-1 overflow-y-auto overscroll-contain" aria-label="Mobile pages">
-        {NAV.filter(n=>canNavigate(n.id,session.isOwner)).map(n=>
-          <a key={n.id} href={n.href} onClick={close} aria-current={active===n.id?'page':undefined}
-             className={cx('flex flex-col items-center gap-1 rounded-xl px-0.5 py-2 text-center text-[11px] font-medium',active===n.id?'bg-teal-soft text-teal':'text-ink hover:bg-paper')}>
-            <span className="rounded-xl bg-paper p-2 text-teal">{n.icon}</span>{n.label}
-          </a>)}
+      <nav className="overflow-y-auto overscroll-contain" aria-label="Mobile pages">
+        {[...DESTINATIONS.filter(d=>d.label),{label:'More',ids:['history','settings']}].map(d=>{
+          const pages=d.ids.map(id=>NAV.find(n=>n.id===id)).filter(n=>canNavigate(n.id,session.isOwner));
+          return !!pages.length && <section key={d.label} aria-label={d.label} className="border-t border-line py-1.5 first:border-t-0">
+            <h2 className="px-1 text-[11px] font-semibold text-muted">{d.label}</h2>
+            <div className="grid grid-cols-5 gap-1">{pages.map(n=>
+              <a key={n.id} href={n.href} onClick={close} aria-current={active===n.id?'page':undefined}
+                 className={cx('flex flex-col items-center gap-1 rounded-xl px-0.5 py-1.5 text-center text-[11px] font-medium leading-tight',active===n.id?'bg-brand-soft text-brand':'text-ink hover:bg-paper')}>
+                <span className="rounded-xl bg-paper p-2 text-brand">{n.icon}</span>{n.label}
+              </a>)}</div>
+          </section>;
+        })}
       </nav>
       <div className="mx-2 mt-2 shrink-0 rounded-xl bg-ink py-1"><SidebarWorkspaceCard onNavigate={close}/></div>
-      <a href="#/settings/account" onClick={close} className="block shrink-0 border-t border-line py-4 text-center text-sm font-semibold text-teal">Edit mobile menu</a>
+      <a href="#/settings/account" onClick={close} className="block shrink-0 border-t border-line py-4 text-center text-sm font-semibold text-brand">Edit mobile menu</a>
     </section>
   </div>;
 }
@@ -1506,7 +1503,7 @@ function MobileBottomNav({ active, onOpenMore }) {
   });
   const touch = useRef(null);
   if (!tabIds.includes('portfolio')) tabIds.push('portfolio');
-  const tabIdSet = new Set(tabIds);
+  const lit = activeTab(tabIds, active);
   const tabs = tabIds
     .map((id) => {
       const item = navById[id];
@@ -1535,11 +1532,7 @@ function MobileBottomNav({ active, onOpenMore }) {
       </button>
       <div className="flex items-stretch px-1">
         {tabs.map((t) => {
-          const isActive =
-            active === t.id ||
-            (t.id === 'contacts' && active === 'companies' && !tabIdSet.has('companies')) ||
-            (t.id === 'deals' &&
-              (active === 'deal-inbox' && !tabIdSet.has('deal-inbox')));
+          const isActive = t.id === lit;
           return (
             <a
               key={t.id}
@@ -1547,10 +1540,10 @@ function MobileBottomNav({ active, onOpenMore }) {
               aria-current={isActive ? 'page' : undefined}
               className={cx(
                 'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[10.5px] font-medium transition',
-                isActive ? 'text-teal' : 'text-muted',
+                isActive ? 'text-brand' : 'text-muted',
               )}
             >
-              <span className={cx('flex h-6 w-10 shrink-0 items-center justify-center rounded-full', isActive && 'bg-teal-soft text-teal')}>
+              <span className={cx('flex h-6 w-10 shrink-0 items-center justify-center rounded-full', isActive && 'bg-brand-soft text-brand')}>
                 {t.icon}
               </span>
               <span className="max-w-full truncate leading-tight">{t.label}</span>
@@ -1581,7 +1574,7 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
         <nav aria-label={bar.title} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
           {bar.tabs.map((t) => (
             <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined}
-              className={cx('flex items-center whitespace-nowrap border-b-2 border-t-2 border-t-transparent px-2 py-2 text-[12.5px] font-semibold transition', t.active ? 'border-b-teal text-ink' : 'border-b-transparent text-muted hover:text-ink')}>
+              className={cx('flex items-center whitespace-nowrap border-b-2 border-t-2 border-t-transparent px-2 py-2 text-[12.5px] font-semibold transition', t.active ? 'border-b-brand text-ink' : 'border-b-transparent text-muted hover:text-ink')}>
               {t.label}
             </a>
           ))}
@@ -1760,7 +1753,7 @@ function Shell() {
               onClick={() => setSearchOpen((o) => !o)}
               aria-expanded={searchOpen}
               aria-label="Search"
-              className={cx('flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10', searchOpen && 'bg-white/10 text-lime')}
+              className={cx('flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10', searchOpen && 'bg-white/10 text-brand-bright')}
             >
               {icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>)}
             </button>

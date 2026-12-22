@@ -18,7 +18,7 @@ import { money } from '../fields.js';
 import { milestoneStage } from '../../lib/defaults.js';
 import { hashQuery } from '../../router.js';
 
-const link = 'font-medium text-teal hover:underline';
+const link = 'font-medium text-brand hover:underline';
 const cash = (n) => (n == null ? 'Unknown' : money(Math.round(n)));
 const period = (iso) =>
   iso === 'now'
@@ -55,8 +55,8 @@ function BalanceChart({ plan, baseline, changed }) {
           <ComposedChart data={rows} margin={{ left: 0, right: 15, top: 12, bottom: 0 }}>
             <defs>
               <linearGradient id="planCashFill" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor="#0B7A5E" stopOpacity={0.17} />
-                <stop offset="100%" stopColor="#0B7A5E" stopOpacity={0.015} />
+                <stop offset="0%" stopColor="#C2410C" stopOpacity={0.17} />
+                <stop offset="100%" stopColor="#C2410C" stopOpacity={0.015} />
               </linearGradient>
             </defs>
             <CartesianGrid vertical={false} stroke="#e5e2d9" strokeDasharray="3 3" />
@@ -74,7 +74,7 @@ function BalanceChart({ plan, baseline, changed }) {
               domain={['auto', 'auto']}
               tickFormatter={(v) => (Math.abs(v) >= 1000 ? money(Math.round(v / 100) / 10) + 'k' : cash(v))}
             />
-            <ReferenceLine y={0} stroke="#b45309" strokeDasharray="4 4" ifOverflow="extendDomain" />
+            <ReferenceLine y={0} stroke="#11161C" strokeDasharray="4 4" ifOverflow="extendDomain" />
             <Tooltip
               formatter={(value) => cash(value)}
               contentStyle={{ borderRadius: 8, border: '1px solid #e5e2d9' }}
@@ -107,7 +107,7 @@ function BalanceChart({ plan, baseline, changed }) {
       <div
         className={cx(
           'rounded-md px-3 py-2 text-sm',
-          plan.low < 0 ? 'bg-rose-50 text-rose-800' : 'bg-teal-soft text-teal',
+          plan.low < 0 ? 'bg-rose-50 text-rose-800' : 'bg-emerald-50 text-emerald-700',
         )}
       >
         {plan.firstShort ? (
@@ -134,7 +134,7 @@ function MonthTable({ plan }) {
   const labels = ['Period', 'Committed to new deals', 'Portfolio net', 'New rental net', 'Refinance', 'Above reserve'];
   return (
     <details className="mt-3 text-sm">
-      <summary className="cursor-pointer font-medium text-teal">View monthly figures</summary>
+      <summary className="cursor-pointer font-medium text-brand">View monthly figures</summary>
       <div className="mt-2 overflow-x-auto">
         <table className="w-full text-right text-xs tabular-nums">
           <caption className="pb-2 text-left text-muted">
@@ -334,7 +334,7 @@ function GoalPace({ goal, selected, total }) {
       </div>
       <div className="my-2 h-2 overflow-hidden rounded-full bg-paper">
         <div
-          className="h-full rounded-full bg-teal"
+          className="h-full rounded-full bg-brand"
           style={{ width: Math.max(0, Math.min(100, (100 * (goal.current + contribution)) / goal.target)) + '%' }}
         />
       </div>
@@ -399,11 +399,11 @@ export default function PurchasePlanner({ forecasts, projects, goals, preferred,
               aria-pressed={f.entity_id === b.entity_id}
               className={cx(
                 'rounded-lg border p-3 text-left transition',
-                f.entity_id === b.entity_id ? 'border-teal bg-teal-soft' : 'border-line bg-white hover:border-teal',
+                f.entity_id === b.entity_id ? 'border-brand bg-brand-soft' : 'border-line bg-white hover:border-brand',
               )}
             >
               <span className="flex items-center gap-2 text-sm font-semibold">
-                <span className={cx('h-2 w-2 rounded-full', f.entity_id === b.entity_id ? 'bg-teal' : 'bg-line')} />
+                <span className={cx('h-2 w-2 rounded-full', f.entity_id === b.entity_id ? 'bg-brand' : 'bg-line')} />
                 {b.name}
               </span>
               <span className="mt-1 block text-xs text-muted">
@@ -529,7 +529,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Purchase order · {selected.length} selected</h3>
               {!!ids.length && (
-                <button className="text-xs text-teal underline" onClick={() => restoreEmpty()}>
+                <button className="text-xs text-brand underline" onClick={() => restoreEmpty()}>
                   Clear plan
                 </button>
               )}
@@ -545,7 +545,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
                     : 'No fully funded start within this forecast';
               const change = (n) => schedule({ ...starts, [d.id]: Number(n) });
               return (
-                <div key={d.id} className="mt-2 rounded-lg border border-teal/30 bg-teal-soft/50 p-3">
+                <div key={d.id} className="mt-2 rounded-lg border border-brand/30 bg-brand-soft/50 p-3">
                   <div className="flex items-center justify-between gap-2">
                     <label className="flex items-center gap-2 text-sm font-semibold">
                       <input type="checkbox" checked onChange={() => pick(toggle(ids, d.id))} />

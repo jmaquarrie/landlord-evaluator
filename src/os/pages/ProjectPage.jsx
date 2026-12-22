@@ -215,7 +215,7 @@ function Project({ id }) {
           </div>
         }
       />
-      <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-teal">
+      <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-brand">
         <a className="font-semibold" href={'#/tasks/'+id}>Manage tasks and subtasks →</a>
         {p.deal_id && <a className="font-medium hover:underline" href={'#/deal/'+p.deal_id}>Original deal ↗</a>}
         {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion →</a>}
@@ -226,7 +226,7 @@ function Project({ id }) {
       {prog.next && (
         <Card className="mb-2.5" title={'Next · '+prog.next.name} subtitle={[prog.next.stage,prog.next.due_on && dayMonth(prog.next.due_on),contactName(prog.next.owner_contact_id)||prog.next.data?.owner].filter(Boolean).join(' · ')}>
           {p.property_id && (
-            <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs font-medium text-teal">
+            <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs font-medium text-brand">
               <a className="hover:underline" href={'#/property/'+p.property_id+'/compliance'}>Check certificates</a>
               <a className="hover:underline" href={'#/property/'+p.property_id+'/tenancy'}>Record tenancy</a>
               <a className="hover:underline" href={'#/lender-pack?entity='+p.entity_id}>Lender pack</a>
@@ -248,12 +248,12 @@ function Project({ id }) {
                   onPointerDown={movable ? (e) => { if (e.pointerType === 'mouse') startStageDrag(e, strip, stripRef, 'x', stageNames, s); } : undefined}
                   style={{ transform: strip.drag ? `translateX(${strip.shift(s)}px)` : undefined }}
                   className={cx('min-w-0 rounded-md bg-white', movable && (dragged ? 'cursor-grabbing' : 'cursor-grab'),
-                    dragged ? 'relative z-10 shadow-float ring-2 ring-teal' : strip.drag && 'transition-transform duration-150')}>
-                  <div className={cx('h-1.5 rounded-full', st === 'Done' ? 'bg-emerald-600' : st === 'In progress' ? 'bg-teal' : 'bg-line')} />
+                    dragged ? 'relative z-10 shadow-float ring-2 ring-brand' : strip.drag && 'transition-transform duration-150')}>
+                  <div className={cx('h-1.5 rounded-full', st === 'Done' ? 'bg-emerald-600' : st === 'In progress' ? 'bg-brand' : 'bg-line')} />
                   <div className="mt-1.5 flex items-start gap-1">
                     <div className="min-w-0 flex-1">
                       <div title={s} className="truncate text-[11.5px] font-semibold leading-tight text-ink">{place}. {s}</div>
-                      <div className={cx('text-[10.5px] font-medium', st === 'Done' ? 'text-emerald-700' : st === 'In progress' ? 'text-teal' : 'text-muted')}>{st}</div>
+                      <div className={cx('text-[10.5px] font-medium', st === 'Done' ? 'text-emerald-700' : st === 'In progress' ? 'text-brand' : 'text-muted')}>{st}</div>
                     </div>
                     {movable && (
                       <button type="button" aria-label={`Move stage ${s}`} title="Drag to move this stage (or use the left and right keys)"
@@ -349,7 +349,7 @@ function Project({ id }) {
               <section key={s} data-stage={s}
                 style={{ transform: sections.drag ? `translateY(${sections.shift(s)}px)` : undefined }}
                 className={cx('overflow-hidden rounded-xl border bg-white',
-                  sections.drag?.id === s ? 'relative z-20 border-teal shadow-float ring-2 ring-teal/60' : 'border-line shadow-card',
+                  sections.drag?.id === s ? 'relative z-20 border-brand shadow-float ring-2 ring-brand/60' : 'border-line shadow-card',
                   sections.drag && 'select-none', sections.drag && sections.drag.id !== s && 'transition-transform duration-150')}>
                 <div className={cx('flex items-stretch', !isCollapsed && 'border-b border-line bg-paper/35')}>
                 {canWrite && listedStages.length > 1 && (
@@ -375,7 +375,7 @@ function Project({ id }) {
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <div className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-paper ring-1 ring-inset ring-line/70 sm:block">
-                      <div className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-teal')} style={{ width: `${pct}%` }} />
+                      <div className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-brand')} style={{ width: `${pct}%` }} />
                     </div>
                     {pct === 100 ? (
                       <Tag tone="solidSuccess" className="text-[10px] tracking-wide">100% COMPLETE</Tag>
@@ -398,7 +398,7 @@ function Project({ id }) {
                           ref={el=>{if(el && hashQuery().task===t.id)el.scrollIntoView({block:'center'});}}
                           className={cx(
                             'flex items-center gap-2 px-3 py-1.5 transition hover:bg-paper/45',
-                            hashQuery().task===t.id && 'bg-teal-soft/50',
+                            hashQuery().task===t.id && 'bg-brand-soft/50',
                           )}
                         >
                           <label className="flex h-7 w-6 shrink-0 cursor-pointer items-center justify-center sm:h-5 sm:w-5">
@@ -408,14 +408,14 @@ function Project({ id }) {
                               disabled={!canWrite}
                               onChange={() => toggle(t)}
                               aria-label={`Done: ${t.name}`}
-                              className="h-4 w-4 cursor-pointer rounded accent-teal"
+                              className="h-4 w-4 cursor-pointer rounded accent-brand"
                             />
                           </label>
                           <button type="button" onClick={() => setEditingTask(t)} className="min-w-0 flex-1 py-0.5 text-left">
                             <div className={cx('truncate text-[13px] font-medium leading-snug', t.done_at ? 'text-muted line-through' : 'text-ink')}>{t.name}</div>
                             {t.data?.evidence?.length > 0 && <div className="truncate text-[11px] text-muted">Needs: {t.data.evidence.join(', ')}</div>}
                           </button>
-                          <select className="w-[104px] shrink-0 rounded-full bg-teal-soft px-2 py-1 text-xs text-teal" disabled={!canWrite||busy}
+                          <select className="w-[104px] shrink-0 rounded-full bg-brand-soft px-2 py-1 text-xs text-brand" disabled={!canWrite||busy}
                             aria-label={'Status of '+t.name} value={statusOf(t)} onChange={e=>changeTaskStatus(t,e.target.value)}>
                             {Object.entries(states).map(([key,label])=><option key={key} value={key}>{label}</option>)}
                           </select>
@@ -424,9 +424,9 @@ function Project({ id }) {
                               <a
                                 href={'#/contact/'+t.owner_contact_id}
                                 title={assignee}
-                                className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-medium text-muted hover:text-teal md:w-[130px]"
+                                className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-medium text-muted hover:text-brand md:w-[130px]"
                               >
-                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[10px] font-bold text-teal ring-1 ring-teal/15">
+                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[10px] font-bold text-brand ring-1 ring-brand/15">
                                   {initials(assignee)}
                                 </span>
                                 <span className="hidden max-w-[110px] truncate md:inline">{assignee}</span>
@@ -521,7 +521,7 @@ function ProjectBudgetDonut({ projectId, revision }) {
   const r = 36;
   const circ = 2 * Math.PI * r;
   const offset = circ * (1 - clamped / 100);
-  const stroke = pct > 100 ? '#E11D48' : pct > 85 ? '#F59E0B' : '#0F8A6C';
+  const stroke = pct > 100 ? '#E11D48' : pct > 85 ? '#F59E0B' : '#059669';
 
   return (
     <Card title="Budget vs actual">
@@ -647,7 +647,7 @@ function Budget({ p, canWrite, changed, onLinked }) {
                   <span className="tabular-nums"><span className={r.over ? 'font-semibold text-rose-700' : ''}>{money(r.actual)}</span><span className="text-muted"> / {money(r.budget)}</span></span>
                 </div>
                 <div className="mt-1 h-1.5 rounded-full bg-paper ring-1 ring-inset ring-line/60">
-                  <div className={cx('h-1.5 rounded-full', r.over ? 'bg-rose-600' : pct(r) > 85 ? 'bg-amber-500' : 'bg-teal')} style={{ width: `${pct(r)}%` }} />
+                  <div className={cx('h-1.5 rounded-full', r.over ? 'bg-rose-600' : pct(r) > 85 ? 'bg-amber-500' : 'bg-emerald-600')} style={{ width: `${pct(r)}%` }} />
                 </div>
                 <div className="mt-0.5 text-[11px] text-muted">{r.over ? `${money(-r.remaining)} over` : `${money(r.remaining)} left`}{r.lines ? ` · ${r.lines} payment${r.lines === 1 ? '' : 's'}` : ''}</div>
               </li>
@@ -687,7 +687,7 @@ function Budget({ p, canWrite, changed, onLinked }) {
           p.data?.baseline && p.deal_id ? (
             <p className="text-xs text-muted">
               This purchase project isn&apos;t linked to a portfolio property yet.{' '}
-              <a href={`#/deal/${p.deal_id}?complete=1`} className="font-medium text-teal underline">
+              <a href={`#/deal/${p.deal_id}?complete=1`} className="font-medium text-brand underline">
                 Record completion &amp; link a property →
               </a>
             </p>
@@ -712,7 +712,7 @@ function Budget({ p, canWrite, changed, onLinked }) {
               {!entityProps.loading && (entityProps.data || []).length === 0 && (
                 <p className="text-xs text-muted">
                   No properties found in this buyer yet.{' '}
-                  <a href="#/portfolio/properties" className="text-teal underline">Add a property →</a>
+                  <a href="#/portfolio/properties" className="text-brand underline">Add a property →</a>
                 </p>
               )}
             </div>
@@ -721,19 +721,19 @@ function Budget({ p, canWrite, changed, onLinked }) {
         {effectivePropertyId && !freeagentConnected && (
           <p className="text-xs text-muted">
             FreeAgent is not connected for this buyer yet.{' '}
-            <a href="#/settings/freeagent" className="text-teal underline">Connect FreeAgent in settings →</a>
+            <a href="#/settings/freeagent" className="text-brand underline">Connect FreeAgent in settings →</a>
           </p>
         )}
         {effectivePropertyId && freeagentConnected && linkedProperty && !linkedProperty.freeagent_ref && (
           <p className="text-xs text-muted">
             Property <strong>{linkedProperty.name}</strong> is linked to this project, but needs a FreeAgent property/project reference.{' '}
-            <a href="#/settings/freeagent" className="text-teal underline">Map it in FreeAgent settings →</a>
+            <a href="#/settings/freeagent" className="text-brand underline">Map it in FreeAgent settings →</a>
           </p>
         )}
         {effectivePropertyId && freeagentConnected && (!linkedProperty || linkedProperty.freeagent_ref) && !payments.length && (
           <p className="text-xs text-muted">
             No unallocated FreeAgent payments found for {linkedProperty?.name || 'this property'}. Explain transactions to it in FreeAgent and sync in{' '}
-            <a href="#/settings/freeagent" className="text-teal underline">FreeAgent settings</a>.
+            <a href="#/settings/freeagent" className="text-brand underline">FreeAgent settings</a>.
           </p>
         )}
         {payments.map(l=><div key={l.id} className="flex items-center gap-2 border-b border-line/80 py-1.5 text-xs last:border-b-0">

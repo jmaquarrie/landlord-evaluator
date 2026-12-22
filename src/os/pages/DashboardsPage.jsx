@@ -87,7 +87,7 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
     <Card
       title="Sales & pipeline completion"
       subtitle={rawActiveValue > 0 ? `Weighted against ${gbp(rawActiveValue)} active gross value` : 'Weighted by stage completion %'}
-      actions={<a href="#/deals" className="text-xs font-medium text-teal hover:underline">Pipeline →</a>}
+      actions={<a href="#/deals" className="text-xs font-medium text-brand hover:underline">Pipeline →</a>}
     >
       <div className={compact ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-2 gap-1.5 sm:grid-cols-4'}>
         <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
@@ -96,7 +96,7 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
         </div>
         <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
           <div className="truncate text-[10.5px] font-medium text-muted">Weighted pipeline</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-teal">{gbp(weightedValue)}</div>
+          <div className="font-display text-lg font-bold leading-tight tabular-nums text-brand">{gbp(weightedValue)}</div>
         </div>
         <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
           <div className="truncate text-[10.5px] font-medium text-muted">Closed deals</div>
@@ -129,7 +129,7 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
                 <div
                   className={cx(
                     'h-full rounded-full transition-all',
-                    r.won ? 'bg-emerald-600' : r.closed ? 'bg-muted/40' : 'bg-teal',
+                    r.won ? 'bg-emerald-600' : r.closed ? 'bg-muted/40' : 'bg-brand',
                   )}
                   style={{ width: `${widthPct}%` }}
                 />
@@ -239,7 +239,7 @@ function DashboardsRouter({ id }) {
 function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, isOwner, onNewDashboard }) {
   const pillClass = (isActive) => cx(
     'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition',
-    isActive ? 'bg-teal-soft text-teal ring-1 ring-inset ring-teal/30' : 'text-muted hover:bg-paper hover:text-ink',
+    isActive ? 'bg-brand-soft text-brand ring-1 ring-inset ring-brand/30' : 'text-muted hover:bg-paper hover:text-ink',
   );
 
   const selectValue = activeMode === 'custom' ? (activeCustomId || '') : activeMode;
@@ -292,7 +292,7 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
                 </svg>
               )}
               <span className="max-w-[180px] truncate">{d.name}</span>
-              <span className={cx('rounded-full px-1.5 py-0 text-[10px] font-semibold tabular-nums', isActive ? 'bg-white/80 text-teal' : 'bg-paper text-muted')}>
+              <span className={cx('rounded-full px-1.5 py-0 text-[10px] font-semibold tabular-nums', isActive ? 'bg-white/80 text-brand' : 'bg-paper text-muted')}>
                 {d.report_count ?? 0}
               </span>
             </button>
@@ -365,7 +365,7 @@ function FinanceDashboardView() {
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {WIDGETS.map((w) => (
               <label key={w.id} className="inline-flex items-center gap-2 text-sm">
-                <input type="checkbox" className="h-4 w-4 accent-teal" checked={on(w.id)} onChange={() => toggle(w.id)} />{w.label}
+                <input type="checkbox" className="h-4 w-4 accent-brand" checked={on(w.id)} onChange={() => toggle(w.id)} />{w.label}
               </label>
             ))}
           </div>
@@ -377,7 +377,7 @@ function FinanceDashboardView() {
           {on('kpis') && (
             <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
               <KpiTile label={`Money in ${b.label}`} value={gbp(b.totals.income)} />
-              <a href="#/finance/transactions?dir=out" className="block rounded-xl transition hover:ring-1 hover:ring-teal/40">
+              <a href="#/finance/transactions?dir=out" className="block rounded-xl transition hover:ring-1 hover:ring-brand/40">
                 <KpiTile label="Costs" value={gbp(b.totals.costs)} />
               </a>
               <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint={b.totals.income ? `${Math.round((b.totals.net / b.totals.income) * 100)}% margin` : 'Before tax'} />
@@ -400,7 +400,7 @@ function FinanceDashboardView() {
           <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
             {on('rent_by_property') && (
               <Card padded={false} className={cx(on('costs_by_category') ? 'lg:col-span-2' : 'lg:col-span-3')}>
-                <TableHeader title="Profit by property" subtitle={b.label} actions={<a href="#/finance/pnl" className="text-sm font-medium text-teal hover:underline">Full P&amp;L ›</a>} />
+                <TableHeader title="Profit by property" subtitle={b.label} actions={<a href="#/finance/pnl" className="text-sm font-medium text-brand hover:underline">Full P&amp;L ›</a>} />
                 <PropertyTable rows={b.properties} />
               </Card>
             )}
@@ -432,7 +432,7 @@ function CashflowWidget({ data, loading }) {
   const net = rows.reduce((t, r) => t + r.net, 0);
   return (
     <Card title="Rental cashflow, next 12 months" subtitle={rows.length ? `Forecast net ${gbp(net)} · from tenancies, loans and policies` : 'Add tenancies and loans to forecast'}
-      actions={<a href="#/finance/cashflow" className="text-sm font-medium text-teal hover:underline">Stress test ›</a>}>
+      actions={<a href="#/finance/cashflow" className="text-sm font-medium text-brand hover:underline">Stress test ›</a>}>
       {rows.length ? (
         <div className="h-48 sm:h-[260px]" role="img" aria-label="Forecast rent and outgoings by month">
           <ResponsiveContainer width="100%" height="100%">
@@ -687,7 +687,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         }}
         autoFocus
         aria-label="Dashboard name"
-        className="h-9 min-w-[200px] rounded-lg border border-teal bg-white px-2.5 font-display text-xl font-bold text-ink focus:outline-none focus:ring-2 focus:ring-teal-soft"
+        className="h-9 min-w-[200px] rounded-lg border border-brand bg-white px-2.5 font-display text-xl font-bold text-ink focus:outline-none focus:ring-2 focus:ring-brand-soft"
       />
       <Button size="sm" variant="primary" type="submit" disabled={busy || !renameDraft.trim()}>Save</Button>
       <Button size="sm" variant="ghost" onClick={() => setInlineRenaming(false)}>Cancel</Button>
@@ -872,7 +872,7 @@ function CustomDashboardTile({
           </div>
         ) : (
           <div className="flex items-center gap-2">
-            <a href={`#/reports/${encodeURIComponent(report.id)}`} className="text-xs font-medium text-teal hover:underline">Edit</a>
+            <a href={`#/reports/${encodeURIComponent(report.id)}`} className="text-xs font-medium text-brand hover:underline">Edit</a>
             {isOwner && (
               <ActionsMenu
                 label={`Actions for ${report.name}`}

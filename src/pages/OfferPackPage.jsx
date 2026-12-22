@@ -17,7 +17,7 @@ export default function OfferPackPage({ id }) {
   const a = useMemo(() => (deal ? analyseDeal(deal, assumptions, buyBox) : null), [deal, assumptions, buyBox]);
   if (!deal) return <p className="p-8">Deal not found.</p>;
 
-  if (a.needsAppraisal) return <p className="p-8">Complete the appraisal before preparing an offer pack. <a className="text-teal underline" href={'#/deal/' + deal.id + '/brr'}>Add figures →</a></p>;
+  if (a.needsAppraisal) return <p className="p-8">Complete the appraisal before preparing an offer pack. <a className="text-brand underline" href={'#/deal/' + deal.id + '/brr'}>Add figures →</a></p>;
 
   const offer = deal.offers?.[0]?.amount ?? a.maxOffer;
   const pitch =
@@ -53,7 +53,7 @@ export default function OfferPackPage({ id }) {
             rows={3}
             value={pitch}
             onChange={(e) => updateDeal(deal.id, { packPitch: e.target.value })}
-            className="no-print mt-2 w-full rounded-lg border border-dashed border-line bg-paper px-3 py-2 text-sm text-ink/80 focus:border-teal focus:outline-none"
+            className="no-print mt-2 w-full rounded-lg border border-dashed border-line bg-paper px-3 py-2 text-sm text-ink/80 focus:border-brand focus:outline-none"
           />
           <p className="no-print mt-1 text-xs text-muted/70">Edit this to describe your position honestly. Only this text is printed.</p>
           <p className="mt-1 hidden whitespace-pre-line text-muted print:block">{pitch}</p>

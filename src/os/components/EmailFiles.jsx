@@ -49,7 +49,7 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onRead }) {
     <li className="rounded-lg border border-line bg-white">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2.5 py-1.5">
         <button type="button" title={`Open ${file.filename}`} onClick={() => { setError(null); openAttachment(file).catch(setError); }}
-          className="min-w-0 max-w-full truncate text-left text-[13px] font-medium text-ink hover:text-teal hover:underline">{file.filename}</button>
+          className="min-w-0 max-w-full truncate text-left text-[13px] font-medium text-ink hover:text-brand hover:underline">{file.filename}</button>
         {file.record_type === 'property' && <Tag tone="success">Filed</Tag>}
         {details && <Tag tone="accent">{details.type}</Tag>}
         <span className="ml-auto flex shrink-0 items-center gap-1.5">

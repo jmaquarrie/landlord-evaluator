@@ -38,12 +38,12 @@ const ROW_HEIGHT = 40;
 const GROUP_ROW_HEIGHT = 34;
 const HEADER_HEIGHT = 54;
 const BLANK_HEIGHT = ROW_HEIGHT * 2;
-const ROW_HINT = 'pointer-events-none sticky left-3 md:left-[calc(var(--pane)+12px)] top-1/2 hidden -translate-y-1/2 rounded bg-white/90 px-2 py-0.5 text-[11px] font-medium text-teal shadow-sm ring-1 ring-teal/20 group-hover/row:inline-block';
+const ROW_HINT = 'pointer-events-none sticky left-3 md:left-[calc(var(--pane)+12px)] top-1/2 hidden -translate-y-1/2 rounded bg-white/90 px-2 py-0.5 text-[11px] font-medium text-brand shadow-sm ring-1 ring-brand/20 group-hover/row:inline-block';
 const DRAG_THRESHOLD_PX = 4;
 
 const STATUS_BAR_CLS = {
   done: 'bg-emerald-600/90 text-white border-emerald-700/40',
-  active: 'bg-teal text-white border-teal/40',
+  active: 'bg-brand text-white border-brand/40',
   waiting: 'bg-amber-500 text-white border-amber-600/40',
   todo: 'bg-ink/85 text-white border-ink/40',
 };
@@ -52,7 +52,7 @@ const STATUS_BADGE_CLS = {
   todo: 'bg-slate-100 text-slate-700',
   active: 'bg-sky-100 text-sky-800',
   waiting: 'bg-amber-100 text-amber-900',
-  done: 'bg-teal-soft text-teal',
+  done: 'bg-emerald-50 text-emerald-700',
 };
 
 const PRIORITY_TONE = {
@@ -719,7 +719,7 @@ export default function GanttChart({
               onClick={() => onTaskClick?.(row.task)}
               title={t.name}
               className={cx(
-                'min-w-0 flex-1 truncate text-left text-[12.5px] font-medium hover:text-teal',
+                'min-w-0 flex-1 truncate text-left text-[12.5px] font-medium hover:text-brand',
                 t.done_at ? 'text-muted line-through' : 'text-ink',
               )}
             >
@@ -736,7 +736,7 @@ export default function GanttChart({
       case 'assignee':
         return assignee ? (
           <span title={assignee} className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-ink">
-            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-teal-soft text-[9.5px] font-bold text-teal">
+            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-soft text-[9.5px] font-bold text-brand">
               {initials(assignee)}
             </span>
             <span className="truncate">{assignee.split(' ')[0]}</span>
@@ -888,7 +888,7 @@ export default function GanttChart({
                       <button
                         type="button"
                         onClick={() => updateSettings({ columns: DEFAULT_GANTT_SETTINGS.columns })}
-                        className="text-[11px] font-medium text-teal hover:underline"
+                        className="text-[11px] font-medium text-brand hover:underline"
                       >
                         Reset
                       </button>
@@ -910,7 +910,7 @@ export default function GanttChart({
                                 checked={checked}
                                 disabled={col.required}
                                 onChange={() => toggleColumn(col.id)}
-                                className="h-3.5 w-3.5 accent-teal"
+                                className="h-3.5 w-3.5 accent-brand"
                               />
                               <span className="font-medium text-ink">{col.label}</span>
                             </span>
@@ -947,7 +947,7 @@ export default function GanttChart({
               ? 'bg-rose-50 text-rose-800'
               : connectState && connectPreview && !connectPreview.ok
                 ? 'bg-amber-50 text-amber-900'
-                : 'bg-teal-soft/60 text-ink',
+                : 'bg-brand-soft/60 text-ink',
           )}
         >
           {connectState ? (
@@ -1019,7 +1019,7 @@ export default function GanttChart({
                       onClick={() => setSettingsOpen(true)}
                       title="Edit visible columns"
                       aria-label="Edit visible columns"
-                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-sm font-bold text-muted hover:bg-white hover:text-teal"
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-sm font-bold text-muted hover:bg-white hover:text-brand"
                     >
                       +
                     </button>
@@ -1055,7 +1055,7 @@ export default function GanttChart({
                       className={cx(
                         'flex shrink-0 flex-col items-center justify-center border-r border-line/40 text-[10px] tabular-nums',
                         d.isWeekend && 'bg-ink/[0.03]',
-                        d.isToday && 'bg-teal-soft font-bold text-teal',
+                        d.isToday && 'bg-brand-soft font-bold text-brand',
                       )}
                       style={{ width: dayWidth }}
                     >
@@ -1087,7 +1087,7 @@ export default function GanttChart({
                 style={{ width: leftPaneWidth, height: totalBodyHeight }}
               >
                 {dropSlot && (
-                  <div className="absolute inset-x-0 border-y-2 border-teal bg-teal-soft" style={{ top: dropSlot.top, height: dropSlot.height }} aria-hidden="true" />
+                  <div className="absolute inset-x-0 border-y-2 border-brand bg-brand-soft" style={{ top: dropSlot.top, height: dropSlot.height }} aria-hidden="true" />
                 )}
                 {leftRows.map((row) =>
                   row.kind === 'project' ? (
@@ -1112,7 +1112,7 @@ export default function GanttChart({
                       className={cx(
                         'absolute inset-x-0 flex items-center border-b border-line/70',
                         draggedIds.has(row.id)
-                          ? 'z-10 bg-white/95 shadow-float ring-1 ring-teal'
+                          ? 'z-10 bg-white/95 shadow-float ring-1 ring-brand'
                           : cx('bg-white hover:bg-[#fbfcfd]', rowDrag && 'transition-[top] duration-150'),
                       )}
                       style={{ top: row.y, height: row.height }}
@@ -1128,7 +1128,7 @@ export default function GanttChart({
                         >
                           {idx===0 && onUpdateTask && canWriteProject(row.project) && <button
                             type="button"
-                            className={cx('mr-1 shrink-0 touch-none rounded px-1 text-muted hover:text-ink', draggedIds.has(row.id) ? 'cursor-grabbing text-teal' : 'cursor-grab')}
+                            className={cx('mr-1 shrink-0 touch-none rounded px-1 text-muted hover:text-ink', draggedIds.has(row.id) ? 'cursor-grabbing text-brand' : 'cursor-grab')}
                             aria-label={'Move ' + row.task.name}
                             title="Drag to move this task (or use the up and down keys)"
                             onKeyDown={(e) => nudgeRow(e, row)}
@@ -1169,7 +1169,7 @@ export default function GanttChart({
                 </div>
 
                 {dropSlot && (
-                  <div className="pointer-events-none absolute inset-x-0 border-y-2 border-teal bg-teal-soft/60" style={{ top: dropSlot.top, height: dropSlot.height }} aria-hidden="true" />
+                  <div className="pointer-events-none absolute inset-x-0 border-y-2 border-brand bg-brand-soft/60" style={{ top: dropSlot.top, height: dropSlot.height }} aria-hidden="true" />
                 )}
 
                 {/* Today vertical indicator line */}
@@ -1186,7 +1186,7 @@ export default function GanttChart({
                   row.kind === 'project' ? (
                     <div
                       key={`bg-${row.id}`}
-                      className={cx('group/row relative border-b border-line bg-paper/45', canAddTo(row.project) && 'cursor-crosshair hover:bg-teal-soft/30')}
+                      className={cx('group/row relative border-b border-line bg-paper/45', canAddTo(row.project) && 'cursor-crosshair hover:bg-brand-soft/30')}
                       style={{ height: row.height }}
                       onClick={canAddTo(row.project) ? (e) => addTaskOn(e, row.project) : undefined}
                     >
@@ -1197,7 +1197,7 @@ export default function GanttChart({
                       key={`bg-${row.id}`}
                       className={cx(
                         'group/row relative border-b border-line/60',
-                        !row.bar && 'cursor-crosshair hover:bg-teal-soft/20',
+                        !row.bar && 'cursor-crosshair hover:bg-brand-soft/20',
                       )}
                       style={{ height: row.height }}
                       onClick={(e) => {
@@ -1216,7 +1216,7 @@ export default function GanttChart({
                 {blankProject && (
                   <div
                     data-gantt-blank
-                    className="group/row relative cursor-crosshair hover:bg-teal-soft/20"
+                    className="group/row relative cursor-crosshair hover:bg-brand-soft/20"
                     style={{ height: BLANK_HEIGHT }}
                     onClick={(e) => addTaskOn(e, blankProject)}
                   >
@@ -1238,14 +1238,14 @@ export default function GanttChart({
                       <path d="M0,1 L7,4 L0,7 z" fill="#e11d48" />
                     </marker>
                     <marker id="gantt-arrow-active" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-                      <path d="M0,1 L7,4 L0,7 z" fill="#0f8a6c" />
+                      <path d="M0,1 L7,4 L0,7 z" fill="#C2410C" />
                     </marker>
                   </defs>
 
                   {dependencyEdges.map((edge) => {
                     const isSelected = selectedEdge?.predId === edge.predId && selectedEdge?.succId === edge.succId;
                     const isCritical = settings.showCriticalPath && edge.critical;
-                    const stroke = isSelected ? '#0f8a6c' : isCritical ? '#e11d48' : '#94a3b8';
+                    const stroke = isSelected ? '#C2410C' : isCritical ? '#e11d48' : '#94a3b8';
                     const marker = isSelected
                       ? 'url(#gantt-arrow-active)'
                       : isCritical
@@ -1288,7 +1288,7 @@ export default function GanttChart({
                     <path
                       d={`M ${connectState.x1} ${connectState.y1} C ${connectState.x1 + (connectState.sourceEnd === 'end' ? 40 : -40)} ${connectState.y1}, ${connectState.curX + (connectState.sourceEnd === 'end' ? -40 : 40)} ${connectState.curY}, ${connectState.curX} ${connectState.curY}`}
                       fill="none"
-                      stroke={connectPreview && !connectPreview.ok ? '#e11d48' : '#0f8a6c'}
+                      stroke={connectPreview && !connectPreview.ok ? '#e11d48' : '#C2410C'}
                       strokeWidth="2"
                       strokeDasharray="5 3"
                       markerEnd={connectPreview && !connectPreview.ok ? 'url(#gantt-arrow-critical)' : 'url(#gantt-arrow-active)'}
@@ -1323,13 +1323,13 @@ export default function GanttChart({
                       className={cx(
                         'group/bar absolute z-20 flex items-center rounded-md border text-xs shadow-sm',
                         rowDrag ? 'transition-[top] duration-150' : 'transition-shadow',
-                        draggedIds.has(row.id) && 'ring-2 ring-teal',
+                        draggedIds.has(row.id) && 'ring-2 ring-brand',
                         isCritical
                           ? 'border-rose-700 bg-rose-600 text-white ring-2 ring-rose-300/90'
                           : STATUS_BAR_CLS[st] || STATUS_BAR_CLS.todo,
                         writable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
-                        isDragging && 'z-30 shadow-float ring-2 ring-teal',
-                        hoverValid && 'z-30 ring-2 ring-teal ring-offset-1',
+                        isDragging && 'z-30 shadow-float ring-2 ring-brand',
+                        hoverValid && 'z-30 ring-2 ring-brand ring-offset-1',
                         hoverInvalid && 'z-30 ring-2 ring-rose-500 ring-offset-1',
                         busyId === row.task.id && 'opacity-70',
                       )}
@@ -1373,10 +1373,10 @@ export default function GanttChart({
                           title="Drag to another task this waits on"
                           onPointerDown={(e) => startDependencyDrag(e, row.task, project, 'start', bar)}
                           className={cx(
-                            'absolute -left-2.5 top-1/2 z-30 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-teal bg-white shadow-sm transition',
+                            'absolute -left-2.5 top-1/2 z-30 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-brand bg-white shadow-sm transition',
                             connectState
                               ? 'scale-100 opacity-100'
-                              : 'scale-90 opacity-0 group-hover/bar:scale-100 group-hover/bar:opacity-100 hover:!bg-teal',
+                              : 'scale-90 opacity-0 group-hover/bar:scale-100 group-hover/bar:opacity-100 hover:!bg-brand',
                           )}
                         />
                       )}
@@ -1389,10 +1389,10 @@ export default function GanttChart({
                           title="Drag to another task that depends on this"
                           onPointerDown={(e) => startDependencyDrag(e, row.task, project, 'end', bar)}
                           className={cx(
-                            'absolute -right-2.5 top-1/2 z-30 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-teal bg-white shadow-sm transition',
+                            'absolute -right-2.5 top-1/2 z-30 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-brand bg-white shadow-sm transition',
                             connectState
                               ? 'scale-100 opacity-100'
-                              : 'scale-90 opacity-0 group-hover/bar:scale-100 group-hover/bar:opacity-100 hover:!bg-teal',
+                              : 'scale-90 opacity-0 group-hover/bar:scale-100 group-hover/bar:opacity-100 hover:!bg-brand',
                           )}
                         />
                       )}

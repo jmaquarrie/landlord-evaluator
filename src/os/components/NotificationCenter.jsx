@@ -24,7 +24,7 @@ function TypeIcon({ type, tone }) {
       : tone === 'warning'
         ? 'bg-amber-100 text-amber-800'
         : tone === 'accent'
-          ? 'bg-teal-soft text-teal'
+          ? 'bg-brand-soft text-brand'
           : 'bg-paper text-muted';
 
   let path;
@@ -237,12 +237,12 @@ export function NotificationBellButton({ mobile = false }) {
       className={cx(
         'relative flex items-center justify-center rounded-lg transition',
         mobile
-          ? cx('h-9 w-9 text-white hover:bg-white/10', nc.open && 'bg-white/10 text-lime')
+          ? cx('h-9 w-9 text-white hover:bg-white/10', nc.open && 'bg-white/10 text-brand-bright')
           : cx(
               'h-8 w-8 border shadow-card',
               nc.open
-                ? 'border-teal/40 bg-teal-soft text-teal'
-                : 'border-line bg-white text-muted hover:border-teal/40 hover:bg-paper hover:text-ink',
+                ? 'border-brand/40 bg-brand-soft text-brand'
+                : 'border-line bg-white text-muted hover:border-brand/40 hover:bg-paper hover:text-ink',
             ),
       )}
     >
@@ -564,7 +564,7 @@ export function NotificationCenterPanel() {
                     onClick={() => nc.setShowDismissed((v) => !v)}
                     className={cx(
                       'font-medium transition hover:underline',
-                      nc.showDismissed ? 'text-teal' : 'text-muted hover:text-ink',
+                      nc.showDismissed ? 'text-brand' : 'text-muted hover:text-ink',
                     )}
                   >
                     {nc.showDismissed ? 'Hide dismissed' : `Show dismissed (${dismissedCount})`}
@@ -600,7 +600,7 @@ export function NotificationCenterPanel() {
             {undoItem && (
               <div
                 role="status"
-                className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-teal/25 bg-teal-soft px-3 py-2 text-xs text-ink"
+                className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-brand/25 bg-brand-soft px-3 py-2 text-xs text-ink"
               >
                 <span className="min-w-0 truncate">
                   Dismissed from notifications (record unchanged).
@@ -608,7 +608,7 @@ export function NotificationCenterPanel() {
                 <button
                   type="button"
                   onClick={() => restoreOne(undoItem.id)}
-                  className="shrink-0 font-semibold text-teal hover:underline"
+                  className="shrink-0 font-semibold text-brand hover:underline"
                 >
                   Undo
                 </button>
@@ -635,7 +635,7 @@ export function NotificationCenterPanel() {
               </div>
             ) : visibleItems.length === 0 ? (
               <div className="rounded-xl border border-line bg-white px-4 py-8 text-center shadow-card">
-                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-teal-soft text-teal">
+                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-brand-soft text-brand">
                   <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="m5 13 4 4L19 7" />
                   </svg>
@@ -652,7 +652,7 @@ export function NotificationCenterPanel() {
                   <button
                     type="button"
                     onClick={() => nc.setShowDismissed(true)}
-                    className="mt-3 text-xs font-medium text-teal hover:underline"
+                    className="mt-3 text-xs font-medium text-brand hover:underline"
                   >
                     Show {dismissedCount} dismissed item{dismissedCount === 1 ? '' : 's'}
                   </button>
@@ -714,7 +714,7 @@ export function NotificationCenterPanel() {
                                   type="button"
                                   disabled={Boolean(busyKey)}
                                   onClick={() => restoreOne(item.id)}
-                                  className="ml-1 text-[11px] font-semibold text-teal hover:underline disabled:opacity-40"
+                                  className="ml-1 text-[11px] font-semibold text-brand hover:underline disabled:opacity-40"
                                 >
                                   Restore
                                 </button>
@@ -725,7 +725,7 @@ export function NotificationCenterPanel() {
                           <button
                             type="button"
                             onClick={() => go(item.href)}
-                            className="mt-1 block w-full text-left text-[13px] font-semibold leading-snug text-ink hover:text-teal"
+                            className="mt-1 block w-full text-left text-[13px] font-semibold leading-snug text-ink hover:text-brand"
                           >
                             {item.title}
                           </button>
@@ -771,7 +771,7 @@ export function NotificationCenterPanel() {
             <button
               type="button"
               onClick={() => go('/settings/notifications')}
-              className="font-medium text-teal hover:underline"
+              className="font-medium text-brand hover:underline"
             >
               Notification settings
               {disabledCount > 0 ? ` (${disabledCount} hidden)` : ''}

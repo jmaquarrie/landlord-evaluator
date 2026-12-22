@@ -35,7 +35,7 @@ function GoalRow({ g }) {
         <span className="text-sm tabular-nums">{fmt(g.metric, g.current)} <span className="text-muted">of {fmt(g.metric, g.target)}</span></span>
       </div>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-paper" role="progressbar" aria-valuenow={g.progress} aria-valuemin={0} aria-valuemax={100} aria-label={`${g.label} progress`}>
-        <div className={cx('h-full rounded-full', g.done ? 'bg-teal' : g.onPace ? 'bg-teal' : 'bg-orange-600')} style={{ width: `${g.progress}%` }} />
+        <div className={cx('h-full rounded-full', g.done || g.onPace ? 'bg-emerald-600' : 'bg-amber-500')} style={{ width: `${g.progress}%` }} />
       </div>
       <div className="mt-1 flex flex-wrap justify-between gap-2 text-xs text-muted">
         <span>{g.done ? 'Reached' : g.onPace ? `On pace: should be ${fmt(g.metric, g.expected)} by now` : `Behind: should be ${fmt(g.metric, g.expected)} by now`}</span>
@@ -103,7 +103,7 @@ export function SellOrHold({ p }) {
       </div>
       <div className="rounded-xl border border-line bg-white p-3 sm:p-4 text-ink shadow-card">
         <div className="text-xs font-medium text-muted">After {x.years} years, in today's assumptions</div>
-        <div className="mt-1 font-display text-2xl font-bold text-ink"><span className="text-teal">{x.better === 'hold' ? 'Holding' : 'Selling now'}</span> comes out about {g(x.difference)} ahead</div>
+        <div className="mt-1 font-display text-2xl font-bold text-ink"><span className="text-brand">{x.better === 'hold' ? 'Holding' : 'Selling now'}</span> comes out about {g(x.difference)} ahead</div>
       </div>
       <div className="grid gap-3 sm:gap-4 md:grid-cols-2">
         <Card title="Sell now">
@@ -188,7 +188,7 @@ export function AreaRulesEditor({ rules, canEdit, onSave }) {
           </tbody>
         </table>
       </div>
-      {canEdit && <button type="button" className="mt-2 text-sm font-medium text-teal underline" onClick={() => setRows((r) => [...r, { match: '', kind: 'selective_licensing', label: '' }])}>Add an area</button>}
+      {canEdit && <button type="button" className="mt-2 text-sm font-medium text-brand underline" onClick={() => setRows((r) => [...r, { match: '', kind: 'selective_licensing', label: '' }])}>Add an area</button>}
     </Card>
   );
 }
@@ -219,7 +219,7 @@ export function DealStagesEditor() {
         ))}
         <li className="text-sm text-muted">{rows.length + 2}. Dropped</li>
       </ol>
-      <button type="button" className="mt-2 text-sm font-medium text-teal underline" onClick={() => setRows((r) => [...r, ''])}>Add a stage</button>
+      <button type="button" className="mt-2 text-sm font-medium text-brand underline" onClick={() => setRows((r) => [...r, ''])}>Add a stage</button>
       <div className="mt-4 max-w-xs">
         {[['accepted', 'offer acceptance'], ['completion', 'completion'], ['refinance', 'refinance']].map(([event, label]) =>
           <Select key={event} label={'Deal stage after ' + label} value={milestoneStage(settings,event)} onChange={v=>setSettings({[event+'Stage']:v})} options={[{value:'',label:'Keep current stage'},...dealStages(settings).slice(1,-1).map(s=>({value:s,label:s}))]}/>)}

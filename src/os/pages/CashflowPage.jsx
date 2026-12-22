@@ -58,7 +58,7 @@ export function Cashflow({ filter }) {
                 <label key={k.key} className="text-sm">
                   <span className="text-xs font-medium text-muted">{k.label}</span>
                   <span className="mt-1 flex items-center gap-2">
-                    <input type="number" min="0" step={k.step} className="h-9 w-28 rounded-lg border border-line px-2 tabular-nums focus:border-teal focus:outline-none"
+                    <input type="number" min="0" step={k.step} className="h-9 w-28 rounded-lg border border-line px-2 tabular-nums focus:border-brand focus:outline-none"
                       value={stress[k.key] ?? defaults[k.key] ?? ''} onChange={(e) => setStress({ ...stress, [k.key]: e.target.value })} />
                     <span className="text-xs text-muted">{k.suffix}</span>
                   </span>
@@ -66,7 +66,7 @@ export function Cashflow({ filter }) {
               ))}
             </div>
             <label className="mt-3 flex items-center gap-2 text-sm">
-              <input type="checkbox" className="h-4 w-4 accent-teal" checked={stressFixed} onChange={(e) => setStressFixed(e.target.checked)} />
+              <input type="checkbox" className="h-4 w-4 accent-brand" checked={stressFixed} onChange={(e) => setStressFixed(e.target.checked)} />
               Apply the rate rise to fixed-rate loans too (normally they only move when the fix ends)
             </label>
           </>

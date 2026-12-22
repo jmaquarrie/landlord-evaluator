@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, FoldingCards, Notice, Select, Tag, TextInput, Toggle, cx } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -57,7 +57,7 @@ function SecretInput({ label, hint, configured, value, onChange, disabled }) {
         placeholder={configured ? 'Enter new value to replace (write-only)' : 'Enter value (write-only)'}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 w-full rounded-md border border-line bg-white px-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft disabled:bg-paper"
+        className="h-9 w-full rounded-md border border-line bg-white px-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft disabled:bg-paper"
       />
       {hint && <p className="text-xs text-muted">{hint}</p>}
     </div>
@@ -456,7 +456,7 @@ function TriageRulesCard({ canEdit }) {
                       disabled={!canEdit}
                       value={r.label || ''}
                       onChange={(e) => updateRule(idx, { label: e.target.value })}
-                      className="h-8 flex-1 min-w-[160px] rounded-md border border-line bg-white px-2.5 text-sm font-medium text-ink focus:border-teal focus:outline-none"
+                      className="h-8 flex-1 min-w-[160px] rounded-md border border-line bg-white px-2.5 text-sm font-medium text-ink focus:border-brand focus:outline-none"
                     />
                     <Tag>{describeMatch(r.match)}</Tag>
                   </div>
@@ -490,7 +490,7 @@ function TriageRulesCard({ canEdit }) {
                           disabled={!canEdit}
                           checked={checked}
                           onChange={() => toggleAction(idx, a.id)}
-                          className="accent-teal"
+                          className="accent-brand"
                         />
                         {a.label}
                       </label>
@@ -679,6 +679,7 @@ function ProvidersCard({ canEdit }) {
   return (
     <Card
       title="Providers & Vapi + Twilio setup"
+      subtitle={allMock ? 'Everything simulated' : 'Live providers in use'}
     >
       <form onSubmit={save} className="space-y-5">
         <ErrorNotice error={error || load.error} />
@@ -988,7 +989,7 @@ function ProvidersCard({ canEdit }) {
                 <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-white px-2.5 py-1.5">
                   <div className="min-w-0">
                     <span className="font-medium text-ink">{w.label}: </span>
-                    <code className="break-all font-mono text-teal">{w.path}</code>
+                    <code className="break-all font-mono text-brand">{w.path}</code>
                   </div>
                   <Button size="sm" onClick={() => copyText(w.id, full)}>
                     {copiedKey === w.id ? 'Copied' : 'Copy URL'}
@@ -1029,13 +1030,15 @@ export default function RecipesSettings() {
       <Notice tone="neutral">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span>New automations are created as recipes. Manage recipes and legacy automation rules in one place.</span>
-          <a href="#/recipes/automations" className="text-xs font-semibold text-teal hover:underline">Open Automations &amp; Recipes →</a>
+          <a href="#/recipes/automations" className="text-xs font-semibold text-brand hover:underline">Open Automations &amp; Recipes →</a>
         </div>
       </Notice>
       <KillSwitchCard canEdit={canEdit} />
-      <SafetyLimitsCard canEdit={canEdit} />
-      <TriageRulesCard canEdit={canEdit} />
-      <ProvidersCard canEdit={canEdit} />
+      <FoldingCards>
+        <SafetyLimitsCard canEdit={canEdit} />
+        <TriageRulesCard canEdit={canEdit} />
+        <ProvidersCard canEdit={canEdit} />
+      </FoldingCards>
     </div>
   );
 }

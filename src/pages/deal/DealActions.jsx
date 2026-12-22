@@ -178,7 +178,7 @@ function AddToPortfolio({ deal, entities, defaultEntity, onClose, onSaved }) {
               </p>
             )}
             {!choices.loading && !valid && (
-              <a className="text-teal underline" href={'#/property/' + existing}>
+              <a className="text-brand underline" href={'#/property/' + existing}>
                 Check the purchase date and price in the property overview
               </a>
             )}

@@ -125,7 +125,7 @@ export function ImportSection() {
 }
 
 function describe(kind, r) {
-  if (kind === 'ledger') return <span>{r.date ? dayMonth(r.date) : '?'} · <span className={cx('tabular-nums', r.amount > 0 && 'text-teal')}>{r.amount != null ? money(r.amount) : '?'}</span> · {r.description} · <Tag>{r.category}</Tag>{r.capital_or_revenue && <Tag tone="accent">{r.capital_or_revenue}</Tag>}</span>;
+  if (kind === 'ledger') return <span>{r.date ? dayMonth(r.date) : '?'} · <span className={cx('tabular-nums', r.amount > 0 && 'text-emerald-700')}>{r.amount != null ? money(r.amount) : '?'}</span> · {r.description} · <Tag>{r.category}</Tag>{r.capital_or_revenue && <Tag tone="accent">{r.capital_or_revenue}</Tag>}</span>;
   if (kind === 'compliance') return <span>{r.rule_key || '?'} · done {r.last_done ? dayMonth(r.last_done) : '—'} · due {r.next_due ? dayMonth(r.next_due) : 'from the rule'}</span>;
   return <span>{(r.tenants || []).join(', ') || 'Tenants not given'} · {r.rent != null ? money(r.rent) : '?'} {r.rent_frequency} · from {r.start_on ? dayMonth(r.start_on) : '—'}</span>;
 }
@@ -159,7 +159,7 @@ export function LearnedWording() {
               <td>{w.status === 'rejected' ? <Tag tone="danger">Not used</Tag> : w.active ? <Tag tone="success">In use</Tag> : <Tag tone="warning">Suggested</Tag>}</td>
               <td className="text-right">{session.isOwner && (
                 <span className="flex justify-end gap-3 text-xs">
-                  {w.status !== 'accepted' && <button type="button" className="font-medium text-teal underline" onClick={() => set(w, 'accepted')}>Use it</button>}
+                  {w.status !== 'accepted' && <button type="button" className="font-medium text-brand underline" onClick={() => set(w, 'accepted')}>Use it</button>}
                   {w.status !== 'rejected' && <button type="button" className="text-muted underline" onClick={() => set(w, 'rejected')}>Never</button>}
                 </span>
               )}</td>

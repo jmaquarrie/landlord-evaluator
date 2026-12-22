@@ -99,7 +99,7 @@ export function FreeAgentSettings() {
       {!s.configured ? (
         <Card title="Set up FreeAgent" info="Free. Takes about five minutes, once.">
           <ol className="list-decimal space-y-1.5 pl-5 text-sm">
-            <li>Sign in at <a className="text-teal underline" href="https://dev.freeagent.com" target="_blank" rel="noreferrer">dev.freeagent.com</a> and create an app.</li>
+            <li>Sign in at <a className="text-brand underline" href="https://dev.freeagent.com" target="_blank" rel="noreferrer">dev.freeagent.com</a> and create an app.</li>
             <li>Add this redirect address to the app: <code>{window.location.origin}/api/freeagent/callback</code></li>
             <li>On the server, put the app's ID and secret in <code>.env</code> as <code>FREEAGENT_CLIENT_ID</code>, <code>FREEAGENT_CLIENT_SECRET</code> and <code>FREEAGENT_REDIRECT_URI</code> (the same address), and set <code>APP_SECRET</code> to a long random value so tokens are stored encrypted. Restart.</li>
             <li>Come back here and connect each company or landlord account.</li>
@@ -278,7 +278,7 @@ export function BankReconciliation() {
             { key: 'dated_on', label: 'Date', render: (t) => dayMonth(t.dated_on) },
             { key: 'entity', label: 'Owner', render: (t) => <EntityChip id={t.entity_id} /> },
             { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
-            { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className="text-teal">{gbp(t.amount)}</span> },
+            { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className="text-brand">{gbp(t.amount)}</span> },
             { key: 'act', label: '', align: 'right', render: (t) => {
               const options = waiting.filter((r) => r.entity_id === t.entity_id);
               return (

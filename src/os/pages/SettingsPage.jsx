@@ -75,7 +75,7 @@ export default function SettingsPage({ section = 'server' }) {
   const link = (s) => (
     <a key={s.id} href={`#/settings/${s.id}`} aria-current={active === s.id ? 'page' : undefined}
       className={cx('-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium lg:mb-0 lg:rounded-md lg:border-b-0 lg:py-1.5',
-        active === s.id ? 'border-teal text-ink lg:bg-white lg:shadow-sm lg:ring-1 lg:ring-line' : 'border-transparent text-muted hover:text-ink')}>
+        active === s.id ? 'border-brand text-ink lg:bg-white lg:shadow-sm lg:ring-1 lg:ring-line' : 'border-transparent text-muted hover:text-ink')}>
       {s.label}
     </a>
   );
@@ -280,10 +280,10 @@ function MobileBottomNavSettingsCard() {
                   key={id}
                   className={cx(
                     'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[10.5px] font-medium',
-                    isFirst ? 'text-teal' : 'text-muted',
+                    isFirst ? 'text-brand' : 'text-muted',
                   )}
                 >
-                  <span className={cx('flex h-5 w-8 items-center justify-center rounded-full text-[9px] font-bold', isFirst ? 'bg-teal-soft text-teal' : 'bg-paper text-muted')}>
+                  <span className={cx('flex h-5 w-8 items-center justify-center rounded-full text-[9px] font-bold', isFirst ? 'bg-brand-soft text-brand' : 'bg-paper text-muted')}>
                     {idx + 1}
                   </span>
                   <span className="max-w-full truncate leading-tight">{meta?.mobileLabel || id}</span>
@@ -366,7 +366,7 @@ function MobileBottomNavSettingsCard() {
                   onClick={() => toggleItem(item.id)}
                   className={cx(
                     'inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-0',
-                    active ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-ink hover:border-teal/50 hover:bg-paper',
+                    active ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white text-ink hover:border-brand/50 hover:bg-paper',
                   )}
                 >
                   <span>{active ? '✓' : '+'}</span>
@@ -427,7 +427,7 @@ function ServerSection() {
             <div className="flex flex-wrap gap-2 pt-2">
               {session.me?.user && <Button onClick={session.signOut}>Sign out</Button>}
               <PasswordButton />
-              <a href="#/settings/account" className="inline-flex h-8 min-h-[34px] items-center rounded-lg border border-line bg-white px-2.5 text-[13px] font-medium text-teal shadow-card hover:bg-paper sm:min-h-0">
+              <a href="#/settings/account" className="inline-flex h-8 min-h-[34px] items-center rounded-lg border border-line bg-white px-2.5 text-[13px] font-medium text-brand shadow-card hover:bg-paper sm:min-h-0">
                 Account &amp; mobile nav →
               </a>
             </div>
@@ -517,7 +517,7 @@ function FieldsSection() {
       <div className="flex flex-wrap gap-1.5 px-3 sm:px-4 pb-4">
         {Object.entries(RECORD_TYPE_LABELS).map(([k, label]) => (
           <button key={k} type="button" onClick={() => setType(k)} aria-pressed={type === k}
-            className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', type === k ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white')}>{label}</button>
+            className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', type === k ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white')}>{label}</button>
         ))}
       </div>
       <div className="px-3 sm:px-4"><ErrorNotice error={error || defs.error} /></div>
@@ -627,7 +627,7 @@ function ListEditor({ name, items, canEdit, onSave }) {
       {canEdit && (
         <form className="mt-2.5 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <input aria-label={`Add to ${label}`} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Add…"
-            className="h-8 w-48 min-w-0 rounded-lg border border-line px-2.5 text-xs focus:border-teal focus:outline-none" />
+            className="h-8 w-48 min-w-0 rounded-lg border border-line px-2.5 text-xs focus:border-brand focus:outline-none" />
           <Button size="sm" type="submit">Add</Button>
         </form>
       )}
@@ -657,7 +657,7 @@ function TemplatesSection() {
       <div className="flex flex-wrap items-center gap-2">
         {latest.map((t) => (
           <button key={t.name} type="button" onClick={() => setSelected(t.id)} aria-pressed={current?.name === t.name}
-            className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', current?.name === t.name ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white')}>
+            className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', current?.name === t.name ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white')}>
             {t.name}
           </button>
         ))}
@@ -695,7 +695,7 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
       setError(e);
     }
   };
-  const inputCls = 'h-8 w-full rounded-md border border-transparent bg-transparent px-2 text-sm hover:border-line focus:border-teal focus:bg-white focus:outline-none disabled:hover:border-transparent';
+  const inputCls = 'h-8 w-full rounded-md border border-transparent bg-transparent px-2 text-sm hover:border-line focus:border-brand focus:bg-white focus:outline-none disabled:hover:border-transparent';
   return (
     <Card
       title={`${template.name}`}
@@ -751,7 +751,7 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
             </table>
             {editable && (
               <div className="border-t border-line px-3 py-2">
-                <button type="button" className="text-sm font-medium text-teal" onClick={() => update((n) => {
+                <button type="button" className="text-sm font-medium text-brand" onClick={() => update((n) => {
                   const base = 'task';
                   let k = 1;
                   while (allKeys.includes(`${base}-${k}`)) k++;
@@ -921,7 +921,7 @@ function ComplianceRules({ rules, canEdit, onSave }) {
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.key} className="border-t border-line">
-                <td className="py-2 pr-2"><input aria-label="Check name" disabled={!canEdit} value={r.label} onChange={(e) => set(i, { label: e.target.value })} className="h-8 w-full rounded-md border border-transparent px-1 hover:border-line focus:border-teal focus:outline-none" /></td>
+                <td className="py-2 pr-2"><input aria-label="Check name" disabled={!canEdit} value={r.label} onChange={(e) => set(i, { label: e.target.value })} className="h-8 w-full rounded-md border border-transparent px-1 hover:border-line focus:border-brand focus:outline-none" /></td>
                 <td className="pr-2"><input aria-label="Interval months" disabled={!canEdit} type="number" value={r.intervalMonths ?? ''} onChange={(e) => set(i, { intervalMonths: e.target.value ? Number(e.target.value) : undefined })} className="h-8 w-20 rounded-md border border-line px-2" /></td>
                 <td className="pr-2 text-xs text-muted">{r.trigger ? r.trigger.replace(/_/g, ' ') : ''}</td>
                 <td className="pr-2">
@@ -929,7 +929,7 @@ function ComplianceRules({ rules, canEdit, onSave }) {
                     {NATIONS.map((n) => {
                       const on = (r.nations || []).includes(n.value);
                       return <button key={n.value} type="button" disabled={!canEdit} aria-pressed={on} onClick={() => set(i, { nations: on ? r.nations.filter((x) => x !== n.value) : [...(r.nations || []), n.value] })}
-                        className={cx('inline-flex h-6 items-center rounded-md border px-1.5 text-[11px] font-medium', on ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line')}>{n.label.split(' ')[0]}</button>;
+                        className={cx('inline-flex h-6 items-center rounded-md border px-1.5 text-[11px] font-medium', on ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line')}>{n.label.split(' ')[0]}</button>;
                     })}
                   </span>
                 </td>
@@ -938,7 +938,7 @@ function ComplianceRules({ rules, canEdit, onSave }) {
                     {STRATEGIES.filter((s) => s.value !== 'other').map((s) => {
                       const on = (r.strategies || []).includes(s.value);
                       return <button key={s.value} type="button" disabled={!canEdit} aria-pressed={on} onClick={() => set(i, { strategies: on ? r.strategies.filter((x) => x !== s.value) : [...(r.strategies || []), s.value] })}
-                        className={cx('inline-flex h-6 items-center rounded-md border px-1.5 text-[11px] font-medium', on ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line')}>{s.value === 'sa' ? 'SA' : s.label.split(' ')[0]}</button>;
+                        className={cx('inline-flex h-6 items-center rounded-md border px-1.5 text-[11px] font-medium', on ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line')}>{s.value === 'sa' ? 'SA' : s.label.split(' ')[0]}</button>;
                     })}
                   </span>
                 </td>
@@ -950,7 +950,7 @@ function ComplianceRules({ rules, canEdit, onSave }) {
         </table>
       </div>
       {canEdit && (
-        <button type="button" className="mt-2 text-sm font-medium text-teal" onClick={() => {
+        <button type="button" className="mt-2 text-sm font-medium text-brand" onClick={() => {
           const label = window.prompt('Name of the check (for example Legionella risk assessment)');
           if (label) setRows([...rows, { key: slugKey(label), label, intervalMonths: 12, nations: ['england'], remindDays: [30] }]);
         }}>+ Add check</button>
@@ -1012,7 +1012,7 @@ function StatementRules({ value, canEdit, onSave }) {
           </tbody>
         </table>
       </div>
-      {canEdit && <button type="button" className="mt-2 text-sm font-medium text-teal" onClick={() => setForm({ ...form, keywords: [{ match: '', category: categories[0] || 'Other', sign: 'out' }, ...rows] })}>+ Add phrase</button>}
+      {canEdit && <button type="button" className="mt-2 text-sm font-medium text-brand" onClick={() => setForm({ ...form, keywords: [{ match: '', category: categories[0] || 'Other', sign: 'out' }, ...rows] })}>+ Add phrase</button>}
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <TextInput label="Lines that give the amount paid to you" hint="Comma separated" disabled={!canEdit} value={text.payoutWords} onChange={(v) => setText({ ...text, payoutWords: v })} />
         <TextInput label="Lines to ignore (totals, balances)" hint="Comma separated" disabled={!canEdit} value={text.skipWords} onChange={(v) => setText({ ...text, skipWords: v })} />
@@ -1267,7 +1267,7 @@ function AgentDefaultsCard() {
       info="Assign an Agent Workshop or Hermes agent to every part of NectarOS individually. Leave blank to fall back to the global default."
       actions={
         <div className="flex flex-wrap items-center gap-1.5">
-          <a href="#/workshop" className="inline-flex h-7 items-center rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-teal shadow-card hover:bg-paper">
+          <a href="#/workshop" className="inline-flex h-7 items-center rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-brand shadow-card hover:bg-paper">
             Agent Workshop ({workshopCount}) →
           </a>
           <Button size="sm" onClick={agentsLoad.reload} disabled={agentsLoad.loading}>
@@ -1415,7 +1415,7 @@ function AssistantSettingsSection() {
           {b.cap > 0 && (
             <div className="mt-4">
               <div className="h-2 overflow-hidden rounded-full bg-paper" role="progressbar" aria-valuenow={b.usedPercent} aria-valuemin={0} aria-valuemax={100} aria-label="Share of the monthly cap used">
-                <div className={cx('h-full rounded-full', b.over ? 'bg-rose-600' : b.warn ? 'bg-amber-500' : 'bg-teal')} style={{ width: `${Math.min(100, b.usedPercent)}%` }} />
+                <div className={cx('h-full rounded-full', b.over ? 'bg-rose-600' : b.warn ? 'bg-amber-500' : 'bg-emerald-600')} style={{ width: `${Math.min(100, b.usedPercent)}%` }} />
               </div>
               <p className="mt-1 text-xs text-muted">
                 {b.usedPercent}% used{b.over ? ': paid models are paused until next month or a higher cap' : b.warn ? ': nearly at the cap' : ''}.
@@ -1726,7 +1726,7 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
       {canEdit && (
         <button
           type="button"
-          className="mt-3 text-sm font-medium text-teal underline"
+          className="mt-3 text-sm font-medium text-brand underline"
           onClick={() => setRows((r) => [...r, { model: '', in: '0', out: '0', currency: 'GBP', source: 'Custom' }])}
         >
           + Add model
@@ -2056,7 +2056,7 @@ function N8nHermesFrameworkCard() {
           <ErrorNotice error={testError} />
           {testResult && (
             <div className="rounded-lg border border-line bg-paper p-2.5">
-              <div className="mb-1 text-xs font-medium text-teal">
+              <div className="mb-1 text-xs font-medium text-brand">
                 200 OK · resource={testResult.resource} · count={testResult.count}
               </div>
               <pre className="max-h-40 overflow-auto font-mono text-xs">

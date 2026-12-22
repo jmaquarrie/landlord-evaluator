@@ -58,7 +58,7 @@ function Ask() {
           <>
             {state.r.answer && (
               <div className="rounded-xl border border-line bg-white p-3 sm:p-4 text-ink shadow-card">
-                <div className="text-xs font-semibold uppercase tracking-wide text-teal">Answer</div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-brand">Answer</div>
                 <p className="mt-1 whitespace-pre-wrap text-base leading-relaxed text-ink">{state.r.answer}</p>
               </div>
             )}
@@ -66,7 +66,7 @@ function Ask() {
             {state.r.sources.map((s) => (
               <Card key={s.id}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <button type="button" className="font-medium text-teal underline" onClick={() => openFile(`/api/attachments/file/${s.id}`)}>{s.filename}</button>
+                  <button type="button" className="font-medium text-brand underline" onClick={() => openFile(`/api/attachments/file/${s.id}`)}>{s.filename}</button>
                   <span className="flex items-center gap-2 text-xs text-muted">
                     {s.used && <Tag tone="success">Used in the answer</Tag>}
                     {RECORD_HREF[s.record_type] ? <a className="underline" href={RECORD_HREF[s.record_type](s.record_id)}>Open the {s.record_type}</a> : s.record_type}

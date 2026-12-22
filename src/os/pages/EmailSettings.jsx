@@ -120,7 +120,7 @@ function AccountsCard({ form, set, saveAccounts, canEdit, lastEmail, properties 
   };
   return (
     <Card title="Email accounts" info="Every address you use. n8n reads each one and sends its mail here. Import every email suits a property-only mailbox or a plus alias such as name+property@gmail.com. Track sent mail also reads the Sent folder, so replies you are waiting on show on Today. Default property links new email to that property when nothing in it names another one."
-      actions={<button type="button" className="text-sm text-teal underline" onClick={() => setGuide((g) => !g)}>{guide ? 'Hide setup' : 'How to connect'}</button>}>
+      actions={<button type="button" className="text-sm text-brand underline" onClick={() => setGuide((g) => !g)}>{guide ? 'Hide setup' : 'How to connect'}</button>}>
       <ErrorNotice error={properties.error} onRetry={properties.reload} />
       {guide && <ConnectGuide />}
       {form.accounts.length === 0 ? (
@@ -159,7 +159,7 @@ function ConnectGuide() {
   return (
     <div className="mb-4 rounded-lg border border-line bg-paper/60 p-3">
       <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink/90">
-        <li><a className="font-semibold text-teal underline" download="nectaros-inbox.json" href={inboxWorkflow}>Download the n8n workflow</a> and import it into your n8n.</li>
+        <li><a className="font-semibold text-brand underline" download="nectaros-inbox.json" href={inboxWorkflow}>Download the n8n workflow</a> and import it into your n8n.</li>
         <li>Connect <b>Incoming mail</b> to the mailbox by IMAP (Gmail: imap.gmail.com, port 993, TLS, app password). Leave messages unread.</li>
         <li>In <b>Screen text only</b>, set <code>account</code> to the address as listed here. Make one copy of the workflow per account.</li>
         <li>On both HTTP nodes set the header <code>Authorization: Bearer &lt;API_TOKEN&gt;</code> and your NectarOS address.</li>
@@ -325,7 +325,7 @@ function HermesJobCard({ form, set, canEdit }) {
   const command = `hermes cron create "${schedule}" "${hermesPrompt.replace(/"/g, '\\"')}" --name "NectarOS email"`;
   return (
     <Card title="Hermes reads mail instead (optional)" info="Only if you don't use n8n. Check with Hermes appears on the Email page only when no email accounts are configured"
-      actions={<button type="button" className="text-sm text-teal underline" onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : 'Show'}</button>}>
+      actions={<button type="button" className="text-sm text-brand underline" onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : 'Show'}</button>}>
       {open && (
         <>
           <div className="mb-3 grid gap-3 sm:grid-cols-2">

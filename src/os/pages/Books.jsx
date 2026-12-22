@@ -11,7 +11,7 @@ import { EntityChip, ErrorNotice, Loading, Table, TableHeader } from '../compone
 import { hashQuery } from '../../router.js';
 import { dayMonth, todayIso } from '../format.js';
 
-export const INCOME = '#0B7A5E'; // teal: money in
+export const INCOME = '#0B7A5E'; // green: money in
 export const COSTS = '#C2410C'; // burnt orange: money out (validated pair, see docs/ui/README.md)
 const AXIS = { fontSize: 12, fill: '#5B6660' };
 
@@ -67,7 +67,7 @@ export function SyncBar({ books, onSynced }) {
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-3 py-1.5 text-xs">
         <span className="flex min-w-0 items-center gap-2 truncate">
-          <span className={cx('h-2 w-2 shrink-0 rounded-full', connected.length ? 'bg-teal' : 'bg-muted/40')} aria-hidden="true" />
+          <span className={cx('h-2 w-2 shrink-0 rounded-full', connected.length ? 'bg-brand' : 'bg-muted/40')} aria-hidden="true" />
           <span className="truncate text-muted">
             {connected.length
               ? `FreeAgent · Updated ${when(last)}`
@@ -85,7 +85,7 @@ export function SyncBar({ books, onSynced }) {
               href="#/settings/freeagent"
               aria-label={connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'}
               title={connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-white text-muted transition hover:border-teal/40 hover:bg-paper hover:text-ink"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-white text-muted transition hover:border-brand/40 hover:bg-paper hover:text-ink"
             >
               <CogIcon />
             </a>
@@ -212,7 +212,7 @@ export function Transactions({ filter, period }) {
       <Card padded={false}>
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description or category" aria-label="Search transactions"
-            className="h-9 min-w-0 w-full rounded-lg border border-line bg-white px-3 text-sm focus:border-teal focus:outline-none sm:min-w-[220px] sm:flex-1" />
+            className="h-9 min-w-0 w-full rounded-lg border border-line bg-white px-3 text-sm focus:border-brand focus:outline-none sm:min-w-[220px] sm:flex-1" />
           <Select value={dir} onChange={setDir} aria-label="Direction" options={[{ value: '', label: 'All flows' }, { value: 'out', label: 'Costs (out)' }, { value: 'in', label: 'Income (in)' }]} />
           <Select value={status} onChange={setStatus} aria-label="Status" options={[{ value: '', label: 'All lines' }, { value: 'explained', label: 'Explained' }, { value: 'unexplained', label: 'To explain in FreeAgent' }]} />
 
@@ -237,7 +237,7 @@ export function Transactions({ filter, period }) {
               { key: 'status', label: 'In FreeAgent', render: (t) => (Number(t.unexplained_amount) ? (
                 <a href={t.subdomain ? `https://${t.subdomain}.freeagent.com/bank_accounts` : 'https://login.freeagent.com'} target="_blank" rel="noreferrer"><Tag tone="warning">To explain ↗</Tag></a>
               ) : <Tag tone="success">Explained</Tag>) },
-              { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', t.amount < 0 ? 'text-ink' : 'text-teal')}>{gbp2(t.amount)}</span> },
+              { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', t.amount < 0 ? 'text-ink' : 'text-brand')}>{gbp2(t.amount)}</span> },
             ]} />
         )}
         <div className="flex flex-wrap justify-between gap-2 border-t border-line px-4 py-3 text-xs text-muted">

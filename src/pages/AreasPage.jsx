@@ -29,7 +29,7 @@ const TYPES = [
   { value: 'both', label: 'Both' },
 ];
 
-const RAMP = ['bg-teal-soft text-teal', 'bg-teal-soft text-teal', 'bg-teal text-teal', 'bg-teal text-white', 'bg-teal text-white'];
+const RAMP = ['bg-brand-soft text-brand', 'bg-brand-soft text-brand', 'bg-brand text-brand', 'bg-brand text-white', 'bg-brand text-white'];
 
 export default function AreasPage() {
   const { buyBox, setBuyBox, areaRents, setAreaRent, deals } = useStore();
@@ -114,7 +114,7 @@ export default function AreasPage() {
                   placeholder="e.g. WYRE, BLACKPOOL"
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && search()}
-                  className="h-9 w-full rounded-lg border border-line px-3 text-sm uppercase focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal/20"
+                  className="h-9 w-full rounded-lg border border-line px-3 text-sm uppercase focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
                 />
                 <datalist id="districts">
                   {SUGGESTED.map((d) => (
@@ -138,7 +138,7 @@ export default function AreasPage() {
             {history.map((h) => (
               <li key={h.id} className="flex items-center gap-3 py-1.5 text-[13px]">
                 <button type="button" onClick={() => search(h)} disabled={state.status === 'loading'}
-                  className="flex min-w-0 flex-1 items-center gap-3 text-left hover:text-teal disabled:opacity-50">
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left hover:text-brand disabled:opacity-50">
                   <span className="min-w-0 flex-1 truncate font-medium">{h.input}</span>
                   <span className="shrink-0 text-xs text-muted">{h.months} months · {TYPES.find((t) => t.value === h.type)?.label || h.type}{h.sales != null ? ` · ${h.sales.toLocaleString('en-GB')} sales` : ''}</span>
                   <span className="hidden shrink-0 text-xs tabular-nums text-muted sm:inline">{new Date(h.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
@@ -256,7 +256,7 @@ export default function AreasPage() {
                       </td>
                       <td className="px-3 py-2">{gbpK(s.tired)}</td>
                       <td className="px-3 py-2">{gbpK(s.doneUp)}</td>
-                      <td className="px-3 py-2 font-semibold text-teal">{gbpK(s.spread)}</td>
+                      <td className="px-3 py-2 font-semibold text-brand">{gbpK(s.spread)}</td>
                       <td className="px-3 py-2">{s.yield ? pct(s.yield, 1) : '—'}</td>
                       <td className="px-3 sm:px-4 py-2">{s.count}</td>
                     </tr>

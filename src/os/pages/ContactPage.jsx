@@ -50,7 +50,7 @@ function RecipeRow({ item, busy, onRun, onRemove }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0">
       <div className="min-w-0">
-        <a href={run ? `#/recipes/runs/${encodeURIComponent(run.id)}` : `#/recipes/${encodeURIComponent(recipe.id)}`} className="block truncate font-medium text-teal hover:underline">
+        <a href={run ? `#/recipes/runs/${encodeURIComponent(run.id)}` : `#/recipes/${encodeURIComponent(recipe.id)}`} className="block truncate font-medium text-brand hover:underline">
           {recipe?.name || run?.recipe_name || run?.recipe_slug || 'Recipe run'}
         </a>
         <span className="text-xs text-muted">
@@ -258,7 +258,7 @@ function Contact({ id }) {
     }
   };
   const canEmail=session.isOwner && c.email && !c.deleted_at;
-  const mailLink=canEmail ? <button className="text-teal underline" onClick={()=>setCompose(true)}>{c.email}</button> : c.email;
+  const mailLink=canEmail ? <button className="text-brand underline" onClick={()=>setCompose(true)}>{c.email}</button> : c.email;
   const editCore=canWrite && !c.deleted_at ? ()=>setEditing(true) : null;
   const quick = [
     { label: 'Email', icon: '✉', onClick: canEmail ? ()=>setCompose(true) : null },
@@ -295,7 +295,7 @@ function Contact({ id }) {
   return (
     <>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <a href="#/contacts" className="text-sm font-medium text-teal hover:underline">‹ Contacts</a>
+        <a href="#/contacts" className="text-sm font-medium text-brand hover:underline">‹ Contacts</a>
         {canWrite && !c.deleted_at && (
           <ActionsMenu items={[
             { label: 'Edit details', onClick: () => setEditing(true) },
@@ -347,7 +347,7 @@ function Contact({ id }) {
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_300px]">
         <div className="space-y-4">
           <section className="rounded-lg border border-line bg-white p-3 sm:p-4 text-center">
-            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-teal-soft text-xl font-bold text-teal">{initials(c.name)}</span>
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-xl font-bold text-brand">{initials(c.name)}</span>
             <h1 className="mt-3 flex flex-wrap items-center justify-center gap-1.5 font-display text-xl font-bold text-ink">
               <span>{c.name}</span>
               {c.core_team && <span title="Core team">★</span>}
@@ -357,23 +357,23 @@ function Contact({ id }) {
               {c.kind}
               {c.kind && companyLabel ? ' · ' : ''}
               {companyLabel && (linkedCompany?.id
-                ? <a href={companyHref(linkedCompany)} className="text-teal hover:underline">{companyLabel}</a>
+                ? <a href={companyHref(linkedCompany)} className="text-brand hover:underline">{companyLabel}</a>
                 : companyLabel)}
             </p>
             {c.email && <p className="mt-1 truncate text-sm">{mailLink}</p>}
             <div className="mt-4 flex flex-wrap justify-center gap-2.5">
               {quick.map((q) => {
                 const circleCls = q.active
-                  ? 'border-teal/40 bg-teal-soft text-teal'
+                  ? 'border-brand/40 bg-brand-soft text-brand'
                   : q.label === 'Follow'
-                    ? 'border-line bg-paper text-muted group-hover:border-teal group-hover:text-teal'
-                    : 'border-line bg-paper text-ink group-hover:border-teal group-hover:text-teal';
+                    ? 'border-line bg-paper text-muted group-hover:border-brand group-hover:text-brand'
+                    : 'border-line bg-paper text-ink group-hover:border-brand group-hover:text-brand';
                 const inner = (
                   <>
                     <span className={`flex h-9 w-9 items-center justify-center rounded-full border text-base transition ${circleCls}`} aria-hidden="true">
                       {q.icon}
                     </span>
-                    <span className={`mt-1 text-[11px] ${q.active ? 'font-semibold text-teal' : 'text-muted'}`}>{q.label}</span>
+                    <span className={`mt-1 text-[11px] ${q.active ? 'font-semibold text-brand' : 'text-muted'}`}>{q.label}</span>
                   </>
                 );
                 return q.href || q.onClick ? (
@@ -384,9 +384,9 @@ function Contact({ id }) {
             </div>
           </section>
           <Card title="About this contact">
-            <ContactField edit={editCore} label="Company" value={companyLabel ? (linkedCompany?.id ? <a className="text-teal underline" href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />
+            <ContactField edit={editCore} label="Company" value={companyLabel ? (linkedCompany?.id ? <a className="text-brand underline" href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />
             <ContactField edit={editCore} label="Email" value={c.email ? mailLink : '—'} />
-            <ContactField edit={editCore} label="Phone" value={c.do_not_call ? c.phone || '—' : c.phone ? <a className="text-teal underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
+            <ContactField edit={editCore} label="Phone" value={c.do_not_call ? c.phone || '—' : c.phone ? <a className="text-brand underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
             <ContactField edit={editCore} label="Preferred channel" value={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} />
             <ContactField edit={editCore}
               label="Do not call"
@@ -398,7 +398,7 @@ function Contact({ id }) {
             {(defs.data || []).filter((d) => !d.archived && d.starred).map((d) => <ContactField edit={editCore && (()=>setAllFields(true))} key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />)}
             <ContactField edit={editCore} label="Follow up" value={c.next_follow_up_on ? `On ${dayMonth(c.next_follow_up_on)}` : c.follow_up_days ? `Every ${c.follow_up_days} days` : 'Cadence for the type'} />
             <Row label="Added" value={dayMonth(c.created_at?.slice(0, 10))} />
-            <button type="button" onClick={() => setAllFields(true)} className="mt-3 text-sm font-medium text-teal hover:underline">View all properties</button>
+            <button type="button" onClick={() => setAllFields(true)} className="mt-3 text-sm font-medium text-brand hover:underline">View all properties</button>
           </Card>
         </div>
         <div className="space-y-4" id="contact-timeline">
@@ -454,7 +454,7 @@ function LinkedName({ link }) {
   const def = LINKABLE[link.record_type];
   const rec = useLoad(() => (def ? api.get(`/api/${def.path}/${link.record_id}`) : Promise.resolve(null)), link.record_id);
   const name = rec.data ? (def.name ? def.name(rec.data) : rec.data.name) : rec.error ? '(no access)' : '…';
-  return def ? <span className="inline-flex items-center gap-2"><a className="font-medium text-teal hover:underline" href={def.href(link.record_id, rec.data)}>{name}</a>
+  return def ? <span className="inline-flex items-center gap-2"><a className="font-medium text-brand hover:underline" href={def.href(link.record_id, rec.data)}>{name}</a>
     {link.record_type==='property' && <PropertyEdit property={rec.data} onSaved={rec.reload}/>}</span> : <span>{link.record_id}</span>;
 }
 
@@ -544,7 +544,7 @@ function Timeline({ contactId, canWrite, kinds, onLogged }) {
         <ol className="space-y-3">
           {list.data.map((a) => (
             <li key={a.id} className="flex gap-3 text-sm">
-              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-soft text-teal" aria-hidden="true">{KIND_ICON[a.kind] || '•'}</span>
+              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand" aria-hidden="true">{KIND_ICON[a.kind] || '•'}</span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-medium">{a.kind[0].toUpperCase() + a.kind.slice(1)}{a.direction === 'in' ? ', from them' : a.direction === 'out' ? ', by me' : ''}</span>
@@ -604,6 +604,6 @@ function ContactEmail({contact,close}) {
 function ContactField({edit,label,...rest}) {
   return <div className="group flex items-center gap-2 border-t border-line/80">
     <div className="min-w-0 flex-1"><Row label={label} {...rest}/></div>
-    {edit && <button aria-label={'Edit '+label} className="text-xs text-teal hover:underline sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" onClick={edit}>Edit</button>}
+    {edit && <button aria-label={'Edit '+label} className="text-xs text-brand hover:underline sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" onClick={edit}>Edit</button>}
   </div>;
 }

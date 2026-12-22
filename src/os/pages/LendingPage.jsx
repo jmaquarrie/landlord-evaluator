@@ -186,7 +186,7 @@ export function CapitalPlanner({ filter }) {
               onChange={(v) => setWhat((w) => ({ ...w, [f.key]: v }))} />
           ))}
           {Object.keys(what).length > 0 && <Button onClick={() => setWhat({})}>Back to settings</Button>}
-          <a className="ml-auto text-sm font-medium text-teal hover:underline" href={`#/lender-pack${filter.entity_id ? `?entity=${filter.entity_id}` : ''}`}>Open lender pack →</a>
+          <a className="ml-auto text-sm font-medium text-brand hover:underline" href={`#/lender-pack${filter.entity_id ? `?entity=${filter.entity_id}` : ''}`}>Open lender pack →</a>
         </div>
         <p className="mt-3 text-xs text-muted">Rental cover needed: {plan.cfg.icrCompanyPercent}% for companies, {plan.cfg.icrPersonalPercent}% for personal names. Releases under {gbp(plan.cfg.minReleaseGbp)} are not counted.</p>
       </Card>
@@ -204,7 +204,7 @@ export function CapitalPlanner({ filter }) {
           <div className="px-4 pb-3 text-xs text-muted">{e.cashSource}
             {e.cashMissing.map(m => <p className="text-amber-800" key={m}>{m}</p>)}
             {e.incomplete.map(name => <p className="text-amber-800" key={name}>Check costs for {name}</p>)}
-            <a className="ml-2 text-teal underline" href={'#/growth?buyer=' + encodeURIComponent(e.entity_id)}>Model purchases →</a>
+            <a className="ml-2 text-brand underline" href={'#/growth?buyer=' + encodeURIComponent(e.entity_id)}>Model purchases →</a>
           </div>
           <Table rows={e.properties} rowKey={(p) => p.property_id}
             empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No properties.</p>}

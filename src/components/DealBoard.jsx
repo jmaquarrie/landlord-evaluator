@@ -23,7 +23,7 @@ const COLUMN_TINTS = [
   'bg-sky-50/50 border-sky-200/70',
   'bg-amber-50/50 border-amber-200/70',
   'bg-emerald-50/50 border-emerald-200/70',
-  'bg-teal-50/50 border-teal-200/70',
+  'bg-brand-50/50 border-brand-200/70',
   'bg-rose-50/50 border-rose-200/70',
 ];
 
@@ -54,7 +54,7 @@ function stageBadgeClass(stage) {
     return 'bg-emerald-600 text-white';
   }
   if (s.includes('refurb') || s.includes('refinanc') || s.includes('complet')) {
-    return 'bg-teal text-white';
+    return 'bg-brand text-white';
   }
   if (s.includes('view')) {
     return 'bg-amber-500 text-white';
@@ -91,14 +91,14 @@ function ScoreRing({ score, needsAppraisal, overlaid = false }) {
     : numeric >= 70
       ? '#059669'
       : numeric >= 50
-        ? '#0F8A6C'
+        ? '#C2410C'
         : '#E11D48';
   const textColor = needsAppraisal
     ? 'text-muted'
     : numeric >= 70
       ? 'text-emerald-700'
       : numeric >= 50
-        ? 'text-teal'
+        ? 'text-brand'
         : 'text-rose-700';
 
   return (
@@ -141,7 +141,7 @@ function DealCard({ deal, a }) {
       draggable
       onDragStart={(e) => { e.dataTransfer.setData('text/deal', deal.id); e.dataTransfer.effectAllowed = 'move'; }}
       onClick={() => navigate(`/deal/${deal.id}`)}
-      className="group cursor-grab rounded-xl border border-line bg-white p-2.5 shadow-card transition hover:border-teal/40 hover:shadow-card-hover active:cursor-grabbing"
+      className="group cursor-grab rounded-xl border border-line bg-white p-2.5 shadow-card transition hover:border-brand/40 hover:shadow-card-hover active:cursor-grabbing"
     >
       {thumb && (
         <div className="relative mb-2 h-28 w-full overflow-hidden rounded-lg bg-paper">
@@ -161,7 +161,7 @@ function DealCard({ deal, a }) {
         <a
           href={`#/deal/${deal.id}`}
           onClick={(e) => e.stopPropagation()}
-          className="line-clamp-2 text-[13px] font-semibold leading-snug text-ink group-hover:text-teal hover:underline"
+          className="line-clamp-2 text-[13px] font-semibold leading-snug text-ink group-hover:text-brand hover:underline"
         >
           {deal.address}
         </a>
@@ -177,7 +177,7 @@ function DealCard({ deal, a }) {
         </div>
         <div className="min-w-0">
           <dt className="text-[10px] font-medium text-muted">Left in</dt>
-          <dd className={cx('truncate font-semibold tabular-nums', !a.needsAppraisal && a.brr.moneyLeftIn <= 0 ? 'text-teal' : 'text-ink')}>
+          <dd className={cx('truncate font-semibold tabular-nums', !a.needsAppraisal && a.brr.moneyLeftIn <= 0 ? 'text-brand' : 'text-ink')}>
             {a.needsAppraisal ? '—' : gbpK(a.brr.moneyLeftIn)}
           </dd>
         </div>
@@ -384,7 +384,7 @@ export default function DealBoard({ rows }) {
               onDrop={(e) => drop(e, stage)}
               className={cx(
                 'flex w-[252px] shrink-0 snap-start flex-col rounded-xl border transition-colors',
-                over === stage ? 'border-teal bg-teal-soft/50 ring-1 ring-teal/30' : tint,
+                over === stage ? 'border-brand bg-brand-soft/50 ring-1 ring-brand/30' : tint,
               )}
             >
               <header className="relative flex items-start justify-between gap-1.5 border-b border-line/70 px-2.5 py-2">
@@ -450,7 +450,7 @@ export default function DealBoard({ rows }) {
         <button
           type="button"
           onClick={addStage}
-          className="flex w-[164px] shrink-0 snap-start items-start justify-center rounded-xl border border-dashed border-line bg-white/40 px-3 py-3 text-xs font-semibold text-muted transition hover:border-teal/50 hover:bg-white hover:text-ink"
+          className="flex w-[164px] shrink-0 snap-start items-start justify-center rounded-xl border border-dashed border-line bg-white/40 px-3 py-3 text-xs font-semibold text-muted transition hover:border-brand/50 hover:bg-white hover:text-ink"
         >
           + Add stage
         </button>
@@ -486,7 +486,7 @@ export default function DealBoard({ rows }) {
             <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
               <input
                 type="checkbox"
-                className="h-4 w-4 accent-teal"
+                className="h-4 w-4 accent-brand"
                 checked={colForm.closed}
                 onChange={(e) => setColForm((f) => ({ ...f, closed: e.target.checked }))}
               />
@@ -500,7 +500,7 @@ export default function DealBoard({ rows }) {
             <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
               <input
                 type="checkbox"
-                className="h-4 w-4 accent-teal"
+                className="h-4 w-4 accent-brand"
                 checked={colForm.won}
                 onChange={(e) => setColForm((f) => ({ ...f, won: e.target.checked }))}
               />

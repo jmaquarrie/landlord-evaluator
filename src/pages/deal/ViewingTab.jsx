@@ -8,7 +8,7 @@ import { serverConfigured } from '../../os/api.js';
 import { AttachmentsPanel } from '../../os/components.jsx';
 
 const ANSWER_STYLE = {
-  ok: 'bg-teal text-white ring-teal',
+  ok: 'bg-brand text-white ring-brand',
   issue: 'bg-amber-500 text-white ring-amber-500',
   unknown: 'bg-muted text-white ring-ink/40',
 };
@@ -73,7 +73,7 @@ export default function ViewingTab({ deal, update }) {
         <div className="space-y-3 sm:space-y-4">
           <Card title="Summary">
             <div className="text-sm text-muted">{s.answered} of {s.total} checked</div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-paper"><div className="h-full rounded-full bg-teal" style={{ width: `${(s.answered / Math.max(1, s.total)) * 100}%` }} /></div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-paper"><div className="h-full rounded-full bg-brand" style={{ width: `${(s.answered / Math.max(1, s.total)) * 100}%` }} /></div>
             {s.issues.length > 0 && (
               <div className="mt-4">
                 <div className="mb-1.5 text-xs font-medium text-muted">Needs work</div>

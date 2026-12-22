@@ -18,7 +18,7 @@ import { Button } from '../../components/ui.jsx';
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
 const line = (a, b) => ({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
 const ink = '#213b40',
-  accent = '#008368',
+  accent = '#C2410C',
   danger = '#be123c',
   open = '#b55218';
 // Keep dimensions away from T-junctions, even if the crossing wall is drawn later.
@@ -37,7 +37,7 @@ function Wall({ wall, colour, selected, scale, dimension }) {
   const labelPosition = length * dimension;
   return (
     <g transform={`translate(${a.x} ${a.y}) rotate(${angle})`}>
-      {selected && <line x2={length} stroke="#57d7b0" strokeWidth=".34" strokeLinecap="round" />}
+      {selected && <line x2={length} stroke="#FF7A59" strokeWidth=".34" strokeLinecap="round" />}
       <line x2={length} stroke={ink} strokeWidth=".17" strokeLinecap="round" />
       {colour && <line x2={length} stroke={colour} strokeWidth=".115" />}
       {wall.openings.map(({ type, t, width, flip, reverse }, i) => (
@@ -356,7 +356,7 @@ export default function PlanCanvas({
             colour={floor.notes[wallKey(w.id)]?.colour}
           />
         ))}
-        {selection?.startsWith('opening-') && <Outline floor={floor} itemKey={selection} colour="#57d7b0" />}
+        {selection?.startsWith('opening-') && <Outline floor={floor} itemKey={selection} colour="#FF7A59" />}
         {target && <Outline floor={floor} itemKey={target} colour={open} />}
         {doomed?.key && <Outline floor={floor} itemKey={doomed.key} colour={danger} />}
         {floor.rooms.map((r, i) => (

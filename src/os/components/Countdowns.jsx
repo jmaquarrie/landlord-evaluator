@@ -48,10 +48,10 @@ export default function Countdowns(){
       return <section key={item.id} className="rounded-xl border border-line bg-white p-3 text-sm shadow-float">
         <details>
           <summary className="cursor-pointer font-semibold">{item.step_type} · {left ? Math.ceil(left/1000)+'s' : 'Queued'}</summary>
-          <a className="block text-teal underline" href={'#/recipes/runs/'+item.run_id}>{item.name} · {item.step_id}</a>
+          <a className="block text-brand underline" href={'#/recipes/runs/'+item.run_id}>{item.name} · {item.step_id}</a>
           <p className="break-words">{[item.recipient,item.subject].filter(Boolean).join(' · ')}</p>
         </details>
-        <progress className="my-2 block h-1 w-full accent-teal" max="20000" value={left}/>
+        <progress className="my-2 block h-1 w-full accent-brand" max="20000" value={left}/>
         {error && <p role="alert">{error}</p>}
         <div className="flex gap-2">
           <Button size="sm" onClick={()=>control(item.run_id,'pause')}>Pause run</Button>

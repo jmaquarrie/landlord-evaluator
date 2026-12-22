@@ -53,7 +53,7 @@ export default function StageInput({ label = 'Project stage', stages = [], value
         aria-activedescendant={show && active >= 0 ? `${id}-${active}` : undefined}
         autoComplete="off"
         placeholder="Pick a stage or type a new one"
-        className="h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft sm:h-8"
+        className="h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft sm:h-8"
         value={value}
         onFocus={() => { setTyped(false); setOpen(true); }}
         onClick={() => setOpen(true)}
@@ -70,7 +70,7 @@ export default function StageInput({ label = 'Project stage', stages = [], value
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(o.name)}
               onMouseEnter={() => setActive(i)}
-              className={cx('cursor-pointer truncate rounded-md px-2 py-1.5 text-sm', i === active ? 'bg-paper' : '', o.isNew ? 'font-medium text-teal' : o.name === value ? 'font-semibold text-ink' : 'text-ink')}>
+              className={cx('cursor-pointer truncate rounded-md px-2 py-1.5 text-sm', i === active ? 'bg-paper' : '', o.isNew ? 'font-medium text-brand' : o.name === value ? 'font-semibold text-ink' : 'text-ink')}>
               {o.isNew ? `+ Create “${o.name}”` : o.name}
             </li>
           ))}

@@ -170,7 +170,7 @@ function MapCanvas({ groups }) {
         <div role="status" className="border-b border-line bg-amber-50 px-3 py-2 text-xs text-ink">
           Some map tiles are unavailable.{' '}
           <button
-            className="text-teal underline"
+            className="text-brand underline"
             onClick={() => {
               setTileError(false);
               setRetry((n) => n + 1);
@@ -206,7 +206,7 @@ function MapCanvas({ groups }) {
         <div className="max-h-[340px] min-w-0 divide-y divide-line overflow-y-auto border-t border-line lg:max-h-[545px] lg:border-l lg:border-t-0">
           {groups.map((g) =>
             g.rows.map(({ deal: d }) => (
-              <div key={d.id} className={cx('p-3', preview === g ? 'bg-teal-soft' : 'bg-white')}>
+              <div key={d.id} className={cx('p-3', preview === g ? 'bg-brand-soft' : 'bg-white')}>
                 <button
                   type="button"
                   className="flex w-full items-center gap-2 text-left text-xs text-muted hover:underline"
@@ -223,11 +223,11 @@ function MapCanvas({ groups }) {
                   <span>
                     {label(d)} · {d.postcode}
                   </span>
-                  <span className="ml-auto text-teal">Locate</span>
+                  <span className="ml-auto text-brand">Locate</span>
                 </button>
                 <a
                   href={href(d)}
-                  className="mt-1 block break-words text-sm font-semibold hover:text-teal hover:underline"
+                  className="mt-1 block break-words text-sm font-semibold hover:text-brand hover:underline"
                 >
                   {d.address} ↗
                 </a>
@@ -322,12 +322,12 @@ export default function DealMap({ rows, settings, onlyPassing, setOnlyPassing, s
           )}
           {missing.length > 0 && (
             <details className="border-t border-line p-3 text-sm" open={!groups.length}>
-              <summary className="cursor-pointer font-medium text-teal">
+              <summary className="cursor-pointer font-medium text-brand">
                 Missing or unrecognised postcodes ({missing.length})
               </summary>
               <div className="mt-2 flex flex-wrap gap-3">
                 {missing.map(({ deal: d }) => (
-                  <a key={d.id} href={href(d) + '/notes'} className="text-teal underline">
+                  <a key={d.id} href={href(d) + '/notes'} className="text-brand underline">
                     {d.address} · Edit postcode
                   </a>
                 ))}

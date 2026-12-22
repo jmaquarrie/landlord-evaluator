@@ -81,7 +81,7 @@ function OtherReportsDropdown({ activeTab, onSelect }) {
         onClick={() => setOpen((o) => !o)}
         className={cx(
           '-mb-px flex items-center gap-1 whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium transition',
-          activeItem ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
+          activeItem ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink',
         )}
       >
         {activeItem ? `Other reports: ${activeItem.label}` : 'Other reports'} <span aria-hidden="true">▾</span>
@@ -99,7 +99,7 @@ function OtherReportsDropdown({ activeTab, onSelect }) {
               onClick={() => { setOpen(false); onSelect(item.id); }}
               className={cx(
                 'flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-paper',
-                activeTab === item.id ? 'font-semibold text-teal' : 'text-ink',
+                activeTab === item.id ? 'font-semibold text-brand' : 'text-ink',
               )}
             >
               <span>{item.label}</span>
@@ -247,7 +247,7 @@ function MonthBankTransactions({ filter, from, to, onClear }) {
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search description or category"
           aria-label="Search filtered transactions"
-          className="h-8 min-w-0 w-full rounded-lg border border-line bg-white px-2.5 text-sm focus:border-teal focus:outline-none sm:min-w-[220px] sm:flex-1"
+          className="h-8 min-w-0 w-full rounded-lg border border-line bg-white px-2.5 text-sm focus:border-brand focus:outline-none sm:min-w-[220px] sm:flex-1"
         />
         <Select
           value={status}
@@ -277,7 +277,7 @@ function MonthBankTransactions({ filter, from, to, onClear }) {
                 <a href={t.subdomain ? `https://${t.subdomain}.freeagent.com/bank_accounts` : 'https://login.freeagent.com'} target="_blank" rel="noreferrer"><Tag tone="warning">To explain ↗</Tag></a>
               ) : <Tag tone="success">Explained</Tag>),
             },
-            { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', Number(t.amount) < 0 ? 'text-ink' : 'text-teal')}>{gbp2(t.amount)}</span> },
+            { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', Number(t.amount) < 0 ? 'text-ink' : 'text-brand')}>{gbp2(t.amount)}</span> },
           ]}
         />
       )}
@@ -322,7 +322,7 @@ function Finance({ tab }) {
         actions={(
           <div className="flex flex-wrap items-center gap-3">
             {(['overview','pnl','balance-sheet'].includes(tab) || (tab==='transactions' && !(filterFrom && filterTo))) && picker}
-            {session.isOwner && <a href="#/growth" className="text-sm text-teal hover:underline">Model a purchase →</a>}
+            {session.isOwner && <a href="#/growth" className="text-sm text-brand hover:underline">Model a purchase →</a>}
           </div>
         )}
       />
@@ -336,7 +336,7 @@ function Finance({ tab }) {
               aria-current={tab === t.id ? 'page' : undefined}
               className={cx(
                 'whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium transition',
-                tab === t.id ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
+                tab === t.id ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink',
               )}
             >
               {t.label}
@@ -683,8 +683,8 @@ function BalanceSheet({ filter, period }) {
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-2 text-right">{cellVal(p, (x) => x.liabilities.total)}</td>)}
               </tr>
 
-              <tr className="border-b border-line bg-teal-soft/50 font-semibold text-ink">
-                <td className="sticky left-0 bg-teal-soft px-3 py-2.5">Net equity (Assets − Liabilities)</td>
+              <tr className="border-b border-line bg-brand-soft/50 font-semibold text-ink">
+                <td className="sticky left-0 bg-brand-soft px-3 py-2.5">Net equity (Assets − Liabilities)</td>
                 {r.periods.map((p) => (
                   <td key={p.key} className={cx('whitespace-nowrap px-3 py-2.5 text-right', !p.isFuture && p.equity?.net < 0 && 'text-rose-700')}>
                     {cellVal(p, (x) => x.equity.net)}
@@ -1115,7 +1115,7 @@ function LettingAgentsByCompany({ properties }) {
   }
 
   const pct = (n) => (n == null ? '—' : `${n}%`);
-  const scoreBadgeClass = (s) => (s >= 80 ? 'bg-lime text-ink' : s >= 50 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800');
+  const scoreBadgeClass = (s) => (s >= 80 ? 'bg-emerald-100 text-emerald-800' : s >= 50 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800');
 
   return (
     <div className="space-y-4">
@@ -1131,9 +1131,9 @@ function LettingAgentsByCompany({ properties }) {
               </div>
               <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
                 {g.company?.phone && <a href={`tel:${g.company.phone}`} className="hover:underline">{g.company.phone}</a>}
-                {g.company?.email && <a href={`mailto:${g.company.email}`} className="text-teal hover:underline">{g.company.email}</a>}
+                {g.company?.email && <a href={`mailto:${g.company.email}`} className="text-brand hover:underline">{g.company.email}</a>}
                 {g.company?.website && (
-                  <a href={g.company.website.startsWith('http') ? g.company.website : `https://${g.company.website}`} target="_blank" rel="noreferrer" className="text-teal hover:underline">
+                  <a href={g.company.website.startsWith('http') ? g.company.website : `https://${g.company.website}`} target="_blank" rel="noreferrer" className="text-brand hover:underline">
                     {g.company.website}
                   </a>
                 )}
@@ -1162,7 +1162,7 @@ function LettingAgentsByCompany({ properties }) {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <a href={`#/contact/${c.id}`} className="text-sm font-semibold text-teal hover:underline">{c.name}</a>
+                        <a href={`#/contact/${c.id}`} className="text-sm font-semibold text-brand hover:underline">{c.name}</a>
                         {c.kind && <span className="text-xs text-muted">{c.kind}</span>}
                       </div>
                       <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted">
@@ -1187,7 +1187,7 @@ function LettingAgentsByCompany({ properties }) {
                         <a
                           key={p.id}
                           href={`#/property/${p.id}`}
-                          className="inline-flex items-center rounded-md border border-line bg-paper px-2 py-0.5 font-medium text-ink hover:border-teal hover:text-teal"
+                          className="inline-flex items-center rounded-md border border-line bg-paper px-2 py-0.5 font-medium text-ink hover:border-brand hover:text-brand"
                         >
                           {p.name}
                         </a>

@@ -27,7 +27,7 @@ import {
 } from '../components/CallsInbox.jsx';
 
 const PROVIDER_META = {
-  vapi: { label: 'Vapi', cls: 'bg-teal-soft text-teal border-teal/25' },
+  vapi: { label: 'Vapi', cls: 'bg-brand-soft text-brand border-brand/25' },
   device: { label: 'Device', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   mock: { label: 'Simulated', cls: 'bg-paper text-muted border-line' },
 };
@@ -287,7 +287,7 @@ function CallsInboxView({ routeCallId }) {
       {vapiStatus.data && !vapiStatus.data.configured && (
         <Notice tone="neutral">
           Vapi is not connected yet — showing local and simulated calls. Connect your Vapi API key in{' '}
-          <a href="#/settings/recipes" className="font-medium text-teal underline">Settings › Recipes &amp; calls</a>{' '}
+          <a href="#/settings/recipes" className="font-medium text-brand underline">Settings › Recipes &amp; calls</a>{' '}
           to sync live call history.
         </Notice>
       )}
@@ -311,7 +311,7 @@ function CallsInboxView({ routeCallId }) {
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search callers, phones, summaries, transcripts, properties…"
             aria-label="Search calls"
-            className="h-8 min-w-[200px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-teal focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-soft"
+            className="h-8 min-w-[200px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-soft"
           />
           <Segmented
             size="sm"
@@ -340,7 +340,7 @@ function CallsInboxView({ routeCallId }) {
                 onClick={() => setBucket(tab.id)}
                 className={cx(
                   'inline-flex h-7 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium transition',
-                  bucket === tab.id ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink',
+                  bucket === tab.id ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white text-muted hover:text-ink',
                 )}
               >
                 {tab.label}
@@ -397,7 +397,7 @@ function CallsInboxView({ routeCallId }) {
                         onClick={() => selectCall(c.id)}
                         className={cx(
                           'flex w-full flex-col gap-1 px-3 py-2.5 text-left transition',
-                          isSelected ? 'bg-teal-soft/70 shadow-[inset_3px_0_0_#0f8a6c]' : 'hover:bg-paper/60',
+                          isSelected ? 'bg-brand-soft/70 shadow-[inset_3px_0_0_#C2410C]' : 'hover:bg-paper/60',
                         )}
                       >
                         <div className="flex items-start gap-2">
@@ -405,7 +405,7 @@ function CallsInboxView({ routeCallId }) {
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-2">
                               <span className={cx('flex min-w-0 items-center gap-1.5 text-[13px]', isUnread ? 'font-bold text-ink' : 'font-semibold text-ink/90')}>
-                                {isUnread && <span className="h-2 w-2 shrink-0 rounded-full bg-teal" aria-label="Unread" />}
+                                {isUnread && <span className="h-2 w-2 shrink-0 rounded-full bg-brand" aria-label="Unread" />}
                                 <span className="truncate">{title}</span>
                               </span>
                               <span className="shrink-0 text-[10.5px] tabular-nums text-muted">{formatCallShortTime(c.started_at)}</span>
@@ -432,7 +432,7 @@ function CallsInboxView({ routeCallId }) {
                             {attr.who}
                           </span>
                           {c.property_name && (
-                            <span className="max-w-[120px] truncate rounded-full border border-line bg-white px-1.5 py-0 text-[10px] font-medium text-teal">
+                            <span className="max-w-[120px] truncate rounded-full border border-line bg-white px-1.5 py-0 text-[10px] font-medium text-brand">
                               {c.property_name}
                             </span>
                           )}
@@ -586,7 +586,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <h2 className="font-display text-lg font-bold leading-snug text-ink">
                     {call.contact_id ? (
-                      <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="hover:text-teal hover:underline">
+                      <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="hover:text-brand hover:underline">
                         {callerTitle}
                       </a>
                     ) : callerTitle}
@@ -635,7 +635,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             {dialHref && (
               <a
                 href={dialHref}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-teal/35 bg-white px-2.5 text-xs font-semibold text-teal transition hover:bg-teal-soft"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-brand/35 bg-white px-2.5 text-xs font-semibold text-brand transition hover:bg-brand-soft"
               >
                 <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />
@@ -688,27 +688,27 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Related:</span>
             {call.contact_id && (
-              <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="inline-flex items-center rounded-full border border-line bg-paper/60 px-2.5 py-0.5 font-medium text-teal hover:border-teal/40 hover:underline">
+              <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="inline-flex items-center rounded-full border border-line bg-paper/60 px-2.5 py-0.5 font-medium text-brand hover:border-brand/40 hover:underline">
                 Contact: {call.contact_name || 'Open'}
               </a>
             )}
             {call.resolved_company_id && (
-              <a href={`#/company/${encodeURIComponent(call.resolved_company_id)}`} className="inline-flex items-center rounded-full border border-line bg-paper/60 px-2.5 py-0.5 font-medium text-teal hover:border-teal/40 hover:underline">
+              <a href={`#/company/${encodeURIComponent(call.resolved_company_id)}`} className="inline-flex items-center rounded-full border border-line bg-paper/60 px-2.5 py-0.5 font-medium text-brand hover:border-brand/40 hover:underline">
                 Company: {call.company_name || 'Open'}
               </a>
             )}
             {call.property_id && (
-              <a href={`#/property/${encodeURIComponent(call.property_id)}`} className="inline-flex items-center rounded-full border border-line bg-paper/60 px-2.5 py-0.5 font-medium text-teal hover:border-teal/40 hover:underline">
+              <a href={`#/property/${encodeURIComponent(call.property_id)}`} className="inline-flex items-center rounded-full border border-line bg-paper/60 px-2.5 py-0.5 font-medium text-brand hover:border-brand/40 hover:underline">
                 Property: {call.property_name || 'Open'}
               </a>
             )}
             {call.resolved_deal_id && (
-              <a href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`} className="inline-flex items-center rounded-full border border-line bg-paper/60 px-2.5 py-0.5 font-medium text-teal hover:border-teal/40 hover:underline">
+              <a href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`} className="inline-flex items-center rounded-full border border-line bg-paper/60 px-2.5 py-0.5 font-medium text-brand hover:border-brand/40 hover:underline">
                 Deal: {call.deal_title || 'Open'}
               </a>
             )}
             {call.run_id && (
-              <a href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`} className="inline-flex items-center rounded-full border border-teal/25 bg-teal-soft/60 px-2.5 py-0.5 font-medium text-teal hover:underline">
+              <a href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`} className="inline-flex items-center rounded-full border border-brand/25 bg-brand-soft/60 px-2.5 py-0.5 font-medium text-brand hover:underline">
                 Run: {call.run_recipe_name || 'Recipe run'} →
               </a>
             )}
@@ -720,7 +720,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             <button
               type="button"
               onClick={() => setLinkModalOpen(true)}
-              className="inline-flex items-center rounded-full border border-dashed border-line bg-white px-2 py-0.5 text-[11px] font-medium text-muted hover:border-teal hover:text-teal"
+              className="inline-flex items-center rounded-full border border-dashed border-line bg-white px-2 py-0.5 text-[11px] font-medium text-muted hover:border-brand hover:text-brand"
             >
               + Link / edit
             </button>
@@ -832,7 +832,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                     {linkedTasks.map((t) => (
                       <li key={t.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
                         <div className="min-w-0">
-                          <a href={`#/tasks?task=${encodeURIComponent(t.id)}`} className={cx('font-semibold text-teal hover:underline', t.done_at && 'line-through text-muted')}>
+                          <a href={`#/tasks?task=${encodeURIComponent(t.id)}`} className={cx('font-semibold text-brand hover:underline', t.done_at && 'line-through text-muted')}>
                             {t.name}
                           </a>
                           <div className="text-[11px] text-muted">
@@ -862,7 +862,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                   <ul className="divide-y divide-line rounded-xl border border-line bg-white">
                     {attachedRecipes.map((r) => (
                       <li key={r.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                        <a href={`#/recipes/${encodeURIComponent(r.id)}`} className="font-semibold text-teal hover:underline">
+                        <a href={`#/recipes/${encodeURIComponent(r.id)}`} className="font-semibold text-brand hover:underline">
                           {r.name}
                         </a>
                         <Tag tone={r.is_one_shot ? 'warning' : 'info'}>{r.is_one_shot ? 'One-shot' : 'Recipe'}</Tag>

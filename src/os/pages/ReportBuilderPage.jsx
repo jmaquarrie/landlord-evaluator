@@ -31,7 +31,7 @@ const TYPE_BADGE = {
   percent: { glyph: '%', cls: 'bg-indigo-50 text-indigo-700' },
   date: { glyph: 'D', cls: 'bg-amber-50 text-amber-800' },
   boolean: { glyph: '✓', cls: 'bg-purple-50 text-purple-700' },
-  select: { glyph: '▾', cls: 'bg-teal-soft text-teal' },
+  select: { glyph: '▾', cls: 'bg-brand-soft text-brand' },
   array: { glyph: '[]', cls: 'bg-paper text-ink/70' },
   text: { glyph: 'T', cls: 'bg-paper text-muted' },
 };
@@ -278,7 +278,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search reports & templates…"
           aria-label="Search reports and templates"
-          className="h-8 min-w-[200px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-teal focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-soft"
+          className="h-8 min-w-[200px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-soft"
         />
         <div className="w-52">
           <Select value={objFilter} onChange={setObjFilter} aria-label="Filter by object type" options={objectOptions} />
@@ -315,13 +315,13 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
               return (
                 <div
                   key={r.id}
-                  className="group flex flex-col justify-between rounded-2xl border border-line bg-white p-3.5 shadow-card transition hover:border-teal/40 hover:shadow-card-hover"
+                  className="group flex flex-col justify-between rounded-2xl border border-line bg-white p-3.5 shadow-card transition hover:border-brand/40 hover:shadow-card-hover"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
                       <a
                         href={`#/reports/${r.id}`}
-                        className="line-clamp-1 font-display text-sm font-bold text-ink group-hover:text-teal"
+                        className="line-clamp-1 font-display text-sm font-bold text-ink group-hover:text-brand"
                       >
                         {r.name}
                       </a>
@@ -338,7 +338,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
                           key={d.id}
                           href={`#/dashboards/${encodeURIComponent(d.id)}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-medium text-teal hover:bg-teal/15"
+                          className="inline-flex items-center rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-medium text-brand hover:bg-brand/15"
                         >
                           {d.name}
                         </a>
@@ -381,10 +381,10 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
                 key={t.id}
                 type="button"
                 onClick={() => onUseTemplate(t)}
-                className="flex flex-col items-start rounded-2xl border border-line bg-white p-3 text-left shadow-card transition hover:border-teal/50 hover:bg-paper/40"
+                className="flex flex-col items-start rounded-2xl border border-line bg-white p-3 text-left shadow-card transition hover:border-brand/50 hover:bg-paper/40"
               >
                 <div className="flex w-full items-center justify-between gap-2">
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-teal-soft text-teal">
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-brand-soft text-brand">
                     <ChartIcon path={cm.icon} className="h-4 w-4" />
                   </span>
                   <Tag tone="neutral">{obj?.label || t.object_type}</Tag>
@@ -648,14 +648,14 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
             value={name}
             onChange={(e) => setName(e.target.value)}
             aria-label="Report name"
-            className="h-8 min-w-[180px] flex-1 rounded-lg border border-transparent bg-transparent px-2 font-display text-base font-bold text-ink hover:border-line focus:border-teal focus:bg-white focus:outline-none sm:max-w-sm"
+            className="h-8 min-w-[180px] flex-1 rounded-lg border border-transparent bg-transparent px-2 font-display text-base font-bold text-ink hover:border-line focus:border-brand focus:bg-white focus:outline-none sm:max-w-sm"
           />
           <Tag tone="neutral">{activeObj?.label}</Tag>
           {session.entity && <Tag tone="accent">Scope: {session.entity.name}</Tag>}
           {selectedDashboardIds.length > 0 && (
             <a
               href={`#/dashboards/${encodeURIComponent(selectedDashboardIds[0])}`}
-              className="text-xs font-medium text-teal hover:underline"
+              className="text-xs font-medium text-brand hover:underline"
             >
               Open dashboard →
             </a>
@@ -675,7 +675,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                 className={cx(
                   'inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-xs font-medium transition',
                   selectedDashboardIds.length > 0
-                    ? 'border-teal/40 bg-teal-soft text-teal'
+                    ? 'border-brand/40 bg-brand-soft text-brand'
                     : 'border-line bg-white text-muted hover:text-ink',
                 )}
               >
@@ -725,7 +725,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
             <div className="flex flex-wrap items-center gap-1">
               <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">Joined:</span>
               {activeObj.associations.map((a) => (
-                <span key={a.key} className="rounded-md bg-teal-soft/70 px-1.5 py-0.5 text-[10px] font-medium text-teal">
+                <span key={a.key} className="rounded-md bg-brand-soft/70 px-1.5 py-0.5 text-[10px] font-medium text-brand">
                   + {a.label}
                 </span>
               ))}
@@ -737,7 +737,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
             onChange={(e) => setFieldQuery(e.target.value)}
             placeholder="Search fields…"
             aria-label="Search object fields"
-            className="h-8 rounded-lg border border-line bg-paper/60 px-2.5 text-xs text-ink placeholder:text-muted/70 focus:border-teal focus:bg-white focus:outline-none"
+            className="h-8 rounded-lg border border-line bg-paper/60 px-2.5 text-xs text-ink placeholder:text-muted/70 focus:border-brand focus:bg-white focus:outline-none"
           />
           <div className="no-scrollbar flex-1 space-y-3 overflow-y-auto pr-0.5">
             {groupedFields.map(([groupLabel, fields]) => (
@@ -755,7 +755,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                         key={field.key}
                         className={cx(
                           'rounded-lg border px-2 py-1.5 transition',
-                          inGroup || inBreak || inMetric ? 'border-teal/40 bg-teal-soft/25' : 'border-line/70 bg-paper/30 hover:border-line hover:bg-paper/70',
+                          inGroup || inBreak || inMetric ? 'border-brand/40 bg-brand-soft/25' : 'border-line/70 bg-paper/30 hover:border-line hover:bg-paper/70',
                         )}
                       >
                         <div className="flex items-center gap-1.5">
@@ -780,7 +780,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                             <button
                               type="button"
                               onClick={() => updateConfig({ breakDownBy: inBreak ? null : field.key })}
-                              className={cx('rounded px-1.5 py-0.5 text-[10px] font-semibold', inBreak ? 'bg-teal text-white' : 'bg-white text-muted ring-1 ring-line hover:text-ink')}
+                              className={cx('rounded px-1.5 py-0.5 text-[10px] font-semibold', inBreak ? 'bg-brand text-white' : 'bg-white text-muted ring-1 ring-line hover:text-ink')}
                             >
                               Break
                             </button>
@@ -880,7 +880,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               {(result.metrics || []).slice(0, 3).map((m) => (
                 <div key={m.key} className="rounded-xl border border-line bg-white px-3 py-2 shadow-card">
                   <div className="truncate text-[10px] font-semibold uppercase tracking-wide text-muted">{m.label}</div>
-                  <div className="font-display text-lg font-bold tabular-nums text-teal">
+                  <div className="font-display text-lg font-bold tabular-nums text-brand">
                     {formatReportValue(result.totals?.[m.key] ?? 0, m.format)}
                   </div>
                 </div>
@@ -994,7 +994,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                       type="button"
                       onClick={() => addMetric(numericFields[0]?.key || 'id', numericFields[0] ? 'sum' : 'count')}
                       disabled={(config.metrics || []).length >= 5}
-                      className="text-[11px] font-semibold text-teal hover:underline disabled:opacity-40"
+                      className="text-[11px] font-semibold text-brand hover:underline disabled:opacity-40"
                     >
                       + Add metric
                     </button>
@@ -1051,7 +1051,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                       <label key={f.key} className="flex items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-white">
                         <input
                           type="checkbox"
-                          className="h-3.5 w-3.5 accent-teal"
+                          className="h-3.5 w-3.5 accent-brand"
                           checked={config.columns?.includes(f.key) || false}
                           onChange={() => toggleColumn(f.key)}
                         />
@@ -1137,7 +1137,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               <div className="space-y-2 rounded-xl border border-line bg-paper/40 p-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Filters (AND)</span>
-                  <button type="button" onClick={() => addFilter()} className="text-[11px] font-semibold text-teal hover:underline">
+                  <button type="button" onClick={() => addFilter()} className="text-[11px] font-semibold text-brand hover:underline">
                     + Add filter
                   </button>
                 </div>

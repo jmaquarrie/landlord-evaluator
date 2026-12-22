@@ -145,7 +145,7 @@ function Company({ id }) {
   return (
     <>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <a href="#/contacts" className="text-sm font-medium text-teal hover:underline">
+        <a href="#/contacts" className="text-sm font-medium text-brand hover:underline">
           ‹ Contacts &amp; companies
         </a>
         {canWrite && !co.deleted_at && (
@@ -190,7 +190,7 @@ function Company({ id }) {
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
         <div className="space-y-4">
           <section className="rounded-lg border border-line bg-white p-3 text-center sm:p-4">
-            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-teal-soft text-xl font-bold text-teal">
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-xl font-bold text-brand">
               {initials(co.name)}
             </span>
             <h1 className="mt-3 font-display text-xl font-bold text-ink">{co.name}</h1>
@@ -198,7 +198,7 @@ function Company({ id }) {
             {co.kind && <p className="text-sm text-muted">{co.kind}</p>}
             {co.email && (
               <p className="mt-1 truncate text-sm">
-                <a className="text-teal hover:underline" href={`mailto:${co.email}`}>
+                <a className="text-brand hover:underline" href={`mailto:${co.email}`}>
                   {co.email}
                 </a>
               </p>
@@ -208,7 +208,7 @@ function Company({ id }) {
                 const inner = (
                   <>
                     <span
-                      className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-paper text-base text-ink group-hover:border-teal group-hover:text-teal"
+                      className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-paper text-base text-ink group-hover:border-brand group-hover:text-brand"
                       aria-hidden="true"
                     >
                       {q.icon}
@@ -256,7 +256,7 @@ function Company({ id }) {
               label="Website"
               value={
                 websiteHref ? (
-                  <a className="text-teal underline" href={websiteHref} target="_blank" rel="noreferrer">
+                  <a className="text-brand underline" href={websiteHref} target="_blank" rel="noreferrer">
                     {co.website.replace(/^https?:\/\//i, '')}
                   </a>
                 ) : (
@@ -268,7 +268,7 @@ function Company({ id }) {
               label="Email"
               value={
                 co.email ? (
-                  <a className="text-teal underline" href={`mailto:${co.email}`}>
+                  <a className="text-brand underline" href={`mailto:${co.email}`}>
                     {co.email}
                   </a>
                 ) : (
@@ -280,7 +280,7 @@ function Company({ id }) {
               label="Phone"
               value={
                 co.phone ? (
-                  <a className="text-teal underline" href={`tel:${co.phone}`}>
+                  <a className="text-brand underline" href={`tel:${co.phone}`}>
                     {co.phone}
                   </a>
                 ) : (
@@ -338,12 +338,12 @@ function Company({ id }) {
                 {attached.map((c) => (
                   <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-soft text-xs font-bold text-teal">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-bold text-brand">
                         {initials(c.name)}
                       </span>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <a href={`#/contact/${encodeURIComponent(c.id)}`} className="font-medium text-teal hover:underline">
+                          <a href={`#/contact/${encodeURIComponent(c.id)}`} className="font-medium text-brand hover:underline">
                             {c.name}
                           </a>
                           {c.core_team && <span title="Core team">★</span>}
@@ -352,12 +352,12 @@ function Company({ id }) {
                         </div>
                         <div className="flex flex-wrap gap-x-3 text-xs text-muted">
                           {c.email && (
-                            <a href={`mailto:${c.email}`} className="hover:text-teal hover:underline">
+                            <a href={`mailto:${c.email}`} className="hover:text-brand hover:underline">
                               {c.email}
                             </a>
                           )}
                           {c.phone && (
-                            <a href={`tel:${c.phone}`} className="hover:text-teal hover:underline">
+                            <a href={`tel:${c.phone}`} className="hover:text-brand hover:underline">
                               {c.phone}
                             </a>
                           )}
@@ -414,7 +414,7 @@ function Company({ id }) {
             actions={
               <>
                 {session.isOwner && (
-                  <a href="#/settings/fields" className="text-xs font-medium text-teal underline">
+                  <a href="#/settings/fields" className="text-xs font-medium text-brand underline">
                     Manage fields
                   </a>
                 )}
@@ -432,7 +432,7 @@ function Company({ id }) {
                 {session.isOwner && (
                   <>
                     {' '}
-                    <a href="#/settings/fields" className="text-teal underline">
+                    <a href="#/settings/fields" className="text-brand underline">
                       Create custom fields in Settings
                     </a>
                     .

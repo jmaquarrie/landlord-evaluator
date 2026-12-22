@@ -299,7 +299,7 @@ function HistoryView() {
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search actions, records, actors, AI models…"
             aria-label="Search history"
-            className="h-8 min-w-[200px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-teal focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-soft"
+            className="h-8 min-w-[200px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-soft"
           />
           <Segmented
             size="sm"
@@ -318,7 +318,7 @@ function HistoryView() {
               className={cx(
                 'inline-flex h-7 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium transition',
                 category === 'all'
-                  ? 'border-teal/40 bg-teal-soft text-teal'
+                  ? 'border-brand/40 bg-brand-soft text-brand'
                   : 'border-line bg-white text-muted hover:text-ink',
               )}
             >
@@ -334,7 +334,7 @@ function HistoryView() {
                   className={cx(
                     'inline-flex h-7 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium transition',
                     active
-                      ? 'border-teal/40 bg-teal-soft text-teal'
+                      ? 'border-brand/40 bg-brand-soft text-brand'
                       : 'border-line bg-white text-muted hover:text-ink',
                   )}
                 >
@@ -471,7 +471,7 @@ function HistoryView() {
                             {item.recordHref && (
                               <a
                                 href={item.recordHref}
-                                className="shrink-0 rounded-lg border border-teal/30 bg-white px-2.5 py-1 text-xs font-medium text-teal hover:bg-teal-soft"
+                                className="shrink-0 rounded-lg border border-brand/30 bg-white px-2.5 py-1 text-xs font-medium text-brand hover:bg-brand-soft"
                               >
                                 Open record →
                               </a>

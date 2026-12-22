@@ -61,7 +61,7 @@ function TranscriptViewer({ transcript }) {
             <span className="w-11 shrink-0 font-mono text-[10.5px] tabular-nums text-muted">
               {turn.atSec != null ? formatAtSec(turn.atSec) : turn.time || `#${idx + 1}`}
             </span>
-            <span className={cx('w-16 shrink-0 truncate font-semibold', isAi ? 'text-teal' : 'text-ink')}>
+            <span className={cx('w-16 shrink-0 truncate font-semibold', isAi ? 'text-brand' : 'text-ink')}>
               {isAi ? 'AI' : speaker}
             </span>
             <span className="min-w-0 flex-1 whitespace-pre-wrap text-ink/90">{text}</span>
@@ -350,7 +350,7 @@ function OneShotCallScreen() {
         eyebrow="Sales"
         title="Call"
         actions={
-          <a href="#/recipes/runs" className="text-xs font-medium text-teal hover:underline">
+          <a href="#/recipes/runs" className="text-xs font-medium text-brand hover:underline">
             All recipe runs →
           </a>
         }
@@ -411,7 +411,7 @@ function OneShotCallScreen() {
                         <span className="tabular-nums text-muted">{selectedContact.phone || 'No phone number'}</span>
                         {selectedContact.company && <Tag>{selectedContact.company}</Tag>}
                       </div>
-                      <a href={`#/contact/${encodeURIComponent(selectedContact.id)}`} className="font-medium text-teal hover:underline">
+                      <a href={`#/contact/${encodeURIComponent(selectedContact.id)}`} className="font-medium text-brand hover:underline">
                         Open contact →
                       </a>
                     </div>
@@ -508,9 +508,9 @@ function OneShotCallScreen() {
                 label="May commit / book?"
                 info="Allow auto-booking a confirmed calendar meeting when agreed on the call."
               />
-              <div className="rounded-lg border border-teal/20 bg-teal-soft/50 p-2.5">
+              <div className="rounded-lg border border-brand/20 bg-brand-soft/50 p-2.5">
                 <div className="mb-1 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-teal">AI disclosure</span>
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-brand">AI disclosure</span>
                   <Tag tone="accent">Always on</Tag>
                 </div>
                 <p className="text-xs italic text-ink/85">“{AI_DISCLOSURE_TEXT}”</p>
@@ -604,7 +604,7 @@ function OneShotCallScreen() {
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {item.runId && (
-                        <a href={`#/recipes/runs/${encodeURIComponent(item.runId)}`} className="text-xs font-medium text-teal hover:underline">
+                        <a href={`#/recipes/runs/${encodeURIComponent(item.runId)}`} className="text-xs font-medium text-brand hover:underline">
                           Run timeline →
                         </a>
                       )}
@@ -626,7 +626,7 @@ function OneShotCallScreen() {
                           <a
                             key={idx}
                             href={a.href}
-                            className="inline-flex items-center gap-1 rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-semibold text-teal ring-1 ring-inset ring-teal/20 hover:underline"
+                            className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand ring-1 ring-inset ring-brand/20 hover:underline"
                           >
                             {a.label} →
                           </a>

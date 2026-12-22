@@ -73,7 +73,7 @@ function inline(text, keyBase) {
     else if (t.startsWith('`')) out.push(<code key={`${keyBase}-${k++}`} className="rounded bg-ink/5 px-1 text-[0.85em]">{t.slice(1, -1)}</code>);
     else {
       const [, label, href] = /\[([^\]]+)\]\(([^)]+)\)/.exec(t);
-      out.push(<a key={`${keyBase}-${k++}`} href={href} className="font-medium text-teal underline" {...(href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{label}</a>);
+      out.push(<a key={`${keyBase}-${k++}`} href={href} className="font-medium text-brand underline" {...(href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{label}</a>);
     }
     last = m.index + t.length;
   }
@@ -409,14 +409,14 @@ export function Conversation({ conversationId, onConversation, compact = false, 
             {placeholder || 'Ask about any record or request a change anywhere in NectarOS. Review proposed changes on Today.'}
             <div className="mt-3 flex flex-wrap gap-2">
               {questions.map(q=>
-                <button type="button" className="rounded-lg bg-teal-soft px-3 py-2 text-left text-xs text-teal" key={q} onClick={()=>setDraft(q)}>{q}</button>)}
+                <button type="button" className="rounded-lg bg-brand-soft px-3 py-2 text-left text-xs text-brand" key={q} onClick={()=>setDraft(q)}>{q}</button>)}
             </div>
           </div>
         )}
         {displayedMessages.map((m) => (
           <div key={m.id} className={cx('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
             <div className={cx('max-w-[85%] rounded-lg px-4 py-2.5', m.role === 'user' ? 'bg-ink text-white' : m.ok === false ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-white text-ink ring-1 ring-line')}>
-              {m.agent_name && <div className="mb-1 text-xs font-semibold text-teal">{m.agent_name}</div>}
+              {m.agent_name && <div className="mb-1 text-xs font-semibold text-brand">{m.agent_name}</div>}
               {m.role === 'user' ? <p className="whitespace-pre-wrap text-sm">{m.content}</p> : m.content ? <Markdown text={m.content} /> : <p className="text-sm text-muted">Thinking…</p>}
               {m.at && !compact && <p className={cx('mt-1 text-[11px]', m.role === 'user' ? 'text-white/60' : 'text-muted')}>{new Date(m.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
             </div>
@@ -434,8 +434,8 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           <input type="checkbox" checked={includePlan} onChange={e=>setIncludePlan(e.target.checked)}/>
           Share buyer, selected deals, timing, stress settings and forecast
         </label>}
-        {!!displayedMessages.length && <details><summary className="cursor-pointer font-medium text-teal">Suggested questions</summary>
-          {questions.map(q=><button type="button" key={q} onClick={()=>setDraft(q)} className="block py-1 text-left text-teal">{q}</button>)}
+        {!!displayedMessages.length && <details><summary className="cursor-pointer font-medium text-brand">Suggested questions</summary>
+          {questions.map(q=><button type="button" key={q} onClick={()=>setDraft(q)} className="block py-1 text-left text-brand">{q}</button>)}
         </details>}
       </div>}
       <div className="mt-3 flex items-center gap-2">
@@ -445,8 +445,8 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           {chosen&&!currentAgent&&<option value={chosen}>{chosen.startsWith('workshop::')?'Saved agent':chosen.split('::').slice(1).join('::')}</option>}
           {agents.map(a=><option key={a.id} value={a.id}>{a.name||a.model} · {a.connectionLabel}</option>)}
         </select>
-        <a className="text-xs text-teal underline" href="#/workshop" target="_blank" rel="noreferrer">Workshop ↗</a>
-        <button type="button" aria-label="Refresh chat agents" className="px-1 text-teal" disabled={directory.loading} onClick={directory.reload}>↻</button>
+        <a className="text-xs text-brand underline" href="#/workshop" target="_blank" rel="noreferrer">Workshop ↗</a>
+        <button type="button" aria-label="Refresh chat agents" className="px-1 text-brand" disabled={directory.loading} onClick={directory.reload}>↻</button>
       </div>
       {directory.error && <ErrorNotice error={directory.error} onRetry={directory.reload}/>}
       {chosen&&choice&&choice!==directory.data?.defaultId&&!!displayedMessages.length&&<p className="mt-1 text-xs text-muted">This agent receives recent messages in this thread.</p>}
@@ -459,7 +459,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
           placeholder="Ask Hermes…"
-          className="min-w-0 flex-1 resize-none rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-teal focus:outline-none"
+          className="min-w-0 flex-1 resize-none rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-brand focus:outline-none"
         />
         {busy
           ? <Button onClick={() => activeRun?.controller.abort()}>Stop</Button>
@@ -582,7 +582,7 @@ function ChatPageInner({ id }) {
                       </span>
                       <span className="flex items-center gap-1.5 text-[11px] text-muted">
                         <span className="truncate">{info.name}</span>
-                        {isThinking && <span className="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-teal" title="Thinking…" />}
+                        {isThinking && <span className="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-brand" title="Thinking…" />}
                       </span>
                     </span>
                   </a>
@@ -613,8 +613,8 @@ function ChatPageInner({ id }) {
                 </div>
               </div>
               {activeChatRuns.get(`convo:${current}`)?.busy && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-soft px-2.5 py-0.5 text-xs font-medium text-teal">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-teal" />
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-medium text-brand">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand" />
                   Thinking…
                 </span>
               )}

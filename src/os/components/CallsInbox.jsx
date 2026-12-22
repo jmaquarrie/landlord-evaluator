@@ -91,7 +91,7 @@ export function DirectionIcon({ direction }) {
       aria-label={inbound ? 'Inbound call' : 'Outbound call'}
       className={cx(
         'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full',
-        inbound ? 'bg-teal-soft text-teal' : 'bg-paper text-ink',
+        inbound ? 'bg-brand-soft text-brand' : 'bg-paper text-ink',
       )}
     >
       <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -256,7 +256,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
           <a href="#/settings/recipes" className="text-amber-900/75 hover:text-ink hover:underline">
             Mirrored to Telegram when configured
           </a>
-          <a href="#/settings/ai" className="font-medium text-teal hover:underline">
+          <a href="#/settings/ai" className="font-medium text-brand hover:underline">
             Approval history
           </a>
         </div>
@@ -286,13 +286,13 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                 // The whole card opens the record, except its own controls and any text being selected.
                 if (href && !e.target.closest('a,button,label,input,details') && !window.getSelection()?.toString()) window.location.hash = href;
               }}
-              className={cx('rounded-lg border border-amber-200/90 bg-white px-2.5 py-2 shadow-card', href && 'cursor-pointer hover:border-teal/50')}
+              className={cx('rounded-lg border border-amber-200/90 bg-white px-2.5 py-2 shadow-card', href && 'cursor-pointer hover:border-brand/50')}
             >
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1 break-words">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {href
-                      ? <a href={href} className="text-[13px] font-semibold leading-snug text-ink hover:text-teal hover:underline">{a.title} →</a>
+                      ? <a href={href} className="text-[13px] font-semibold leading-snug text-ink hover:text-brand hover:underline">{a.title} →</a>
                       : <span className="text-[13px] font-semibold leading-snug text-ink">{a.title}</span>}
                     {a.kind && <Tag tone="warning">{a.kind}</Tag>}
                   </div>
@@ -346,7 +346,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                         key={key}
                         className={cx(
                           'flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition',
-                          selected ? 'border-teal bg-teal-soft/50 text-ink' : 'border-line bg-paper/50 text-ink/80 hover:bg-paper',
+                          selected ? 'border-brand bg-brand-soft/50 text-ink' : 'border-line bg-paper/50 text-ink/80 hover:bg-paper',
                         )}
                       >
                         <input
@@ -355,7 +355,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                           value={key}
                           checked={selected}
                           onChange={() => setChoices((prev) => ({ ...prev, [a.id]: key }))}
-                          className="mt-0.5 accent-teal"
+                          className="mt-0.5 accent-brand"
                         />
                         <span className="min-w-0 flex-1">
                           <span className="block font-medium text-ink">{label}</span>
@@ -568,7 +568,7 @@ export function CreateTaskModal({ call = null, email = null, onClose, onCreated 
         <TextInput label="Due date (optional)" type="date" value={dueOn} onChange={setDueOn} />
         {isEmail && (
           <label className="flex items-center gap-2 text-xs text-ink">
-            <input type="checkbox" className="h-4 w-4 accent-teal" checked={markDone} onChange={(e) => setMarkDone(e.target.checked)} />
+            <input type="checkbox" className="h-4 w-4 accent-brand" checked={markDone} onChange={(e) => setMarkDone(e.target.checked)} />
             Also mark email as done
           </label>
         )}
@@ -933,7 +933,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
         ) : data ? (
           <>
             {/* Rationale banner */}
-            <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-teal/25 bg-teal-soft/40 px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-brand/25 bg-brand-soft/40 px-3 py-2 text-xs">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Tag tone={data.aiPowered ? 'accent' : 'neutral'}>
@@ -945,7 +945,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                 {!data.aiPowered && (
                   <p className="mt-1 text-[11px] text-muted">
                     Configure a Workshop agent in{' '}
-                    <a href="#/settings/ai" onClick={onClose} className="font-medium text-teal hover:underline">
+                    <a href="#/settings/ai" onClick={onClose} className="font-medium text-brand hover:underline">
                       Settings › AI and Hermes
                     </a>{' '}
                     for richer personalised drafts.
@@ -987,7 +987,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                           </div>
                           <textarea
                             rows={3}
-                            className="w-full rounded-lg border border-line bg-white p-2 text-[13px] text-ink focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft"
+                            className="w-full rounded-lg border border-line bg-white p-2 text-[13px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft"
                             value={a.body || ''}
                             onChange={(e) => updateRecipeAction(idx, { body: e.target.value })}
                           />
@@ -1007,7 +1007,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                           <label className="mt-4 flex items-center gap-1.5 text-ink">
                             <input
                               type="checkbox"
-                              className="h-4 w-4 accent-teal"
+                              className="h-4 w-4 accent-brand"
                               checked={a.stopOnReply !== false}
                               onChange={(e) => updateRecipeAction(idx, { stopOnReply: e.target.checked })}
                             />
@@ -1020,7 +1020,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                           <TextInput label="Phone number" value={a.to || ''} onChange={(v) => updateRecipeAction(idx, { to: v })} />
                           <textarea
                             rows={2}
-                            className="w-full rounded-lg border border-line bg-white p-2 text-[13px] text-ink focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft"
+                            className="w-full rounded-lg border border-line bg-white p-2 text-[13px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft"
                             value={a.brief || ''}
                             onChange={(e) => updateRecipeAction(idx, { brief: e.target.value })}
                           />
@@ -1045,7 +1045,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                   Message
                   <textarea
                     rows={6}
-                    className="mt-1 w-full rounded-lg border border-line bg-white p-2.5 text-[13px] text-ink focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft"
+                    className="mt-1 w-full rounded-lg border border-line bg-white p-2.5 text-[13px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft"
                     value={emailBody}
                     onChange={(e) => setEmailBody(e.target.value)}
                   />
@@ -1076,7 +1076,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                 <TextInput label="Due date (optional)" type="date" value={taskDueOn} onChange={setTaskDueOn} />
                 {isEmail && (
                   <label className="flex items-center gap-2 text-xs text-ink">
-                    <input type="checkbox" className="h-4 w-4 accent-teal" checked={markEmailDone} onChange={(e) => setMarkEmailDone(e.target.checked)} />
+                    <input type="checkbox" className="h-4 w-4 accent-brand" checked={markEmailDone} onChange={(e) => setMarkEmailDone(e.target.checked)} />
                     Also mark email as done
                   </label>
                 )}
@@ -1090,7 +1090,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                   AI call script
                   <textarea
                     rows={4}
-                    className="mt-1 w-full rounded-lg border border-line bg-white p-2.5 text-[13px] text-ink focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft"
+                    className="mt-1 w-full rounded-lg border border-line bg-white p-2.5 text-[13px] text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft"
                     value={cbScript}
                     onChange={(e) => setCbScript(e.target.value)}
                   />
@@ -1322,7 +1322,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                 {callerNumber && (
                   <a
                     href={`tel:${String(callerNumber).replace(/[^\d+]/g, '')}`}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-ink transition hover:border-teal hover:text-teal"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-ink transition hover:border-brand hover:text-brand"
                   >
                     Call from device
                   </a>
@@ -1356,7 +1356,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-semibold text-ink">
                       {call.contact_id ? (
-                        <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="text-teal hover:underline" onClick={onClose}>
+                        <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="text-brand hover:underline" onClick={onClose}>
                           {callerTitle}
                         </a>
                       ) : (
@@ -1395,7 +1395,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/company/${encodeURIComponent(call.resolved_company_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
                     >
                       {call.company_name || 'Company'}
                     </a>
@@ -1404,7 +1404,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/property/${encodeURIComponent(call.property_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
                     >
                       {call.property_name || 'Property'}
                     </a>
@@ -1413,7 +1413,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
                     >
                       {call.deal_title || 'Deal'}
                     </a>
@@ -1422,7 +1422,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-teal/25 bg-teal-soft/60 px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                      className="inline-flex items-center rounded-full border border-brand/25 bg-brand-soft/60 px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
                     >
                       {call.run_recipe_name || 'Recipe run'} →
                     </a>
@@ -1430,7 +1430,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   <a
                     href={`#/calls/${encodeURIComponent(call.id)}`}
                     onClick={onClose}
-                    className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink/75 hover:border-teal hover:text-teal"
+                    className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink/75 hover:border-brand hover:text-brand"
                   >
                     Open in Calls →
                   </a>
@@ -1738,7 +1738,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
               </Tag>
             )}
             {newCallCount > 0 && (
-              <span className="rounded-full bg-lime px-2 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-ink">
+              <span className="rounded-full bg-brand-bright px-2 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-ink">
                 {newCallCount} new
               </span>
             )}
@@ -1759,7 +1759,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
               options={filterOptions}
             />
             {mergedMode && (
-              <a href="#/email" className="px-1 text-xs font-medium text-teal hover:underline">
+              <a href="#/email" className="px-1 text-xs font-medium text-brand hover:underline">
                 All email →
               </a>
             )}
@@ -1835,11 +1835,11 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                               {e.status === 'new' && (
-                                <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-teal" title="Unread" />
+                                <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-brand" title="Unread" />
                               )}
                               <a
                                 href={`#/email/${encodeURIComponent(e.id)}`}
-                                className="truncate text-[13px] font-semibold text-ink hover:text-teal hover:underline"
+                                className="truncate text-[13px] font-semibold text-ink hover:text-brand hover:underline"
                               >
                                 {e.subject || '(no subject)'}
                               </a>
@@ -1870,7 +1870,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                           {e.property_id && (
                             <a
                               href={`#/property/${encodeURIComponent(e.property_id)}`}
-                              className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                              className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
                             >
                               {e.property_name || 'Property'}
                             </a>
@@ -1922,7 +1922,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                       isUrgent
                         ? 'border-rose-300 bg-rose-50/60'
                         : isNew
-                          ? 'border-teal/35 bg-teal-soft/20'
+                          ? 'border-brand/35 bg-brand-soft/20'
                           : 'border-line bg-white',
                     )}
                   >
@@ -1932,12 +1932,12 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                             {isNew && (
-                              <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-teal" title="Unread" />
+                              <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-brand" title="Unread" />
                             )}
                             {c.contact_id ? (
                               <a
                                 href={`#/contact/${encodeURIComponent(c.contact_id)}`}
-                                className="truncate text-[13px] font-semibold text-teal hover:underline"
+                                className="truncate text-[13px] font-semibold text-brand hover:underline"
                               >
                                 {displayName}
                               </a>
@@ -1979,7 +1979,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {c.property_id && (
                           <a
                             href={`#/property/${encodeURIComponent(c.property_id)}`}
-                            className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                            className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
                           >
                             {c.property_name || 'Property'}
                           </a>
@@ -1987,7 +1987,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {c.run_id && (
                           <a
                             href={`#/recipes/runs/${encodeURIComponent(c.run_id)}`}
-                            className="inline-flex items-center rounded-full border border-teal/25 bg-teal-soft/60 px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                            className="inline-flex items-center rounded-full border border-brand/25 bg-brand-soft/60 px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
                           >
                             {c.run_recipe_name || 'Recipe run'}
                           </a>

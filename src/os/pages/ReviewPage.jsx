@@ -52,7 +52,7 @@ export function ProjectReview({ p, canWrite, onSaved }) {
                       <td className="py-2">{row.label}</td>
                       <td className="text-right">{f(row.planned)}</td>
                       <td className="text-right">{f(row.actual)}</td>
-                      <td className={cx('text-right font-medium', row.better === true && 'text-teal', row.better === false && 'text-orange-700')}>
+                      <td className={cx('text-right font-medium', row.better === true && 'text-brand', row.better === false && 'text-orange-700')}>
                         {row.diff == null ? '—' : `${row.diff > 0 ? '+' : ''}${row.key === 'monthsToRefi' ? row.diff : g(row.diff)}${row.diffPercent != null ? ` (${row.diffPercent > 0 ? '+' : ''}${row.diffPercent}%)` : ''}`}
                       </td>
                     </tr>
@@ -130,7 +130,7 @@ export function Incorporation() {
       <div className="rounded-xl border border-line bg-white p-3 sm:p-4 text-ink shadow-card">
         <div className="text-xs font-medium text-muted">If every personally held property moved into a company</div>
         <div className="mt-1 font-display text-2xl font-bold text-ink">
-          {x.totals.saving >= 0 ? <>About <span className="text-teal">{g(x.totals.saving)} a year</span> better off</> : <>About <span className="text-rose-700">{g(-x.totals.saving)} a year</span> worse off</>}
+          {x.totals.saving >= 0 ? <>About <span className="text-emerald-700">{g(x.totals.saving)} a year</span> better off</> : <>About <span className="text-rose-700">{g(-x.totals.saving)} a year</span> worse off</>}
           {' '}for a one-off {g(x.totals.oneOff)}
         </div>
         <div className="mt-1 text-sm text-muted">{x.extractPercent ? `Taking ${x.extractPercent}% out as dividends.` : 'Leaving the profit in the company.'} Change this in Settings › Rules › Incorporation.</div>
@@ -204,7 +204,7 @@ export function ViewingChecklistEditor() {
         </table>
       </div>
       <div className="mt-2 flex gap-4">
-        <button type="button" className="text-sm font-medium text-teal underline" onClick={() => setRows((r) => [...r, { section: r.at(-1)?.section || 'Checks', label: '' }])}>Add a question</button>
+        <button type="button" className="text-sm font-medium text-brand underline" onClick={() => setRows((r) => [...r, { section: r.at(-1)?.section || 'Checks', label: '' }])}>Add a question</button>
         <button type="button" className="text-sm text-muted underline" onClick={() => setRows(DEFAULT_VIEWING_CHECKLIST)}>Back to the built-in list</button>
       </div>
     </Card>

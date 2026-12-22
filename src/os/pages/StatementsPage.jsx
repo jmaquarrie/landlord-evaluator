@@ -15,7 +15,7 @@ const LEVEL_TONE = { error: 'danger', warning: 'warning', info: 'neutral' };
 const period = (s) => (s.period_start ? `${dayMonth(s.period_start)} to ${dayMonth(s.period_end)} ${s.period_end.slice(0, 4)}` : `Received ${dayMonth(s.received_on)}`);
 // Statements are checked to the penny, so always show pence.
 const money = (n) => (n === null || n === undefined ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Number(n)).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
-const inputCls = 'w-full rounded-md border border-line bg-white px-2 py-1 text-sm focus:border-teal focus:outline-none disabled:bg-paper';
+const inputCls = 'w-full rounded-md border border-line bg-white px-2 py-1 text-sm focus:border-brand focus:outline-none disabled:bg-paper';
 
 /** Finance > Agent statements: upload and list. */
 export function StatementsList() {
@@ -351,12 +351,12 @@ function LineRow({ line, editable, problems, propOptions, categories, projects, 
         </select>
       </td>
       <td className="w-32 px-3 py-2 align-top">
-        <input type="number" step="0.01" className={cx(inputCls, 'text-right tabular-nums', Number(draft.amount) < 0 ? 'text-rose-700' : 'text-teal')} disabled={!editable}
+        <input type="number" step="0.01" className={cx(inputCls, 'text-right tabular-nums', Number(draft.amount) < 0 ? 'text-rose-700' : 'text-emerald-700')} disabled={!editable}
           value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })}
           onBlur={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v !== line.amount) onSave({ amount: v }); }} />
       </td>
       <td className="px-3 py-2 text-center align-top">
-        <input type="checkbox" aria-label="Include this line" className="mt-2 h-4 w-4 accent-teal" disabled={!editable} checked={!line.skip} onChange={(e) => onSave({ skip: !e.target.checked })} />
+        <input type="checkbox" aria-label="Include this line" className="mt-2 h-4 w-4 accent-brand" disabled={!editable} checked={!line.skip} onChange={(e) => onSave({ skip: !e.target.checked })} />
       </td>
       <td className="px-3 py-2 align-top">
         {editable && <button type="button" className="mt-1 text-xs text-muted hover:text-rose-700" onClick={onDelete} aria-label="Delete line">Delete</button>}

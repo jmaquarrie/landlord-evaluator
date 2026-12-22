@@ -229,7 +229,7 @@ function Rents() {
             <p className="mt-1 text-xs text-muted">
               Area: {[pub.location?.district, pub.location?.region, pub.location?.country].filter(Boolean).join(', ') || pub.postcode} ·{' '}
               {pub.benchmarkSource} ({pub.period}).{' '}
-              <a className="text-teal underline" href={pub.referenceUrl} target="_blank" rel="noreferrer">
+              <a className="text-brand underline" href={pub.referenceUrl} target="_blank" rel="noreferrer">
                 ONS bulletin ↗
               </a>
             </p>
@@ -259,7 +259,7 @@ function Rents() {
             render: (r) =>
               r.url ? (
                 <a
-                  className="text-teal underline"
+                  className="text-brand underline"
                   href={r.url}
                   target="_blank"
                   rel="noreferrer noopener"
