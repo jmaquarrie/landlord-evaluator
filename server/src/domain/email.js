@@ -11,6 +11,7 @@
 // approval that Hermes or n8n carries out (executor), so nothing leaves without the owner.
 // Drafts learn: recent replies the owner sent for the same kind of sender (and how they changed the
 // AI's wording) and reasons for rejected drafts go into the next prompt.
+import { linkEmail, recordsFromEmail } from './recordEmails.js';
 import { conversation, emailTimeline, recordDelivery, replyKind } from './emailThreads.js';
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
@@ -202,6 +203,7 @@ export async function addContactFromEmail(db, id, body, { actor }) {
     },
     ...(String(body.company || '').trim() ? { company: { name: body.company } } : {}),
   }, { actor, tags: ['from email'], via: 'email' });
+  await linkEmail(db, { type: 'contacts', id: out.contact_id, emailId: id });
   return { ...out, linked: await linkContactEmails(db, out.contact_id, { actor }) };
 }
 
@@ -894,6 +896,7 @@ export async function maintenanceFromEmail(db, id, body = {}, { access }) {
     template_id: tpl.id, name, start_on: startOn, entity_id: entityId, property_id: propertyId,
     data: { emailId: id, reportedBy: email.from_address, description: String(email.body_text || '').slice(0, 2000) },
   }, { access });
+  await linkEmail(db, { type: 'projects', id: out.project.id, emailId: id });
   if (!email.property_id) await db.query('UPDATE emails SET property_id = $2, deal_id=NULL, candidate_id=NULL, updated_at = now() WHERE id = $1', [id, propertyId]);
   if (email.contact_id) {
     await db.query('INSERT INTO record_links (id, contact_id, record_type, record_id, role) VALUES ($1, $2, $3, $4, $5)',
@@ -1083,6 +1086,7 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
   const params = [];
   if (entityId) where.push(`e.property_id IN (SELECT id FROM properties WHERE entity_id=$${params.push(entityId)})`);
   if (effectiveStatus === 'unread') where.push(`e.status='new' AND e.direction='in' AND NOT ${LATER}`);
+  else if (effectiveStatus === 'sent') where.push("e.direction = 'out'");
   else if (effectiveStatus === 'open') where.push(`e.status IN ('new', 'read') AND NOT ${LATER}`);
   else if (effectiveStatus === 'later') where.push(`e.status IN ('new', 'read') AND ${LATER}`);
   else if (effectiveStatus === 'drafts') where.push("EXISTS (SELECT 1 FROM email_drafts d WHERE d.email_id = e.id AND d.status IN ('draft', 'proposed', 'failed'))");
@@ -1127,6 +1131,7 @@ export async function listEmails(db, { status = null, type = null, q = null, lim
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
       ORDER BY
         ${effectiveStatus === 'later' ? 'e.remind_at ASC,' : ''}
+        ${effectiveStatus === 'sent' ? 'e.received_at DESC,' : ''}
         (e.needs_attention AND NOT e.resolved) DESC,
         CASE WHEN e.needs_attention AND NOT e.resolved AND e.attention_level = 'urgent' THEN 0 ELSE 1 END ASC,
         (e.status IN ('new', 'read') AND e.remind_at IS NOT NULL) DESC,
@@ -1185,6 +1190,7 @@ export async function getEmail(db, id) {
   return {
     email: { ...withContact, tags: email.tags || [], received_by: receivedBy(email, own), always_ignored: email.direction === 'in' && alwaysIgnored(await emailSettings(db), email.from_address) },
     maintenance: { words, projects, suggestions:projects.length ? [] : await suggestedJobs(db,email) },
+    records: await recordsFromEmail(db, id),
     invoices: invoices.rows, attachments: attachments.rows, drafts: drafts.rows, thread: thread.rows,
   };
 }

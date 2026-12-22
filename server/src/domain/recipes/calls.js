@@ -646,7 +646,7 @@ export async function callbackFromCall(db, id, { providers, actor = 'owner', now
     ? (await db.query('SELECT * FROM contacts WHERE id = $1', [call.contact_id])).rows[0] || null
     : null;
   const gate = await checkSafetyGate(db, {
-    run: { id: call.run_id, inputs: { to }, limits: {} },
+    run: { id: call.run_id, one_shot: true, inputs: { to }, limits: {} }, // someone pressed Call back
     action: 'call.place',
     recipient: to,
     contact,

@@ -112,6 +112,11 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
   it('the style guide lists the colours the app uses', async () => {
     const guide = readFileSync(path.join(root, '../docs/ui/STYLE-GUIDE.md'), 'utf8');
     const { colors } = (await import('../../tailwind.config.js')).default.theme.extend;
-    for (const hex of [colors.brand.DEFAULT, colors.brand.soft, colors.brand.bright, colors.ink.DEFAULT, colors.muted, colors.line, colors.paper]) expect(guide).toContain(hex);
+    const { ACCENTS, MENUS, appearanceVars } = await import('./appearance.js');
+    const [accent, menu] = [ACCENTS[0], MENUS[0]];
+    // The stylesheet's defaults and the choices in Settings › Appearance start from the same colours.
+    const css = readFileSync(path.join(root, 'index.css'), 'utf8');
+    for (const [name, value] of Object.entries(appearanceVars(null)).filter(([, v]) => /^\d/.test(v))) expect(css).toContain(`${name}: ${value};`);
+    for (const hex of [accent.main, accent.soft, accent.bright, menu.main, colors.ink.DEFAULT, colors.muted, colors.line, colors.paper]) expect(guide).toContain(hex);
   });
 });

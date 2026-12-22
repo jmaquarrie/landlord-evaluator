@@ -239,7 +239,7 @@ function SafetyLimitsCard({ canEdit }) {
 
         <div className="grid gap-3 sm:grid-cols-3">
           <TextInput label="Max calls per day" type="number" min="0" disabled={!canEdit} value={form.maxCallsPerDay} onChange={(v) => setNum('maxCallsPerDay', v)} />
-          <TextInput label="Max attempts / contact / day" type="number" min="1" disabled={!canEdit} value={form.maxAttemptsPerContactPerDay} onChange={(v) => setNum('maxAttemptsPerContactPerDay', v)} />
+          <TextInput label="Max attempts / contact / day" hint="Automated recipes only. One-shots and single calls aren’t held to it." type="number" min="1" disabled={!canEdit} value={form.maxAttemptsPerContactPerDay} onChange={(v) => setNum('maxAttemptsPerContactPerDay', v)} />
           <TextInput label="Default max calls / run" type="number" min="0" disabled={!canEdit} value={form.defaultMaxCallsPerRun} onChange={(v) => setNum('defaultMaxCallsPerRun', v)} />
           <TextInput label="Default max call minutes" type="number" min="1" disabled={!canEdit} value={form.defaultMaxCallMinutes} onChange={(v) => setNum('defaultMaxCallMinutes', v)} />
           <TextInput label="Default run expiry (days)" type="number" min="1" disabled={!canEdit} value={form.defaultExpiresAfterDays} onChange={(v) => setNum('defaultExpiresAfterDays', v)} />

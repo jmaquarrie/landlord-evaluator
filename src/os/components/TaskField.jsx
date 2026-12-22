@@ -24,6 +24,13 @@ export default function TaskField({ field, task, people, canWrite, onSave, class
     control.current?.focus();
     try { control.current?.showPicker?.(); } catch { /* Some browsers only open the list on a second click. */ }
   }, [editing]);
+  const original = task[field] || '';
+  const typed = field.endsWith('_on') && editing && date !== original;
+  useEffect(() => {
+    if (!typed || (date && date < '2000')) return undefined;
+    const timer = setTimeout(() => { setEditing(false); onSave(task, datePatch(task, field, date)); }, 1200);
+    return () => clearTimeout(timer);
+  }, [typed, date]);
   if (!canWrite) return children;
   const label = `${NAMES[field]} of ${task.name}`;
   const isDate = field.endsWith('_on');
@@ -31,14 +38,15 @@ export default function TaskField({ field, task, people, canWrite, onSave, class
     return (
       <button type="button" aria-label={`Change ${NAMES[field].toLowerCase()} of ${task.name}`} title={`Change ${NAMES[field].toLowerCase()}`}
         className={cx('-mx-1 flex min-w-0 max-w-full items-center rounded-md px-1 py-0.5 text-left hover:bg-brand-soft/60', className)}
-        onClick={(e) => { e.stopPropagation(); setDate(task[field] || ''); setEditing(true); }}>
+        onClick={(e) => { e.stopPropagation(); setDate(original); setEditing(true); }}>
         {children}
       </button>
     );
   }
+  // Picking a day in the calendar saves by itself; typing gets time to finish the year.
   const save = (patch) => { setEditing(false); onSave(task, patch); };
   if (isDate) {
-    const done = () => (date !== (task[field] || '') ? save(datePatch(task, field, date)) : setEditing(false));
+    const done = () => (typed && (!date || date >= '2000') ? save(datePatch(task, field, date)) : setEditing(false));
     return <Input ref={control} size="sm" type="date" aria-label={label} className="w-full min-w-0" value={date} onClick={(e) => e.stopPropagation()}
       onChange={(e) => setDate(e.target.value)} onBlur={done}
       onKeyDown={(e) => { if (e.key === 'Enter') done(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(false); } }} />;

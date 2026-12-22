@@ -1,3 +1,4 @@
+import SourceEmails from '../components/SourceEmails.jsx';
 import {ActivityList} from '../components/Activity.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useState } from 'react';
@@ -156,6 +157,7 @@ function Company({ id }) {
         )}
       </div>
 
+      <SourceEmails type="companies" id={co.id} className="mb-3" />
       <ErrorNotice error={err || contacts.error} />
       {savedNotice && (
         <div className="mb-3">

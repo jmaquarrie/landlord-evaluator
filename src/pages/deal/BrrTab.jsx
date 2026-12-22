@@ -133,9 +133,9 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               onChange={(v) => update({ purchasePrice: v })}
               hint={deal.askingPrice ? `Asking ${gbp(deal.askingPrice)}` : undefined}
             />
-            {buysWithMortgage && <NumberInput label="My deposit" kind="percent" min={0} max={1}
+            {buysWithMortgage && <NumberInput label="What I’m putting in (% of price)" kind="percent" min={0} max={1}
               value={deal.mortgageDeposit == null && b.price ? b.deposit/b.price : b.depositRate} onChange={v => update({ mortgageDeposit: v })}
-              hint={`${gbp(b.deposit)} cash · ${gbp(firstLoan)} mortgage`} />}
+              hint={`${gbp(b.deposit)} from you · ${gbp(firstLoan)} mortgage${deal.mortgageDeposit == null ? ' · estimate, enter your own' : ''}`} />}
             {buysWithMortgage && firstLoan > Math.min(b.icrLoan,b.price*A.refi.ltv) + 0.01 &&
               <p className="text-xs text-amber-800">Requested loan exceeds the rent or LTV limit. Estimated minimum deposit {gbp(b.price - Math.min(b.icrLoan,b.price*A.refi.ltv))}.</p>}
             <div>

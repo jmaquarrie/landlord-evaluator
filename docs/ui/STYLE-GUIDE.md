@@ -21,13 +21,19 @@ something, copy the nearest existing screen, then add the rule here.
 | `brand-bright` | `#FF7A59` | Main buttons, logo, active item on the dark sidebar. Dark text only: white on it is 2.6:1 |
 | `brand` | `#C2410C` | Links, selected tab, focus ring, progress. 5.2:1 on white |
 | `brand-soft` | `#FFF0EA` | Behind a selected chip or row |
-| `ink` | `#11161C` | Text, sidebar |
+| `ink` | `#11161C` | Text, dark boxes |
+| `menu`, `menu-soft` | `#11161C`, `#1A222B` | The sidebar and phone header only |
 | `muted` | `#64707D` | Labels, help text |
 | `line` | `#E6EAF0` | Borders |
 | `paper` | `#F7F8FA` | Page background, hover |
 | emerald | 600–800, soft 50 | Good: done, on target, money in, OK. Never orange |
 | amber | 700–900, soft 50 | Look at this: late, an issue, waiting for you |
 | rose | 600–800, soft 50 | Bad or permanent: overdue, over budget, Delete |
+
+Those are the defaults. Settings › Appearance can change the key colour, the menu colour, the font and the
+text size, so use the tokens, never a hex value, and add choices only in `src/lib/appearance.js`, where a
+test checks each one is readable. In CSS that cannot use a class, write `rgb(var(--brand))`. Chart colours
+stay fixed: there orange means money out.
 
 Never show a state by colour alone; say it in words too. Entity colours come from the `entity_colors` list.
 

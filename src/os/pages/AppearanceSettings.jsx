@@ -1,0 +1,65 @@
+// Settings › Appearance: colours, font, text size, menus and the moving background (F-362).
+// Each choice shows straight away and is saved to your account, so it follows you to other devices.
+import { useState } from 'react';
+import { Button, Card, Chip, Field, Segmented, Toggle } from '../../components/ui.jsx';
+import { ACCENTS, DEFAULT_APPEARANCE, FONTS, MENUS, TEXT_SIZES, applyAppearance, savedAppearance } from '../../lib/appearance.js';
+import { ErrorNotice } from '../components.jsx';
+import { useSession } from '../session.jsx';
+
+function Swatches({ options, value, onChange, colour }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.map((o) => (
+        <Chip key={o.id} active={value === o.id} onClick={() => onChange(o.id)}>
+          <span className="h-3.5 w-3.5 rounded-full border border-black/10" style={{ background: o[colour] }} aria-hidden="true" />
+          {o.label}
+        </Chip>
+      ))}
+    </div>
+  );
+}
+
+export default function AppearanceSettings({ children }) {
+  const session = useSession();
+  const signedIn = session.status === 'ready';
+  const [look, setLook] = useState(savedAppearance);
+  const [error, setError] = useState(null);
+
+  const change = async (patch) => {
+    const next = applyAppearance({ ...look, ...patch });
+    setLook(next);
+    setError(null);
+    if (!signedIn) return; // kept on this device until there is an account to save it to
+    try {
+      await session.updatePreferences({ appearance: next });
+    } catch (e) {
+      setError(e);
+    }
+  };
+  const standard = Object.keys(DEFAULT_APPEARANCE).every((k) => look[k] === DEFAULT_APPEARANCE[k]);
+
+  return (
+    <>
+      <ErrorNotice error={error} />
+      <Card title="Colours and text" info="Only you see these. Green, amber and red keep their meaning everywhere, and chart colours stay the same."
+        actions={<Button size="sm" disabled={standard} onClick={() => change(DEFAULT_APPEARANCE)}>Reset to default</Button>}>
+        <div className="space-y-4">
+          <Field label="Key colour"><Swatches options={ACCENTS} value={look.accent} onChange={(accent) => change({ accent })} colour="bright" /></Field>
+          <Field label="Menu colour"><Swatches options={MENUS} value={look.menu} onChange={(menu) => change({ menu })} colour="main" /></Field>
+          <Field label="Font">
+            <div className="flex flex-wrap gap-2">
+              {FONTS.map((f) => <Chip key={f.id} active={look.font === f.id} onClick={() => change({ font: f.id })}><span style={{ fontFamily: f.body }}>{f.label}</span></Chip>)}
+            </div>
+          </Field>
+          <Field label="Text size"><Segmented value={look.text} onChange={(text) => change({ text })} options={TEXT_SIZES.map((t) => ({ value: t.id, label: t.label }))} /></Field>
+          <Toggle label="Moving background" hint="Small bits of data drifting behind the page. It stays off if your device is set to reduce motion."
+            checked={look.background} onChange={(background) => change({ background })} />
+        </div>
+      </Card>
+      <Card title="Side menu" info="Choose which pages show in the menu on a computer, and their order.">
+        <Button onClick={() => window.dispatchEvent(new Event('nectar:edit-menu'))}>Edit menu</Button>
+      </Card>
+      {children}
+    </>
+  );
+}

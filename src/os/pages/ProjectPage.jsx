@@ -1,3 +1,4 @@
+import SourceEmails from '../components/SourceEmails.jsx';
 import EventLink from '../components/EventLink.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
@@ -238,7 +239,7 @@ function Project({ id }) {
         {p.deal_id && <a className="font-medium hover:underline" href={'#/deal/'+p.deal_id}>Original deal</a>}
         {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion</a>}
         {p.property_id && <a className="font-medium hover:underline" href={'#/property/'+p.property_id}>Property</a>}
-        {p.data?.emailId && <a className="font-medium hover:underline" href={'#/email/'+p.data.emailId}>Source email</a>}
+        <SourceEmails type="projects" id={p.id} />
         {p.data?.baseline && <span className="text-muted">Appraisal saved {dayMonth(p.data.baseline.on)} · {money(p.data.baseline.brr.cashIn)} required · {p.data.baseline.monthly == null ? 'Rent or valuation missing' : money(p.data.baseline.monthly)+'/mo estimated'}</span>}
       </div>
       {session.isOwner && <RepairNeeds {...repair} />}

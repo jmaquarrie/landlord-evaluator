@@ -52,6 +52,24 @@ beforeAll(async () => {
 beforeEach(async () => { calls.length = 0; await limits({ callHours: { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] } }); });
 afterAll(async () => { await app.close(); await db.close(); await rm(dir, { recursive: true, force: true }); });
 
+describe('daily limit for each contact', () => {
+  it('holds back automated recipes, and never a one-shot', async () => {
+    const day = at('2026-12-21T11:00:00Z');
+    const anyTime = { callHours: { start: '00:00', end: '23:59', days: [1, 2, 3, 4, 5, 6, 7] } };
+    await limits({ ...anyTime, maxAttemptsPerContactPerDay: 1 });
+    await db.query(`INSERT INTO call_records (id, direction, provider, provider_call_id, to_number, contact_id, started_at)
+      VALUES (gen_random_uuid(), 'outbound', 'test', 'limit-1', $1, $2, $3)`, [contact.phone, contact.id, day.toISOString()]);
+    const auto = await createRecipe(db, { name: 'Sample automated caller', enabled: true, steps: [callStep] });
+    const held = await begin(auto, day, { record_type: 'contact', record_id: contact.id });
+    expect(calls).toHaveLength(0);
+    expect(JSON.stringify(held)).toContain('contact_daily_limit');
+
+    await begin(await oneShot([callStep]), day);
+    expect(calls).toHaveLength(1);
+    await db.query("DELETE FROM call_records WHERE provider_call_id = 'limit-1'");
+  });
+});
+
 describe('call hours', () => {
   it('understands all-day and overnight windows', () => {
     const every = [1, 2, 3, 4, 5, 6, 7];

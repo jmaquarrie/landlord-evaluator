@@ -381,11 +381,11 @@ export const TOOLS = {
   create_record: {
     changes: true,
     label: (a) => `Adding ${text(a.fields?.name || a.fields?.title || a.fields?.description, 60) || 'a record'}`,
-    async run(db, { type, fields, allow_duplicate: allow }, { actor }) {
+    async run(db, { type, fields, allow_duplicate: allow, email_id: from }, { actor, emailId = null }) {
       const f = fields && typeof fields === 'object' ? fields : {};
       const similar = allow === true ? [] : await similarRecords(db, type, f);
       if (similar.length) return { result: { added: false, already_there: similar, next: 'Use the existing one, or ask the owner whether this is someone or something different. Set allow_duplicate only if they say so.' } };
-      const done = await db.transaction((tx) => changeRecord(tx, { type, fields: f }, actor));
+      const done = await db.transaction((tx) => changeRecord(tx, { type, fields: f, emailId: from || emailId }, actor));
       return { result: { added: true, type, id: done.id, name: done.label, path: done.path }, card: recordCard(done, true) };
     },
   },
@@ -558,7 +558,7 @@ async function saveCard(db, conversationId, card) {
 }
 
 /** Runs one round of actions in order. Each stands alone: one failing doesn't undo the others. */
-export async function runActions(db, actions, { actor, conversationId, count = { changes: 0 }, storage = null, onPicture = () => {}, stopped = () => false, onStep = () => {}, onCard = () => {}, log = null }) {
+export async function runActions(db, actions, { actor, conversationId, emailId = null, count = { changes: 0 }, storage = null, onPicture = () => {}, stopped = () => false, onStep = () => {}, onCard = () => {}, log = null }) {
   const results = [];
   for (const { tool, args } of actions) {
     if (stopped()) break;
@@ -568,7 +568,7 @@ export async function runActions(db, actions, { actor, conversationId, count = {
     if (t.changes && count.changes >= MAX_CHANGES) { results.push({ tool, error: `Limit of ${MAX_CHANGES} changes for one message reached. Tell the owner what is left.` }); continue; }
     try {
       onStep(t.label(a));
-      const { result, card, cards = [card] } = await t.run(db, a, { actor: `${actor} (Ask)`, conversationId, storage, onPicture, count });
+      const { result, card, cards = [card] } = await t.run(db, a, { actor: `${actor} (Ask)`, conversationId, emailId, storage, onPicture, count });
       for (const card of cards.filter(Boolean)) {
         count.changes += 1;
         const row = await saveCard(db, conversationId, card);
@@ -681,7 +681,7 @@ lender_pack {entity_id? or property_id?}: what a lender or broker needs, what is
 brief {}: what to do first today, ranked, with why and a link for each.
 documents {query}. files {type,id}: files on a record. read_file {file_id,offset?}.
 attach_files {file_ids,type,id,tags?,as_photo?}. save_document {file_ids,kind,property_id,rule_key?,fields,confirmed?}. import_statement {file_id,agent_contact_id?}.
-create_record {type,fields,allow_duplicate?}. One for each record. Create the parent first and use its returned id in the next block.
+create_record {type,fields,email_id?,allow_duplicate?}. One for each record. Give email_id when it comes from an email, so each links to the other; the email on screen is used if you leave it out. Create the parent first and use its returned id in the next block.
 update_record {type,id,fields}: only the fields to change.
 add_note {type,id,text}.
 draft_email {contact_id or company_id,to?,subject,body}, or {reply_to_email_id,body}, or {draft_id,subject?,body?} to change a draft from this chat. Plain text, UK English, signed off as the owner would. No placeholders.

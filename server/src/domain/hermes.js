@@ -389,7 +389,7 @@ export async function chat(db, { conversationId = null, message, context = null,
       if (last) { reply = 'I stopped here because this needed more steps than one message allows. Say "carry on" for the rest.'; break; }
       const pictures = [];
       const results = wants.error ? [{ error: wants.error }] : await runActions(db, wants.actions, {
-        actor, storage, onPicture: (p) => pictures.push(p), conversationId: convo.id, count, log, stopped: () => ctrl.signal.aborted, onStep,
+        actor, storage, onPicture: (p) => pictures.push(p), conversationId: convo.id, emailId: context?.recordType === 'email' ? context.recordId : null, count, log, stopped: () => ctrl.signal.aborted, onStep,
         onCard: (c) => { cards.push(c); onCard(c); },
       });
       if (ctrl.signal.aborted) throw new Error('stopped');

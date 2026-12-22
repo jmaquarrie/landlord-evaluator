@@ -306,6 +306,22 @@ describe('per-entity access', () => {
     expect((await call('GET', `/api/attachments/property/${ids.houseA}`, null, 'accountant')).status).toBe(403);
   });
 
+  it('adds web links to files and renames files only for people who can change the record', async () => {
+    const add = (body, who, id = ids.houseA) => call('POST', `/api/attachments/property/${id}/link`, body, who);
+    const link = await add({ url: 'example.com/survey', name: 'Sample survey' }, 'spouse');
+    expect(link).toMatchObject({ status: 201, body: { filename: 'Sample survey', link_url: 'https://example.com/survey', storage: 'link' } });
+    expect((await add({ url: 'https://example.com/x' }, 'accountant')).status).toBe(403);
+    expect((await add({ url: 'https://example.com/x' }, 'spouse', ids.houseB)).status).toBe(403);
+    for (const url of ['', 'javascript:alert(1)', 'file:///etc/passwd', 'nonsense']) expect((await add({ url }, 'spouse')).status, url).toBe(400);
+
+    const change = (id, body, who) => call('PATCH', `/api/attachments/file/${id}`, body, who);
+    expect((await change(link.body.id, { filename: 'Damp survey', tags: ['Survey'] }, 'spouse')).body).toMatchObject({ filename: 'Damp survey', tags: ['Survey'], link_url: 'https://example.com/survey' });
+    expect((await change(link.body.id, { filename: ' ' }, 'spouse')).status).toBe(400);
+    expect((await change(link.body.id, { filename: 'No' }, 'accountant')).status).toBe(403);
+    const text = (await call('GET', `/api/attachments/property/${ids.houseA}`, null, 'spouse')).body.find((f) => f.filename === 'a.txt');
+    expect((await change(text.id, { filename: 'Notes' }, 'spouse')).body.filename).toBe('Notes.txt'); // keeps its ending
+  });
+
   it('keeps nested tasks and comments in the right project and respects read-only access', async () => {
     const project = (await call('POST','/api/projects',{name:'Blank project',entity_id:ids.joint},'spouse')).body;
     expect((await call('GET','/api/tasks?project_id='+project.id,null,'spouse')).body).toEqual([]);
@@ -428,6 +444,14 @@ describe('per-entity access', () => {
     expect(reset.status).toBe(200);
     expect(reset.body.preferences.mobileNav).toBeUndefined();
     expect((await call('GET', '/api/auth/me', null, 'owner')).body.preferences.mobileNav).toBeUndefined();
+  });
+
+  it('saves how the app looks to each person, and only known kinds of choice', async () => {
+    const save = (appearance, who = 'accountant') => call('PATCH', '/api/auth/preferences', { appearance }, who);
+    expect((await save({ accent: 'blue', background: false, extra: 'x' })).body.preferences.appearance).toEqual({ accent: 'blue', background: false });
+    expect((await call('GET', '/api/auth/me', null, 'owner')).body.preferences.appearance).toBeUndefined();
+    for (const bad of [{ accent: 'red;}' }, { font: 4 }, [], 'blue']) expect((await save(bad)).status).toBe(400);
+    expect((await save(null)).body.preferences.appearance).toBeUndefined();
   });
 
   it('scopes Notification Center items, settings, and dismissals per user and entity access', async () => {

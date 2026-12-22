@@ -19,7 +19,7 @@ describe('mobileNav helpers', () => {
     expect(DEFAULT_MOBILE_NAV).toEqual(['today', 'email', 'portfolio', 'projects', 'finance']);
     expect(activeTab(DEFAULT_MOBILE_NAV, 'calls')).toBe('email');
     expect(activeTab(DEFAULT_MOBILE_NAV, 'deals')).toBe('portfolio');
-    expect(activeTab(DEFAULT_MOBILE_NAV, 'viewings')).toBe('projects');
+    expect(activeTab(DEFAULT_MOBILE_NAV, 'viewings')).toBe('email');
     expect(activeTab(DEFAULT_MOBILE_NAV, 'reports')).toBe('finance');
     expect(activeTab(DEFAULT_MOBILE_NAV, 'deal-inbox')).toBe('portfolio');
     expect(activeTab(['today', 'dashboards'], 'finance-borrowing')).toBe('dashboards'); // a bar saved before

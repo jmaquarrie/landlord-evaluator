@@ -1,3 +1,4 @@
+import SourceEmails from '../os/components/SourceEmails.jsx';
 import { AttachmentsPanel } from '../os/components.jsx';
 import RecordRecipe from '../os/components/RecordRecipe.jsx';
 import { useMemo, useState } from 'react';
@@ -130,6 +131,7 @@ export default function DealPage({ id, tab = 'brr' }) {
             <div className="mt-1.5">
               <SignalTags deal={deal} />
             </div>
+            <SourceEmails type="deals" id={deal.id} className="mt-1.5" />
             {deal.research && <details className="mt-2 text-sm">
               <summary>From Opportunities · {deal.research.searches?.join(', ')}</summary>
               <blockquote className="my-2 border-l-2 border-brand pl-3 text-muted">“{deal.research.quote}”</blockquote>

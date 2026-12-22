@@ -15,7 +15,7 @@ export function useUndo() {
   }, [offer]);
   const show = useCallback((message, undo) => setOffer({ message, undo }), []);
   const bar = offer && createPortal(
-    <div role="status" className="panel-pop fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[90] mx-auto flex max-w-sm items-center justify-between gap-3 px-3.5 py-2.5 text-sm lg:bottom-6">
+    <div role="status" className="panel-pop fixed left-3 right-28 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-[90] flex max-w-sm lg:inset-x-3 lg:mx-auto items-center justify-between gap-3 px-3.5 py-2.5 text-sm lg:bottom-6">
       <span className="min-w-0 truncate">{offer.message}</span>
       <TextButton className="shrink-0" onClick={() => { setOffer(null); offer.undo(); }}>Undo</TextButton>
     </div>, document.body);

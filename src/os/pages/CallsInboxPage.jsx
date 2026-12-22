@@ -392,7 +392,7 @@ function CallsInboxView({ routeCallId }) {
                         onClick={() => selectCall(c.id)}
                         className={cx(
                           'flex w-full flex-col gap-1 px-3 py-2.5 text-left transition',
-                          isSelected ? 'bg-brand-soft/70 shadow-[inset_3px_0_0_#C2410C]' : 'hover:bg-paper/60',
+                          isSelected ? 'bg-brand-soft/70 shadow-[inset_3px_0_0_rgb(var(--brand))]' : 'hover:bg-paper/60',
                         )}
                       >
                         <div className="flex items-start gap-2">
