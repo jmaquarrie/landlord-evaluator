@@ -1,4 +1,4 @@
-import { todayWork } from '../domain/todayWork.js';
+import { todaySummary } from '../domain/todayWork.js';
 import { floorPlanRoutes } from './floorPlan.js';
 import { booksEntities, booksLines } from '../domain/freeagentMirror.js';
 import { createRecord, deleteRecord, getRecord, listRecords, purgeArchived, resource, restoreRecord, transferProperty, updateRecord } from '../domain/records.js';
@@ -23,7 +23,7 @@ export const actorOf = (req) => accessOf(req).actor;
 export default async function recordRoutes(app, { db, companiesHouseKey = process.env.COMPANIES_HOUSE_API_KEY, fetchImpl }) {
   investorRoutes(app, db);
   floorPlanRoutes(app, db);
-  app.get('/api/today/work', req => todayWork(db, accessOf(req), req.query));
+  app.get('/api/today', (req) => todaySummary(db, accessOf(req), req.query));
   // Company filing dates from Companies House, for one entity or (owner) every company.
   app.post('/api/entities/:id/companies-house', async (req) => {
     const access = accessOf(req);

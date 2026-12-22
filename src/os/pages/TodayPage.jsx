@@ -5,9 +5,9 @@ import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { ConnectPanel, EntityChip, ErrorNotice, Loading, PageHeader } from '../components.jsx';
-import { addDays, dayMonth, daysUntil, dueLabel, dueTone } from '../format.js';
+import { dayMonth, dueLabel } from '../format.js';
 import { money } from '../fields.js';
-import { tenancyFlags, useDealReport } from '../summaries.js';
+import { useDealReport } from '../summaries.js';
 import { isInactiveDeal, milestoneStage } from '../../lib/defaults.js';
 import { useResearchSummary } from '../research.js';
 // The chart library and the approvals strip load after the first paint, not before it.
@@ -443,13 +443,12 @@ function RecipeNotices({ notices, onCleared }) {
 }
 
 function UrgentAttentionBar({ runs }) {
-  const importantRuns = (runs || []).filter((r) => r.ai_review?.important || r.status === 'awaiting_approval');
-  const rows = importantRuns.map((r) => ({
+  const rows = (runs || []).map((r) => ({
     id: `run-${r.id}`,
     badge: r.status === 'awaiting_approval' ? 'Decision' : 'Recipe',
     tone: 'warning',
     title: `${r.recipe_name || 'Recipe run'}${r.property_name ? ` · ${r.property_name}` : ''}`,
-    sub: r.ai_review?.summary || r.ai_review?.recommendation || 'Needs review',
+    sub: r.summary || 'Needs review',
     href: `#/recipes/runs/${encodeURIComponent(r.id)}`,
   }));
   if (!rows.length) return null;
@@ -512,7 +511,7 @@ function DueRow({ i }) {
             {i.detail && <span className="block truncate text-[11px] text-muted">{i.detail}</span>}
           </span>
         </span>
-        <Tag tone={i.tone} className="shrink-0 tabular-nums">{i.badge || (i.when ? dueLabel(i.when) : 'missing')}</Tag>
+        <Tag tone={i.tone} className="shrink-0 tabular-nums">{i.badge || (i.due_on ? dueLabel(i.due_on) : 'missing')}</Tag>
       </a>
     </li>
   );
@@ -541,7 +540,7 @@ function WeekAheadCard({ items, week, showCalendar }) {
           {items.length === 0 ? (
             <p className="text-[13px] text-muted">Nothing due right now. Compliance dates and tasks appear here automatically.</p>
           ) : (
-            <ul className="divide-y divide-line/80">{visible.map((i) => <DueRow key={i.id} i={i} />)}</ul>
+            <ul className="divide-y divide-line/80">{visible.map((i) => <DueRow key={i.key} i={i} />)}</ul>
           )}
           {items.length > 6 && (
             <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 text-xs font-semibold text-teal hover:underline">
@@ -629,97 +628,34 @@ function Dashboard() {
   const cards=useContext(DayContext);
   const {day}=cards;
   const session = useSession();
-  const { deals } = useStore();
+  const { deals, settings } = useStore();
   const [review, setReview] = useState(false);
   const researchSummary = useResearchSummary(session.isOwner);
   const filter = { ...entityFilter(session), property_id: session.property?.id };
-  const waiting = useLoad(()=>session.isOwner ? api.get('/api/email/counts',{waiting:true,...filter}) : null, JSON.stringify([filter,session.isOwner]));
+  // One request answers the whole screen; the server decides what needs attention (attention.js).
+  const data = useLoad(() => api.get('/api/today', filter), `today-${JSON.stringify([filter, day])}`, { remember: true });
   useEffect(()=>{
-    if (!session.isOwner) return;
-    const refresh = () => { if(!document.hidden) waiting.reload(); };
+    const refresh = () => { if(!document.hidden) data.reload(); };
     window.addEventListener('focus',refresh);
     const interval = setInterval(refresh,60000);
     return ()=>{window.removeEventListener('focus',refresh);clearInterval(interval);};
-  },[session.isOwner,waiting.reload]);
-  const data = useLoad(async () => {
-    const [properties, compliance, loans, insurance, work, settings, tenancies, payments, followUps, runs, attentionEmails, notices] = await Promise.all([
-      api.get('/api/properties', { ...entityFilter(session), limit: 5000 }).then((rows) => session.property ? rows.filter((p) => p.id === session.property.id) : rows),
-      api.get('/api/compliance', { limit: 5000 }),
-      api.get('/api/loans', filter),
-      api.get('/api/insurance', filter),
-      api.get('/api/today/work', filter),
-      api.get('/api/config/settings'),
-      api.get('/api/tenancies', { limit: 5000 }),
-      session.isOwner ? api.get('/api/freeagent/reconciliation').catch(() => []) : [],
-      filter.entity_id ? [] : api.get('/api/follow-ups', { within: 3 }).catch(() => []),
-      session.isOwner ? api.get('/api/runs', { limit: 40 }).catch(() => []) : [],
-      session.isOwner ? api.get('/api/email', { ...filter, needs_attention: 'true', limit: 500 }).catch(() => []) : [],
-      session.isOwner ? api.get('/api/today-notices').catch(() => []) : [],
-    ]);
-    return { properties, compliance, loans, insurance, work, settings, tenancies, payments, followUps, runs, attentionEmails, notices };
-  }, JSON.stringify([filter,day]));
+  },[data.reload]);
 
   if (data.loading && !data.data) return <Loading />;
-  if (data.error) return <ErrorNotice error={data.error} onRetry={data.reload} />;
-  const { properties, compliance, loans, insurance, work, settings, tenancies, payments, followUps, runs, attentionEmails, notices } = data.data;
-
-  const propIds = new Map(properties.map((p) => [p.id, p.name]));
+  if (!data.data) return <ErrorNotice error={data.error} onRetry={data.reload} />;
+  const { items, work, emails, runs, notices, waiting } = data.data;
   const { tasks, viewings } = work;
-  const propName = (id) => propIds.get(id) ?? '';
-  const settingsRules = Object.fromEntries((settings.compliance_rules || []).map((r) => [r.key, r.label]));
 
-  const items = [
-    ...compliance.filter((c) => propIds.has(c.property_id) && c.status !== 'not_needed' && (c.status === 'missing' || (c.next_due && daysUntil(c.next_due) <= 60)))
-      .map((c) => ({ id: `c${c.id}`, when: c.next_due, title: `${settingsRules[c.rule_key] || c.rule_key.replace(/_/g, ' ')} · ${propName(c.property_id)}`, detail: c.status === 'missing' ? 'Not on file' : c.status === 'requested' ? 'Requested from letting agent' : 'Certificate due', href: `#/property/${c.property_id}/compliance`, tone: c.status === 'missing' ? 'danger' : dueTone(c.next_due) })),
-    ...tasks.filter((t) => !t.done_at && t.due_on && daysUntil(t.due_on) <= 14)
-      .map((t) => ({ id: `t${t.id}`, when: t.due_on, title: t.name, detail: t.project_name, href: `#/project/${t.project_id}?task=${encodeURIComponent(t.id)}`, tone: dueTone(t.due_on, 3) })),
-    ...loans.filter((l) => l.fixed_until && daysUntil(l.fixed_until) <= 180)
-      .map((l) => ({ id: `l${l.id}`, when: l.fixed_until, title: `Fixed rate ends · ${l.lender}`, detail: propName(l.property_id) || 'Review with broker', href: l.property_id ? `#/property/${l.property_id}/loans` : '#/finance/loans', tone: dueTone(l.fixed_until, 60) })),
-    ...loans.filter((l) => l.term_end && daysUntil(l.term_end) <= 180)
-      .map((l) => ({ id: `lt${l.id}`, when: l.term_end, title: `Loan term ends · ${l.lender}`, detail: propName(l.property_id) || 'Arrange refinance', href: l.property_id ? `#/property/${l.property_id}/loans` : '#/finance/loans', tone: dueTone(l.term_end, 60) })),
-    ...insurance.filter((i) => i.renews_on && daysUntil(i.renews_on) <= 45)
-      .map((i) => ({ id: `i${i.id}`, when: i.renews_on, title: `Insurance renewal · ${i.insurer}`, detail: propName(i.property_id), href: i.property_id ? `#/property/${i.property_id}/insurance` : '#/finance/insurance', tone: dueTone(i.renews_on, 14) })),
-    ...tenancies.filter((t) => propIds.has(t.property_id)).flatMap((t) => tenancyFlags(t, settings.tenancy_alerts)
-      .filter((f) => f.tone !== 'warning' || f.text.startsWith('Fixed term'))
-      .map((f, n) => {
-        const term = f.text.startsWith('Fixed term');
-        const rest = f.text.split(': ')[1] || '';
-        return {
-          id: `tn${t.id}${n}`,
-          when: term ? t.fixed_term_end : t.start_on && addDays(t.start_on, settings.tenancy_alerts?.depositProtectDays ?? 30),
-          title: `${f.text.split(':')[0]} · ${propName(t.property_id)}`,
-          detail: term ? rest.charAt(0).toUpperCase() + rest.slice(1) : 'Ask agent for deposit cert',
-          href: `#/property/${t.property_id}/tenancy`,
-          tone: f.tone,
-        };
-      })),
-    ...payments.filter((r) => r.status === 'missing' && (!filter.entity_id || r.entity_id === filter.entity_id))
-      .map((r) => ({ id: `pay${r.statement_id}${r.entity_id}`, when: r.period_end || r.received_on, title: `Agent payment missing · ${r.entity_name}`, detail: `£${Number(r.amount).toFixed(2)} (${dayMonth(r.period_end || r.received_on)})`, href: '#/finance/bank', tone: 'danger' })),
-    ...session.entities.filter((e) => !filter.entity_id || e.id === filter.entity_id).flatMap((e) => [
-      e.accounts_due && daysUntil(e.accounts_due) <= (settings.company_alerts?.accountsDays ?? 60)
-        && { id: `ea${e.id}`, when: e.accounts_due, title: `Accounts due · ${e.name}`, detail: 'Companies House / HMRC', href: `#/entity/${e.id}`, tone: dueTone(e.accounts_due, 21) },
-      e.confirmation_due && daysUntil(e.confirmation_due) <= (settings.company_alerts?.confirmationDays ?? 30)
-        && { id: `ec${e.id}`, when: e.confirmation_due, title: `Confirmation statement · ${e.name}`, detail: 'Companies House', href: `#/entity/${e.id}`, tone: dueTone(e.confirmation_due, 14) },
-    ].filter(Boolean)),
-    ...(filter.entity_id ? [] : followUps).map((f) => ({ id: `fu${f.contact_id}`, when: f.due, title: `Follow up · ${f.name}`, detail: [f.kind, f.company].filter(Boolean).join(' · '), href: `#/contact/${f.contact_id}`, tone: f.overdue ? 'warning' : 'neutral' })),
-  ].sort((a, b) => (a.when || '0000').localeCompare(b.when || '0000'));
-
-  const overdue = items.filter((i) => i.when && daysUntil(i.when) < 0).length;
-  const urgentEmailCount = (attentionEmails || []).filter((e) => e.needs_attention && e.status !== 'done' && e.status !== 'ignored').length;
-  const importantRunCount = (runs || []).filter((r) => r.ai_review?.important || r.status === 'awaiting_approval').length;
-  const attentionTotal = items.length + urgentEmailCount + importantRunCount + notices.length;
+  const urgent = items.filter((i) => i.alert);
+  const overdue = items.filter((i) => i.due_on && i.due_on < day).length;
+  const attention = [
+    ...emails.map((e) => ({ key: `mail${e.id}`, title: e.subject || e.from_address, detail: e.attention_reason || e.from_name || e.from_address, badge: 'Email', href: `#/email/${encodeURIComponent(e.id)}`, tone: 'warning' })),
+    ...runs.map((r) => ({ key: `run${r.id}`, title: r.recipe_name || 'Recipe', detail: r.summary || 'Awaiting review', badge: 'Recipe', href: `#/recipes/runs/${encodeURIComponent(r.id)}`, tone: 'warning' })),
+    ...notices.map((n) => ({ key: `notice${n.id}`, title: n.title, detail: n.message, badge: 'Recipe', href: n.run_id ? `#/recipes/runs/${encodeURIComponent(n.run_id)}` : '#/recipes/runs', tone: 'accent' })),
+    ...urgent,
+  ];
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
-  const flagged = (attentionEmails || []).filter((e) => e.needs_attention && e.status !== 'done' && e.status !== 'ignored');
-  const attention = [
-    ...flagged.map(e=>({id:'mail'+e.id,title:e.subject||e.from_address,detail:e.attention_reason||e.from_address,badge:'Email',href:'#/email/'+e.id,tone:'warning'})),
-    ...(runs||[]).filter(r=>r.ai_review?.important||r.status==='awaiting_approval').map(r=>({
-      id:'run'+r.id,title:r.recipe_name||'Recipe',detail:r.ai_review?.summary||'Awaiting review',badge:'Recipe',href:'#/recipes/runs/'+r.id,tone:'warning'})),
-    ...(data.data.notices || []).map(n=>({
-      id:'notice'+n.id,title:n.title,detail:n.message,badge:'Recipe',
-      href:n.run_id ? '#/recipes/runs/'+n.run_id : '#/recipes/runs',tone:'accent'})),
-    ...items
-  ];
   const [start,end]=weekOf(day);
   const week=calendarRows(viewings,tasks).filter(v=>v.status!=='cancelled' && calendarDay(v.scheduled_for)>=start && calendarDay(v.scheduled_for)<end);
 
@@ -730,9 +666,9 @@ function Dashboard() {
         <KpiLink
           href="#attention" expanded={review} onReview={()=>setReview(!review)}
           label="Needs attention"
-          value={String(attentionTotal)}
-          tone={overdue > 0 || urgentEmailCount > 0 ? 'danger' : 'neutral'}
-          hint={overdue ? `${overdue} overdue` : urgentEmailCount ? `${urgentEmailCount} flagged email${urgentEmailCount === 1 ? '' : 's'}` : attentionTotal ? 'Review items' : 'All clear'}
+          value={String(attention.length)}
+          tone={overdue > 0 || emails.length > 0 ? 'danger' : 'neutral'}
+          hint={overdue ? `${overdue} overdue` : emails.length ? `${emails.length} flagged email${emails.length === 1 ? '' : 's'}` : attention.length ? 'Review items' : 'All clear'}
         />
         <KpiLink
           href="#/deals"
@@ -754,13 +690,13 @@ function Dashboard() {
           hint={week.find(v=>calendarDay(v.scheduled_for)>=day)?.title || 'Open calendar →'}
         />
         {session.isOwner && <>
-          <KpiLink href="#/email?unread=1" label="Emails waiting" value={waiting.data?.emails ?? '—'} hint="Unread emails" />
-          <KpiLink href="#/calls?unread=1" label="Calls" value={waiting.data?.calls ?? '—'} hint="Unread calls" />
+          <KpiLink href="#/email?unread=1" label="Emails waiting" value={waiting?.emails ?? '—'} hint="Unread emails" />
+          <KpiLink href="#/calls?unread=1" label="Calls" value={waiting?.calls ?? '—'} hint="Unread calls" />
         </>}
       </div>
-      <ErrorNotice error={waiting.error} onRetry={waiting.reload} />
+      <ErrorNotice error={data.error} onRetry={data.reload} />
       {review && <BaseCard title="Needs attention" actions={<Button onClick={()=>setReview(false)}>Close</Button>}>
-        {attention.length ? <ul className="divide-y divide-line">{attention.map(i=><DueRow key={i.id} i={i}/>)}</ul> : 'All clear'}
+        {attention.length ? <ul className="divide-y divide-line">{attention.map(i=><DueRow key={i.key} i={i}/>)}</ul> : 'All clear'}
       </BaseCard>}
 
       <RecipeNotices notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />

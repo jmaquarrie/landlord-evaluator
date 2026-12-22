@@ -1,0 +1,217 @@
+// What needs attention, worked out once. Today, the bell and the weekly review all read from here,
+// so a certificate, task or renewal can't be "due" on one screen and missing from another.
+//
+// Each due item says whether it is only coming up or needs attention now (`alert`). How far ahead
+// each looks is the `attention_windows` setting, plus tenancy_alerts and company_alerts.
+import { calendarDay } from '../../../src/lib/calendar.js';
+import { reconciliation } from './freeagent.js';
+import { followUps } from './prospecting.js';
+import { latestSettings } from './settings.js';
+
+const DEFAULTS = {
+  complianceDays: 60, complianceAlertDays: 30, taskDays: 14, loanDays: 180, loanAlertDays: 90,
+  insuranceDays: 45, insuranceAlertDays: 30, tenancyAlertDays: 30, followUpDays: 3,
+};
+const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const days = (value, fallback) => (Number.isFinite(Number(value ?? NaN)) ? Number(value) : fallback);
+
+export function attentionWindows(settings = {}) {
+  const w = settings.attention_windows || {};
+  return {
+    ...Object.fromEntries(Object.entries(DEFAULTS).map(([k, v]) => [k, days(w[k], v)])),
+    fixedTermDays: days(settings.tenancy_alerts?.fixedTermEndingDays, 60),
+    depositProtectDays: days(settings.tenancy_alerts?.depositProtectDays, 30),
+    accountsDays: days(settings.company_alerts?.accountsDays, 60),
+    confirmationDays: days(settings.company_alerts?.confirmationDays, 30),
+  };
+}
+
+/** The entities a request covers: null means all of them (an owner with nothing picked). */
+export function attentionScope(access, entityId = null) {
+  const picked = entityId ? [String(entityId)] : null;
+  if (!access || access.isOwner) return picked;
+  return picked ? picked.filter((id) => access.read?.has(id)) : [...(access.read || [])];
+}
+
+/**
+ * Every dated thing the owner has to deal with, soonest first.
+ * @param {{ access: object, entityId?: string|null, propertyId?: string|null, now?: Date|number, settings?: object }} opts
+ */
+export async function dueItems(db, { access, entityId = null, propertyId = null, now = new Date(), settings = null }) {
+  const cfg = settings || await latestSettings(db);
+  const w = attentionWindows(cfg);
+  const on = calendarDay(now);
+  const ids = attentionScope(access, entityId);
+  const owner = !access || Boolean(access.isOwner);
+  if (ids && !ids.length) return [];
+
+  const within = (due, n) => Boolean(due) && due <= addDays(on, n);
+  const tone = (due, soon) => (!due ? 'neutral' : due < on ? 'danger' : within(due, soon) ? 'warning' : 'neutral');
+  /** Rows of one table, limited to the entities (and property) asked for. */
+  const rows = async (sql, { entity, property = null }, params = []) => {
+    const values = [...params];
+    const where = [];
+    if (ids) where.push(`${entity} = ANY($${values.push(ids)})`);
+    if (propertyId) where.push(property ? `${property} = $${values.push(propertyId)}` : 'false');
+    return (await db.query(`${sql}${where.map((c) => ` AND ${c}`).join('')}`, values)).rows;
+  };
+  const unsold = "(p.id IS NULL OR p.status <> 'sold')";
+
+  const [compliance, tasks, loans, insurance, entities, tenancies, contacts, payments] = await Promise.all([
+    rows(`SELECT c.id, c.property_id, c.rule_key, c.next_due, c.status, c.created_at, c.updated_at, p.name AS property_name, p.entity_id
+            FROM compliance_items c JOIN properties p ON p.id = c.property_id
+           WHERE p.status <> 'sold' AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due <= $1)`,
+      { entity: 'p.entity_id', property: 'c.property_id' }, [addDays(on, w.complianceDays)]),
+    rows(`SELECT t.id, t.project_id, t.name, t.due_on, t.priority, t.created_at, t.updated_at, j.name AS project_name, j.entity_id, j.property_id
+            FROM tasks t JOIN projects j ON j.id = t.project_id
+           WHERE j.deleted_at IS NULL AND t.done_at IS NULL AND t.due_on <= $1`,
+      { entity: 'j.entity_id', property: 'j.property_id' }, [addDays(on, w.taskDays)]),
+    rows(`SELECT l.id, l.entity_id, l.property_id, l.lender, l.fixed_until, l.term_end, l.created_at, l.updated_at, p.name AS property_name
+            FROM loans l LEFT JOIN properties p ON p.id = l.property_id
+           WHERE ${unsold} AND (l.fixed_until <= $1 OR l.term_end <= $1)`,
+      { entity: 'l.entity_id', property: 'l.property_id' }, [addDays(on, w.loanDays)]),
+    rows(`SELECT i.id, i.entity_id, i.property_id, i.insurer, i.renews_on, i.created_at, i.updated_at, p.name AS property_name
+            FROM insurance_policies i LEFT JOIN properties p ON p.id = i.property_id
+           WHERE ${unsold} AND i.renews_on <= $1`,
+      { entity: 'i.entity_id', property: 'i.property_id' }, [addDays(on, w.insuranceDays)]),
+    rows(`SELECT id, name, accounts_due, confirmation_due, created_at, updated_at FROM entities
+           WHERE archived_at IS NULL AND (accounts_due <= $1 OR confirmation_due <= $2)`,
+      { entity: 'id' }, [addDays(on, w.accountsDays), addDays(on, w.confirmationDays)]),
+    rows(`SELECT t.id, t.property_id, t.status, t.start_on, t.fixed_term_end, t.deposit, t.deposit_protected_on, t.created_at, t.updated_at,
+                 p.name AS property_name, p.entity_id
+            FROM tenancies t JOIN properties p ON p.id = t.property_id
+           WHERE p.status <> 'sold' AND t.status <> 'ended'
+             AND ((t.status = 'current' AND t.fixed_term_end <= $1) OR (t.deposit > 0 AND t.deposit_protected_on IS NULL))`,
+      { entity: 'p.entity_id', property: 't.property_id' }, [addDays(on, w.fixedTermDays)]),
+    // Contacts are shared by every entity, so they only show with no entity picked.
+    entityId || propertyId ? [] : followUps(db, { on, withinDays: w.followUpDays }),
+    // Money is matched per entity, so a missing payment can't be pinned on one property.
+    owner && !propertyId ? reconciliation(db, { entityId: entityId || undefined }) : [],
+  ]);
+
+  const labels = Object.fromEntries((cfg.compliance_rules || []).map((r) => [r.key, r.label]));
+  const at = (path, id) => `#/${path}/${encodeURIComponent(id)}`;
+  const recordHref = (r, tab) => (r.property_id ? `${at('property', r.property_id)}/${tab}` : `#/finance/${tab}`);
+  const items = [];
+  const add = (type, recordType, r, fields) => items.push({
+    type, record_type: recordType, record_id: r.id, entity_id: r.entity_id ?? null, property_id: r.property_id ?? null,
+    created_at: r.created_at ?? null, updated_at: r.updated_at ?? null, ...fields,
+  });
+
+  for (const c of compliance) {
+    const missing = c.status === 'missing';
+    add('compliance', 'compliance', c, {
+      key: `compliance:${c.id}`, due_on: c.next_due, status: c.status, rule_key: c.rule_key,
+      title: `${labels[c.rule_key] || String(c.rule_key).replace(/_/g, ' ')} · ${c.property_name}`,
+      detail: missing ? 'Certificate missing' : c.status === 'requested' ? 'Requested from letting agent' : 'Certificate due',
+      href: `${at('property', c.property_id)}/compliance`,
+      tone: missing ? 'danger' : tone(c.next_due, w.complianceAlertDays),
+      alert: missing || within(c.next_due, w.complianceAlertDays),
+    });
+  }
+  for (const t of tasks) {
+    add('task_due', 'task', t, {
+      key: `task_due:${t.id}`, due_on: t.due_on, title: t.name, detail: t.project_name, priority: t.priority,
+      project_id: t.project_id, project_name: t.project_name, href: `${at('tasks', t.project_id)}/${encodeURIComponent(t.id)}`,
+      tone: tone(t.due_on, 3), alert: within(t.due_on, 0),
+    });
+  }
+  for (const l of loans) {
+    const dates = [
+      [l.fixed_until, 'Fixed rate ends', 'Review with broker', `renewal_loan:${l.id}`],
+      [l.term_end, 'Loan term ends', 'Arrange refinance', `renewal_loan${within(l.fixed_until, w.loanDays) ? '_term' : ''}:${l.id}`],
+    ];
+    for (const [due, label, advice, key] of dates) {
+      if (!within(due, w.loanDays)) continue;
+      add('renewal_due', 'loan', l, {
+        key, due_on: due, title: `${label} · ${l.lender}`, detail: l.property_name || advice, href: recordHref(l, 'loans'),
+        tone: tone(due, w.loanAlertDays), alert: within(due, w.loanAlertDays), open: 'Open loan',
+      });
+    }
+  }
+  for (const i of insurance) {
+    add('renewal_due', 'insurance', i, {
+      key: `renewal_insurance:${i.id}`, due_on: i.renews_on, title: `Insurance renewal · ${i.insurer}`, detail: i.property_name || '',
+      href: recordHref(i, 'insurance'), tone: tone(i.renews_on, w.insuranceAlertDays), alert: within(i.renews_on, w.insuranceAlertDays), open: 'Open policy',
+    });
+  }
+  for (const e of entities) {
+    const filings = [
+      [e.accounts_due, w.accountsDays, 'accounts', 'Company accounts due', 'Companies House / HMRC'],
+      [e.confirmation_due, w.confirmationDays, 'conf', 'Confirmation statement due', 'Companies House'],
+    ];
+    for (const [due, window, kind, label, detail] of filings) {
+      if (!within(due, window)) continue;
+      add('renewal_due', 'entity', { ...e, entity_id: e.id }, {
+        key: `renewal_entity_${kind}:${e.id}`, due_on: due, title: `${label} · ${e.name}`, detail, href: at('entity', e.id),
+        tone: tone(due, window), alert: true, open: 'Open entity',
+      });
+    }
+  }
+  for (const t of tenancies) {
+    const unprotected = Number(t.deposit) > 0 && !t.deposit_protected_on;
+    const href = `${at('property', t.property_id)}/tenancy`;
+    if (unprotected) {
+      // A legal deadline: worth showing before it passes, not only after.
+      const due = t.start_on ? addDays(t.start_on, w.depositProtectDays) : null;
+      add('renewal_due', 'tenancy', t, {
+        key: `renewal_tenancy:${t.id}`, due_on: due, title: `Unprotected deposit · ${t.property_name}`,
+        detail: 'Ask the agent for the deposit certificate', href, tone: !due || due < on ? 'danger' : 'warning', alert: true, open: 'Open tenancy',
+      });
+    }
+    if (t.status === 'current' && within(t.fixed_term_end, w.fixedTermDays)) {
+      add('renewal_due', 'tenancy', t, {
+        key: `renewal_tenancy${unprotected ? '_term' : ''}:${t.id}`, due_on: t.fixed_term_end,
+        title: `${t.fixed_term_end < on ? 'Fixed term ended' : 'Fixed term ending'} · ${t.property_name}`,
+        detail: 'Renew, go periodic or review the rent', href,
+        tone: tone(t.fixed_term_end, w.tenancyAlertDays), alert: within(t.fixed_term_end, w.tenancyAlertDays), open: 'Open tenancy',
+      });
+    }
+  }
+  for (const f of contacts) {
+    add('follow_up', 'contact', { id: f.contact_id }, {
+      key: `follow_up:${f.contact_id}`, due_on: f.due, title: `Follow up · ${f.name}`, detail: [f.kind, f.company].filter(Boolean).join(' · '),
+      href: at('contact', f.contact_id), tone: f.due < on ? 'warning' : 'neutral', alert: f.due <= on,
+    });
+  }
+  for (const p of payments.filter((r) => r.status === 'missing')) {
+    const due = p.period_end || p.received_on;
+    add('payment_missing', 'statement', { id: p.statement_id, entity_id: p.entity_id }, {
+      key: `payment_missing:${p.statement_id}:${p.entity_id}`, due_on: due, title: `Agent payment missing · ${p.entity_name}`,
+      detail: `£${Number(p.amount).toFixed(2)} on the statement, not in the bank`, href: '#/finance/bank', tone: 'danger', alert: true,
+    });
+  }
+  return items.sort((a, b) => (a.due_on || '').localeCompare(b.due_on || '') || a.title.localeCompare(b.title));
+}
+
+/** SQL limiting `alias`.property_id to a scope. With a scope, unlinked rows are left out. */
+function propertyScope(alias, { ids, propertyId }, params) {
+  if (propertyId) return ` AND ${alias}.property_id = $${params.push(propertyId)}`;
+  return ids ? ` AND ${alias}.property_id IN (SELECT id FROM properties WHERE entity_id = ANY($${params.push(ids)}))` : '';
+}
+
+/** Open incoming emails flagged for attention or whose reminder has arrived (owner only). */
+export async function attentionEmails(db, { ids = null, propertyId = null, limit = 60 } = {}) {
+  const params = [];
+  const scope = propertyScope('e', { ids, propertyId }, params);
+  return (await db.query(
+    `SELECT e.id, e.subject, e.from_address, e.from_name, e.received_at, e.created_at, e.needs_attention, e.attention_level,
+            e.attention_reason, e.remind_at, e.summary, e.property_id, e.contact_id, p.name AS property_name, p.entity_id AS property_entity_id
+       FROM emails e LEFT JOIN properties p ON p.id = e.property_id
+      WHERE e.direction = 'in' AND NOT e.resolved AND e.status NOT IN ('done', 'ignored')
+        AND (e.needs_attention OR e.remind_at IS NOT NULL) AND (e.remind_at IS NULL OR e.remind_at <= now())${scope}
+      ORDER BY coalesce(e.remind_at, e.received_at) DESC LIMIT ${Math.min(500, limit)}`, params)).rows;
+}
+
+/** Recipe runs waiting for a decision or flagged by the AI review (owner only). */
+export async function attentionRuns(db, { ids = null, propertyId = null, limit = 30 } = {}) {
+  const params = [];
+  const scope = propertyScope('rr', { ids, propertyId }, params);
+  return (await db.query(
+    `SELECT rr.id, rr.status, rr.ai_review, rr.property_id, rr.started_at, rr.updated_at, r.name AS recipe_name,
+            p.name AS property_name, p.entity_id AS property_entity_id
+       FROM recipe_runs rr LEFT JOIN recipes r ON r.id = rr.recipe_id LEFT JOIN properties p ON p.id = rr.property_id
+      WHERE rr.status NOT IN ('cancelled', 'expired')
+        AND (rr.status = 'awaiting_approval' OR rr.ai_review->>'important' = 'true')${scope}
+      ORDER BY rr.updated_at DESC LIMIT ${limit}`, params)).rows;
+}

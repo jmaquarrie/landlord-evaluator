@@ -2,26 +2,32 @@ import {useState,useEffect} from 'react';
 import {api} from '../api.js';
 import {Button} from '../../components/ui.jsx';
 
+// An action waits 20 seconds before it runs, so a quiet screen still checks often enough to leave
+// time to pause one that started elsewhere. One started here shows at once (`nectar:actions`).
+const ACTIVE_MS=2000, QUIET_MS=5000;
+
 export default function Countdowns(){
   const [items,setItems]=useState([]);
   const [now,setNow]=useState(Date.now);
   const [error,setError]=useState('');
   useEffect(()=>{
-    let closed=false,timer,busy=false;
+    let closed=false,timer,busy=false,wait=QUIET_MS;
     async function poll(){
       clearTimeout(timer);
       if(document.hidden || busy || closed) return;
       busy=true;
       try{
         const response=await api.get('/api/runs/countdowns');
+        wait=response.rows.length ? ACTIVE_MS : QUIET_MS;
         if(!closed) setItems(response.rows.map(row=>({...row,end:Date.now()+Date.parse(row.countdown_until)-response.now})));
       }catch{ if(!closed) setItems([]); }
       busy=false;
-      if(!closed && !document.hidden) timer=setTimeout(poll,2000);
+      if(!closed && !document.hidden) timer=setTimeout(poll,wait);
     }
     document.addEventListener("visibilitychange",poll);
+    window.addEventListener('nectar:actions',poll);
     poll();
-    return ()=>{closed=true;clearTimeout(timer);document.removeEventListener("visibilitychange",poll);};
+    return ()=>{closed=true;clearTimeout(timer);document.removeEventListener("visibilitychange",poll);window.removeEventListener('nectar:actions',poll);};
   },[]);
   useEffect(()=>{
     if(!items.length) return;

@@ -1,4 +1,6 @@
+import { FULL_ACCESS } from './access.js';
 import { chatJson } from './ai.js';
+import { dueItems } from './attention.js';
 import { booksReport } from './books.js';
 import { badRequest } from './errors.js';
 import { booksEntities, booksLines } from './freeagentMirror.js';
@@ -281,24 +283,19 @@ async function monthlyPerformanceMetrics(db, { on = today(), scopeType = 'all', 
     entityIds = (await db.query('SELECT id FROM entities WHERE archived_at IS NULL ORDER BY name')).rows.map((r) => r.id);
   }
 
-  const [curBooks, prevBooks, nw, renewals, overdueRow, complianceRow] = await Promise.all([
+  const [curBooks, prevBooks, nw, renewals, due] = await Promise.all([
     booksReport(db, { from: monthStart, to: on, entityIds }),
     booksReport(db, { from: prevStart, to: prevEnd, entityIds }),
     netWorth(db, { at: on, entityIds }),
     propertyId
       ? upcomingLoanRenewals(db, { propertyId, days: 180, on })
       : upcomingLoanRenewals(db, { entityIds, days: 180, on }),
-    propertyId
-      ? db.query('SELECT count(*)::int AS n FROM tasks t JOIN projects p ON p.id = t.project_id WHERE p.deleted_at IS NULL AND t.done_at IS NULL AND t.due_on < $1 AND p.property_id = $2', [on, propertyId])
-      : scope.scopeType === 'entity'
-        ? db.query('SELECT count(*)::int AS n FROM tasks t JOIN projects p ON p.id = t.project_id WHERE p.deleted_at IS NULL AND t.done_at IS NULL AND t.due_on < $1 AND p.entity_id = $2', [on, entityIds[0]])
-        : db.query('SELECT count(*)::int AS n FROM tasks WHERE project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL) AND done_at IS NULL AND due_on < $1', [on]),
-    propertyId
-      ? db.query("SELECT count(*)::int AS n FROM compliance_items WHERE property_id = $2 AND status <> 'not_needed' AND (status = 'missing' OR next_due < $1)", [on, propertyId])
-      : scope.scopeType === 'entity'
-        ? db.query("SELECT count(*)::int AS n FROM compliance_items c JOIN properties p ON p.id = c.property_id WHERE p.entity_id = $2 AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due < $1)", [on, entityIds[0]])
-        : db.query("SELECT count(*)::int AS n FROM compliance_items WHERE status <> 'not_needed' AND (status = 'missing' OR next_due < $1)", [on]),
+    dueItems(db, { access: FULL_ACCESS, entityId: scope.scopeType === 'entity' ? entityIds[0] : null, propertyId, now: new Date(`${on}T12:00:00Z`) }),
   ]);
+
+  // The same rules as Today and the bell (attention.js).
+  const overdueTasks = due.filter((i) => i.type === 'task_due' && i.due_on < on).length;
+  const complianceIssues = due.filter((i) => i.type === 'compliance' && i.tone === 'danger').length;
 
   if (propertyId) {
     const curProp = curBooks.properties.find((p) => p.property_id === propertyId) || { income: 0, costs: 0, net: 0, capital: 0 };
@@ -325,8 +322,8 @@ async function monthlyPerformanceMetrics(db, { on = today(), scopeType = 'all', 
       equity: propNw?.equity ?? 0,
       ltv: propNw?.ltv ?? null,
       loanRenewalsNext180Days: renewals.length,
-      overdueTasks: overdueRow.rows[0]?.n || 0,
-      complianceIssues: complianceRow.rows[0]?.n || 0,
+      overdueTasks,
+      complianceIssues,
       unexplainedBankLines: curBooks.unexplained.count,
     };
   }
@@ -352,8 +349,8 @@ async function monthlyPerformanceMetrics(db, { on = today(), scopeType = 'all', 
     equity: nw.household.equity,
     ltv: nw.household.ltv,
     loanRenewalsNext180Days: renewals.length,
-    overdueTasks: overdueRow.rows[0]?.n || 0,
-    complianceIssues: complianceRow.rows[0]?.n || 0,
+    overdueTasks,
+    complianceIssues,
     unexplainedBankLines: curBooks.unexplained.count,
   };
 }
