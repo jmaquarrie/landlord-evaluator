@@ -56,7 +56,7 @@ function formatTime(iso) {
   }
 }
 
-function formatFullTime(iso) {
+export function formatFullTime(iso) {
   try {
     return new Date(iso).toLocaleString('en-GB', {
       day: '2-digit',

@@ -9,6 +9,7 @@ import { useRoute } from './router.js';
 import { Button, Modal, Tag, TextInput, cx, IconButton, TextButton, Heading, Glyph, tabClass, useTabInView, Input } from './components/ui.jsx';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
+import { logEvent } from './os/appLog.js';
 import { AccountMenu } from './os/Account.jsx';
 import { ActionsMenu, SectionBarContext, SignInLink } from './os/components.jsx';
 import { sectionBarFor } from './lib/sectionNav.js';
@@ -58,6 +59,7 @@ const DashboardsPage = lazy(() => import('./os/pages/DashboardsPage.jsx'));
 const ReportBuilderPage = lazy(() => import('./os/pages/ReportBuilderPage.jsx'));
 const CallsInboxPage = lazy(() => import('./os/pages/CallsInboxPage.jsx'));
 const HistoryPage = lazy(() => import('./os/pages/HistoryPage.jsx'));
+const LogsPage = lazy(() => import('./os/pages/LogsPage.jsx'));
 const StatementPage = lazy(() => import('./os/pages/StatementsPage.jsx'));
 const SettingsPage = lazy(() => import('./os/pages/SettingsPage.jsx'));
 const LenderPackPage = lazy(() => import('./os/pages/LenderPackPage.jsx'));
@@ -218,6 +220,7 @@ class PageErrorBoundary extends Component {
   }
   componentDidCatch(error, info) {
     console.error('Page render error:', error, info);
+    logEvent(`Page error: ${error?.message || error}`, { level: 'error', details: { stack: error?.stack, component: info?.componentStack } });
   }
   render() {
     if (this.state.error) {
@@ -635,7 +638,7 @@ function Sidebar({ active: here, onNavigate }) {
   }, []);
   const summary=useResearchSummary(session.isOwner);
   const count=summary.data?.newCount || 0;
-  const badge=count>0 && <span className="ml-auto rounded-full bg-brand-bright px-2 text-xs font-bold text-ink">{count}</span>;
+  const badge=count>0 && <span className="chip ml-auto bg-brand-bright text-ink">{count}</span>;
   const leave = () => { setMenu(null); onNavigate?.(); };
   const item = (n) => (
     <a
@@ -1524,6 +1527,7 @@ function MobileBottomNav({ active, onOpenMore }) {
 
 /** Section title, every page in the section, then related settings (F-259). Styled like the Deals bar. */
 /**
+ * On a phone the tabs are always one line in their own box, and the page's buttons sit under the box.
  * One bar per page: section title, its tabs, then the page's own (i) hint and buttons (PageHeader
  * puts them in the two slots) and links to related settings.
  */
@@ -1531,7 +1535,8 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
   const tabbed = bar.tabs.length > 1;
   const strip = useTabInView(bar.tabs.find((t) => t.active)?.href, window.location.hash);
   return (
-    <div className="panel mb-3 flex flex-wrap items-center gap-x-2 px-2.5 sm:flex-nowrap sm:gap-x-3 sm:px-3 no-print">
+    <div className="sm:panel mb-3 space-y-2 no-print sm:flex sm:items-center sm:gap-x-3 sm:space-y-0 sm:px-3">
+      <div className="panel flex items-center gap-x-2 px-2.5 sm:contents">
       <Heading as="h1" size="title" className={cx('shrink-0 py-2', tabbed && 'hidden sm:block')}>{bar.title}</Heading>
       {tabbed && (
         <nav ref={strip} aria-label={bar.title} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
@@ -1551,14 +1556,16 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
         </nav>
       )}
       <span ref={setInfoSlot} className="flex shrink-0 items-center empty:hidden" />
-      <div ref={setActionsSlot} className={cx('action-row flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden sm:order-none sm:ml-auto sm:w-auto sm:py-1.5', tabbed ? 'order-last w-full pb-2' : 'ml-auto py-1.5')} />
+      <span className="hidden flex-1 sm:block" />
       {bar.extras.length > 0 && (
-        <span className={cx('flex shrink-0 items-center sm:ml-0 [div:empty+&]:ml-auto', tabbed && 'ml-auto')}>
+        <span className="ml-auto flex shrink-0 items-center sm:order-last sm:ml-0">
           {bar.extras.map((x) => (
             <IconButton key={x.href} href={x.href} icon="settings" label={x.label} />
           ))}
         </span>
       )}
+      </div>
+      <div ref={setActionsSlot} className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden sm:shrink-0 sm:py-1.5" />
     </div>
   );
 }
@@ -1696,7 +1703,7 @@ function Shell() {
     case 'dashboards': page = <DashboardsPage id={id} />; break;
     case 'reports': page = <ReportBuilderPage id={id} />; break;
     case 'calls': page = <CallsInboxPage id={id} />; break;
-    case 'history': page = <HistoryPage />; break;
+    case 'history': page = id === 'logs' ? <LogsPage /> : <HistoryPage />; break;
     case 'statement': page = <StatementPage id={id} />; break;
     case 'settings': page = <SettingsPage section={id} />; break;
     default: page = <TodayPage />;

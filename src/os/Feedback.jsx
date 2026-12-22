@@ -89,7 +89,7 @@ export function FeedbackItem({ item, onSaved, onDeleted, showPage = false }) {
           <span className="shrink-0 font-mono text-2xs text-muted">F-{item.number}</span>
           <span className={cx('min-w-0 flex-1 truncate', ['done','dropped'].includes(item.status) && 'text-muted line-through decoration-muted/40')}>{item.body}</span>
           {showPage && item.context && <span className="hidden shrink-0 truncate text-xs text-muted sm:block sm:max-w-[240px]">{item.context}</span>}
-          {item.status !== 'open' && <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-2xs font-medium', item.status === 'done' ? 'bg-emerald-50 text-emerald-700' : 'bg-paper text-muted')}>{item.status==='uat' ? item.uat_result || 'Pending' : item.status}</span>}
+          {item.status !== 'open' && <span className={cx('chip shrink-0', item.status === 'done' ? 'bg-emerald-50 text-emerald-700' : 'bg-paper text-muted')}>{item.status==='uat' ? item.uat_result || 'Pending' : item.status}</span>}
         </button>
       </li>
     );

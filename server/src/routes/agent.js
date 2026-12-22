@@ -23,6 +23,7 @@ import { insights } from '../domain/insights.js';
 import { allowance, budgetStatus, logUsage } from '../domain/ai.js';
 import { askDocuments, reindexAll, searchDocuments } from '../domain/documents.js';
 import { ocrAvailable } from '../domain/ocr.js';
+import { checkCall } from '../domain/callRequests.js';
 import { afterDone, runChasers } from '../domain/chasers.js';
 import { getRecord } from '../domain/records.js';
 import { RECORD_TYPE_PATHS } from '../domain/resources.js';
@@ -96,7 +97,11 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
   app.post('/api/approvals', async (req, reply) => {
     requireOwner(accessOf(req));
     if (['engagement','workshop_agent'].includes(req.body?.record_type)) throw forbidden('Use the relevant owner workflow to request this approval.');
-    const a = await createApproval(db, req.body || {}, { actor: actorOf(req), notify: notifier });
+    // Nothing carries out a loosely worded call or text once approved, so say how to ask for one that works.
+    const b = req.body || {};
+    if (['other', 'message'].includes(b.kind) && b.record_type !== 'recipe_run' && (/^(place |make |a )?(phone |telephone )?(call|ring|phone)\b/i.test(String(b.title || '').trim()) || /(^|_)call(_|$)/i.test(String(b.payload?.action || ''))))
+      throw badRequest('Ask for a phone call with kind "call" and payload {contactId, brief} (the propose_call tool). NectarOS rings as soon as the owner approves.');
+    const a = await createApproval(db, b, { actor: actorOf(req), notify: notifier });
     reply.code(201);
     return a;
   });
@@ -124,10 +129,11 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     const viaHa = sameSecret(req.headers['x-approval-token'], approvalToken);
     if (access.automation && !viaHa) throw forbidden('Approvals need a person: sign in, or use the phone callback (X-Approval-Token)');
     const actor = viaHa && access.automation ? `${access.actor} (phone)` : actorOf(req);
+    await checkCall(db, req.params.id, req.body || {}, { env: env || process.env });
     const a = await decide(db, req.params.id, req.body || {}, { actor });
     // Items the app carries out itself (e.g. explaining a bank line in FreeAgent) run straight away.
     if (a.status === 'approved' && a.executor === 'app') {
-      const out = await runAppExecutor(db, a, { freeagent, fetchImpl, env:env||process.env, actor });
+      const out = await runAppExecutor(db, a, { freeagent, fetchImpl, env:env||process.env, actor, askAi });
       if (a.payload?.action === 'start_maintenance') await followJobs();
       return out;
     }

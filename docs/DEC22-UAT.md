@@ -12,7 +12,7 @@ Use a test property and your own account. Record pass or fail in Settings → En
 
 - **F-311, F-312** Add an upper floor. Check for dashed walls underneath. Drag a room label with Select or Room, undo, redo, save and reload. Check that the walls and maintenance pins stayed put.
 - **F-313, F-326** Check Activity is last and the Emails heading has padding.
-- **F-314** Choose Buy with mortgage directly. On a £120,000 purchase, 30% means £36,000 deposit and £84,000 borrowed before fees. Lower the rent and check the warning without changing the deposit. Switch back to refinance to check separate BRR assumptions.
+- **F-314** Choose Keep mortgage. On a £120,000 purchase, 30% means £36,000 deposit and £84,000 borrowed before fees. Lower the rent and check the warning without changing the deposit. Switch back to refinance to check separate BRR assumptions.
 - **F-325** Open a property from Finance and compare Money for the same period. Both screens use posted books entries. A bank transaction still needs a linked property explanation to count against that property.
 
 ## Finance

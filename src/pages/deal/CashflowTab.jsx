@@ -42,7 +42,7 @@ export default function CashflowTab({ deal, a, update }) {
   );
   const left = brr.moneyLeftIn;
   const breakEven = useMemo(() => breakEvenRent(inputs, A), [inputs, A]);
-  const duringWorks = brr.months > 0 ? (brr.holding + (A.bridging.use ? brr.bridgeInterest : 0)) / brr.months : 0;
+  const duringWorks = brr.months > 0 ? (brr.holding + brr.bridgeInterest) / brr.months : 0;
 
   const lines = [
     ['Voids', -y.voids],
@@ -130,7 +130,7 @@ export default function CashflowTab({ deal, a, update }) {
           <div className="panel-inset px-4 py-3 text-sm text-muted">
             {brr.directMortgage
               ? 'Direct mortgage (no refinance): mortgage starts on day 1 with no bridging interest or holding period.'
-              : <>During works: about <strong className="text-ink">{gbp(duringWorks)}/mo</strong> in holding costs{A.bridging.use ? ' and bridging interest (rolled up into the bridge)' : ''}. It's already counted in money left in.</>}
+              : <>During works: about <strong className="text-ink">{gbp(duringWorks)}/mo</strong> in holding costs{brr.bridge > 0 && (brr.purchaseMode === 'remortgage' ? ' and mortgage interest' : ' and bridging interest (rolled up into the bridge)')}. It's already counted in money left in.</>}
           </div>
         </div>
       </div>

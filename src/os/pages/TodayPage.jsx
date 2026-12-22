@@ -199,14 +199,14 @@ function TodayBriefing() {
             </div>
             <div className="flex flex-wrap gap-1.5 text-2xs tabular-nums">
               <span
-                className="rounded-full border border-line bg-white px-2.5 py-0.5 font-medium text-muted"
+                className="chip border border-line bg-white text-muted"
                 title={`Entity reserves (${money(totalReserve)}) + active project commitments (${money(totalCommitted)})`}
               >
                 Reserved: <strong className="text-ink">{money(totalReservedAndCommitted)}</strong>
               </span>
               <span
                 className={cx(
-                  'rounded-full border px-2.5 py-0.5 font-semibold',
+                  'chip border',
                   knownForecasts.length > 0 && totalAvailable < 0
                     ? 'border-rose-200 bg-rose-50 text-rose-700'
                     : 'border-emerald-200 bg-emerald-50 text-emerald-700',
@@ -291,12 +291,12 @@ function TodayBriefing() {
       {(alertCount > 0 || waiting.length > 0) && (
         <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-2 text-xs">
           {alertCount > 0 && (
-            <a href="#/dashboards" className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-medium text-amber-800 hover:border-amber-300">
+            <a href="#/dashboards" className="chip border border-amber-200 bg-amber-50 text-amber-800 hover:border-amber-300">
               {alertCount} portfolio alert{alertCount === 1 ? '' : 's'}
             </a>
           )}
           {waiting.length > 0 && (
-            <a href="#/email" className="inline-flex items-center gap-1 rounded-full border border-line bg-paper px-2.5 py-0.5 font-medium text-ink hover:border-brand">
+            <a href="#/email" className="chip border border-line bg-paper text-ink hover:border-brand">
               {waiting.length} waiting on reply
             </a>
           )}

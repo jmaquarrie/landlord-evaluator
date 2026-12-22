@@ -312,7 +312,7 @@ function Contacts({ initialTab = 'contacts' }) {
     if (col?.def) return formatCustom(col.def, c.custom?.[col.def.key]);
     switch (key) {
       case 'kind':
-        return <span className={cx('rounded-full px-2.5 py-0.5 text-xs font-medium', KIND_TONE[c.kind] || 'bg-paper text-ink/80')}>{c.kind}</span>;
+        return <span className={cx('chip', KIND_TONE[c.kind] || 'bg-paper text-ink/80')}>{c.kind}</span>;
       case 'company': {
         const co = companyFor(c);
         const label = co?.name || c.company;
@@ -333,7 +333,7 @@ function Contacts({ initialTab = 'contacts' }) {
       case 'tags':
         return c[key]?.length ? (
           <span className="flex flex-wrap gap-1">
-            {c[key].map((t) => <span key={t} className={cx('rounded-full px-2 py-0.5 text-xs font-medium', key === 'trades' ? 'bg-amber-50 text-amber-800' : 'bg-paper text-ink/80')}>{t}</span>)}
+            {c[key].map((t) => <span key={t} className={cx('chip', key === 'trades' ? 'bg-amber-50 text-amber-800' : 'bg-paper text-ink/80')}>{t}</span>)}
           </span>
         ) : '—';
       case 'updated_at':
@@ -398,7 +398,7 @@ function Contacts({ initialTab = 'contacts' }) {
                     <div className="flex shrink-0 items-center gap-1">
                       <a
                         href={companyHref(co)}
-                        className="rounded-full bg-paper px-2 py-0.5 text-2xs font-semibold tabular-nums text-brand ring-1 ring-inset ring-line hover:bg-brand-soft"
+                        className="chip bg-paper tabular-nums text-brand ring-1 ring-inset ring-line hover:bg-brand-soft"
                         title="Attached contacts"
                       >
                         {count}
@@ -408,12 +408,12 @@ function Contacts({ initialTab = 'contacts' }) {
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
                     {co.kind && (
-                      <span className={cx('rounded-full px-2 py-0.5 text-2xs font-medium', KIND_TONE[co.kind] || 'bg-paper text-ink/80')}>
+                      <span className={cx('chip', KIND_TONE[co.kind] || 'bg-paper text-ink/80')}>
                         {co.kind}
                       </span>
                     )}
                     {co.tags?.map((t) => (
-                      <span key={t} className="rounded-full bg-paper px-2 py-0.5 text-2xs font-medium text-ink/80">
+                      <span key={t} className="chip bg-paper text-ink/80">
                         {t}
                       </span>
                     ))}
@@ -482,7 +482,7 @@ function Contacts({ initialTab = 'contacts' }) {
                     </td>
                     <td className="whitespace-nowrap">
                       {co.kind ? (
-                        <span className={cx('rounded-full px-2 py-0.5 text-2xs font-medium', KIND_TONE[co.kind] || 'bg-paper text-ink/80')}>{co.kind}</span>
+                        <span className={cx('chip', KIND_TONE[co.kind] || 'bg-paper text-ink/80')}>{co.kind}</span>
                       ) : '—'}
                     </td>
                     <td className="whitespace-nowrap tabular-nums">
@@ -506,7 +506,7 @@ function Contacts({ initialTab = 'contacts' }) {
                     <td className="whitespace-nowrap">
                       {co.tags?.length ? (
                         <span className="flex flex-wrap gap-1">
-                          {co.tags.map((t) => <span key={t} className="rounded-full bg-paper px-2 py-0.5 text-2xs font-medium text-ink/80">{t}</span>)}
+                          {co.tags.map((t) => <span key={t} className="chip bg-paper text-ink/80">{t}</span>)}
                         </span>
                       ) : '—'}
                     </td>
@@ -776,7 +776,7 @@ function Contacts({ initialTab = 'contacts' }) {
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
                           {c.kind && (
-                            <span className={cx('rounded-full px-2 py-0.5 text-2xs font-medium', KIND_TONE[c.kind] || 'bg-paper text-ink/80')}>
+                            <span className={cx('chip', KIND_TONE[c.kind] || 'bg-paper text-ink/80')}>
                               {c.kind}
                             </span>
                           )}
@@ -799,12 +799,12 @@ function Contacts({ initialTab = 'contacts' }) {
                         {(c.trades?.length > 0 || c.tags?.length > 0) && (
                           <div className="flex flex-wrap gap-1">
                             {(c.trades || []).map((t) => (
-                              <span key={t} className="rounded-full bg-amber-50 px-2 py-0.5 text-2xs font-medium text-amber-800">
+                              <span key={t} className="chip bg-amber-50 text-amber-800">
                                 {t}
                               </span>
                             ))}
                             {(c.tags || []).map((t) => (
-                              <span key={t} className="rounded-full bg-paper px-2 py-0.5 text-2xs font-medium text-ink/80">
+                              <span key={t} className="chip bg-paper text-ink/80">
                                 {t}
                               </span>
                             ))}

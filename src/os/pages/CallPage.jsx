@@ -626,7 +626,7 @@ function OneShotCallScreen() {
                           <a
                             key={idx}
                             href={a.href}
-                            className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-2xs font-semibold text-brand ring-1 ring-inset ring-brand/20 hover:underline"
+                            className="chip bg-brand-soft text-brand ring-1 ring-inset ring-brand/20 hover:underline"
                           >
                             {a.label}
                           </a>

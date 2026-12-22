@@ -394,18 +394,18 @@ export default function DealBoard({ rows }) {
                     {hasPct && (
                       <span
                         title={`${meta.completionPct}% completion`}
-                        className="inline-flex h-5 shrink-0 items-center rounded-full border border-line bg-white/90 px-1.5 text-2xs font-semibold tabular-nums text-ink"
+                        className="chip shrink-0 border border-line bg-white/90 tabular-nums text-ink"
                       >
                         {meta.completionPct}%
                       </span>
                     )}
                     {meta?.won && (
-                      <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-emerald-100 px-1.5 text-2xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-500/25">
+                      <span className="chip shrink-0 bg-emerald-100 text-emerald-800 ring-1 ring-inset ring-emerald-500/25">
                         Won
                       </span>
                     )}
                     {meta?.closed && (
-                      <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-slate-200/80 px-1.5 text-2xs font-semibold text-slate-700">
+                      <span className="chip shrink-0 bg-slate-200/80 text-slate-700">
                         Closed
                       </span>
                     )}

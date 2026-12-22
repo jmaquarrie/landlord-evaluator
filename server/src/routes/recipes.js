@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { sequenceRecipe } from '../../../src/lib/sequence.js';
 import { chatJson } from '../domain/ai.js';
 import { createApproval, decide } from '../domain/approvals.js';
+import { checkCall } from '../domain/callRequests.js';
+import { runAppExecutor } from '../domain/executors.js';
+import { freeagentConfig } from '../domain/freeagent.js';
 import { contactsWithoutAsking } from '../domain/recipes/askFirst.js';
 import { resolveAiForFunction } from '../domain/hermes.js';
 import { planCallNextStep } from '../domain/nextStepAi.js';
@@ -1335,7 +1338,8 @@ export default async function recipeRoutes(
     try {
       const existing = (await db.query('SELECT * FROM approvals WHERE id = $1', [approvalId])).rows[0];
       if (!existing) throw new HttpError(404, 'Approval not found');
-      const approval = await decide(
+      await checkCall(db, approvalId, { decision }, { env });
+      let approval = await decide(
         db,
         approvalId,
         {
@@ -1346,6 +1350,11 @@ export default async function recipeRoutes(
         { actor: 'telegram' },
       );
 
+      // The app carries these out itself, the same as when they are approved on Today.
+      if (approval.status === 'approved' && approval.executor === 'app') {
+        approval = await runAppExecutor(db, approval, { freeagent: freeagentConfig(env), fetchImpl, env, actor: 'telegram', askAi });
+        if (approval.status === 'failed') throw new HttpError(400, approval.result?.error || 'It was approved but could not be done.');
+      }
       if (approval.record_type === 'recipe_run') {
         const wokenRun = await onRecipeApprovalDecided(db, approval, { actor: 'telegram' });
         if (wokenRun && ['running', 'waiting'].includes(wokenRun.status)) {

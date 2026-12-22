@@ -3,7 +3,7 @@ import RecordRecipe from '../os/components/RecordRecipe.jsx';
 import { useMemo, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
-import { gbpK, pct } from '../lib/format.js';
+import { gbp, gbpK, pct } from '../lib/format.js';
 import { dealStages } from '../lib/defaults.js';
 import { api,serverConfigured } from '../os/api.js';
 import { confirmDialog } from '../os/ConfirmDialog.jsx';
@@ -188,7 +188,7 @@ export default function DealPage({ id, tab = 'brr' }) {
       </ol>
 
       {a.needsAppraisal?<Notice tone="warning">
-        <a href={'#/deal/'+deal.id+'/brr'} className="font-semibold underline">Finish the appraisal</a> · Enter {a.missing.map(k=>({purchasePrice:'purchase price',rent:'monthly rent',arv:'value after works',refurbCost:'refurb cost',monthsToRefi:'months to refinance (under BRR › Deal inputs, or select direct mortgage)'})[k]).join(', ')}.
+        <a href={'#/deal/'+deal.id+'/brr'} className="font-semibold underline">Finish the appraisal</a> · Enter {a.missing.map(k=>({purchasePrice:'purchase price',rent:'monthly rent',arv:'value after works',refurbCost:'refurb cost',monthsToRefi:'months to refinance (under BRR › Deal inputs, or choose Keep mortgage)'})[k]).join(', ')}.
         {' '}Check any missing listing details before making an offer.
       </Notice>:<div className="grid grid-cols-2 gap-2 md:grid-cols-5">
         <Stat
@@ -196,7 +196,7 @@ export default function DealPage({ id, tab = 'brr' }) {
           label="Money left in"
           value={gbpK(a.brr.moneyLeftIn)}
           tone={a.brr.directMortgage ? 'neutral' : (a.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'success' : 'danger')}
-          hint={a.brr.directMortgage ? 'Day-1 mortgage (no refi)' : `Target ≤ ${gbpK(buyBox.maxLeftIn)}`}
+          hint={a.brr.directMortgage ? 'Mortgage kept, no refinance' : `Target ≤ ${gbpK(buyBox.maxLeftIn)}`}
         />
         {a.brr.directMortgage ? (
           <Stat
@@ -218,7 +218,7 @@ export default function DealPage({ id, tab = 'brr' }) {
         ) : (
           <Stat
             label="Max offer"
-            value={a.maxOffer ? gbpK(a.maxOffer) : '—'}
+            value={a.maxOffer ? gbp(a.maxOffer) : '—'}
             tone={a.maxOffer >= (deal.askingPrice || 0) ? 'success' : 'neutral'}
             hint={deal.askingPrice ? `${a.maxOffer >= deal.askingPrice ? 'At or above' : pct(1 - a.maxOffer / deal.askingPrice, 0) + ' below'} asking` : ''}
           />

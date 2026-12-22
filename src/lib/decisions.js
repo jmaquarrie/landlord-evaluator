@@ -67,6 +67,7 @@ export function decisionReason(item) {
       return 'Check the draft before it goes to ' + recipient + more + '.';
     }
   }
+  if (p.action === 'place_call') return `NectarOS rings ${p.name} as soon as you press Call now.`;
   if (p.action === 'record_change')
     return p.operation === 'create'
       ? 'Check the proposed details before creating this record.'

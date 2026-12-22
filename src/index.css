@@ -189,21 +189,40 @@ html { scroll-padding-top: 3.5rem; }
 [data-folded="true"] > :not(:first-child) { display: none; }
 [data-folded="true"] > :first-child { margin-bottom: 0; }
 
-/* Status bubbles beside header buttons are as tall as the buttons (F-253). Phones keep them small. */
-@media (min-width: 640px) {
-  .action-row .chip {
-    height: 2rem;
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
-    font-size: 12px;
-    line-height: 1;
-  }
+/* Every status, tag and count bubble is this one size. Screens choose only its colours. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 1.25rem;
+  padding: 0 0.5rem;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: normal;
+  white-space: nowrap;
 }
-
-/* Remove buttons inside a tag or pill stay the height of its text. */
-:is(.chip, .rounded-full) > .icon-button {
+/* A flex box can't end long text with "…". */
+.chip.truncate {
+  display: inline-block;
+  line-height: 1.25rem;
+}
+/* Buttons inside one never make it taller. Their press area is bigger than they look. */
+.chip > .icon-button {
+  position: relative;
   height: 1rem;
   width: 1rem;
+}
+.chip > .icon-button:last-child {
+  margin-right: -0.25rem;
+}
+.chip > .icon-button::after {
+  content: '';
+  position: absolute;
+  inset: -0.5rem -0.25rem;
 }
 
 /* Anything that folds open in text: one arrow, one weight. */

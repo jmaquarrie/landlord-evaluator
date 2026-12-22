@@ -427,17 +427,17 @@ function CallsInboxView({ routeCallId }) {
                             {attr.who}
                           </span>
                           {c.property_name && (
-                            <span className="max-w-[120px] truncate rounded-full border border-line bg-white px-1.5 py-0 text-2xs font-medium text-brand">
+                            <span className="chip max-w-[120px] truncate border border-line bg-white text-brand">
                               {c.property_name}
                             </span>
                           )}
                           {c.task_count > 0 && (
-                            <span className="rounded-full bg-paper px-1.5 py-0 text-2xs font-medium text-ink/75">
+                            <span className="chip bg-paper text-ink/75">
                               {c.task_count} {c.task_count === 1 ? 'task' : 'tasks'}
                             </span>
                           )}
                           {c.note_count > 0 && (
-                            <span className="rounded-full bg-paper px-1.5 py-0 text-2xs font-medium text-ink/75">
+                            <span className="chip bg-paper text-ink/75">
                               {c.note_count} {c.note_count === 1 ? 'note' : 'notes'}
                             </span>
                           )}

@@ -485,7 +485,7 @@ export function RecordFiles({
         <div className="flex min-w-0 items-center gap-1.5">
           <Heading size="label" className="truncate">{title}</Heading>
           {count > 0 && (
-            <span className="rounded-full bg-paper px-1.5 py-0.5 text-2xs font-medium tabular-nums text-muted">
+            <span className="chip bg-paper tabular-nums text-muted">
               {count}
             </span>
           )}

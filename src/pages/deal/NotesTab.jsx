@@ -38,7 +38,7 @@ export default function NotesTab({ deal, a, update }) {
   return (
     <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
       <div className="space-y-3 sm:space-y-4">
-        <Card title="Offers" subtitle={`Your max offer is ${a.maxOffer ? gbp(a.maxOffer) : '—'}.`}>
+        <Card title="Offers" subtitle={a.brr.directMortgage ? 'No max offer: this plan has no refinance.' : `Your max offer is ${a.maxOffer ? gbp(a.maxOffer) : '—'}.`}>
           <div className="flex items-end gap-2">
             <NumberInput className="flex-1" label="Offer amount" kind="money" value={amount} onChange={setAmount} />
             <Button variant="primary" onClick={addOffer}>

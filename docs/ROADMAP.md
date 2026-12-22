@@ -3,6 +3,7 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] Approving a call rings the contact (`callRequests.js`), from Ask, Today, the bell or Telegram. History › Logs shows the last 24 hours of app, server, background and outside activity (`logs.js`, migration 065). On phones, page buttons sit under the tabs.
 - [x] F-271–F-282. Floor plan bulldozer, right-click door swing, scroll zoom and maintenance that survives removals; service charge reports, a main property photo and created dates on maintenance; project buttons in one row; Ask 🤖 bubble; decisions on Today open their record. [Checks for the owner](DEC21-UAT.md#f-271f-282).
 - [x] Show sent and received email together on a newest-first dotted timeline. Expand or collapse each message and keep replies linked across sending inboxes.
 - [x] Link emails to portfolio properties, pipeline opportunities or inbox prospects. Show Check with Hermes only without configured email accounts. Group tags beside Actions with the property selector below, pick a reply account, write in a 15-row editor and collapse extra blank lines in displayed messages.
@@ -313,7 +314,7 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] Repairs followed from the agent's email to the paid invoice (`server/src/domain/maintenance.js`).
 - [x] One set of headings, buttons and menus, with a [style guide](ui/STYLE-GUIDE.md) checked by a test.
 - [x] The same for fields, tables, boxes, text sizes, icons and pop-ups; no browser pop-ups left.
-- [x] Email: one row of buttons, with property, tags and status on their own labelled lines. A whole conversation can be archived, with Undo.
+- [x] Email: one row of buttons, with property, tags and status below (one short line with Edit on a phone). A whole conversation can be archived, with Undo.
 - [ ] Tasks page: load long lists in pages.
 - [ ] Side panels: open a record beside its list.
 

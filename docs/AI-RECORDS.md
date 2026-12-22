@@ -25,7 +25,9 @@ Add a file with the clip in the message box, or paste or drop it. PDFs, Word, Ex
 
 Photos go to the agent you chat with. To stop that, turn off **Send photos to your AI model** under Scans in Settings. Scanned PDFs need the text reader (OCR), which the Docker image includes. Emails can't carry files yet.
 
-Ask has no action to send, call, text, approve, delete, or start a recipe. Settings › AI and Hermes › **Let Ask change records** switches the changes off.
+- “Call Sam about the quote” shows the number and what will be said. **Call now** rings them, within your call hours and limits. Nothing else does.
+
+Ask has no action to send, call, text, approve, delete, or start a recipe. It can only set up a call for you to press. Settings › AI and Hermes › **Let Ask change records** switches the changes off.
 
 This covers NectarOS. If you have given Hermes its own email or phone tools, NectarOS tells it not to use them but can't block them. Remove those tools from the agent you chat with if you want certainty.
 

@@ -283,7 +283,7 @@ function Workspace({projectId,taskId}) {
                       <Heading>
                         <a href={'#/project/'+p.id} className="hover:text-brand hover:underline">{p.name}</a>
                       </Heading>
-                      <span className="inline-flex h-5 items-center rounded-full border border-line bg-paper px-2 text-2xs font-semibold tabular-nums text-muted">
+                      <span className="chip border border-line bg-paper tabular-nums text-muted">
                         {filtered ? `${group.length} shown` : `${prog.done}/${prog.total}`}
                       </span>
                       <span className="text-xs text-muted">{session.entityById[p.entity_id]?.name}</span>

@@ -84,6 +84,7 @@ persona file (`SOUL.md`) or skills, add the same rule there so scheduled Hermes 
 | `find_contacts`, `log_contact_note` | Search contacts; add to a contact's timeline |
 | `search_documents`, `ask_documents` | Search uploaded documents; answer from them (free unless `useAi`) |
 | `list_approvals`, `propose` | The approval queue; propose an email, task, ledger change |
+| `propose_call` | Ask to ring one saved contact. NectarOS places the call when you approve |
 | `draft_chasers` | Certificate and repair chasers to the letting agent, into the queue |
 | `ai_allowance`, `log_ai_usage` | Check the monthly AI cap before a paid job; log the tokens after |
 | `cashflow` | Twelve-month forecast per entity |

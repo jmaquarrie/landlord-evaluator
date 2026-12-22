@@ -148,6 +148,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
   const [choices, setChoices] = useState({});
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState(null);
+  const [said, setSaid] = useState(null);
   const [snooze, setSnooze] = useState(null);
   const [now, setNow] = useState(Date.now);
   const skipSelfEventRef = useRef(false);
@@ -205,12 +206,13 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
   const sleeping = pending.filter(a => Date.parse(a.snoozed_until) > now)
     .sort((a,b) => Date.parse(a.snoozed_until) - Date.parse(b.snoozed_until));
   const items = pending.filter(a => !(Date.parse(a.snoozed_until) > now));
-  if (!list.error && pending.length === 0) return null;
+  if (!list.error && pending.length === 0) return said ? <div className="mb-3">{said}</div> : null;
   if (list.loading && !list.data) return null;
 
   const decide = async (approval, decision) => {
     setBusyId(approval.id);
     setError(null);
+    setSaid(null);
     try {
       const options = Array.isArray(approval.payload?.options) ? approval.payload.options : null;
       const selectedChoice = options?.length
@@ -222,6 +224,13 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
       });
       if (res?.status === 'failed') {
         setError(new Error(res.result?.error || 'The approved action failed. Check approval history.'));
+      } else if (res?.payload?.action === 'place_call' && res.status === 'done') {
+        setSaid(res.result?.simulated
+          ? <Notice tone="warning">Nobody was rung. Calls are set to simulated in <a className="underline" href="#/settings/recipes">Settings › Recipes</a>.</Notice>
+          : <Notice tone="success">Calling {res.payload.name} now. The summary appears in <a className="underline" href={`#/calls/${res.result?.callId || ''}`}>Calls</a> when it ends.</Notice>);
+      } else if (res?.status === 'approved' && ['hermes', 'n8n'].includes(res.executor) && res.payload?.action !== 'send_email') {
+        // The app can't do these itself, so never leave a silent approval that looks finished.
+        setSaid(<Notice>Approved and left for {res.executor === 'n8n' ? 'n8n' : 'Hermes'} to carry out. It stays under Approved in <a className="underline" href="#/settings/ai">approval history</a> until it reports back.</Notice>);
       }
       skipSelfEventRef.current = true;
       window.dispatchEvent(new Event('nectar:approvals'));
@@ -262,6 +271,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
         </div>
       </div>
 
+      {said && <div className="mb-2">{said}</div>}
       {snooze && pending.some(a => a.id === snooze.id) &&
         <DecisionSnooze item={snooze} busy={!!busyId} error={error} save={changeSnooze}
           close={() => { setSnooze(null); setError(null); }} />}
@@ -305,6 +315,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                         <strong>{Number(line.amount).toLocaleString('en-GB',{style:'currency',currency:'GBP'})}</strong>
                       </div>)}
                     </div>}
+                  {a.payload?.action === 'place_call' && <p className="mt-1 whitespace-pre-wrap text-sm">{a.payload.brief}</p>}
                   <DecisionDetails item={a}/>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -315,7 +326,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                     disabled={!!busyId}
                     onClick={() => decide(a, 'approve')}
                   >
-                    {isBusy ? 'Saving…' : a.payload?.action === 'send_email' ? 'Send' : 'Approve'}
+                    {a.payload?.action === 'place_call' ? (isBusy ? 'Calling…' : 'Call now') : isBusy ? 'Saving…' : a.payload?.action === 'send_email' ? 'Send' : 'Approve'}
                   </Button>
                   <Button
                     size="sm"
@@ -1382,7 +1393,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/company/${encodeURIComponent(call.resolved_company_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
+                      className="chip border border-line bg-white text-brand hover:underline"
                     >
                       {call.company_name || 'Company'}
                     </a>
@@ -1391,7 +1402,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/property/${encodeURIComponent(call.property_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
+                      className="chip border border-line bg-white text-brand hover:underline"
                     >
                       {call.property_name || 'Property'}
                     </a>
@@ -1400,7 +1411,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
+                      className="chip border border-line bg-white text-brand hover:underline"
                     >
                       {call.deal_title || 'Deal'}
                     </a>
@@ -1409,7 +1420,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-brand/25 bg-brand-soft/60 px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
+                      className="chip border border-brand/25 bg-brand-soft/60 text-brand hover:underline"
                     >
                       {call.run_recipe_name || 'Recipe run'}
                     </a>
@@ -1417,7 +1428,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   <a
                     href={`#/calls/${encodeURIComponent(call.id)}`}
                     onClick={onClose}
-                    className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-ink/75 hover:border-brand hover:text-brand"
+                    className="chip border border-line bg-white text-ink/75 hover:border-brand hover:text-brand"
                   >
                     Open in calls
                   </a>
@@ -1706,7 +1717,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
               </Tag>
             )}
             {newCallCount > 0 && (
-              <span className="rounded-full bg-brand-bright px-2 py-0.5 text-2xs font-semibold leading-none tabular-nums text-ink">
+              <span className="chip bg-brand-bright tabular-nums text-ink">
                 {newCallCount} new
               </span>
             )}
@@ -1810,7 +1821,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                           {e.property_id && (
                             <a
                               href={`#/property/${encodeURIComponent(e.property_id)}`}
-                              className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
+                              className="chip border border-line bg-white text-brand hover:underline"
                             >
                               {e.property_name || 'Property'}
                             </a>
@@ -1917,7 +1928,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {c.property_id && (
                           <a
                             href={`#/property/${encodeURIComponent(c.property_id)}`}
-                            className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
+                            className="chip border border-line bg-white text-brand hover:underline"
                           >
                             {c.property_name || 'Property'}
                           </a>
@@ -1925,7 +1936,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {c.run_id && (
                           <a
                             href={`#/recipes/runs/${encodeURIComponent(c.run_id)}`}
-                            className="inline-flex items-center rounded-full border border-brand/25 bg-brand-soft/60 px-2 py-0.5 text-2xs font-medium text-brand hover:underline"
+                            className="chip border border-brand/25 bg-brand-soft/60 text-brand hover:underline"
                           >
                             {c.run_recipe_name || 'Recipe run'}
                           </a>

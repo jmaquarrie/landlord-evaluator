@@ -76,6 +76,7 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 
 - **List pages** use the section bar: section name, tabs, (i), page buttons, settings icon. Pass
   `info` and `actions` to `PageHeader` and it puts them there. Don't add a second header row.
+  On a phone the tabs stay on one line in their box and the page's buttons sit under it, outside the box.
 - **Record pages** have their own header: name, one line of facts, then on the right, in this order:
   status and owner chips, view switch, other buttons, Actions menu, main button ✓.
 - `BackLink` sits above the name and says the list ("Contacts"), not "Back".
@@ -107,7 +108,7 @@ One main menu, one row of tabs, then the page. ✓ marks what the tests check.
 - **Decisions** are the one exception: Approve, then Reject, on every card. Habit must not press the
   wrong one.
 - An open item has at most three buttons on one line on a phone, the last being Actions. Facts you can
-  change, such as property and tags, go on labelled lines below, never among the buttons.
+  change, such as property and tags, go below, never among the buttons: labelled fields on a computer, one short line with Edit on a phone.
 - "New" in the top bar is on every page, so it is white.
 
 ## Form fields
@@ -146,6 +147,8 @@ Both scroll sideways on a phone by themselves.
 | `Card`, or `panel` | A card on the page | 12px, light shadow |
 | `panel-inset` | A box or row inside a card | 8px, no shadow |
 | `panel-pop` | Anything floating: menus, pickers, pop-ups | 12px, deep shadow |
+
+Status, tag and count bubbles are `Tag`, or the `chip` class for a link: 20px tall, 11px text, everywhere ✓.
 
 Tinted boxes inside a card use `rounded-lg`. Nothing is rounder than 12px except pills ✓.
 
