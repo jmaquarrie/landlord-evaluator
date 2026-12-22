@@ -18,13 +18,14 @@ import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
 import { AreaFlags, SellOrHold } from './PlanningPage.jsx';
 import { PropertyArea } from './AreaPage.jsx';
+import { useBooks } from './Books.jsx';
+import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
 
 import { Journey } from './Investor.jsx';
 import { TranscriptModal, formatLondonDateTime } from '../components/CallsInbox.jsx';
 const TABS = [
-  { id:'activity', label:'Activity' },
   { id: 'overview', label: 'Overview' },
   { id: 'floor-plan', label: 'Floor plan' },
   { id: 'maintenance', label: 'Maintenance' },
@@ -39,6 +40,7 @@ const TABS = [
   { id: 'area', label: 'Area' },
   { id: 'sell', label: 'Sell or hold' },
   { id: 'documents', label: 'Documents' },
+  { id: 'activity', label: 'Activity' },
 ];
 
 export { tenancyFlags };
@@ -278,18 +280,11 @@ function PropertyEmails({ p }) {
   return (
     <Card
       padded={false}
+      className="[&>header]:px-4 [&>header]:pt-3"
       title="Emails"
       subtitle={`Linked to ${p.name}`}
+      actions={<a href="#/email" className="text-xs font-medium text-teal hover:underline">Open Email →</a>}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-ink">Linked emails</h2>
-          <p className="text-xs text-muted">Mail associated with {p.name}</p>
-        </div>
-        <a href="#/email" className="text-xs font-medium text-teal hover:underline">
-          Open Email →
-        </a>
-      </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
         <input
           type="search"
@@ -1118,23 +1113,25 @@ function Compliance({ p, canWrite }) {
 // Money for one property comes from the books (FreeAgent for connected entities). Read-only:
 // change it in FreeAgent. Link the property to its FreeAgent property/project in Settings > FreeAgent.
 function Money({ p }) {
-  const year = taxYear(todayIso());
-  const books = useLoad(() => api.get('/api/reports/books', { entity_id: p.entity_id, tax_year: year.start.slice(0, 4) }), `books-${p.id}`);
-  const lines = useLoad(() => api.get('/api/ledger', { property_id: p.id, sort: 'date', dir: 'desc', limit: 2000 }), p.id);
-  const fromFa = (books.data?.connected || []).some((c) => c.entity_id === p.entity_id);
-  const rows = (lines.data || []).filter((l) => !fromFa || l.source === 'freeagent' || l.entity_id !== p.entity_id);
+  const {period,picker} = useFinancePeriod();
+  const books = useBooks({property_id:p.id,detail:'property'},period);
+  if(books.loading) return <Loading/>;
+  if(books.error) return <ErrorNotice error={books.error} onRetry={books.reload}/>;
+  const rows = books.data.lines || [];
+  const fromFa = books.data.connected.some(c=>c.entity_id===p.entity_id);
   const mine = books.data?.properties?.find((x) => x.property_id === p.id) || { income: 0, costs: 0 };
   const capital = rows.filter((l) => l.capital_or_revenue === 'capital').reduce((t, l) => t - l.amount, 0);
   return (
     <div className="space-y-3 sm:space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">{picker} {period.from} to {period.to}</div>
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label={`Income ${year.label}`} value={money(mine.income)} />
-        <Stat label={`Running costs ${year.label}`} value={money(mine.costs)} />
-        <Stat label="Capital spent (all time)" value={money(capital)} hint="Adds to the base cost for capital gains" />
+        <Stat label={`Income ${period.label}`} value={money(mine.income)} />
+        <Stat label={`Running costs ${period.label}`} value={money(mine.costs)} />
+        <Stat label="Capital spent this period" value={money(capital)} hint="Adds to the base cost for capital gains" />
       </div>
       <Card padded={false}>
         <TableHeader title="Money in and out" subtitle={fromFa ? 'From FreeAgent. Change lines there.' : 'From posted agent statements. Connect FreeAgent in Settings to use your books.'} />
-        <Table rows={rows} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">{fromFa ? 'No FreeAgent lines on this property. Link it to its FreeAgent property or project in Settings › FreeAgent.' : 'Nothing recorded yet.'}</p>}
+        <Table rows={rows} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">{fromFa ? 'No FreeAgent lines in this period. Try another period. Link it to its FreeAgent property or project in Settings › FreeAgent.' : 'No entries for this period.'}</p>}
           columns={[
             { key: 'date', label: 'Date', render: (l) => dayMonth(l.date) },
             { key: 'category', label: 'Category' },

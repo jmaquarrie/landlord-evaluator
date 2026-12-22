@@ -73,6 +73,7 @@ const icon = (d) => (
   </svg>
 );
 
+const RecordDecisions = lazy(() => import('./os/components/CallsInbox.jsx').then(m=>({default:m.PendingApprovalsStrip})));
 const NAV = [
   { id: 'growth', label: 'Capital & growth', href: '#/growth', icon: icon(<path d="M2 18l7-7 4 4 9-10M14 5h8v8" />) },
   { id: 'today', label: 'Today', href: '#/', icon: icon(<path d="M3 12h4l3-8 4 16 3-8h4" />) },
@@ -1468,6 +1469,32 @@ function TopBar({ section, id, onOpenShortcuts }) {
   );
 }
 
+function MobileMenu({active, close}) {
+  const session = useSession();
+  const start = useRef(null);
+  const menu = useRef(null);
+  useEffect(() => { menu.current.focus(); }, []);
+  return <div className="fixed inset-0 z-50 flex items-end bg-ink/45 backdrop-blur-sm lg:hidden" onClick={close}>
+    <section role="dialog" aria-label="All pages" aria-modal="true" tabIndex={-1} ref={menu}
+      onClick={e=>e.stopPropagation()} className="flex max-h-[88dvh] w-full flex-col rounded-t-3xl bg-white px-3 pb-safe shadow-xl outline-none"
+      onTouchStart={e=>{start.current=e.target.closest('nav,[role="menu"]')?.scrollTop ? null : e.touches[0].clientY;}}
+      onTouchEnd={e=>{if(start.current!=null && e.changedTouches[0].clientY-start.current>55) close();}}>
+      <button className="flex w-full shrink-0 justify-center py-4" aria-label="Close menu" onClick={close}>
+        <span className="h-1.5 w-12 rounded-full bg-ink/30"/>
+      </button>
+      <nav className="grid grid-cols-4 gap-1 overflow-y-auto overscroll-contain" aria-label="Mobile pages">
+        {NAV.filter(n=>canNavigate(n.id,session.isOwner)).map(n=>
+          <a key={n.id} href={n.href} onClick={close} aria-current={active===n.id?'page':undefined}
+             className={cx('flex flex-col items-center gap-1 rounded-xl px-0.5 py-2 text-center text-[11px] font-medium',active===n.id?'bg-teal-soft text-teal':'text-ink hover:bg-paper')}>
+            <span className="rounded-xl bg-paper p-2 text-teal">{n.icon}</span>{n.label}
+          </a>)}
+      </nav>
+      <div className="mx-2 mt-2 shrink-0 rounded-xl bg-ink py-1"><SidebarWorkspaceCard onNavigate={close}/></div>
+      <a href="#/settings/account" onClick={close} className="block shrink-0 border-t border-line py-4 text-center text-sm font-semibold text-teal">Edit mobile menu</a>
+    </section>
+  </div>;
+}
+
 function MobileBottomNav({ active, onOpenMore }) {
   const session = useSession();
   const keyboardOpen = useMobileKeyboardOpen();
@@ -1477,6 +1504,8 @@ function MobileBottomNav({ active, onOpenMore }) {
     isOwner: session.status !== 'ready' || session.isOwner,
     availableIds,
   });
+  const touch = useRef(null);
+  if (!tabIds.includes('portfolio')) tabIds.push('portfolio');
   const tabIdSet = new Set(tabIds);
   const tabs = tabIds
     .map((id) => {
@@ -1496,8 +1525,14 @@ function MobileBottomNav({ active, onOpenMore }) {
   return createPortal(
     <nav
       aria-label="Quick navigation"
+      style={{touchAction:'none'}}
+      onTouchStart={e=>{touch.current=e.touches[0].clientY;}}
+      onTouchEnd={e=>{if(touch.current!=null && touch.current-e.changedTouches[0].clientY>30) onOpenMore();}}
       className="mobile-bottom-nav z-30 border-t border-line bg-white shadow-[0_-4px_16px_-6px_rgba(15,26,22,0.12)] lg:hidden pb-safe no-print"
     >
+      <button aria-label="Open all pages" onClick={onOpenMore} className="absolute -top-3 left-1/2 flex h-5 w-24 -translate-x-1/2 items-center justify-center rounded-t-xl border-t border-line bg-white">
+        <span className="h-1 w-10 rounded-full bg-ink/30"/>
+      </button>
       <div className="flex items-stretch px-1">
         {tabs.map((t) => {
           const isActive =
@@ -1522,17 +1557,6 @@ function MobileBottomNav({ active, onOpenMore }) {
             </a>
           );
         })}
-        <button
-          type="button"
-          onClick={onOpenMore}
-          className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[10.5px] font-medium text-muted"
-          aria-label="More navigation"
-        >
-          <span className="flex h-6 w-10 shrink-0 items-center justify-center rounded-full">
-            {icon(<><circle cx="5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="19" cy="12" r="1.5" /></>)}
-          </span>
-          <span className="max-w-full truncate leading-tight">More</span>
-        </button>
       </div>
     </nav>,
     document.body,
@@ -1729,6 +1753,7 @@ function Shell() {
           <Logo small />
           <div className="ml-auto flex items-center gap-0.5">
             <div ref={setFeedbackSlot} />
+            {session.isOwner && <a href="#/email" aria-label="Email" className="rounded-full p-2 text-white">{NAV.find(n=>n.id==='email').icon}</a>}
             <NotificationBellButton mobile />
             <button
               type="button"
@@ -1744,13 +1769,7 @@ function Shell() {
         </div>
         {searchOpen && <div className="px-3 pb-2.5"><SearchBox autoFocus onDone={() => setSearchOpen(false)} /></div>}
       </header>
-      {menuOpen && (
-        <div className="fixed inset-0 z-40 bg-ink/45 backdrop-blur-[1px] lg:hidden" onClick={() => setMenuOpen(false)}>
-          <div className="h-full max-w-[272px] overflow-hidden bg-ink pt-safe pb-safe shadow-float" onClick={(e) => e.stopPropagation()}>
-            <Sidebar active={active} onNavigate={() => setMenuOpen(false)} />
-          </div>
-        </div>
-      )}
+      {menuOpen && <MobileMenu active={active} close={() => setMenuOpen(false)} />}
       <div className="lg:ml-[216px]"><TopBar section={section} id={id} onOpenShortcuts={() => setShortcutsOpen(true)} /></div>
       {session.isOwner && session.status==="ready" && <Countdowns key={session.me?.user?.id}/>}
       <main className={cx('lg:ml-[216px]', fullBleed ? 'p-0' : 'main-mobile-pad px-3.5 py-3 sm:px-5 sm:py-3.5 lg:px-6 lg:py-4')}>
@@ -1760,6 +1779,9 @@ function Shell() {
           {server.status === 'error' && <div role="alert" className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Deals could not be saved. {server.error}</div>}
           <PageErrorBoundary key={pageKey(route)} resetKey={route.join('/')}>
             <SectionBarContext.Provider value={barContext}>
+              {session.isOwner && id && (['property','deal','contact','company','project','entity','statement','viewings','calls','tasks'].includes(section) ||
+                (section==='recipes' && id==='runs' && tab)) &&
+                <Suspense fallback={null}><RecordDecisions recordPath={section==='recipes' ? '/recipes/runs/'+tab : '/'+section+'/'+id}/></Suspense>}
               <Suspense fallback={<PageLoading />}>{page}</Suspense>
             </SectionBarContext.Provider>
           </PageErrorBoundary>

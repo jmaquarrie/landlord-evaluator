@@ -290,3 +290,12 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] Full UI pass: one bar per page, explanations behind (i) hints, matching chips, figures, dates and tables, folding settings with a search. Rules in [docs/ui](ui/README.md).
 - [x] Email: opening an email keeps the tab and filters; tick boxes with shift-select; Archive and Remind me later for one or many, with Undo; "Always ignore?" after Ignore, list in Settings › Email (migration 048).
 - [x] Received email never adds anyone to Contacts. Add Contact on an email does, and brings the person's earlier emails and files with it; people already in Contacts show their initials beside the subject and in the email list.
+
+## Owner requests from 22 December 2026
+
+- [x] F-311–F-314, F-325–F-326. Floor guides, draggable labels, property tabs and books, mortgage deposit percentage.
+- [x] F-315–F-316, F-329–F-331. Linked decisions, extracted lines, per-entity cash, unread inboxes and open feedback.
+- [x] F-317–F-319, F-327–F-328, F-332. Mobile dialogs, Drive close, task visibility, mailbox settings and bottom navigation.
+- [x] F-320–F-324. Shared finance periods, monthly and quarterly profit breakdowns, FreeAgent comparison and invoice source files.
+
+[Owner checks for F-311–F-332](DEC22-UAT.md)

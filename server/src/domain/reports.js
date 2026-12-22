@@ -130,7 +130,25 @@ export async function profitAndLoss(db, { from, to, entityIds = null }) {
     for (const k of ['income', 'expenses', 'financeCosts', 'capital']) t[k] += e.totals[k];
     return t;
   }, emptyTotals()));
-  return { from, to, entities: byEntity, persons: personList, household, financeCategories: financeCats, unattributed: byEntity.filter((e) => !e.company && !e.taxSplit.length).map((e) => e.name) };
+  const breakdown = {};
+  for (const split of ['month','quarter']) {
+    const periods = new Map();
+    const bucket = day => {
+      if (split === 'month') return day.slice(0,7);
+      const year = taxYearOf(day);
+      return year.label + ' Q' + mtdQuarters(year.startYear).find(q=>day<=q.to).q;
+    };
+    periods.set(bucket(from),emptyTotals());
+    for (const ym of listMonths(from.slice(0,7), to.slice(0,7))) {
+      // Include both sides of the 6th when a UK tax quarter starts.
+      for (const day of [ym+'-01',ym+'-06']) {
+        if (day>=from && day<=to) periods.set(bucket(day),emptyTotals());
+      }
+    }
+    for (const line of lines) add(periods.get(bucket(String(line.date).slice(0,10))),line,financeCats);
+    breakdown[split] = [...periods].map(([label,t])=>({label,...finish(t)}));
+  }
+  return { from, to, breakdown, entities: byEntity, persons: personList, household, financeCategories: financeCats, unattributed: byEntity.filter((e) => !e.company && !e.taxSplit.length).map((e) => e.name) };
 }
 
 /**

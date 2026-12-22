@@ -96,20 +96,20 @@ function SparkleIcon() {
   );
 }
 
-function KpiLink({ href, label, value, hint, tone = 'neutral' }) {
+function KpiLink({ onReview, expanded, href, label, value, hint, tone = 'neutral' }) {
   const cards=useContext(DayContext);
   const closed=cards?.hidden.includes(label);
   const valueTone = tone === 'danger' ? 'text-rose-700' : tone === 'accent' ? 'text-teal' : 'text-ink';
   return (
     <section
-      onClick={e=>{if(closed && !e.target.closest('button')) cards.toggle(label);}}
+      onClick={e=>{if(!e.target.closest('button,a')) { if(closed) cards.toggle(label); else onReview?.(); }}}
       className={cx("group min-w-0 rounded-2xl border border-line bg-white px-3.5 py-2.5 shadow-card transition hover:border-teal/50 hover:shadow-card-hover",closed && 'cursor-pointer self-start')}
     >
-      <button type="button" aria-expanded={!closed} onClick={()=>cards ? cards.toggle(label) : location.hash=href} className="flex w-full items-center justify-between gap-1">
+      <button type="button" aria-expanded={onReview && !closed ? expanded : !closed} onClick={()=>onReview && !closed ? onReview() : cards ? cards.toggle(label) : location.hash=href} className="flex w-full items-center justify-between gap-1">
         <span className="truncate text-[10.5px] font-semibold uppercase tracking-wide text-muted">{label}</span>
         <span className="text-[11px] text-muted/60 transition group-hover:translate-x-0.5 group-hover:text-teal" aria-hidden="true">{closed?'▸':'▾'}</span>
       </button>
-      {!closed && <a className="block" href={href}>
+      {!closed && <a className="block" href={href} onClick={onReview ? e=>{e.preventDefault();onReview();} : undefined}>
       <div className={cx('mt-0.5 truncate font-display text-xl font-bold leading-tight tabular-nums', valueTone)}>
         {value}
       </div>
@@ -154,8 +154,6 @@ function TodayBriefing() {
     return { ...f, bankCash, reserve, committed, reservedTotal, avail };
   });
 
-  const knownBankRows = enrichedForecasts.filter((f) => f.bankCash != null);
-  const totalBankCash = knownBankRows.reduce((sum, f) => sum + f.bankCash, 0);
   const totalReserve = enrichedForecasts.reduce((sum, f) => sum + f.reserve, 0);
   const totalCommitted = enrichedForecasts.reduce((sum, f) => sum + f.committed, 0);
   const totalReservedAndCommitted = totalReserve + totalCommitted;
@@ -192,11 +190,11 @@ function TodayBriefing() {
       ) : (
         <div className="rounded-xl border border-line bg-paper/60 px-3.5 py-2.5">
           <div className="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Cash in bank</div>
-              <div className="font-display text-2xl font-bold leading-tight tabular-nums text-ink">
-                {knownBankRows.length > 0 ? money(totalBankCash) : 'Unknown'}
-              </div>
+            <div className="grid w-full gap-2 sm:grid-cols-2">
+              {enrichedForecasts.map(f => <a key={f.entity_id} href={`#/entity/${f.entity_id}`} className="rounded-xl border border-line bg-white p-3 hover:border-teal">
+                <div className="text-xs text-muted">Cash in bank · {f.name}</div>
+                <strong className="text-xl tabular-nums">{cash(f.bankCash)}</strong>
+              </a>)}
             </div>
             <div className="flex flex-wrap gap-1.5 text-[11px] tabular-nums">
               <span
@@ -477,7 +475,7 @@ function DueRow({ i }) {
             {i.detail && <span className="block truncate text-[11px] text-muted">{i.detail}</span>}
           </span>
         </span>
-        <Tag tone={i.tone} className="shrink-0 tabular-nums">{i.when ? dueLabel(i.when) : 'missing'}</Tag>
+        <Tag tone={i.tone} className="shrink-0 tabular-nums">{i.badge || (i.when ? dueLabel(i.when) : 'missing')}</Tag>
       </a>
     </li>
   );
@@ -594,8 +592,17 @@ function Dashboard() {
   const {day}=cards;
   const session = useSession();
   const { deals } = useStore();
+  const [review, setReview] = useState(false);
   const researchSummary = useResearchSummary(session.isOwner);
   const filter = { ...entityFilter(session), property_id: session.property?.id };
+  const waiting = useLoad(()=>session.isOwner ? api.get('/api/email/counts',{waiting:true,...filter}) : null, JSON.stringify([filter,session.isOwner]));
+  useEffect(()=>{
+    if (!session.isOwner) return;
+    const refresh = () => { if(!document.hidden) waiting.reload(); };
+    window.addEventListener('focus',refresh);
+    const interval = setInterval(refresh,60000);
+    return ()=>{window.removeEventListener('focus',refresh);clearInterval(interval);};
+  },[session.isOwner,waiting.reload]);
   const data = useLoad(async () => {
     const [properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps, runs, attentionEmails, viewings] = await Promise.all([
       api.get('/api/properties', { ...entityFilter(session), limit: 5000 }).then((rows) => session.property ? rows.filter((p) => p.id === session.property.id) : rows),
@@ -609,7 +616,7 @@ function Dashboard() {
       session.isOwner ? api.get('/api/freeagent/reconciliation').catch(() => []) : [],
       filter.entity_id ? [] : api.get('/api/follow-ups', { within: 3 }).catch(() => []),
       session.isOwner ? api.get('/api/runs', { limit: 40 }).catch(() => []) : [],
-      session.isOwner ? api.get('/api/email', { needs_attention: 'true', limit: 30 }).catch(() => []) : [],
+      session.isOwner ? api.get('/api/email', { ...filter, needs_attention: 'true', limit: 500 }).catch(() => []) : [],
       session.isOwner ? loadAll('viewings',{sort:'scheduled_for',dir:'asc'}) : [],
     ]);
     return { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps, runs, attentionEmails, viewings };
@@ -669,6 +676,16 @@ function Dashboard() {
   const attentionTotal = items.length + urgentEmailCount + importantRunCount;
   const activeDeals = deals.filter((d) => !isInactiveDeal(d, settings)).length;
   const newListingsCount = researchSummary.data?.newCount || 0;
+  const flagged = (attentionEmails || []).filter((e) => e.needs_attention && e.status !== 'done' && e.status !== 'ignored');
+  const attention = [
+    ...flagged.map(e=>({id:'mail'+e.id,title:e.subject||e.from_address,detail:e.attention_reason||e.from_address,badge:'Email',href:'#/email/'+e.id,tone:'warning'})),
+    ...(runs||[]).filter(r=>r.ai_review?.important||r.status==='awaiting_approval').map(r=>({
+      id:'run'+r.id,title:r.recipe_name||'Recipe',detail:r.ai_review?.summary||'Awaiting review',badge:'Recipe',href:'#/recipes/runs/'+r.id,tone:'warning'})),
+    ...(data.data.notices || []).map(n=>({
+      id:'notice'+n.id,title:n.title,detail:n.body,badge:'Recipe',
+      href:n.run_id ? '#/recipes/runs/'+n.run_id : '#/recipes/runs',tone:'accent'})),
+    ...items
+  ];
   const [start,end]=weekOf(day);
   const week=calendarRows(viewings,tasks).filter(v=>v.status!=='cancelled' && calendarDay(v.scheduled_for)>=start && calendarDay(v.scheduled_for)<end);
 
@@ -677,7 +694,7 @@ function Dashboard() {
       {session.isOwner && <Suspense fallback={null}><PendingApprovalsStrip cards={cards} onChanged={data.reload} /></Suspense>}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <KpiLink
-          href={urgentEmailCount > 0 ? '#/email' : '#/dashboards'}
+          href="#attention" expanded={review} onReview={()=>setReview(!review)}
           label="Needs attention"
           value={String(attentionTotal)}
           tone={overdue > 0 || urgentEmailCount > 0 ? 'danger' : 'neutral'}
@@ -702,7 +719,15 @@ function Dashboard() {
           value={String(week.length)}
           hint={week.find(v=>calendarDay(v.scheduled_for)>=day)?.title || 'Open calendar →'}
         />
+        {session.isOwner && <>
+          <KpiLink href="#/email?unread=1" label="Emails waiting" value={waiting.data?.emails ?? '—'} hint="Unread emails" />
+          <KpiLink href="#/calls?unread=1" label="Calls" value={waiting.data?.calls ?? '—'} hint="Unread calls" />
+        </>}
       </div>
+      <ErrorNotice error={waiting.error} onRetry={waiting.reload} />
+      {review && <BaseCard title="Needs attention" actions={<Button onClick={()=>setReview(false)}>Close</Button>}>
+        {attention.length ? <ul className="divide-y divide-line">{attention.map(i=><DueRow key={i.id} i={i}/>)}</ul> : 'All clear'}
+      </BaseCard>}
 
       {session.isOwner && (
         <div className="grid items-start gap-3 lg:grid-cols-2">

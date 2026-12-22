@@ -30,6 +30,7 @@ export function dealInputs(deal, option) {
     refurbCost: Number(src.refurbCost) || 0,
     arv: Number(src.arv) || 0,
     rent: Number(src.rent) || 0,
+    mortgageDeposit: deal.mortgageDeposit,
     purchaseMode,
     monthsToRefi: purchaseMode === 'mortgage' ? 0 : resolvedMonths,
     serviceCharge: Number(deal.serviceCharge) || 0,
