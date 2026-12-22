@@ -16,7 +16,8 @@ export async function agentScorecard(db, { on = today(), months = 12 } = {}) {
   const from = addMonths(on, -months);
   const settings = await latestSettings(db, on);
   const limit = Number(settings.approval_limits?.repairGbp) || 0;
-  const agreedFee = Number(settings.letting_agent_fee?.percentOfRent) || null;
+  const usualFee = Number(settings.letting_agent_fee?.percentOfRent) || null;
+  const terms = new Map((await db.query('SELECT contact_id, fee_percent FROM agent_terms WHERE fee_percent IS NOT NULL')).rows.map((r) => [r.contact_id, Number(r.fee_percent)]));
   const props = (await db.query("SELECT id, name, letting_agent_id FROM properties WHERE status <> 'sold'")).rows;
   const statements = (await db.query(
     "SELECT * FROM statements WHERE status = 'posted' AND COALESCE(period_end, received_on) BETWEEN $1 AND $2", [from, on],
@@ -30,6 +31,7 @@ export async function agentScorecard(db, { on = today(), months = 12 } = {}) {
   const done = (await db.query("SELECT record_id, count(*)::int AS n FROM approvals WHERE status = 'done' AND record_type = 'contact' AND executed_at >= $1 GROUP BY record_id", [from])).rows;
 
   const agents = agentIds.map((id) => {
+    const agreedFee = terms.get(id) ?? usualFee;
     const managed = props.filter((p) => p.letting_agent_id === id);
     const mine = statements.filter((s) => s.agent_contact_id === id || (!s.agent_contact_id && lines.some((l) => l.statement_id === s.id && managed.some((p) => p.id === l.property_id))));
     const myLines = lines.filter((l) => mine.some((s) => s.id === l.statement_id));

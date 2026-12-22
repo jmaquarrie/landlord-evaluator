@@ -82,7 +82,7 @@ export const RESOURCES = {
   properties: {
     scope: { col: 'entity_id' },
     table: 'properties',
-    columns: ['entity_id', 'name', 'address', 'postcode', 'uprn', 'nation', 'tenure', 'status', 'acquired_on', 'letting_agent_id', 'custom', 'purchase_price', 'purchase_costs', 'strategy', 'freeagent_ref', 'calendar_target', 'photo_id'],
+    columns: ['entity_id', 'name', 'address', 'postcode', 'uprn', 'nation', 'tenure', 'status', 'acquired_on', 'letting_agent_id', 'custom', 'purchase_price', 'purchase_costs', 'strategy', 'beds', 'freeagent_ref', 'calendar_target', 'photo_id'],
     json: ['custom'],
     custom: 'property',
     required: ['entity_id', 'name'],

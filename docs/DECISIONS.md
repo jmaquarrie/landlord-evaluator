@@ -82,3 +82,6 @@ Settled with the owner in December 2026. Change them only if the owner asks.
 | 76 | Rental law is fixed rules with a GOV.UK or legislation.gov.uk source and the date it was checked. AI is never asked for a legal date | A wrong deadline can cost thousands; a source can be checked |
 | 77 | Where the Act (52 or 53 weeks) and GOV.UK (a year) differ on rent increases, use the later date, and start on a rent day | A rent increase that starts too early is not valid |
 | 78 | Possession is dates and checks only. The app does not draft notices to leave | It needs legal advice, and a wrong notice can bring a fine |
+| 79 | The watchdog asks questions, it doesn't accuse. Fixed rules find them from posted statements, and the owner picks which go in one email | The tenancy or agreed fee in the app may be the thing that is wrong |
+| 80 | Short rent is a running total since the agent's first statement, not month by month. A month with a draft statement is not judged | A tenant who pays late and catches up is not a problem |
+| 81 | Rents are compared only with real adverts for the same bedrooms and postcode sector, never area averages, and not when the law would not allow an increase soon | An average is not evidence for one home |
