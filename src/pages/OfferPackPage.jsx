@@ -19,7 +19,7 @@ export default function OfferPackPage({ id }) {
 
   if (a.needsAppraisal) return <p className="p-8">Complete the appraisal before preparing an offer pack. <a className="text-brand underline" href={'#/deal/' + deal.id + '/brr'}>Add figures</a></p>;
 
-  const offer = deal.offers?.[0]?.amount ?? a.maxOffer;
+  const offer = deal.offers?.[0]?.amount ?? a.maxOffer ?? a.inputs.purchasePrice;
   const pitch =
     deal.packPitch ??
     'Proceedable buyer able to move quickly. The offer reflects the cost of the works below and recent sales of unmodernised homes on the street.';

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useStore } from '../state/store.jsx';
 import { analyseDeal } from '../lib/analyse.js';
-import { gbpK } from '../lib/format.js';
+import { gbp, gbpK } from '../lib/format.js';
 import { dealStages, inactiveFrom, isInactiveDeal } from '../lib/defaults.js';
 import { Button, Card, Chip, EmptyState, Segmented, Select, Tag, cx, DataTable } from '../components/ui.jsx';
 import DealBoard from '../components/DealBoard.jsx';
@@ -167,8 +167,8 @@ export default function InboxPage() {
                         </td>
                       ) : (
                         <>
-                          <td className={cx('whitespace-nowrap text-right font-semibold tabular-nums', a.maxOffer < (deal.askingPrice || 0) * 0.85 ? 'text-rose-700' : 'text-ink')}>
-                            {a.maxOffer ? gbpK(a.maxOffer) : '—'}
+                          <td className={cx('whitespace-nowrap text-right font-semibold tabular-nums', a.maxOffer != null && a.maxOffer < (deal.askingPrice || 0) * 0.85 ? 'text-rose-700' : 'text-ink')}>
+                            {a.maxOffer ? gbp(a.maxOffer) : '—'}
                           </td>
                           <td className={cx('whitespace-nowrap text-right font-semibold tabular-nums', a.brr.moneyLeftIn <= buyBox.maxLeftIn ? 'text-emerald-700' : 'text-rose-700')}>
                             {gbpK(a.brr.moneyLeftIn)}

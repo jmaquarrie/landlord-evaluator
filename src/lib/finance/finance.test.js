@@ -336,5 +336,45 @@ describe('analyseDeal direct mortgage mode', () => {
     const refi1mInputs = { ...directInputs, purchaseMode: 'refinance', monthsToRefi: 1 };
     expect(maxOffer(refi1mInputs, customA, 10000)).toBeGreaterThan(80000);
   });
-});
 
+  describe('buying with a mortgage, then remortgaging on the value after works', () => {
+    const own = mergeAssumptions(A, { purchase: { legals: 1650, survey: 400, otherFees: 0 }, refurb: { contingencyPct: 0.03, holdingPerMonth: 300 }, refi: { productFeePct: 0, brokerFee: 500, valuationFee: 450, legals: 325 } });
+    const base = { purchasePrice: 99950, refurbCost: 5000, arv: 150000, rent: 950, mortgageDeposit: 0.25 };
+    const run = (purchaseMode, monthsToRefi, more) => calcBrr({ ...base, purchaseMode, monthsToRefi, ...more }, own);
+    const max = (purchaseMode, monthsToRefi, more) => maxOffer({ ...base, purchaseMode, monthsToRefi, ...more }, own, 10000);
+
+    it('adds up line by line', () => {
+      const r = run('remortgage', 6);
+      expect(r).toMatchObject({ purchaseMode: 'remortgage', directMortgage: false, months: 6, bridge: 74962.5, bridgeFees: 0, refiLoan: 112500, refiFees: 1275, holding: 1800 });
+      expect(r.bridgeInterest).toBeCloseTo((74962.5 * 0.052) / 2, 6);
+      expect(r.cashIn).toBeCloseTo(24987.5 + 4997.5 + 2050 + 5150 + 1800 + 1949.025, 6);
+      expect(r.released).toBeCloseTo(112500 - 74962.5 - 1275, 6);
+      expect(r.moneyLeftIn).toBeCloseTo(4671.525, 6);
+    });
+    it('gives a max offer that is right on the target, and beats a bridge because it costs less', () => {
+      // 1.05p tax and price + 0.0195p interest = 10,000 + 112,500 - 1,275 - 2,050 - 5,150 - 1,800
+      expect(max('remortgage', 6)).toBe(Math.floor(112225 / 1.0695 / 500) * 500);
+      expect(max('refinance', 6)).toBe(101500);
+      expect(max('refinance', 1)).toBe(106000);
+      for (const m of [1, 6, 12]) expect(max('remortgage', m)).toBeGreaterThan(max('refinance', m));
+      const at = (p) => run('remortgage', 6, { purchasePrice: p }).moneyLeftIn;
+      expect(at(max('remortgage', 6))).toBeLessThanOrEqual(10000);
+      expect(at(max('remortgage', 6) + 500)).toBeGreaterThan(10000);
+    });
+    it('counts an early repayment charge, and the fee on both mortgages', () => {
+      expect(run('remortgage', 6, { earlyRepaymentPct: 0.03 }).moneyLeftIn - run('remortgage', 6).moneyLeftIn).toBeCloseTo(74962.5 * 0.03, 6);
+      expect(max('remortgage', 6, { earlyRepaymentPct: 0.03 })).toBeLessThan(max('remortgage', 6));
+      const fee = calcBrr({ ...base, purchaseMode: 'remortgage', monthsToRefi: 6 }, mergeAssumptions(own, { refi: { productFeePct: 0.01 } }));
+      expect(fee.moneyLeftIn - run('remortgage', 6).moneyLeftIn).toBeCloseTo(749.625 + 1125, 6);
+    });
+    it('is kept through the whole analysis, and no max offer is given when the mortgage is kept', () => {
+      const box = { ...DEFAULT_BUY_BOX, maxLeftIn: 10000 };
+      const a = analyseDeal({ ...base, purchaseMode: 'remortgage', monthsToRefi: 6, earlyRepaymentPct: 0.03 }, own, box);
+      expect(a.brr.purchaseMode).toBe('remortgage');
+      expect(a.maxOffer).toBe(max('remortgage', 6, { earlyRepaymentPct: 0.03 }));
+      expect(analyseDeal({ ...base, purchaseMode: 'remortgage', monthsToRefi: 0 }, own, box).brr.months).toBe(6);
+      expect(analyseDeal({ ...base, purchaseMode: 'mortgage' }, own, box).maxOffer).toBeNull();
+      expect(stressTests({ ...base, purchaseMode: 'remortgage', monthsToRefi: 6 }, own, 10000).map((s) => s.id)).toContain('time');
+    });
+  });
+});
