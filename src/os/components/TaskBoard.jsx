@@ -1,7 +1,7 @@
 import EventLink from '../components/EventLink.jsx';
 // Reusable Kanban task board for single-project (ProjectPage) or multi-project (TasksPage) views.
 import { useState } from 'react';
-import { cx } from '../../components/ui.jsx';
+import { cx, IconButton } from '../../components/ui.jsx';
 import { groupBy, priorities, states, statusOf } from '../../lib/taskWorkspace.js';
 import { dayMonth, daysUntil, initials } from '../format.js';
 
@@ -68,14 +68,7 @@ export default function TaskBoard({
               <span className="text-xs text-muted">{items.length}</span>
               {onAddTask && key !== 'done' && <EventLink/>}
               {onAddTask && key !== 'done' && (
-                <button
-                  type="button"
-                  className="ml-auto px-2 text-lg text-muted hover:text-ink"
-                  aria-label={`Add to ${label}`}
-                  onClick={() => onAddTask(key)}
-                >
-                  +
-                </button>
+                <IconButton icon="add" label={`Add to ${label}`} className="ml-auto" onClick={() => onAddTask(key)} />
               )}
             </div>
             {items.map((t) => {

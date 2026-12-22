@@ -1,6 +1,6 @@
 import { calendarDay, calendarRows } from '../../lib/calendar.js';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Chip, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Chip, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
 import { VIEWING_ANSWERS, viewingChecklist } from '../../lib/viewing.js';
 import { api, loadAll, openAttachment, useLoad } from '../api.js';
@@ -100,14 +100,7 @@ function ChecklistPhotoThumb({ att, onDelete }) {
         <span className="max-w-[110px] truncate">{att.filename}</span>
       </button>
       {onDelete && (
-        <button
-          type="button"
-          onClick={() => onDelete(att)}
-          aria-label={`Delete ${att.filename}`}
-          className="rounded px-1 text-xs text-muted hover:text-rose-700"
-        >
-          ×
-        </button>
+        <IconButton icon="close" label={`Delete ${att.filename}`} tone="danger" onClick={() => onDelete(att)} />
       )}
     </div>
   );
@@ -664,12 +657,12 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
           <div className="flex flex-wrap items-center gap-2">
             {viewing.deal_id && (
               <a href={`#/deal/${viewing.deal_id}`} className="text-xs font-medium text-brand underline">
-                Open deal →
+                Open deal
               </a>
             )}
             {viewing.property_id && (
               <a href={`#/property/${viewing.property_id}`} className="text-xs font-medium text-brand underline">
-                Open property →
+                Open property
               </a>
             )}
             <Select
@@ -776,7 +769,7 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
             <Button type="submit" variant="primary" disabled={taskBusy || !taskName.trim()}>
               {taskBusy ? 'Adding…' : 'Add task'}
             </Button>
-            <Button onClick={()=>{onClose();window.dispatchEvent(new Event("calendar:add"));}}>+ Event</Button>
+            <Button onClick={()=>{onClose();window.dispatchEvent(new Event("calendar:add"));}}>New event</Button>
           </form>
 
           {viewingTasks.length > 0 && (
@@ -951,7 +944,7 @@ function CalendarSyncModal({ settings, onClose, onSynced }) {
           </div>
           <div className="flex items-center gap-2">
             <a href="#/settings/calendar" onClick={onClose} className="text-xs font-medium text-brand hover:underline">
-              Settings →
+              Settings
             </a>
             <Button size="sm" disabled={pushing || !outbound.enabled} onClick={handlePushOutbound}>
               {pushing ? 'Pushing…' : 'Push outbound'}
@@ -1034,7 +1027,7 @@ function CalendarView({ initialId = null }) {
               Calendar sync
             </Button>
             <Button variant="primary" onClick={() => setScheduleDate(todayIso)}>
-              + Add to calendar
+              New event
             </Button>
           </>
         }
@@ -1050,15 +1043,11 @@ function CalendarView({ initialId = null }) {
       <Card padded={false}>
         <div className="flex items-center justify-between gap-2 border-b border-line px-2.5 py-2 sm:px-4 sm:py-2.5">
           <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-            <Button size="sm" onClick={() => setMonth((m) => shiftMonth(m, -1))} aria-label="Previous month">
-              ←<span className="hidden sm:inline"> Prev</span>
-            </Button>
+            <IconButton icon="left" label="Previous month" onClick={() => setMonth((m) => shiftMonth(m, -1))} />
             <h2 className="min-w-0 truncate text-center font-display text-sm font-semibold text-ink sm:min-w-[160px] sm:text-base">
               {formatMonthTitle(month)}
             </h2>
-            <Button size="sm" onClick={() => setMonth((m) => shiftMonth(m, 1))} aria-label="Next month">
-              <span className="hidden sm:inline">Next </span>→
-            </Button>
+            <IconButton icon="right" label="Next month" onClick={() => setMonth((m) => shiftMonth(m, 1))} />
           </div>
           <Button size="sm" variant="ghost" onClick={() => setMonth(todayIso.slice(0, 7))}>
             Today
@@ -1173,13 +1162,11 @@ function CalendarView({ initialId = null }) {
                   className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0"
                 >
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openEntry(v)}
-                      className="text-left font-medium text-brand hover:underline"
+                    <TextButton
+                      onClick={() => openEntry(v)} className="text-left"
                     >
                       {v.title}
-                    </button>
+                    </TextButton>
                     <Tag tone={isEvent ? 'info' : 'accent'}>{v.category === 'Tasks' ? 'Task' : isEvent ? 'Event' : 'Viewing'}</Tag>
                     {v.calendar_target && (
                       <Tag tone="neutral" className="capitalize">{v.calendar_target}</Tag>
@@ -1206,7 +1193,7 @@ function CalendarView({ initialId = null }) {
           {byDate[selectedDay]?.map(entry=><button key={entry.id} className="border-b border-line py-2 text-left text-sm"
             onClick={()=>{setSelectedDay(null);openEntry(entry);}}>
             <span className="mr-2 text-brand">{entry.category}</span>{entry.title}</button>)}
-          <Button onClick={()=>{setScheduleDate(selectedDay);setSelectedDay(null);}}>+ Add to calendar</Button>
+          <Button onClick={()=>{setScheduleDate(selectedDay);setSelectedDay(null);}}>New event</Button>
         </div>
       </Modal>}
       {scheduleDate && (

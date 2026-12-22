@@ -60,7 +60,7 @@ export function StorageSettings() {
                 <Button disabled={!!busy || !apiKey || !appId} onClick={() => run('key',async () => {
                   await api.put('/api/storage/gdrive/picker',{apiKey,appId});
                   setApiKey(''); setAppId(''); setMsg('Picker settings saved. Try choosing a file on a record.');
-                })}>Save Picker settings</Button>
+                })}>Save picker settings</Button>
                 {s.pickerOverride && <Button disabled={!!busy} onClick={() => run('reset',()=>api.put('/api/storage/gdrive/picker',{useServer:true}))}>Use server settings</Button>}
               </div>
             </div>

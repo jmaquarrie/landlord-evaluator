@@ -5,7 +5,7 @@ import EventLink from '../components/EventLink.jsx';
 // with chat-style transcript bubbles, caller attribution, related object links,
 // inline notes, follow-up tasks, AI next-step one-shots, AI callbacks, and tel: device calling.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Stat, Tag, TextArea, TextInput, cx, Chip, BackLink, TextButton } from '../../components/ui.jsx';
 import { navigate, hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -272,13 +272,13 @@ function CallsInboxView({ routeCallId }) {
               {syncing ? 'Syncing…' : 'Sync'}
             </Button>
             <Button size="sm" onClick={() => setLogModalPrefill({})}>
-              + Log call
-            </Button>
-            <Button size="sm" variant="primary" onClick={() => navigate('/call')}>
-              + AI call
+              Log call
             </Button>
             <Button size="sm" variant="ghost" disabled={!items.length} onClick={() => exportCallsCsv(items)}>
               Export CSV
+            </Button>
+            <Button size="sm" variant="primary" onClick={() => navigate('/call')}>
+              New AI call
             </Button>
           </>
         )}
@@ -334,17 +334,12 @@ function CallsInboxView({ routeCallId }) {
               { id: 'archived', label: 'Archived' },
               { id: 'all', label: 'All calls' },
             ].map((tab) => (
-              <button
+              <Chip active={bucket === tab.id}
                 key={tab.id}
-                type="button"
                 onClick={() => setBucket(tab.id)}
-                className={cx(
-                  'inline-flex h-7 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium transition',
-                  bucket === tab.id ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white text-muted hover:text-ink',
-                )}
               >
                 {tab.label}
-              </button>
+              </Chip>
             ))}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -376,7 +371,7 @@ function CallsInboxView({ routeCallId }) {
                 </p>
                 <div className="mt-3 flex flex-wrap justify-center gap-1.5">
                   {hasFilters && <Button size="sm" onClick={resetFilters}>Reset filters</Button>}
-                  <Button size="sm" variant="primary" onClick={handleSyncVapi} disabled={syncing}>Sync Vapi</Button>
+                  <Button size="sm" variant="primary" onClick={handleSyncVapi} disabled={syncing}>Sync calls</Button>
                 </div>
               </div>
             ) : (
@@ -547,7 +542,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
   if (detail.error && !call) {
     return (
       <>
-        <Button size="sm" className="mb-2 lg:hidden" onClick={onBack}>← Back to calls</Button>
+        <BackLink className="lg:hidden" onClick={onBack}>Calls</BackLink>
         <ErrorNotice error={detail.error} onRetry={detail.reload} />
       </>
     );
@@ -571,7 +566,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
 
   return (
     <>
-    <Button size="sm" variant="ghost" className="mb-3 lg:hidden" onClick={onBack}>← Back to calls</Button>
+    <BackLink className="lg:hidden" onClick={onBack}>Calls</BackLink>
     <div className="space-y-3">
       <Card>
         <div className="space-y-3">
@@ -658,7 +653,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               Log call
             </Button>
             <Button size="sm" disabled={!!busy} onClick={() => setTaskModalCall(call)}>
-              + Task
+              Add task
             </Button><EventLink/>
             <Button size="sm" disabled={!!busy} onClick={() => setRunModalOpen(true)}>
               Run recipe…
@@ -709,7 +704,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             )}
             {call.run_id && (
               <a href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`} className="inline-flex items-center rounded-full border border-brand/25 bg-brand-soft/60 px-2.5 py-0.5 font-medium text-brand hover:underline">
-                Run: {call.run_recipe_name || 'Recipe run'} →
+                Run: {call.run_recipe_name || 'Recipe run'}
               </a>
             )}
             {attachedRecipes.slice(0, 2).map((r) => (
@@ -717,13 +712,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                 {r.is_one_shot ? 'One-shot' : 'Recipe'}: {r.name}
               </a>
             ))}
-            <button
-              type="button"
-              onClick={() => setLinkModalOpen(true)}
-              className="inline-flex items-center rounded-full border border-dashed border-line bg-white px-2 py-0.5 text-[11px] font-medium text-muted hover:border-brand hover:text-brand"
-            >
-              + Link / edit
-            </button>
+            <TextButton onClick={() => setLinkModalOpen(true)}>Edit links</TextButton>
           </div>
 
           {call.recording_url && (
@@ -772,7 +761,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
                             variant="ghost"
                             onClick={() => setTaskModalCall({ ...call, action_items: [label] })}
                           >
-                            + Task
+                            Add task
                           </Button><EventLink/>
                         </li>
                       );
@@ -821,7 +810,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Follow-up tasks ({linkedTasks.length})</h3>
-                  <Button size="sm" variant="primary" onClick={() => setTaskModalCall(call)}>+ Create task</Button><EventLink/>
+                  <Button size="sm" variant="primary" onClick={() => setTaskModalCall(call)}>Add task</Button><EventLink/>
                 </div>
                 {linkedTasks.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-line bg-paper/40 p-3 text-xs text-muted">

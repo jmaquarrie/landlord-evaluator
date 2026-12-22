@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { dealIrr, project } from '../../lib/finance/deal.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
-import { Card, Metric, Segmented, Slider, Toggle } from '../../components/ui.jsx';
+import { Card, Metric, Segmented, Slider, Toggle, TextButton } from '../../components/ui.jsx';
 
 const COLORS = { property: '#C2410C', index: '#7c3aed', equity: '#94a3b8' };
 
@@ -62,9 +62,9 @@ export default function LongTermTab({ deal, a, update }) {
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <Toggle checked={reinvest} onChange={setReinvest} label="Reinvest cashflow in the index fund" info="Property's monthly profit is invested each year instead of spent" />
           {overrides.growth && (
-            <button type="button" className="text-xs font-medium text-brand hover:underline" onClick={() => update({ overrides: { ...overrides, growth: undefined } })}>
+            <TextButton onClick={() => update({ overrides: { ...overrides, growth: undefined } })}>
               Reset growth to my defaults
-            </button>
+            </TextButton>
           )}
         </div>
 

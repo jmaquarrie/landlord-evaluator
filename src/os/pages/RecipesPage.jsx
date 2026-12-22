@@ -8,11 +8,11 @@ import { recordTags, withRecordTags } from '../../lib/recipeTags.js';
 import { callHoursText, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
 import { RefineBrief, SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, EmptyState, Info, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Info, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { ErrorNotice, Loading, PageHeader, RequireServer, Table } from '../components.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer, Table, ActionsMenu } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
 const LONDON_TZ = 'Europe/London';
@@ -327,7 +327,7 @@ function stepTheme(type) {
   };
 }
 
-function SafetyGatePill({ className, label = 'Safety Gate Active' }) {
+function SafetyGatePill({ className, label = 'Safety gate active' }) {
   return (
     <span className={cx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-[11.5px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20', className)}>
       <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -343,15 +343,7 @@ function StepConnector({ onInsert, top = true, bottom = true, label = 'Insert st
   return (
     <div className="flex flex-col items-center">
       {top && <span className="h-3 w-px bg-line" aria-hidden="true" />}
-      <button
-        type="button"
-        onClick={onInsert}
-        title={label}
-        aria-label={label}
-        className="flex h-6 w-6 items-center justify-center rounded-full border border-line bg-white text-xs font-semibold leading-none text-muted shadow-sm transition hover:border-brand hover:bg-brand-soft hover:text-brand"
-      >
-        +
-      </button>
+      <IconButton icon="add" label={label} onClick={onInsert} />
       {bottom && <span className="h-3 w-px bg-line" aria-hidden="true" />}
     </div>
   );
@@ -949,7 +941,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
               {selectedList.filter((x) => String(x?.id || '').startsWith('manual_')).map((m) => (
                 <Tag key={m.id} tone="accent">
                   {m.name}
-                  <button type="button" aria-label={`Remove ${m.name}`} className="ml-1" onClick={() => setVal(selectedList.filter((x) => x.id !== m.id))}>×</button>
+                  <IconButton icon="close" label={`Remove ${m.name}`} className="ml-1" onClick={() => setVal(selectedList.filter((x) => x.id !== m.id))} />
                 </Tag>
               ))}
             </div>
@@ -958,7 +950,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
             <input placeholder="Name" value={manualContact.name} onChange={(e) => setManualContact({ ...manualContact, name: e.target.value })} className="h-8 rounded border border-line bg-white px-2 text-xs" />
             <input placeholder="Email" value={manualContact.email} onChange={(e) => setManualContact({ ...manualContact, email: e.target.value })} className="h-8 rounded border border-line bg-white px-2 text-xs" />
             <input placeholder="Phone" value={manualContact.phone} onChange={(e) => setManualContact({ ...manualContact, phone: e.target.value })} className="h-8 rounded border border-line bg-white px-2 text-xs" />
-            <Button size="sm" onClick={addManual}>+ Add contact</Button>
+            <Button size="sm" onClick={addManual}>Add contact</Button>
           </div>
         </div>
       );
@@ -969,7 +961,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
         <div key={f.key} className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted">{label}</span>
-            <Button size="sm" onClick={() => setVal([...slots, { label: '' }])}>+ Add slot</Button>
+            <Button size="sm" onClick={() => setVal([...slots, { label: '' }])}>Add slot</Button>
           </div>
           {slots.map((s, idx) => (
             <div key={idx} className="flex items-center gap-2">
@@ -1022,10 +1014,10 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
         <>
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
           <Button variant={defaultDryRun ? 'primary' : 'secondary'} onClick={() => submit(true)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
-            {busy ? 'Running…' : 'Dry Run'}
+            {busy ? 'Running…' : 'Dry run'}
           </Button>
           <Button variant={defaultDryRun ? 'secondary' : 'primary'} onClick={() => submit(false)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
-            {busy ? 'Starting…' : rerun ? 'Run again' : 'Start Run'}
+            {busy ? 'Starting…' : rerun ? 'Run again' : 'Run'}
           </Button>
         </>
       }
@@ -1039,7 +1031,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
           </a>)}
         </details>}
         {(record || recipe?.is_one_shot) && <ActivityButton type={attachRecord.recordType} id={attachRecord.recordId} label="Review calls and activity"/>}
-        {record && <Button variant="primary"  onClick={() => setBuilding(true)} disabled={recipesLoad.loading}>+ New recipe</Button>}
+        {record && <Button variant="primary"  onClick={() => setBuilding(true)} disabled={recipesLoad.loading}>New recipe</Button>}
         {!initialRecipeId && recipes.length > 0 && (
           <Select
             label="Recipe"
@@ -1348,7 +1340,7 @@ function IfRulesEditor({ rules = [], onChange, otherStepOptions }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold text-ink">AI-powered If conditions</span>
         <Button size="sm" onClick={() => onChange([...list, { condition: '', action: 'notify_owner', note: '', goto: '' }])}>
-          + Add condition
+          Add condition
         </Button>
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -1359,7 +1351,7 @@ function IfRulesEditor({ rules = [], onChange, otherStepOptions }) {
             onClick={() => addPreset(p)}
             className="rounded-full border border-brand/25 bg-brand-soft/50 px-2.5 py-1 text-[11px] font-medium text-brand hover:bg-brand-soft"
           >
-            + {p.label}
+            {p.label}
           </button>
         ))}
       </div>
@@ -1371,13 +1363,11 @@ function IfRulesEditor({ rules = [], onChange, otherStepOptions }) {
             <div key={i} className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Rule {i + 1}</span>
-                <button
-                  type="button"
-                  className="text-xs font-medium text-rose-700 hover:underline"
+                <TextButton tone="danger"
                   onClick={() => onChange(list.filter((_, j) => j !== i))}
                 >
                   Remove
-                </button>
+                </TextButton>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 <TextInput
@@ -2054,7 +2044,7 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
                 inputs: [...(r.inputs || []), { key: `input_${(r.inputs || []).length + 1}`, label: 'New input', type: 'text', required: false }],
               }))}
             >
-              + Add input
+              Add input
             </Button>
           </div>
           {(recipe.inputs || []).length === 0 ? (
@@ -2108,14 +2098,7 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
                       />
                       Req
                     </label>
-                    <button
-                      type="button"
-                      aria-label={`Remove input ${inp.label}`}
-                      className="min-h-[32px] rounded-md px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 sm:min-h-0"
-                      onClick={() => update((r) => ({ ...r, inputs: r.inputs.filter((_, j) => j !== idx) }))}
-                    >
-                      Remove
-                    </button>
+                    <TextButton tone="danger" aria-label={`Remove input ${inp.label}`} onClick={() => update((r) => ({ ...r, inputs: r.inputs.filter((_, j) => j !== idx) }))}>Remove</TextButton>
                   </div>
                 </div>
               ))}
@@ -2194,19 +2177,16 @@ function RecipeLimitsModal({ recipe, onChange, onClose }) {
             {WEEKDAYS.map((d) => {
               const on = (callHours.days || []).includes(d.value);
               return (
-                <button
+                <Chip active={on}
                   key={d.value}
-                  type="button"
-                  aria-pressed={on}
                   onClick={() => {
                     const cur = callHours.days || [];
                     const nextDays = on ? cur.filter((x) => x !== d.value) : [...cur, d.value];
                     update((r) => ({ ...r, limits: { ...(r.limits || {}), callHours: { ...callHours, days: nextDays } } }));
                   }}
-                  className={cx('min-h-[30px] rounded-md border px-2.5 py-1 text-xs font-medium transition sm:min-h-0', on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink')}
                 >
                   {d.label}
-                </button>
+                </Chip>
               );
             })}
           </div></>}
@@ -2352,7 +2332,7 @@ function RecipeQuickSearch({ currentId }) {
                   r.id === currentId ? 'bg-brand-soft/60 font-semibold text-brand' : 'text-ink',
                 )}
               >
-                <span className="truncate">{r.name || 'Untitled Recipe'}</span>
+                <span className="truncate">{r.name || 'Untitled recipe'}</span>
                 <span className="shrink-0 text-[10.5px] text-muted">{r.is_example ? 'Sample' : `v${r.version || 1}`}</span>
               </a>
             ))
@@ -2388,7 +2368,6 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const [pickerIndex, setPickerIndex] = useState(null);
   const [editingStepIdx, setEditingStepIdx] = useState(null);
   const [runTarget, setRunTarget] = useState(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [limitsOpen, setLimitsOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -2547,7 +2526,6 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   };
 
   const cloneWholeRecipe = async () => {
-    setMenuOpen(false);
     setBusy(true);
     setError(null);
     try {
@@ -2561,7 +2539,6 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   };
 
   const exportRecipeJson = () => {
-    setMenuOpen(false);
     const blob = new Blob([JSON.stringify(recipe, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -2572,7 +2549,6 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   };
 
   const deleteWholeRecipe = async () => {
-    setMenuOpen(false);
     if (!recipe?.id) {
       navigate('/recipes');
       return;
@@ -2637,7 +2613,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             title="Edit recipe name, trigger & attached record"
             className="truncate font-display text-sm font-bold text-ink hover:text-brand sm:text-base"
           >
-            {recipe.name || 'Untitled Recipe'} <span className="font-normal text-muted">(v{recipe.version || 1})</span>
+            {recipe.name || 'Untitled recipe'} <span className="font-normal text-muted">(v{recipe.version || 1})</span>
           </button>
           <span className={cx(
             'rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset',
@@ -2657,58 +2633,30 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           {recipe.id && <ActivityButton type="recipe" id={recipe.id}/>}
           {isNew && <Button size="sm" onClick={()=>setDraftOpen(true)}>Build sequence with AI</Button>}
           <Button size="sm" disabled={busy} onClick={() => launchRunModal(true)}>
-            Dry Run
+            Dry run
           </Button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={stillGoing ? () => onOpenRun(lastRun.run.id) : newSteps.length ? continueRun : () => launchRunModal(false, Boolean(lastRun))}
-            title={newSteps.length ? `Run the ${newSteps.length === 1 ? 'step' : `${newSteps.length} steps`} added since the last run` : undefined}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-ink bg-ink px-3 text-xs font-semibold text-brand-bright shadow-card transition hover:bg-ink/90 disabled:opacity-50"
-          >
-            <svg viewBox="0 0 16 16" className="h-3 w-3 fill-current" aria-hidden="true">
-              <path d="M4 2.8v10.4L13 8 4 2.8Z" />
-            </svg>
-            {stillGoing ? 'View run' : newSteps.length ? 'Continue' : lastRun ? 'Run again' : 'Start Run'}
-          </button>
           {newSteps.length > 0 && <Button size="sm" disabled={busy} onClick={() => launchRunModal(false, true)}>Run all again</Button>}
           <Button size="sm" disabled={busy || !recipe.name?.trim()} onClick={save}>
             {busy ? 'Saving…' : savedMsg && !dirty ? savedMsg : dirty ? 'Save*' : 'Save'}
           </Button>
 
-          <div className="relative">
-            <button
-              type="button"
-              aria-label="More recipe actions"
-              onClick={() => setMenuOpen((o) => !o)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-sm font-bold text-ink shadow-card hover:bg-paper"
-            >
-              ⋯
-            </button>
-            {menuOpen && (
-              <div className="absolute right-0 z-30 mt-1.5 w-56 rounded-xl border border-line bg-white p-1.5 shadow-float">
-                <button type="button" onClick={() => { setMenuOpen(false); setSettingsOpen(true); }} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
-                  Details, trigger &amp; record
-                </button>
-                <button type="button" onClick={() => { setMenuOpen(false); setLimitsOpen(true); }} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
-                  Budget &amp; schedule limits
-                </button>
-                <button type="button" onClick={() => { setMenuOpen(false); updateRecipe((r) => ({ ...r, enabled: r.enabled === false })); }} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
-                  {recipe.enabled !== false ? 'Disable recipe' : 'Enable recipe'}
-                </button>
-                <button type="button" onClick={cloneWholeRecipe} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
-                  Clone
-                </button>
-                <button type="button" onClick={exportRecipeJson} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
-                  Export JSON
-                </button>
-                <div className="my-1 border-t border-line" />
-                <button type="button" onClick={deleteWholeRecipe} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-rose-700 hover:bg-rose-50">
-                  Delete recipe
-                </button>
-              </div>
-            )}
-          </div>
+          <ActionsMenu icon="more" label="Recipe actions" items={[
+            { label: 'Details, trigger and record', onClick: () => setSettingsOpen(true) },
+            { label: 'Budget and schedule limits', onClick: () => setLimitsOpen(true) },
+            { label: recipe.enabled !== false ? 'Turn off recipe' : 'Turn on recipe', onClick: () => updateRecipe((r) => ({ ...r, enabled: r.enabled === false })) },
+            { label: 'Duplicate', onClick: cloneWholeRecipe },
+            { label: 'Export JSON', onClick: exportRecipeJson },
+            'divider',
+            { label: 'Delete recipe', danger: true, onClick: deleteWholeRecipe },
+          ]} />
+          <Button
+            size="sm" variant="primary"
+            disabled={busy}
+            onClick={stillGoing ? () => onOpenRun(lastRun.run.id) : newSteps.length ? continueRun : () => launchRunModal(false, Boolean(lastRun))}
+            title={newSteps.length ? `Run the ${newSteps.length === 1 ? 'step' : `${newSteps.length} steps`} added since the last run` : undefined}
+          >
+            {stillGoing ? 'View run' : newSteps.length ? 'Continue' : lastRun ? 'Run again' : 'Run'}
+          </Button>
         </div>
       </div>
 
@@ -2723,7 +2671,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         {/* Left Pane: Automation Recipe Builder */}
         <div className="rounded-2xl border border-line bg-white p-4 shadow-card sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-sm font-bold text-ink sm:text-[15px]">Automation Recipe Builder</h2>
+            <h2 className="font-display text-sm font-bold text-ink sm:text-[15px]">Steps</h2>
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
@@ -2866,30 +2814,24 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => setPickerIndex(steps.length)}
-              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line bg-white/80 py-2.5 text-xs font-semibold text-muted transition hover:border-brand hover:bg-white hover:text-brand"
-            >
-              + Add Step
-            </button>
+            <Button className="mt-3 w-full" onClick={() => setPickerIndex(steps.length)}>Add step</Button>
           </div>
         </div>
 
         {/* Right Pane: Safety Limits & Live Run Timeline */}
         <div className="space-y-3 rounded-2xl border border-line bg-white p-4 shadow-card">
-          <h3 className="font-display text-sm font-bold text-ink sm:text-[15px]">Safety Limits &amp; Live Run Timeline</h3>
+          <h3 className="font-display text-sm font-bold text-ink sm:text-[15px]">Safety and preview</h3>
 
           {/* Locked Safety Rules */}
           <div className="space-y-2.5 rounded-xl border border-line bg-paper/30 p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
                 <span className="text-emerald-600" aria-hidden="true">🛡</span>
-                Locked Safety Rules
+                Locked safety rules
               </div>
-              <button type="button" onClick={() => setRulesOpen(true)} className="text-[11px] font-medium text-brand hover:underline">
+              <TextButton onClick={() => setRulesOpen(true)}>
                 All {LOCKED_SAFETY_RULES.length} rules
-              </button>
+              </TextButton>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {[
@@ -2915,11 +2857,11 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
                 <span className="text-brand" aria-hidden="true">📅</span>
-                Budget &amp; Schedule Guards
+                Budget and schedule
               </div>
-              <button type="button" onClick={() => setLimitsOpen(true)} className="text-[11px] font-medium text-brand hover:underline">
+              <TextButton onClick={() => setLimitsOpen(true)}>
                 Edit
-              </button>
+              </TextButton>
             </div>
             <div className="flex flex-wrap gap-1.5">
               <span className="rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-ink">
@@ -2947,7 +2889,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           <div className="space-y-2.5 rounded-xl border border-line bg-paper/30 p-3.5">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
               <span className="text-brand" aria-hidden="true">🕒</span>
-              Live Run Timeline (Preview)
+              Run preview
             </div>
             <div className="space-y-2.5">
               <div className="flex items-start gap-2.5 text-[11.5px]">
@@ -3194,7 +3136,7 @@ function RunTimelineView({ runId }) {
   return (
     <div className="space-y-2.5 sm:space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <a href="#/recipes/runs" className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline">← Back to runs</a>
+        <BackLink href="#/recipes/runs">Runs</BackLink>
         <Button size="sm" onClick={load.reload} disabled={busy}>Refresh</Button>
       </div>
 
@@ -3220,10 +3162,10 @@ function RunTimelineView({ runId }) {
               {nextWake && !isFinished && <span className="font-medium text-ink">Next step: {formatLondonTime(nextWake)}</span>}
               {run?.expires_at && <span>Expires: {formatLondonTime(run.expires_at)}</span>}
               {run?.property_id && (
-                <a href={`#/property/${run.property_id}`} className="font-medium text-brand hover:underline">Open property →</a>
+                <a href={`#/property/${run.property_id}`} className="font-medium text-brand hover:underline">Open property</a>
               )}
               {run?.recipe_id && (
-                <a href={`#/recipes/${run.recipe_id}`} className="font-medium text-brand hover:underline">{isFinished && run.one_shot ? 'Add steps or run again →' : 'Edit recipe →'}</a>
+                <a href={`#/recipes/${run.recipe_id}`} className="font-medium text-brand hover:underline">{isFinished && run.one_shot ? 'Add steps or run again' : 'Edit recipe'}</a>
               )}
             </div>
           </div>
@@ -3248,7 +3190,7 @@ function RunTimelineView({ runId }) {
                 </Button>
                 {run?.dry_run && (
                   <Button size="sm" variant="primary" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/tick`, { advanceMinutes: 2880 }))}>
-                    +2 days (test)
+                    Skip 2 days (test)
                   </Button>
                 )}
                 <Button size="sm" variant="danger" disabled={busy} onClick={cancelRun}>Cancel</Button>
@@ -3306,17 +3248,12 @@ function RunTimelineView({ runId }) {
                         const label = typeof opt === 'string' ? opt : opt.label || val;
                         const selected = pickedChoice[a.id] === val;
                         return (
-                          <button
+                          <Chip active={selected}
                             key={idx}
-                            type="button"
                             onClick={() => setPickedChoice((p) => ({ ...p, [a.id]: val }))}
-                            className={cx(
-                              'min-h-[32px] rounded-lg border px-2.5 py-1 text-xs font-medium transition sm:min-h-0',
-                              selected ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-brand',
-                            )}
                           >
                             {label}
-                          </button>
+                          </Chip>
                         );
                       })}
                     </div>
@@ -3623,22 +3560,18 @@ function RunsListView() {
   return (
     <div className="space-y-2.5 sm:space-y-3">
       <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
-        <button
-          type="button"
+        <Chip active={!statusFilter}
           onClick={() => setStatusFilter('')}
-          className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', !statusFilter ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white text-muted hover:text-ink')}
         >
           All
-        </button>
+        </Chip>
         {RUN_STATUSES.map((s) => (
-          <button
+          <Chip active={statusFilter === s}
             key={s}
-            type="button"
             onClick={() => setStatusFilter(s)}
-            className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', statusFilter === s ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white text-muted hover:text-ink')}
           >
             {s.replace(/_/g, ' ')}
-          </button>
+          </Chip>
         ))}
       </div>
 
@@ -3680,7 +3613,7 @@ function RunsListView() {
                 key: 'act',
                 label: '',
                 align: 'right',
-                render: (r) => <a href={`#/recipes/runs/${r.id}`} className="text-xs font-medium text-brand hover:underline" onClick={(e) => e.stopPropagation()}>Open →</a>,
+                render: (r) => <a href={`#/recipes/runs/${r.id}`} className="text-xs font-medium text-brand hover:underline" onClick={(e) => e.stopPropagation()}>Open</a>,
               },
             ]}
           />
@@ -3739,7 +3672,7 @@ function OneShotsView({ onOpenRun }) {
       </Card>
 
       <Card
-        title="Recent One Shots"
+        title="Recent one-shots"
         info="Each one is hidden 90 days after you make it. Turn on Show archived to see them."
         actions={
           <Toggle label="Show archived (>90 days)" checked={includeHidden} onChange={setIncludeHidden} />
@@ -3776,7 +3709,7 @@ function OneShotsView({ onOpenRun }) {
                   {r.last_run?.id && (
                     <Button size="sm" onClick={() => onOpenRun(r.last_run.id)}>View run</Button>
                   )}
-                  <Button size="sm" variant="ghost" onClick={() => cloneOneShot(r)}>Clone</Button>
+                  <Button size="sm" variant="ghost" onClick={() => cloneOneShot(r)}>Duplicate</Button>
                   {r.is_one_shot && <Button size="sm" variant="danger" onClick={() => deleteOneShot(r)}>Delete</Button>}
                 </div>
               </div>
@@ -3867,7 +3800,7 @@ function AutomationsAsRecipesView({ onConverted }) {
           <span>
             New automations are made as recipes, with approvals and a run timeline.
           </span>
-          <Button size="sm" variant="primary" onClick={() => navigate('/recipes/new')}>+ New automation recipe</Button>
+          <Button size="sm" variant="primary" onClick={() => navigate('/recipes/new')}>New automation</Button>
         </div>
       </Notice>
 
@@ -3964,7 +3897,7 @@ function RecipeListCard({ r, busy, onEdit, onToggle, onRun, onDuplicate, onDelet
           <Button size="sm" onClick={() => onEdit(r)}>Edit</Button>
           <Button size="sm" variant="primary" onClick={() => onRun(r)}>Review and run</Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => onDuplicate(r)}>
-            {r.is_example ? 'Copy to My recipes' : 'Clone'}
+            {r.is_example ? 'Copy to My recipes' : 'Duplicate'}
           </Button>
           <Button size="sm" variant="danger" onClick={() => onDelete(r)}>Delete</Button>
         </div>
@@ -4177,7 +4110,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                 isOneShotsTab ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink',
               )}
             >
-              One Shots
+              One-shots
             </a>
             <a
               href="#/recipes/automations"
@@ -4235,10 +4168,10 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
               />
 
               <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="primary" onClick={() => setQuickRecipe({})}>+ New recipe</Button>
                 <Button size="sm" onClick={() => { setUnsavedDraft(blankRecipe()); navigate('/recipes/new'); }}>Visual builder</Button>
                 <Button size="sm" disabled={busy} onClick={() => navigate("/recipes/new?draft=ai")}>Draft with AI</Button>
-                <Button size="sm" variant="ghost" disabled={busy} onClick={seedExamples}>Seed sample recipes</Button>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={seedExamples}>Add sample recipes</Button>
+                <Button size="sm" variant="primary" onClick={() => setQuickRecipe({})}>New recipe</Button>
               </div>
             </div>
 

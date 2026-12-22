@@ -3,7 +3,7 @@
 // - AddToDashboardModal: assign a report to one or more custom dashboards (+ quick-create)
 // - AddReportsToDashboardModal: pick saved reports to display on a custom dashboard
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Modal, Tag, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Modal, Tag, TextInput, cx, TextButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { navigate } from '../../router.js';
@@ -55,7 +55,7 @@ export function DashboardFormModal({ open, dashboard = null, onClose, onSaved })
     <Modal
       open={open}
       onClose={onClose}
-      title={isEdit ? 'Edit dashboard' : 'Create custom dashboard'}
+      title={isEdit ? 'Edit dashboard' : 'New dashboard'}
       footer={(
         <>
           <Button onClick={onClose} disabled={saving}>Cancel</Button>
@@ -179,16 +179,14 @@ export function AddToDashboardModal({
       footer={(
         <>
           {firstChecked && isSaved && (
-            <button
-              type="button"
+            <TextButton
               onClick={() => {
                 onClose?.();
                 navigate(`/dashboards/${encodeURIComponent(firstChecked)}`);
-              }}
-              className="mr-auto text-xs font-medium text-brand hover:underline"
+              }} className="mr-auto"
             >
-              Open dashboard →
-            </button>
+              Open dashboard
+            </TextButton>
           )}
           <Button onClick={onClose} disabled={saving}>Cancel</Button>
           <Button variant="primary" onClick={save} disabled={saving}>
@@ -331,7 +329,7 @@ export function AddReportsToDashboardModal({ open, dashboard, onClose, onSaved }
                 navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`);
               }}
             >
-              + Build new report
+              New report
             </Button>
           )}
           <Button onClick={onClose} disabled={saving}>Cancel</Button>

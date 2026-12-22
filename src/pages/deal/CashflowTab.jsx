@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { breakEvenRent, calcBrr, holdYear, project } from '../../lib/finance/deal.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
-import { Card, Metric, NumberInput, Segmented, cx } from '../../components/ui.jsx';
+import { Card, Metric, NumberInput, Segmented, cx, TextButton } from '../../components/ui.jsx';
 
 function BarRow({ label, value, max, tone = 'cost' }) {
   const width = max > 0 ? Math.min(100, (Math.abs(value) / max) * 100) : 0;
@@ -77,9 +77,9 @@ export default function CashflowTab({ deal, a, update }) {
           ]}
         />
         {(overrides.buyer || overrides.refi?.repayment) && (
-          <button type="button" className="text-xs font-medium text-brand hover:underline" onClick={() => update({ overrides: { ...overrides, buyer: undefined, refi: undefined } })}>
+          <TextButton onClick={() => update({ overrides: { ...overrides, buyer: undefined, refi: undefined } })}>
             Use my default settings
-          </button>
+          </TextButton>
         )}
         <span className="text-xs text-muted">Applies to this deal only, including stamp duty and lender checks.</span>
       </div>

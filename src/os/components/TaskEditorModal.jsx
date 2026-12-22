@@ -5,7 +5,7 @@ import { projectStages, stageMatches } from '../../lib/projectStages.js';
 // Shared popup modal for creating and editing tasks across TasksPage, ProjectPage,
 // ProjectsPage, Calendar, Kanban, and Gantt chart.
 import { useEffect, useState } from 'react';
-import { Button, Modal, Select, TextArea, TextInput } from '../../components/ui.jsx';
+import { Button, Modal, Select, TextArea, TextInput, IconButton } from '../../components/ui.jsx';
 import { priorities, states, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
 import { useSession } from '../session.jsx';
 import { api, useLoad } from '../api.js';
@@ -184,7 +184,7 @@ export default function TaskEditorModal({
                 onOneShot();
               }}
             >
-              + 1-shot recipe
+              New one-shot
             </Button>
           )}
           <EventLink/></ObjectActions>}
@@ -242,7 +242,7 @@ export default function TaskEditorModal({
             <TextInput label="Due date" type="date" {...field('due_on')} />
           </div>
           {loc && <div className="space-y-2 text-sm">
-            <a className="font-semibold text-brand" onClick={close} href={'#/property/'+loc.propertyId+'/floor-plan?floor='+encodeURIComponent(loc.floorId)+'&spot='+encodeURIComponent(loc.key)}>{loc.label} →</a>
+            <a className="font-semibold text-brand" onClick={close} href={'#/property/'+loc.propertyId+'/floor-plan?floor='+encodeURIComponent(loc.floorId)+'&spot='+encodeURIComponent(loc.key)}>{loc.label}</a>
             {form.state === 'done' && !task.done_at && <TextArea rows={3} label="Repair notes (optional)" value={fixNotes} onChange={setFixNotes}/>}
           </div>}
           <TextArea rows={2} label="Description" placeholder="Add notes or instructions…" {...field('description')} />
@@ -255,7 +255,7 @@ export default function TaskEditorModal({
               Checklist · {form.checklist.filter((i) => i.done).length}/{form.checklist.length}
               {canWrite && (
                 <Button size="sm" onClick={() => set({ checklist: [...form.checklist, { text: '', done: false }] })}>
-                  + Add item
+                  Add item
                 </Button>
               )}
             </div>
@@ -276,13 +276,7 @@ export default function TaskEditorModal({
                     value={item.text}
                     onChange={(e) => change({ text: e.target.value })}
                   />
-                  <Button
-                    variant="ghost"
-                    aria-label="Remove item"
-                    onClick={() => set({ checklist: form.checklist.filter((_, j) => i !== j) })}
-                  >
-                    ×
-                  </Button>
+                  <IconButton icon="close" label="Remove item" onClick={() => set({ checklist: form.checklist.filter((_, j) => i !== j) })} tone="danger" />
                 </div>
               );
             })}
@@ -410,7 +404,7 @@ function TaskEmails({ data, canWrite, onChange }) {
     <section className="mt-3 border-t border-line pt-3">
       <div className="mb-1.5 flex items-center justify-between">
         <h4 className="text-xs font-semibold text-ink">Emails</h4>
-        {canWrite && <Button size="sm" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : '+ Attach email'}</Button>}
+        {canWrite && <Button size="sm" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : 'Attach email'}</Button>}
       </div>
       <ErrorNotice error={error} />
       {linked.length === 0 && !open && <p className="text-xs text-muted">No emails attached.</p>}
@@ -419,7 +413,7 @@ function TaskEmails({ data, canWrite, onChange }) {
           <li key={e.id} className="flex items-center gap-2 text-sm">
             <a className="min-w-0 flex-1 truncate font-medium text-brand hover:underline" href={'#/email/' + e.id}>{e.subject}</a>
             <span className="shrink-0 text-xs text-muted">{e.from}{e.at ? ' · ' + when(e.at) : ''}</span>
-            {canWrite && <button type="button" aria-label={'Remove ' + e.subject} className="shrink-0 text-xs text-muted hover:text-rose-700" onClick={() => save(linked.filter((x) => x.id !== e.id))}>×</button>}
+            {canWrite && <IconButton icon="close" label={'Remove ' + e.subject} tone="danger" onClick={() => save(linked.filter((x) => x.id !== e.id))} />}
           </li>
         ))}
       </ul>
@@ -462,7 +456,7 @@ function TaskContacts({ taskId, canWrite }) {
     <section className="mt-3 border-t border-line pt-3">
       <div className="mb-1.5 flex items-center justify-between">
         <h4 className="text-xs font-semibold text-ink">Contacts</h4>
-        {canWrite && <Button size="sm" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : '+ Attach contact'}</Button>}
+        {canWrite && <Button size="sm" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : 'Attach contact'}</Button>}
       </div>
       <ErrorNotice error={error || links.error} />
       {!links.loading && ids.length === 0 && !open && <p className="text-xs text-muted">No contacts attached.</p>}
@@ -473,8 +467,7 @@ function TaskContacts({ taskId, canWrite }) {
             <li key={l.id} className="flex items-center gap-2 text-sm">
               <a className="min-w-0 flex-1 truncate font-medium text-brand hover:underline" href={'#/contact/' + l.contact_id}>{c?.name || '…'}</a>
               <span className="shrink-0 text-xs text-muted">{[c?.kind, c?.phone || c?.email].filter(Boolean).join(' · ')}</span>
-              {canWrite && <button type="button" aria-label={'Remove ' + (c?.name || 'contact')} className="shrink-0 text-xs text-muted hover:text-rose-700"
-                onClick={() => act(() => api.del('/api/record-links/' + l.id))}>×</button>}
+              {canWrite && <IconButton icon="close" label={'Remove ' + (c?.name || 'contact')} tone="danger" onClick={() => act(() => api.del('/api/record-links/' + l.id))} />}
             </li>
           );
         })}

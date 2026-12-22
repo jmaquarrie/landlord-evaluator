@@ -38,7 +38,7 @@ function Message({ message, selected, newest, children, attachments }) {
               <span className="min-w-0 flex-1 break-words">
                 {message.from_address || 'You'}{recipients && ' → ' + recipients}
               </span>
-              {message.id && <a className="font-semibold text-brand hover:underline" href={'#/email/' + encodeURIComponent(message.id)}>Open email →</a>}
+              {message.id && <a className="font-semibold text-brand hover:underline" href={'#/email/' + encodeURIComponent(message.id)}>Open email</a>}
             </div>
           )}
           <div className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-paper p-3 text-sm leading-relaxed">{emailText(message.body_text) || '(no text)'}</div>

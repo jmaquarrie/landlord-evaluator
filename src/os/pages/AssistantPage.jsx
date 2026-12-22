@@ -2,7 +2,7 @@
 // Server: server/src/routes/agent.js.
 import { useState } from 'react';
 import { Library } from './DocumentLibrary.jsx';
-import { Button, Card, Notice, Tag } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextButton } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -10,7 +10,7 @@ import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.j
 /** Ask: search your documents, or ask a question and get an answer with its sources. */
 export default function AskPage() {
   return (
-    <RequireServer title="Ask Docs">
+    <RequireServer title="Ask docs">
       <Ask />
     </RequireServer>
   );
@@ -39,7 +39,7 @@ function Ask() {
   const ai = cfg.data?.aiAvailable;
   return (
     <>
-      <PageHeader title="Ask Docs" info="Searches your uploaded documents" switcher={false} />
+      <PageHeader title="Ask docs" info="Searches your uploaded documents" switcher={false} />
       <Card>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(true); }}>
           <input aria-label="Question" className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-white px-4 text-base" placeholder="When does the gas certificate at 12 Sample Street run out?" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -66,7 +66,7 @@ function Ask() {
             {state.r.sources.map((s) => (
               <Card key={s.id}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <button type="button" className="font-medium text-brand underline" onClick={() => openFile(`/api/attachments/file/${s.id}`)}>{s.filename}</button>
+                  <TextButton onClick={() => openFile(`/api/attachments/file/${s.id}`)}>{s.filename}</TextButton>
                   <span className="flex items-center gap-2 text-xs text-muted">
                     {s.used && <Tag tone="success">Used in the answer</Tag>}
                     {RECORD_HREF[s.record_type] ? <a className="underline" href={RECORD_HREF[s.record_type](s.record_id)}>Open the {s.record_type}</a> : s.record_type}
@@ -132,7 +132,7 @@ export function ChaserSettings() {
     }
   };
   return (
-    <Card title="Chasers to the letting agent" info="Drafts to the letting agent, sent after approval"
+    <Card title="Message wording" info="Chasers and repair messages. Drafts only, sent after you approve"
       actions={<><Button size="sm" onClick={() => run(true)}>Preview</Button><Button size="sm" variant="primary" onClick={() => run(false)}>Draft now</Button></>}>
       <ErrorNotice error={error} />
       {msg && <Notice>{msg}</Notice>}

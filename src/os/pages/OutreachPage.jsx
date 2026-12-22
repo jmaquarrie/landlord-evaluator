@@ -1,7 +1,7 @@
 // Vendor outreach: letters to owners of houses you'd like to buy. The app fills in and prints
 // the letters; you post them and mark them as sent. Replies become deals with a vendor contact.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextArea, TextInput, cx, Chip, BackLink } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
@@ -118,7 +118,7 @@ function Campaign({ id }) {
 
   return (
     <>
-      <a href="#/outreach" className="text-sm text-muted hover:text-ink">← Outreach</a>
+      <BackLink href="#/outreach">Outreach</BackLink>
       <PageHeader title={camp.name} subtitle={s ? `${s.total} addresses · ${s.sent} written to · ${s.replies} replies${s.replyRate != null ? ` (${s.replyRate}%)` : ''}` : ''} switcher={false}
         actions={<Button variant="primary" disabled={!s?.due} onClick={() => navigate(`/outreach-letters/${id}`)}>Print {s?.due || 0} letter{s?.due === 1 ? '' : 's'}</Button>} />
       <ErrorNotice error={error || targets.error} />
@@ -130,10 +130,9 @@ function Campaign({ id }) {
               const n = o.value === 'all' ? targets.data?.length : targets.data?.filter((t) => t.status === o.value).length;
               if (o.value !== 'all' && !n) return null;
               return (
-                <button key={o.value} type="button" onClick={() => setFilter(o.value)} aria-pressed={filter === o.value}
-                  className={cx('inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium', filter === o.value ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white text-muted')}>
+                <Chip active={filter === o.value} key={o.value} onClick={() => setFilter(o.value)}>
                   {o.label} {n || 0}
-                </button>
+                </Chip>
               );
             })}
           </div>
@@ -212,7 +211,7 @@ export function OutreachLetters({ id }) {
   return (
     <div className="min-h-screen bg-paper print:bg-white">
       <div className="mx-auto max-w-[800px] space-y-3 p-6 no-print">
-        <a href={`#/outreach/${id}`} className="text-sm text-muted hover:text-ink">← {x.campaign.name}</a>
+        <BackLink href={`#/outreach/${id}`}>{x.campaign.name}</BackLink>
         <h1 className="font-display text-2xl font-bold">{x.letters.length} letter{x.letters.length === 1 ? '' : 's'} to print</h1>
         {x.senderMissing.length > 0 && <Notice tone="warning">Add your name and phone number in Settings › Rules › Outreach so owners can reach you.</Notice>}
         <ErrorNotice error={error} />

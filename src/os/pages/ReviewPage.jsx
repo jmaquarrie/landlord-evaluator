@@ -1,6 +1,6 @@
 // Project review (planned vs actual), incorporation check (Finance), viewing checklist editor (Settings).
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextArea, TextInput, cx, TextButton } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -197,15 +197,15 @@ export function ViewingChecklistEditor() {
                     {LINE_ITEMS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
                   </select>
                 </td>
-                <td><button type="button" className="text-xs text-muted underline" onClick={() => setRows((r) => r.filter((_, j) => j !== i))}>Remove</button></td>
+                <td><TextButton tone="muted" onClick={() => setRows((r) => r.filter((_, j) => j !== i))}>Remove</TextButton></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <div className="mt-2 flex gap-4">
-        <button type="button" className="text-sm font-medium text-brand underline" onClick={() => setRows((r) => [...r, { section: r.at(-1)?.section || 'Checks', label: '' }])}>Add a question</button>
-        <button type="button" className="text-sm text-muted underline" onClick={() => setRows(DEFAULT_VIEWING_CHECKLIST)}>Back to the built-in list</button>
+        <TextButton onClick={() => setRows((r) => [...r, { section: r.at(-1)?.section || 'Checks', label: '' }])}>Add a question</TextButton>
+        <TextButton tone="muted" onClick={() => setRows(DEFAULT_VIEWING_CHECKLIST)}>Back to the built-in list</TextButton>
       </div>
     </Card>
   );

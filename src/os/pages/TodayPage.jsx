@@ -1,6 +1,6 @@
 import {calendarRows,calendarDay,weekOf} from '../../lib/calendar.js';
 import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
-import { Button, Card as BaseCard, Notice, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card as BaseCard, Notice, Tag, cx, TextButton } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -181,7 +181,7 @@ function TodayBriefing() {
     <Card
       title="Business briefing"
       info="Cash reconciled with Finance & property net worth"
-      actions={<a href="#/finance/bank" className="text-xs font-medium text-brand hover:underline">Finance &amp; bank →</a>}
+      actions={<a href="#/finance/bank" className="text-xs font-medium text-brand hover:underline">Finance &amp; bank</a>}
     >
       {!forecasts.length ? (
         <p className="text-[13px] text-muted">
@@ -253,7 +253,7 @@ function TodayBriefing() {
         <div className="mb-1.5 flex items-baseline justify-between gap-2">
           <span className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Net worth by property</span>
           <a href="#/portfolio" className="text-xs font-semibold tabular-nums text-brand hover:underline">
-            {knownProps.length > 0 ? `${money(totalPropEquity)} equity · All →` : 'Portfolio →'}
+            {knownProps.length > 0 ? `${money(totalPropEquity)} equity · All` : 'Portfolio'}
           </a>
         </div>
         {nw.loading && !nw.data ? (
@@ -291,12 +291,12 @@ function TodayBriefing() {
         <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-2 text-xs">
           {alertCount > 0 && (
             <a href="#/dashboards" className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-medium text-amber-800 hover:border-amber-300">
-              {alertCount} portfolio alert{alertCount === 1 ? '' : 's'} →
+              {alertCount} portfolio alert{alertCount === 1 ? '' : 's'}
             </a>
           )}
           {waiting.length > 0 && (
             <a href="#/email" className="inline-flex items-center gap-1 rounded-full border border-line bg-paper px-2.5 py-0.5 font-medium text-ink hover:border-brand">
-              {waiting.length} waiting on reply →
+              {waiting.length} waiting on reply
             </a>
           )}
         </div>
@@ -354,9 +354,9 @@ function WeeklySummaryCard() {
       subtitle={item ? `Week ${item.week_key} · ${new Date(item.generated_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Generated weekly on Friday at 6pm'}
       actions={
         <div className="flex items-center gap-2">
-          <a href="#/dashboards" className="text-xs font-medium text-brand hover:underline">Full analytics →</a>
+          <a href="#/dashboards" className="text-xs font-medium text-brand hover:underline">Full analytics</a>
           <Button size="sm" disabled={refreshing || summary.loading} onClick={() => refresh(Boolean(hasCurrentWeek))}>
-            {refreshing ? 'Generating…' : hasCurrentWeek ? '↻ Refresh' : 'Generate'}
+            {refreshing ? 'Generating…' : hasCurrentWeek ? 'Refresh' : 'Generate'}
           </Button>
         </div>
       }
@@ -472,9 +472,9 @@ function AttentionCard({ items, onClose }) {
     <BaseCard title="Needs attention" actions={<Button size="sm" onClick={onClose}>Hide</Button>}>
       <ul className="divide-y divide-line/80">{(all ? items : items.slice(0, 6)).map((i) => <DueRow key={i.key} i={i} />)}</ul>
       {items.length > 6 && (
-        <button type="button" onClick={() => setAll((v) => !v)} className="mt-2 text-xs font-semibold text-brand hover:underline">
+        <TextButton onClick={() => setAll((v) => !v)} className="mt-2">
           {all ? 'Show less' : `Show all (${items.length})`}
-        </button>
+        </TextButton>
       )}
     </BaseCard>
   );
@@ -492,8 +492,8 @@ function WeekAheadCard({ items, week, showCalendar }) {
       title="This week and coming up"
       actions={
         <div className="flex items-center gap-2 text-xs font-medium">
-          <a href="#/tasks" className="text-brand hover:underline">Tasks →</a>
-          {showCalendar && <a href="#/viewings" className="text-brand hover:underline">Calendar →</a>}
+          <a href="#/tasks" className="text-brand hover:underline">Tasks</a>
+          {showCalendar && <a href="#/viewings" className="text-brand hover:underline">Calendar</a>}
         </div>
       }
     >
@@ -506,9 +506,9 @@ function WeekAheadCard({ items, week, showCalendar }) {
             <ul className="divide-y divide-line/80">{visible.map((i) => <DueRow key={i.key} i={i} />)}</ul>
           )}
           {items.length > 6 && (
-            <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 text-xs font-semibold text-brand hover:underline">
+            <TextButton onClick={() => setShowAll((v) => !v)} className="mt-2">
               {showAll ? 'Show less' : `Show all (${items.length})`}
-            </button>
+            </TextButton>
           )}
         </div>
         {showCalendar && (
@@ -530,9 +530,9 @@ function WeekAheadCard({ items, week, showCalendar }) {
               </ul>
             )}
             {week.length > 6 && (
-              <button type="button" onClick={() => setShowAllCal((v) => !v)} className="mt-2 text-xs font-semibold text-brand hover:underline">
+              <TextButton onClick={() => setShowAllCal((v) => !v)} className="mt-2">
                 {showAllCal ? 'Show less' : `Show all (${week.length})`}
-              </button>
+              </TextButton>
             )}
           </div>
         )}
@@ -563,7 +563,6 @@ function QuickLinksStrip({ newListingsCount }) {
           >
             <div className="flex items-center justify-between gap-1 text-[13px] font-semibold text-ink group-hover:text-brand">
               <span className="truncate">{l.title}</span>
-              <span className="shrink-0 text-xs text-muted/60 group-hover:text-brand" aria-hidden="true">→</span>
             </div>
 
           </a>
@@ -579,8 +578,8 @@ function OfflineDealSummary() {
   return (
     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
       <KpiLink href="#/deals" label="Active deals" value={String(active)} hint="Open pipeline" />
-      <KpiLink href="#/deal-inbox" label="Deal Inbox" value="—" hint="Connect server" />
-      <KpiLink href="#/tasks" label="Projects & Tasks" value="—" hint="Connect server" />
+      <KpiLink href="#/deal-inbox" label="Deal inbox" value="—" hint="Connect server" />
+      <KpiLink href="#/tasks" label="Projects and tasks" value="—" hint="Connect server" />
       <KpiLink href="#/portfolio" label="Portfolio" value="—" hint="Connect server" />
     </div>
   );

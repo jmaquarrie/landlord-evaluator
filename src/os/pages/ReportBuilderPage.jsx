@@ -3,7 +3,7 @@
 // typed filters, date bucketing, multi-metric aggregation, 9 visualisations, CSV export,
 // saved report CRUD, starter templates, and pinning directly to Dashboards.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Segmented, Select, Tag, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Segmented, Select, Tag, TextInput, cx, Chip, TextButton, BackLink } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -87,7 +87,7 @@ async function downloadReportCsv({ name, objectType, config, entityId }) {
 
 export default function ReportBuilderPage({ id }) {
   return (
-    <RequireServer title="Custom Reports">
+    <RequireServer title="Custom reports">
       <ReportBuilderRouter id={id} />
     </RequireServer>
   );
@@ -98,8 +98,8 @@ function ReportBuilderRouter({ id }) {
   const dashboardsLoad = useLoad(() => api.get('/api/report-builder/dashboards').catch(() => []), 'rb-dashboards');
   const [templateDraft, setTemplateDraft] = useState(null);
 
-  if (schemaLoad.loading && !schemaLoad.data) return <><PageHeader title="Custom Reports" /><Loading /></>;
-  if (schemaLoad.error) return <><PageHeader title="Custom Reports" /><ErrorNotice error={schemaLoad.error} onRetry={schemaLoad.reload} /></>;
+  if (schemaLoad.loading && !schemaLoad.data) return <><PageHeader title="Custom reports" /><Loading /></>;
+  if (schemaLoad.error) return <><PageHeader title="Custom reports" /><ErrorNotice error={schemaLoad.error} onRetry={schemaLoad.reload} /></>;
 
   const schema = schemaLoad.data;
   const dashboards = dashboardsLoad.data || [];
@@ -160,7 +160,7 @@ function SavedReportEditor({ id, schema, dashboards, reloadDashboards }) {
   if (load.error) {
     return (
       <div className="space-y-3">
-        <PageHeader title="Custom Report" actions={<Button onClick={() => navigate('/reports')}>← All reports</Button>} />
+        <PageHeader title="Custom report" actions={<BackLink onClick={() => navigate('/reports')}>All reports</BackLink>} />
         <ErrorNotice error={load.error} onRetry={load.reload} />
       </div>
     );
@@ -265,7 +265,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
         title="Custom reports"
         info={`Charts, tables and pivots across ${schema.objects.length} kinds of record.`}
         actions={(
-          session.isOwner && <Button size="sm" variant="primary" onClick={onStartBlank}>+ New report</Button>
+          session.isOwner && <Button size="sm" variant="primary" onClick={onStartBlank}>New report</Button>
         )}
       />
 
@@ -302,7 +302,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
                 <p className="text-xs text-muted">Start from a blank builder or launch any template below in one click.</p>
               </div>
               {session.isOwner && (
-                <Button variant="primary" size="sm" onClick={onStartBlank}>Open Report Builder</Button>
+                <Button variant="primary" size="sm" onClick={onStartBlank}>New report</Button>
               )}
             </div>
           </Card>
@@ -642,7 +642,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
       {/* Top Studio Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white px-3 py-2 shadow-card">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <Button size="sm" variant="ghost" onClick={() => navigate('/reports')}>← Reports</Button>
+          <BackLink onClick={() => navigate('/reports')}>Reports</BackLink>
           <input
             type="text"
             value={name}
@@ -657,7 +657,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               href={`#/dashboards/${encodeURIComponent(selectedDashboardIds[0])}`}
               className="text-xs font-medium text-brand hover:underline"
             >
-              Open dashboard →
+              Open dashboard
             </a>
           )}
           {toast && <Tag tone="success">{toast}</Tag>}
@@ -669,20 +669,13 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
           <Button size="sm" onClick={exportCsv}>Export CSV</Button>
           {session.isOwner && (
             <>
-              <button
-                type="button"
+              <Chip active={selectedDashboardIds.length > 0}
                 onClick={() => setDashModalOpen(true)}
-                className={cx(
-                  'inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-xs font-medium transition',
-                  selectedDashboardIds.length > 0
-                    ? 'border-brand/40 bg-brand-soft text-brand'
-                    : 'border-line bg-white text-muted hover:text-ink',
-                )}
               >
                 {selectedDashboardIds.length > 0
                   ? `Dashboards (${selectedDashboardIds.length})`
                   : 'Add to dashboard'}
-              </button>
+              </Chip>
               {reportId && (
                 <Button size="sm" onClick={() => saveReport({ asNew: true })} disabled={saving}>Save copy</Button>
               )}
@@ -768,48 +761,26 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                         </div>
                         <div className="mt-1 flex flex-wrap gap-1">
                           {showGroupings && (
-                            <button
-                              type="button"
+                            <Chip active={inGroup}
                               onClick={() => updateConfig({ groupBy: field.key, dateBucket: field.type === 'date' ? 'month' : config.dateBucket })}
-                              className={cx('rounded px-1.5 py-0.5 text-[10px] font-semibold', inGroup ? 'bg-ink text-white' : 'bg-white text-muted ring-1 ring-line hover:text-ink')}
                             >
                               X-axis
-                            </button>
+                            </Chip>
                           )}
                           {showBreakdown && (
-                            <button
-                              type="button"
-                              onClick={() => updateConfig({ breakDownBy: inBreak ? null : field.key })}
-                              className={cx('rounded px-1.5 py-0.5 text-[10px] font-semibold', inBreak ? 'bg-brand text-white' : 'bg-white text-muted ring-1 ring-line hover:text-ink')}
-                            >
-                              Break
-                            </button>
+                            <Chip active={inBreak} onClick={() => updateConfig({ breakDownBy: inBreak ? null : field.key })}>Break</Chip>
                           )}
                           {['number', 'currency', 'percent'].includes(field.type) && (
-                            <button
-                              type="button"
-                              onClick={() => addMetric(field.key, 'sum')}
-                              className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50"
-                            >
-                              + Sum
-                            </button>
+                            <Chip onClick={() => addMetric(field.key, 'sum')}>Sum</Chip>
                           )}
                           {config.chartType === 'table' && (
-                            <button
-                              type="button"
+                            <Chip active={inCol}
                               onClick={() => toggleColumn(field.key)}
-                              className={cx('rounded px-1.5 py-0.5 text-[10px] font-semibold', inCol ? 'bg-ink text-white' : 'bg-white text-muted ring-1 ring-line hover:text-ink')}
                             >
                               Col
-                            </button>
+                            </Chip>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => addFilter(field.key)}
-                            className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-muted ring-1 ring-line hover:text-ink"
-                          >
-                            + Filter
-                          </button>
+                          <Chip onClick={() => addFilter(field.key)}>Filter</Chip>
                         </div>
                       </li>
                     );
@@ -990,14 +961,12 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                 <div className="space-y-2 rounded-xl border border-line bg-paper/40 p-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Metrics (Y-axis)</span>
-                    <button
-                      type="button"
+                    <TextButton
                       onClick={() => addMetric(numericFields[0]?.key || 'id', numericFields[0] ? 'sum' : 'count')}
                       disabled={(config.metrics || []).length >= 5}
-                      className="text-[11px] font-semibold text-brand hover:underline disabled:opacity-40"
                     >
-                      + Add metric
-                    </button>
+                      Add metric
+                    </TextButton>
                   </div>
                   {(config.metrics || []).map((m, idx) => {
                     const f = fieldsByKey[m.field];
@@ -1008,9 +977,9 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                         <div className="flex items-center justify-between gap-1">
                           <span className="text-[10px] font-semibold uppercase text-muted">Metric {idx + 1}</span>
                           {config.metrics.length > 1 && (
-                            <button type="button" onClick={() => removeMetric(idx)} className="text-[10px] font-medium text-rose-600 hover:underline">
+                            <TextButton tone="danger" onClick={() => removeMetric(idx)}>
                               Remove
-                            </button>
+                            </TextButton>
                           )}
                         </div>
                         <div className="grid grid-cols-[100px_minmax(0,1fr)] gap-1.5">
@@ -1137,9 +1106,9 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               <div className="space-y-2 rounded-xl border border-line bg-paper/40 p-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Filters (AND)</span>
-                  <button type="button" onClick={() => addFilter()} className="text-[11px] font-semibold text-brand hover:underline">
-                    + Add filter
-                  </button>
+                  <TextButton onClick={() => addFilter()}>
+                    Add filter
+                  </TextButton>
                 </div>
                 {!(config.filters || []).length && (
                   <p className="text-xs text-muted">No field filters yet — showing all records in the selected date window.</p>
@@ -1154,9 +1123,9 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                     <div key={idx} className="space-y-1.5 rounded-lg border border-line bg-white p-2">
                       <div className="flex items-center justify-between">
                         <span className="text-[10px] font-semibold uppercase text-muted">Rule {idx + 1}</span>
-                        <button type="button" onClick={() => removeFilter(idx)} className="text-[10px] font-medium text-rose-600 hover:underline">
+                        <TextButton tone="danger" onClick={() => removeFilter(idx)}>
                           Remove
-                        </button>
+                        </TextButton>
                       </div>
                       <Select
                         aria-label={`Filter ${idx + 1} field`}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Notice, TextInput, Toggle } from '../../components/ui.jsx';
+import { Button, Card, Notice, TextInput, Toggle, IconButton } from '../../components/ui.jsx';
 import { DEFAULT_WORKFLOW_URL, workflowUrl } from '../../lib/workflowUrl.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
@@ -66,7 +66,7 @@ export function WorkflowSettings() {
             Save
           </Button>
           <a href="#/workflows" className="text-sm text-brand underline">
-            Open Workflows
+            Open workflows
           </a>
           <span role="status" className="text-xs text-brand">
             {status}
@@ -168,14 +168,7 @@ function Editor() {
           <div className="w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-white p-3 text-xs shadow-lg space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-ink">n8n connection</span>
-              <button
-                type="button"
-                onClick={() => { setMenuOpen(false); setIframeFailed(false); }}
-                className="text-muted hover:text-ink"
-                aria-label="Close n8n options"
-              >
-                ✕
-              </button>
+              <IconButton icon="close" label="Close n8n options" onClick={() => { setMenuOpen(false); setIframeFailed(false); }} />
             </div>
             {iframeFailed && (
               <Notice tone="warning">

@@ -61,7 +61,7 @@ export default function PropertyPlan({ property, canWrite, historyOnly }) {
         title="Property maintenance"
         actions={
           <a className="text-sm font-semibold text-brand" href={'#/property/' + property.id + '/floor-plan'}>
-            Floor plan →
+            Floor plan
           </a>
         }
       >
@@ -305,7 +305,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                   Rename
                 </Button>
                 <Button size="sm" onClick={() => show({ title: 'Add floor', add: true, name: '' })}>
-                  + Floor
+                  Add floor
                 </Button>
               </>
             )}
@@ -444,7 +444,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                     className="block break-words py-0.5 font-semibold text-brand hover:underline"
                     href={'#/tasks/' + t.project_id + '/' + t.id}
                   >
-                    {t.name} →
+                    {t.name}
                   </a>
                 ))}
               </section>
@@ -457,14 +457,14 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                     variant="primary"
                     onClick={() => (dirty || !revision ? save(true) : setTask(true))}
                   >
-                    {dirty || !revision ? 'Save & add maintenance task' : '+ Maintenance task'}
+                    {dirty || !revision ? 'Save & add maintenance task' : 'Maintenance task'}
                   </Button>
                 )}
                 <Maintenance {...{ data, canWrite, refresh, spot }} />
               </>
             )}
             <a href={'#/property/' + property.id + '/maintenance'} className="block text-sm font-semibold text-brand">
-              Property maintenance →
+              Property maintenance
             </a>
           </aside>
         </div>

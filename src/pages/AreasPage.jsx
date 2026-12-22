@@ -5,7 +5,7 @@ import { salesByDistrict } from '../lib/data/landRegistry.js';
 import { postcodeSector, rankSectors } from '../lib/evidence.js';
 import { PageHeader } from '../os/components.jsx';
 import { gbp, gbpK, pct } from '../lib/format.js';
-import { Button, Card, EmptyState, Field, Metric, NumberInput, Notice, Segmented, Spinner, Tag, cx } from '../components/ui.jsx';
+import { Button, Card, EmptyState, Field, Metric, NumberInput, Notice, Segmented, Spinner, Tag, cx, IconButton } from '../components/ui.jsx';
 
 // Land Registry district names (councils). Free text works for any other.
 const SUGGESTED = [
@@ -143,8 +143,7 @@ export default function AreasPage() {
                   <span className="shrink-0 text-xs text-muted">{h.months} months · {TYPES.find((t) => t.value === h.type)?.label || h.type}{h.sales != null ? ` · ${h.sales.toLocaleString('en-GB')} sales` : ''}</span>
                   <span className="hidden shrink-0 text-xs tabular-nums text-muted sm:inline">{new Date(h.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                 </button>
-                <button type="button" aria-label={`Remove ${h.input} from past searches`} onClick={() => setHistory(removeAreaSearch(h.id))}
-                  className="shrink-0 text-xs text-muted hover:text-rose-700">×</button>
+                <IconButton icon="close" label={`Remove ${h.input} from past searches`} tone="danger"  onClick={() => setHistory(removeAreaSearch(h.id))} />
               </li>
             ))}
           </ul>

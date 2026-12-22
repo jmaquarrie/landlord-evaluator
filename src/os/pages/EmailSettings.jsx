@@ -4,7 +4,7 @@
 // server/src/domain/emailTriage.js. n8n template: connectors/hermes-workshop/n8n-email-ingest.json.
 import { useEffect, useMemo, useState } from 'react';
 import inboxWorkflow from '../../../connectors/hermes-workshop/n8n-email-ingest.json?url';
-import { Button, Card, Info, Select, TextArea, TextInput, Toggle } from '../../components/ui.jsx';
+import { Button, Card, Info, Select, TextArea, TextInput, Toggle, IconButton, TextButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -120,7 +120,7 @@ function AccountsCard({ form, set, saveAccounts, canEdit, lastEmail, properties 
   };
   return (
     <Card title="Email accounts" info="Every address you use. n8n reads each one and sends its mail here. Import every email suits a property-only mailbox or a plus alias such as name+property@gmail.com. Track sent mail also reads the Sent folder, so replies you are waiting on show on Today. Default property links new email to that property when nothing in it names another one."
-      actions={<button type="button" className="text-sm text-brand underline" onClick={() => setGuide((g) => !g)}>{guide ? 'Hide setup' : 'How to connect'}</button>}>
+      actions={<TextButton onClick={() => setGuide((g) => !g)}>{guide ? 'Hide setup' : 'How to connect'}</TextButton>}>
       <ErrorNotice error={properties.error} onRetry={properties.reload} />
       {guide && <ConnectGuide />}
       {form.accounts.length === 0 ? (
@@ -263,7 +263,7 @@ function AddressPill({ email, onRemove }) {
   return (
     <span className="inline-flex items-center gap-1 rounded-full border border-line bg-paper/60 py-1 pl-3 pr-1.5 text-xs">
       {email}
-      {onRemove && <button type="button" aria-label={`Remove ${email}`} className="rounded-full px-1.5 text-muted hover:bg-white hover:text-rose-700" onClick={onRemove}>×</button>}
+      {onRemove && <IconButton icon="close" label={`Remove ${email}`} tone="danger" onClick={onRemove} />}
     </span>
   );
 }
@@ -325,7 +325,7 @@ function HermesJobCard({ form, set, canEdit }) {
   const command = `hermes cron create "${schedule}" "${hermesPrompt.replace(/"/g, '\\"')}" --name "NectarOS email"`;
   return (
     <Card title="Hermes reads mail instead (optional)" info="Only if you don't use n8n. Check with Hermes appears on the Email page only when no email accounts are configured"
-      actions={<button type="button" className="text-sm text-brand underline" onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : 'Show'}</button>}>
+      actions={<TextButton onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : 'Show'}</TextButton>}>
       {open && (
         <>
           <div className="mb-3 grid gap-3 sm:grid-cols-2">

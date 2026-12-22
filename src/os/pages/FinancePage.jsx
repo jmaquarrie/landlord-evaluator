@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Info, Notice, Segmented, Select, Stat, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Info, Notice, Segmented, Select, Stat, Tag, cx, Glyph } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
+import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, ActionsMenu } from '../components.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, money } from '../fields.js';
 import { dayMonth, dueTone } from '../format.js';
@@ -57,58 +57,16 @@ export default function FinancePage({ tab = 'overview' }) {
 }
 
 function OtherReportsDropdown({ activeTab, onSelect }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
   const activeItem = OTHER_REPORT_TABS.find((t) => t.id === activeTab);
-  useEffect(() => {
-    if (!open) return undefined;
-    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('mousedown', close);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', close);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
   return (
-    <div ref={ref} className="relative shrink-0">
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className={cx(
-          '-mb-px flex items-center gap-1 whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium transition',
-          activeItem ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink',
-        )}
-      >
-        {activeItem ? `Other reports: ${activeItem.label}` : 'Other reports'} <span aria-hidden="true">▾</span>
-      </button>
-      {open && (
-        <div
-          role="menu"
-          className="absolute left-0 top-full z-40 mt-1 min-w-[190px] rounded-lg border border-line bg-white py-1 text-sm shadow-lg"
-        >
-          {OTHER_REPORT_TABS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="menuitem"
-              onClick={() => { setOpen(false); onSelect(item.id); }}
-              className={cx(
-                'flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-paper',
-                activeTab === item.id ? 'font-semibold text-brand' : 'text-ink',
-              )}
-            >
-              <span>{item.label}</span>
-              {activeTab === item.id && <span aria-hidden="true" className="text-xs">✓</span>}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <ActionsMenu label="Other reports"
+      items={OTHER_REPORT_TABS.map((t) => ({ label: t.label, selected: t.id === activeTab, onClick: () => onSelect(t.id) }))}
+      trigger={({ open, toggle }) => (
+        <button type="button" aria-haspopup="true" aria-expanded={open} onClick={toggle}
+          className={cx('-mb-px flex items-center gap-1 whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium transition', activeItem ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink')}>
+          {activeItem ? `Other reports: ${activeItem.label}` : 'Other reports'}<Glyph name="down" />
+        </button>
+      )} />
   );
 }
 
@@ -322,7 +280,7 @@ function Finance({ tab }) {
         actions={(
           <div className="flex flex-wrap items-center gap-3">
             {(['overview','pnl','balance-sheet'].includes(tab) || (tab==='transactions' && !(filterFrom && filterTo))) && picker}
-            {session.isOwner && <a href="#/growth" className="text-sm text-brand hover:underline">Model a purchase →</a>}
+            {session.isOwner && <a href="#/growth" className="text-sm text-brand hover:underline">Model a purchase</a>}
           </div>
         )}
       />

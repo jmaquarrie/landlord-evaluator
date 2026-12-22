@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Modal, Notice, TextInput } from '../components/ui.jsx';
+import { Button, Modal, Notice, TextInput, IconButton } from '../components/ui.jsx';
 import { useSession } from './session.jsx';
 import { api } from './api.js';
 import { ErrorNotice } from './components.jsx';
@@ -30,7 +30,7 @@ export function PasswordButton({ className, menuItem = false }) {
       {menuItem ? (
         <button
           type="button"
-          className={'w-full rounded px-2 py-2 text-left hover:bg-paper ' + (className || '')}
+          className={className}
           onClick={start}
         >
           Change password
@@ -167,15 +167,7 @@ function SwitchAccountModal({ onClose }) {
                         {a.email} · {a.role === 'owner' ? 'Owner' : 'Member'}
                       </div>
                     </button>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${a.email} from saved accounts`}
-                      title="Remove saved account"
-                      className="rounded px-1.5 py-0.5 text-xs text-muted hover:bg-white hover:text-ink"
-                      onClick={() => removeSavedAccount(a.email)}
-                    >
-                      ✕
-                    </button>
+                    <IconButton icon="close" label={`Remove ${a.email} from saved accounts`} onClick={() => removeSavedAccount(a.email)} />
                   </div>
                 );
               })}
@@ -270,14 +262,12 @@ export function AccountMenu() {
             <div className="break-words px-2 py-1 font-semibold">{user.name}</div>
             <a
               href="#/settings/account"
-              className="block w-full rounded px-2 py-2 text-left hover:bg-paper"
               onClick={() => setOpen(false)}
             >
-              Account &amp; mobile nav
+              Account and mobile menu
             </a>
             <button
               type="button"
-              className="w-full rounded px-2 py-2 text-left hover:bg-paper"
               onClick={() => {
                 setDetails(true);
                 setOpen(false);
@@ -288,7 +278,6 @@ export function AccountMenu() {
             <PasswordButton menuItem />
             <button
               type="button"
-              className="w-full rounded px-2 py-2 text-left hover:bg-paper"
               onClick={() => {
                 setSwitching(true);
                 setOpen(false);
@@ -298,7 +287,6 @@ export function AccountMenu() {
             </button>
             <button
               type="button"
-              className="w-full rounded px-2 py-2 text-left hover:bg-paper"
               onClick={() => {
                 setOpen(false);
                 signOut();
@@ -334,7 +322,7 @@ export function AccountMenu() {
                 onClick={() => setDetails(false)}
                 className="text-xs font-medium text-brand hover:underline"
               >
-                Edit mobile nav &amp; preferences →
+                Edit mobile menu
               </a>
             </div>
           </div>

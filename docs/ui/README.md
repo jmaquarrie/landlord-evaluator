@@ -17,6 +17,8 @@ source of the design canvas.
 
 All screens on one canvas: [screens/_overview.png](screens/_overview.png).
 
+Buttons and menus: [RULES.md](RULES.md).
+
 ## Design tokens
 
 | Token | Value | Use |

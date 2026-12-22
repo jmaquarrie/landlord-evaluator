@@ -272,7 +272,7 @@ function Workshop() {
                   edit({});
                 }}
               >
-                + New agent
+                New agent
               </Button>
             </div>
           )
@@ -310,7 +310,7 @@ function Workshop() {
               <p className="text-sm">Connect your Hermes API server, then refresh this list to choose a model.</p>
             )}
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-brand underline">
-              <a href="#/chat">Open Chat</a>
+              <a href="#/chat">Open chat</a>
               <a href="#/settings/research">Choose a research agent</a>
               <button onClick={() => toggle(!archived)}>{archived ? 'Active agents' : 'Archived agents'}</button>
             </div>

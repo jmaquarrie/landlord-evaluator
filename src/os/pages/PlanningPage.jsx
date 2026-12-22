@@ -1,7 +1,7 @@
 // Goals and pace (Finance > Goals, Today card), sell vs hold (property tab), area rule flags and
 // editor, calendar feed link, deal stages editor. Server: server/src/routes/planning.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Select, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, cx, Chip, TextButton } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { AREA_RULE_KINDS } from '../../lib/areaRules.js';
 import { dealStages, inactiveFrom, milestoneStage } from '../../lib/defaults.js';
@@ -97,8 +97,7 @@ export function SellOrHold({ p }) {
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-muted">Compare over</span>
         {[5, 10, 15, 20].map((y) => (
-          <button key={y} type="button" onClick={() => setYears(y)} aria-pressed={years === y}
-            className={cx('rounded-full px-3 py-1 font-medium', years === y ? 'bg-ink text-white' : 'bg-white ring-1 ring-line')}>{y} years</button>
+          <Chip active={years === y} key={y} onClick={() => setYears(y)}>{y} years</Chip>
         ))}
       </div>
       <div className="rounded-xl border border-line bg-white p-3 sm:p-4 text-ink shadow-card">
@@ -182,13 +181,13 @@ export function AreaRulesEditor({ rules, canEdit, onSave }) {
                 <td className="pr-2"><input aria-label="Name" disabled={!canEdit} className={input} value={r.label || ''} onChange={(e) => set(i, { label: e.target.value })} /></td>
                 <td className="pr-2"><input aria-label="Ends" type="date" disabled={!canEdit} className={input} value={r.until || ''} onChange={(e) => set(i, { until: e.target.value || undefined })} /></td>
                 <td className="pr-2"><input aria-label="Link" disabled={!canEdit} className={input} value={r.url || ''} onChange={(e) => set(i, { url: e.target.value })} /></td>
-                <td>{canEdit && <button type="button" className="text-xs text-muted underline" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>Remove</button>}</td>
+                <td>{canEdit && <TextButton tone="muted" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>Remove</TextButton>}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {canEdit && <button type="button" className="mt-2 text-sm font-medium text-brand underline" onClick={() => setRows((r) => [...r, { match: '', kind: 'selective_licensing', label: '' }])}>Add an area</button>}
+      {canEdit && <TextButton className="mt-2" onClick={() => setRows((r) => [...r, { match: '', kind: 'selective_licensing', label: '' }])}>Add an area</TextButton>}
     </Card>
   );
 }
@@ -212,14 +211,14 @@ export function DealStagesEditor() {
             <span className="w-5 text-sm text-muted">{i + 2}.</span>
             <input aria-label={`Stage ${i + 2}`} className={input} value={s} onChange={(e) => setRows((r) => r.map((x, j) => (j === i ? e.target.value : x)))} />
             <span className="w-20 shrink-0 text-xs text-muted">{used(s) ? `${used(s)} deal${used(s) === 1 ? '' : 's'}` : ''}</span>
-            <button type="button" className="text-xs text-muted underline disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">Up</button>
-            <button type="button" className="text-xs text-muted underline disabled:opacity-30" disabled={i === rows.length - 1} onClick={() => move(i, 1)} aria-label="Move down">Down</button>
-            <button type="button" className="text-xs text-muted underline" onClick={() => setRows((r) => r.filter((_, j) => j !== i))}>Remove</button>
+            <TextButton tone="muted" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">Up</TextButton>
+            <TextButton tone="muted" disabled={i === rows.length - 1} onClick={() => move(i, 1)} aria-label="Move down">Down</TextButton>
+            <TextButton tone="muted" onClick={() => setRows((r) => r.filter((_, j) => j !== i))}>Remove</TextButton>
           </li>
         ))}
         <li className="text-sm text-muted">{rows.length + 2}. Dropped</li>
       </ol>
-      <button type="button" className="mt-2 text-sm font-medium text-brand underline" onClick={() => setRows((r) => [...r, ''])}>Add a stage</button>
+      <TextButton className="mt-2" onClick={() => setRows((r) => [...r, ''])}>Add a stage</TextButton>
       <div className="mt-4 max-w-xs">
         {[['accepted', 'offer acceptance'], ['completion', 'completion'], ['refinance', 'refinance']].map(([event, label]) =>
           <Select key={event} label={'Deal stage after ' + label} value={milestoneStage(settings,event)} onChange={v=>setSettings({[event+'Stage']:v})} options={[{value:'',label:'Keep current stage'},...dealStages(settings).slice(1,-1).map(s=>({value:s,label:s}))]}/>)}

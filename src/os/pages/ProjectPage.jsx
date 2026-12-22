@@ -3,7 +3,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -197,31 +197,31 @@ function Project({ id }) {
   return (
     <>
       {editingProject && <EditProjectModal project={p} onClose={() => setEditingProject(false)} onSaved={(saved) => { project.setData(saved); setEditingProject(false); }} />}
-      <a href="#/projects" className="mb-1 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-ink lg:hidden">← Projects</a>
+      <BackLink className="lg:hidden" href="#/projects">Projects</BackLink>
       <PageHeader
         title={p.name}
         subtitle={`Started ${dayMonth(p.data?.startOn)}${template.data ? ` · template "${template.data.name}" v${template.data.version}` : ''}`}
         switcher={false}
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
-            <RecordRecipe type="project" record={p}>
-              {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
-            </RecordRecipe>
-            {canWrite && <Button onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>+ Add task</Button>}
-            {canWrite && <EventLink size="md" label="+ Add event" />}
             <Tag tone={overallPct === 100 && prog.total > 0 ? 'solidSuccess' : overallPct > 0 ? 'accent' : 'neutral'} className="tabular-nums">
               {overallPct}% complete · {prog.done}/{prog.total}
             </Tag>
             {p.entity_id && <EntityChip id={p.entity_id} />}
+            {canWrite && <EventLink size="md" />}
+            <RecordRecipe type="project" record={p}>
+              {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
+            </RecordRecipe>
+            {canWrite && <Button variant="primary" onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>Add task</Button>}
           </div>
         }
       />
       <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-brand">
-        <a className="font-semibold" href={'#/tasks/'+id}>Manage tasks and subtasks →</a>
-        {p.deal_id && <a className="font-medium hover:underline" href={'#/deal/'+p.deal_id}>Original deal ↗</a>}
-        {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion →</a>}
-        {p.property_id && <a className="font-medium hover:underline" href={'#/property/'+p.property_id}>Property ↗</a>}
-        {p.data?.emailId && <a className="font-medium hover:underline" href={'#/email/'+p.data.emailId}>Source email ↗</a>}
+        <a className="font-semibold" href={'#/tasks/'+id}>Manage tasks and subtasks</a>
+        {p.deal_id && <a className="font-medium hover:underline" href={'#/deal/'+p.deal_id}>Original deal</a>}
+        {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion</a>}
+        {p.property_id && <a className="font-medium hover:underline" href={'#/property/'+p.property_id}>Property</a>}
+        {p.data?.emailId && <a className="font-medium hover:underline" href={'#/email/'+p.data.emailId}>Source email</a>}
         {p.data?.baseline && <span className="text-muted">Appraisal saved {dayMonth(p.data.baseline.on)} · {money(p.data.baseline.brr.cashIn)} required · {p.data.baseline.monthly == null ? 'Rent or valuation missing' : money(p.data.baseline.monthly)+'/mo estimated'}</span>}
       </div>
       {p.data?.type === 'maintenance' && p.property_id && <MaintenanceJob projectId={p.id} isOwner={session.isOwner} revision={prog.done} onChange={tasks.reload} />}
@@ -284,7 +284,7 @@ function Project({ id }) {
           onChange={setTaskView}
           options={[
             { value: 'list', label: 'List' },
-            { value: 'kanban', label: 'Kanban' },
+            { value: 'kanban', label: 'Board' },
             { value: 'calendar', label: 'Calendar' },
             { value: 'gantt', label: 'Gantt' },
           ]}
@@ -690,7 +690,7 @@ function Budget({ p, canWrite, changed, onLinked }) {
             <p className="text-xs text-muted">
               This purchase project isn&apos;t linked to a portfolio property yet.{' '}
               <a href={`#/deal/${p.deal_id}?complete=1`} className="font-medium text-brand underline">
-                Record completion &amp; link a property →
+                Record completion &amp; link a property
               </a>
             </p>
           ) : (
@@ -714,7 +714,7 @@ function Budget({ p, canWrite, changed, onLinked }) {
               {!entityProps.loading && (entityProps.data || []).length === 0 && (
                 <p className="text-xs text-muted">
                   No properties found in this buyer yet.{' '}
-                  <a href="#/portfolio/properties" className="text-brand underline">Add a property →</a>
+                  <a href="#/portfolio/properties" className="text-brand underline">Add a property</a>
                 </p>
               )}
             </div>
@@ -723,13 +723,13 @@ function Budget({ p, canWrite, changed, onLinked }) {
         {effectivePropertyId && !freeagentConnected && (
           <p className="text-xs text-muted">
             FreeAgent is not connected for this buyer yet.{' '}
-            <a href="#/settings/freeagent" className="text-brand underline">Connect FreeAgent in settings →</a>
+            <a href="#/settings/freeagent" className="text-brand underline">Connect FreeAgent in settings</a>
           </p>
         )}
         {effectivePropertyId && freeagentConnected && linkedProperty && !linkedProperty.freeagent_ref && (
           <p className="text-xs text-muted">
             Property <strong>{linkedProperty.name}</strong> is linked to this project, but needs a FreeAgent property/project reference.{' '}
-            <a href="#/settings/freeagent" className="text-brand underline">Map it in FreeAgent settings →</a>
+            <a href="#/settings/freeagent" className="text-brand underline">Map it in FreeAgent settings</a>
           </p>
         )}
         {effectivePropertyId && freeagentConnected && (!linkedProperty || linkedProperty.freeagent_ref) && !payments.length && (

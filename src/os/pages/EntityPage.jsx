@@ -1,6 +1,6 @@
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag, TextInput } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Tag, TextInput, BackLink } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -80,7 +80,7 @@ function Entity({ id }) {
 
   return (
     <>
-      <a href="#/portfolio/entities" className="text-sm text-muted hover:text-ink lg:hidden">← Owning entities</a>
+      <BackLink className="lg:hidden" href="#/portfolio/entities">Owning entities</BackLink>
       <PageHeader
         title={<span className="inline-flex items-center gap-3"><EntityDot entity={e} className="h-4 w-4" />{e.name}</span>}
         subtitle={`${kindLabel(e.kind)}${e.company_number ? ` · Company ${e.company_number}` : ''}${e.married_couple ? ' · married couple' : ''}`}

@@ -43,7 +43,7 @@ export function BuyBoxPage() {
         </div>
       </Section>
 
-      <a className="inline-block text-sm text-brand underline" href="#/deals">Review the pipeline →</a>
+      <a className="inline-block text-sm text-brand underline" href="#/deals">Review the pipeline</a>
     </div>
   );
 }
@@ -140,7 +140,7 @@ export default function AssumptionsPage() {
                 ))}
                 {owners.length < 4 && (
                   <Button size="sm" onClick={() => set('buyer', { owners: [...owners, { name: `Owner ${owners.length + 1}`, income: 30000, share: 0.5 }] })}>
-                    + Add owner
+                    Add owner
                   </Button>
                 )}
               </div>

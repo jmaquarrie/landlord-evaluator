@@ -1,7 +1,7 @@
 // Area data for a property or deal: EPC from the register, planning constraints and ONS rents.
 // Server: server/src/routes/area.js. Sources that aren't set up or don't answer are named, never guessed.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -41,7 +41,7 @@ export function AreaReport({ data, onUseEpc, canWrite = false }) {
           )}
           {certs.length > 0 && (
             <div className="mt-4 border-t border-line pt-3">
-              <button type="button" className="text-xs font-medium text-brand underline" onClick={() => setAll((x) => !x)}>{all ? 'Hide' : 'Show'} all {certs.length} at this postcode</button>
+              <TextButton onClick={() => setAll((x) => !x)}>{all ? 'Hide' : 'Show'} all {certs.length} at this postcode</TextButton>
               {all && (
                 <ul className="mt-2 space-y-1 text-sm">
                   {certs.map((c) => (

@@ -770,7 +770,7 @@ export async function refineCallBrief(db, { brief = '' } = {}, { askAi = null, f
   const text = String(brief || '').trim();
   if (!text) throw badRequest('Write what the call is for first.');
   if (text.length > 6000) throw badRequest('Keep the brief under 6,000 characters.');
-  if (!askAi?.url || !askAi?.model) throw badRequest('Choose an AI agent for calls in Settings › Assistant and AI.');
+  if (!askAi?.url || !askAi?.model) throw badRequest('Choose an AI agent for calls in Settings › AI and Hermes.');
   const res = await chatJson({ db, ai: askAi, fetchImpl, job: 'call_refine_brief', actor, system: BRIEF_SYSTEM, user: JSON.stringify({ brief: text }) });
   const refined = typeof res?.brief === 'string' ? res.brief.trim() : '';
   if (!refined) throw badRequest('AI returned an empty brief. Try again.');

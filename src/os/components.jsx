@@ -2,7 +2,7 @@ import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
 import { createPortal } from 'react-dom';
 import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
-import { Button, Card, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle } from '../components/ui.jsx';
+import { Button, Card, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton } from '../components/ui.jsx';
 // Drive picker loads only when opened, keeping it out of the first page load.
 const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
 import { useStore } from '../state/store.jsx';
@@ -93,9 +93,9 @@ export function ErrorNotice({ error, onRetry }) {
       {/set up ask ai|ai.*(not configured|unavailable)/i.test(error.message) && <a href="#/settings/ai" className="ml-2 underline">Open Assistant and AI settings</a>}
       {details && <span className="block text-xs">{details}</span>}
       {onRetry && (
-        <button type="button" onClick={onRetry} className="ml-2 font-medium underline">
+        <TextButton tone="inherit" onClick={onRetry} className="ml-2">
           Try again
-        </button>
+        </TextButton>
       )}
     </Notice>
   );
@@ -196,11 +196,10 @@ export function CustomFieldInputs({ defs, value = {}, onChange }) {
                   {opts(d).map((o) => {
                     const on = (v || []).includes(o.value);
                     return (
-                      <button key={o.value} type="button" aria-pressed={on}
-                        onClick={() => set(d.key, on ? (v || []).filter((x) => x !== o.value) : [...(v || []), o.value])}
-                        className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', on ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white')}>
+                      <Chip active={on} key={o.value}
+                        onClick={() => set(d.key, on ? (v || []).filter((x) => x !== o.value) : [...(v || []), o.value])}>
                         {o.label}
-                      </button>
+                      </Chip>
                     );
                   })}
                 </div>
@@ -331,7 +330,7 @@ function ProposeTask({ finding, attachment, projectId }) {
       <p role="status" className="mt-2">
         Queued for approval.{' '}
         <a className="font-semibold text-brand underline" href={'#/?approval=' + queued}>
-          Review on Today →
+          Review on Today
         </a>
       </p>
     );
@@ -521,7 +520,7 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
       subtitle={compact ? undefined : 'Certificates, invoices and photos'}
       actions={compact && canWrite ? (
         <div className="flex items-center gap-1.5">
-          <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Uploading…' : '+ Upload'}</Button>
+          <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Uploading…' : 'Upload'}</Button>
           {canDrive && <Button size="sm" variant="ghost" disabled={busy} onClick={fromDrive}>Drive</Button>}
           <input ref={input} type="file" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
         </div>
@@ -564,7 +563,7 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
           <ul className="divide-y divide-line">
             {hits.map((h) => (
               <li key={h.id} className="py-2.5">
-                <button type="button" className="text-left text-sm font-medium text-brand hover:underline" onClick={() => openAttachment(h).catch(setError)}>{h.filename}</button>
+                <TextButton className="text-left" onClick={() => openAttachment(h).catch(setError)}>{h.filename}</TextButton>
                 {h.record_type !== recordType && <span className="ml-2 text-xs text-muted">from a {h.record_type}</span>}
                 {h.passages?.slice(0, 2).map((p, i) => <p key={i} className="mt-1 line-clamp-2 text-xs text-muted">…{p}…</p>)}
               </li>
@@ -590,7 +589,7 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
                 <div className="order-last w-full"><Insights config={reviewConfig.data} attachment={a.id} projectId={recordType==='project'?recordId:null}/></div>}
               {canWrite && (
                 compact ? (
-                  <button type="button" onClick={() => remove(a)} aria-label={`Delete ${a.filename}`} className="shrink-0 text-xs text-muted hover:text-rose-700">×</button>
+                  <IconButton icon="close" label={`Delete ${a.filename}`} tone="danger" onClick={() => remove(a)} />
                 ) : (
                   <Button size="sm" variant="ghost" onClick={() => remove(a)} aria-label={`Delete ${a.filename}`}>Delete</Button>
                 )
@@ -674,10 +673,10 @@ export function ConnectPanel() {
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" variant="primary" disabled={busy}>Sign in</Button>
                 {session.magicLinks && (
-                  <button type="button" className="text-sm font-medium text-brand underline" disabled={busy || !email.trim()}
+                  <TextButton disabled={busy || !email.trim()}
                     onClick={() => run(async () => setLinkSent((await session.requestLink(email)).message))}>
                     Email me a sign-in link instead
-                  </button>
+                  </TextButton>
                 )}
               </div>
               {linkSent && <Notice tone="success">{linkSent}</Notice>}
@@ -685,9 +684,9 @@ export function ConnectPanel() {
           )}
           {status === 'loading' && <Spinner label="Connecting" />}
           {(status === 'setup' || status === 'signin') && (
-            <button type="button" className="text-xs text-muted underline" onClick={() => setServerSettings({ url: '', token: '' })}>
+            <TextButton tone="muted" onClick={() => setServerSettings({ url: '', token: '' })}>
               Use a different server
-            </button>
+            </TextButton>
           )}
         </div>
       </Card>
@@ -755,7 +754,7 @@ export function useContextMenu() {
     e.stopPropagation();
     const anchor = e.currentTarget.getBoundingClientRect();
     const keyboard = e.type === 'click' && e.detail === 0;
-    const x = Math.max(8, Math.min(keyboard ? anchor.left : e.clientX, window.innerWidth - 230));
+    const x = Math.max(8, Math.min(keyboard ? anchor.left : e.clientX, window.innerWidth - 258));
     const y = Math.max(8, Math.min(keyboard ? anchor.bottom : e.clientY, window.innerHeight - 40 - items.length * 34));
     setMenu({ x, y, items });
   };
@@ -763,27 +762,26 @@ export function useContextMenu() {
   return { openAt, element, close: () => setMenu(null) };
 }
 
-function MenuList({ items, onPick, style, className }) {
+function MenuList({ items, onPick, style }) {
   return (
-    <div role="menu" style={style} className={cx('z-50 max-h-[calc(100dvh-1rem)] min-w-[210px] overflow-y-auto rounded-lg border border-line bg-white py-1 text-sm shadow-lg', className)} onClick={(e) => e.stopPropagation()}>
-      {items.filter(Boolean).map((it, i) => (it === 'divider' ? <div key={`d${i}`} className="my-1 border-t border-line" /> : (
-        <button key={it.label} type="button" role="menuitem" disabled={it.disabled}
-          onClick={() => { onPick(); it.onClick(); }}
-          className={cx('flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left hover:bg-paper disabled:opacity-40', it.danger ? 'text-rose-700' : 'text-ink')}>
-          {it.label}{it.hint && <span className="text-xs text-muted">{it.hint}</span>}
-        </button>
-      )))}
+    <div role="menu" style={style} className="action-menu z-[115] flex max-h-[calc(100dvh-1rem)] w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-y-auto rounded-xl border border-line bg-white p-1.5 text-[13px] shadow-float" onClick={(e) => e.stopPropagation()}>
+      <MenuItems items={items} onPick={onPick} />
     </div>
   );
 }
 
-/** "Actions ▾" button with a dropdown, as on a HubSpot record. */
-export function ActionsMenu({ items, label = 'Actions' }) {
-  return <ObjectActions label={label}>
-    {items.filter(Boolean).map((item,index)=>item==='divider'
-      ? <hr key={index} className="border-line"/>
-      : <Button key={item.label} size="sm" disabled={item.disabled} variant={item.danger?'danger':'ghost'} onClick={item.onClick}>
-          {item.label}{item.hint && <span className="text-xs text-muted">{item.hint}</span>}
-        </Button>)}
-  </ObjectActions>;
+function MenuItems({ items, onPick }) {
+  return items.filter(Boolean).map((it, i) => (it === 'divider' ? <hr key={`d${i}`} className="border-line" /> : (
+    <button key={it.label} type="button" role="menuitem" disabled={it.disabled} aria-current={it.selected || undefined}
+      onClick={() => { onPick?.(); it.onClick(); }} className={it.danger ? 'text-rose-700' : undefined}>
+      <span className="min-w-0 flex-1">{it.label}</span>
+      {it.hint && <span className="text-xs font-normal text-muted">{it.hint}</span>}
+      {it.selected && <span aria-hidden="true" className="text-xs text-brand">✓</span>}
+    </button>
+  )));
+}
+
+/** A menu from a list: { label, onClick, hint?, danger?, disabled?, selected? }, 'divider' or null. */
+export function ActionsMenu({ items, ...props }) {
+  return <ObjectActions {...props}><MenuItems items={items} /></ObjectActions>;
 }

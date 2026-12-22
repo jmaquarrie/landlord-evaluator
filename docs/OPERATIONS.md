@@ -62,7 +62,7 @@ A code rollback alone does not undo migrations or recover later changes.
 Use a supported Node.js release with npm (tested on Node 22) and PostgreSQL (tested
 on version 16). Use matching PostgreSQL client tools for backups. Install Git, curl and
 the distribution's PostgreSQL packages if needed. For OCR of photos and scanned PDFs
-install `tesseract-ocr` and `poppler-utils`. **Settings › Assistant and AI** shows
+install `tesseract-ocr` and `poppler-utils`. **Settings › AI and Hermes** shows
 availability. `OCR_COMMAND` and `PDFTOPPM_COMMAND` override executable paths.
 
 Use a dedicated unprivileged service account and a separate account to build releases.

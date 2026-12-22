@@ -1,7 +1,7 @@
 // Letting agent statements: upload the monthly PDF, review what was read, post it to the ledger.
 // Server side: server/src/routes/statements.js. The n8n recipe in docs/AUTOMATIONS.md sends them in by email.
 import { useEffect, useRef, useState } from 'react';
-import { Button, Card, Info, Notice, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Info, Notice, Tag, cx, TextButton } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, openFile, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -359,7 +359,7 @@ function LineRow({ line, editable, problems, propOptions, categories, projects, 
         <input type="checkbox" aria-label="Include this line" className="mt-2 h-4 w-4 accent-brand" disabled={!editable} checked={!line.skip} onChange={(e) => onSave({ skip: !e.target.checked })} />
       </td>
       <td className="px-3 py-2 align-top">
-        {editable && <button type="button" className="mt-1 text-xs text-muted hover:text-rose-700" onClick={onDelete} aria-label="Delete line">Delete</button>}
+        {editable && <TextButton tone="danger" className="mt-1" onClick={onDelete} aria-label="Delete line">Delete</TextButton>}
       </td>
     </tr>
   );

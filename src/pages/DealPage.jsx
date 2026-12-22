@@ -9,7 +9,7 @@ import { api,serverConfigured } from '../os/api.js';
 import { confirmDialog } from '../os/ConfirmDialog.jsx';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
-import { Button, Modal, TextInput, EmptyState, Notice, Stat, Tabs, Tag, cx, scoreTone } from '../components/ui.jsx';
+import { Button, Modal, TextInput, EmptyState, Notice, Stat, Tabs, Tag, cx, scoreTone, BackLink } from '../components/ui.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import { navigate } from '../router.js';
 import { useDealEvidence } from '../lib/data/useDealEvidence.js';
@@ -105,9 +105,7 @@ export default function DealPage({ id, tab = 'brr' }) {
   return (
     <div className="space-y-3">
       <div>
-        <a href="#/deals" className="mb-1 inline-block text-sm text-muted hover:text-ink lg:hidden">
-          ← Deals
-        </a>
+        <BackLink className="lg:hidden" href="#/deals">Deals</BackLink>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -149,8 +147,8 @@ export default function DealPage({ id, tab = 'brr' }) {
             <RecordRecipe type="deal" record={deal}>
             <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
             <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
-            {!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}
             {serverConfigured() && <AgentDetails deal={deal} update={update}/>}
+            {!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}
             </RecordRecipe>
           </div>
         </div>
@@ -231,7 +229,7 @@ export default function DealPage({ id, tab = 'brr' }) {
 
       <div>
         {a.needsAppraisal && ['cashflow','long-term','value-add','who-buys'].includes(activeTab)
-          ? <p className="text-sm text-muted">Complete the deal inputs to compare returns and buyers. <a className="text-brand underline" href={'#/deal/'+deal.id+'/brr'}>Add figures →</a></p>
+          ? <p className="text-sm text-muted">Complete the deal inputs to compare returns and buyers. <a className="text-brand underline" href={'#/deal/'+deal.id+'/brr'}>Add figures</a></p>
           : <>
         {activeTab === 'brr' && <BrrTab {...props} />}
         {activeTab === 'value-add' && <ValueAddTab {...props} />}

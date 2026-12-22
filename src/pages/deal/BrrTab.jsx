@@ -4,7 +4,7 @@ import { calcBrr, maxOffer, modelOfferPoints, stressTests } from '../../lib/fina
 import { purchaseTaxName } from '../../lib/finance/tax.js';
 import { lenderFlags } from '../../lib/signals.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
-import { Button, Card, Notice, NumberInput, Row, Segmented, Tag, cx, verdictTone } from '../../components/ui.jsx';
+import { Button, Card, Notice, NumberInput, Row, Segmented, Tag, cx, verdictTone, TextButton } from '../../components/ui.jsx';
 import RefurbEstimator from '../../components/RefurbEstimator.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, serverConfigured } from '../../os/api.js';
@@ -140,9 +140,9 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               <p className="text-xs text-amber-800">Requested loan exceeds the rent or LTV limit. Estimated minimum deposit {gbp(b.price - Math.min(b.icrLoan,b.price*A.refi.ltv))}.</p>}
             <div>
               <NumberInput label="Refurb cost" kind="money" value={deal.refurbCost} onChange={(v) => update({ refurbCost: v })} hint={`+${pct(A.refurb.contingencyPct, 0)} contingency added`} />
-              <button type="button" className="mt-1 text-xs font-medium text-brand hover:underline" onClick={() => setShowEstimator((s) => !s)}>
+              <TextButton className="mt-1" onClick={() => setShowEstimator((s) => !s)}>
                 {showEstimator ? 'Hide estimator' : 'Estimate works'}
-              </button>
+              </TextButton>
             </div>
             <NumberInput
               label="ARV (value after works)"
@@ -207,9 +207,9 @@ export default function BrrTab({ deal, a, update, buyBox }) {
 
         {needsAppraisal ? <Card title="Before modelling returns" info="Complete the deal inputs to see your cashflow, maximum offer and stress test.">
           <ul className="space-y-2 text-sm text-brand">
-            <li><a href={'#/deal/'+deal.id+'/evidence'}>Check local sold prices and the EPC →</a></li>
-            <li><a href="#/rents">Compare asking rents →</a></li>
-            <li><a href={'#/deal/'+deal.id+'/viewing'}>Plan a viewing →</a></li>
+            <li><a href={'#/deal/'+deal.id+'/evidence'}>Check local sold prices and the EPC</a></li>
+            <li><a href="#/rents">Compare asking rents</a></li>
+            <li><a href={'#/deal/'+deal.id+'/viewing'}>Plan a viewing</a></li>
           </ul>
         </Card> : <Card title="Cash waterfall" subtitle={`${A.buyer.type === 'company' ? 'Limited company' : 'Personal'} purchase · ${b.directMortgage ? 'Direct mortgage (day 1)' : `${b.months}-month refurb`}`}>
           {b.directMortgage ? (

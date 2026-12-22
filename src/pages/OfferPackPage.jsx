@@ -4,7 +4,7 @@ import { analyseDeal } from '../lib/analyse.js';
 import { useDealEvidence } from '../lib/data/useDealEvidence.js';
 import { LINE_ITEMS, lineItemCost } from '../lib/refurb.js';
 import { gbp, shortDate } from '../lib/format.js';
-import { Button, Spinner } from '../components/ui.jsx';
+import { Button, Spinner, BackLink } from '../components/ui.jsx';
 
 /**
  * One-page pack to send an agent with an offer: comparable sales, the works
@@ -17,7 +17,7 @@ export default function OfferPackPage({ id }) {
   const a = useMemo(() => (deal ? analyseDeal(deal, assumptions, buyBox) : null), [deal, assumptions, buyBox]);
   if (!deal) return <p className="p-8">Deal not found.</p>;
 
-  if (a.needsAppraisal) return <p className="p-8">Complete the appraisal before preparing an offer pack. <a className="text-brand underline" href={'#/deal/' + deal.id + '/brr'}>Add figures →</a></p>;
+  if (a.needsAppraisal) return <p className="p-8">Complete the appraisal before preparing an offer pack. <a className="text-brand underline" href={'#/deal/' + deal.id + '/brr'}>Add figures</a></p>;
 
   const offer = deal.offers?.[0]?.amount ?? a.maxOffer;
   const pitch =
@@ -30,9 +30,7 @@ export default function OfferPackPage({ id }) {
   return (
     <div className="min-h-screen bg-paper py-6 print:bg-white print:py-0">
       <div className="mx-auto mb-4 flex max-w-3xl justify-between px-4 no-print">
-        <a href={`#/deal/${deal.id}`} className="text-sm text-muted hover:text-ink">
-          ← Back to deal
-        </a>
+        <BackLink href={`#/deal/${deal.id}`}>Deal</BackLink>
         <Button variant="primary" onClick={() => window.print()}>
           Print or save as PDF
         </Button>

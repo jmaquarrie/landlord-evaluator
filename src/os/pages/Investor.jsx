@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Card, Button, Notice, NumberInput, Segmented, Stat, Tabs, Tag, TextArea, Toggle, cx } from '../../components/ui.jsx';
+import { Card, Button, Notice, NumberInput, Segmented, Stat, Tabs, Tag, TextArea, Toggle, cx, TextButton } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { useSession, entityFilter } from '../session.jsx';
 import { api, openFile, useLoad } from '../api.js';
@@ -57,7 +57,7 @@ export function Journey({ p }) {
         ))}
         {projects.map((j) => (
           <a key={j.id} className={link} href={'#/project/' + j.id}>
-            {j.name} ↗
+            {j.name}
           </a>
         ))}
         <a className={link} href={'#/property/' + p.id + '/money'}>
@@ -70,12 +70,12 @@ export function Journey({ p }) {
       {history.data.team.map((c) => (
         <a className={line} key={c.id + c.role} href={'#/contact/' + c.id}>
           {c.role}
-          <span className={link}>{c.name} ↗</span>
+          <span className={link}>{c.name}</span>
         </a>
       ))}
       {next && (
         <a className={line} href={'#' + next.path}>
-          <strong className={link}>Next · {next.name} →</strong>
+          <strong className={link}>Next · {next.name}</strong>
           <span>{[next.assignee, next.due_on && date(next.due_on)].filter(Boolean).join(' · ')}</span>
         </a>
       )}
@@ -87,7 +87,7 @@ export function Journey({ p }) {
           <p className="my-2 text-xs text-muted">Review these tasks before marking them complete.</p>
           {priorChecks.map((task) => (
             <a key={task.id} className={line} href={'#' + task.path}>
-              <span className={link}>{task.name} →</span>
+              <span className={link}>{task.name}</span>
               <span>{[task.assignee, task.due_on && date(task.due_on)].filter(Boolean).join(' · ')}</span>
             </a>
           ))}
@@ -177,7 +177,7 @@ export function Business({ compact = false }) {
           info="Cash after reserves and estimated outstanding project costs"
           actions={
             <a className={link} href="#/growth">
-              Model a purchase →
+              Model a purchase
             </a>
           }
         >
@@ -278,7 +278,7 @@ export function Business({ compact = false }) {
                     {[e.property_name, e.to_addresses.join(', '), e.days === 0 ? 'Sent today' : e.days + (e.days === 1 ? ' day ago' : ' days ago')].filter(Boolean).join(' · ')}
                   </span>
                 </span>
-                <span className={link}>{e.has_draft ? 'Review draft' : 'Review thread'} →</span>
+                <span className={link}>{e.has_draft ? 'Review draft' : 'Review thread'}</span>
               </a>
             ))}
           </details>
@@ -446,13 +446,11 @@ function MultiYearPlanner({ forecasts, netWorth }) {
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Starting capital & savings</h3>
               {portfolioCash > 0 && form.startingCash !== portfolioCash && (
-                <button
-                  type="button"
-                  className="text-xs font-medium text-brand underline"
+                <TextButton
                   onClick={() => set({ startingCash: portfolioCash })}
                 >
                   Use portfolio cash ({gbp0(portfolioCash)})
-                </button>
+                </TextButton>
               )}
             </div>
             <div className="grid grid-cols-2 gap-2.5">
@@ -493,20 +491,8 @@ function MultiYearPlanner({ forecasts, netWorth }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Adding properties (BRR / BTL)</h3>
               <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => set({ propertyValue: 160000, cashPerDeal: 25000, ltvPercent: 75 })}
-                  className="rounded border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink hover:border-brand"
-                >
-                  BRR preset
-                </button>
-                <button
-                  type="button"
-                  onClick={() => set({ propertyValue: 180000, cashPerDeal: 52000, ltvPercent: 75 })}
-                  className="rounded border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink hover:border-brand"
-                >
-                  BTL preset
-                </button>
+                <Button size="sm" onClick={() => set({ propertyValue: 160000, cashPerDeal: 25000, ltvPercent: 75 })}>BRR preset</Button>
+                <Button size="sm" onClick={() => set({ propertyValue: 180000, cashPerDeal: 52000, ltvPercent: 75 })}>BTL preset</Button>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-2">

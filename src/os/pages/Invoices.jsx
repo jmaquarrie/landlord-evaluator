@@ -1,7 +1,7 @@
 // Invoices in FreeAgent (one account per entity) and the FreeAgent profit and loss for an entity.
 // Server: server/src/domain/invoices.js, routes under /api/freeagent/.
 import { useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, TextArea } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, TextArea, TextButton, IconButton } from '../../components/ui.jsx';
 import { api, openAttachment, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
@@ -106,7 +106,7 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
         <p className="mb-3 font-semibold">Total {money(selected.total_value)}</p>
         <ErrorNotice error={error}/>
         <div className="flex flex-wrap gap-2 text-sm text-brand">
-          {selected.files?.map(file=><button key={file.id} className="underline" onClick={()=>openAttachment(file).catch(setError)}>Open {file.filename}</button>)}
+          {selected.files?.map(file=><TextButton tone="inherit" key={file.id} onClick={()=>openAttachment(file).catch(setError)}>Open {file.filename}</TextButton>)}
           {selected.source_email_id && <a className="underline" href={'#/email/'+selected.source_email_id}>Source email</a>}
           {selected.web_url && <a className="underline" href={selected.web_url} target="_blank" rel="noreferrer">Open original in FreeAgent</a>}
         </div>
@@ -181,7 +181,7 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
               <TextInput label={i === 0 ? 'Qty' : undefined} aria-label="Quantity" inputMode="decimal" value={l.quantity} onChange={(v) => setLine(i, { quantity: v.replace(/[^0-9.]/g, '') })} />
               <TextInput label={i === 0 ? 'Price (£)' : undefined} aria-label="Price" inputMode="decimal" value={l.price} onChange={(v) => setLine(i, { price: v.replace(/[^0-9.-]/g, '') })} />
               <TextInput label={i === 0 ? 'VAT %' : undefined} aria-label="VAT rate" inputMode="decimal" value={l.sales_tax_rate} onChange={(v) => setLine(i, { sales_tax_rate: v.replace(/[^0-9.]/g, '') })} />
-              <Button size="sm" variant="ghost" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>×</Button>
+              <IconButton icon="close" label="Remove line" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} tone="danger" />
             </div>
           ))}
           <div className="flex items-center justify-between">

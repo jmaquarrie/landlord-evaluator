@@ -351,7 +351,7 @@ function OneShotCallScreen() {
         title="Call"
         actions={
           <a href="#/recipes/runs" className="text-xs font-medium text-brand hover:underline">
-            All recipe runs →
+            All recipe runs
           </a>
         }
       />
@@ -412,7 +412,7 @@ function OneShotCallScreen() {
                         {selectedContact.company && <Tag>{selectedContact.company}</Tag>}
                       </div>
                       <a href={`#/contact/${encodeURIComponent(selectedContact.id)}`} className="font-medium text-brand hover:underline">
-                        Open contact →
+                        Open contact
                       </a>
                     </div>
                   )}
@@ -458,7 +458,7 @@ function OneShotCallScreen() {
             title="2. Call goal & script"
             actions={
               <Button size="sm" variant="primary" disabled={drafting || !goal.trim()} onClick={handleDraftWithAi}>
-                {drafting ? 'Drafting…' : '✦ Draft script with AI'}
+                {drafting ? 'Drafting…' : 'Draft script with AI'}
               </Button>
             }
           >
@@ -565,8 +565,8 @@ function OneShotCallScreen() {
                 {submitting
                   ? 'Submitting…'
                   : scheduleMode === 'scheduled'
-                    ? 'Schedule One-Shot Call'
-                    : 'Place One-Shot Call'}
+                    ? 'Schedule call'
+                    : 'Place call'}
               </Button>
             </div>
           </Card>
@@ -577,7 +577,7 @@ function OneShotCallScreen() {
         title="Recent one-shot calls"
         actions={
           <Button size="sm" onClick={data.reload} disabled={data.loading}>
-            {data.loading ? 'Refreshing…' : '↻ Refresh'}
+            {data.loading ? 'Refreshing…' : 'Refresh'}
           </Button>
         }
       >
@@ -605,7 +605,7 @@ function OneShotCallScreen() {
                     <div className="flex flex-wrap items-center gap-2">
                       {item.runId && (
                         <a href={`#/recipes/runs/${encodeURIComponent(item.runId)}`} className="text-xs font-medium text-brand hover:underline">
-                          Run timeline →
+                          Run timeline
                         </a>
                       )}
                       <Button size="sm" onClick={() => setOpenTranscriptId(isOpen ? null : item.id)}>
@@ -628,7 +628,7 @@ function OneShotCallScreen() {
                             href={a.href}
                             className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand ring-1 ring-inset ring-brand/20 hover:underline"
                           >
-                            {a.label} →
+                            {a.label}
                           </a>
                         ) : (
                           <Tag key={idx} tone="success">{a.label}</Tag>

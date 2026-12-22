@@ -13,7 +13,7 @@ import {
   wallKey,
   wallLength,
 } from '../../lib/floorPlan.js';
-import { Button } from '../../components/ui.jsx';
+import { Button, IconButton } from '../../components/ui.jsx';
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
 const line = (a, b) => ({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
@@ -447,9 +447,7 @@ export default function PlanCanvas({
         <Button size="sm" onClick={() => setCamera(fit())}>
           Fit
         </Button>
-        <Button size="sm" aria-label="Zoom in" onClick={() => zoom(1.25)}>
-          +
-        </Button>
+        <IconButton icon="add" label="Zoom in" onClick={() => zoom(1.25)} />
       </div>
     </div>
   );

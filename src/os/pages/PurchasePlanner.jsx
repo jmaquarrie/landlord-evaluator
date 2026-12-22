@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Button, Card, NumberInput, Notice, Select, Stat, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, NumberInput, Notice, Select, Stat, TextInput, cx, TextButton } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { canModel, earliestStart, projectReleases, scenario, simulate } from '../../lib/investor.js';
 import { uid } from '../../lib/format.js';
@@ -188,7 +188,7 @@ function Funds({ f, projects, releaseIds, pickRelease }) {
         </p>
         {own.map((p) => (
           <a key={p.id} href={'#/project/' + p.id} className="flex flex-wrap items-center justify-between gap-2">
-            <span className={link}>{p.name} ↗</span>
+            <span className={link}>{p.name}</span>
             <span>
               {p.unpriced
                 ? 'Check the budget'
@@ -225,17 +225,17 @@ function Funds({ f, projects, releaseIds, pickRelease }) {
         {f.opportunities.map((o) => (
           <a key={o.property_id} href={'#/property/' + o.property_id + '/loans'} className="block">
             <span className={link}>
-              {o.name} · {money(o.release)} ↗
+              {o.name} · {money(o.release)}
             </span>
             <span className="ml-2 text-xs text-muted">{o.notes.join(' · ')}</span>
           </a>
         ))}
         <div className="flex flex-wrap gap-4">
           <a className={link} href="#/finance/capital">
-            Compare refinance options →
+            Compare refinance options
           </a>
           <a className={link} href={'#/lender-pack?entity=' + encodeURIComponent(f.entity_id)}>
-            Prepare lender pack →
+            Prepare lender pack
           </a>
         </div>
       </div>
@@ -326,7 +326,7 @@ function GoalPace({ goal, selected, total }) {
     <div className="border-t border-line pt-3 text-sm">
       <div className="flex flex-wrap justify-between gap-2">
         <a className={link} href="#/finance/goals">
-          {goal.label} ↗
+          {goal.label}
         </a>
         <span>
           {cash(goal.current)} of {cash(goal.target)}/mo · {goal.target_on}
@@ -374,7 +374,7 @@ export default function PurchasePlanner({ forecasts, projects, goals, preferred,
     return (
       <Card title="Choose a buyer">
         <a className={link} href="#/portfolio">
-          Add an owning entity in Portfolio →
+          Add an owning entity in Portfolio
         </a>
       </Card>
     );
@@ -520,7 +520,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
               </p>
             ))}
             <a className={link} href="#/finance/cashflow">
-              Review existing cashflow →
+              Review existing cashflow
             </a>
           </details>
         )}
@@ -529,9 +529,9 @@ function BuyerPlan({ f, projects, goals, suggested }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Purchase order · {selected.length} selected</h3>
               {!!ids.length && (
-                <button className="text-xs text-brand underline" onClick={() => restoreEmpty()}>
+                <TextButton onClick={() => restoreEmpty()}>
                   Clear plan
-                </button>
+                </TextButton>
               )}
             </div>
             {selected.map((d) => {
@@ -552,7 +552,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
                       {d.address || 'Untitled deal'}
                     </label>
                     <a className={cx(link, 'text-xs')} href={'#/deal/' + encodeURIComponent(d.id)}>
-                      Open ↗
+                      Open
                     </a>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -572,9 +572,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                     <span>{timing}</span>
                     {first.month && first.offset !== (starts[d.id] || 0) && (
-                      <button className={link} onClick={() => change(first.offset)}>
-                        Use date
-                      </button>
+                      <TextButton onClick={() => change(first.offset)}>Use date</TextButton>
                     )}
                     {d.stage === milestoneStage(settings, 'accepted') && (
                       <a
@@ -583,7 +581,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
                           '#/deal/' + encodeURIComponent(d.id) + '?purchase=1&buyer=' + encodeURIComponent(f.entity_id)
                         }
                       >
-                        Start purchase →
+                        Start purchase
                       </a>
                     )}
                   </div>
@@ -618,7 +616,6 @@ function BuyerPlan({ f, projects, goals, suggested }) {
                   {d.missing.length
                     ? 'Complete ' + d.missing.map((k) => labelFor[k]).join(', ')
                     : cash(d.brr.cashIn) + ' upfront · ' + cash(d.monthly) + '/mo'}{' '}
-                  ↗
                 </a>
               </div>
             ))}
@@ -629,7 +626,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
             )}
             {!base.length && (
               <a className={cx(link, 'mt-3 block text-sm')} href="#/deals">
-                Add a deal to model a purchase →
+                Add a deal to model a purchase
               </a>
             )}
             <p className="mt-3 text-xs text-muted">

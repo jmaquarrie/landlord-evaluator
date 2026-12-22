@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../components/dealMap.css';
-import { Button, Card, Chip, EmptyState, Modal, Notice, Segmented, Select, Tag, cx } from '../components/ui.jsx';
+import { Button, Card, Chip, EmptyState, Modal, Notice, Segmented, Select, Tag, cx, IconButton, TextButton } from '../components/ui.jsx';
 import { gbp } from '../lib/format.js';
 import { filterName, marketAge, pointValid, postcodeOf, summariseRules } from '../lib/research.js';
 import { api, useLoad } from '../os/api.js';
@@ -162,7 +162,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
               </Button>
               {item.deal_id ? (
                 <a className={cx(link, 'text-xs')} href={'#/deal/' + item.deal_id}>
-                  Open deal →
+                  Open deal
                 </a>
               ) : item.status !== 'dismissed' ? (
                 <>
@@ -371,24 +371,22 @@ function DealInboxMap({ items, search, reload }) {
       {!loading && locations?.failed && (
         <Notice tone="warning">
           Some postcode lookups failed (offline or rate-limited).{' '}
-          <button type="button" className="underline" onClick={() => setRetryLookup((n) => n + 1)}>
+          <TextButton tone="inherit" onClick={() => setRetryLookup((n) => n + 1)}>
             Try again
-          </button>
+          </TextButton>
         </Notice>
       )}
       {tileError && (
         <div role="status" className="border-b border-line bg-amber-50 px-3 py-2 text-xs text-ink">
           Some map tiles are unavailable.{' '}
-          <button
-            type="button"
-            className="text-brand underline"
+          <TextButton
             onClick={() => {
               setTileError(false);
               setRetryTiles((n) => n + 1);
             }}
           >
             Retry map
-          </button>
+          </TextButton>
         </div>
       )}
       {loading ? (
@@ -478,14 +476,12 @@ function DealInboxMap({ items, search, reload }) {
           </summary>
           <div className="mt-2 flex flex-wrap gap-3">
             {missing.map((item) => (
-              <button
+              <TextButton
                 key={item.id}
-                type="button"
-                onClick={() => navigate('/deal-inbox?item=' + encodeURIComponent(item.id))}
-                className="text-left text-brand underline"
+                onClick={() => navigate('/deal-inbox?item=' + encodeURIComponent(item.id))} className="text-left"
               >
                 {item.listing?.address || 'Listing'} ({item.listing?.postcode || 'no postcode'})
-              </button>
+              </TextButton>
             ))}
           </div>
         </details>
@@ -684,7 +680,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-sm">
         {converted ? (
           <a className={link} href={'#/deal/' + converted}>
-            Open deal →
+            Open deal
           </a>
         ) : item.status === 'converted' ? (
           <span className="text-muted">Deal no longer available</span>
@@ -892,15 +888,7 @@ function Inbox({ item }) {
             {blacklisted.map((prefix) => (
               <span key={prefix} className="inline-flex items-center gap-1 rounded-md border border-line bg-paper px-2 py-0.5 font-medium text-ink">
                 {prefix}
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  aria-label={`Remove blacklisted postcode ${prefix}`}
-                  onClick={() => removeBlacklist(prefix)}
-                  className="ml-0.5 text-muted hover:text-rose-700"
-                >
-                  ×
-                </button>
+                <IconButton icon="close" label={`Remove blacklisted postcode ${prefix}`} tone="danger" disabled={busyAction} onClick={() => removeBlacklist(prefix)} className="ml-0.5" />
               </span>
             ))}
           </div>

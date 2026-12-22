@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { gbp, uid } from '../../lib/format.js';
 import { EPC_BANDS, PROPERTY_TYPES } from '../../lib/defaults.js';
 import { SIGNALS } from '../../lib/signals.js';
-import { Button, Card, NumberInput, Select, TextArea, TextInput, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, NumberInput, Select, TextArea, TextInput, Tag, cx, Chip } from '../../components/ui.jsx';
 
 const OFFER_STATUS = [
   { value: 'pending', label: 'Pending' },
@@ -124,15 +124,12 @@ export default function NotesTab({ deal, a, update }) {
             {SIGNALS.map((s) => {
               const on = (deal.signals || []).includes(s.id);
               return (
-                <button
+                <Chip active={on}
                   key={s.id}
-                  type="button"
-                  aria-pressed={on}
                   onClick={() => toggleSignal(s.id)}
-                  className={cx('rounded-md border px-2 py-1 text-xs font-medium transition', on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:border-ink/30')}
                 >
                   {s.label}
-                </button>
+                </Chip>
               );
             })}
           </div>

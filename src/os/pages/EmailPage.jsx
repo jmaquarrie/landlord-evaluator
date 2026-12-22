@@ -4,7 +4,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -295,7 +295,7 @@ function Email({ id }) {
             <div className="absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-white p-3 shadow-lg space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-ink">Search query builder</span>
-                <button type="button" onClick={() => setBuilderOpen(false)} className="text-xs text-muted hover:text-ink" aria-label="Close query builder">✕</button>
+                <IconButton icon="close" label="Close query builder" onClick={() => setBuilderOpen(false)} />
               </div>
               <TextInput label="domain:" placeholder="e.g. agent.co.uk" value={qb.domain} onChange={(v) => setQb({ ...qb, domain: v })} />
               <TextInput label="from:" placeholder="Sender name or address" value={qb.from} onChange={(v) => setQb({ ...qb, from: v })} />
@@ -332,7 +332,7 @@ function Email({ id }) {
                     : <Button size="sm" disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'archive' }, 'archived')}>Archive</Button>}
                   <RemindMenu disabled={bulkBusy} remindAt={prefs.data?.remindAt}
                     onPick={(at) => bulk({ ids: pickedIds, action: 'later', remind_at: at }, `put off until ${remindLabel(at)}`)} />
-                  <button type="button" className="ml-auto px-1 text-muted hover:text-ink" aria-label="Clear selection" onClick={() => setTicked(new Set())}>✕</button>
+                  <IconButton icon="close" label="Clear selection" className="ml-auto"  onClick={() => setTicked(new Set())} />
                 </>
               ) : <span className="text-xs text-muted">{rows.length} email{rows.length === 1 ? '' : 's'}</span>}
             </div>
@@ -340,7 +340,7 @@ function Email({ id }) {
           {undo && (
             <div role="status" className="flex items-center justify-between gap-2 border-b border-line bg-brand-soft px-3 py-1.5 text-xs text-ink">
               <span>{undo.message}</span>
-              <button type="button" className="font-semibold text-brand hover:underline" disabled={bulkBusy} onClick={() => bulk({ action: 'restore', items: undo.items })}>Undo</button>
+              <TextButton disabled={bulkBusy} onClick={() => bulk({ action: 'restore', items: undo.items })}>Undo</TextButton>
             </div>
           )}
           {list.loading ? <div className="p-3 sm:p-4"><Loading /></div> : rows.length === 0 ? (
@@ -597,7 +597,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
   const active = d.drafts.find((x) => ['proposed', 'draft', 'failed'].includes(x.status));
   return (
     <div className="min-w-0 space-y-3">
-      <button type="button" className="text-sm text-muted hover:text-ink lg:hidden" onClick={() => navigate('/email')}>← Email</button>
+      <BackLink className="lg:hidden" onClick={() => navigate('/email')}>Email</BackLink>
       {d.invoices?.map(inv=><Notice key={inv.id} tone="success">
         Invoice saved · {inv.contact_name} · {inv.reference || inv.dated_on} · £{Number(inv.total_value).toFixed(2)}
       </Notice>)}
@@ -623,10 +623,10 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
             {e.remind_at && ['new', 'read'].includes(e.status) && (
               <Tag tone="accent">
                 {new Date(e.remind_at) > new Date() ? `Later · ${remindLabel(e.remind_at)}` : 'Reminder'}
-                <button type="button" aria-label="Clear reminder" className="ml-1 opacity-70 hover:opacity-100" onClick={() => patch({ remind_at: null })}>×</button>
+                <IconButton icon="close" label="Clear reminder" className="ml-1" onClick={() => patch({ remind_at: null })} />
               </Tag>
             )}
-            {!e.known_contact && e.counterpart && <Button size="sm" variant="primary" onClick={() => setAddingContact(true)}>Add Contact</Button>}
+            {!e.known_contact && e.counterpart && <Button size="sm" variant="primary" onClick={() => setAddingContact(true)}>Add contact</Button>}
             {e.status === 'done'
               ? <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>
               : <Button size="sm" onClick={() => patch({ status: 'done' })}>Archive</Button>}
@@ -643,7 +643,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
           {emailTags.map((t) => (
             <Tag key={t} tone={tagTone(t)}>
               <span>#{t}</span>
-              <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
+              <IconButton icon="close" label={`Remove tag ${t}`} onClick={() => removeTag(t)} className="ml-0.5" />
             </Tag>
           ))}
           {!addingNewTag && (
@@ -696,7 +696,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
             {e.direction !== 'out' && (e.always_ignored ? (
               <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-paper px-2.5 text-xs text-muted">
                 Sender always ignored
-                <button type="button" className="font-semibold text-brand hover:underline" onClick={() => alwaysIgnore(false)}>Undo</button>
+                <TextButton onClick={() => alwaysIgnore(false)}>Undo</TextButton>
               </span>
             ) : e.status === 'ignored' && (
               <span role="status" title={`Mail from ${e.from_address} will never show in To do`} className="inline-flex h-8 items-center gap-2 rounded-lg border border-brand/40 bg-brand-soft pl-2.5 pr-1 text-xs font-medium text-ink">
@@ -759,7 +759,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
             <Notice tone="success">
               Invoice saved for <strong>{invoiceSaved.invoice?.contact_name}</strong> (£{Number(invoiceSaved.invoice?.total_value || 0).toFixed(2)})
               {invoiceSaved.attached?.length > 0 && ` and ${invoiceSaved.attached.length} file${invoiceSaved.attached.length === 1 ? '' : 's'} attached to property`}.{' '}
-              <a className="underline" href="#/finance/invoices">Open Invoices →</a>
+              <a className="underline" href="#/finance/invoices">Open invoices</a>
             </Notice>
           </div>
         )}
@@ -768,7 +768,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
             <Notice tone="success">
               {statementResult.alreadyExists ? 'Statement already linked' : `Statement queued (${statementResult.lines?.length || 0} lines read)`}:{' '}
               <strong>{statementResult.statement?.filename || 'Agent statement'}</strong>.{' '}
-              <a className="underline" href={statementResult.url}>Review statement →</a>{' · '}
+              <a className="underline" href={statementResult.url}>Review statement</a>{' · '}
               <a className="underline" href="#/finance/statements">All statements</a>
             </Notice>
           </div>
@@ -864,7 +864,7 @@ function AddContactModal({ email, onClose, onSaved }) {
   };
   return (
     <Modal open title="Add contact" onClose={onClose}
-      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="add-contact" disabled={busy || !form.name.trim()}>{busy ? 'Adding…' : 'Add Contact'}</Button></>}>
+      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="add-contact" disabled={busy || !form.name.trim()}>{busy ? 'Adding…' : 'Add contact'}</Button></>}>
       <form id="add-contact" className="space-y-3" onSubmit={save}>
         <ErrorNotice error={error} />
         <p className="break-words text-sm text-muted">{email.counterpart}</p>

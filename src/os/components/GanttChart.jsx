@@ -12,7 +12,7 @@
 //  - Full-screen mode (Esc to exit) and Day / Week / Month zoom scales.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Info, Segmented, Tag, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Info, Segmented, Tag, Toggle, cx, IconButton, TextButton } from '../../components/ui.jsx';
 import {
   DEFAULT_GANTT_SETTINGS,
   GANTT_COLUMNS,
@@ -885,13 +885,11 @@ export default function GanttChart({
                       <span className="text-[10.5px] font-semibold uppercase tracking-wider text-muted">
                         Left-hand columns
                       </span>
-                      <button
-                        type="button"
+                      <TextButton
                         onClick={() => updateSettings({ columns: DEFAULT_GANTT_SETTINGS.columns })}
-                        className="text-[11px] font-medium text-brand hover:underline"
                       >
                         Reset
-                      </button>
+                      </TextButton>
                     </div>
                     <div className="max-h-52 space-y-1 overflow-y-auto pr-1">
                       {availableColumns.map((col) => {
@@ -971,17 +969,15 @@ export default function GanttChart({
                     Remove link
                   </Button>
                 )}
-                <button type="button" onClick={() => setSelectedEdge(null)} className="text-muted hover:text-ink">
+                <TextButton tone="muted" onClick={() => setSelectedEdge(null)}>
                   Close
-                </button>
+                </TextButton>
               </div>
             </>
           ) : (
             <>
               <span>{feedback.text}</span>
-              <button type="button" onClick={() => setFeedback(null)} className="text-muted hover:text-ink">
-                ×
-              </button>
+              <IconButton icon="close" label="Remove" onClick={() => setFeedback(null)} />
             </>
           )}
         </div>
@@ -1014,15 +1010,7 @@ export default function GanttChart({
                 >
                   <span className="truncate">{col.label}</span>
                   {idx === activeColumns.length - 1 && (
-                    <button
-                      type="button"
-                      onClick={() => setSettingsOpen(true)}
-                      title="Edit visible columns"
-                      aria-label="Edit visible columns"
-                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-sm font-bold text-muted hover:bg-white hover:text-brand"
-                    >
-                      +
-                    </button>
+                    <IconButton icon="add" label="Edit visible columns" onClick={() => setSettingsOpen(true)} />
                   )}
                 </div>
               ))}

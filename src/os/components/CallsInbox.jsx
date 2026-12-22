@@ -3,11 +3,11 @@ import EventLink from './EventLink.jsx';
 import { ActivityButton, ActivityList } from '../components/Activity.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, cx, TextButton } from '../../components/ui.jsx';
 import { decisionHref } from '../../lib/decisions.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice, Loading } from '../components.jsx';
+import { ErrorNotice, Loading, ActionsMenu } from '../components.jsx';
 
 const TZ = 'Europe/London';
 
@@ -241,7 +241,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
   return (
     <section
       aria-label="Pending approvals" data-folded={cards?.hidden.includes('approvals')}
-      className="rounded-xl border border-amber-300/80 bg-amber-50/70 p-2.5 shadow-card sm:p-3"
+      className="mb-3 rounded-xl border border-amber-300/80 bg-amber-50/70 p-2.5 shadow-card sm:p-3"
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex items-center gap-2">
@@ -292,7 +292,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                 <div className="min-w-0 flex-1 break-words">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {href
-                      ? <a href={href} className="text-[13px] font-semibold leading-snug text-ink hover:text-brand hover:underline">{a.title} →</a>
+                      ? <a href={href} className="text-[13px] font-semibold leading-snug text-ink hover:text-brand hover:underline">{a.title}</a>
                       : <span className="text-[13px] font-semibold leading-snug text-ink">{a.title}</span>}
                     {a.kind && <Tag tone="warning">{a.kind}</Tag>}
                   </div>
@@ -864,7 +864,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
               {mode === 'one_shot_recipe' && (
                 <>
                   <Button size="sm" disabled={!!busy} onClick={() => createOneShot({ startAndApprove: false })}>
-                    {busy === 'builder' ? 'Opening…' : 'Open in Recipe Builder'}
+                    {busy === 'builder' ? 'Opening…' : 'Open in recipe builder'}
                   </Button>
                   <Button size="sm" variant="primary" disabled={!!busy} onClick={() => createOneShot({ startAndApprove: true })}>
                     {busy === 'run' ? 'Queueing…' : 'Create & request approval'}
@@ -970,13 +970,11 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                           Step {idx + 1} · {a.type === 'email.send' ? 'Email' : a.type === 'call.place' ? 'AI call' : 'Wait'}
                         </Tag>
                         {recipeActions.length > 1 && (
-                          <button
-                            type="button"
+                          <TextButton tone="danger"
                             onClick={() => setRecipeActions((prev) => prev.filter((_, i) => i !== idx))}
-                            className="text-xs font-medium text-rose-600 hover:underline"
                           >
                             Remove
-                          </button>
+                          </TextButton>
                         )}
                       </div>
                       {a.type === 'email.send' && (
@@ -1198,7 +1196,7 @@ export function RunRecipePickerModal({ call = null, email = null, onClose, onSta
           <div className="space-y-2 text-sm text-muted">
             <p>No recipes available yet.</p>
             <Button size="sm" onClick={() => { onClose(); navigate('/recipes'); }}>
-              Open Recipes →
+              Open recipes
             </Button>
           </div>
         ) : (
@@ -1299,12 +1297,8 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
           call ? (
             <div className="flex w-full flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <Button size="sm" variant="primary" disabled={!!busyAction} onClick={() => setAiModalOpen(true)}>
-                  <SparkleGlyph />
-                  AI next step
-                </Button>
                 <Button size="sm" disabled={!!busyAction} onClick={() => setTaskModalOpen(true)}>
-                  Create task
+                  Add task
                 </Button><EventLink/>
                 <Button
                   size="sm"
@@ -1314,18 +1308,13 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     else setRunModalOpen(true);
                   }}
                 >
-                  Run recipe…
+                  Run recipe
                 </Button>
                 <Button size="sm" disabled={!!busyAction} onClick={handleCallback}>
                   {busyAction === 'callback' ? 'Calling…' : 'AI callback'}
                 </Button>
                 {callerNumber && (
-                  <a
-                    href={`tel:${String(callerNumber).replace(/[^\d+]/g, '')}`}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-ink transition hover:border-brand hover:text-brand"
-                  >
-                    Call from device
-                  </a>
+                  <Button size="sm" href={`tel:${String(callerNumber).replace(/[^\d+]/g, '')}`}>Call from device</Button>
                 )}
                 {call.inbox_state !== 'archived' && (
                   <Button size="sm" disabled={!!busyAction} onClick={handleArchive}>
@@ -1333,8 +1322,8 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   </Button>
                 )}
               </div>
-              <Button variant="primary" size="sm" onClick={onClose}>Close</Button>
-            </div>
+              <Button size="sm" variant="primary" disabled={!!busyAction} onClick={() => setAiModalOpen(true)}><SparkleGlyph />AI next step</Button>
+              </div>
           ) : (
             <Button size="sm" onClick={onClose}>Close</Button>
           )
@@ -1424,7 +1413,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                       onClick={onClose}
                       className="inline-flex items-center rounded-full border border-brand/25 bg-brand-soft/60 px-2 py-0.5 text-[11px] font-medium text-brand hover:underline"
                     >
-                      {call.run_recipe_name || 'Recipe run'} →
+                      {call.run_recipe_name || 'Recipe run'}
                     </a>
                   )}
                   <a
@@ -1432,7 +1421,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     onClick={onClose}
                     className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink/75 hover:border-brand hover:text-brand"
                   >
-                    Open in Calls →
+                    Open in calls
                   </a>
                 </div>
               </div>
@@ -1575,8 +1564,6 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
     () => api.get('/api/settings/providers').catch(() => ({ calls: 'mock' })),
     'calls-providers',
   );
-  const [simOpen, setSimOpen] = useState(false);
-  const simRef = useRef(null);
   const [activeCall, setActiveCall] = useState(null);
   const [taskTarget, setTaskTarget] = useState(null); // { kind: 'call'|'email', item }
   const [aiTarget, setAiTarget] = useState(null); // { kind: 'call'|'email', item }
@@ -1589,22 +1576,6 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
   useEffect(() => {
     setDismissedEmailIds(new Set());
   }, [emails]);
-
-  useEffect(() => {
-    if (!simOpen) return undefined;
-    const onPointer = (e) => {
-      if (!simRef.current?.contains(e.target)) setSimOpen(false);
-    };
-    const onKey = (e) => {
-      if (e.key === 'Escape') setSimOpen(false);
-    };
-    window.addEventListener('mousedown', onPointer);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onPointer);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [simOpen]);
 
   const isMock = (providers.data?.calls || 'mock') === 'mock';
 
@@ -1656,7 +1627,6 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
   }, [effectiveView, activeCalls, openUrgentEmails]);
 
   const simulateCall = async (scenario) => {
-    setSimOpen(false);
     setBusyKey(`sim:${scenario}`);
     setError(null);
     setFeedback(null);
@@ -1760,39 +1730,12 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
             />
             {mergedMode && (
               <a href="#/email" className="px-1 text-xs font-medium text-brand hover:underline">
-                All email →
+                All email
               </a>
             )}
             {isMock && effectiveView !== 'emails' && (
-              <div ref={simRef} className="relative">
-                <Button
-                  size="sm"
-                  disabled={!!busyKey}
-                  aria-haspopup="menu"
-                  aria-expanded={simOpen}
-                  onClick={() => setSimOpen((o) => !o)}
-                >
-                  {busyKey?.startsWith('sim:') ? 'Simulating…' : 'Simulate call ▾'}
-                </Button>
-                {simOpen && (
-                  <div
-                    role="menu"
-                    className="absolute right-0 top-full z-30 mt-1 min-w-[190px] rounded-xl border border-line bg-white py-1 text-[13px] shadow-float"
-                  >
-                    {MOCK_SCENARIOS.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => simulateCall(s.id)}
-                        className="block w-full px-3 py-1.5 text-left text-ink hover:bg-paper"
-                      >
-                        {s.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <ActionsMenu size="sm" disabled={!!busyKey} label={busyKey?.startsWith('sim:') ? 'Simulating…' : 'Simulate call'}
+                items={MOCK_SCENARIOS.map((x) => ({ label: x.label, onClick: () => simulateCall(x.id) }))} />
             )}
           </div>
         }

@@ -10,9 +10,9 @@ import { navigate } from '../router.js';
 import { api, serverConfigured } from '../os/api.js';
 import { useSession } from '../os/session.jsx';
 import { confirmDialog } from '../os/ConfirmDialog.jsx';
-import { ErrorNotice } from '../os/components.jsx';
+import { ErrorNotice, ActionsMenu } from '../os/components.jsx';
 import SignalTags from './SignalTags.jsx';
-import { Button, Modal, Tag, TextInput, cx } from './ui.jsx';
+import { Button, Modal, Tag, TextInput, cx, IconButton } from './ui.jsx';
 
 const FIXED = ['Lead', 'Dropped'];
 const META_STORAGE_KEY = 'nectaros:deal_stage_meta';
@@ -210,7 +210,6 @@ export default function DealBoard({ rows }) {
   const hasServer = serverConfigured();
   const stages = dealStages(settings);
   const [over, setOver] = useState(null);
-  const [menu, setMenu] = useState(null);
   const [folded,setFolded]=useState(()=>{
     try {return new Set(JSON.parse(localStorage.getItem('nectaros:folded-stages') || '[]'));} catch {return new Set();}
   });
@@ -358,7 +357,7 @@ export default function DealBoard({ rows }) {
   };
 
   return (
-    <div className="-mx-1 snap-x snap-mandatory overflow-x-auto pb-2" onClick={() => setMenu(null)}>
+    <div className="-mx-1 snap-x snap-mandatory overflow-x-auto pb-2">
       <div className="flex min-w-max gap-2.5 px-1">
         {stages.map((stage, idx) => {
           const meta = {closed:closedByDefault(stage), won:stage==='Refinanced', ...stageMeta?.[stage]};
@@ -388,7 +387,7 @@ export default function DealBoard({ rows }) {
               )}
             >
               <header className="relative flex items-start justify-between gap-1.5 border-b border-line/70 px-2.5 py-2">
-                <button aria-label={'Collapse '+stage} aria-expanded="true" onClick={()=>fold(stage)} className="px-1 text-lg leading-5">‹</button>
+                <IconButton icon="left" label={'Collapse '+stage}  aria-expanded="true" onClick={()=>fold(stage)} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1">
                     <h3 className={cx('inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
@@ -416,27 +415,16 @@ export default function DealBoard({ rows }) {
                   </div>
                   <div className="mt-1 text-[11px] font-medium tabular-nums text-muted">{asking ? `${gbpK(asking)} asking` : '\u00a0'}</div>
                 </div>
-                <button
-                  type="button"
-                  aria-label={`Stage options for ${stage}`}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-white/80 hover:text-ink"
-                  onClick={(e) => { e.stopPropagation(); setMenu(menu === stage ? null : stage); }}
-                >
-                  ⋯
-                </button>
-                {menu === stage && (
-                  <div role="menu" className="absolute right-2 top-8 z-20 w-44 rounded-xl border border-line bg-white py-1 text-[13px] shadow-float" onClick={(e) => e.stopPropagation()}>
-                    <MenuItem onClick={() => { setMenu(null); openColumnSettings(stage); }}>Column settings</MenuItem>
-                    {editable && (
-                      <>
-                        <MenuItem onClick={() => { setMenu(null); rename(stage); }}>Rename</MenuItem>
-                        <MenuItem disabled={middle.indexOf(stage) === 0} onClick={() => { setMenu(null); move(stage, -1); }}>Move left</MenuItem>
-                        <MenuItem disabled={middle.indexOf(stage) === middle.length - 1} onClick={() => { setMenu(null); move(stage, 1); }}>Move right</MenuItem>
-                        <MenuItem danger onClick={() => { setMenu(null); remove(stage); }}>Remove stage</MenuItem>
-                      </>
-                    )}
-                  </div>
-                )}
+                <ActionsMenu icon="more" label={`Stage options for ${stage}`} items={[
+                  { label: 'Column settings', onClick: () => openColumnSettings(stage) },
+                  ...(editable ? [
+                    { label: 'Rename', onClick: () => rename(stage) },
+                    { label: 'Move left', disabled: middle.indexOf(stage) === 0, onClick: () => move(stage, -1) },
+                    { label: 'Move right', disabled: middle.indexOf(stage) === middle.length - 1, onClick: () => move(stage, 1) },
+                    'divider',
+                    { label: 'Remove stage', danger: true, onClick: () => remove(stage) },
+                  ] : []),
+                ]} />
               </header>
               <div className="flex min-h-[110px] flex-1 flex-col gap-1.5 p-2">
                 {cards.map(({ deal, a }) => (
@@ -447,13 +435,7 @@ export default function DealBoard({ rows }) {
             </section>
           );
         })}
-        <button
-          type="button"
-          onClick={addStage}
-          className="flex w-[164px] shrink-0 snap-start items-start justify-center rounded-xl border border-dashed border-line bg-white/40 px-3 py-3 text-xs font-semibold text-muted transition hover:border-brand/50 hover:bg-white hover:text-ink"
-        >
-          + Add stage
-        </button>
+        <Button variant="ghost" onClick={addStage}>Add stage</Button>
       </div>
 
       {editingCol && (
@@ -513,19 +495,5 @@ export default function DealBoard({ rows }) {
         </Modal>
       )}
     </div>
-  );
-}
-
-function MenuItem({ children, onClick, disabled, danger }) {
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      disabled={disabled}
-      onClick={onClick}
-      className={cx('block w-full px-3 py-1.5 text-left transition hover:bg-paper disabled:opacity-40', danger ? 'text-rose-700' : 'text-ink')}
-    >
-      {children}
-    </button>
   );
 }

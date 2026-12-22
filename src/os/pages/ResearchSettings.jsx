@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx, IconButton } from '../../components/ui.jsx';
 import { EPC_BANDS, PROPERTY_TYPES } from '../../lib/defaults.js';
 import { filters, filterName, propertyKind, summariseRules } from '../../lib/research.js';
 import { api, useLoad } from '../api.js';
@@ -272,14 +272,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
               {(config.excludedPostcodes || []).map((prefix) => (
                 <span key={prefix} className="inline-flex items-center gap-1 rounded-md border border-line bg-paper px-2 py-0.5 font-medium text-ink">
                   {prefix}
-                  <button
-                    type="button"
-                    aria-label={`Remove excluded postcode ${prefix}`}
-                    onClick={() => update({ excludedPostcodes: config.excludedPostcodes.filter((p) => p !== prefix) })}
-                    className="ml-0.5 text-muted hover:text-rose-700"
-                  >
-                    ×
-                  </button>
+                  <IconButton icon="close" label={`Remove excluded postcode ${prefix}`} tone="danger" onClick={() => update({ excludedPostcodes: config.excludedPostcodes.filter((p) => p !== prefix) })} className="ml-0.5" />
                 </span>
               ))}
             </div>
@@ -653,7 +646,7 @@ function SearchCard({ job, edit, reload }) {
           </>
         )}
         <a href={'#/deal-inbox?search=' + job.id} className={cx(link, 'text-sm')}>
-          View matches →
+          View matches
         </a>
       </div>
       <ErrorNotice error={error} />
@@ -699,13 +692,13 @@ export default function ResearchSettings() {
         info="Search by postcode. New listings stay in your inbox until you choose to create a deal."
         actions={
           <Button variant="primary" onClick={() => edit({})}>
-            + New search
+            New search
           </Button>
         }
       >
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <a className={link} href="#/deal-inbox">
-            Opportunities · {newCount} new →
+            Opportunities · {newCount} new
           </a>
           <span className="text-muted">{jobs.filter((j) => j.enabled).length} scheduled</span>
           <a className={link} href="#/settings/ai">

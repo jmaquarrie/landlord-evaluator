@@ -77,7 +77,7 @@ export default function InboxPage() {
           <Chip active={onlyPassing} count={passing} onClick={() => setOnlyPassing(!onlyPassing)}>Pass buy box</Chip>
           <Segmented size="sm" label="Layout" value={layout} onChange={setLayout}
             options={[{ value: 'board', label: 'Board' }, { value: 'map', label: 'Map' }, { value: 'table', label: 'Table' }]} />
-          <Button size="sm" variant="primary" onClick={() => setAdding(true)}>+ Add deal</Button>
+          <Button size="sm" variant="primary" onClick={() => setAdding(true)}>New deal</Button>
         </>} />
 
       {map && (
@@ -119,7 +119,7 @@ export default function InboxPage() {
               <EmptyState
                 title={deals.length ? 'No deals match these filters' : 'Add your first deal'}
                 body={deals.length ? 'Turn off "Only deals that pass" or change the stage filter.' : 'Paste a listing and the app works out the BRR numbers, max offer and long-term return.'}
-                action={!deals.length && <Button variant="primary" onClick={() => setAdding(true)}>+ Add deal</Button>}
+                action={!deals.length && <Button variant="primary" onClick={() => setAdding(true)}>New deal</Button>}
               />
             </div>
           ) : (
@@ -162,7 +162,7 @@ export default function InboxPage() {
                       {a.needsAppraisal ? (
                         <td colSpan={5} className="whitespace-nowrap px-2.5 py-2 text-right">
                           <a href={'#/deal/' + deal.id + '/brr'} className="font-medium text-brand underline" onClick={(e) => e.stopPropagation()}>
-                            Needs appraisal · Add figures →
+                            Needs appraisal · Add figures
                           </a>
                         </td>
                       ) : (

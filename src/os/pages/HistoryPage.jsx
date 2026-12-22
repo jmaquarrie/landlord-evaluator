@@ -3,7 +3,7 @@
 // filterable by category, AI usage, status, date range, and search query, with
 // expandable verbose descriptions, field diffs, AI token/cost stats, and record links.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Segmented, Select, Stat, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Segmented, Select, Stat, Tag, cx, Chip } from '../../components/ui.jsx';
 import { api } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
@@ -312,34 +312,20 @@ function HistoryView() {
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 basis-full flex-wrap items-center gap-1 sm:basis-auto">
-            <button
-              type="button"
+            <Chip active={category === 'all'}
               onClick={() => setCategory('all')}
-              className={cx(
-                'inline-flex h-7 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium transition',
-                category === 'all'
-                  ? 'border-brand/40 bg-brand-soft text-brand'
-                  : 'border-line bg-white text-muted hover:text-ink',
-              )}
             >
               All types
-            </button>
+            </Chip>
             {categories.map((cat) => {
               const active = category === cat.id;
               return (
-                <button
+                <Chip active={active}
                   key={cat.id}
-                  type="button"
                   onClick={() => setCategory(cat.id)}
-                  className={cx(
-                    'inline-flex h-7 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium transition',
-                    active
-                      ? 'border-brand/40 bg-brand-soft text-brand'
-                      : 'border-line bg-white text-muted hover:text-ink',
-                  )}
                 >
                   {cat.label}
-                </button>
+                </Chip>
               );
             })}
           </div>
@@ -353,19 +339,7 @@ function HistoryView() {
                 options={DAYS_OPTIONS}
               />
             </div>
-            <button
-              type="button"
-              aria-pressed={status === 'failed'}
-              onClick={() => setStatus((s) => (s === 'failed' ? 'all' : 'failed'))}
-              className={cx(
-                'inline-flex h-8 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium transition',
-                status === 'failed'
-                  ? 'border-rose-300 bg-rose-50 text-rose-700'
-                  : 'border-line bg-white text-muted hover:text-ink',
-              )}
-            >
-              Errors only
-            </button>
+            <Chip active={status === 'failed'} onClick={() => setStatus((s) => (s === 'failed' ? 'all' : 'failed'))}>Errors only</Chip>
             {hasActiveFilters && (
               <Button size="sm" variant="ghost" onClick={resetFilters}>Reset</Button>
             )}
@@ -473,7 +447,7 @@ function HistoryView() {
                                 href={item.recordHref}
                                 className="shrink-0 rounded-lg border border-brand/30 bg-white px-2.5 py-1 text-xs font-medium text-brand hover:bg-brand-soft"
                               >
-                                Open record →
+                                Open record
                               </a>
                             )}
                           </div>

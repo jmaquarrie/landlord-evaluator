@@ -1,7 +1,7 @@
 import {ActivityList} from '../components/Activity.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag, TextArea } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Tag, TextArea, TextButton, BackLink } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -145,9 +145,7 @@ function Company({ id }) {
   return (
     <>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <a href="#/contacts" className="text-sm font-medium text-brand hover:underline">
-          ‹ Contacts &amp; companies
-        </a>
+        <BackLink href="#/contacts" >Companies</BackLink>
         {canWrite && !co.deleted_at && (
           <RecordRecipe type="company" record={co}>
             <Button onClick={()=>setEditing(true)}>Edit details</Button>
@@ -169,10 +167,8 @@ function Company({ id }) {
           <Notice tone="warning">
             This company was deleted on {dayMonth(co.deleted_at.slice(0, 10))} and is in the archive.
             {canWrite && (
-              <button
-                type="button"
-                disabled={busy}
-                className="ml-2 font-medium underline"
+              <TextButton tone="inherit"
+                disabled={busy} className="ml-2"
                 onClick={() =>
                   act(async () => {
                     await api.post(`/api/companies/${co.id}/restore`);
@@ -181,7 +177,7 @@ function Company({ id }) {
                 }
               >
                 Restore
-              </button>
+              </TextButton>
             )}
           </Notice>
         </div>

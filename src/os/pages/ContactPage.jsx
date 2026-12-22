@@ -1,7 +1,7 @@
 import {ActivityList} from '../components/Activity.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Tag, IconButton, TextButton, BackLink } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
@@ -132,7 +132,7 @@ function ActiveRecipesCard({ contact, companyLabel }) {
         title="Active recipes"
         actions={!contact.deleted_at && (
           <Button size="sm" onClick={() => { setSelectedRecipeId(null); setAttachOpen(true); }}>
-            + Attach recipe
+            Attach recipe
           </Button>
         )}
       >
@@ -258,7 +258,7 @@ function Contact({ id }) {
     }
   };
   const canEmail=session.isOwner && c.email && !c.deleted_at;
-  const mailLink=canEmail ? <button className="text-brand underline" onClick={()=>setCompose(true)}>{c.email}</button> : c.email;
+  const mailLink=canEmail ? <TextButton onClick={()=>setCompose(true)}>{c.email}</TextButton> : c.email;
   const editCore=canWrite && !c.deleted_at ? ()=>setEditing(true) : null;
   const quick = [
     { label: 'Email', icon: '✉', onClick: canEmail ? ()=>setCompose(true) : null },
@@ -295,14 +295,14 @@ function Contact({ id }) {
   return (
     <>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <a href="#/contacts" className="text-sm font-medium text-brand hover:underline">‹ Contacts</a>
+        <BackLink href="#/contacts">Contacts</BackLink>
         {canWrite && !c.deleted_at && (
           <ActionsMenu items={[
             { label: 'Edit details', onClick: () => setEditing(true) },
             { label: 'Edit custom fields', onClick: () => setAllFields(true) },
             ...(session.isOwner ? [
               'divider',
-              { label: 'Add recipe (attach existing)', onClick: () => setRecipeModal(true) },
+              { label: 'Attach recipe', onClick: () => setRecipeModal(true) },
 
               { label: 'New one-shot', onClick: () => navigate(`/recipes/new?once=contact&target=${encodeURIComponent(c.id)}`) },
               'divider',
@@ -333,7 +333,7 @@ function Contact({ id }) {
           <Notice tone="success">
             <div className="flex items-center justify-between gap-2">
               <span>{companyToast}</span>
-              <button type="button" onClick={() => setCompanyToast('')} aria-label="Dismiss" className="text-xs font-semibold opacity-70 hover:opacity-100">✕</button>
+              <IconButton icon="close" label="Dismiss" onClick={() => setCompanyToast('')} />
             </div>
           </Notice>
         </div>
@@ -341,7 +341,7 @@ function Contact({ id }) {
       {c.deleted_at && (
         <div className="mb-4"><Notice tone="warning">
           This contact was deleted on {dayMonth(c.deleted_at.slice(0, 10))} and is in the archive.
-          {canWrite && <button type="button" disabled={busy} className="ml-2 font-medium underline" onClick={() => act(async () => { await api.post(`/api/contacts/${c.id}/restore`); contact.reload(); })}>Restore</button>}
+          {canWrite && <TextButton tone="inherit" disabled={busy} className="ml-2" onClick={() => act(async () => { await api.post(`/api/contacts/${c.id}/restore`); contact.reload(); })}>Restore</TextButton>}
         </Notice></div>
       )}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_300px]">
@@ -398,14 +398,14 @@ function Contact({ id }) {
             {(defs.data || []).filter((d) => !d.archived && d.starred).map((d) => <ContactField edit={editCore && (()=>setAllFields(true))} key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />)}
             <ContactField edit={editCore} label="Follow up" value={c.next_follow_up_on ? `On ${dayMonth(c.next_follow_up_on)}` : c.follow_up_days ? `Every ${c.follow_up_days} days` : 'Cadence for the type'} />
             <Row label="Added" value={dayMonth(c.created_at?.slice(0, 10))} />
-            <button type="button" onClick={() => setAllFields(true)} className="mt-3 text-sm font-medium text-brand hover:underline">View all properties</button>
+            <TextButton onClick={() => setAllFields(true)} className="mt-3">View all properties</TextButton>
           </Card>
         </div>
         <div className="space-y-4" id="contact-timeline">
           <Timeline contactId={c.id} canWrite={canWrite} kinds={lists.data?.activity_kinds} onLogged={contact.reload} />
         </div>
         <div className="space-y-4 lg:col-start-2 xl:col-start-3">
-          <Card title="Works on" actions={canWrite && <Button size="sm" onClick={() => setLinking(true)}>+ Add</Button>}>
+          <Card title="Works on" actions={canWrite && <Button size="sm" onClick={() => setLinking(true)}>Add</Button>}>
             <ErrorNotice error={links.error} />
             {(links.data || []).length === 0 ? <p className="text-sm text-muted">Not linked to anything yet.</p> : (
               <ul className="divide-y divide-line">
@@ -414,7 +414,7 @@ function Contact({ id }) {
                     <Tag>{LINKABLE[l.record_type]?.label ?? l.record_type}</Tag>
                     <LinkedName link={l} />
                     {l.role && <span className="text-muted">as {l.role}</span>}
-                    {canWrite && <button type="button" onClick={() => removeLink(l)} className="ml-auto text-xs text-muted underline">Remove</button>}
+                    {canWrite && <TextButton tone="muted" onClick={() => removeLink(l)} className="ml-auto">Remove</TextButton>}
                   </li>
                 ))}
               </ul>
@@ -549,7 +549,7 @@ function Timeline({ contactId, canWrite, kinds, onLogged }) {
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-medium">{a.kind[0].toUpperCase() + a.kind.slice(1)}{a.direction === 'in' ? ', from them' : a.direction === 'out' ? ', by me' : ''}</span>
                   <span className="text-xs text-muted">{new Date(a.happened_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
-                  {canWrite && <button type="button" className="ml-auto text-xs text-muted underline" onClick={() => remove(a)}>Remove</button>}
+                  {canWrite && <TextButton tone="muted" className="ml-auto" onClick={() => remove(a)}>Remove</TextButton>}
                 </div>
                 <p className="whitespace-pre-wrap text-ink">{a.summary}</p>
               </div>
@@ -604,6 +604,6 @@ function ContactEmail({contact,close}) {
 function ContactField({edit,label,...rest}) {
   return <div className="group flex items-center gap-2 border-t border-line/80">
     <div className="min-w-0 flex-1"><Row label={label} {...rest}/></div>
-    {edit && <button aria-label={'Edit '+label} className="text-xs text-brand hover:underline sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" onClick={edit}>Edit</button>}
+    {edit && <TextButton aria-label={'Edit '+label} className="sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" onClick={edit}>Edit</TextButton>}
   </div>;
 }

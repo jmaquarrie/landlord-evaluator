@@ -44,7 +44,7 @@ export default function WhoBuysTab({ deal, a }) {
             </dl>
             {!deal.sample && !deal.projectId && !deal.propertyId && deal.stage !== 'Dropped' &&
               <a href={'#/growth?buyer=' + encodeURIComponent(r.entity_id) + '&deal=' + encodeURIComponent(deal.id)}
-                className="mt-3 inline-block text-sm font-medium text-brand underline">Model this purchase →</a>}
+                className="mt-3 inline-block text-sm font-medium text-brand underline">Model this purchase</a>}
             {r.notes.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-4 text-xs text-muted">{r.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
           </Card>
         ))}

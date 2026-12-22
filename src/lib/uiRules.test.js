@@ -1,0 +1,64 @@
+// Keeps buttons and menus to docs/ui/RULES.md. When one fails, use the shared control it names.
+import { describe, expect, it } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+const files = readdirSync(root, { recursive: true }).filter((f) => f.endsWith('.jsx'))
+  .map((f) => ({ f: f.replaceAll('\\', '/'), s: readFileSync(path.join(root, f), 'utf8') }));
+const SHARED = ['components/ui.jsx', 'components/Info.jsx'];
+
+/** Every opening tag called `name` with its attributes, inner source and line. */
+function elements(s, name) {
+  const out = [];
+  for (const m of s.matchAll(new RegExp(`<${name}(?=[\\s>])`, 'g'))) {
+    let i = m.index + m[0].length;
+    for (let depth = 0; i < s.length; i++) {
+      if (s[i] === '{') depth++;
+      else if (s[i] === '}') depth--;
+      else if (s[i] === '>' && !depth) break;
+    }
+    const end = s.indexOf(`</${name}>`, i);
+    const closed = s[i - 1] === '/' || end < 0;
+    out.push({ tag: s.slice(m.index, i + 1), body: closed ? '' : s.slice(i + 1, end).replace(/\s+/g, ' ').trim(), line: s.slice(0, m.index).split('\n').length });
+  }
+  return out;
+}
+const labels = (body) => [body.replace(/\{[^]*\}/g, '').replace(/<[^>]*>/g, ''), ...[...body.matchAll(/[?:]\s*'([^']+)'/g)].map((m) => m[1])].map((t) => t.trim()).filter(Boolean);
+const each = (names, check) => files.flatMap(({ f, s }) => names.flatMap((n) => elements(s, n).flatMap((e) => (check(e, f) ? [`${f}:${e.line} ${e.body.slice(0, 60) || e.tag.slice(0, 60)}`] : []))));
+
+describe('buttons and menus follow docs/ui/RULES.md', () => {
+  it('plain labels use Button, TextButton, Chip or Segmented, never a hand-drawn <button>', () => {
+    expect(each(['button'], (e, f) => !SHARED.includes(f) && e.body && !/[<{]/.test(e.body) && !/action-menu|role="tab"/.test(e.tag) && f !== 'os/Account.jsx' && !/^[★⠿?]$/.test(e.body))).toEqual([]);
+  });
+  it('icons on buttons come from IconButton, not typed characters', () => {
+    expect(each(['button', 'Button'], (e, f) => !SHARED.includes(f) && /^[×✕⋯↑↓←→‹›+]$/.test(e.body))).toEqual([]);
+    expect(each(['IconButton'], (e) => !/\slabel=/.test(e.tag))).toEqual([]);
+  });
+  it('labels have no plus signs, arrows or carets', () => {
+    expect(each(['Button', 'TextButton', 'BackLink', 'Chip'], (e) => labels(e.body).some((t) => /^\+|[→←▾▴]/.test(t)))).toEqual([]);
+    expect(each(['a'], (e) => /[→←]\s*(<\/(span|strong)>)?\s*('|`|$)/.test(e.body) || (/↗/.test(e.body) && !/target="_blank"/.test(e.tag)))).toEqual([]);
+  });
+  it('labels are sentence case', () => {
+    const names = /^(NectarOS|Nectar|Google|Hermes|FreeAgent|Companies|House|Drive|OpenStreetMap|Settings|Email|Telegram|Today|Finance|Portfolio|Outreach|UAT|AI|EPC|BRR|BTL|CSV|PDF|JSON|Form|Vapi|Agents|Area|My|To|Done|English|Monday|I)$/;
+    const wrong = (t) => t.split(/\s+/).slice(1).some((w) => /^[A-Z][a-z]+$/.test(w) && !names.test(w));
+    expect(each(['Button', 'TextButton', 'BackLink'], (e) => labels(e.body).some((t) => t.length < 60 && !/[.·›]/.test(t) && wrong(t)))).toEqual([]);
+  });
+  it('there is one dropdown menu', () => {
+    const allowed = ['os/components.jsx', 'os/components/ObjectActions.jsx', 'App.jsx', 'os/Account.jsx'];
+    expect(files.filter(({ f, s }) => !allowed.includes(f) && /role="menu(item)?"/.test(s)).map(({ f }) => f)).toEqual([]);
+  });
+  it('dialogs and headers have one main button, and it comes last', () => {
+    const wrong = files.flatMap(({ f, s }) => [...s.matchAll(/\b(actions|footer)=\{/g)].flatMap((m) => {
+      let i = m.index + m[0].length;
+      for (let depth = 1; depth && i < s.length; i++) depth += s[i] === '{' ? 1 : s[i] === '}' ? -1 : 0;
+      const block = s.slice(m.index, i);
+      const kinds = ['Button', 'ActionsMenu', 'ObjectActions'].flatMap((n) => elements(block, n)
+        .map((e) => ({ at: block.indexOf(e.tag), primary: /variant="primary"/.test(e.tag) }))).sort((a, b) => a.at - b.at);
+      const last = kinds.findLastIndex((k) => k.primary);
+      const after = kinds.slice(last + 1).filter((k) => !/\)\s*:\s*\(|\?\s*$|:\s*$/.test(block.slice(kinds[last]?.at, k.at)));
+      return last >= 0 && after.length ? [`${f}:${s.slice(0, m.index).split('\n').length}`] : [];
+    }));
+    expect(wrong).toEqual([]);
+  });
+});

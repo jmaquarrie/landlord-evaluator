@@ -103,7 +103,7 @@ export default function SequenceBuilder({record, recordType, recipe, onClose, on
           <Select aria-label="Insert field in prompt" value="" options={options}
             onChange={key => setPrompt((prompt+' {{'+key+'}}').trimStart())}/>
           <div className="flex items-center gap-2">
-            <a href="#/settings/ai" className="text-xs font-medium text-brand hover:underline">Configure AI agent →</a>
+            <a href="#/settings/ai" className="text-xs font-medium text-brand hover:underline">Configure AI agent</a>
             <Button variant="primary" disabled={!prompt.trim() || busy} onClick={generate}>
               {busy ? 'Working…' : actions.length ? 'Redraft recipe' : 'Draft recipe'}
             </Button>
@@ -186,7 +186,7 @@ export default function SequenceBuilder({record, recordType, recipe, onClose, on
         <div className="flex flex-wrap gap-2">{Object.entries(labels).map(([type,label]) =>
           <Button key={type} size="sm" onClick={() => {
             setActions([...actions,blank(type)]); setExpanded(actions.length);
-          }}>+ {label}</Button>)}</div>
+          }}>{label}</Button>)}</div>
       </div>
       <p className="text-xs text-muted">You'll review the recipient and approve each email and call before it goes out.</p>
     </fieldset>

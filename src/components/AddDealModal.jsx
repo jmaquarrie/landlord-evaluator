@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Modal, NumberInput, Select, TextArea, TextInput, Notice, cx } from './ui.jsx';
+import { Button, Modal, NumberInput, Select, TextArea, TextInput, Notice, cx, Chip } from './ui.jsx';
 import { EPC_BANDS, PROPERTY_TYPES } from '../lib/defaults.js';
 import { SIGNALS, parseListing } from '../lib/signals.js';
 import { SCOPES, scopeEstimate } from '../lib/refurb.js';
@@ -143,18 +143,12 @@ export default function AddDealModal({ open, onClose }) {
             {SIGNALS.map((s) => {
               const on = form.signals.includes(s.id);
               return (
-                <button
+                <Chip active={on}
                   key={s.id}
-                  type="button"
                   onClick={() => toggleSignal(s.id)}
-                  aria-pressed={on}
-                  className={cx(
-                    'rounded-md border px-2 py-1 text-xs font-medium transition',
-                    on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:border-ink/30',
-                  )}
                 >
                   {s.label}
-                </button>
+                </Chip>
               );
             })}
           </div>

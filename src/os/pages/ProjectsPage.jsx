@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../state/store.jsx';
 import { money } from '../fields.js';
-import { Button, Modal, Segmented, Select, Tag, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Modal, Segmented, Select, Tag, TextInput, cx, Chip, IconButton } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, serverConfigured, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { entityFilter, useSession } from '../session.jsx';
 import { RefurbHistoryCard } from './ReviewPage.jsx';
-import { EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty } from '../components.jsx';
+import { EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, ActionsMenu } from '../components.jsx';
 import { dayMonth, daysUntil, todayIso } from '../format.js';
 import GanttChart from '../components/GanttChart.jsx';
 import TaskEditorModal from '../components/TaskEditorModal.jsx';
@@ -119,7 +119,6 @@ function Projects() {
     }
   };
   const [columns, setColumns] = useState(() => readLocalColumns());
-  const [colMenu, setColMenu] = useState(null);
   const [colModal, setColModal] = useState(null); // { mode: 'add' | 'rename', col?: {id,label}, label: '' }
   const [dragProjectId, setDragProjectId] = useState(null);
   const [overColId, setOverColId] = useState(null);
@@ -260,7 +259,7 @@ function Projects() {
     });
 
   return (
-    <div className="w-full" onClick={() => setColMenu(null)}>
+    <div className="w-full">
       <PageHeader
         title="Projects"
         actions={
@@ -272,17 +271,17 @@ function Projects() {
               onChange={setView}
               options={[
                 { value: 'list', label: 'List' },
-                { value: 'kanban', label: 'Kanban' },
+                { value: 'kanban', label: 'Board' },
                 { value: 'calendar', label: 'Calendar' },
                 { value: 'gantt', label: 'Gantt' },
               ]}
             />
             {view === 'kanban' && session.isOwner && (
               <Button size="sm" onClick={() => setColModal({ mode: 'add', label: '' })}>
-                + Column
+                Add column
               </Button>
             )}
-            {writable.length > 0 && <Button size="sm" variant="primary" onClick={() => setAdding(true)}>+ New project</Button>}
+            {writable.length > 0 && <Button size="sm" variant="primary" onClick={() => setAdding(true)}>New project</Button>}
           </>
         }
       />
@@ -290,18 +289,12 @@ function Projects() {
       {types.length > 1 && (
         <div className="no-scrollbar mb-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Project type">
           {['', ...types].map((t) => (
-            <button
+            <Chip active={type === t}
               key={t || 'all'}
-              type="button"
-              aria-pressed={type === t}
               onClick={() => setType(t)}
-              className={cx(
-                'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition',
-                type === t ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white text-muted hover:text-ink',
-              )}
             >
               {t || 'All'}
-            </button>
+            </Chip>
           ))}
         </div>
       )}
@@ -364,7 +357,7 @@ function Projects() {
                     onClick={(e) => e.stopPropagation()}
                     className="text-xs font-medium text-brand hover:underline"
                   >
-                    Tasks →
+                    Tasks
                   </a>
                 </div>
               </div>
@@ -407,72 +400,13 @@ function Projects() {
                     </Tag>
                   </div>
                   {session.isOwner && (
-                    <button
-                      type="button"
-                      aria-label={`Column options for ${col.label}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setColMenu(colMenu === col.id ? null : col.id);
-                      }}
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-white/80 hover:text-ink"
-                    >
-                      ⋯
-                    </button>
-                  )}
-                  {colMenu === col.id && (
-                    <div
-                      role="menu"
-                      onClick={(e) => e.stopPropagation()}
-                      className="absolute right-2 top-8 z-20 w-40 rounded-xl border border-line bg-white py-1 text-[13px] shadow-float"
-                    >
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setColMenu(null);
-                          setColModal({ mode: 'rename', col, label: col.label });
-                        }}
-                        className="block w-full px-3 py-1.5 text-left text-ink hover:bg-paper"
-                      >
-                        Rename
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={idx === 0}
-                        onClick={() => {
-                          setColMenu(null);
-                          shiftColumn(idx, -1);
-                        }}
-                        className="block w-full px-3 py-1.5 text-left text-ink hover:bg-paper disabled:opacity-40"
-                      >
-                        Move left
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={idx === columns.length - 1}
-                        onClick={() => {
-                          setColMenu(null);
-                          shiftColumn(idx, 1);
-                        }}
-                        className="block w-full px-3 py-1.5 text-left text-ink hover:bg-paper disabled:opacity-40"
-                      >
-                        Move right
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={columns.length <= 1}
-                        onClick={() => {
-                          setColMenu(null);
-                          removeColumn(col);
-                        }}
-                        className="block w-full px-3 py-1.5 text-left text-rose-700 hover:bg-paper disabled:opacity-40"
-                      >
-                        Remove
-                      </button>
-                    </div>
+                    <ActionsMenu icon="more" label={`Column options for ${col.label}`} items={[
+                      { label: 'Rename', onClick: () => setColModal({ mode: 'rename', col, label: col.label }) },
+                      { label: 'Move left', disabled: idx === 0, onClick: () => shiftColumn(idx, -1) },
+                      { label: 'Move right', disabled: idx === columns.length - 1, onClick: () => shiftColumn(idx, 1) },
+                      'divider',
+                      { label: 'Remove column', danger: true, disabled: columns.length <= 1, onClick: () => removeColumn(col) },
+                    ]} />
                   )}
                 </header>
                 <div className="flex flex-1 flex-col gap-2">
@@ -700,9 +634,9 @@ export function ProjectsCalendar({ cards, onTask }) {
     <div className="rounded-xl border border-line bg-white p-2.5 shadow-card sm:p-3">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" onClick={() => shiftMonth(-1)} aria-label="Previous month">←</Button>
+          <IconButton icon="left" label="Previous month" onClick={() => shiftMonth(-1)} />
           <h2 className="min-w-[136px] text-center font-display text-sm font-semibold text-ink sm:text-[15px]">{monthLabel}</h2>
-          <Button size="sm" onClick={() => shiftMonth(1)} aria-label="Next month">→</Button>
+          <IconButton icon="right" label="Next month" onClick={() => shiftMonth(1)} />
           <Button size="sm" variant="ghost" onClick={() => setCalMonth({ year: now.getFullYear(), month: now.getMonth() })}>Today</Button>
         </div>
 

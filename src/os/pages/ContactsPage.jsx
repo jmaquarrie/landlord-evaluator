@@ -1,8 +1,9 @@
 // CRM table, HubSpot style: choose columns (custom fields included), sort, filter by trade,
 // star the core team, save views, act on many rows at once.
-import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { useMemo, useState } from 'react';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
+import ObjectActions from '../components/ObjectActions.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -82,13 +83,6 @@ function Contacts({ initialTab = 'contacts' }) {
   const [savedViews, setSavedViews] = useState(loadViews);
   const [q, setQ] = useState('');
   const [trade, setTrade] = useState(null);
-  const [picker, setPicker] = useState(false);
-  useEffect(() => {
-    if (!picker) return undefined;
-    const close = (e) => { if (!e.target.closest?.('[data-column-picker]')) setPicker(false); };
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, [picker]);
   const [selected, setSelected] = useState(new Set());
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState(null);
@@ -409,14 +403,7 @@ function Contacts({ initialTab = 'contacts' }) {
                       >
                         {count}
                       </a>
-                      <button
-                        type="button"
-                        aria-label={`Actions for ${co.name}`}
-                        onClick={(e) => { e.stopPropagation(); companyMenu(e, co); }}
-                        className="flex h-6 w-6 items-center justify-center rounded-md text-muted hover:bg-paper hover:text-ink"
-                      >
-                        ⋯
-                      </button>
+                      <IconButton icon="more" label={`Actions for ${co.name}`} onClick={(e) => { e.stopPropagation(); companyMenu(e, co); }} />
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -559,7 +546,7 @@ function Contacts({ initialTab = 'contacts' }) {
           actions={
             canWrite && (
               <Button size="sm" variant="primary" onClick={() => setEditingCompany({})}>
-                Create company
+                New company
               </Button>
             )
           }
@@ -586,11 +573,11 @@ function Contacts({ initialTab = 'contacts' }) {
         actions={
           <>
             <Button size="sm" onClick={() => setShowArchive((a) => !a)} aria-pressed={showArchive}>
-              {showArchive ? '← All contacts' : 'Archive'}
+              {showArchive ? 'All contacts' : 'Archive'}
             </Button>
             {canWrite && !showArchive && (
               <Button size="sm" variant="primary" onClick={() => setEditing({})}>
-                Create contact
+                New contact
               </Button>
             )}
           </>
@@ -601,7 +588,7 @@ function Contacts({ initialTab = 'contacts' }) {
           <Notice tone="success">
             <div className="flex items-center justify-between gap-2">
               <span>{companyToast}</span>
-              <button type="button" onClick={() => setCompanyToast('')} aria-label="Dismiss" className="text-xs font-semibold opacity-70 hover:opacity-100">✕</button>
+              <IconButton icon="close" label="Dismiss" onClick={() => setCompanyToast('')} />
             </div>
           </Notice>
         </div>
@@ -628,34 +615,26 @@ function Contacts({ initialTab = 'contacts' }) {
                     {v.name} {!saved && <span className="text-[11px] tabular-nums text-muted">{viewCounts.get(v.name)}</span>}
                   </button>
                   {saved && on && (
-                    <button type="button" onClick={() => deleteView(v.name)} className="ml-1 text-xs text-muted underline">
+                    <TextButton tone="muted" onClick={() => deleteView(v.name)} className="ml-1">
                       delete
-                    </button>
+                    </TextButton>
                   )}
                 </span>
               );
             })}
-            <button type="button" onClick={saveView} className="shrink-0 whitespace-nowrap px-2.5 py-1.5 text-[13px] font-medium text-brand hover:text-ink">
-              + Save view
-            </button>
+            <TextButton className="shrink-0 whitespace-nowrap px-2.5" onClick={saveView}>Save view</TextButton>
           </div>
 
           {/* Trade chips only matter on the Trades view (F-261). */}
           {(view.filter?.kinds?.includes('Tradesperson') || trade) && <div className="no-scrollbar mb-2 flex items-center gap-1 overflow-x-auto sm:flex-wrap">
             <span className="mr-1 shrink-0 text-xs font-medium text-muted">Trade</span>
             {trades.map((t) => (
-              <button
+              <Chip active={trade === t}
                 key={t}
-                type="button"
-                aria-pressed={trade === t}
                 onClick={() => { setTrade(trade === t ? null : t); setContactLimit(PAGE_SIZE); setSelected(new Set()); }}
-                className={cx(
-                  'shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium',
-                  trade === t ? 'border-orange-700 bg-orange-700 text-white' : 'border-orange-100 bg-orange-50 text-orange-800',
-                )}
               >
                 {t} <span className="opacity-70">{counts.get(t) || 0}</span>
-              </button>
+              </Chip>
             ))}
             {session.isOwner && (
               <a href="#/settings/lists" className="ml-1 shrink-0 whitespace-nowrap text-xs font-medium text-brand underline">
@@ -679,7 +658,7 @@ function Contacts({ initialTab = 'contacts' }) {
                 size="sm"
                 label="Contacts layout"
                 value={contactLayout}
-                onChange={(layout) => { setContactLayout(layout); setPicker(false); }}
+                onChange={(layout) => { setContactLayout(layout); }}
                 options={[
                   { value: 'list', label: 'List' },
                   { value: 'table', label: 'Table' },
@@ -687,25 +666,16 @@ function Contacts({ initialTab = 'contacts' }) {
                 ]}
               />
               {contactLayout === 'table' && (
-                <div className="relative" data-column-picker>
-                  <Button size="sm" onClick={() => setPicker((p) => !p)} aria-expanded={picker} aria-haspopup="true">+ Column</Button>
-                  {/* Add column: a dropdown of the fields not shown yet (F-262). */}
-                  {picker && (
-                    <div role="menu" aria-label="Add a column" className="absolute right-0 top-full z-30 mt-1 max-h-72 w-60 overflow-y-auto rounded-xl border border-line bg-white p-1.5 shadow-float">
-                      {allColumns.filter((c) => !view.columns.includes(c.key)).map((c) => (
-                        <button key={c.key} type="button" role="menuitem" onClick={() => { toggleColumn(c.key); setPicker(false); }}
-                          className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-ink hover:bg-paper">
-                          <span className="truncate">{c.label}</span>
-                          {c.def && <span className="rounded bg-violet-50 px-1.5 text-[10px] font-semibold text-violet-700">custom</span>}
-                        </button>
-                      ))}
-                      {allColumns.every((c) => view.columns.includes(c.key)) && <p className="px-2.5 py-1.5 text-xs text-muted">Every field is already shown.</p>}
-                      {session.isOwner && (
-                        <a href="#/settings/fields" className="mt-1 block border-t border-line px-2.5 pb-1 pt-2 text-xs font-medium text-brand">+ Create custom field</a>
-                      )}
-                    </div>
-                  )}
-                </div>
+                <ObjectActions size="sm" label="Add column">
+                  {allColumns.filter((c) => !view.columns.includes(c.key)).map((c) => (
+                    <button key={c.key} type="button" onClick={() => toggleColumn(c.key)}>
+                      <span className="min-w-0 flex-1 truncate">{c.label}</span>
+                      {c.def && <span className="text-xs font-normal text-muted">Custom</span>}
+                    </button>
+                  ))}
+                  {allColumns.every((c) => view.columns.includes(c.key)) && <p className="px-2.5 py-1.5 text-xs text-muted">Every field is already shown.</p>}
+                  {session.isOwner && <><hr className="border-line" /><a href="#/settings/fields">New custom field</a></>}
+                </ObjectActions>
               )}
             </div>
             {selected.size > 0 && canWrite && (
@@ -815,14 +785,7 @@ function Contacts({ initialTab = 'contacts' }) {
                               </Tag>
                             )}
                           </div>
-                          <button
-                            type="button"
-                            aria-label={`Actions for ${c.name}`}
-                            onClick={(e) => { e.stopPropagation(); rowMenu(e, c); }}
-                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted hover:bg-paper hover:text-ink"
-                          >
-                            ⋯
-                          </button>
+                          <IconButton icon="more" label={`Actions for ${c.name}`} onClick={(e) => { e.stopPropagation(); rowMenu(e, c); }} />
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
                           {c.kind && (
@@ -894,11 +857,7 @@ function Contacts({ initialTab = 'contacts' }) {
                             </button>
                             {/* Hide a column from its header (F-262). */}
                             {k !== 'name' && (
-                              <button type="button" onClick={() => toggleColumn(k)} title="Hide column"
-                                aria-label={`Hide ${allColumns.find((c) => c.key === k)?.label} column`}
-                                className="flex h-5 w-5 items-center justify-center rounded text-muted opacity-0 transition hover:bg-paper hover:text-ink focus:opacity-100 group-hover:opacity-100">
-                                ×
-                              </button>
+                              <IconButton icon="close" label={`Hide ${allColumns.find((c) => c.key === k)?.label} column`} onClick={() => toggleColumn(k)} className="opacity-0 focus:opacity-100 group-hover:opacity-100" />
                             )}
                           </span>
                         </th>
@@ -1221,10 +1180,9 @@ export function ContactModal({ contact, lists, defs, companies: companiesProp, o
             {(lists?.trades || []).map((t) => {
               const on = form.trades.includes(t);
               return (
-                <button key={t} type="button" aria-pressed={on} onClick={() => set({ trades: on ? form.trades.filter((x) => x !== t) : [...form.trades, t] })}
-                  className={cx('rounded-full border px-2.5 py-1 text-xs font-medium', on ? 'border-orange-700 bg-orange-700 text-white' : 'border-line bg-white')}>
+                <Chip active={on} key={t} onClick={() => set({ trades: on ? form.trades.filter((x) => x !== t) : [...form.trades, t] })}>
                   {t}
-                </button>
+                </Chip>
               );
             })}
           </div>

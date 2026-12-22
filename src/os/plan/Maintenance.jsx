@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Modal, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Modal, Select, Tag, TextArea, TextInput, cx, TextButton } from '../../components/ui.jsx';
 import { calendarDay } from '../../lib/calendar.js';
 import { locationName } from '../../lib/floorPlan.js';
 import { api } from '../api.js';
@@ -102,9 +102,9 @@ export function TaskDialog({ property, projects, location, revision, close, refr
             ...projects.map((p) => ({ value: p.id, label: p.name + (p.property_id ? '' : ' · General') })),
           ]}
         />
-        <button type="button" className="text-sm font-semibold text-brand" onClick={() => setNewProject(true)}>
-          + New project
-        </button>
+        <TextButton onClick={() => setNewProject(true)}>
+          New project
+        </TextButton>
         <TextArea style={{minHeight:80}} label="Instructions" rows={3} value={description} onChange={setDescription} />
         <TextInput label="Due date (optional)" type="date" value={due} onChange={setDue} />
       </div>
@@ -247,7 +247,7 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
                         className="font-semibold hover:text-brand hover:underline"
                         href={'#/tasks/' + item.project_id + '/' + taskId}
                       >
-                        {title} →
+                        {title}
                       </a>
                     ) : (
                       <strong>{title}</strong>
@@ -259,7 +259,7 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
                     </p>
                     {!spot && loc && (
                       <a className="text-xs font-semibold text-brand hover:underline" href={planUrl(loc)}>
-                        {loc.label} →
+                        {loc.label}
                       </a>
                     )}
                     {!spot && loc && !placed(loc) && (

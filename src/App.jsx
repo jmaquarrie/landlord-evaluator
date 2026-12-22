@@ -2,10 +2,11 @@ import Countdowns from './os/components/Countdowns.jsx';
 import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { navigate } from './router.js';
+import ObjectActions from './os/components/ObjectActions.jsx';
 import { api, openFile, useLoad } from './os/api.js';
 import { StoreProvider, useStore } from './state/store.jsx';
 import { useRoute } from './router.js';
-import { Button, Modal, Tag, TextInput, cx } from './components/ui.jsx';
+import { Button, Modal, Tag, TextInput, cx, IconButton, TextButton } from './components/ui.jsx';
 import { ConfirmProvider } from './os/ConfirmDialog.jsx';
 import { SessionProvider, useSession } from './os/session.jsx';
 import { AccountMenu } from './os/Account.jsx';
@@ -87,7 +88,7 @@ const NAV = [
   { id: 'areas', label: 'Area finder', href: '#/areas', icon: icon(<><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" /><circle cx="12" cy="11" r="2.2" /></>) },
   { id: 'rents', label: 'Rents', href: '#/rents', icon: icon(<><path d="M3 10.5 12 3l9 7.5" /><path d="M5 10v10h14V10" /><path d="M9.5 15h5M12 12.5v5" /></>) },
   { id: 'viewings', label: 'Calendar', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>) },
-  { id: 'projects', label: 'Projects & Tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
+  { id: 'projects', label: 'Projects and tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'portfolio', label: 'Portfolio', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
   { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>) },
   { id: 'companies', label: 'Companies', href: '#/companies', icon: icon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" /></>) },
@@ -546,24 +547,8 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
                     </button>
                   )}
                   <div className="flex shrink-0 items-center gap-0.5">
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => moveTop(idx, -1)}
-                      aria-label={`Move ${entry.label} up`}
-                      className="flex h-6 w-6 items-center justify-center rounded border border-line bg-paper text-xs text-ink transition hover:border-brand/40 disabled:opacity-35"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === entries.length - 1}
-                      onClick={() => moveTop(idx, 1)}
-                      aria-label={`Move ${entry.label} down`}
-                      className="flex h-6 w-6 items-center justify-center rounded border border-line bg-paper text-xs text-ink transition hover:border-brand/40 disabled:opacity-35"
-                    >
-                      ↓
-                    </button>
+                    <IconButton icon="up" label={`Move ${entry.label} up`} disabled={idx === 0} onClick={() => moveTop(idx, -1)} />
+                    <IconButton icon="down" label={`Move ${entry.label} down`} disabled={idx === entries.length - 1} onClick={() => moveTop(idx, 1)} />
                   </div>
                 </div>
                 {isGroup && isOpen && (
@@ -581,24 +566,8 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
                           {child.label}
                         </span>
                         <div className="flex shrink-0 items-center gap-0.5">
-                          <button
-                            type="button"
-                            disabled={cIdx === 0}
-                            onClick={() => moveChild(idx, cIdx, -1)}
-                            aria-label={`Move ${child.label} up`}
-                            className="flex h-5 w-5 items-center justify-center rounded border border-line bg-paper text-[11px] text-ink hover:border-brand/40 disabled:opacity-35"
-                          >
-                            ↑
-                          </button>
-                          <button
-                            type="button"
-                            disabled={cIdx === entry.items.length - 1}
-                            onClick={() => moveChild(idx, cIdx, 1)}
-                            aria-label={`Move ${child.label} down`}
-                            className="flex h-5 w-5 items-center justify-center rounded border border-line bg-paper text-[11px] text-ink hover:border-brand/40 disabled:opacity-35"
-                          >
-                            ↓
-                          </button>
+                          <IconButton icon="up" label={`Move ${child.label} up`} disabled={cIdx === 0} onClick={() => moveChild(idx, cIdx, -1)} />
+                          <IconButton icon="down" label={`Move ${child.label} down`} disabled={cIdx === entry.items.length - 1} onClick={() => moveChild(idx, cIdx, 1)} />
                         </div>
                       </div>
                     ))}
@@ -747,11 +716,11 @@ function QuickView({item,close,go}) {
   },[close]);
   return <div className="fixed inset-0 z-50 bg-ink/30" onClick={close}>
     <aside role="dialog" aria-label="Quick view" className="ml-auto h-full w-full max-w-md overflow-y-auto bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
-      <button autoFocus className="float-right text-sm text-brand" onClick={close}>Close ×</button>
+      <IconButton label="Close" autoFocus className="float-right" onClick={close} />
       <p className="text-xs uppercase text-muted">{kind}</p><h2 className="my-4 text-xl font-bold">{item.title}</h2>
       {result.loading?'Loading…':result.error?'Could not load this record.':r&&Object.entries(r).filter(([k,v])=>v&&typeof v!=='object'&&['address','postcode','stage','company','phone','email','status','strategy','from_address','body_text','notes','acquired_on','purchase_price','askingPrice','rent'].includes(k)).map(([k,v])=>
         <div className="mb-3 break-words text-sm" key={k}><div className="text-xs text-muted">{k.replaceAll('_',' ')}</div>{String(v)}</div>)}
-      <button className="mt-3 rounded-md bg-ink px-4 py-2 text-sm text-white" onClick={()=>go(item.path)}>Open record →</button>
+      <Button variant="primary" className="mt-3" onClick={()=>go(item.path)}>Open record</Button>
     </aside>
   </div>;
 }
@@ -1005,12 +974,12 @@ function AdvancedSearchModal({ initialQuery = '', onClose, onSelect }) {
             <div className="mb-1.5 flex items-center justify-between">
               <span className="text-xs font-medium text-muted">Record types</span>
               <div className="flex gap-2 text-xs">
-                <button type="button" className="text-brand hover:underline" onClick={() => setTypes(ALL_SEARCH_TYPES)}>
+                <TextButton onClick={() => setTypes(ALL_SEARCH_TYPES)}>
                   Select all
-                </button>
-                <button type="button" className="text-muted hover:text-ink hover:underline" onClick={() => setTypes([])}>
+                </TextButton>
+                <TextButton tone="muted" onClick={() => setTypes([])}>
                   Clear
-                </button>
+                </TextButton>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
@@ -1278,7 +1247,7 @@ function RecordSearch({ autoFocus, onDone }) {
                     </div>
                     {r.sub && <div className="text-xs text-muted">{r.sub}</div>}
                   </button>
-                  {!r.page && !r.action && r.path && !r.path.startsWith('file/') && g.label!=='Tasks' && r.kind!=='inbox' && <button type="button" onClick={()=>{setOpen(false);setPreview(r);}} className="px-3 py-2 text-xs text-brand">Preview</button>}
+                  {!r.page && !r.action && r.path && !r.path.startsWith('file/') && g.label!=='Tasks' && r.kind!=='inbox' && <TextButton className="px-3" onClick={()=>{setOpen(false);setPreview(r);}}>Preview</TextButton>}
                   </div>
                 ))}
               </div>
@@ -1287,7 +1256,7 @@ function RecordSearch({ autoFocus, onDone }) {
         )}
         {open && term.length >= 2 && !hits.loading && !hits.partial && groups.length === 0 && (
           <div className="absolute left-0 right-0 top-full z-40 mt-1 rounded-xl border border-line bg-white p-3 text-sm text-muted shadow-float">
-            No matches. <button type="button" className="text-brand underline" onClick={() => go('/ask')}>Search inside documents</button>
+            No matches. <TextButton onClick={() => go('/ask')}>Search inside documents</TextButton>
           </div>
         )}
       </div>
@@ -1296,7 +1265,7 @@ function RecordSearch({ autoFocus, onDone }) {
 
 const QUICK_CREATE_ITEMS = [
   { id: 'deal', label: 'New deal', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
-  { id: 'viewing', label: 'New viewing / event', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></>) },
+  { id: 'viewing', label: 'New event', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></>) },
   { id: 'task', label: 'New task', href: '#/tasks', icon: icon(<><path d="m9 11 3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>) },
   { id: 'project', label: 'New project', href: '#/projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'contact', label: 'New contact', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
@@ -1307,76 +1276,32 @@ const QUICK_CREATE_ITEMS = [
 
 function QuickCreateMenu() {
   const session = useSession();
-  const [open, setOpen] = useState(false);
-  const menuRef = useRef(null);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointer = (e) => {
-      if (!menuRef.current?.contains(e.target)) setOpen(false);
-    };
-    const onKey = (e) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
   const items = QUICK_CREATE_ITEMS.filter(
     (item) => !item.ownerOnly || session.status !== 'ready' || session.isOwner,
   );
-
   return (
-    <div ref={menuRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        className="inline-flex h-8 items-center gap-1 rounded-lg bg-brand-bright px-2.5 text-xs font-semibold text-ink shadow-card transition hover:brightness-95"
-      >
-        <span aria-hidden="true">+</span>
-        <span>New</span>
-      </button>
-      {open && (
-        <div
-          role="menu"
-          aria-label="Quick create"
-          className="absolute right-0 top-full z-50 mt-1.5 w-52 rounded-xl border border-line bg-white p-1.5 shadow-float"
-        >
-          {items.map((item) => (
-            <a
-              key={item.id}
-              href={item.href}
-              role="menuitem"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink transition hover:bg-paper"
-            >
-              <span className="shrink-0 text-muted">{item.icon}</span>
-              <span>{item.label}</span>
-            </a>
-          ))}
-        </div>
-      )}
-    </div>
+    <ObjectActions label="New">
+      {items.map((item) => (
+        <a key={item.id} href={item.href}>
+          <span className="shrink-0 text-muted">{item.icon}</span>
+          <span>{item.label}</span>
+        </a>
+      ))}
+    </ObjectActions>
   );
 }
 
 const SHORTCUT_CHORDS = [
   { key: 't', id: 'today', path: '/', label: 'Today' },
   { key: 'd', id: 'deals', path: '/deals', label: 'Deals pipeline' },
-  { key: 'i', id: 'deal-inbox', path: '/deal-inbox', label: 'Deal Inbox' },
+  { key: 'i', id: 'deal-inbox', path: '/deal-inbox', label: 'Deal inbox' },
   { key: 'c', id: 'viewings', path: '/viewings', label: 'Calendar' },
-  { key: 'p', id: 'projects', path: '/tasks', label: 'Projects & Tasks' },
+  { key: 'p', id: 'projects', path: '/tasks', label: 'Projects and tasks' },
   { key: 'o', id: 'portfolio', path: '/portfolio', label: 'Portfolio' },
   { key: 'e', id: 'email', path: '/email', label: 'Email' },
-  { key: 'v', id: 'calls', path: '/calls', label: 'Calls Inbox' },
+  { key: 'v', id: 'calls', path: '/calls', label: 'Calls inbox' },
   { key: 'r', id: 'recipes', path: '/recipes', label: 'Recipes' },
-  { key: 'b', id: 'reports', path: '/reports', label: 'Custom Reports' },
+  { key: 'b', id: 'reports', path: '/reports', label: 'Custom reports' },
   { key: 'h', id: 'history', path: '/history', label: 'History' },
   { key: 'l', id: 'call', path: '/call', label: 'New one-shot' },
   { key: 's', id: 'settings', path: '/settings', label: 'Settings' },

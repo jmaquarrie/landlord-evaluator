@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { confidenceLabel } from '../../lib/evidence.js';
 import { gbp, gbpK, shortDate, titleCase } from '../../lib/format.js';
-import { Button, Card, Metric, Notice, Spinner, Tag } from '../../components/ui.jsx';
+import { Button, Card, Metric, Notice, Spinner, Tag, TextButton } from '../../components/ui.jsx';
 import CeilingChart from '../../components/CeilingChart.jsx';
 
 export default function EvidenceTab({ deal, a, update, evidence }) {
@@ -14,9 +14,9 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
     return (
       <Notice tone="danger">
         Couldn't reach Land Registry ({evidence.message}).{' '}
-        <button type="button" className="font-medium underline" onClick={evidence.reload}>
+        <TextButton tone="inherit" onClick={evidence.reload}>
           Try again
-        </button>
+        </TextButton>
       </Notice>
     );
 
@@ -121,9 +121,9 @@ export default function EvidenceTab({ deal, a, update, evidence }) {
           </div>
           {sales.length > 10 && (
             <div className="border-t border-line px-3 sm:px-4 py-2">
-              <button type="button" className="text-sm font-medium text-brand hover:underline" onClick={() => setShowAll((s) => !s)}>
+              <TextButton onClick={() => setShowAll((s) => !s)}>
                 {showAll ? 'Show fewer' : `Show all ${sales.length}`}
-              </button>
+              </TextButton>
             </div>
           )}
         </Card>

@@ -1,11 +1,11 @@
 import EventLink from '../components/EventLink.jsx';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, EmptyState, Notice, Segmented, cx } from '../../components/ui.jsx';
+import { useMemo, useState } from 'react';
+import { Button, Card, EmptyState, Notice, Segmented, cx, BackLink } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { useStore } from '../../state/store.jsx';
 import { api, loadAll, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer, ActionsMenu } from '../components.jsx';
 import { dayMonth, daysUntil, initials } from '../format.js';
 import { NewProjectModal, ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
 import { rankOf } from '../../lib/reorder.js';
@@ -37,59 +37,11 @@ function Icon({name}) {
 }
 
 function TaskAddMenu({ taskName, canSubtask, canOneShot, onSubtask, onOneShot }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointer = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
   if (!canSubtask && !canOneShot) return null;
-  return (
-    <div ref={ref} className="relative" onClick={(e) => e.stopPropagation()}>
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={`Add to ${taskName}`}
-        title="Add subtask or one-shot recipe"
-        onClick={() => setOpen((o) => !o)}
-        className="flex h-7 w-7 items-center justify-center rounded-md text-lg leading-none text-brand hover:bg-brand-soft"
-      >
-        +
-      </button>
-      {open && (
-        <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-44 rounded-lg border border-line bg-white py-1 text-left text-xs shadow-float">
-          {canSubtask && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => { setOpen(false); onSubtask(); }}
-              className="block w-full px-3 py-1.5 text-left font-medium text-ink hover:bg-paper"
-            >
-              Add subtask
-            </button>
-          )}
-          {canOneShot && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => { setOpen(false); onOneShot(); }}
-              className="block w-full px-3 py-1.5 text-left font-medium text-ink hover:bg-paper"
-            >
-              Add one-shot recipe
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
+  return <ActionsMenu icon="add" label={`Add to ${taskName}`} items={[
+    canSubtask && { label: 'Add subtask', onClick: onSubtask },
+    canOneShot && { label: 'New one-shot', onClick: onOneShot },
+  ]} />;
 }
 
 // Property groups below the fold skip layout and paint until they are scrolled near, which
@@ -231,11 +183,11 @@ function Workspace({projectId,taskId}) {
       <span className="hidden text-xs tabular-nums text-muted lg:inline">{rows.filter(t=>!t.done_at).length} open · {rows.filter(due).length} overdue · {rows.filter(t=>t.done_at).length} done</span>
       <Segmented size="sm" label="View" value={view} onChange={v=>{setView(v);sessionStorage.setItem('nectar:taskView',v);}}
         options={['List','Board','Calendar','Gantt'].map(v=>({value:v,label:<span className="inline-flex items-center gap-1"><Icon name={v}/><span className="sr-only sm:not-sr-only">{v}</span></span>}))}/>
-      {!!entities.length && <Button size="sm" variant="primary" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>+ New project</Button>}
+      {!!entities.length && <Button size="sm" variant="primary" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>New project</Button>}
     </>}/>
     {current && <div className="flex items-center justify-between gap-3 text-xs font-medium text-brand">
-      <a href="#/tasks" className="hover:underline">← All projects</a>
-      <a href={'#/project/'+current.id} className="hover:underline">Project details →</a>
+      <BackLink href="#/tasks">All projects</BackLink>
+      <a href={'#/project/'+current.id} className="hover:underline">Project details</a>
     </div>}
     <ErrorNotice error={error || contacts.error || propertiesLoad.error}/>
     {scope.length>0 && <div className="flex flex-wrap items-center gap-2">
@@ -386,13 +338,7 @@ function Workspace({projectId,taskId}) {
                             </div>
                           </>}/>
                         {canWrite ? (
-                          <div className="flex items-center pr-2"><button
-                            type="button"
-                            className="flex-1 border-t border-line/70 px-4 py-2 text-left text-xs font-semibold text-brand hover:bg-brand-soft/40"
-                            onClick={()=>add(p)}
-                          >
-                            + Task
-                          </button><EventLink/></div>
+                          <div className="flex items-center gap-2 border-t border-line/70 px-3 py-2"><Button size="sm" onClick={()=>add(p)}>Add task</Button><EventLink/></div>
                         ) : (
                           !group.length && <p className="p-3 text-sm text-muted">No tasks yet.</p>
                         )}
@@ -409,7 +355,7 @@ function Workspace({projectId,taskId}) {
                   size="sm"
                   onClick={() => setCreating({ property_id: property?.id || '', entity_id: property?.entity_id || session.entity?.id || '' })}
                 >
-                  + Project
+                  New project
                 </Button>
               </div>
             )}

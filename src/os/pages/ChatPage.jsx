@@ -1,7 +1,7 @@
 // Chat with your Hermes agent. A full page (#/chat) and a panel that opens from any page and tells
 // the agent what you're looking at. Settings > Hermes chat picks the agent and holds the setup steps.
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Card, Notice, Select, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, TextInput, Toggle, cx, IconButton, TextButton } from '../../components/ui.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -446,7 +446,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           {agents.map(a=><option key={a.id} value={a.id}>{a.name||a.model} · {a.connectionLabel}</option>)}
         </select>
         <a className="text-xs text-brand underline" href="#/workshop" target="_blank" rel="noreferrer">Workshop ↗</a>
-        <button type="button" aria-label="Refresh chat agents" className="px-1 text-brand" disabled={directory.loading} onClick={directory.reload}>↻</button>
+        <TextButton aria-label="Refresh chat agents" disabled={directory.loading} onClick={directory.reload}>↻</TextButton>
       </div>
       {directory.error && <ErrorNotice error={directory.error} onRetry={directory.reload}/>}
       {chosen&&choice&&choice!==directory.data?.defaultId&&!!displayedMessages.length&&<p className="mt-1 text-xs text-muted">This agent receives recent messages in this thread.</p>}
@@ -586,7 +586,7 @@ function ChatPageInner({ id }) {
                       </span>
                     </span>
                   </a>
-                  <button type="button" onClick={() => remove(c)} className="rounded px-1.5 text-xs text-muted opacity-0 hover:text-ink group-hover:opacity-100 focus:opacity-100" aria-label={`Delete ${c.title}`}>✕</button>
+                  <IconButton icon="close" label={`Delete ${c.title}`} onClick={() => remove(c)} className="opacity-0 group-hover:opacity-100 focus:opacity-100" />
                 </div>
               );
             })}
@@ -689,7 +689,7 @@ function ContextChat({ hideOnPhone }) {
             <div className="flex items-center gap-1">
               {convo && <Button size="sm" onClick={() => setConvo(null)}>New</Button>}
               <a href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:bg-white">Full page</a>
-              <button type="button" onClick={() => setOpen(false)} className="rounded-full px-2.5 py-1 text-sm text-muted hover:bg-white" aria-label="Close chat">✕</button>
+              <IconButton icon="close" label="Close chat" onClick={() => setOpen(false)} />
             </div>
           </div>
           {problem ? <ErrorNotice error={problem} onRetry={load}/> : !cfg ? <Loading /> : !cfg.agent && !cfg.connections?.length ? <NotSetUp /> : (

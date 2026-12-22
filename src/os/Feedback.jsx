@@ -2,7 +2,7 @@
 // screen they were written on, and Settings > Enhancements downloads them all as one file.
 import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Segmented, cx } from '../components/ui.jsx';
+import { Button, Segmented, cx, IconButton } from '../components/ui.jsx';
 import { api } from './api.js';
 import { confirmDialog } from './ConfirmDialog.jsx';
 import { useSession } from './session.jsx';
@@ -192,7 +192,7 @@ export default function FeedbackTab({ route, mobileSlot }) {
               <p className="font-display text-base font-bold text-ink">Feedback</p>
               <p className="truncate text-xs text-muted">{where.title}</p>
             </div>
-            <button type="button" onClick={() => setOpen(false)} className="rounded-full px-2.5 py-1 text-sm text-muted hover:bg-paper" aria-label="Close feedback">✕</button>
+            <IconButton icon="close" label="Close feedback" onClick={() => setOpen(false)} />
           </div>
           <textarea ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} aria-label="New feedback"
             placeholder="What should change here?"

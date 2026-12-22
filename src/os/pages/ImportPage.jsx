@@ -1,7 +1,7 @@
 // Settings > Import (CSV), learned statement wording, Finance > Capital or revenue, and small
 // editors for list-valued settings.
 import { useState } from 'react';
-import { Button, Card, Notice, Select, Tag, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, TextInput, cx, TextButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice } from '../components.jsx';
@@ -159,8 +159,8 @@ export function LearnedWording() {
               <td>{w.status === 'rejected' ? <Tag tone="danger">Not used</Tag> : w.active ? <Tag tone="success">In use</Tag> : <Tag tone="warning">Suggested</Tag>}</td>
               <td className="text-right">{session.isOwner && (
                 <span className="flex justify-end gap-3 text-xs">
-                  {w.status !== 'accepted' && <button type="button" className="font-medium text-brand underline" onClick={() => set(w, 'accepted')}>Use it</button>}
-                  {w.status !== 'rejected' && <button type="button" className="text-muted underline" onClick={() => set(w, 'rejected')}>Never</button>}
+                  {w.status !== 'accepted' && <TextButton onClick={() => set(w, 'accepted')}>Use it</TextButton>}
+                  {w.status !== 'rejected' && <TextButton tone="muted" onClick={() => set(w, 'rejected')}>Never</TextButton>}
                 </span>
               )}</td>
             </tr>

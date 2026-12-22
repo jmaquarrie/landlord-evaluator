@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, FoldingCards, Notice, Select, Tag, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, FoldingCards, Notice, Select, Tag, TextInput, Toggle, cx, Chip, IconButton } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -276,20 +276,17 @@ function SafetyLimitsCard({ canEdit }) {
                 const days = form.callHours.days || [];
                 const on = days.includes(d.value);
                 return (
-                  <button
+                  <Chip active={on}
                     key={d.value}
-                    type="button"
                     disabled={!canEdit}
-                    aria-pressed={on}
                     onClick={() => {
                       const nextDays = on ? days.filter((x) => x !== d.value) : [...days, d.value];
                       setForm({ ...form, callHours: { ...form.callHours, days: nextDays } });
                       setSavedMsg('');
                     }}
-                    className={cx('rounded-md border px-2.5 py-1 text-xs font-medium', on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted')}
                   >
                     {d.label}
-                  </button>
+                  </Chip>
                 );
               })}
             </div></>}
@@ -430,7 +427,7 @@ function TriageRulesCard({ canEdit }) {
       actions={
         canEdit && (
           <div className="flex gap-2">
-            <Button size="sm" onClick={addRule}>+ Add rule</Button>
+            <Button size="sm" onClick={addRule}>Add rule</Button>
             <Button size="sm" variant="primary" disabled={busy} onClick={save}>
               {busy ? 'Saving…' : 'Save triage rules'}
             </Button>
@@ -469,10 +466,10 @@ function TriageRulesCard({ canEdit }) {
                     />
                     {canEdit && (
                       <>
-                        <Button size="sm" variant="ghost" aria-label="Move up" disabled={idx === 0} onClick={() => move(idx, -1)}>↑</Button>
-                        <Button size="sm" variant="ghost" aria-label="Move down" disabled={idx === rules.length - 1} onClick={() => move(idx, 1)}>↓</Button>
+                        <IconButton icon="up" label="Move up" disabled={idx === 0} onClick={() => move(idx, -1)} />
+                        <IconButton icon="down" label="Move down" disabled={idx === rules.length - 1} onClick={() => move(idx, 1)} />
                         {!r.match?.always && (
-                          <Button size="sm" variant="ghost" aria-label={`Remove ${r.label}`} onClick={() => removeRule(idx)}>×</Button>
+                          <IconButton icon="close" label={`Remove ${r.label}`} onClick={() => removeRule(idx)} tone="danger" />
                         )}
                       </>
                     )}
@@ -1030,7 +1027,7 @@ export default function RecipesSettings() {
       <Notice tone="neutral">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span>New automations are created as recipes. Manage recipes and legacy automation rules in one place.</span>
-          <a href="#/recipes/automations" className="text-xs font-semibold text-brand hover:underline">Open Automations &amp; Recipes →</a>
+          <a href="#/recipes/automations" className="text-xs font-semibold text-brand hover:underline">Open automations</a>
         </div>
       </Notice>
       <KillSwitchCard canEdit={canEdit} />

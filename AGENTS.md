@@ -105,7 +105,8 @@ To use the server from the dev front end: run both, open Settings > Server and d
   `effective_from` date when it changes over time, such as tax rates) and read it with
   `latestSettings(db, date)` from `server/src/routes/config.js`.
 - **A new screen:** follow the matching screen in `docs/ui/` (layout, colours, copy). Design
-  tokens are listed in `docs/ui/README.md`.
+  tokens are listed in `docs/ui/README.md`. Buttons and menus follow `docs/ui/RULES.md`;
+  `src/lib/uiRules.test.js` fails if one is drawn by hand.
 - **An integration (FreeAgent, EPC, Companies House...):** put API clients in
   `server/src/integrations/<name>.js`, keep secrets in env vars, store external ids in
   `external_ref` / `freeagent_account`, and write through the record functions so it's audited.

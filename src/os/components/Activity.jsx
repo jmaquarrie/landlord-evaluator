@@ -1,5 +1,5 @@
 import {lazy,Suspense,useState} from 'react';
-import {Button,Modal} from '../../components/ui.jsx';
+import { Button, Modal, TextButton } from '../../components/ui.jsx';
 import {historyType} from '../../lib/activityTypes.js';
 import {api,useLoad} from '../api.js';
 import {ErrorNotice,Loading} from '../components.jsx';
@@ -22,7 +22,7 @@ function ActivityEntry({entry:e,openCall}) {
     {(e.text || e.summary) && <p className="whitespace-pre-wrap">{e.text || e.summary}</p>}
     {Array.isArray(e.action_items) && e.action_items.map((a,i)=><p key={i}>• {typeof a==='string'?a:JSON.stringify(a)}</p>)}
     <div className="flex gap-3 text-xs text-brand underline">
-      {call && e.status!=='queued' && <button type="button" onClick={()=>openCall(e.id)}>Call details</button>}
+      {call && e.status!=='queued' && <TextButton onClick={()=>openCall(e.id)}>Call details</TextButton>}
       {e.run_id && <a href={'#/recipes/runs/'+encodeURIComponent(e.run_id)}>Open run</a>}
       {recipe && e.kind!=='recipe.deleted' && <a href={'#/recipes/'+encodeURIComponent(e.recipe_id)}>Open recipe</a>}
     </div>

@@ -1,7 +1,8 @@
 // Everything configurable lives here: custom fields, lists, templates (versioned), rules and
 // thresholds (effective-dated), automations, users and access, and the server connection.
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards } from '../../components/ui.jsx';
+import { ChaserSettings } from './AssistantPage.jsx';
+import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
@@ -102,7 +103,7 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'fields' && <FieldsSection />}
               {active === 'lists' && <ListsSection />}
               {active === 'templates' && <TemplatesSection />}
-              {active === 'rules' && <FoldingCards><RulesSection /></FoldingCards>}
+              {active === 'rules' && <FoldingCards><RulesSection />{session.isOwner && <ChaserSettings />}</FoldingCards>}
               {active === 'workflows' && session.isOwner && <><WorkflowSettings /><N8nHermesFrameworkCard /></>}
               {active === 'recipes' && (
                 <RecipesSettings />
@@ -313,33 +314,9 @@ function MobileBottomNavSettingsCard() {
                     )}
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={idx === 0}
-                      onClick={() => move(idx, -1)}
-                      aria-label={`Move ${meta?.label || id} up`}
-                    >
-                      ↑
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={idx === selected.length - 1}
-                      onClick={() => move(idx, 1)}
-                      aria-label={`Move ${meta?.label || id} down`}
-                    >
-                      ↓
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={selected.length <= MIN_MOBILE_NAV_ITEMS}
-                      onClick={() => toggleItem(id)}
-                      aria-label={`Remove ${meta?.label || id} from mobile bar`}
-                    >
-                      ✕
-                    </Button>
+                    <IconButton icon="up" label={`Move ${meta?.label || id} up`} disabled={idx === 0} onClick={() => move(idx, -1)} />
+                    <IconButton icon="down" label={`Move ${meta?.label || id} down`} disabled={idx === selected.length - 1} onClick={() => move(idx, 1)} />
+                    <IconButton icon="close" label={`Remove ${meta?.label || id} from mobile bar`} disabled={selected.length <= MIN_MOBILE_NAV_ITEMS} onClick={() => toggleItem(id)} tone="danger" />
                   </div>
                 </li>
               );
@@ -358,23 +335,17 @@ function MobileBottomNavSettingsCard() {
               const disabled = !active && selected.length >= MAX_MOBILE_NAV_ITEMS;
               const onlyOneLeft = active && selected.length <= MIN_MOBILE_NAV_ITEMS;
               return (
-                <button
+                <Chip active={active}
                   key={item.id}
-                  type="button"
-                  aria-pressed={active}
                   disabled={disabled || onlyOneLeft}
                   onClick={() => toggleItem(item.id)}
-                  className={cx(
-                    'inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-0',
-                    active ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white text-ink hover:border-brand/50 hover:bg-paper',
-                  )}
                 >
-                  <span>{active ? '✓' : '+'}</span>
+                  {active && <span aria-hidden="true">✓</span>}
                   <span>{item.label}</span>
                   {item.mobileLabel !== item.label && (
                     <span className="text-[10.5px] opacity-75">({item.mobileLabel})</span>
                   )}
-                </button>
+                </Chip>
               );
             })}
           </div>
@@ -427,9 +398,9 @@ function ServerSection() {
             <div className="flex flex-wrap gap-2 pt-2">
               {session.me?.user && <Button onClick={session.signOut}>Sign out</Button>}
               <PasswordButton />
-              <a href="#/settings/account" className="inline-flex h-8 min-h-[34px] items-center rounded-lg border border-line bg-white px-2.5 text-[13px] font-medium text-brand shadow-card hover:bg-paper sm:min-h-0">
-                Account &amp; mobile nav →
-              </a>
+              <Button href="#/settings/account">
+                Account and mobile menu
+              </Button>
             </div>
           </div>
         </Card>
@@ -516,8 +487,7 @@ function FieldsSection() {
         actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>Add field</Button>} />
       <div className="flex flex-wrap gap-1.5 px-3 sm:px-4 pb-4">
         {Object.entries(RECORD_TYPE_LABELS).map(([k, label]) => (
-          <button key={k} type="button" onClick={() => setType(k)} aria-pressed={type === k}
-            className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', type === k ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white')}>{label}</button>
+          <Chip active={type === k} key={k} onClick={() => setType(k)}>{label}</Chip>
         ))}
       </div>
       <div className="px-3 sm:px-4"><ErrorNotice error={error || defs.error} /></div>
@@ -535,8 +505,8 @@ function FieldsSection() {
             ...(session.isOwner ? [{
               key: 'act', label: '', align: 'right', render: (d) => (
                 <span className="flex justify-end gap-1 whitespace-nowrap">
-                  <Button size="sm" variant="ghost" aria-label="Move up" onClick={() => move(d, -1)}>↑</Button>
-                  <Button size="sm" variant="ghost" aria-label="Move down" onClick={() => move(d, 1)}>↓</Button>
+                  <IconButton icon="up" label="Move up" onClick={() => move(d, -1)} />
+                  <IconButton icon="down" label="Move down" onClick={() => move(d, 1)} />
                   <Button size="sm" variant="ghost" onClick={() => setEditing(d)}>Edit</Button>
                   <Button size="sm" variant="ghost" onClick={() => toggleArchive(d)}>{d.archived ? 'Restore' : 'Archive'}</Button>
                 </span>
@@ -606,19 +576,8 @@ function ListEditor({ name, items, canEdit, onSave }) {
             {it}
             {canEdit && (
               <>
-                <button type="button" aria-label={`Move ${it} left`} disabled={i === 0} className="px-1 text-muted disabled:opacity-30"
-                  onClick={() => { const n = [...items]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; onSave(n); }}>‹</button>
-                <button type="button" aria-label={`Remove ${it}`} className="rounded-full px-1.5 text-muted hover:bg-white hover:text-rose-700"
-                  onClick={async () => {
-                    if (!(await confirmDialog({
-                      title: 'Remove item',
-                      message: `Remove "${it}"? Records that use it keep their value.`,
-                      confirmLabel: 'Remove',
-                      cancelLabel: 'Cancel',
-                      danger: true,
-                    }))) return;
-                    onSave(items.filter((x) => x !== it));
-                  }}>×</button>
+                <IconButton icon="left" label={`Move ${it} left`}  disabled={i === 0} onClick={() => { const n = [...items]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; onSave(n); }} />
+                <IconButton icon="close" label={`Remove ${it}`} tone="danger" onClick={async () => { if (!(await confirmDialog({ title: 'Remove item', message: `Remove "${it}"? Records that use it keep their value.`, confirmLabel: 'Remove', cancelLabel: 'Cancel', danger: true, }))) return; onSave(items.filter((x) => x !== it)); }} />
               </>
             )}
           </span>
@@ -656,12 +615,11 @@ function TemplatesSection() {
       <ErrorNotice error={all.error} />
       <div className="flex flex-wrap items-center gap-2">
         {latest.map((t) => (
-          <button key={t.name} type="button" onClick={() => setSelected(t.id)} aria-pressed={current?.name === t.name}
-            className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', current?.name === t.name ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line bg-white')}>
+          <Chip active={current?.name === t.name} key={t.name} onClick={() => setSelected(t.id)}>
             {t.name}
-          </button>
+          </Chip>
         ))}
-        {session.isOwner && <Button size="sm" onClick={newTemplate}>+ New template (copy of this one)</Button>}
+        {session.isOwner && <Button size="sm" onClick={newTemplate}>Duplicate template</Button>}
       </div>
       {current && (
         <TemplateEditor key={current.id} template={current} versions={list.filter((t) => t.name === current.name)} canEdit={session.isOwner}
@@ -744,25 +702,25 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
                         onChange={(e) => update((n) => { n[si].tasks[ti].dependsOn = e.target.value.split(',').map((x) => x.trim()).filter(Boolean); })} />
                     </td>
                     <td className="px-1"><input aria-label="Evidence" disabled={!editable} className={inputCls} value={(t.evidence || []).join(', ')} onChange={(e) => update((n) => { n[si].tasks[ti].evidence = e.target.value.split(',').map((x) => x.trim()).filter(Boolean); })} /></td>
-                    <td className="px-1 text-right">{editable && <button type="button" aria-label={`Remove ${t.name}`} className="px-2 text-muted hover:text-rose-700" onClick={() => update((n) => { n[si].tasks.splice(ti, 1); })}>×</button>}</td>
+                    <td className="px-1 text-right">{editable && <IconButton icon="close" label={`Remove ${t.name}`} tone="danger" onClick={() => update((n) => { n[si].tasks.splice(ti, 1); })} />}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
             {editable && (
               <div className="border-t border-line px-3 py-2">
-                <button type="button" className="text-sm font-medium text-brand" onClick={() => update((n) => {
+                <TextButton onClick={() => update((n) => {
                   const base = 'task';
                   let k = 1;
                   while (allKeys.includes(`${base}-${k}`)) k++;
                   n[si].tasks.push({ key: `${base}-${k}`, name: 'New task', offsetDays: 0, owner: 'You' });
-                })}>+ Add task</button>
+                })}>Add task</TextButton>
               </div>
             )}
           </div>
         ))}
         <datalist id="task-keys">{allKeys.map((k) => <option key={k} value={k} />)}</datalist>
-        {editable && <Button onClick={() => update((n) => { n.push({ name: 'New stage', expectedDays: 7, tasks: [] }); })}>+ Add stage</Button>}
+        {editable && <Button onClick={() => update((n) => { n.push({ name: 'New stage', expectedDays: 7, tasks: [] }); })}>Add stage</Button>}
         <p className="text-xs text-muted">"After tasks" uses task keys ({allKeys.slice(0, 4).join(', ')}…). A task is due its "days after" once all of those are due.</p>
       </div>
     </Card>
@@ -929,8 +887,7 @@ function ComplianceRules({ rules, canEdit, onSave }) {
                   <span className="flex flex-wrap gap-1">
                     {NATIONS.map((n) => {
                       const on = (r.nations || []).includes(n.value);
-                      return <button key={n.value} type="button" disabled={!canEdit} aria-pressed={on} onClick={() => set(i, { nations: on ? r.nations.filter((x) => x !== n.value) : [...(r.nations || []), n.value] })}
-                        className={cx('inline-flex h-6 items-center rounded-md border px-1.5 text-[11px] font-medium', on ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line')}>{n.label.split(' ')[0]}</button>;
+                      return <Chip active={on} key={n.value} disabled={!canEdit} onClick={() => set(i, { nations: on ? r.nations.filter((x) => x !== n.value) : [...(r.nations || []), n.value] })}>{n.label.split(' ')[0]}</Chip>;
                     })}
                   </span>
                 </td>
@@ -938,23 +895,22 @@ function ComplianceRules({ rules, canEdit, onSave }) {
                   <span className="flex flex-wrap gap-1" title="Blank: every property">
                     {STRATEGIES.filter((s) => s.value !== 'other').map((s) => {
                       const on = (r.strategies || []).includes(s.value);
-                      return <button key={s.value} type="button" disabled={!canEdit} aria-pressed={on} onClick={() => set(i, { strategies: on ? r.strategies.filter((x) => x !== s.value) : [...(r.strategies || []), s.value] })}
-                        className={cx('inline-flex h-6 items-center rounded-md border px-1.5 text-[11px] font-medium', on ? 'border-brand/40 bg-brand-soft text-brand' : 'border-line')}>{s.value === 'sa' ? 'SA' : s.label.split(' ')[0]}</button>;
+                      return <Chip active={on} key={s.value} disabled={!canEdit} onClick={() => set(i, { strategies: on ? r.strategies.filter((x) => x !== s.value) : [...(r.strategies || []), s.value] })}>{s.value === 'sa' ? 'SA' : s.label.split(' ')[0]}</Chip>;
                     })}
                   </span>
                 </td>
                 <td className="pr-2"><input aria-label="Remind days" disabled={!canEdit} value={(r.remindDays || []).join(', ')} onChange={(e) => set(i, { remindDays: e.target.value.split(',').map((x) => Number(x.trim())).filter((x) => x > 0) })} className="h-8 w-28 rounded-md border border-line px-2" /></td>
-                <td className="text-right">{canEdit && <button type="button" aria-label={`Remove ${r.label}`} className="px-2 text-muted hover:text-rose-700" onClick={() => setRows(rows.filter((_, j) => j !== i))}>×</button>}</td>
+                <td className="text-right">{canEdit && <IconButton icon="close" label={`Remove ${r.label}`} tone="danger" onClick={() => setRows(rows.filter((_, j) => j !== i))} />}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       {canEdit && (
-        <button type="button" className="mt-2 text-sm font-medium text-brand" onClick={() => {
+        <TextButton className="mt-2" onClick={() => {
           const label = window.prompt('Name of the check (for example Legionella risk assessment)');
           if (label) setRows([...rows, { key: slugKey(label), label, intervalMonths: 12, nations: ['england'], remindDays: [30] }]);
-        }}>+ Add check</button>
+        }}>Add check</TextButton>
       )}
     </Card>
   );
@@ -1002,9 +958,9 @@ function StatementRules({ value, canEdit, onSave }) {
                 <td className="whitespace-nowrap text-right">
                   {canEdit && (
                     <>
-                      <button type="button" aria-label="Move up" className="px-1 text-muted hover:text-ink" onClick={() => move(i, -1)}>↑</button>
-                      <button type="button" aria-label="Move down" className="px-1 text-muted hover:text-ink" onClick={() => move(i, 1)}>↓</button>
-                      <button type="button" aria-label={`Remove ${r.match}`} className="px-2 text-muted hover:text-rose-700" onClick={() => setForm({ ...form, keywords: rows.filter((_, j) => j !== i) })}>×</button>
+                      <IconButton icon="up" label="Move up" onClick={() => move(i, -1)} />
+                      <IconButton icon="down" label="Move down" onClick={() => move(i, 1)} />
+                      <IconButton icon="close" label={`Remove ${r.match}`} tone="danger" onClick={() => setForm({ ...form, keywords: rows.filter((_, j) => j !== i) })} />
                     </>
                   )}
                 </td>
@@ -1013,7 +969,7 @@ function StatementRules({ value, canEdit, onSave }) {
           </tbody>
         </table>
       </div>
-      {canEdit && <button type="button" className="mt-2 text-sm font-medium text-brand" onClick={() => setForm({ ...form, keywords: [{ match: '', category: categories[0] || 'Other', sign: 'out' }, ...rows] })}>+ Add phrase</button>}
+      {canEdit && <TextButton className="mt-2" onClick={() => setForm({ ...form, keywords: [{ match: '', category: categories[0] || 'Other', sign: 'out' }, ...rows] })}>Add phrase</TextButton>}
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <TextInput label="Lines that give the amount paid to you" hint="Comma separated" disabled={!canEdit} value={text.payoutWords} onChange={(v) => setText({ ...text, payoutWords: v })} />
         <TextInput label="Lines to ignore (totals, balances)" hint="Comma separated" disabled={!canEdit} value={text.skipWords} onChange={(v) => setText({ ...text, skipWords: v })} />
@@ -1268,9 +1224,9 @@ function AgentDefaultsCard() {
       info="Assign an Agent Workshop or Hermes agent to every part of NectarOS individually. Leave blank to fall back to the global default."
       actions={
         <div className="flex flex-wrap items-center gap-1.5">
-          <a href="#/workshop" className="inline-flex h-7 items-center rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-brand shadow-card hover:bg-paper">
-            Agent Workshop ({workshopCount}) →
-          </a>
+          <Button size="sm" href="#/workshop">
+            Agent workshop ({workshopCount})
+          </Button>
           <Button size="sm" onClick={agentsLoad.reload} disabled={agentsLoad.loading}>
             {agentsLoad.loading ? 'Refreshing…' : 'Refresh agents'}
           </Button>
@@ -1282,7 +1238,7 @@ function AgentDefaultsCard() {
       {!agentsLoad.loading && agents.length === 0 && (
         <div className="mb-3">
           <Notice tone="warning">
-            No agents loaded yet. Connect a Hermes server above or build custom agents in <a href="#/workshop" className="font-semibold underline">Agent Workshop</a>.
+            No agents loaded yet. Connect a Hermes server above or build custom agents in <a href="#/workshop" className="font-semibold underline">Agent workshop</a>.
           </Notice>
         </div>
       )}
@@ -1633,9 +1589,9 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
                 onChange={(e) => setRow(i, { model: e.target.value })}
               />
               {canEdit && (
-                <button type="button" className="shrink-0 text-xs text-muted underline" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>
+                <TextButton tone="muted" className="shrink-0" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>
                   Remove
-                </button>
+                </TextButton>
               )}
             </div>
             {r.source && <div className="text-[11px] text-muted">Source: {r.source}</div>}
@@ -1713,9 +1669,9 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
                 </td>
                 <td className="text-right">
                   {canEdit && (
-                    <button type="button" className="text-xs text-muted underline" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>
+                    <TextButton tone="muted" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>
                       Remove
-                    </button>
+                    </TextButton>
                   )}
                 </td>
               </tr>
@@ -1725,13 +1681,11 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
       </div>
 
       {canEdit && (
-        <button
-          type="button"
-          className="mt-3 text-sm font-medium text-brand underline"
+        <TextButton className="mt-3"
           onClick={() => setRows((r) => [...r, { model: '', in: '0', out: '0', currency: 'GBP', source: 'Custom' }])}
         >
-          + Add model
-        </button>
+          Add model
+        </TextButton>
       )}
     </Card>
   );
@@ -1857,14 +1811,14 @@ function CalendarN8nSyncCard() {
         />
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           <Toggle
-            label="Sync Viewings"
+            label="Sync viewings"
             checked={form.syncViewings}
             onChange={(syncViewings) => { if (canEdit) { setForm({ ...form, syncViewings }); setMsg(null); } }}
           />
           <Toggle label="Sync owner-approved recipe bookings" checked={form.syncBookings}
             onChange={syncBookings => {if (canEdit) setForm({...form,syncBookings});}} />
           <Toggle
-            label="Sync Tasks"
+            label="Sync tasks"
             checked={form.syncTasks}
             onChange={(syncTasks) => { if (canEdit) { setForm({ ...form, syncTasks }); setMsg(null); } }}
           />

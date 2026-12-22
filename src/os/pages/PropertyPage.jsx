@@ -5,7 +5,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, Modal, Notice, Row, Segmented, Select, Stat, Tabs, Tag, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Segmented, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink } from '../../components/ui.jsx';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
@@ -62,12 +62,12 @@ function Property({ id, tab }) {
   const planning = tab === 'floor-plan' || tab === 'maintenance';
   return (
     <>
-      <a href="#/portfolio/properties" className="text-sm text-muted hover:text-ink lg:hidden">← Portfolio</a>
+      <BackLink className="lg:hidden" href="#/portfolio/properties">Portfolio</BackLink>
       <PageHeader
         title={p.name}
         subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label, p.strategy && p.strategy !== 'single_let' ? STRATEGIES.find((s) => s.value === p.strategy)?.label : null].filter(Boolean).join(' · ')}
         switcher={false}
-        actions={<><RecordRecipe type="property" record={p}/>{<EntityChip id={p.entity_id} />}</>}
+        actions={<><EntityChip id={p.entity_id} /><RecordRecipe type="property" record={p}/></>}
       />
       {!planning && p.postcode && <div className="-mt-1.5 mb-3"><AreaFlags postcode={p.postcode} /></div>}
       <div className="mb-3">
@@ -283,7 +283,7 @@ function PropertyEmails({ p }) {
       className="[&>header]:px-4 [&>header]:pt-3"
       title="Emails"
       subtitle={`Linked to ${p.name}`}
-      actions={<a href="#/email" className="text-xs font-medium text-brand hover:underline">Open Email →</a>}
+      actions={<a href="#/email" className="text-xs font-medium text-brand hover:underline">Open Email</a>}
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
         <input
@@ -345,7 +345,7 @@ function PropertyEmails({ p }) {
                       {isOpen ? 'Hide' : 'Preview'}
                     </Button>
                     <a href={`#/email/${e.id}`} className="text-xs font-medium text-brand hover:underline">
-                      Open →
+                      Open
                     </a>
                   </div>
                 </div>
@@ -423,17 +423,15 @@ function PropertyLogCard({ propertyId }) {
                         href={`#/recipes/runs/${encodeURIComponent(entry.run_id)}`}
                         className="font-medium text-brand hover:underline"
                       >
-                        View recipe run →
+                        View recipe run
                       </a>
                     )}
                     {entry.call_id && (
-                      <button
-                        type="button"
+                      <TextButton
                         onClick={() => setOpenCallId(entry.call_id)}
-                        className="font-medium text-brand hover:underline"
                       >
-                        Open call transcript →
-                      </button>
+                        Open call transcript
+                      </TextButton>
                     )}
                   </div>
                 )}
@@ -608,18 +606,7 @@ function PhotoTile({ photo, onOpen, onDelete, canWrite }) {
         )}
       </button>
       {canWrite && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete(photo);
-          }}
-          aria-label={`Delete photo ${photo.filename}`}
-          title="Delete photo"
-          className="absolute right-1.5 top-1.5 rounded bg-ink/75 px-1.5 py-0.5 text-xs text-white opacity-0 transition hover:bg-rose-700 group-hover:opacity-100 focus:opacity-100"
-        >
-          ×
-        </button>
+        <IconButton icon="close" label={`Delete photo ${photo.filename}`} tone="danger" onClick={(e) => { e.stopPropagation(); onDelete(photo); }} className="absolute right-1.5 top-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100" />
       )}
     </div>
   );
@@ -712,7 +699,7 @@ function MainPhotoCard({ p, canWrite, reload }) {
           onDrop={(e) => { e.preventDefault(); upload(e.dataTransfer.files[0]); }}
           className="flex h-32 w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line bg-paper text-sm text-muted hover:border-brand hover:text-ink"
         >
-          <strong className="text-brand">{busy ? 'Uploading…' : '+ Add photo'}</strong>
+          <strong className="text-brand">{busy ? 'Uploading…' : 'Add photo'}</strong>
           <span className="text-xs">Choose or drop an image</span>
         </button>
       )}
@@ -1020,7 +1007,7 @@ function Compliance({ p, canWrite }) {
       {canWrite && missing.length > 0 && items.data && (
         <Notice tone="warning">
           {missing.length} standard check{missing.length > 1 ? 's' : ''} for {NATIONS.find((n) => n.value === p.nation)?.label} not recorded yet: {missing.map((m) => m.label).join(', ')}.{' '}
-          <button type="button" className="font-semibold underline" onClick={addStandard}>Add them</button>
+          <TextButton tone="inherit" onClick={addStandard}>Add them</TextButton>
         </Notice>
       )}
       <Card padded={false}>

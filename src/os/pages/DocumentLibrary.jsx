@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, openAttachment, openFile, useLoad } from '../api.js';
-import { Button, Card, Notice } from '../../components/ui.jsx';
+import { Button, Card, Notice, TextButton, BackLink } from '../../components/ui.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { dayMonth } from '../format.js';
 
@@ -55,8 +55,7 @@ function Files({ files, onError }) {
               {a.filename} ↗
             </a>
           ) : (
-            <button
-              className="block w-full break-words text-left text-sm font-medium text-brand hover:underline"
+            <TextButton className="block w-full break-words text-left"
               onClick={() =>
                 (a.record_type === 'statement'
                   ? openFile('/api/statements/' + encodeURIComponent(a.record_id) + '/file')
@@ -65,7 +64,7 @@ function Files({ files, onError }) {
               }
             >
               {a.filename}
-            </button>
+            </TextButton>
           )}
           <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted">
             {parent(a) ? (
@@ -121,7 +120,7 @@ export function Library() {
           </p>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          {type && <Button onClick={() => change('')}>← All sections</Button>}
+          {type && <BackLink onClick={() => change('')}>All sections</BackLink>}
           <input
             type="search"
             value={text}

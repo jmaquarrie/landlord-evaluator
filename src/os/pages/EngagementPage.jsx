@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { hashQuery } from '../../router.js';
 import { Button, Card, Field, Modal, Notice, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
 import { dayAfter, expandMail } from '../../lib/engagement.js';
 import { useStore } from '../../state/store.jsx';
+import ObjectActions from '../components/ObjectActions.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, useFieldDefs } from '../components.jsx';
@@ -113,7 +114,6 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
   const [busy, waiting] = useState('');
   const [error, fail] = useState(null);
   const [notice, tell] = useState('');
-  const [moreOpen, setMoreOpen] = useState(false);
   const [moreFilter, setMoreFilter] = useState('');
   const [editingAutofill, setEditingAutofill] = useState(false);
 
@@ -124,23 +124,7 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
     subject: { start: 0, end: 0 },
     body: { start: 0, end: 0 },
   });
-  const moreRef = useRef(null);
 
-  useEffect(() => {
-    if (!moreOpen) return undefined;
-    const onDown = (e) => {
-      if (!moreRef.current?.contains(e.target)) setMoreOpen(false);
-    };
-    const onKey = (e) => {
-      if (e.key === 'Escape') setMoreOpen(false);
-    };
-    window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [moreOpen]);
 
   const update = (patch) => set((v) => ({ ...v, ...patch }));
   const contact = contacts.find((c) => c.id === form.contact_id);
@@ -233,7 +217,6 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
     const nextCursor = start + token.length;
     selectionRef.current[target] = { start: nextCursor, end: nextCursor };
     set((v) => ({ ...v, [target]: nextValue }));
-    setMoreOpen(false);
     requestAnimationFrame(() => {
       const node = target === 'subject' ? subjectRef.current : bodyRef.current;
       if (!node) return;
@@ -442,29 +425,11 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
                   onClick={() => insertToken(t.key)}
                   title={`Insert {{${t.key}}} at cursor`}
                 >
-                  + {t.label}
+                  {t.label}
                 </Button>
               ))}
-              <div ref={moreRef} className="relative inline-block">
-                <Button
-                  size="sm"
-                  aria-haspopup="menu"
-                  aria-expanded={moreOpen}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setMoreOpen((o) => !o);
-                    setMoreFilter('');
-                  }}
-                >
-                  More ▾
-                </Button>
-                {moreOpen && (
-                  <div
-                    role="menu"
-                    className="absolute left-0 top-full z-40 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-white p-2 shadow-xl"
-                    onMouseDown={(e) => e.stopPropagation()}
-                  >
-                    <input
+              <ObjectActions size="sm" label="More fields" buttonProps={{ onMouseDown: (e) => e.preventDefault() }}>
+                <input
                       type="search"
                       value={moreFilter}
                       onChange={(e) => setMoreFilter(e.target.value)}
@@ -472,7 +437,7 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
                       aria-label="Filter auto-fill properties"
                       className="mb-1.5 h-8 w-full rounded-md border border-line bg-paper/60 px-2.5 text-xs focus:border-brand focus:outline-none"
                     />
-                    <div className="max-h-60 overflow-y-auto">
+                    <div className="action-menu">
                       {filteredMore.length === 0 ? (
                         <p className="px-2 py-2 text-xs text-muted">No matching properties.</p>
                       ) : (
@@ -480,10 +445,8 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
                           <button
                             key={t.key}
                             type="button"
-                            role="menuitem"
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={() => insertToken(t.key)}
-                            className="flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-paper"
                           >
                             <span className="truncate font-medium text-ink">{t.label}</span>
                             <span className="shrink-0 font-mono text-[11px] text-muted">{`{{${t.key}}}`}</span>
@@ -491,16 +454,14 @@ function Composer({ data, agents, defaultAgent, autofillItems, onAutofillSaved, 
                         ))
                       )}
                     </div>
-                  </div>
-                )}
-              </div>
+              </ObjectActions>
               <Button
                 size="sm"
                 variant="ghost"
                 className="text-brand"
                 onClick={() => setEditingAutofill(true)}
               >
-                + Add new
+                Add field
               </Button>
             </div>
             <p className="text-xs text-muted">
@@ -843,7 +804,7 @@ function Engagement() {
             <>
               <Button onClick={data.reload}>Refresh</Button>
               <Button onClick={() => start({})} variant="primary">
-                + New workflow
+                New workflow
               </Button>
             </>
           )

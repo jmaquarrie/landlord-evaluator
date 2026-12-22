@@ -148,6 +148,61 @@ export function Button({ variant = 'secondary', size = 'md', className, children
   return <button type="button" className={look} {...props}>{children}</button>;
 }
 
+const GLYPHS = {
+  close: 'm4 4 8 8M12 4l-8 8',
+  more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
+  add: 'M8 3v10M3 8h10',
+  up: 'm4 10 4-4 4 4',
+  down: 'm4 6 4 4 4-4',
+  left: 'm10 4-4 4 4 4',
+  right: 'm6 4 4 4-4 4',
+};
+
+export function Glyph({ name, className }) {
+  return (
+    <svg viewBox="0 0 16 16" className={cx('h-3.5 w-3.5 shrink-0', className)} fill="none" stroke="currentColor" strokeWidth={name === 'more' ? 2.4 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={GLYPHS[name]} />
+    </svg>
+  );
+}
+
+/** A button that is only an icon: close, remove, move, or the ⋯ menu. `label` says what it does. */
+export function IconButton({ icon = 'close', label, tone = 'neutral', className, ...props }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className={cx('icon-button inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted transition disabled:cursor-not-allowed disabled:opacity-40',
+        tone === 'danger' ? 'hover:bg-rose-50 hover:text-rose-700' : 'hover:bg-paper hover:text-ink', className)}
+      {...props}
+    >
+      <Glyph name={icon} />
+    </button>
+  );
+}
+
+/** A small action inside text, a card or a list row that doesn't deserve a box. `inherit` for notices. */
+export function TextButton({ tone = 'brand', className, children, href, ...props }) {
+  const tones = {
+    brand: 'text-xs text-brand',
+    muted: 'text-xs text-muted hover:text-ink',
+    danger: 'text-xs text-rose-700',
+    inherit: 'underline',
+  };
+  const look = cx('font-medium hover:underline disabled:cursor-not-allowed disabled:opacity-40', tones[tone], className);
+  if (href) return <a href={href} className={look} {...props}>{children}</a>;
+  return <button type="button" className={look} {...props}>{children}</button>;
+}
+
+/** The way back to the list a record came from. Names the list, not "Back". */
+export function BackLink({ className, children, href, ...props }) {
+  const look = cx('mb-1 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-ink', className);
+  const inner = <><Glyph name="left" className="h-3 w-3" />{children}</>;
+  if (href) return <a href={href} className={look} {...props}>{inner}</a>;
+  return <button type="button" className={look} {...props}>{inner}</button>;
+}
+
 export function Segmented({ value, onChange, options, size = 'md', label }) {
   return (
     <div role="radiogroup" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-lg border border-line bg-paper p-0.5">
@@ -460,9 +515,7 @@ export function Modal({ open, title, onClose, children, footer, wide }) {
       >
         <header className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
           <h2 className="truncate text-[15px] font-semibold text-ink">{title}</h2>
-          <button type="button" onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-paper hover:text-ink" aria-label="Close">
-            ✕
-          </button>
+          <IconButton label="Close" onClick={onClose} />
         </header>
         <div className={cx('min-h-0 min-w-0 flex-1 overflow-auto px-4 py-3.5', !footer && 'pb-safe')}>{children}</div>
         {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line bg-paper/40 px-4 py-2.5 pb-safe">{footer}</footer>}

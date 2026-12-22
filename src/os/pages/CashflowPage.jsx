@@ -46,7 +46,7 @@ export function Cashflow({ filter }) {
               </Button>
             )}
             <Button size="sm" aria-expanded={stressOpen} onClick={() => setStressOpen((o) => !o)}>
-              {stressOpen ? 'Hide stress test ▴' : 'Adjust stress test ▾'}
+              {stressOpen ? 'Hide stress test' : 'Adjust stress test'}
             </Button>
           </>
         )}
