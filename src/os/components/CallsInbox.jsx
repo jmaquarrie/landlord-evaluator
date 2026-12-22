@@ -141,8 +141,10 @@ function optionDetail(opt) {
  * High-visibility strip at the very top of Today for pending approvals.
  * Renders null when there are no pending approvals.
  */
-export function PendingApprovalsStrip({ onChanged, cards }) {
-  const list = useLoad(() => api.get('/api/approvals', { status: 'pending', view: 'today', limit: 500 }), 'pending-approvals-strip');
+export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
+  const list = useLoad(() => api.get('/api/approvals', {
+    status:'pending', limit:500, record_id:recordPath?.split('/').at(-1), view:recordPath ? undefined : 'today',
+  }), 'pending-approvals-strip'+(recordPath || ''));
   const [choices, setChoices] = useState({});
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState(null);
@@ -194,11 +196,16 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
     }
   }
 
-  const pending = (list.data || []).filter(a => !a.expires_at || Date.parse(a.expires_at) > now);
+  const pending = (list.data || []).filter(a => {
+    if (a.expires_at && Date.parse(a.expires_at) <= now) return false;
+    if (!recordPath) return true;
+    const path = decisionHref(a)?.replace(/^#/, '').split('?')[0];
+    return path === recordPath || path?.startsWith(recordPath + '/');
+  });
   const sleeping = pending.filter(a => Date.parse(a.snoozed_until) > now)
     .sort((a,b) => Date.parse(a.snoozed_until) - Date.parse(b.snoozed_until));
   const items = pending.filter(a => !(Date.parse(a.snoozed_until) > now));
-  if (!list.loading && !list.error && pending.length === 0) return null;
+  if (!list.error && pending.length === 0) return null;
   if (list.loading && !list.data) return null;
 
   const decide = async (approval, decision) => {
@@ -270,7 +277,7 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
           const activeChoice = options ? (choices[a.id] ?? optionKey(options[0], 0)) : undefined;
           const question = typeof a.payload?.question === 'string' && a.payload.question !== a.title ? a.payload.question : null;
           const isBusy = busyId === a.id;
-          const href = decisionHref(a);
+          const href = recordPath ? null : decisionHref(a);
 
           return (
             <div
@@ -290,10 +297,18 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
                     {a.kind && <Tag tone="warning">{a.kind}</Tag>}
                   </div>
                   {question && <p className="mt-0.5 text-[13px] font-medium leading-snug text-ink/90">{question}</p>}
+                  {recordPath && a.payload?.action === 'add_lines' && Array.isArray(a.payload.lines) &&
+                    <div className="my-2 rounded-lg bg-paper p-3 text-xs">
+                      <strong>Extracted from email · awaiting approval</strong>
+                      {a.payload.lines.map((line,i)=><div key={i} className="mt-2 flex justify-between gap-2 border-t border-line pt-2">
+                        <div>{line.date} · {line.category}<br/>{line.description}</div>
+                        <strong>{Number(line.amount).toLocaleString('en-GB',{style:'currency',currency:'GBP'})}</strong>
+                      </div>)}
+                    </div>}
                   <DecisionDetails item={a}/>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                  <DecisionClock item={a} disabled={!!busyId} onClick={() => { setError(null); setSnooze(a); }} />
+                  {!recordPath && <DecisionClock item={a} disabled={!!busyId} onClick={() => { setError(null); setSnooze(a); }} />}
                   <Button
                     size="sm"
                     variant="primary"

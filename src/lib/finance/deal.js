@@ -159,8 +159,11 @@ export function calcBrr(deal, A) {
   const icrLoan = refiRent > 0 ? (refiRent * 12) / (icr * A.refi.icrStressRate) : 0;
 
   if (directMortgage) {
-    const ltvLoan = price * A.refi.ltv;
-    const refiLoan = Math.min(ltvLoan, icrLoan);
+    const specified = deal.mortgageDeposit != null && deal.mortgageDeposit !== '' && Number.isFinite(Number(deal.mortgageDeposit));
+    const depositRate = specified ? Math.min(1, Math.max(0, Number(deal.mortgageDeposit))) : 1 - A.refi.ltv;
+    const ltvLoan = price * (1 - depositRate);
+    // Model an explicit deposit as entered. Surface lender constraints separately.
+    const refiLoan = specified ? ltvLoan : Math.min(ltvLoan, icrLoan);
     const limitedBy = icrLoan < ltvLoan ? 'rent' : 'ltv';
     const deposit = price - refiLoan;
     const mortgageFee = explicitMode === 'mortgage' ? refiLoan * (A.refi.productFeePct || 0) : 0;
@@ -171,6 +174,7 @@ export function calcBrr(deal, A) {
       months: 0,
       purchaseMode: 'mortgage',
       directMortgage: true,
+      depositRate,
       arv,
       rent,
       bridge: 0,

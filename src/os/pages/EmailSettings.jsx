@@ -22,7 +22,7 @@ const ago = (ts) => {
 
 function formFrom(all, accounts) {
   const em = all.email || {};
-  const extra = (all.email_logging?.ownAddresses || []).map(emailOf).filter((a) => ADDRESS.test(a) && !accounts.some((x) => x.address === a));
+  const extra = Array.isArray(em.accounts) ? [] : (all.email_logging?.ownAddresses || []).map(emailOf).filter((a) => ADDRESS.test(a) && !accounts.some((x) => x.address === a));
   return {
     ...Object.fromEntries(Object.entries(em).filter(([k]) => !LEGACY.includes(k))),
     accounts: [...accounts.map(({ last_email, ...a }) => a), ...extra.map((address) => ({ address, label: '', importAll: false, sent: false }))],
@@ -59,22 +59,24 @@ export default function EmailSettingsSection() {
   const set = (patch) => { setForm((f) => ({ ...f, ...patch })); setMsg(null); };
   const lastEmail = Object.fromEntries((resolved.data.accounts || []).map((a) => [a.address, a.last_email]));
 
-  const save = async () => {
+  // Add/remove persists the mailbox list immediately. Leave other edits for Save.
+  const save = async (accountList = null) => {
+    const snapshot = accountList ? {...JSON.parse(saved),accounts:accountList} : form;
     setError(null);
     setSaving(true);
     try {
-      const accounts = form.accounts.map((a) => ({ ...a, address: emailOf(a.address) })).filter((a) => a.address);
+      const accounts = snapshot.accounts.map((a) => ({ ...a, address: emailOf(a.address) })).filter((a) => a.address);
       const bad = accounts.find((a) => !ADDRESS.test(a.address));
       if (bad) throw new Error(`"${bad.address}" is not a full email address.`);
-      if (!Number.isSafeInteger(form.followUpDays ?? 0) || form.followUpDays < 0) throw new Error('Use a whole number of days from zero upwards.');
-      const domains = form.domains
+      if (!Number.isSafeInteger(snapshot.followUpDays ?? 0) || snapshot.followUpDays < 0) throw new Error('Use a whole number of days from zero upwards.');
+      const domains = snapshot.domains
         .map((r) => ({ ...r, domain: String(r.domain || '').trim().toLowerCase().replace(/^.*@/, '') }))
         .filter((r) => r.domain);
       const raw = all.data.email || {};
-      const value = { ...Object.fromEntries(Object.entries(raw).filter(([k]) => !LEGACY.includes(k) || k === 'agent')), ...form, accounts, domains };
+      const value = { ...Object.fromEntries(Object.entries(raw).filter(([k]) => !LEGACY.includes(k) || k === 'agent')), ...snapshot, accounts, domains };
       await api.put('/api/config/settings/email', { value });
-      const next = { ...form, accounts, domains };
-      setForm(next);
+      const next = { ...snapshot, accounts, domains };
+      setForm(f => accountList ? {...f,accounts} : next);
       setSaved(JSON.stringify(next));
       setMsg('Saved');
       resolved.reload();
@@ -88,7 +90,8 @@ export default function EmailSettingsSection() {
   return (
     <div className="space-y-3 pb-16 sm:space-y-4">
       <ErrorNotice error={error} />
-      <AccountsCard form={form} set={set} canEdit={canEdit} lastEmail={lastEmail} properties={properties} />
+      {dirty && <div className="flex items-center justify-between text-sm">Unsaved email settings<Button variant="primary" disabled={saving} onClick={()=>save()}>Save changes</Button></div>}
+      <AccountsCard form={form} set={set} saveAccounts={accounts=>{set({accounts});save(accounts);}} canEdit={canEdit && !saving} lastEmail={lastEmail} properties={properties} />
       <RulesCard form={form} set={set} canEdit={canEdit} types={lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other']} />
       {form.aiTriage && <SkippedCard onFollow={(address) => set({ contacts: [...new Set([...form.contacts, address])] })} />}
       <RepliesCard form={form} set={set} canEdit={canEdit} />
@@ -97,14 +100,14 @@ export default function EmailSettingsSection() {
       {canEdit && (dirty || msg) && (
         <div className="sticky bottom-3 z-10 flex items-center justify-end gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5 shadow-card">
           {msg && !dirty ? <span className="text-sm text-muted">{msg}</span> : <span className="text-sm text-muted">Unsaved changes</span>}
-          {dirty && <Button variant="primary" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save email settings'}</Button>}
+          {dirty && <Button variant="primary" disabled={saving} onClick={()=>save()}>{saving ? 'Saving…' : 'Save email settings'}</Button>}
         </div>
       )}
     </div>
   );
 }
 
-function AccountsCard({ form, set, canEdit, lastEmail, properties }) {
+function AccountsCard({ form, set, saveAccounts, canEdit, lastEmail, properties }) {
   const [adding, setAdding] = useState('');
   const [guide, setGuide] = useState(false);
   const setRow = (i, patch) => set({ accounts: form.accounts.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
@@ -112,7 +115,7 @@ function AccountsCard({ form, set, canEdit, lastEmail, properties }) {
     e.preventDefault();
     const address = emailOf(adding);
     if (!ADDRESS.test(address) || form.accounts.some((a) => a.address === address)) return;
-    set({ accounts: [...form.accounts, { address, label: '', importAll: false, sent: false }] });
+    saveAccounts([...form.accounts, { address, label: '', importAll: false, sent: false }]);
     setAdding('');
   };
   return (
@@ -137,7 +140,7 @@ function AccountsCard({ form, set, canEdit, lastEmail, properties }) {
                   ...(a.propertyId && !(properties.data || []).some((p) => p.id === a.propertyId) ? [{ value: a.propertyId, label: properties.data ? 'Deleted property' : 'Loading…' }] : [])]} />
               <Toggle label="Import every email" checked={!!a.importAll} onChange={(importAll) => canEdit && setRow(i, { importAll })} />
               <Toggle label="Track sent mail" checked={!!a.sent} onChange={(sent) => canEdit && setRow(i, { sent })} />
-              {canEdit && <Button size="sm" variant="ghost" onClick={() => set({ accounts: form.accounts.filter((_, j) => j !== i) })}>Remove</Button>}
+              {canEdit && <Button size="sm" variant="ghost" onClick={() => saveAccounts(form.accounts.filter((_, j) => j !== i))}>Remove</Button>}
             </li>
           ))}
         </ul>

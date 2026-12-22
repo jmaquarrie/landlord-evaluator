@@ -115,7 +115,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                 value={purchaseMode}
                 onChange={(mode) => {
                   if (mode === 'mortgage') {
-                    update({ purchaseMode: 'mortgage', monthsToRefi: 0 });
+                    update({ purchaseMode: 'mortgage', monthsToRefi: 0, mortgageDeposit: deal.mortgageDeposit ?? 1 - A.refi.ltv });
                   } else {
                     update({ purchaseMode: 'refinance', monthsToRefi: deal.monthsToRefi > 0 ? deal.monthsToRefi : 6 });
                   }
@@ -133,6 +133,11 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               onChange={(v) => update({ purchasePrice: v })}
               hint={deal.askingPrice ? `Asking ${gbp(deal.askingPrice)}` : undefined}
             />
+            {b.directMortgage && <NumberInput label="My deposit" kind="percent" min={0} max={1}
+              value={deal.mortgageDeposit == null && b.price ? b.deposit/b.price : b.depositRate} onChange={v => update({ mortgageDeposit: v })}
+              hint={`${gbp(b.deposit)} cash · ${gbp(b.refiLoan)} mortgage`} />}
+            {b.directMortgage && b.refiLoan > Math.min(b.icrLoan,b.price*A.refi.ltv) + 0.01 &&
+              <p className="text-xs text-amber-800">Requested loan exceeds the rent or LTV limit. Estimated minimum deposit {gbp(b.price - Math.min(b.icrLoan,b.price*A.refi.ltv))}.</p>}
             <div>
               <NumberInput label="Refurb cost" kind="money" value={deal.refurbCost} onChange={(v) => update({ refurbCost: v })} hint={`+${pct(A.refurb.contingencyPct, 0)} contingency added`} />
               <button type="button" className="mt-1 text-xs font-medium text-teal hover:underline" onClick={() => setShowEstimator((s) => !s)}>
@@ -177,7 +182,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
             ) : (
               <div className={cx('rounded-lg bg-paper px-3 py-2 text-xs text-muted', purchaseMode === 'mortgage' && 'sm:col-span-2')}>
                 {b.directMortgage
-                  ? `Direct mortgage from day 1 · ${pct(A.refi.ltv, 0)} LTV at ${pct(A.refi.rate, 1)}${A.refi.productFeePct ? ` · ${pct(A.refi.productFeePct, 1)} arrangement fee` : ''} · no bridge or refinance fees.`
+                  ? `Direct mortgage from day 1 · ${pct(b.price ? b.refiLoan/b.price : 0, 1)} LTV at ${pct(A.refi.rate, 1)}${A.refi.productFeePct ? ` · ${pct(A.refi.productFeePct, 1)} arrangement fee` : ''} · no bridge or refinance fees.`
                   : `Bridging ${pct(A.bridging.ltv, 0)} at ${pct(A.bridging.monthlyRate, 2)}/mo · refinance ${pct(A.refi.ltv, 0)} LTV at ${pct(A.refi.rate, 1)}.`}{' '}
                 <a href="#/assumptions" className="font-medium text-teal hover:underline">
                   Change
@@ -212,7 +217,7 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               <Row
                 label={`Deposit (${pct(b.price > 0 ? 1 - b.refiLoan / b.price : 1 - A.refi.ltv, 0)})`}
                 value={gbp(b.deposit)}
-                hint={`${gbpK(b.refiLoan)} day-1 mortgage${b.limitedBy === 'rent' ? ' · capped by rent' : ''}`}
+                hint={`${gbpK(b.refiLoan)} day-1 mortgage${b.refiLoan > b.icrLoan ? ' · check rent cover' : b.limitedBy === 'rent' ? ' · capped by rent' : ''}`}
                 tone={b.limitedBy === 'rent' ? 'warning' : undefined}
               />
               <Row label={purchaseTaxName(A.buyer.nation)} value={gbp(b.stampDuty)} hint={A.buyer.type === 'company' || A.buyer.ownsOtherHome ? 'incl. surcharge' : undefined} />

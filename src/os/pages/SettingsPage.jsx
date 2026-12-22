@@ -261,7 +261,7 @@ function MobileBottomNavSettingsCard() {
   return (
     <Card
       title="Mobile bottom menu bar"
-      info="The menus in the bar at the bottom of your phone. More is always there, so every page stays in reach. Three or four fit best."
+      info="The menus in the bar at the bottom of your phone. Portfolio stays in reach. Swipe up for all pages. Three or four fit best."
       actions={<Tag tone="neutral">{selected.length} / {MAX_MOBILE_NAV_ITEMS} selected</Tag>}
     >
       <div className="space-y-4">
@@ -290,10 +290,10 @@ function MobileBottomNavSettingsCard() {
                 </div>
               );
             })}
-            <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[10.5px] font-medium text-muted">
-              <span className="flex h-5 w-8 items-center justify-center rounded-full bg-paper text-[10px] font-bold">•••</span>
-              <span className="max-w-full truncate leading-tight">More</span>
-            </div>
+            {!selected.includes('portfolio') && <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[10.5px] font-medium text-muted">
+              <span className="flex h-5 w-8 items-center justify-center rounded-full bg-paper">⌂</span>
+              <span className="max-w-full truncate leading-tight">Portfolio</span>
+            </div>}
           </div>
         </div>
 

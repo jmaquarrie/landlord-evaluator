@@ -2,7 +2,7 @@
 // Server: server/src/domain/invoices.js, routes under /api/freeagent/.
 import { useMemo, useState } from 'react';
 import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, TextArea } from '../../components/ui.jsx';
-import { api, useLoad } from '../api.js';
+import { api, openAttachment, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
 import { money } from '../fields.js';
@@ -23,7 +23,7 @@ export function useConnectedEntity(entityId) {
   const connected = (status.data?.connections || []).map((c) => ({ ...c, name: entities.find((e) => e.id === c.entity_id)?.name || c.company_name }));
   const [picked, setPicked] = useState('');
   const id = entityId || picked || connected[0]?.entity_id || '';
-  return { status, connected, id, setPicked, isConnected: connected.some((c) => c.entity_id === id) };
+  return { status, connected, id, picked, setPicked, isConnected: connected.some((c) => c.entity_id === id) };
 }
 
 function NotConnected({ status }) {
@@ -36,16 +36,14 @@ function NotConnected({ status }) {
 /** Invoices for an entity, or for one property (sent from the owner's FreeAgent account). */
 export function InvoicesPanel({ entityId, propertyId = null, propertyName = null }) {
   const fa = useConnectedEntity(entityId);
-  const id = fa.id;
-  const list = useLoad(() => (fa.isConnected ? api.get('/api/freeagent/invoices', propertyId ? { property_id: propertyId } : { entity_id: id }) : Promise.resolve([])), `inv:${id}:${propertyId}:${fa.isConnected}`);
+  const id = entityId || fa.picked || '';
+  const list = useLoad(() => (fa.status.data ? api.get('/api/freeagent/invoices', propertyId ? { property_id: propertyId } : { entity_id: id || undefined }) : Promise.resolve([])), `inv:${id}:${propertyId}:${!!fa.status.data}`);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [msg, setMsg] = useState(null);
-  if (!fa.isConnected) {
-    if (!entityId && fa.connected.length === 0) return <NotConnected status={fa.status} />;
-    if (entityId) return <NotConnected status={fa.status} />;
-  }
+  const [selected,setSelected] = useState(null);
+  if (!fa.status.data) return <NotConnected status={fa.status}/>;
   const run = async (what, fn) => {
     setBusy(what);
     setError(null);
@@ -53,29 +51,34 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
     try { await fn(); list.reload(); } catch (e) { setError(e); } finally { setBusy(null); }
   };
   const sync = () => run('sync', async () => {
-    const r = await api.post(`/api/freeagent/${id}/invoices/sync`, {});
-    setMsg(`${r.invoices} invoices in FreeAgent, ${r.added} new`);
+    let added = 0;
+    for (const account of fa.connected.filter(c=>!id || c.entity_id===id)) {
+      const r = await api.post(`/api/freeagent/${account.entity_id}/invoices/sync`, {});
+      added += r.added;
+    }
+    setMsg(`Refreshed · ${added} new`);
   });
   const rows = list.data || [];
-  const owed = rows.filter((r) => !['Draft', 'Paid'].includes(r.status)).reduce((s, r) => s + (Number(r.due_value) || 0), 0);
+  const owed = rows.filter((r) => !['Draft', 'Paid','Received'].includes(r.status)).reduce((s, r) => s + (Number(r.due_value) || 0), 0);
   return (
     <Card padded={false}>
-      <TableHeader title="Invoices" subtitle={owed ? `${money(owed)} owed` : 'From FreeAgent'}
+      <TableHeader title="Invoices" subtitle={owed ? `${money(owed)} owed` : 'FreeAgent and received invoices'}
         actions={<div className="flex flex-wrap gap-2">
-          {!entityId && fa.connected.length > 1 && (
+          {!entityId && fa.connected.length > 0 && (
             <select aria-label="FreeAgent account" value={id} onChange={(e) => fa.setPicked(e.target.value)} className="h-8 rounded-md border border-line bg-white px-3 text-sm">
+              <option value="">All entities</option>
               {fa.connected.map((c) => <option key={c.entity_id} value={c.entity_id}>{c.name}</option>)}
             </select>
           )}
-          {!propertyId && <Button size="sm" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Refreshing…' : 'Refresh'}</Button>}
-          <Button size="sm" variant="primary" onClick={() => setAdding(true)}>New invoice</Button>
+          {fa.isConnected && !propertyId && <Button size="sm" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Refreshing…' : 'Refresh'}</Button>}
+          {fa.isConnected && <Button size="sm" variant="primary" onClick={() => setAdding(true)}>New invoice</Button>}
         </div>} />
       <div className="px-3 sm:px-4">
         <ErrorNotice error={error || list.error} />
         {msg && <Notice tone="success">{msg}</Notice>}
       </div>
       {list.loading ? <div className="p-3 sm:p-4"><Loading /></div> : (
-        <Table rows={rows} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No invoices{propertyName ? ' for this property' : ''} yet.</p>}
+        <Table rows={rows} onRowClick={setSelected} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No invoices{propertyName ? ' for this property' : ''} yet.</p>}
           columns={[
             { key: 'dated_on', label: 'Date', render: (r) => dayMonth(r.dated_on) },
             { key: 'reference', label: 'Ref', render: (r) => r.reference || '—' },
@@ -84,14 +87,31 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
             { key: 'total_value', label: 'Total', align: 'right', render: (r) => money(r.total_value) },
             { key: 'due_value', label: 'Due', align: 'right', render: (r) => (r.status === 'Paid' ? '—' : money(r.due_value)) },
             { key: 'act', label: '', align: 'right', render: (r) => (
-              <span className="flex justify-end gap-1 whitespace-nowrap">
+              <span onClick={e=>e.stopPropagation()} className="flex justify-end gap-1 whitespace-nowrap">
                 {r.status === 'Draft' && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => run(r.id, () => api.post(`/api/freeagent/invoices/${r.id}/mark-sent`, {}))}>{busy === r.id ? '…' : 'Mark sent'}</Button>}
                 {r.web_url && <a className="px-2 text-sm text-teal underline" href={r.web_url} target="_blank" rel="noreferrer">Open</a>}
               </span>
             ) },
           ]} />
       )}
-      {adding && <InvoiceModal entityId={id} propertyId={propertyId} propertyName={propertyName} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); list.reload(); }} />}
+      {selected && <Modal open title={selected.reference || 'Invoice details'} onClose={()=>setSelected(null)}>
+        <p className="text-sm">{selected.contact_name} · {selected.dated_on} · {selected.status}</p>
+        <ul className="my-3 divide-y divide-line text-sm">
+          {selected.items?.map((item,i)=><li key={i} className="py-2">
+            <strong>{item.description}</strong>
+            {selected.source_email_id ? <div>{money(item.price)}</div> : item.item_type!=='Comment' && <div>{item.quantity} × {money(item.price)} · VAT {item.sales_tax_rate || 0}%</div>}
+          </li>)}
+        </ul>
+        {!selected.items?.length && <p>No itemised lines supplied.</p>}
+        <p className="mb-3 font-semibold">Total {money(selected.total_value)}</p>
+        <ErrorNotice error={error}/>
+        <div className="flex flex-wrap gap-2 text-sm text-teal">
+          {selected.files?.map(file=><button key={file.id} className="underline" onClick={()=>openAttachment(file).catch(setError)}>Open {file.filename}</button>)}
+          {selected.source_email_id && <a className="underline" href={'#/email/'+selected.source_email_id}>Source email</a>}
+          {selected.web_url && <a className="underline" href={selected.web_url} target="_blank" rel="noreferrer">Open original in FreeAgent</a>}
+        </div>
+      </Modal>}
+      {adding && <InvoiceModal entityId={fa.id} propertyId={propertyId} propertyName={propertyName} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); list.reload(); }} />}
     </Card>
   );
 }
@@ -177,12 +197,13 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
 }
 
 /** Finance > Profit and loss: the same period straight from the entity's FreeAgent account. */
-export function FreeAgentPnl({ entityId, from, to, appProfit = null }) {
+export function FreeAgentPnl({ entityId, from, to, report, appProfit = null }) {
   const fa = useConnectedEntity(entityId);
   const pnl = useLoad(() => (fa.isConnected ? api.get('/api/freeagent/pnl', { entity_id: fa.id, from, to }) : Promise.resolve(null)), `fapnl:${fa.id}:${from}:${to}:${fa.isConnected}`);
   if (!fa.status.data || (!fa.isConnected && !entityId && fa.connected.length === 0)) return null;
   if (!fa.isConnected) return <Notice>This entity isn't connected to FreeAgent. <a className="underline" href="#/settings/freeagent">Connect</a></Notice>;
   const p = pnl.data;
+  const local = report?.entities.find(e=>e.entity_id===fa.id)?.totals;
   return (
     <Card title="FreeAgent" subtitle={p?.account || 'Profit and loss from your books'}
       actions={<div className="flex gap-2">
@@ -210,6 +231,14 @@ export function FreeAgentPnl({ entityId, from, to, appProfit = null }) {
           </div>
         </div>
       )}
+      {p && local && <div tabIndex={0} className="group mt-3 rounded-lg bg-paper p-2 text-xs">
+        Same account in NectarOS · Income {money(local.income)} · Expenses {money(local.expenses+local.financeCosts)}
+        <div className="mt-1 hidden group-hover:block group-focus:block">
+          Expenses include {money(local.expenses)} running costs and {money(local.financeCosts)} finance costs.
+          FreeAgent less synced entries · Income {money(p.income-local.income)} · Expenses {money(p.expenses-local.expenses-local.financeCosts)}.
+          Check sync dates and unexplained bank transactions. FreeAgent can include accruals absent from bank explanations.
+        </div>
+      </div>}
       {p && <p className="mt-3 text-xs text-muted">{dayMonth(p.from)} to {dayMonth(p.to)} · synced {new Date(p.fetched_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</p>}
     </Card>
   );

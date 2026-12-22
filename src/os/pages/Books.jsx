@@ -104,8 +104,8 @@ export function SyncBar({ books, onSynced }) {
 
 /** Hook: books for one tax year and the selected entity. */
 export function useBooks(filter, year) {
-  const key = `${JSON.stringify(filter)}-${year}`;
-  return useLoad(() => api.get('/api/reports/books', { ...filter, tax_year: year }), `books-${key}`);
+  const key = JSON.stringify([filter,year]);
+  return useLoad(() => api.get('/api/reports/books', { ...filter, ...(typeof year === "object" ? {from:year.from,to:year.to} : {tax_year:year}) }), `books-${key}`);
 }
 
 export function MonthsChart({ months, height }) {
@@ -175,9 +175,9 @@ export function KpiTile(props) {
 }
 
 /** Finance > Transactions: every bank line FreeAgent has, with its category. Read-only. */
-export function Transactions({ filter }) {
+export function Transactions({ filter, period }) {
   const initialQuery = hashQuery();
-  const [year, setYear] = useState(taxYears()[0].value);
+  const {from,to,key:year} = period;
   const [status, setStatus] = useState('');
   const [dir, setDir] = useState(() => (initialQuery.dir === 'out' || initialQuery.dir === 'in' ? initialQuery.dir : ''));
   const [category, setCategory] = useState(() => initialQuery.category || '');
@@ -193,11 +193,10 @@ export function Transactions({ filter }) {
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);
-  const from = `${year}-04-06`;
-  const to = `${Number(year) + 1}-04-05`;
+
   const key = `${JSON.stringify(filter)}-${year}-${status}-${term}`;
   const lines = useLoad(() => api.get('/api/reports/bank-lines', { ...filter, from, to, status: status || undefined, q: term || undefined, limit: 5000 }), `bank-${key}`);
-  const books = useBooks(filter, year);
+  const books = useBooks(filter, period);
   const rawRows = lines.data || [];
   const rows = rawRows.filter((r) => {
     if (dir === 'out' && !(Number(r.amount) < 0)) return false;
@@ -216,7 +215,7 @@ export function Transactions({ filter }) {
             className="h-9 min-w-0 w-full rounded-lg border border-line bg-white px-3 text-sm focus:border-teal focus:outline-none sm:min-w-[220px] sm:flex-1" />
           <Select value={dir} onChange={setDir} aria-label="Direction" options={[{ value: '', label: 'All flows' }, { value: 'out', label: 'Costs (out)' }, { value: 'in', label: 'Income (in)' }]} />
           <Select value={status} onChange={setStatus} aria-label="Status" options={[{ value: '', label: 'All lines' }, { value: 'explained', label: 'Explained' }, { value: 'unexplained', label: 'To explain in FreeAgent' }]} />
-          <Select value={year} onChange={setYear} aria-label="Tax year" options={taxYears()} />
+
         </div>
         {(dir || category) && (
           <div className="flex flex-wrap items-center gap-2 border-b border-line bg-paper/50 px-4 py-2 text-xs">
@@ -229,7 +228,7 @@ export function Transactions({ filter }) {
         <ErrorNotice error={lines.error} onRetry={lines.reload} />
         {lines.loading ? <Loading /> : (
           <Table rows={rows}
-            empty={<p className="p-6 text-center text-sm text-muted">{books.data?.connected?.length ? 'No bank lines in FreeAgent for this year and filter.' : 'Connect FreeAgent in Settings › FreeAgent, then Fetch now.'}</p>}
+            empty={<p className="p-6 text-center text-sm text-muted">{books.data?.connected?.length ? 'No bank lines in FreeAgent for this period and filter.' : 'Connect FreeAgent in Settings › FreeAgent, then Fetch now.'}</p>}
             columns={[
               { key: 'dated_on', label: 'Date', render: (t) => <span className="whitespace-nowrap">{dayMonth(t.dated_on)}</span> },
               { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div className="min-w-[180px]"><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
