@@ -3,6 +3,8 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] [Read-only access for outside AI agents](MCP.md) on its own port, with a key for each agent (`server/src/mcp`, migration 066).
+- [ ] Put that port online through a tunnel, and check nothing else is reachable.
 - [x] Approving a call rings the contact (`callRequests.js`), from Ask, Today, the bell or Telegram. History › Logs shows the last 24 hours of app, server, background and outside activity (`logs.js`, migration 065). On phones, page buttons sit under the tabs.
 - [x] F-271–F-282. Floor plan bulldozer, right-click door swing, scroll zoom and maintenance that survives removals; service charge reports, a main property photo and created dates on maintenance; project buttons in one row; Ask 🤖 bubble; decisions on Today open their record. [Checks for the owner](DEC21-UAT.md#f-271f-282).
 - [x] Show sent and received email together on a newest-first dotted timeline. Expand or collapse each message and keep replies linked across sending inboxes.

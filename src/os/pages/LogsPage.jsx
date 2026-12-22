@@ -7,9 +7,9 @@ import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.j
 import { useSession } from '../session.jsx';
 import { formatFullTime } from './HistoryPage.jsx';
 
-const SOURCES = { app: 'App', server: 'Server', job: 'Background', service: 'Other service', change: 'Change', ai: 'AI' };
+const SOURCES = { app: 'App', server: 'Server', job: 'Background', service: 'Other service', mcp: 'Outside agent', change: 'Change', ai: 'AI' };
 const OPTIONS = [{ value: '', label: 'Everything' }, { value: 'app', label: 'In the app' }, { value: 'server', label: 'Server requests' }, { value: 'job', label: 'Background jobs' },
-  { value: 'service', label: 'Other services' }, { value: 'change', label: 'Saved changes' }, { value: 'ai', label: 'AI calls' }];
+  { value: 'service', label: 'Other services' }, { value: 'mcp', label: 'Outside agents' }, { value: 'change', label: 'Saved changes' }, { value: 'ai', label: 'AI calls' }];
 const time = (at) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const label = (k) => { const s = k.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`); return s[0].toUpperCase() + s.slice(1); };
 const text = (v) => (v !== null && typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v));
