@@ -682,7 +682,7 @@ function Dashboard() {
     ...(runs||[]).filter(r=>r.ai_review?.important||r.status==='awaiting_approval').map(r=>({
       id:'run'+r.id,title:r.recipe_name||'Recipe',detail:r.ai_review?.summary||'Awaiting review',badge:'Recipe',href:'#/recipes/runs/'+r.id,tone:'warning'})),
     ...(data.data.notices || []).map(n=>({
-      id:'notice'+n.id,title:n.title,detail:n.body,badge:'Recipe',
+      id:'notice'+n.id,title:n.title,detail:n.message,badge:'Recipe',
       href:n.run_id ? '#/recipes/runs/'+n.run_id : '#/recipes/runs',tone:'accent'})),
     ...items
   ];
