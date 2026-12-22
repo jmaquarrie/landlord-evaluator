@@ -98,6 +98,14 @@ describe('per-entity access', () => {
     expect((await call('GET', `/api/properties/${ids.houseA}`, null, 'accountant')).status).toBe(403);
     const tasks = await call('GET', '/api/tasks', null, 'accountant');
     expect(tasks.body).toHaveLength(1);
+    const work = who => call('GET','/api/today/work',null,who);
+    expect((await work('accountant')).body).toMatchObject({live:1, tasks:[], viewings:[]});
+    expect((await work('spouse')).body.live).toBe(1);
+    const restricted = (await call('POST','/api/projects',{name:'Private work',entity_id:ids.joint},'owner')).body;
+    await call('POST','/api/tasks',{project_id:restricted.id,name:'Restricted',due_on:'2025-01-01'},'owner');
+    expect((await work('accountant')).body.tasks).toEqual([]);
+    expect((await work('spouse')).body.tasks[0].name).toBe('Restricted');
+    expect((await call('GET','/api/today/work?entity_id='+ids.joint,null,'accountant')).body.live).toBe(0);
   });
 
   it('lets read-only members read but not write', async () => {

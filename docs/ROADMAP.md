@@ -29,6 +29,7 @@ Status key: `[x]` done · `[~]` partly done · `[ ]` not started.
 ---
 
 ## Phase 0: Foundation (database, API, sync, configuration)
+- [x] Scope Today work to relevant dates and fetch detailed reports on demand.
 
 **Done when:** the owner can run the server on the LXC, import the browser backup, and see the
 same deals on phone and laptop; every record type can carry custom fields and attachments; every

@@ -2,12 +2,12 @@ import {calendarRows,calendarDay,weekOf} from '../../lib/calendar.js';
 import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
 import { Button, Card as BaseCard, Notice, Tag, cx } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
-import { api, loadAll, useLoad } from '../api.js';
+import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { ConnectPanel, EntityChip, ErrorNotice, Loading, PageHeader } from '../components.jsx';
 import { addDays, dayMonth, daysUntil, dueLabel, dueTone } from '../format.js';
 import { money } from '../fields.js';
-import { projectProgress, tenancyFlags, useDealReport } from '../summaries.js';
+import { tenancyFlags, useDealReport } from '../summaries.js';
 import { isInactiveDeal, milestoneStage } from '../../lib/defaults.js';
 import { useResearchSummary } from '../research.js';
 // The chart library and the approvals strip load after the first paint, not before it.
@@ -625,6 +625,7 @@ function OfflineDealSummary() {
 }
 
 function Dashboard() {
+  const [reports, setReports] = useState(false);
   const cards=useContext(DayContext);
   const {day}=cards;
   const session = useSession();
@@ -641,41 +642,37 @@ function Dashboard() {
     return ()=>{window.removeEventListener('focus',refresh);clearInterval(interval);};
   },[session.isOwner,waiting.reload]);
   const data = useLoad(async () => {
-    const [properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps, runs, attentionEmails, viewings, notices] = await Promise.all([
+    const [properties, compliance, loans, insurance, work, settings, tenancies, payments, followUps, runs, attentionEmails, notices] = await Promise.all([
       api.get('/api/properties', { ...entityFilter(session), limit: 5000 }).then((rows) => session.property ? rows.filter((p) => p.id === session.property.id) : rows),
       api.get('/api/compliance', { limit: 5000 }),
       api.get('/api/loans', filter),
       api.get('/api/insurance', filter),
-      api.get('/api/projects', filter),
-      loadAll('tasks'),
+      api.get('/api/today/work', filter),
       api.get('/api/config/settings'),
       api.get('/api/tenancies', { limit: 5000 }),
       session.isOwner ? api.get('/api/freeagent/reconciliation').catch(() => []) : [],
       filter.entity_id ? [] : api.get('/api/follow-ups', { within: 3 }).catch(() => []),
       session.isOwner ? api.get('/api/runs', { limit: 40 }).catch(() => []) : [],
       session.isOwner ? api.get('/api/email', { ...filter, needs_attention: 'true', limit: 500 }).catch(() => []) : [],
-      session.isOwner ? loadAll('viewings',{sort:'scheduled_for',dir:'asc'}) : [],
       session.isOwner ? api.get('/api/today-notices').catch(() => []) : [],
     ]);
-    return { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps, runs, attentionEmails, viewings, notices };
+    return { properties, compliance, loans, insurance, work, settings, tenancies, payments, followUps, runs, attentionEmails, notices };
   }, JSON.stringify([filter,day]));
 
   if (data.loading && !data.data) return <Loading />;
   if (data.error) return <ErrorNotice error={data.error} onRetry={data.reload} />;
-  const { properties, compliance, loans, insurance, projects, tasks, settings, tenancies, payments, followUps, runs, attentionEmails, viewings, notices } = data.data;
+  const { properties, compliance, loans, insurance, work, settings, tenancies, payments, followUps, runs, attentionEmails, notices } = data.data;
 
   const propIds = new Map(properties.map((p) => [p.id, p.name]));
-  const projIds = new Map(projects.map((p) => [p.id, p.name]));
-  const tasksByProject = new Map(projects.map((p) => [p.id, []]));
-  for (const task of tasks) tasksByProject.get(task.project_id)?.push(task);
+  const { tasks, viewings } = work;
   const propName = (id) => propIds.get(id) ?? '';
   const settingsRules = Object.fromEntries((settings.compliance_rules || []).map((r) => [r.key, r.label]));
 
   const items = [
     ...compliance.filter((c) => propIds.has(c.property_id) && c.status !== 'not_needed' && (c.status === 'missing' || (c.next_due && daysUntil(c.next_due) <= 60)))
       .map((c) => ({ id: `c${c.id}`, when: c.next_due, title: `${settingsRules[c.rule_key] || c.rule_key.replace(/_/g, ' ')} · ${propName(c.property_id)}`, detail: c.status === 'missing' ? 'Not on file' : c.status === 'requested' ? 'Requested from letting agent' : 'Certificate due', href: `#/property/${c.property_id}/compliance`, tone: c.status === 'missing' ? 'danger' : dueTone(c.next_due) })),
-    ...tasks.filter((t) => projIds.has(t.project_id) && !t.done_at && t.due_on && daysUntil(t.due_on) <= 14)
-      .map((t) => ({ id: `t${t.id}`, when: t.due_on, title: t.name, detail: projIds.get(t.project_id), href: `#/project/${t.project_id}?task=${encodeURIComponent(t.id)}`, tone: dueTone(t.due_on, 3) })),
+    ...tasks.filter((t) => !t.done_at && t.due_on && daysUntil(t.due_on) <= 14)
+      .map((t) => ({ id: `t${t.id}`, when: t.due_on, title: t.name, detail: t.project_name, href: `#/project/${t.project_id}?task=${encodeURIComponent(t.id)}`, tone: dueTone(t.due_on, 3) })),
     ...loans.filter((l) => l.fixed_until && daysUntil(l.fixed_until) <= 180)
       .map((l) => ({ id: `l${l.id}`, when: l.fixed_until, title: `Fixed rate ends · ${l.lender}`, detail: propName(l.property_id) || 'Review with broker', href: l.property_id ? `#/property/${l.property_id}/loans` : '#/finance/loans', tone: dueTone(l.fixed_until, 60) })),
     ...loans.filter((l) => l.term_end && daysUntil(l.term_end) <= 180)
@@ -707,7 +704,6 @@ function Dashboard() {
     ...(filter.entity_id ? [] : followUps).map((f) => ({ id: `fu${f.contact_id}`, when: f.due, title: `Follow up · ${f.name}`, detail: [f.kind, f.company].filter(Boolean).join(' · '), href: `#/contact/${f.contact_id}`, tone: f.overdue ? 'warning' : 'neutral' })),
   ].sort((a, b) => (a.when || '0000').localeCompare(b.when || '0000'));
 
-  const live = projects.map((p) => ({ p, prog: projectProgress(tasksByProject.get(p.id)) })).filter((x) => x.prog.done < x.prog.total);
   const overdue = items.filter((i) => i.when && daysUntil(i.when) < 0).length;
   const urgentEmailCount = (attentionEmails || []).filter((e) => e.needs_attention && e.status !== 'done' && e.status !== 'ignored').length;
   const importantRunCount = (runs || []).filter((r) => r.ai_review?.important || r.status === 'awaiting_approval').length;
@@ -748,8 +744,8 @@ function Dashboard() {
         <KpiLink
           href="#/tasks"
           label="Live projects"
-          value={String(live.length)}
-          hint={live.some((x) => x.prog.behind) ? 'Some behind plan' : 'On plan'}
+          value={String(work.live)}
+          hint={work.behind ? 'Some behind plan' : 'On plan'}
         />
         <KpiLink
           href={session.isOwner ? "#/viewings":"#/tasks"}
@@ -767,17 +763,19 @@ function Dashboard() {
         {attention.length ? <ul className="divide-y divide-line">{attention.map(i=><DueRow key={i.id} i={i}/>)}</ul> : 'All clear'}
       </BaseCard>}
 
-      {session.isOwner && (
-        <div className="grid items-start gap-3 lg:grid-cols-2">
-          <TodayBriefing key={session.entityId} />
-          <WeeklySummaryCard />
-        </div>
-      )}
-
       <RecipeNotices notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />
       {session.isOwner && <UrgentAttentionBar runs={runs} />}
       <WeekAheadCard items={items} week={week} showCalendar />
 
+      {session.isOwner && <section className="space-y-3">
+        <Button aria-expanded={reports} onClick={()=>setReports(!reports)}>
+          {reports ? 'Hide reports' : 'Show financial briefing and weekly review'}
+        </Button>
+        {reports && <div className="grid items-start gap-3 lg:grid-cols-2">
+          <TodayBriefing key={session.entityId} />
+          <WeeklySummaryCard />
+        </div>}
+      </section>}
       <QuickLinksStrip newListingsCount={newListingsCount} />
 
       {session.entity && (
