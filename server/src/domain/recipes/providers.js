@@ -1,3 +1,4 @@
+import {parseTranscriptMessages} from './transcript.js';
 import {badRequest} from '../errors.js';
 // Telephony (Mock / Vapi), SMS (Mock / Twilio), Email (Mock / Hermes),
 // Notifications (Mock / Telegram / ntfy / webhook), LLM (chatJson with heuristic fallback),
@@ -573,19 +574,7 @@ export class VapiCallProvider {
     if (type === 'end-of-call-report') {
       const call = msg.call || body?.call || {};
       const artifact = msg.artifact || {};
-      const rawMessages = artifact.messages || msg.messages || [];
-      const transcript = Array.isArray(rawMessages) && rawMessages.length
-        ? rawMessages
-          .filter((m) => m && m.role !== 'system')
-          .map((m) => ({
-            speaker: m.role === 'assistant' || m.role === 'bot' ? 'assistant' : 'caller',
-            text: m.message || m.content || m.text || '',
-            atSec: m.secondsFromStart ?? m.time ?? 0,
-          }))
-        : (typeof (msg.transcript || artifact.transcript) === 'string'
-          ? [{ speaker: 'transcript', text: msg.transcript || artifact.transcript, atSec: 0 }]
-          : []);
-
+      const transcript = parseTranscriptMessages(msg);
       const endedReason = msg.endedReason || call.endedReason || '';
       let status = 'completed';
       if (/voicemail/i.test(endedReason)) status = 'voicemail';
