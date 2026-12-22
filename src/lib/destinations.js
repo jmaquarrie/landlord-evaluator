@@ -3,7 +3,7 @@
 export const DESTINATIONS = [
   { label: null, ids: ['today'] },
   { label: 'Inbox', ids: ['email', 'calls', 'scan'] },
-  { label: 'Portfolio', ids: ['portfolio', 'deals', 'deal-inbox', 'areas', 'rents'] },
+  { label: 'Portfolio', ids: ['portfolio', 'deals', 'deal-inbox', 'areas', 'rents', 'rental-rules'] },
   { label: 'Work', ids: ['projects', 'viewings', 'recipes'] },
   { label: 'Finance', ids: ['finance', 'growth', 'dashboards'] },
   { label: 'Contacts', ids: ['contacts', 'companies'], secondary: true },

@@ -438,3 +438,18 @@ the reader and the form.
 - `POST /api/captures` multipart `files` + `note`; `POST /api/captures/email` `{ emailId, fileId }`. Reading runs after the reply.
 - `GET /api/captures?status=open|done`, `GET /api/captures/:id` (with its plan), `POST /api/captures/:id/plan` `{ reading }`, `POST /api/captures/:id/read`.
 - `POST /api/captures/:id/apply` `{ reading, key, fileOnly, reminder: { text, on } }` and `POST /api/captures/:id/dismiss` (owner, signed in; not automation). `key` is the plan that was shown: 409 if the record has changed since.
+
+## Rental rules (England)
+
+`src/lib/rentalLaw.js` has the date and fee rules, shared by server and pages. `domain/rentalLaw.js` reads and saves the records.
+The numbers are settings, so a change in the law needs no code: `rental_law` (days, months, fee), `rental_register` (each region's
+dates, the sources and `checkedOn`) and `possession_grounds`. When you change one, read the source again and update `checkedOn`.
+
+- **Register:** `property_registrations`, and `landlord_registrations` for the number and shared renewal date of each owner. The region
+  comes from the postcode (postcodes.io, cached a year), or is picked by hand. Serviced accommodation, commercial lets and sold properties are left out.
+- **Rent and pets:** `tenancy_requests`. A rent increase changes `tenancies.rent` only after it has started and someone presses Update the rent.
+- **Papers:** `tenancies.terms_given_on`.
+- **Today and the bell:** type `rental_rule`, from `rentalAttention()`. Properties with the same owner and deadline are one item.
+- **Fixed terms** are ignored for England from 1 May 2026 (`fixedTermsApply`).
+
+Routes are listed at the top of `routes/rentalLaw.js`. Members see and change only their own entities; drafting an email is for owners.

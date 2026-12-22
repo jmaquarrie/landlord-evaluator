@@ -1,4 +1,5 @@
 import { emailText } from '../../lib/emailView.js';
+import { fixedTermsApply } from '../../lib/rentalLaw.js';
 import { tenancyFlags } from '../summaries.js';
 import PropertyPlan from '../plan/PropertyPlan.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
@@ -23,6 +24,7 @@ import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
 
+import { PropertyRentalRules } from './RentalRulesPage.jsx';
 import { Journey } from './Investor.jsx';
 import { TranscriptModal, formatLondonDateTime } from '../components/CallsInbox.jsx';
 const TABS = [
@@ -77,7 +79,7 @@ function Property({ id, tab }) {
       {session.isOwner && tab === 'activity' && <Journey p={p} />}
       {tab === 'activity' && <PropertyLogCard propertyId={p.id} />}
       {tab === 'overview' && <Overview p={p} canWrite={canWrite} reload={prop.reload} />}
-      {tab === 'tenancy' && <Tenancy p={p} canWrite={canWrite} />}
+      {tab === 'tenancy' && <><Tenancy p={p} canWrite={canWrite} />{p.nation === 'england' && <PropertyRentalRules propertyId={p.id} />}</>}
       {tab === 'value' && <Value p={p} canWrite={canWrite} />}
       {tab === 'compliance' && <Compliance p={p} canWrite={canWrite} />}
       {tab === 'loans' && (
@@ -134,11 +136,11 @@ function Tenancy({ p, canWrite }) {
         { key: 'tenants', label: 'Tenants', render: (t) => (
           <div>
             <div className="font-medium">{t.tenants?.join(', ') || 'Not named'}</div>
-            <div className="mt-1 flex flex-wrap gap-1">{tenancyFlags(t, alerts).map((f) => <Tag key={f.text} tone={f.tone}>{f.text}</Tag>)}</div>
+            <div className="mt-1 flex flex-wrap gap-1">{tenancyFlags(t, alerts, p.nation).map((f) => <Tag key={f.text} tone={f.tone}>{f.text}</Tag>)}</div>
           </div>
         ) },
         { key: 'status', label: 'Status', render: (t) => <Tag tone={t.status === 'ended' ? 'neutral' : 'success'}>{t.status}</Tag> },
-        { key: 'term', label: 'Term', render: (t) => `${t.start_on ? dayMonth(t.start_on) : '?'} to ${t.ended_on ? dayMonth(t.ended_on) : t.fixed_term_end ? dayMonth(t.fixed_term_end) : 'rolling'}` },
+        { key: 'term', label: 'Term', render: (t) => `${t.start_on ? dayMonth(t.start_on) : '?'} to ${t.ended_on ? dayMonth(t.ended_on) : t.fixed_term_end && fixedTermsApply(p.nation, todayIso()) ? dayMonth(t.fixed_term_end) : 'rolling'}` },
         { key: 'rent', label: 'Rent', align: 'right', render: (t) => (t.rent == null ? '—' : <div>{money(t.rent)} <span className="text-xs text-muted">{freq(t.rent_frequency)}</span>{t.rent_frequency !== 'monthly' && <div className="text-xs text-muted">{money(monthlyRent(t))} a month</div>}</div>) },
         { key: 'deposit', label: 'Deposit', align: 'right', render: (t) => (t.deposit == null ? '—' : <div>{money(t.deposit)}<div className="text-xs text-muted">{t.deposit_scheme || ''}</div></div>) },
       ]} />

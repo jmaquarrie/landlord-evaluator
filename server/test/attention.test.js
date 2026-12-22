@@ -42,14 +42,15 @@ describe('attention rules', () => {
     expect(seen).toMatchObject({
       'Due today': true, 'Due next week': false,
       'Loan term ends · Sample Bank': true, 'Fixed rate ends · Sample Bank': false,
-      'Unprotected deposit · 12 Sample Street': true, 'Fixed term ending · 12 Sample Street': false,
+      'Unprotected deposit · 12 Sample Street': true, 
       'Company accounts due · Sample Homes Ltd': true,
     });
     const certs = items.filter((i) => i.type === 'compliance');
     expect(certs.map((i) => i.alert)).toEqual([true, false]);
     expect(items.some((i) => /Sold|Old Cover/.test(i.title + i.detail))).toBe(false);
     expect(new Set(items.map((i) => i.key)).size).toBe(items.length);
-    expect(items.map((i) => i.due_on)).toEqual(items.map((i) => i.due_on).toSorted());
+    const dates = items.map((i) => i.due_on).filter(Boolean);
+    expect(dates).toEqual(dates.toSorted());
     // A property view leaves out filings, which belong to the company.
     const one = await dueItems(db, { access: FULL_ACCESS, entityId: co.id, propertyId: house.id, now: NOW });
     expect(one.some((i) => i.record_type === 'entity')).toBe(false);
@@ -60,7 +61,7 @@ describe('attention rules', () => {
     const { db } = await portfolio();
     const today = await todaySummary(db, FULL_ACCESS, {}, NOW);
     const bell = await listNotifications(db, { access: FULL_ACCESS, now: NOW, limit: 200 });
-    const dated = ['task_due', 'follow_up', 'compliance', 'renewal_due', 'maintenance', 'payment_missing'];
+    const dated = ['task_due', 'follow_up', 'compliance', 'renewal_due', 'maintenance', 'payment_missing', 'rental_rule'];
     expect(bell.items.filter((i) => dated.includes(i.type)).map((i) => i.id).sort())
       .toEqual(today.items.filter((i) => i.alert).map((i) => i.key).sort());
   });

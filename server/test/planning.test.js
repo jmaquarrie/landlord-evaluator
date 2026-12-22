@@ -99,7 +99,7 @@ describe('licensing and Article 4', () => {
 describe('calendar feed', () => {
   it('serves an iCalendar file at a secret address, and a new address cuts off the old one', async () => {
     const link = (await call('GET', '/api/calendar/link')).body;
-    expect(link.events).toBe(3);
+    expect(link.events).toBe(2);
     const feedPath = new URL(link.url).pathname;
     const ics = await call('GET', feedPath, undefined, false);
     expect(ics.status).toBe(200);
@@ -107,6 +107,8 @@ describe('calendar feed', () => {
     expect(ics.body).toMatch(/BEGIN:VCALENDAR\r\n/);
     expect(ics.body).toMatch(/SUMMARY:Gas safety certificate due · 12 Sample Street/);
     expect(ics.body).toMatch(/SUMMARY:Fixed rate ends · Sample Bank · 12 Sample Street/);
+    // Fixed terms no longer apply in England.
+    expect(ics.body).not.toMatch(/Fixed term ends/);
     expect((await call('GET', '/api/calendar/feed/wrong.ics', undefined, false)).status).toBe(404);
     await call('POST', '/api/calendar/rotate');
     expect((await call('GET', feedPath, undefined, false)).status).toBe(404);

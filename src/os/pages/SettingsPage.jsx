@@ -742,6 +742,7 @@ const THRESHOLDS = {
   digest: { label: 'Morning digest', fields: { minScore: 'Hide listings scoring under', maxItems: 'Most listings shown', hours: 'Look back (hours)' } },
   follow_up_cadences: { label: 'Follow-up cadence by contact type (days)', dynamic: true },
   chasers: { label: 'Chasers', fields: { complianceLeadDays: 'Chase certificates due within (days)', repeatAfterDays: 'Chase again after (days)', repairLookbackDays: 'Check repairs on statements from the last (days)' } },
+  rental_law: { label: 'Rental rules (England)', info: 'Change these only if the law changes', fields: { registerFeeGbp: 'Landlord register fee a year (£)', registerRemindDays: 'Show register deadlines this many days ahead', registerDetailsDays: 'Days to finish a register entry', renewalRemindDays: 'Show the register renewal this many days ahead', rentNoticeMonths: 'Notice for a rent increase (months)', petReplyDays: 'Days to answer a pet request', petExtraDays: 'Extra days after more information' } },
   capture: { label: 'Scans', toggles: ['photosToAi', 'fromEmail'], info: 'Photos and files you add in Inbox › Scans, and certificates that arrive by email', fields: { reminderDaysBefore: 'Suggest a reminder this many days before a deadline', photosToAi: 'Send photos to your AI model (off: only the text the server reads from them)', fromEmail: 'Turn emailed certificates into a scan to check' } },
   maintenance: { label: 'Following repairs', info: 'Quote, go-ahead, chasers, invoice and payment for maintenance projects', fields: { chaseAfterDays: 'Chase the agent after no news for (days, 0: never)', photosNeeded: 'Photos needed before work counts as finished (0: none)', toleranceGbp: 'Invoice and payment may differ by (£)', vatPercent: 'VAT added when a quote is plus VAT (%)' } },
   ai_budget: { label: 'AI spending cap', fields: { monthlyCapGbp: 'Monthly cap (£)', warnAtPercent: 'Warn at (% of cap)' } },
@@ -773,7 +774,7 @@ function RulesSection() {
       setError(e);
     }
   };
-  const extra = Object.keys(settings.data || {}).filter((k) => !['compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns'].includes(k) && !THRESHOLDS[k]);
+  const extra = Object.keys(settings.data || {}).filter((k) => !['rental_register', 'possession_grounds', 'compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns'].includes(k) && !THRESHOLDS[k]);
   return (
     <>
       <ErrorNotice error={error || settings.error} />

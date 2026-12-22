@@ -525,16 +525,31 @@ export function Chip({ active, tone = 'brand', count, className, children, ...pr
   );
 }
 
-export function Tabs({ tabs, active, onChange }) {
+/** Keeps the open tab in view when a strip of tabs is wider than the screen. */
+export function useTabInView(active, page = active) {
   const strip = useRef(null);
   useEffect(() => {
     const nav = strip.current;
-    const selected = nav.querySelector('[aria-current="page"]');
-    if (!selected) return;
-    const {left,right} = selected.getBoundingClientRect();
-    const bounds = nav.getBoundingClientRect();
-    if (left < bounds.left || right > bounds.right) nav.scrollLeft += left - bounds.left - 12;
-  }, [active]);
+    if (!nav) return undefined;
+    const show = () => {
+      const selected = nav.querySelector('[aria-current="page"]');
+      if (!selected) return;
+      const { left, right } = selected.getBoundingClientRect();
+      const bounds = nav.getBoundingClientRect();
+      if (left < bounds.left || right > bounds.right) nav.scrollLeft += left - bounds.left - 12;
+    };
+    show();
+    const next = requestAnimationFrame(show); // once the new page has put its icons beside the strip
+    // Icons beside the strip can arrive later and make it narrower.
+    const watch = new ResizeObserver(show);
+    watch.observe(nav);
+    return () => { cancelAnimationFrame(next); watch.disconnect(); };
+  }, [active, page]);
+  return strip;
+}
+
+export function Tabs({ tabs, active, onChange }) {
+  const strip = useTabInView(active);
   return (
     <nav ref={strip} className="no-scrollbar -mb-px flex gap-0.5 overflow-x-auto border-b border-line" aria-label="Sections">
       {tabs.map((t) => (

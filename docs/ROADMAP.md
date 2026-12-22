@@ -324,7 +324,7 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 One pull request each, in this order. Each one makes something the app already knows lead to an action.
 
 - [x] Scans: photograph or upload a document, or let a certificate arrive by email. It is read, matched to a property and shown as an exact update to check (`server/src/domain/captures.js`, migration 057).
-- [ ] Rental law pack: register deadlines, rent increases, pet requests and possession grounds, each rule linked to GOV.UK.
+- [x] Rental rules for England: register deadlines and fees, rent increases, pet requests, tenant papers and possession dates, each linked to GOV.UK (`src/lib/rentalLaw.js`, migration 058). Wales, Scotland and Northern Ireland still to do.
 - [ ] Letting agent watchdog: fees, missing rent, slow repairs and low rents, with a drafted challenge.
 - [ ] What to do with a property: keep, refinance, sell, raise the rent or move to a company.
 - [ ] Lender pack with documents and a list of gaps.

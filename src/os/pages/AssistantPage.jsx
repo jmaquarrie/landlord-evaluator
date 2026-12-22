@@ -98,6 +98,10 @@ const TEMPLATE_FIELDS = [
   ['photosBody', 'Ask for photos: body. {{agent}}, {{job}}, {{property}}, {{signoff}}', 6],
   ['invoiceQuerySubject', 'Query an invoice: subject', 1],
   ['invoiceQueryBody', 'Query an invoice: body. {{agent}}, {{job}}, {{property}}, {{invoice}}, {{amount}}, {{signoff}}', 6],
+  ['rentSubject', 'Raise the rent: subject', 1],
+  ['rentBody', 'Raise the rent: body. {{agent}}, {{property}}, {{from}}, {{to}}, {{starts}}, {{giveBy}}, {{signoff}}', 8],
+  ['petSubject', 'Answer a pet request: subject', 1],
+  ['petBody', 'Answer a pet request: body. {{agent}}, {{property}}, {{asked}}, {{pet}}, {{answer}}, {{reason}}, {{due}}, {{signoff}}', 6],
   ['signoff', 'Sign-off (your name)', 1],
 ];
 

@@ -205,7 +205,7 @@ export const RESOURCES = {
     scope: { via: 'properties', col: 'property_id' },
     table: 'tenancies',
     columns: ['property_id', 'tenants', 'status', 'start_on', 'fixed_term_end', 'ended_on', 'rent', 'rent_frequency', 'rent_due_day',
-      'deposit', 'deposit_scheme', 'deposit_ref', 'deposit_protected_on', 'prescribed_info_on', 'how_to_rent_on', 'agent_contact_id', 'notes', 'custom'],
+      'deposit', 'deposit_scheme', 'deposit_ref', 'deposit_protected_on', 'prescribed_info_on', 'how_to_rent_on', 'terms_given_on', 'agent_contact_id', 'notes', 'custom'],
     json: ['custom'],
     arrays: ['tenants'],
     custom: 'tenancy',
