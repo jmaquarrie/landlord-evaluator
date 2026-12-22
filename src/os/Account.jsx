@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Modal, Notice, TextInput } from '../components/ui.jsx';
+import { Button, Modal, Notice, TextInput, IconButton, Picker } from '../components/ui.jsx';
 import { useSession } from './session.jsx';
 import { api } from './api.js';
 import { ErrorNotice } from './components.jsx';
@@ -30,7 +30,7 @@ export function PasswordButton({ className, menuItem = false }) {
       {menuItem ? (
         <button
           type="button"
-          className={'w-full rounded px-2 py-2 text-left hover:bg-paper ' + (className || '')}
+          className={className}
           onClick={start}
         >
           Change password
@@ -154,7 +154,7 @@ function SwitchAccountModal({ onClose }) {
                     key={a.email}
                     className={
                       'flex items-center justify-between gap-2 px-3 py-2 text-sm ' +
-                      (selected ? 'bg-teal-soft/50' : 'hover:bg-paper')
+                      (selected ? 'bg-brand-soft/50' : 'hover:bg-paper')
                     }
                   >
                     <button
@@ -167,15 +167,7 @@ function SwitchAccountModal({ onClose }) {
                         {a.email} · {a.role === 'owner' ? 'Owner' : 'Member'}
                       </div>
                     </button>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${a.email} from saved accounts`}
-                      title="Remove saved account"
-                      className="rounded px-1.5 py-0.5 text-xs text-muted hover:bg-white hover:text-ink"
-                      onClick={() => removeSavedAccount(a.email)}
-                    >
-                      ✕
-                    </button>
+                    <IconButton icon="close" label={`Remove ${a.email} from saved accounts`} onClick={() => removeSavedAccount(a.email)} />
                   </div>
                 );
               })}
@@ -257,7 +249,7 @@ export function AccountMenu() {
       <button
         ref={button}
         type="button"
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-soft text-xs font-bold text-teal"
+        className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft text-xs font-bold text-brand"
         aria-label="Account menu"
         aria-expanded={open}
         onClick={() => setOpen(true)}
@@ -266,18 +258,16 @@ export function AccountMenu() {
       </button>
       {open && (
         <div className="absolute right-0 top-full z-50 w-60 pt-1">
-          <div className="space-y-1 rounded-lg border border-line bg-white p-2 text-left shadow-lg">
-            <div className="break-words px-2 py-1 font-semibold">{user.name}</div>
+          <div className="panel-pop action-menu p-1.5 text-left">
+            <div className="break-words px-2.5 py-1.5 font-semibold">{user.name}</div>
             <a
               href="#/settings/account"
-              className="block w-full rounded px-2 py-2 text-left hover:bg-paper"
               onClick={() => setOpen(false)}
             >
-              Account &amp; mobile nav
+              Account and mobile menu
             </a>
             <button
               type="button"
-              className="w-full rounded px-2 py-2 text-left hover:bg-paper"
               onClick={() => {
                 setDetails(true);
                 setOpen(false);
@@ -288,7 +278,6 @@ export function AccountMenu() {
             <PasswordButton menuItem />
             <button
               type="button"
-              className="w-full rounded px-2 py-2 text-left hover:bg-paper"
               onClick={() => {
                 setSwitching(true);
                 setOpen(false);
@@ -298,7 +287,6 @@ export function AccountMenu() {
             </button>
             <button
               type="button"
-              className="w-full rounded px-2 py-2 text-left hover:bg-paper"
               onClick={() => {
                 setOpen(false);
                 signOut();
@@ -332,9 +320,9 @@ export function AccountMenu() {
               <a
                 href="#/settings/account"
                 onClick={() => setDetails(false)}
-                className="text-xs font-medium text-teal hover:underline"
+                className="text-xs font-medium text-brand hover:underline"
               >
-                Edit mobile nav &amp; preferences →
+                Edit mobile menu
               </a>
             </div>
           </div>
@@ -355,12 +343,12 @@ export function WorkspaceSwitcher({ mobile = false, onSelect }) {
     onSelect?.();
   };
   return (
-    <select
+    <Picker
       aria-label="Household, entity or property"
       value={value}
       onChange={(e) => change(e.target.value)}
       className={
-        'h-8 min-w-0 rounded-md border border-line bg-white px-2 text-sm font-medium text-ink ' +
+        'min-w-0 ' +
         (mobile ? 'w-full' : 'max-w-[min(24vw,18rem)]')
       }
     >
@@ -381,6 +369,6 @@ export function WorkspaceSwitcher({ mobile = false, onSelect }) {
           ))}
         </optgroup>
       )}
-    </select>
+    </Picker>
   );
 }

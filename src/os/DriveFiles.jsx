@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Modal, Notice, Spinner, Tag, TextInput, cx } from '../components/ui.jsx';
+import { Button, Modal, Notice, Spinner, Tag, TextInput, cx, IconButton, TextButton, Segmented, Chip, Heading, Caret, Input } from '../components/ui.jsx';
 import { apiBase, getServerConfig } from '../state/sync.js';
 import { api, openAttachment, useLoad } from './api.js';
 import { confirmDialog } from './ConfirmDialog.jsx';
@@ -87,7 +87,7 @@ async function pickFromDrive({ foldersOnly = false } = {}) {
   });
 }
 
-function FolderIcon({ className = 'h-4 w-4 text-teal' }) {
+function FolderIcon({ className = 'h-4 w-4 text-brand' }) {
   return (
     <svg className={cx('shrink-0', className)} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
       <path d="M2 5a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5Z" />
@@ -130,9 +130,9 @@ function CompactThumb({ att }) {
   }, [att.id, isImage]);
   if (!isImage) return <FileIcon />;
   return url ? (
-    <img src={url} alt="" className="h-7 w-7 shrink-0 rounded object-cover ring-1 ring-line" />
+    <img src={url} alt="" className="h-7 w-7 shrink-0 rounded-md object-cover ring-1 ring-line" />
   ) : (
-    <span className="h-7 w-7 shrink-0 rounded bg-line/60" aria-hidden="true" />
+    <span className="h-7 w-7 shrink-0 rounded-md bg-line/60" aria-hidden="true" />
   );
 }
 
@@ -179,44 +179,36 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
           type="button"
           onClick={toggle}
           aria-expanded={expanded}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-1 py-0.5 text-left hover:bg-paper"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left hover:bg-paper"
           title={att.filename}
         >
-          <span className="w-3 shrink-0 text-[10px] text-muted">{expanded ? '▾' : '▸'}</span>
+          <Caret open={expanded} />
           <FolderIcon />
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink">{att.filename}</span>
         </button>
-        <Tag tone="accent" className="px-1.5 py-0 text-[10px]">Drive folder</Tag>
+        <Tag tone="accent">Drive folder</Tag>
         {att.tags?.map((t) => (
-          <Tag key={t} className="px-1.5 py-0 text-[10px]">{t}</Tag>
+          <Tag key={t}>{t}</Tag>
         ))}
         <a
           href={driveUrl}
           target="_blank"
           rel="noreferrer"
-          className="shrink-0 text-[11px] font-medium text-teal hover:underline"
+          className="shrink-0 text-2xs font-medium text-brand hover:underline"
         >
           Open in Drive ↗
         </a>
         {canWrite && (
-          <button
-            type="button"
-            onClick={() => onRemove(att)}
-            aria-label={`Unlink folder ${att.filename}`}
-            title="Unlink folder"
-            className="ml-0.5 rounded px-1.5 py-0.5 text-xs text-muted hover:bg-rose-50 hover:text-rose-700"
-          >
-            ×
-          </button>
+          <IconButton icon="close" label={`Unlink folder ${att.filename}`} tone="danger" onClick={() => onRemove(att)} className="ml-0.5" />
         )}
       </div>
 
       {expanded && (
-        <div className="ml-5 mt-1.5 rounded border border-line bg-paper/50 px-2.5 py-2">
+        <div className="ml-5 mt-1.5 rounded-md border border-line bg-paper/50 px-2.5 py-2">
           {!isOwner ? (
             <p className="text-xs text-muted">
               Only the owner can browse Drive folder contents here.{' '}
-              <a href={driveUrl} target="_blank" rel="noreferrer" className="text-teal underline">
+              <a href={driveUrl} target="_blank" rel="noreferrer" className="text-brand underline">
                 Open in Drive ↗
               </a>
             </p>
@@ -225,24 +217,24 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
           ) : error ? (
             <div className="space-y-1 text-xs text-rose-700">
               <p>{error}</p>
-              <button type="button" onClick={loadFolder} className="font-medium text-teal underline">
+              <TextButton onClick={loadFolder}>
                 Try again
-              </button>
+              </TextButton>
             </div>
           ) : !contents?.length ? (
             <div className="flex items-center justify-between text-xs text-muted">
               <span>No files found in this folder.</span>
-              <button type="button" onClick={loadFolder} className="text-teal hover:underline">
+              <TextButton onClick={loadFolder}>
                 Refresh
-              </button>
+              </TextButton>
             </div>
           ) : (
             <div>
-              <div className="mb-1 flex items-center justify-between text-[11px] text-muted">
+              <div className="mb-1 flex items-center justify-between text-2xs text-muted">
                 <span>{contents.length} item{contents.length === 1 ? '' : 's'}</span>
-                <button type="button" onClick={loadFolder} className="text-teal hover:underline">
+                <TextButton onClick={loadFolder}>
                   Refresh
-                </button>
+                </TextButton>
               </div>
               <ul className="max-h-48 divide-y divide-line/70 overflow-y-auto">
                 {contents.map((item) => {
@@ -254,17 +246,17 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
                       : `https://drive.google.com/file/d/${encodeURIComponent(item.id)}/view`);
                   return (
                     <li key={item.id} className="flex items-center gap-2 py-1 text-xs">
-                      {subFolder ? <FolderIcon className="h-3.5 w-3.5 text-teal" /> : <FileIcon className="h-3.5 w-3.5 text-muted" />}
+                      {subFolder ? <FolderIcon className="h-3.5 w-3.5 text-brand" /> : <FileIcon className="h-3.5 w-3.5 text-muted" />}
                       <a
                         href={href}
                         target="_blank"
                         rel="noreferrer"
                         title={item.name}
-                        className="min-w-0 flex-1 truncate font-medium text-teal hover:underline"
+                        className="min-w-0 flex-1 truncate font-medium text-brand hover:underline"
                       >
                         {item.name}
                       </a>
-                      <span className="shrink-0 text-[11px] tabular-nums text-muted">
+                      <span className="shrink-0 text-2xs tabular-nums text-muted">
                         {[subFolder ? 'Folder' : formatSize(item.size), item.modifiedTime ? dayMonth(item.modifiedTime.slice(0, 10)) : null]
                           .filter(Boolean)
                           .join(' · ')}
@@ -471,12 +463,12 @@ export function RecordFiles({
 
   const count = rows.length;
   const wrapperClass = compact
-    ? 'rounded-lg border border-line bg-white p-2.5'
-    : 'rounded-lg border border-line bg-white p-2.5 sm:p-3';
+    ? 'panel-inset p-2.5'
+    : 'panel-inset p-2.5 sm:p-3';
 
   return (
     <section
-      className={cx(wrapperClass, dragging && 'border-teal bg-teal-soft/20')}
+      className={cx(wrapperClass, dragging && 'border-brand bg-brand-soft/20')}
       onDragOver={(e) => {
         if (!canWrite) return;
         e.preventDefault();
@@ -491,9 +483,9 @@ export function RecordFiles({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
-          <h3 className="truncate text-xs font-semibold uppercase tracking-wide text-ink">{title}</h3>
+          <Heading size="label" className="truncate">{title}</Heading>
           {count > 0 && (
-            <span className="rounded-full bg-paper px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted">
+            <span className="rounded-full bg-paper px-1.5 py-0.5 text-2xs font-medium tabular-nums text-muted">
               {count}
             </span>
           )}
@@ -513,24 +505,16 @@ export function RecordFiles({
                 </Button>
               </>
             )}
-            <button
-              type="button"
-              onClick={() => setShowTags((v) => !v)}
-              className={cx(
-                'rounded px-1.5 py-1 text-[11px] font-medium transition',
-                showTags || tags.trim() ? 'bg-teal-soft text-teal' : 'text-muted hover:bg-paper hover:text-ink',
-              )}
+            <Chip active={Boolean(showTags || tags.trim())} onClick={() => setShowTags((v) => !v)} 
               title="Add tags to uploaded or linked items"
-            >
-              + Tag
-            </button>
+            >Tags</Chip>
             <input ref={inputRef} type="file" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
           </div>
         )}
       </div>
 
       {canWrite && recordType === 'deal' && (
-        <div className="mt-1.5 flex items-center gap-3 text-xs text-teal">
+        <div className="mt-1.5 flex items-center gap-3 text-xs text-brand">
           <label className="cursor-pointer hover:underline">
             Take photo
             <input className="hidden" type="file" accept="image/*" capture="environment" onChange={(e) => upload(e.target.files)} />
@@ -544,13 +528,13 @@ export function RecordFiles({
 
       {canWrite && showTags && (
         <div className="mt-2 flex items-center gap-2">
-          <input
+          <Input size="sm"
             type="text"
             aria-label="Tags for new files"
             placeholder="Tags (comma-separated, e.g. certificate, gas)"
             value={tags}
             onChange={(e) => setTags(e.target.value)}
-            className="h-7 min-w-0 flex-1 rounded-md border border-line bg-paper/60 px-2 text-xs text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none"
+            className="min-w-0 flex-1"
           />
         </div>
       )}
@@ -563,13 +547,13 @@ export function RecordFiles({
             linkFolderId(folderUrl);
           }}
         >
-          <input
+          <Input size="sm"
             type="text"
             aria-label="Google Drive folder URL or ID"
             placeholder="Paste Google Drive folder URL or ID…"
             value={folderUrl}
             onChange={(e) => setFolderUrl(e.target.value)}
-            className="h-7 min-w-0 flex-1 rounded border border-line bg-white px-2 text-xs text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none"
+            className="min-w-0 flex-1"
           />
           <Button type="submit" size="sm" variant="primary" disabled={busy || !folderUrl.trim()}>
             Link folder
@@ -577,21 +561,14 @@ export function RecordFiles({
           <Button size="sm" onClick={() => setSharedMode('folder')}>
             Browse shared
           </Button>
-          <button
-            type="button"
-            onClick={() => setShowFolderInput(false)}
-            className="px-1 text-xs text-muted hover:text-ink"
-            aria-label="Close folder input"
-          >
-            ✕
-          </button>
+          <IconButton icon="close" label="Close folder input" onClick={() => setShowFolderInput(false)} />
         </form>
       )}
 
       {canWrite && session.isOwner && drive.data && !driveConnected && (
-        <p className="mt-1.5 text-[11px] text-muted">
+        <p className="mt-1.5 text-2xs text-muted">
           Drop files here to upload, or{' '}
-          <a className="text-teal underline" href="#/settings/drive">
+          <a className="text-brand underline" href="#/settings/drive">
             connect Google Drive
           </a>
           .
@@ -599,15 +576,13 @@ export function RecordFiles({
       )}
 
       {canWrite && session.isOwner && driveConnected && !showFolderInput && (
-        <div className="mt-1 flex items-center justify-between text-[11px] text-muted">
+        <div className="mt-1 flex items-center justify-between text-2xs text-muted">
           <span>Drop files anywhere on this box</span>
-          <button
-            type="button"
+          <TextButton
             onClick={() => setShowFolderInput(true)}
-            className="text-teal hover:underline"
           >
             Paste folder URL/ID
-          </button>
+          </TextButton>
         </div>
       )}
 
@@ -618,13 +593,13 @@ export function RecordFiles({
       )}
 
       {(count > 2 || q) && (
-        <input
+        <Input size="sm"
           type="search"
           aria-label="Search inside documents"
           placeholder="Search inside documents…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="mt-2 h-8 w-full rounded-md border border-line bg-paper/70 px-2.5 text-xs placeholder:text-muted/70 focus:border-teal focus:bg-white focus:outline-none"
+          className="mt-2 w-full"
         />
       )}
 
@@ -634,18 +609,16 @@ export function RecordFiles({
             <ul className="divide-y divide-line">
               {found.map((h) => (
                 <li key={h.id} className="py-1.5">
-                  <button
-                    type="button"
-                    className="text-left text-xs font-medium text-teal hover:underline"
+                  <TextButton className="text-left"
                     onClick={() => openAttachment(h).catch((e) => setError(e.message))}
                   >
                     {h.filename}
-                  </button>
+                  </TextButton>
                   {h.record_type !== recordType && (
-                    <span className="ml-1.5 text-[11px] text-muted">from {h.record_type}</span>
+                    <span className="ml-1.5 text-2xs text-muted">from {h.record_type}</span>
                   )}
                   {h.passages?.slice(0, 2).map((p, i) => (
-                    <p key={i} className="mt-0.5 line-clamp-2 text-[11px] text-muted">
+                    <p key={i} className="mt-0.5 line-clamp-2 text-2xs text-muted">
                       …{p}…
                     </p>
                   ))}
@@ -671,50 +644,40 @@ export function RecordFiles({
               ) : (
                 <li key={a.id} className="flex items-center gap-2 py-1.5">
                   <CompactThumb att={a} />
-                  <button
-                    type="button"
-                    title={a.filename}
-                    className="min-w-0 flex-1 truncate text-left text-xs font-medium text-teal hover:underline"
+                  <TextButton
+                    title={a.filename} className="min-w-0 flex-1 truncate text-left"
                     onClick={() => openFileItem(a).catch((e) => setError(e.message))}
                   >
                     {a.filename}
-                  </button>
+                  </TextButton>
                   <div className="flex shrink-0 items-center gap-1">
                     {a.tags?.filter((t) => t !== tag).map((t) => (
-                      <Tag key={t} className="px-1.5 py-0 text-[10px]">{t}</Tag>
+                      <Tag key={t}>{t}</Tag>
                     ))}
                     {a.storage === 'gdrive-link' ? (
-                      <Tag tone="accent" className="px-1.5 py-0 text-[10px]" title="Linked from your Google Drive">
+                      <Tag tone="accent" title="Linked from your Google Drive">
                         From Drive
                       </Tag>
                     ) : (
                       a.drive_file_id && (
-                        <Tag tone="success" className="px-1.5 py-0 text-[10px]" title="A copy is in Google Drive">
+                        <Tag tone="success" title="A copy is in Google Drive">
                           Drive
                         </Tag>
                       )
                     )}
                     {a.text_status === 'ocr_pending' && (
-                      <Tag className="px-1.5 py-0 text-[10px]">Reading…</Tag>
+                      <Tag>Reading…</Tag>
                     )}
                     {a.text_status === 'no_text' && (
-                      <Tag className="px-1.5 py-0 text-[10px]">No text</Tag>
+                      <Tag>No text</Tag>
                     )}
                   </div>
-                  <span className="hidden shrink-0 text-[11px] tabular-nums text-muted sm:inline">
+                  <span className="hidden shrink-0 text-2xs tabular-nums text-muted sm:inline">
                     {formatSize(a.size) ? `${formatSize(a.size)} · ` : ''}
                     {a.created_at ? dayMonth(a.created_at.slice(0, 10)) : ''}
                   </span>
                   {canWrite && (
-                    <button
-                      type="button"
-                      onClick={() => remove(a)}
-                      aria-label={`Delete ${a.filename}`}
-                      title="Delete"
-                      className="rounded px-1.5 py-0.5 text-xs text-muted hover:bg-rose-50 hover:text-rose-700"
-                    >
-                      ×
-                    </button>
+                    <IconButton icon="close" label={`Delete ${a.filename}`} tone="danger" onClick={() => remove(a)} />
                   )}
                 </li>
               ),
@@ -787,29 +750,8 @@ function SharedDriveModal({ onClose, onPick, onPickFolder, initialKind = 'file' 
     <Modal open title="Google Drive files & folders" onClose={onClose}>
       <div className="space-y-3 text-left">
         <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex rounded-md border border-line bg-paper p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => {
-                setKind('file');
-                search({});
-              }}
-              className={cx('rounded px-2.5 py-1 font-medium', kind === 'file' ? 'bg-ink text-white' : 'text-muted')}
-            >
-              Files
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setKind('folder');
-                search({});
-              }}
-              className={cx('rounded px-2.5 py-1 font-medium', kind === 'folder' ? 'bg-ink text-white' : 'text-muted')}
-            >
-              Folders
-            </button>
-          </div>
-          <a className="text-xs text-teal underline" href="#/settings/drive">
+          <Segmented size="sm" label="Show" value={kind} onChange={(k) => { setKind(k); search({}); }} options={[{ value: 'file', label: 'Files' }, { value: 'folder', label: 'Folders' }]} />
+          <a className="text-xs text-brand underline" href="#/settings/drive">
             Drive settings
           </a>
         </div>

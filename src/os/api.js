@@ -38,6 +38,10 @@ export async function request(method, path, body, { query, cfg = getServerConfig
   if (method !== 'GET' && /^\/api\/(?:properties|property-ownership|investor\/complete|import)(?:\/|$)/.test(path)) {
     window.dispatchEvent(new Event('nectar:properties'));
   }
+  // A change here may have started a recipe action that can still be paused (Countdowns.jsx).
+  if (method !== 'GET' && /^\/api\/(?:runs|recipes|approvals|email|calls|tasks|deals)(?:\/|$)/.test(path)) {
+    window.dispatchEvent(new Event('nectar:actions'));
+  }
   return data;
 }
 
@@ -100,12 +104,31 @@ export async function openFile(path) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
+// The last reply for screens that ask to be remembered, so going back to one shows it at once
+// while a fresh copy loads. Held in memory only, and separately for each sign-in.
+const remembered = new Map();
+const REMEMBER = 30;
+const memoryKey = (key) => `${getServerConfig().token || ''}|${key}`;
+function remember(key, data) {
+  remembered.delete(memoryKey(key));
+  remembered.set(memoryKey(key), data);
+  if (remembered.size > REMEMBER) remembered.delete(remembered.keys().next().value);
+}
+/** A dropped connection or server fault says nothing about the data already on screen. */
+const temporary = (error) => error instanceof ApiError && (error.status === 0 || error.status >= 500);
+
 /**
  * Loads data and reloads when `key` changes. `loader` returns a promise.
+ * With `{ remember: true }` the last reply for that key is shown straight away while it reloads;
+ * the key must then be unique across the app.
  * Returns { data, error, loading, refreshing, reload, setData }.
  */
-export function useLoad(loader, key) {
-  const [state, setState] = useState({ data: null, error: null, loading: true });
+export function useLoad(loader, key, { remember: keep = false } = {}) {
+  const recall = () => (keep ? remembered.get(memoryKey(key)) ?? null : null);
+  const [state, setState] = useState(() => {
+    const data = recall();
+    return { key, data, error: null, loading: data === null, refreshing: data !== null };
+  });
   const loaderRef = useRef(loader);
   loaderRef.current = loader;
   const requestId = useRef(0);
@@ -113,22 +136,31 @@ export function useLoad(loader, key) {
     const id = ++requestId.current;
     // Loading means "nothing to show yet": a reload keeps the old data on screen, without a flash.
     setState((s) => {
-      const kept = Object.is(s.key, key) ? s.data : null;
+      const kept = Object.is(s.key, key) && s.data !== null ? s.data : recall();
       return { key, data: kept, loading: kept === null, refreshing: kept !== null, error: null };
     });
     try {
       const data = await loaderRef.current();
-      if (id === requestId.current) setState({ key, data, error: null, loading: false });
+      if (id !== requestId.current) return;
+      if (keep) remember(key, data);
+      setState({ key, data, error: null, loading: false });
     } catch (error) {
-      if (id === requestId.current) setState({ key, data: null, error, loading: false });
+      if (id !== requestId.current) return;
+      if (keep && !temporary(error)) remembered.delete(memoryKey(key));
+      setState((s) => ({ key, data: keep && temporary(error) ? s.data : null, error, loading: false }));
     }
-  }, [key]);
+  }, [key, keep]);
   useEffect(() => {
     run();
     return () => { requestId.current += 1; };
   }, [run]);
-  const setData = useCallback((fn) => setState((s) => ({ ...s, data: typeof fn === 'function' ? fn(s.data) : fn })), []);
-  const visible = Object.is(key, state.key) ? state : { data: null, loading: true, error: null };
+  const setData = useCallback((fn) => setState((s) => {
+    const data = typeof fn === 'function' ? fn(s.data) : fn;
+    if (keep) remember(key, data);
+    return { ...s, data };
+  }), [key, keep]);
+  const recalled = Object.is(key, state.key) ? null : recall();
+  const visible = Object.is(key, state.key) ? state : { data: recalled, loading: recalled === null, error: null };
   return { ...visible, reload: run, setData };
 }
 

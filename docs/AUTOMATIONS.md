@@ -412,6 +412,12 @@ For a direct Hermes mail webhook set `MAIL_WEBHOOK_URL`. Return JSON with `mailb
 
 In Recipes create a sequence, insert register fields, choose an automatic start and lead time. The trigger runs on the matching London date across the portfolio. Select a specific recipient for loans and insurance. Compliance and tenancy sequences can use the linked agent. Each communication in the sequence needs approval. Resolve missing inputs from Today and start manually if the trigger date has passed. Built-in examples are excluded from automatic live starts. Duplicate and review an example before enabling its trigger, replacing all sample recipients.
 
+### Following repairs
+No workflow needed: the server checks open repairs hourly and whenever mail arrives. It relies on email
+being fetched and on the approved-email sender reporting back to `/api/approvals/:id/complete`, because
+a job moves on when a message is sent, not when it is approved. Days, photos and tolerance are in
+Settings › Rules and thresholds; wording is there too, under Message wording.
+
 ### Reverse proxy (Nginx Proxy Manager)
 Expose **ONLY** `/webhooks/*` over public HTTPS so Vapi and Twilio can reach NectarOS. Keep `/api/*` private on your LAN or VPN:
 - `POST /webhooks/calls/vapi` — verified via `X-Vapi-Secret` (`VAPI_WEBHOOK_SECRET`; unsigned requests return `401`).

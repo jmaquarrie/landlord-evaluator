@@ -1,6 +1,6 @@
 // Project review (planned vs actual), incorporation check (Finance), viewing checklist editor (Settings).
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextArea, TextInput, cx, TextButton, DataTable, Input, Picker } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -42,25 +42,25 @@ export function ProjectReview({ p, canWrite, onSaved }) {
       {x && (
         <>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs text-muted"><th className="py-1 font-medium" /><th className="text-right font-medium">Planned</th><th className="text-right font-medium">Actual</th><th className="text-right font-medium">Difference</th></tr></thead>
+            <DataTable flush>
+              <thead><tr><th /><th className="text-right">Planned</th><th className="text-right">Actual</th><th className="text-right">Difference</th></tr></thead>
               <tbody>
                 {x.rows.map((row) => {
                   const f = FORMAT[row.key] || g;
                   return (
-                    <tr key={row.key} className="border-t border-line tabular-nums">
-                      <td className="py-2">{row.label}</td>
+                    <tr key={row.key} className="tabular-nums">
+                      <td>{row.label}</td>
                       <td className="text-right">{f(row.planned)}</td>
                       <td className="text-right">{f(row.actual)}</td>
-                      <td className={cx('text-right font-medium', row.better === true && 'text-teal', row.better === false && 'text-orange-700')}>
+                      <td className={cx('text-right font-medium', row.better === true && 'text-emerald-700', row.better === false && 'text-rose-700')}>
                         {row.diff == null ? '—' : `${row.diff > 0 ? '+' : ''}${row.key === 'monthsToRefi' ? row.diff : g(row.diff)}${row.diffPercent != null ? ` (${row.diffPercent > 0 ? '+' : ''}${row.diffPercent}%)` : ''}`}
                       </td>
                     </tr>
                   );
                 })}
-                {x.leftIn != null && <tr className="border-t border-line font-semibold tabular-nums"><td className="py-2">Money left in now</td><td /><td className="text-right">{g(x.leftIn)}</td><td /></tr>}
+                {x.leftIn != null && <tr className="font-semibold tabular-nums"><td>Money left in now</td><td /><td className="text-right">{g(x.leftIn)}</td><td /></tr>}
               </tbody>
-            </table>
+            </DataTable>
           </div>
           {x.points.length > 0 && <ul className="mt-4 list-disc space-y-1 pl-5 text-sm">{x.points.map((t) => <li key={t}>{t}</li>)}</ul>}
           {x.missing.length > 0 && <p className="mt-3 text-xs text-muted">For a fuller review add {x.missing.join('; ')}.</p>}
@@ -71,10 +71,10 @@ export function ProjectReview({ p, canWrite, onSaved }) {
           {!p.deal_id && (
             <label className="text-sm sm:col-span-2">
               <span className="mb-1 block text-xs font-medium text-muted">Deal this project came from</span>
-              <select className="h-10 w-full rounded-lg border border-line bg-white px-2" value="" onChange={(e) => e.target.value && save({ deal_id: e.target.value })}>
+              <Picker className="w-full" value="" onChange={(e) => e.target.value && save({ deal_id: e.target.value })}>
                 <option value="">Choose a deal…</option>
                 {deals.map((d) => <option key={d.id} value={d.id}>{d.address}</option>)}
-              </select>
+              </Picker>
             </label>
           )}
           <TextInput label="Refinanced on" type="date" value={form.refinancedOn || ''} onChange={(v) => setForm({ ...form, refinancedOn: v || undefined })} />
@@ -98,19 +98,19 @@ export function RefurbHistoryCard() {
     <Card title="What your refurbs cost" info="Real prices, used by the refurb estimator">
       <div className="flex flex-wrap gap-2 text-sm">
         {x.perM2 != null && <Tag tone="accent">{g(x.perM2)}/m² typical</Tag>}
-        {x.overrunPercent != null && <Tag tone={x.overrunPercent > 0 ? 'warning' : 'success'}>{x.overrunPercent > 0 ? `${x.overrunPercent}% over plan` : `${Math.abs(x.overrunPercent)}% under plan`} typical</Tag>}
+        {x.overrunPercent != null && <Tag tone={x.overrunPercent> 0 ? 'warning' : 'success'}>{x.overrunPercent > 0 ? `${x.overrunPercent}% over plan` : `${Math.abs(x.overrunPercent)}% under plan`} typical</Tag>}
         {Object.entries(x.jobs).map(([k, v]) => <Tag key={k}>{LINE_ITEMS.find((i) => i.id === k)?.label}: {g(v.value)}{v.perM2 ? '/m²' : ''}</Tag>)}
       </div>
       {x.completed?.overrunPercent>assumptions.refurb.contingencyPct*100 && <div className="my-3 text-sm">
         Median overrun for {x.completed.withPlan} finished projects with saved appraisals was {x.completed.overrunPercent}%. Your current contingency is {(assumptions.refurb.contingencyPct*100).toFixed(1)}%.
         <Button onClick={()=>setAssumptions({refurb:{contingencyPct:x.completed.overrunPercent/100}})}>Use {x.completed.overrunPercent}% for deals using defaults</Button>
       </div>}
-      <table className="mt-4 w-full text-sm">
-        <thead><tr className="text-left text-xs text-muted"><th className="py-1 font-medium">Project</th><th className="text-right font-medium">Spent</th><th className="text-right font-medium">£/m²</th><th className="text-right font-medium">vs plan</th></tr></thead>
+      <DataTable flush className="mt-4">
+        <thead><tr><th>Project</th><th className="text-right">Spent</th><th className="text-right">£/m²</th><th className="text-right">vs plan</th></tr></thead>
         <tbody>{x.rows.map((r) => (
-          <tr key={r.id} className="border-t border-line tabular-nums"><td className="py-1.5"><a className="hover:underline" href={`#/project/${r.id}`}>{r.name}</a></td><td className="text-right">{g(r.spend)}</td><td className="text-right">{r.perM2 != null ? g(r.perM2) : '—'}</td><td className="text-right">{r.overrunPercent != null ? `${r.overrunPercent > 0 ? '+' : ''}${r.overrunPercent}%` : '—'}</td></tr>
+          <tr key={r.id} className="tabular-nums"><td><a className="hover:underline" href={`#/project/${r.id}`}>{r.name}</a></td><td className="text-right">{g(r.spend)}</td><td className="text-right">{r.perM2 != null ? g(r.perM2) : '—'}</td><td className="text-right">{r.overrunPercent != null ? `${r.overrunPercent > 0 ? '+' : ''}${r.overrunPercent}%` : '—'}</td></tr>
         ))}</tbody>
-      </table>
+      </DataTable>
     </Card>
   );
 }
@@ -127,10 +127,10 @@ export function Incorporation() {
   if (!x.properties.length) return <Notice>No properties held in personal names. This check compares personal ownership with a company.</Notice>;
   return (
     <div className="space-y-3 sm:space-y-4">
-      <div className="rounded-xl border border-line bg-white p-3 sm:p-4 text-ink shadow-card">
+      <div className="panel p-3 sm:p-4 text-ink">
         <div className="text-xs font-medium text-muted">If every personally held property moved into a company</div>
         <div className="mt-1 font-display text-2xl font-bold text-ink">
-          {x.totals.saving >= 0 ? <>About <span className="text-teal">{g(x.totals.saving)} a year</span> better off</> : <>About <span className="text-rose-700">{g(-x.totals.saving)} a year</span> worse off</>}
+          {x.totals.saving >= 0 ? <>About <span className="text-emerald-700">{g(x.totals.saving)} a year</span> better off</> : <>About <span className="text-rose-700">{g(-x.totals.saving)} a year</span> worse off</>}
           {' '}for a one-off {g(x.totals.oneOff)}
         </div>
         <div className="mt-1 text-sm text-muted">{x.extractPercent ? `Taking ${x.extractPercent}% out as dividends.` : 'Leaving the profit in the company.'} Change this in Settings › Rules › Incorporation.</div>
@@ -140,18 +140,18 @@ export function Incorporation() {
           <Card key={p.property_id} title={p.name} subtitle={`${p.entity}${p.owners ? ` · ${p.owners.map((o) => `${o.name} ${Math.round(o.share * 1000) / 10}%`).join(', ')}` : ''}`}>
             {p.missing ? <p className="text-sm text-muted">Add {p.missing.join(' and ')} to compare.</p> : (
               <>
-                <table className="w-full text-sm tabular-nums">
-                  <thead><tr className="text-left text-xs text-muted"><th className="py-1 font-medium">A year</th><th className="text-right font-medium">Personal</th><th className="text-right font-medium">Company</th></tr></thead>
+                <DataTable flush className="tabular-nums">
+                  <thead><tr><th>A year</th><th className="text-right">Personal</th><th className="text-right">Company</th></tr></thead>
                   <tbody>
-                    <tr className="border-t border-line"><td className="py-1.5">Rent less running costs</td><td className="text-right">{g(p.yearly.rent - p.yearly.costs)}</td><td className="text-right">{g(p.yearly.rent - p.yearly.costs)}</td></tr>
-                    <tr className="border-t border-line"><td className="py-1.5">Mortgage interest</td><td className="text-right">{g(-p.yearly.interest)}</td><td className="text-right">{g(-p.yearly.interestCompany)}</td></tr>
-                    <tr className="border-t border-line"><td className="py-1.5">Company running costs</td><td className="text-right">—</td><td className="text-right">{g(-p.yearly.companyRunning)}</td></tr>
-                    <tr className="border-t border-line"><td className="py-1.5">Tax</td><td className="text-right">{g(-p.yearly.personalTax)}</td><td className="text-right">{g(-(p.yearly.corporationTax + p.yearly.dividendTax))}</td></tr>
-                    <tr className="border-t border-line font-semibold"><td className="py-1.5">Kept</td><td className="text-right">{g(p.yearly.personalKeep)}</td><td className="text-right">{g(p.yearly.companyKeep)}</td></tr>
+                    <tr><td>Rent less running costs</td><td className="text-right">{g(p.yearly.rent - p.yearly.costs)}</td><td className="text-right">{g(p.yearly.rent - p.yearly.costs)}</td></tr>
+                    <tr><td>Mortgage interest</td><td className="text-right">{g(-p.yearly.interest)}</td><td className="text-right">{g(-p.yearly.interestCompany)}</td></tr>
+                    <tr><td>Company running costs</td><td className="text-right">—</td><td className="text-right">{g(-p.yearly.companyRunning)}</td></tr>
+                    <tr><td>Tax</td><td className="text-right">{g(-p.yearly.personalTax)}</td><td className="text-right">{g(-(p.yearly.corporationTax + p.yearly.dividendTax))}</td></tr>
+                    <tr className="font-semibold"><td>Kept</td><td className="text-right">{g(p.yearly.personalKeep)}</td><td className="text-right">{g(p.yearly.companyKeep)}</td></tr>
                   </tbody>
-                </table>
+                </DataTable>
                 <div className="mt-4 flex flex-wrap gap-1.5 text-xs">
-                  <Tag tone={p.yearly.saving > 0 ? 'success' : 'neutral'}>{p.yearly.saving >= 0 ? `${g(p.yearly.saving)} a year better in a company` : `${g(-p.yearly.saving)} a year better as it is`}</Tag>
+                  <Tag tone={p.yearly.saving> 0 ? 'success' : 'neutral'}>{p.yearly.saving >= 0 ? `${g(p.yearly.saving)} a year better in a company` : `${g(-p.yearly.saving)} a year better as it is`}</Tag>
                   <Tag>Moving costs {g(p.oneOff.total)}</Tag>
                   {p.paybackYears != null && <Tag tone={p.paybackYears <= 10 ? 'accent' : 'warning'}>Pays back in {p.paybackYears} years</Tag>}
                 </div>
@@ -176,7 +176,6 @@ export function ViewingChecklistEditor() {
   const [rows, setRows] = useState(current);
   const dirty = JSON.stringify(rows) !== JSON.stringify(current);
   const set = (i, patch) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
-  const input = 'h-8 w-full rounded-md border border-line bg-white px-2 text-sm';
   const save = () => setSettings({
     viewingChecklist: rows.filter((q) => q.label?.trim()).map((q, i) => ({ ...q, key: q.key || `q${Date.now().toString(36)}${i}`, label: q.label.trim(), section: q.section?.trim() || 'Checks' })),
   });
@@ -184,28 +183,28 @@ export function ViewingChecklistEditor() {
     <Card title="Viewing checklist"
       actions={dirty && <Button variant="primary" onClick={save}>Save checklist</Button>}>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead><tr className="text-left text-xs text-muted"><th className="py-1 pr-2 font-medium">Section</th><th className="pr-2 font-medium">Question</th><th className="pr-2 font-medium">Refurb item</th><th /></tr></thead>
+        <DataTable flush>
+          <thead><tr><th>Section</th><th>Question</th><th>Refurb item</th><th /></tr></thead>
           <tbody>
             {rows.map((q, i) => (
               <tr key={q.key || i}>
-                <td className="py-1 pr-2"><input aria-label="Section" className={input} value={q.section || ''} onChange={(e) => set(i, { section: e.target.value })} /></td>
-                <td className="pr-2"><input aria-label="Question" className={input} value={q.label || ''} onChange={(e) => set(i, { label: e.target.value })} /></td>
-                <td className="pr-2">
-                  <select aria-label="Refurb item" className={input} value={q.job || ''} onChange={(e) => set(i, { job: e.target.value || undefined })}>
+                <td><Input aria-label="Section" className="w-full" value={q.section || ''} onChange={(e) => set(i, { section: e.target.value })} /></td>
+                <td><Input aria-label="Question" className="w-full" value={q.label || ''} onChange={(e) => set(i, { label: e.target.value })} /></td>
+                <td>
+                  <Picker aria-label="Refurb item" className="w-full" value={q.job || ''} onChange={(e) => set(i, { job: e.target.value || undefined })}>
                     <option value="">None</option>
                     {LINE_ITEMS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-                  </select>
+                  </Picker>
                 </td>
-                <td><button type="button" className="text-xs text-muted underline" onClick={() => setRows((r) => r.filter((_, j) => j !== i))}>Remove</button></td>
+                <td><TextButton tone="muted" onClick={() => setRows((r) => r.filter((_, j) => j !== i))}>Remove</TextButton></td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       </div>
       <div className="mt-2 flex gap-4">
-        <button type="button" className="text-sm font-medium text-teal underline" onClick={() => setRows((r) => [...r, { section: r.at(-1)?.section || 'Checks', label: '' }])}>Add a question</button>
-        <button type="button" className="text-sm text-muted underline" onClick={() => setRows(DEFAULT_VIEWING_CHECKLIST)}>Back to the built-in list</button>
+        <TextButton onClick={() => setRows((r) => [...r, { section: r.at(-1)?.section || 'Checks', label: '' }])}>Add a question</TextButton>
+        <TextButton tone="muted" onClick={() => setRows(DEFAULT_VIEWING_CHECKLIST)}>Back to the built-in list</TextButton>
       </div>
     </Card>
   );

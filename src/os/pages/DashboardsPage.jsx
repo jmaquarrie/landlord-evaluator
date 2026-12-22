@@ -3,7 +3,7 @@ import {closedByDefault} from '../../lib/dealRetention.js';
 // user-created Custom Dashboards housing saved custom reports.
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, cx, TextButton, IconButton, Chip, DataTable, Input } from '../../components/ui.jsx';
 import { dealStages } from '../../lib/defaults.js';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
@@ -87,23 +87,23 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
     <Card
       title="Sales & pipeline completion"
       subtitle={rawActiveValue > 0 ? `Weighted against ${gbp(rawActiveValue)} active gross value` : 'Weighted by stage completion %'}
-      actions={<a href="#/deals" className="text-xs font-medium text-teal hover:underline">Pipeline →</a>}
+      actions={<a href="#/deals" className="text-xs font-medium text-brand hover:underline">Pipeline</a>}
     >
       <div className={compact ? 'grid grid-cols-2 gap-1.5' : 'grid grid-cols-2 gap-1.5 sm:grid-cols-4'}>
         <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-[10.5px] font-medium text-muted">Active deals</div>
+          <div className="truncate text-2xs font-medium text-muted">Active deals</div>
           <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">{activeCount}</div>
         </div>
         <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-[10.5px] font-medium text-muted">Weighted pipeline</div>
-          <div className="font-display text-lg font-bold leading-tight tabular-nums text-teal">{gbp(weightedValue)}</div>
+          <div className="truncate text-2xs font-medium text-muted">Weighted pipeline</div>
+          <div className="font-display text-lg font-bold leading-tight tabular-nums text-brand">{gbp(weightedValue)}</div>
         </div>
         <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-[10.5px] font-medium text-muted">Closed deals</div>
+          <div className="truncate text-2xs font-medium text-muted">Closed deals</div>
           <div className="font-display text-lg font-bold leading-tight tabular-nums text-ink">{closedCount}</div>
         </div>
         <div className="rounded-lg border border-line/80 bg-paper/70 px-2.5 py-1.5">
-          <div className="truncate text-[10.5px] font-medium text-muted">Won deals</div>
+          <div className="truncate text-2xs font-medium text-muted">Won deals</div>
           <div className="font-display text-lg font-bold leading-tight tabular-nums text-emerald-700">{wonCount}</div>
         </div>
       </div>
@@ -116,9 +116,9 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
               <div className="flex items-center justify-between gap-2 text-xs">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span className="truncate font-medium text-ink">{r.stage}</span>
-                  <span className="shrink-0 text-[10.5px] tabular-nums text-muted">{r.completionPct}%</span>
-                  {r.won && <Tag tone="success" className="py-0 text-[9.5px]">Won</Tag>}
-                  {!r.won && r.closed && <Tag tone="neutral" className="py-0 text-[9.5px]">Closed</Tag>}
+                  <span className="shrink-0 text-2xs tabular-nums text-muted">{r.completionPct}%</span>
+                  {r.won && <Tag tone="success">Won</Tag>}
+                  {!r.won && r.closed && <Tag tone="neutral">Closed</Tag>}
                 </div>
                 <span className="shrink-0 tabular-nums text-muted">
                   <strong className="font-semibold text-ink">{r.count}</strong>
@@ -129,7 +129,7 @@ export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = n
                 <div
                   className={cx(
                     'h-full rounded-full transition-all',
-                    r.won ? 'bg-emerald-600' : r.closed ? 'bg-muted/40' : 'bg-teal',
+                    r.won ? 'bg-emerald-600' : r.closed ? 'bg-muted/40' : 'bg-brand',
                   )}
                   style={{ width: `${widthPct}%` }}
                 />
@@ -211,9 +211,9 @@ function DashboardsRouter({ id }) {
           {session.isOwner && (
             <>
               {' · '}
-              <button type="button" onClick={() => setCreateOpen(true)} className="font-medium underline">
+              <TextButton tone="inherit" onClick={() => setCreateOpen(true)}>
                 Create a new dashboard
-              </button>
+              </TextButton>
             </>
           )}
         </Notice>
@@ -237,15 +237,11 @@ function DashboardsRouter({ id }) {
 }
 
 function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, isOwner, onNewDashboard }) {
-  const pillClass = (isActive) => cx(
-    'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition',
-    isActive ? 'bg-teal-soft text-teal ring-1 ring-inset ring-teal/30' : 'text-muted hover:bg-paper hover:text-ink',
-  );
 
   const selectValue = activeMode === 'custom' ? (activeCustomId || '') : activeMode;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white px-2.5 py-2 shadow-card">
+    <div className="panel flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
       {/* Mobile dropdown for quick switching when many dashboards exist */}
       <div className="w-full sm:hidden">
         <Select
@@ -260,7 +256,7 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
             { value: 'sales', label: 'Sales', group: 'Built-in' },
             ...customDashboards.map((d) => ({
               value: d.id,
-              label: `${d.is_default ? '★ ' : ''}${d.name} (${d.report_count ?? 0})`,
+              label: `${d.name} (${d.report_count ?? 0})${d.is_default ? ', default' : ''}`,
               group: 'Custom dashboards',
             })),
           ]}
@@ -269,21 +265,15 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
 
       {/* Desktop scrollable pill bar */}
       <nav aria-label="Dashboards" className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto sm:flex">
-        <button type="button" onClick={() => navigate('/dashboards/finance')} className={pillClass(activeMode === 'finance')}>
-          Finance
-        </button>
-        <button type="button" onClick={() => navigate('/dashboards/sales')} className={pillClass(activeMode === 'sales')}>
-          Sales
-        </button>
+        <Chip active={activeMode === 'finance'} onClick={() => navigate('/dashboards/finance')}>Finance</Chip>
+        <Chip active={activeMode === 'sales'} onClick={() => navigate('/dashboards/sales')}>Sales</Chip>
         {customDashboards.length > 0 && <span className="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden="true" />}
         {customDashboards.map((d) => {
           const isActive = activeMode === 'custom' && activeCustomId === d.id;
           return (
-            <button
+            <Chip active={isActive}
               key={d.id}
-              type="button"
               onClick={() => navigate(`/dashboards/${encodeURIComponent(d.id)}`)}
-              className={pillClass(isActive)}
               title={d.description || d.name}
             >
               {d.is_default && (
@@ -292,17 +282,17 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
                 </svg>
               )}
               <span className="max-w-[180px] truncate">{d.name}</span>
-              <span className={cx('rounded-full px-1.5 py-0 text-[10px] font-semibold tabular-nums', isActive ? 'bg-white/80 text-teal' : 'bg-paper text-muted')}>
+              <span className={cx('rounded-full px-1.5 py-0 text-2xs font-semibold tabular-nums', isActive ? 'bg-white/80 text-brand' : 'bg-paper text-muted')}>
                 {d.report_count ?? 0}
               </span>
-            </button>
+            </Chip>
           );
         })}
       </nav>
 
       <div className="flex shrink-0 items-center gap-1.5">
         {isOwner && (
-          <Button size="sm" variant="accent" onClick={onNewDashboard}>+ New dashboard</Button>
+          <Button size="sm" variant="primary" onClick={onNewDashboard}>New dashboard</Button>
         )}
       </div>
     </div>
@@ -365,7 +355,7 @@ function FinanceDashboardView() {
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {WIDGETS.map((w) => (
               <label key={w.id} className="inline-flex items-center gap-2 text-sm">
-                <input type="checkbox" className="h-4 w-4 accent-teal" checked={on(w.id)} onChange={() => toggle(w.id)} />{w.label}
+                <input type="checkbox" className="h-4 w-4 accent-brand" checked={on(w.id)} onChange={() => toggle(w.id)} />{w.label}
               </label>
             ))}
           </div>
@@ -377,7 +367,7 @@ function FinanceDashboardView() {
           {on('kpis') && (
             <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
               <KpiTile label={`Money in ${b.label}`} value={gbp(b.totals.income)} />
-              <a href="#/finance/transactions?dir=out" className="block rounded-xl transition hover:ring-1 hover:ring-teal/40">
+              <a href="#/finance/transactions?dir=out" className="block rounded-xl transition hover:ring-1 hover:ring-brand/40">
                 <KpiTile label="Costs" value={gbp(b.totals.costs)} />
               </a>
               <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint={b.totals.income ? `${Math.round((b.totals.net / b.totals.income) * 100)}% margin` : 'Before tax'} />
@@ -400,7 +390,7 @@ function FinanceDashboardView() {
           <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
             {on('rent_by_property') && (
               <Card padded={false} className={cx(on('costs_by_category') ? 'lg:col-span-2' : 'lg:col-span-3')}>
-                <TableHeader title="Profit by property" subtitle={b.label} actions={<a href="#/finance/pnl" className="text-sm font-medium text-teal hover:underline">Full P&amp;L ›</a>} />
+                <TableHeader title="Profit by property" subtitle={b.label} actions={<a href="#/finance/pnl" className="text-sm font-medium text-brand hover:underline">Full P&amp;L</a>} />
                 <PropertyTable rows={b.properties} />
               </Card>
             )}
@@ -432,7 +422,7 @@ function CashflowWidget({ data, loading }) {
   const net = rows.reduce((t, r) => t + r.net, 0);
   return (
     <Card title="Rental cashflow, next 12 months" subtitle={rows.length ? `Forecast net ${gbp(net)} · from tenancies, loans and policies` : 'Add tenancies and loans to forecast'}
-      actions={<a href="#/finance/cashflow" className="text-sm font-medium text-teal hover:underline">Stress test ›</a>}>
+      actions={<a href="#/finance/cashflow" className="text-sm font-medium text-brand hover:underline">Stress test</a>}>
       {rows.length ? (
         <div className="h-48 sm:h-[260px]" role="img" aria-label="Forecast rent and outgoings by month">
           <ResponsiveContainer width="100%" height="100%">
@@ -463,24 +453,24 @@ function FreeAgentPnl({ connected, year }) {
       <TableHeader title="Profit and loss in FreeAgent" info="Straight from each account's P&L summary" />
       {data.loading ? <Loading /> : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="border-y border-line bg-paper/60 text-left text-xs text-muted">
-              <th className="px-3 sm:px-4 py-2.5 font-medium">Account</th><th className="px-3 py-2.5 text-right font-medium">Income</th><th className="px-3 py-2.5 text-right font-medium">Expenses</th><th className="px-3 py-2.5 text-right font-medium">Operating profit</th><th className="px-3 sm:px-4 py-2.5 text-right font-medium">Retained profit</th>
+          <DataTable>
+            <thead><tr className="border-t">
+              <th>Account</th><th className="text-right">Income</th><th className="text-right">Expenses</th><th className="text-right">Operating profit</th><th className="text-right">Retained profit</th>
             </tr></thead>
             <tbody>
               {(data.data || []).map((r) => (
-                <tr key={r.entity_id} className="border-b border-line last:border-0">
-                  <td className="px-3 sm:px-4 py-2.5 font-medium">{r.account || connected.find((c) => c.entity_id === r.entity_id)?.company_name || 'FreeAgent'}</td>
+                <tr key={r.entity_id}>
+                  <td className="font-medium">{r.account || connected.find((c) => c.entity_id === r.entity_id)?.company_name || 'FreeAgent'}</td>
                   {r.error ? <td colSpan={4} className="px-3 py-2.5 text-rose-700">{r.error}</td> : <>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{gbp(r.income, 2)}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{gbp(r.expenses, 2)}</td>
-                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{gbp(r.operating_profit, 2)}</td>
-                    <td className="px-3 sm:px-4 py-2.5 text-right tabular-nums">{gbp(r.retained_profit, 2)}</td>
+                    <td className="text-right tabular-nums">{gbp(r.income, 2)}</td>
+                    <td className="text-right tabular-nums">{gbp(r.expenses, 2)}</td>
+                    <td className="text-right font-semibold tabular-nums">{gbp(r.operating_profit, 2)}</td>
+                    <td className="text-right tabular-nums">{gbp(r.retained_profit, 2)}</td>
                   </>}
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       )}
     </Card>
@@ -513,10 +503,10 @@ function MonthlySales({meta}) {
       <XAxis dataKey="month" tick={AXIS}/><YAxis allowDecimals={false}/><Tooltip/><Legend/>
       <Bar dataKey="added" name="New" fill="#527ba5"/><Bar dataKey="won" name="Won" fill="#087963"/><Bar dataKey="lost" name="Lost" fill="#c65154"/>
     </BarChart></ResponsiveContainer></div>
-    <div className="overflow-x-auto"><table className="w-full text-right text-sm"><thead><tr>{['Month','New','Won','Lost','Win rate','Won value'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead>
-    <tbody>{[...data].reverse().map(r=><tr className="border-t border-line" key={r.month}>
+    <div className="overflow-x-auto"><DataTable flush className="text-right"><thead><tr>{['Month','New','Won','Lost','Win rate','Won value'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead>
+    <tbody>{[...data].reverse().map(r=><tr  key={r.month}>
       {[r.month,r.added,r.won,r.lost,r.won+r.lost ? Math.round(100*r.won/(r.won+r.lost))+'%' : '—',gbp(r.value)].map((v,i)=><td className="p-2" key={i}>{v}</td>)}
-    </tr>)}</tbody></table></div>
+    </tr>)}</tbody></DataTable></div>
   </Card>;
 }
 
@@ -536,11 +526,11 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
-  if (dashLoad.loading && !dashLoad.data) return <><PageHeader title="Custom Dashboard" /><Loading /></>;
+  if (dashLoad.loading && !dashLoad.data) return <><PageHeader title="Custom dashboard" /><Loading /></>;
   if (dashLoad.error) {
     return (
       <div className="space-y-3">
-        <PageHeader title="Custom Dashboard" />
+        <PageHeader title="Custom dashboard" />
         <ErrorNotice error={dashLoad.error} onRetry={dashLoad.reload} />
       </div>
     );
@@ -678,7 +668,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         commitInlineRename();
       }}
     >
-      <input
+      <Input size="title"
         type="text"
         value={renameDraft}
         onChange={(e) => setRenameDraft(e.target.value)}
@@ -687,7 +677,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
         }}
         autoFocus
         aria-label="Dashboard name"
-        className="h-9 min-w-[200px] rounded-lg border border-teal bg-white px-2.5 font-display text-xl font-bold text-ink focus:outline-none focus:ring-2 focus:ring-teal-soft"
+        className="min-w-[200px]"
       />
       <Button size="sm" variant="primary" type="submit" disabled={busy || !renameDraft.trim()}>Save</Button>
       <Button size="sm" variant="ghost" onClick={() => setInlineRenaming(false)}>Cancel</Button>
@@ -697,20 +687,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
       <span>{dashboard.name}</span>
       {dashboard.is_default && <Tag tone="accent">Default</Tag>}
       {session.isOwner && (
-        <button
-          type="button"
-          onClick={() => {
-            setRenameDraft(dashboard.name);
-            setInlineRenaming(true);
-          }}
-          title="Rename dashboard"
-          aria-label="Rename dashboard"
-          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted hover:bg-paper hover:text-ink"
-        >
-          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-          </svg>
-        </button>
+        <IconButton icon="edit" label="Rename dashboard" onClick={() => { setRenameDraft(dashboard.name); setInlineRenaming(true); }} />
       )}
     </span>
   );
@@ -736,14 +713,10 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
             </Button>
             {session.isOwner && (
               <>
-                <Button size="sm" variant="accent" onClick={() => setAddReportsOpen(true)} disabled={busy}>
-                  + Add report
-                </Button>
                 {reports.length > 0 && (
                   <Button
                     size="sm"
-                    variant={editingLayout ? 'primary' : 'secondary'}
-                    onClick={() => setEditingLayout((v) => !v)}
+                    aria-pressed={editingLayout} onClick={() => setEditingLayout((v) => !v)}
                   >
                     {editingLayout ? 'Done' : 'Edit layout'}
                   </Button>
@@ -751,14 +724,18 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
                 <ActionsMenu
                   label="Dashboard actions"
                   items={[
-                    { label: 'Rename / edit details', onClick: () => setEditModalOpen(true) },
+                    { label: 'Edit details', onClick: () => setEditModalOpen(true) },
                     { label: 'Duplicate dashboard', onClick: duplicateDashboard },
                     { label: dashboard.is_default ? 'Unset default' : 'Set as default', onClick: toggleDefault },
-                    { label: 'Build new report', onClick: () => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`) },
-                    { label: 'Create another dashboard', onClick: onOpenCreate },
-                    { label: 'Delete dashboard', tone: 'danger', onClick: deleteDashboard },
+                    { label: 'New report', onClick: () => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`) },
+                    { label: 'New dashboard', onClick: onOpenCreate },
+                    'divider',
+                    { label: 'Delete dashboard', danger: true, onClick: deleteDashboard },
                   ]}
                 />
+                <Button size="sm" variant="primary" onClick={() => setAddReportsOpen(true)} disabled={busy}>
+                  Add report
+                </Button>
               </>
             )}
           </>
@@ -769,7 +746,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
 
       {editingLayout && reports.length > 0 && (
         <Notice tone="info">
-          Layout mode: use <strong>← / →</strong> to reorder tiles, toggle <strong>Half / Full width</strong>, or remove reports from this dashboard. Removing a tile keeps the saved report.
+          Layout mode: use the arrow buttons to reorder tiles, toggle <strong>Half / Full width</strong>, or remove reports from this dashboard. Removing a tile keeps the saved report.
         </Notice>
       )}
 
@@ -784,9 +761,9 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
             </div>
             {session.isOwner && (
               <div className="flex flex-wrap items-center justify-center gap-2">
-                <Button variant="primary" size="sm" onClick={() => setAddReportsOpen(true)}>+ Add existing report</Button>
-                <Button variant="accent" size="sm" onClick={() => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`)}>
-                  + Build new report
+                <Button variant="primary" size="sm" onClick={() => setAddReportsOpen(true)}>Add existing report</Button>
+                <Button variant="primary" size="sm" onClick={() => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`)}>
+                  New report
                 </Button>
               </div>
             )}
@@ -863,8 +840,8 @@ function CustomDashboardTile({
         subtitle={result ? `${result.objectLabel} · ${(result.totals?.totalRecords ?? 0).toLocaleString('en-GB')} records` : undefined}
         actions={editingLayout ? (
           <div className="flex flex-wrap items-center gap-1">
-            <Button size="sm" variant="ghost" disabled={busy || isFirst} onClick={onMoveLeft} aria-label="Move earlier">←</Button>
-            <Button size="sm" variant="ghost" disabled={busy || isLast} onClick={onMoveRight} aria-label="Move later">→</Button>
+            <IconButton icon="left" label="Move earlier" disabled={busy || isFirst} onClick={onMoveLeft} />
+            <IconButton icon="right" label="Move later" disabled={busy || isLast} onClick={onMoveRight} />
             <Button size="sm" variant="secondary" disabled={busy} onClick={onToggleWidth}>
               {isFull ? 'Half' : 'Full'}
             </Button>
@@ -872,7 +849,7 @@ function CustomDashboardTile({
           </div>
         ) : (
           <div className="flex items-center gap-2">
-            <a href={`#/reports/${encodeURIComponent(report.id)}`} className="text-xs font-medium text-teal hover:underline">Edit</a>
+            <a href={`#/reports/${encodeURIComponent(report.id)}`} className="text-xs font-medium text-brand hover:underline">Edit</a>
             {isOwner && (
               <ActionsMenu
                 label={`Actions for ${report.name}`}

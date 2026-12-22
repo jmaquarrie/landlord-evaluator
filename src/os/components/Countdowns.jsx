@@ -2,26 +2,32 @@ import {useState,useEffect} from 'react';
 import {api} from '../api.js';
 import {Button} from '../../components/ui.jsx';
 
+// An action waits 20 seconds before it runs, so a quiet screen still checks often enough to leave
+// time to pause one that started elsewhere. One started here shows at once (`nectar:actions`).
+const ACTIVE_MS=2000, QUIET_MS=5000;
+
 export default function Countdowns(){
   const [items,setItems]=useState([]);
   const [now,setNow]=useState(Date.now);
   const [error,setError]=useState('');
   useEffect(()=>{
-    let closed=false,timer,busy=false;
+    let closed=false,timer,busy=false,wait=QUIET_MS;
     async function poll(){
       clearTimeout(timer);
       if(document.hidden || busy || closed) return;
       busy=true;
       try{
         const response=await api.get('/api/runs/countdowns');
+        wait=response.rows.length ? ACTIVE_MS : QUIET_MS;
         if(!closed) setItems(response.rows.map(row=>({...row,end:Date.now()+Date.parse(row.countdown_until)-response.now})));
       }catch{ if(!closed) setItems([]); }
       busy=false;
-      if(!closed && !document.hidden) timer=setTimeout(poll,2000);
+      if(!closed && !document.hidden) timer=setTimeout(poll,wait);
     }
     document.addEventListener("visibilitychange",poll);
+    window.addEventListener('nectar:actions',poll);
     poll();
-    return ()=>{closed=true;clearTimeout(timer);document.removeEventListener("visibilitychange",poll);};
+    return ()=>{closed=true;clearTimeout(timer);document.removeEventListener("visibilitychange",poll);window.removeEventListener('nectar:actions',poll);};
   },[]);
   useEffect(()=>{
     if(!items.length) return;
@@ -39,13 +45,13 @@ export default function Countdowns(){
   return <aside aria-label="Upcoming recipe actions" className="fixed bottom-16 right-3 z-[110] max-h-[55dvh] w-80 max-w-[calc(100vw-1.5rem)] space-y-2 overflow-auto sm:bottom-20">
     {items.map(item=>{
       const left=Math.max(0,item.end-now);
-      return <section key={item.id} className="rounded-xl border border-line bg-white p-3 text-sm shadow-float">
+      return <section key={item.id} className="panel-pop p-3 text-sm">
         <details>
-          <summary className="cursor-pointer font-semibold">{item.step_type} · {left ? Math.ceil(left/1000)+'s' : 'Queued'}</summary>
-          <a className="block text-teal underline" href={'#/recipes/runs/'+item.run_id}>{item.name} · {item.step_id}</a>
+          <summary>{item.step_type} · {left ? Math.ceil(left/1000)+'s' : 'Queued'}</summary>
+          <a className="block text-brand underline" href={'#/recipes/runs/'+item.run_id}>{item.name} · {item.step_id}</a>
           <p className="break-words">{[item.recipient,item.subject].filter(Boolean).join(' · ')}</p>
         </details>
-        <progress className="my-2 block h-1 w-full accent-teal" max="20000" value={left}/>
+        <progress className="my-2 block h-1 w-full accent-brand" max="20000" value={left}/>
         {error && <p role="alert">{error}</p>}
         <div className="flex gap-2">
           <Button size="sm" onClick={()=>control(item.run_id,'pause')}>Pause run</Button>

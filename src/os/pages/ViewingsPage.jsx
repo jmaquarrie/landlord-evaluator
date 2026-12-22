@@ -1,6 +1,6 @@
 import { calendarDay, calendarRows } from '../../lib/calendar.js';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Chip, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Chip, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton, Heading, Input } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
 import { VIEWING_ANSWERS, viewingChecklist } from '../../lib/viewing.js';
 import { api, loadAll, openAttachment, useLoad } from '../api.js';
@@ -11,11 +11,7 @@ import { useStore } from '../../state/store.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const ANSWER_STYLE = {
-  ok: 'bg-teal text-white ring-teal',
-  issue: 'bg-amber-500 text-white ring-amber-500',
-  unknown: 'bg-muted text-white ring-ink/40',
-};
+const ANSWER_TONE = { ok: 'success', issue: 'warning', unknown: 'neutral' };
 const STATUS_TONE = {
   scheduled: 'accent',
   completed: 'success',
@@ -90,24 +86,17 @@ function ChecklistPhotoThumb({ att, onDelete }) {
       <button
         type="button"
         onClick={() => openAttachment(att)}
-        className="flex items-center gap-1.5 text-left text-xs text-teal hover:underline"
+        className="flex items-center gap-1.5 text-left text-xs text-brand hover:underline"
       >
         {url ? (
-          <img src={url} alt="" className="h-9 w-9 rounded object-cover" />
+          <img src={url} alt="" className="h-9 w-9 rounded-md object-cover" />
         ) : (
-          <span className="h-9 w-9 rounded bg-line/60" aria-hidden="true" />
+          <span className="h-9 w-9 rounded-md bg-line/60" aria-hidden="true" />
         )}
         <span className="max-w-[110px] truncate">{att.filename}</span>
       </button>
       {onDelete && (
-        <button
-          type="button"
-          onClick={() => onDelete(att)}
-          aria-label={`Delete ${att.filename}`}
-          className="rounded px-1 text-xs text-muted hover:text-rose-700"
-        >
-          ×
-        </button>
+        <IconButton icon="close" label={`Delete ${att.filename}`} tone="danger" onClick={() => onDelete(att)} />
       )}
     </div>
   );
@@ -573,24 +562,12 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-medium text-ink">{q.label}</span>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <div role="radiogroup" aria-label={q.label} className="flex gap-1">
+                        <div role="group" aria-label={q.label} className="flex gap-1">
                           {VIEWING_ANSWERS.map((o) => (
-                            <button
-                              key={o.value}
-                              type="button"
-                              role="radio"
-                              aria-checked={a.value === o.value}
-                              onClick={() => setAnswer(q.key, { value: a.value === o.value ? null : o.value })}
-                              className={cx(
-                                'rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition',
-                                a.value === o.value ? ANSWER_STYLE[o.value] : 'bg-white text-ink ring-line hover:ring-ink/40',
-                              )}
-                            >
-                              {o.label}
-                            </button>
+                            <Chip key={o.value} tone={ANSWER_TONE[o.value]} active={a.value === o.value} onClick={() => setAnswer(q.key, { value: a.value === o.value ? null : o.value })}>{o.label}</Chip>
                           ))}
                         </div>
-                        <label className="cursor-pointer rounded-md border border-line bg-paper px-2 py-1 text-xs font-medium text-teal hover:bg-teal-soft">
+                        <label className="cursor-pointer rounded-md border border-line bg-paper px-2 py-1 text-xs font-medium text-brand hover:bg-brand-soft">
                           {uploadingKey === q.key ? 'Uploading…' : '+ Photo'}
                           <input
                             type="file"
@@ -608,13 +585,13 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
                     </div>
                     {(a.value === 'issue' || a.value === 'unknown' || a.note) && (
                       <div className="mt-2 flex gap-2">
-                        <input
+                        <Input size="sm"
                           aria-label={`Note on ${q.label}`}
                           placeholder="What did you see?"
                           value={a.note || ''}
                           onChange={(e) => setAnswer(q.key, { note: e.target.value })}
                           onBlur={() => syncToServerAndDeal({ checklist: { answers } }, answers, notes)}
-                          className="h-8 flex-1 rounded-md border border-line bg-white px-2.5 text-xs"
+                          className="flex-1"
                         />
                       </div>
                     )}
@@ -663,13 +640,13 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {viewing.deal_id && (
-              <a href={`#/deal/${viewing.deal_id}`} className="text-xs font-medium text-teal underline">
-                Open deal →
+              <a href={`#/deal/${viewing.deal_id}`} className="text-xs font-medium text-brand underline">
+                Open deal
               </a>
             )}
             {viewing.property_id && (
-              <a href={`#/property/${viewing.property_id}`} className="text-xs font-medium text-teal underline">
-                Open property →
+              <a href={`#/property/${viewing.property_id}`} className="text-xs font-medium text-brand underline">
+                Open property
               </a>
             )}
             <Select
@@ -746,19 +723,19 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
         <div className="space-y-3 border-t border-line pt-3">
           {isEvent ? (
             <details>
-              <summary className="cursor-pointer text-sm font-semibold text-ink">Property checklist (optional)</summary>
+              <summary className="text-sm">Property checklist (optional)</summary>
               <div className="mt-2">{checklistBody}</div>
             </details>
           ) : (
             <>
-              <h3 className="text-sm font-semibold text-ink">Viewing checklist</h3>
+              <Heading>Viewing checklist</Heading>
               {checklistBody}
             </>
           )}
         </div>
 
         <div className="space-y-3 border-t border-line pt-3">
-          <h3 className="text-sm font-semibold text-ink">Follow-up tasks</h3>
+          <Heading>Follow-up tasks</Heading>
           <form onSubmit={addFollowUp} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px_180px_auto] sm:items-end">
             <TextInput
               label="Task or action"
@@ -776,7 +753,7 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
             <Button type="submit" variant="primary" disabled={taskBusy || !taskName.trim()}>
               {taskBusy ? 'Adding…' : 'Add task'}
             </Button>
-            <Button onClick={()=>{onClose();window.dispatchEvent(new Event("calendar:add"));}}>+ Event</Button>
+            <Button onClick={()=>{onClose();window.dispatchEvent(new Event("calendar:add"));}}>New event</Button>
           </form>
 
           {viewingTasks.length > 0 && (
@@ -797,7 +774,7 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
               {localFollowUps.map((f) => (
                 <li key={f.id} className="flex items-center justify-between gap-2 py-2">
                   <label className="flex cursor-pointer items-center gap-2">
-                    <input type="checkbox" checked={!!f.done} onChange={() => toggleLocalFollowUp(f.id)} className="accent-teal" />
+                    <input type="checkbox" checked={!!f.done} onChange={() => toggleLocalFollowUp(f.id)} className="accent-brand" />
                     <span className={f.done ? 'line-through text-muted' : ''}>{f.name}</span>
                   </label>
                   {f.due_on && <span className="text-xs text-muted">{f.due_on}</span>}
@@ -921,7 +898,7 @@ function CalendarSyncModal({ settings, onClose, onSynced }) {
         <div className="space-y-3 rounded-lg border border-line bg-paper/50 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">Calendar feeds to import <Info>Brings upcoming events from your personal and work calendars (iCal/ICS links) into NectarOS.</Info></h3>
+              <Heading info="Brings upcoming events from your personal and work calendars (iCal/ICS links) into NectarOS.">Calendar feeds to import</Heading>
             </div>
             <Toggle label="Enabled" checked={enabled} onChange={setEnabled} />
           </div>
@@ -939,7 +916,7 @@ function CalendarSyncModal({ settings, onClose, onSynced }) {
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-white p-3">
+        <div className="panel-inset flex flex-wrap items-center justify-between gap-2 p-3">
           <div>
             <div className="flex items-center gap-2 text-sm font-semibold text-ink">
               <span>Outbound webhook sync</span>
@@ -950,8 +927,8 @@ function CalendarSyncModal({ settings, onClose, onSynced }) {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <a href="#/settings/calendar" onClick={onClose} className="text-xs font-medium text-teal hover:underline">
-              Settings →
+            <a href="#/settings/calendar" onClick={onClose} className="text-xs font-medium text-brand hover:underline">
+              Settings
             </a>
             <Button size="sm" disabled={pushing || !outbound.enabled} onClick={handlePushOutbound}>
               {pushing ? 'Pushing…' : 'Push outbound'}
@@ -1034,7 +1011,7 @@ function CalendarView({ initialId = null }) {
               Calendar sync
             </Button>
             <Button variant="primary" onClick={() => setScheduleDate(todayIso)}>
-              + Add to calendar
+              New event
             </Button>
           </>
         }
@@ -1050,15 +1027,11 @@ function CalendarView({ initialId = null }) {
       <Card padded={false}>
         <div className="flex items-center justify-between gap-2 border-b border-line px-2.5 py-2 sm:px-4 sm:py-2.5">
           <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-            <Button size="sm" onClick={() => setMonth((m) => shiftMonth(m, -1))} aria-label="Previous month">
-              ←<span className="hidden sm:inline"> Prev</span>
-            </Button>
-            <h2 className="min-w-0 truncate text-center font-display text-sm font-semibold text-ink sm:min-w-[160px] sm:text-base">
+            <IconButton icon="left" label="Previous month" onClick={() => setMonth((m) => shiftMonth(m, -1))} />
+            <Heading as="h2" className="truncate text-center sm:min-w-[160px]">
               {formatMonthTitle(month)}
-            </h2>
-            <Button size="sm" onClick={() => setMonth((m) => shiftMonth(m, 1))} aria-label="Next month">
-              <span className="hidden sm:inline">Next </span>→
-            </Button>
+            </Heading>
+            <IconButton icon="right" label="Next month" onClick={() => setMonth((m) => shiftMonth(m, 1))} />
           </div>
           <Button size="sm" variant="ghost" onClick={() => setMonth(todayIso.slice(0, 7))}>
             Today
@@ -1069,7 +1042,7 @@ function CalendarView({ initialId = null }) {
           <Loading />
         ) : (
           <div className="w-full overflow-hidden">
-            <div className="grid grid-cols-7 border-b border-line bg-paper text-center text-[10px] font-semibold uppercase tracking-wide text-muted sm:text-[11px]">
+            <div className="grid grid-cols-7 border-b border-line bg-paper text-center text-2xs font-semibold uppercase tracking-wide text-muted">
               {WEEKDAYS.map((d) => (
                 <div key={d} className="py-1.5 sm:py-2">
                   <span className="sm:hidden">{d.slice(0, 1)}</span>
@@ -1101,13 +1074,13 @@ function CalendarView({ initialId = null }) {
                     <div className="mb-0.5 flex items-center justify-between sm:mb-1">
                       <span
                         className={cx(
-                          'inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-medium sm:h-6 sm:w-6 sm:text-xs',
-                          isToday ? 'bg-ink text-lime font-semibold' : cell.inMonth ? 'text-ink' : 'text-muted',
+                          'inline-flex h-5 w-5 items-center justify-center rounded-full text-2xs font-medium sm:h-6 sm:w-6 sm:text-xs',
+                          isToday ? 'bg-ink text-brand-bright font-semibold' : cell.inMonth ? 'text-ink' : 'text-muted',
                         )}
                       >
                         {cell.day}
                       </span>
-                      {list.length > 0 && <span className="hidden text-[10px] text-muted sm:inline">{list.length}</span>}
+                      {list.length > 0 && <span className="hidden text-2xs text-muted sm:inline">{list.length}</span>}
                     </div>
                     {list.length > 0 && (
                       <div className="flex flex-wrap gap-0.5 px-0.5 sm:hidden">
@@ -1116,11 +1089,11 @@ function CalendarView({ initialId = null }) {
                             key={v.id}
                             className={cx(
                               'h-1.5 w-1.5 rounded-full',
-                              v.status === 'cancelled' ? 'bg-muted/40' : v.event_type === 'event' ? 'bg-sky-500' : 'bg-teal',
+                              v.status === 'cancelled' ? 'bg-muted/40' : v.event_type === 'event' ? 'bg-sky-500' : 'bg-brand',
                             )}
                           />
                         ))}
-                        {list.length > 3 && <span className="text-[9px] leading-none text-muted">+{list.length - 3}</span>}
+                        {list.length > 3 && <span className="text-2xs leading-none text-muted">+{list.length - 3}</span>}
                       </div>
                     )}
                     <div className="hidden space-y-1 sm:block">
@@ -1135,20 +1108,20 @@ function CalendarView({ initialId = null }) {
                               openEntry(v);
                             }}
                             className={cx(
-                              'block w-full truncate rounded border px-1.5 py-1 text-left text-xs transition',
+                              'block w-full truncate rounded-md border px-1.5 py-1 text-left text-xs transition',
                               v.status === 'cancelled'
                                 ? 'border-line bg-paper text-muted line-through'
                                 : v.status === 'completed'
-                                  ? 'border-teal/30 bg-teal-soft text-teal'
+                                  ? 'border-brand/30 bg-brand-soft text-brand'
                                   : isEvent
-                                    ? 'border-sky-200 bg-sky-50/70 text-ink hover:border-teal'
-                                    : 'border-line bg-white text-ink hover:border-teal',
+                                    ? 'border-sky-200 bg-sky-50/70 text-ink hover:border-brand'
+                                    : 'border-line bg-white text-ink hover:border-brand',
                             )}
                           >
                             <span className="font-semibold tabular-nums">
                               {v.category==='Tasks' ? 'Due' : new Date(v.scheduled_for).toLocaleTimeString('en-GB', { timeZone:'Europe/London',hour: '2-digit', minute: '2-digit' })}
                             </span>{' '}
-                            {v.calendar_target === 'personal' && <span className="text-[10px] font-semibold text-indigo-700">[P] </span>}
+                            {v.calendar_target === 'personal' && <span className="text-2xs font-semibold text-indigo-700">[P] </span>}
                             {v.title}
                           </button>
                         );
@@ -1173,13 +1146,11 @@ function CalendarView({ initialId = null }) {
                   className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0"
                 >
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openEntry(v)}
-                      className="text-left font-medium text-teal hover:underline"
+                    <TextButton
+                      onClick={() => openEntry(v)} className="text-left"
                     >
                       {v.title}
-                    </button>
+                    </TextButton>
                     <Tag tone={isEvent ? 'info' : 'accent'}>{v.category === 'Tasks' ? 'Task' : isEvent ? 'Event' : 'Viewing'}</Tag>
                     {v.calendar_target && (
                       <Tag tone="neutral" className="capitalize">{v.calendar_target}</Tag>
@@ -1205,8 +1176,8 @@ function CalendarView({ initialId = null }) {
         <div className="grid gap-2">
           {byDate[selectedDay]?.map(entry=><button key={entry.id} className="border-b border-line py-2 text-left text-sm"
             onClick={()=>{setSelectedDay(null);openEntry(entry);}}>
-            <span className="mr-2 text-teal">{entry.category}</span>{entry.title}</button>)}
-          <Button onClick={()=>{setScheduleDate(selectedDay);setSelectedDay(null);}}>+ Add to calendar</Button>
+            <span className="mr-2 text-brand">{entry.category}</span>{entry.title}</button>)}
+          <Button onClick={()=>{setScheduleDate(selectedDay);setSelectedDay(null);}}>New event</Button>
         </div>
       </Modal>}
       {scheduleDate && (

@@ -7,10 +7,10 @@ import { createApproval } from './approvals.js';
 import { latestSettings } from './settings.js';
 import { today } from './ids.js';
 
-const fill = (tpl, vars) => String(tpl || '').replace(/\{\{(\w+)\}\}/g, (_, k) => (vars[k] ?? ''));
+export const fill = (tpl, vars) => String(tpl || '').replace(/\{\{(\w+)\}\}/g, (_, k) => (vars[k] ?? ''));
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const ukDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-const firstName = (name) => String(name || '').split(/\s+/)[0] || 'there';
+export const firstName = (name) => String(name || '').split(/\s+/)[0] || 'there';
 
 /** Is there a live or recent chaser with this key? (pending, approved, or done within N days) */
 async function alreadyChased(db, key, repeatAfterDays) {

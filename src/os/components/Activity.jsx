@@ -1,5 +1,5 @@
 import {lazy,Suspense,useState} from 'react';
-import {Button,Modal} from '../../components/ui.jsx';
+import { Button, Modal, TextButton, TextBox } from '../../components/ui.jsx';
 import {historyType} from '../../lib/activityTypes.js';
 import {api,useLoad} from '../api.js';
 import {ErrorNotice,Loading} from '../components.jsx';
@@ -15,14 +15,14 @@ function ActivityEntry({entry:e,openCall}) {
   const title=call ? [e.direction==='inbound'?'Incoming call':'Outgoing call',readable(e.status),e.duration_sec ? e.duration_sec+'s' : '',e.provider].filter(Boolean).join(' · ')
     : recipe || e.kind==='run' ? [e.one_shot?'One shot':'Recipe',e.name,e.version && 'v'+e.version,readable(e.status || e.kind.slice(7))].filter(Boolean).join(' · ')
     : labels[e.kind] || readable(e.kind);
-  return <li className="space-y-1 border-l-2 border-teal/30 pl-3 text-sm">
+  return <li className="space-y-1 border-l-2 border-brand/30 pl-3 text-sm">
     <div className="text-xs text-muted">{new Date(e.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}{e.actor && ' · '+e.actor}</div>
     <p className="font-semibold">{title}</p>
     {!!e.fields?.length && <p className="text-muted">{e.fields.map(readable).join(', ')}</p>}
     {(e.text || e.summary) && <p className="whitespace-pre-wrap">{e.text || e.summary}</p>}
     {Array.isArray(e.action_items) && e.action_items.map((a,i)=><p key={i}>• {typeof a==='string'?a:JSON.stringify(a)}</p>)}
-    <div className="flex gap-3 text-xs text-teal underline">
-      {call && e.status!=='queued' && <button type="button" onClick={()=>openCall(e.id)}>Call details</button>}
+    <div className="flex gap-3 text-xs text-brand underline">
+      {call && e.status!=='queued' && <TextButton onClick={()=>openCall(e.id)}>Call details</TextButton>}
       {e.run_id && <a href={'#/recipes/runs/'+encodeURIComponent(e.run_id)}>Open run</a>}
       {recipe && e.kind!=='recipe.deleted' && <a href={'#/recipes/'+encodeURIComponent(e.recipe_id)}>Open recipe</a>}
     </div>
@@ -45,7 +45,7 @@ export function ActivityList({type,id}) {
   }
   return <div className="space-y-3 break-words text-left">
     <ErrorNotice error={error || history.error}/>
-    <textarea aria-label="Activity note" placeholder="Add a note or call update…" className="w-full rounded-lg border border-line p-2 text-sm" rows={2} disabled={busy} maxLength={4000} value={text} onChange={e=>setText(e.target.value)}/>
+    <TextBox aria-label="Activity note" placeholder="Add a note or call update…" className="w-full" rows={2} disabled={busy} maxLength={4000} value={text} onChange={e=>setText(e.target.value)}/>
     <div className="flex justify-between">
       <Button size="sm" onClick={history.reload} disabled={history.loading}>Refresh</Button>
       <Button size="sm" variant="primary" onClick={save} disabled={busy || !text.trim()}>Add note</Button>

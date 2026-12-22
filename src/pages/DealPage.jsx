@@ -9,7 +9,7 @@ import { api,serverConfigured } from '../os/api.js';
 import { confirmDialog } from '../os/ConfirmDialog.jsx';
 import DealActions from './deal/DealActions.jsx';
 import { AreaFlags } from '../os/pages/PlanningPage.jsx';
-import { Button, Modal, TextInput, EmptyState, Notice, Stat, Tabs, Tag, cx, scoreTone } from '../components/ui.jsx';
+import { Button, Modal, TextInput, EmptyState, Notice, Stat, Tabs, Tag, cx, scoreTone, BackLink, Heading } from '../components/ui.jsx';
 import SignalTags from '../components/SignalTags.jsx';
 import { navigate } from '../router.js';
 import { useDealEvidence } from '../lib/data/useDealEvidence.js';
@@ -105,24 +105,22 @@ export default function DealPage({ id, tab = 'brr' }) {
   return (
     <div className="space-y-3">
       <div>
-        <a href="#/deals" className="mb-1 inline-block text-sm text-muted hover:text-ink lg:hidden">
-          ← Deals
-        </a>
+        <BackLink className="lg:hidden" href="#/deals">Deals</BackLink>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-lg font-bold leading-tight tracking-tight text-ink sm:text-xl">{deal.address}</h1>
+              <Heading as="h1" size="page">{deal.address}</Heading>
 
               {deal.sample && <Tag title="Example deal with made-up figures. Delete it whenever you like.">Sample</Tag>}
               {a.needsAppraisal ? <Tag tone="warning">Needs appraisal</Tag> : a.passes ? <Tag tone="success">Passes buy box</Tag> : <Tag tone="danger">Misses buy box</Tag>}
             </div>
-            <p className="mt-0.5 text-[13px] text-muted">
+            <p className="mt-0.5 text-sm text-muted">
               {[deal.postcode, deal.beds != null && deal.beds+' bed', deal.baths != null && deal.baths+' bath',deal.propertyType,deal.floorArea && deal.floorArea+'m²','EPC '+(deal.epc||'—'),deal.tenure].filter(Boolean).join(' · ')}
               {deal.tenure === 'leasehold' && deal.leaseYears ? ` (${deal.leaseYears} yrs)` : ''} · asking {gbpK(deal.askingPrice)}
               {deal.listingUrl && (
                 <>
                   {' · '}
-                  <a href={deal.listingUrl} target="_blank" rel="noreferrer" className="text-teal hover:underline">
+                  <a href={deal.listingUrl} target="_blank" rel="noreferrer" className="text-brand hover:underline">
                     Listing
                   </a>
                 </>
@@ -132,9 +130,9 @@ export default function DealPage({ id, tab = 'brr' }) {
               <SignalTags deal={deal} />
             </div>
             {deal.research && <details className="mt-2 text-sm">
-              <summary className="cursor-pointer text-teal">From Opportunities · {deal.research.searches?.join(', ')}</summary>
-              <blockquote className="my-2 border-l-2 border-teal pl-3 text-muted">“{deal.research.quote}”</blockquote>
-              <div className="flex flex-wrap gap-4 text-teal underline">
+              <summary>From Opportunities · {deal.research.searches?.join(', ')}</summary>
+              <blockquote className="my-2 border-l-2 border-brand pl-3 text-muted">“{deal.research.quote}”</blockquote>
+              <div className="flex flex-wrap gap-4 text-brand underline">
                 <a href={'#/deal-inbox/'+deal.research.id}>Original inbox listing</a>
                 <a href={'#/deal/'+deal.id+'/notes'}>Check property details</a>
               </div>
@@ -149,8 +147,8 @@ export default function DealPage({ id, tab = 'brr' }) {
             <RecordRecipe type="deal" record={deal}>
             <DealActions deal={deal} needsAppraisal={a.needsAppraisal} />
             <Button disabled={a.needsAppraisal} onClick={() => navigate(`/deal/${deal.id}/pack`)}>Offer pack</Button>
-            {!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}
             {serverConfigured() && <AgentDetails deal={deal} update={update}/>}
+            {!deal.projectId && !deal.propertyId && <Button variant="danger" onClick={remove}>Delete</Button>}
             </RecordRecipe>
           </div>
         </div>
@@ -231,7 +229,7 @@ export default function DealPage({ id, tab = 'brr' }) {
 
       <div>
         {a.needsAppraisal && ['cashflow','long-term','value-add','who-buys'].includes(activeTab)
-          ? <p className="text-sm text-muted">Complete the deal inputs to compare returns and buyers. <a className="text-teal underline" href={'#/deal/'+deal.id+'/brr'}>Add figures →</a></p>
+          ? <p className="text-sm text-muted">Complete the deal inputs to compare returns and buyers. <a className="text-brand underline" href={'#/deal/'+deal.id+'/brr'}>Add figures</a></p>
           : <>
         {activeTab === 'brr' && <BrrTab {...props} />}
         {activeTab === 'value-add' && <ValueAddTab {...props} />}

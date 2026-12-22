@@ -2,7 +2,7 @@
 // Server: server/src/domain/cashflow.js. Defaults for the stress test: Settings > Rules > cashflow.
 import { useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx, DataTable, Input } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
@@ -46,7 +46,7 @@ export function Cashflow({ filter }) {
               </Button>
             )}
             <Button size="sm" aria-expanded={stressOpen} onClick={() => setStressOpen((o) => !o)}>
-              {stressOpen ? 'Hide stress test ▴' : 'Adjust stress test ▾'}
+              {stressOpen ? 'Hide stress test' : 'Adjust stress test'}
             </Button>
           </>
         )}
@@ -58,7 +58,7 @@ export function Cashflow({ filter }) {
                 <label key={k.key} className="text-sm">
                   <span className="text-xs font-medium text-muted">{k.label}</span>
                   <span className="mt-1 flex items-center gap-2">
-                    <input type="number" min="0" step={k.step} className="h-9 w-28 rounded-lg border border-line px-2 tabular-nums focus:border-teal focus:outline-none"
+                    <Input type="number" min="0" step={k.step} className="w-28 tabular-nums"
                       value={stress[k.key] ?? defaults[k.key] ?? ''} onChange={(e) => setStress({ ...stress, [k.key]: e.target.value })} />
                     <span className="text-xs text-muted">{k.suffix}</span>
                   </span>
@@ -66,7 +66,7 @@ export function Cashflow({ filter }) {
               ))}
             </div>
             <label className="mt-3 flex items-center gap-2 text-sm">
-              <input type="checkbox" className="h-4 w-4 accent-teal" checked={stressFixed} onChange={(e) => setStressFixed(e.target.checked)} />
+              <input type="checkbox" className="h-4 w-4 accent-brand" checked={stressFixed} onChange={(e) => setStressFixed(e.target.checked)} />
               Apply the rate rise to fixed-rate loans too (normally they only move when the fix ends)
             </label>
           </>
@@ -100,7 +100,7 @@ function EntityForecast({ f, onCash }) {
       {canEdit && (
         <label className="mb-3 flex items-center gap-2 text-sm">
           <span className="text-muted">Cash in this entity's bank today</span>
-          <input type="number" step="100" aria-label="Cash today" className="h-8 w-32 rounded-lg border border-line px-2 tabular-nums" defaultValue={f.startCash || ''} onBlur={(e) => setCash(e.target.value)} />
+          <Input type="number" step="100" aria-label="Cash today" className="w-32 tabular-nums" defaultValue={f.startCash || ''} onBlur={(e) => setCash(e.target.value)} />
           <span className="text-xs text-muted">or connect FreeAgent to use the bank balance</span>
         </label>
       )}
@@ -126,20 +126,20 @@ function EntityForecast({ f, onCash }) {
         </ResponsiveContainer>
       </div>
       <details className="mt-3 text-sm">
-        <summary className="cursor-pointer text-muted">Month by month (stress case)</summary>
+        <summary>Month by month (stress case)</summary>
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead><tr className="text-left text-muted">{['Month', 'Rent', 'Agent', 'Upkeep', 'Mortgage', 'Insurance', 'Repair', 'Net', 'Cash'].map((h) => <th key={h} className={cx('py-1.5 pr-3 font-medium', h !== 'Month' && 'text-right')}>{h}</th>)}</tr></thead>
+          <DataTable flush size="sm">
+            <thead><tr>{['Month', 'Rent', 'Agent', 'Upkeep', 'Mortgage', 'Insurance', 'Repair', 'Net', 'Cash'].map((h) => <th key={h} className={cx(h !== 'Month' && 'text-right')}>{h}</th>)}</tr></thead>
             <tbody>
               {f.stressed.rows.map((r) => (
-                <tr key={r.month} className="border-t border-line tabular-nums">
-                  <td className="py-1.5 pr-3">{mon(r.month)}</td>
-                  {[r.rent, r.agentFees, r.maintenance + r.compliance, r.mortgage, r.insurance, r.repair, r.net].map((v, i) => <td key={i} className="py-1.5 pr-3 text-right">{gbp(v)}</td>)}
-                  <td className={cx('py-1.5 pr-3 text-right font-medium', r.negative ? 'text-rose-700' : r.belowReserve ? 'text-amber-700' : '')}>{gbp(r.cash)}</td>
+                <tr key={r.month} className="tabular-nums">
+                  <td>{mon(r.month)}</td>
+                  {[r.rent, r.agentFees, r.maintenance + r.compliance, r.mortgage, r.insurance, r.repair, r.net].map((v, i) => <td key={i} className="text-right">{gbp(v)}</td>)}
+                  <td className={cx('text-right font-medium', r.negative ? 'text-rose-700' : r.belowReserve ? 'text-amber-700' : '')}>{gbp(r.cash)}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </details>
     </Card>

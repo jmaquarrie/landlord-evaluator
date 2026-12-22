@@ -2,7 +2,7 @@
 // Parses structured turn arrays or plain speaker-prefixed text into left/right bubbles,
 // with inline search highlighting and one-click copy transcript.
 import { useMemo, useState } from 'react';
-import { Button, cx } from '../../components/ui.jsx';
+import { Button, cx, Input } from '../../components/ui.jsx';
 
 export function formatTurnTime(sec) {
   if (sec == null || Number.isNaN(Number(sec))) return null;
@@ -86,7 +86,7 @@ function highlightMatch(text, query) {
   while (pos !== -1) {
     if (pos > idx) parts.push(text.slice(idx, pos));
     parts.push(
-      <mark key={k++} className="rounded bg-amber-200/80 px-0.5 text-ink">
+      <mark key={k++} className="rounded-md bg-amber-200/80 px-0.5 text-ink">
         {text.slice(pos, pos + q.length)}
       </mark>,
     );
@@ -132,7 +132,7 @@ export default function TranscriptBubbles({
 
   if (turns.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-line bg-paper/40 px-4 py-6 text-center text-xs text-muted">
+      <div className="rounded-lg border border-dashed border-line bg-paper/40 px-4 py-6 text-center text-xs text-muted">
         No transcript recorded for this call yet.
       </div>
     );
@@ -144,20 +144,20 @@ export default function TranscriptBubbles({
         <div className="flex items-center gap-2 text-xs text-muted">
           <span className="font-medium text-ink">{turns.length} {turns.length === 1 ? 'message' : 'messages'}</span>
           {q && (
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-2xs font-medium text-amber-800">
               {matchCount} {matchCount === 1 ? 'match' : 'matches'}
             </span>
           )}
         </div>
         <div className="flex items-center gap-1.5">
           {searchable && turns.length >= 2 && (
-            <input
+            <Input size="sm"
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search transcript…"
               aria-label="Search transcript"
-              className="h-7 w-44 rounded-lg border border-line bg-white px-2 text-xs text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft sm:w-52"
+              className="w-44 sm:w-52"
             />
           )}
           <Button size="sm" variant="ghost" onClick={copyAll}>
@@ -166,7 +166,7 @@ export default function TranscriptBubbles({
         </div>
       </div>
 
-      <div className={cx('space-y-2.5 overflow-y-auto rounded-2xl border border-line bg-paper/45 p-3 sm:p-4', maxHeightClass)}>
+      <div className={cx('space-y-2.5 overflow-y-auto rounded-lg border border-line bg-paper/45 p-3 sm:p-4', maxHeightClass)}>
         {turns.map((turn, idx) => {
           const kind = classifySpeaker(turn.speaker);
           const ts = formatTurnTime(turn.atSec);
@@ -176,7 +176,7 @@ export default function TranscriptBubbles({
           if (kind === 'system') {
             return (
               <div key={idx} className="flex justify-center">
-                <span className="rounded-full border border-line bg-white px-2.5 py-0.5 text-[11px] text-muted">
+                <span className="rounded-full border border-line bg-white px-2.5 py-0.5 text-2xs text-muted">
                   {ts ? `${ts} · ` : ''}{highlightMatch(turn.text, query)}
                 </span>
               </div>
@@ -185,8 +185,8 @@ export default function TranscriptBubbles({
 
           if (isPlainBlock) {
             return (
-              <div key={idx} className="rounded-xl border border-line bg-white p-3 text-sm leading-relaxed text-ink shadow-sm">
-                <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-muted">Full transcript</div>
+              <div key={idx} className="panel p-3 text-sm leading-relaxed text-ink">
+                <div className="mb-1 text-2xs font-semibold uppercase tracking-wide text-muted">Full transcript</div>
                 <p className="whitespace-pre-wrap">{highlightMatch(turn.text, query)}</p>
               </div>
             );
@@ -207,27 +207,27 @@ export default function TranscriptBubbles({
               {!right && (
                 <span
                   aria-hidden="true"
-                  className="mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line bg-white text-[10.5px] font-bold text-ink shadow-sm"
+                  className="mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line bg-white text-2xs font-bold text-ink shadow-sm"
                 >
                   {initialOf(displayLabel)}
                 </span>
               )}
 
               <div className={cx('flex max-w-[82%] flex-col gap-0.5 sm:max-w-[75%]', right ? 'items-end' : 'items-start')}>
-                <div className="flex items-center gap-1.5 px-1 text-[10.5px] text-muted">
+                <div className="flex items-center gap-1.5 px-1 text-2xs text-muted">
                   {kind === 'assistant' && (
-                    <span className="inline-flex items-center gap-0.5 font-semibold text-teal">
+                    <span className="inline-flex items-center gap-0.5 font-semibold text-brand">
                       <span aria-hidden="true">✦</span> {displayLabel}
                     </span>
                   )}
                   {kind !== 'assistant' && <span className="font-semibold text-ink/75">{displayLabel}</span>}
-                  {ts && <span className="font-mono text-[10px] tabular-nums">{ts}</span>}
+                  {ts && <span className="font-mono text-2xs tabular-nums">{ts}</span>}
                 </div>
                 <div
                   className={cx(
-                    'whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed shadow-sm',
+                    'whitespace-pre-wrap break-words rounded-xl px-3.5 py-2 text-sm leading-relaxed shadow-sm',
                     kind === 'assistant'
-                      ? 'rounded-br-sm border border-teal/25 bg-teal-soft/85 text-ink'
+                      ? 'rounded-br-sm border border-brand/25 bg-brand-soft/85 text-ink'
                       : kind === 'owner'
                         ? 'rounded-br-sm bg-ink text-white'
                         : 'rounded-bl-sm border border-line bg-white text-ink',
@@ -242,8 +242,8 @@ export default function TranscriptBubbles({
                 <span
                   aria-hidden="true"
                   className={cx(
-                    'mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10.5px] font-bold shadow-sm',
-                    kind === 'assistant' ? 'bg-teal text-white' : 'bg-ink text-white',
+                    'mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-2xs font-bold shadow-sm',
+                    kind === 'assistant' ? 'bg-brand text-white' : 'bg-ink text-white',
                   )}
                 >
                   {kind === 'assistant' ? 'AI' : 'You'}

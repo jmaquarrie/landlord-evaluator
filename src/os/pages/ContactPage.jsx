@@ -1,7 +1,7 @@
 import {ActivityList} from '../components/Activity.jsx';
 import { PropertyEdit } from './PropertyPage.jsx';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Select, Tag } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Select, Tag, IconButton, TextButton, BackLink, Heading, Input, Picker, TextBox, Glyph, QuickAction } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { FINISHED_RUN, contactRecipes } from '../../lib/contactRecipes.js';
@@ -50,7 +50,7 @@ function RecipeRow({ item, busy, onRun, onRemove }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0">
       <div className="min-w-0">
-        <a href={run ? `#/recipes/runs/${encodeURIComponent(run.id)}` : `#/recipes/${encodeURIComponent(recipe.id)}`} className="block truncate font-medium text-teal hover:underline">
+        <a href={run ? `#/recipes/runs/${encodeURIComponent(run.id)}` : `#/recipes/${encodeURIComponent(recipe.id)}`} className="block truncate font-medium text-brand hover:underline">
           {recipe?.name || run?.recipe_name || run?.recipe_slug || 'Recipe run'}
         </a>
         <span className="text-xs text-muted">
@@ -132,7 +132,7 @@ function ActiveRecipesCard({ contact, companyLabel }) {
         title="Active recipes"
         actions={!contact.deleted_at && (
           <Button size="sm" onClick={() => { setSelectedRecipeId(null); setAttachOpen(true); }}>
-            + Attach recipe
+            Attach recipe
           </Button>
         )}
       >
@@ -154,7 +154,7 @@ function ActiveRecipesCard({ contact, companyLabel }) {
             )}
             {complete.length > 0 && (
               <details className="mt-2 border-t border-line pt-2">
-                <summary className="cursor-pointer text-xs font-semibold text-muted hover:text-ink">Complete recipes ({complete.length})</summary>
+                <summary className="text-xs">Complete recipes ({complete.length})</summary>
                 <ul className="mt-1 divide-y divide-line">
                   {complete.map((item) => (
                     <RecipeRow key={item.key} item={item} />
@@ -258,22 +258,22 @@ function Contact({ id }) {
     }
   };
   const canEmail=session.isOwner && c.email && !c.deleted_at;
-  const mailLink=canEmail ? <button className="text-teal underline" onClick={()=>setCompose(true)}>{c.email}</button> : c.email;
+  const mailLink=canEmail ? <TextButton onClick={()=>setCompose(true)}>{c.email}</TextButton> : c.email;
   const editCore=canWrite && !c.deleted_at ? ()=>setEditing(true) : null;
   const quick = [
-    { label: 'Email', icon: '✉', onClick: canEmail ? ()=>setCompose(true) : null },
-    { label: 'Call', icon: '☎', href: c.phone && !c.do_not_call ? `tel:${c.phone}` : null },
-    { label: 'Log', icon: '✎', onClick: () => document.getElementById('contact-timeline')?.scrollIntoView({ behavior: 'smooth' }) },
-    { label: 'Link', icon: '⧉', onClick: () => setLinking(true), hide: !canWrite },
+    { label: 'Email', icon: 'mail', onClick: canEmail ? ()=>setCompose(true) : null },
+    { label: 'Call', icon: 'phone', href: c.phone && !c.do_not_call ? `tel:${c.phone}` : null },
+    { label: 'Log', icon: 'edit', onClick: () => document.getElementById('contact-timeline')?.scrollIntoView({ behavior: 'smooth' }) },
+    { label: 'Link', icon: 'link', onClick: () => setLinking(true), hide: !canWrite },
     {
       label: 'Follow',
-      icon: '★',
+      icon: 'star',
       active: isFollowingEmail,
       title: isFollowingEmail ? `Following emails from ${primaryFollow?.address || c.email} (click to unfollow)` : `Follow emails from ${primaryFollow?.address || c.email}`,
       onClick: primaryFollow && !followBusy ? toggleFollow : null,
       hide: !canEmail,
     },
-  ].filter((q) => !q.hide);
+  ].filter((q) => !q.hide).map(({ hide, ...q }) => q);
   const toggleDnc = () => {
     if (busy || !canWrite || c.deleted_at) return;
     act(async () => {
@@ -295,14 +295,14 @@ function Contact({ id }) {
   return (
     <>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <a href="#/contacts" className="text-sm font-medium text-teal hover:underline">‹ Contacts</a>
+        <BackLink href="#/contacts">Contacts</BackLink>
         {canWrite && !c.deleted_at && (
           <ActionsMenu items={[
             { label: 'Edit details', onClick: () => setEditing(true) },
             { label: 'Edit custom fields', onClick: () => setAllFields(true) },
             ...(session.isOwner ? [
               'divider',
-              { label: 'Add recipe (attach existing)', onClick: () => setRecipeModal(true) },
+              { label: 'Attach recipe', onClick: () => setRecipeModal(true) },
 
               { label: 'New one-shot', onClick: () => navigate(`/recipes/new?once=contact&target=${encodeURIComponent(c.id)}`) },
               'divider',
@@ -333,7 +333,7 @@ function Contact({ id }) {
           <Notice tone="success">
             <div className="flex items-center justify-between gap-2">
               <span>{companyToast}</span>
-              <button type="button" onClick={() => setCompanyToast('')} aria-label="Dismiss" className="text-xs font-semibold opacity-70 hover:opacity-100">✕</button>
+              <IconButton icon="close" label="Dismiss" onClick={() => setCompanyToast('')} />
             </div>
           </Notice>
         </div>
@@ -341,52 +341,34 @@ function Contact({ id }) {
       {c.deleted_at && (
         <div className="mb-4"><Notice tone="warning">
           This contact was deleted on {dayMonth(c.deleted_at.slice(0, 10))} and is in the archive.
-          {canWrite && <button type="button" disabled={busy} className="ml-2 font-medium underline" onClick={() => act(async () => { await api.post(`/api/contacts/${c.id}/restore`); contact.reload(); })}>Restore</button>}
+          {canWrite && <TextButton tone="inherit" disabled={busy} className="ml-2" onClick={() => act(async () => { await api.post(`/api/contacts/${c.id}/restore`); contact.reload(); })}>Restore</TextButton>}
         </Notice></div>
       )}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_300px]">
         <div className="space-y-4">
-          <section className="rounded-lg border border-line bg-white p-3 sm:p-4 text-center">
-            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-teal-soft text-xl font-bold text-teal">{initials(c.name)}</span>
-            <h1 className="mt-3 flex flex-wrap items-center justify-center gap-1.5 font-display text-xl font-bold text-ink">
+          <section className="panel p-3 sm:p-4 text-center">
+            <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-xl font-bold text-brand">{initials(c.name)}</span>
+            <Heading as="h1" size="page" className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
               <span>{c.name}</span>
-              {c.core_team && <span title="Core team">★</span>}
+              {c.core_team && <span title="Core team"><Glyph name="star" filled /></span>}
               {c.do_not_call && <Tag tone="danger" title="Do not call (hard block)">DNC</Tag>}
-            </h1>
+            </Heading>
             <p className="text-sm text-muted">
               {c.kind}
               {c.kind && companyLabel ? ' · ' : ''}
               {companyLabel && (linkedCompany?.id
-                ? <a href={companyHref(linkedCompany)} className="text-teal hover:underline">{companyLabel}</a>
+                ? <a href={companyHref(linkedCompany)} className="text-brand hover:underline">{companyLabel}</a>
                 : companyLabel)}
             </p>
             {c.email && <p className="mt-1 truncate text-sm">{mailLink}</p>}
             <div className="mt-4 flex flex-wrap justify-center gap-2.5">
-              {quick.map((q) => {
-                const circleCls = q.active
-                  ? 'border-teal/40 bg-teal-soft text-teal'
-                  : q.label === 'Follow'
-                    ? 'border-line bg-paper text-muted group-hover:border-teal group-hover:text-teal'
-                    : 'border-line bg-paper text-ink group-hover:border-teal group-hover:text-teal';
-                const inner = (
-                  <>
-                    <span className={`flex h-9 w-9 items-center justify-center rounded-full border text-base transition ${circleCls}`} aria-hidden="true">
-                      {q.icon}
-                    </span>
-                    <span className={`mt-1 text-[11px] ${q.active ? 'font-semibold text-teal' : 'text-muted'}`}>{q.label}</span>
-                  </>
-                );
-                return q.href || q.onClick ? (
-                  q.href ? <a key={q.label} href={q.href} title={q.title} className="group flex flex-col items-center">{inner}</a>
-                    : <button key={q.label} type="button" onClick={q.onClick} title={q.title} aria-pressed={q.label === 'Follow' ? Boolean(q.active) : undefined} className="group flex flex-col items-center">{inner}</button>
-                ) : <span key={q.label} className="flex flex-col items-center opacity-40" title={q.title || (q.label === 'Call' && c.do_not_call ? 'Do not call' : `No ${q.label === 'Email' ? 'email' : 'phone'}`)}>{inner}</span>;
-              })}
+              {quick.map((q) => <QuickAction key={q.label} {...q} title={q.title || (q.href || q.onClick ? undefined : q.label === 'Call' && c.do_not_call ? 'Do not call' : `No ${q.label === 'Email' ? 'email' : 'phone number'}`)} />)}
             </div>
           </section>
           <Card title="About this contact">
-            <ContactField edit={editCore} label="Company" value={companyLabel ? (linkedCompany?.id ? <a className="text-teal underline" href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />
+            <ContactField edit={editCore} label="Company" value={companyLabel ? (linkedCompany?.id ? <a className="text-brand underline" href={companyHref(linkedCompany)}>{companyLabel}</a> : companyLabel) : '—'} />
             <ContactField edit={editCore} label="Email" value={c.email ? mailLink : '—'} />
-            <ContactField edit={editCore} label="Phone" value={c.do_not_call ? c.phone || '—' : c.phone ? <a className="text-teal underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
+            <ContactField edit={editCore} label="Phone" value={c.do_not_call ? c.phone || '—' : c.phone ? <a className="text-brand underline" href={`tel:${c.phone}`}>{c.phone}</a> : '—'} />
             <ContactField edit={editCore} label="Preferred channel" value={PREFERRED_CHANNEL_LABELS[c.preferred_channel] || 'No preference'} />
             <ContactField edit={editCore}
               label="Do not call"
@@ -398,14 +380,14 @@ function Contact({ id }) {
             {(defs.data || []).filter((d) => !d.archived && d.starred).map((d) => <ContactField edit={editCore && (()=>setAllFields(true))} key={d.key} label={d.label} value={formatCustom(d, c.custom?.[d.key])} />)}
             <ContactField edit={editCore} label="Follow up" value={c.next_follow_up_on ? `On ${dayMonth(c.next_follow_up_on)}` : c.follow_up_days ? `Every ${c.follow_up_days} days` : 'Cadence for the type'} />
             <Row label="Added" value={dayMonth(c.created_at?.slice(0, 10))} />
-            <button type="button" onClick={() => setAllFields(true)} className="mt-3 text-sm font-medium text-teal hover:underline">View all properties</button>
+            <TextButton onClick={() => setAllFields(true)} className="mt-3">View all properties</TextButton>
           </Card>
         </div>
         <div className="space-y-4" id="contact-timeline">
           <Timeline contactId={c.id} canWrite={canWrite} kinds={lists.data?.activity_kinds} onLogged={contact.reload} />
         </div>
         <div className="space-y-4 lg:col-start-2 xl:col-start-3">
-          <Card title="Works on" actions={canWrite && <Button size="sm" onClick={() => setLinking(true)}>+ Add</Button>}>
+          <Card title="Works on" actions={canWrite && <Button size="sm" onClick={() => setLinking(true)}>Add</Button>}>
             <ErrorNotice error={links.error} />
             {(links.data || []).length === 0 ? <p className="text-sm text-muted">Not linked to anything yet.</p> : (
               <ul className="divide-y divide-line">
@@ -414,7 +396,7 @@ function Contact({ id }) {
                     <Tag>{LINKABLE[l.record_type]?.label ?? l.record_type}</Tag>
                     <LinkedName link={l} />
                     {l.role && <span className="text-muted">as {l.role}</span>}
-                    {canWrite && <button type="button" onClick={() => removeLink(l)} className="ml-auto text-xs text-muted underline">Remove</button>}
+                    {canWrite && <TextButton tone="muted" onClick={() => removeLink(l)} className="ml-auto">Remove</TextButton>}
                   </li>
                 ))}
               </ul>
@@ -454,7 +436,7 @@ function LinkedName({ link }) {
   const def = LINKABLE[link.record_type];
   const rec = useLoad(() => (def ? api.get(`/api/${def.path}/${link.record_id}`) : Promise.resolve(null)), link.record_id);
   const name = rec.data ? (def.name ? def.name(rec.data) : rec.data.name) : rec.error ? '(no access)' : '…';
-  return def ? <span className="inline-flex items-center gap-2"><a className="font-medium text-teal hover:underline" href={def.href(link.record_id, rec.data)}>{name}</a>
+  return def ? <span className="inline-flex items-center gap-2"><a className="font-medium text-brand hover:underline" href={def.href(link.record_id, rec.data)}>{name}</a>
     {link.record_type==='property' && <PropertyEdit property={rec.data} onSaved={rec.reload}/>}</span> : <span>{link.record_id}</span>;
 }
 
@@ -488,7 +470,7 @@ function LinkModal({ contactId, onClose, onSaved }) {
   );
 }
 
-const KIND_ICON = { call: '☎', email: '✉', meeting: '◎', viewing: '⌂', offer: '£', message: '✎', note: '•' };
+const KIND_ICON = { call: 'phone', email: 'mail', meeting: 'people', viewing: 'home', offer: 'money', message: 'edit', note: 'note' };
 
 /** Calls, emails, meetings, viewings and notes, newest first, with a quick log form. */
 function Timeline({ contactId, canWrite, kinds, onLogged }) {
@@ -519,21 +501,21 @@ function Timeline({ contactId, canWrite, kinds, onLogged }) {
         <div className="mb-4 space-y-2 rounded-lg bg-paper p-3">
           <ErrorNotice error={error} />
           <div className="flex flex-wrap gap-2">
-            <select aria-label="Kind" className="h-9 rounded-lg border border-line bg-white px-2 text-sm" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+            <Picker aria-label="Kind"  value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
               {(kinds || Object.keys(KIND_ICON)).map((k) => <option key={k} value={k}>{k[0].toUpperCase() + k.slice(1)}</option>)}
-            </select>
+            </Picker>
             {form.kind !== 'note' && (
-              <select aria-label="Direction" className="h-9 rounded-lg border border-line bg-white px-2 text-sm" value={form.direction} onChange={(e) => setForm({ ...form, direction: e.target.value })}>
+              <Picker aria-label="Direction"  value={form.direction} onChange={(e) => setForm({ ...form, direction: e.target.value })}>
                 <option value="out">I contacted them</option>
                 <option value="in">They contacted me</option>
-              </select>
+              </Picker>
             )}
             <label className="flex items-center gap-1 text-xs text-muted">Next follow-up
-              <input type="date" className="h-9 rounded-lg border border-line bg-white px-2 text-sm text-ink" value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} />
+              <Input type="date"  value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} />
             </label>
           </div>
           <div className="flex gap-2">
-            <input aria-label="What happened" placeholder="What happened?" className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-white px-3 text-sm" value={form.summary}
+            <Input aria-label="What happened" placeholder="What happened?" className="min-w-0 flex-1" value={form.summary}
               onChange={(e) => setForm({ ...form, summary: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && log()} />
             <Button variant="primary" onClick={log} disabled={!form.summary.trim()}>Log</Button>
           </div>
@@ -544,12 +526,12 @@ function Timeline({ contactId, canWrite, kinds, onLogged }) {
         <ol className="space-y-3">
           {list.data.map((a) => (
             <li key={a.id} className="flex gap-3 text-sm">
-              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-soft text-teal" aria-hidden="true">{KIND_ICON[a.kind] || '•'}</span>
+              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand" aria-hidden="true"><Glyph name={KIND_ICON[a.kind] || 'note'} /></span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-medium">{a.kind[0].toUpperCase() + a.kind.slice(1)}{a.direction === 'in' ? ', from them' : a.direction === 'out' ? ', by me' : ''}</span>
                   <span className="text-xs text-muted">{new Date(a.happened_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span>
-                  {canWrite && <button type="button" className="ml-auto text-xs text-muted underline" onClick={() => remove(a)}>Remove</button>}
+                  {canWrite && <TextButton tone="muted" className="ml-auto" onClick={() => remove(a)}>Remove</TextButton>}
                 </div>
                 <p className="whitespace-pre-wrap text-ink">{a.summary}</p>
               </div>
@@ -595,8 +577,8 @@ function ContactEmail({contact,close}) {
       <Select label="From" value={mailbox} onChange={setFrom} options={(settings.data || []).map(a=>({value:a.trim().toLowerCase(),label:a}))}/>
       {!mailbox && <a href="#/settings/email" className="text-sm underline">Add your email accounts in Settings › Email</a>}
       <Select label="To" value={to} onChange={setTo} options={addresses.map(a=>({value:a,label:a}))}/>
-      <input aria-label="Subject" className="w-full rounded border border-line p-2" placeholder="Subject" value={subject} onChange={e=>setSubject(e.target.value)}/>
-      <textarea aria-label="Message" className="w-full rounded border border-line p-2" rows={9} placeholder="Write your message or give AI a topic" value={body} onChange={e=>setBody(e.target.value)}/>
+      <Input aria-label="Subject" className="w-full" placeholder="Subject" value={subject} onChange={e=>setSubject(e.target.value)}/>
+      <TextBox aria-label="Message" className="w-full" rows={9} placeholder="Write your message or give AI a topic" value={body} onChange={e=>setBody(e.target.value)}/>
     </div>}
   </Modal>;
 }
@@ -604,6 +586,6 @@ function ContactEmail({contact,close}) {
 function ContactField({edit,label,...rest}) {
   return <div className="group flex items-center gap-2 border-t border-line/80">
     <div className="min-w-0 flex-1"><Row label={label} {...rest}/></div>
-    {edit && <button aria-label={'Edit '+label} className="text-xs text-teal hover:underline sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" onClick={edit}>Edit</button>}
+    {edit && <TextButton aria-label={'Edit '+label} className="sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" onClick={edit}>Edit</TextButton>}
   </div>;
 }

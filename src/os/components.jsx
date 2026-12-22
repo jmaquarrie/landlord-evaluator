@@ -1,8 +1,9 @@
+import { dayMonth } from './format.js';
 import ObjectActions from './components/ObjectActions.jsx';
 // Building blocks shared by the NectarOS screens.
 import { createPortal } from 'react-dom';
 import { Suspense, createContext, lazy, useContext, useEffect, useRef, useState } from 'react';
-import { Button, Card, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle } from '../components/ui.jsx';
+import { Button, Card, cx, EmptyState, Info, Notice, Select, Spinner, Tag, TextInput, Toggle, Chip, IconButton, TextButton, Heading, Buttons, DataTable, Input, Glyph } from '../components/ui.jsx';
 // Drive picker loads only when opened, keeping it out of the first page load.
 const DriveFiles = lazy(() => import('./DriveFiles.jsx'));
 import { useStore } from '../state/store.jsx';
@@ -58,7 +59,7 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions }) {
     return (
       <>
         {info && bar.infoSlot && createPortal(<Info>{info}</Info>, bar.infoSlot)}
-        {actions && bar.actionsSlot && createPortal(actions, bar.actionsSlot)}
+        {actions && bar.actionsSlot && createPortal(<Buttons size="sm">{actions}</Buttons>, bar.actionsSlot)}
         {subtitle && <p className="mb-2 min-w-0 break-words text-xs text-muted">{subtitle}</p>}
       </>
     );
@@ -66,16 +67,16 @@ export function PageHeader({ eyebrow, title, subtitle, info, actions }) {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <div className="min-w-0">
-        {eyebrow && <div className="text-[10.5px] font-semibold uppercase tracking-wide text-teal">{eyebrow}</div>}
+        {eyebrow && <div className="text-2xs font-semibold uppercase tracking-wide text-brand">{eyebrow}</div>}
         <div className="flex items-center gap-1.5">
-          <h1 className="min-w-0 break-words font-display text-lg font-bold leading-tight tracking-tight text-ink sm:text-xl">{title}</h1>
+          <Heading as="h1" size="page">{title}</Heading>
           {info && <Info>{info}</Info>}
         </div>
         {subtitle && <p className="break-words text-xs text-muted">{subtitle}</p>}
       </div>
       {actions && (
         <div className="action-row flex max-w-full flex-wrap items-center gap-2">
-          {actions}
+          <Buttons size="md">{actions}</Buttons>
         </div>
       )}
     </div>
@@ -90,12 +91,12 @@ export function ErrorNotice({ error, onRetry }) {
   return (
     <Notice tone="danger">
       {error.message}
-      {/set up ask ai|ai.*(not configured|unavailable)/i.test(error.message) && <a href="#/settings/ai" className="ml-2 underline">Open Assistant and AI settings</a>}
+      {/set up ask ai|ai.*(not configured|unavailable)/i.test(error.message) && <a href="#/settings/ai" className="ml-2 underline">Open AI settings</a>}
       {details && <span className="block text-xs">{details}</span>}
       {onRetry && (
-        <button type="button" onClick={onRetry} className="ml-2 font-medium underline">
+        <TextButton tone="inherit" onClick={onRetry} className="ml-2">
           Try again
-        </button>
+        </TextButton>
       )}
     </Notice>
   );
@@ -115,12 +116,12 @@ export function TableHeader({ title, subtitle, info, actions }) {
     <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-3.5">
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
-          <h2 className="min-w-0 text-[13px] font-semibold tracking-tight text-ink sm:text-sm">{title}</h2>
+          <Heading as="h2">{title}</Heading>
           {info && <Info>{info}</Info>}
         </div>
-        {subtitle && <p className="text-[11px] text-muted">{subtitle}</p>}
+        {subtitle && <p className="text-2xs text-muted">{subtitle}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-1.5"><Buttons size="sm">{actions}</Buttons></div>}
     </div>
   );
 }
@@ -130,11 +131,11 @@ export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }
   if (!rows?.length) return empty ?? null;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-[13px]">
+      <DataTable>
         <thead>
-          <tr className="border-y border-line bg-paper/70 text-left text-[10.5px] font-semibold uppercase tracking-wide text-muted">
+          <tr className="border-t">
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={cx('whitespace-nowrap px-3 py-1.5 font-semibold', c.align === 'right' && 'text-right', c.className)}>
+              <th key={c.key} scope="col" className={cx('whitespace-nowrap', c.align === 'right' && 'text-right', c.className)}>
                 {c.label}
               </th>
             ))}
@@ -149,17 +150,17 @@ export function Table({ columns, rows, onRowClick, empty, rowKey = (r) => r.id }
                 if (e.target === e.currentTarget && e.key === 'Enter') onRowClick(r);
               } : undefined}
               onClick={onRowClick ? () => onRowClick(r) : undefined}
-              className={cx('border-b border-line/80 last:border-b-0', onRowClick && 'cursor-pointer hover:bg-paper/60')}
+              className={cx(onRowClick && 'cursor-pointer hover:bg-paper/60')}
             >
               {columns.map((c) => (
-                <td key={c.key} className={cx('px-3 py-1.5 align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}>
+                <td key={c.key} className={cx('align-middle', !c.wrap && 'whitespace-nowrap', c.align === 'right' && 'text-right tabular-nums', c.className)}>
                   {c.render ? c.render(r) : (r[c.key] ?? '—')}
                 </td>
               ))}
             </tr>
           ))}
         </tbody>
-      </table>
+      </DataTable>
     </div>
   );
 }
@@ -196,11 +197,10 @@ export function CustomFieldInputs({ defs, value = {}, onChange }) {
                   {opts(d).map((o) => {
                     const on = (v || []).includes(o.value);
                     return (
-                      <button key={o.value} type="button" aria-pressed={on}
-                        onClick={() => set(d.key, on ? (v || []).filter((x) => x !== o.value) : [...(v || []), o.value])}
-                        className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', on ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white')}>
+                      <Chip active={on} key={o.value}
+                        onClick={() => set(d.key, on ? (v || []).filter((x) => x !== o.value) : [...(v || []), o.value])}>
                         {o.label}
-                      </button>
+                      </Chip>
                     );
                   })}
                 </div>
@@ -330,8 +330,8 @@ function ProposeTask({ finding, attachment, projectId }) {
     return (
       <p role="status" className="mt-2">
         Queued for approval.{' '}
-        <a className="font-semibold text-teal underline" href={'#/?approval=' + queued}>
-          Review on Today →
+        <a className="font-medium text-brand underline" href={'#/?approval=' + queued}>
+          Review on Today
         </a>
       </p>
     );
@@ -383,7 +383,7 @@ function Review({ attachment, entity_id, projectId, config }) {
     return (
       <p className="my-2 text-xs text-muted">
         Weekly totals come from your records.{' '}
-        <a href="#/settings/ai" className="text-teal underline">
+        <a href="#/settings/ai" className="text-brand underline">
           Set up AI reviews
         </a>
       </p>
@@ -413,7 +413,7 @@ function Review({ attachment, entity_id, projectId, config }) {
           {items.map((i, n) => (
             <div className="mt-3 border-t border-line pt-3" key={n}>
               {i.path ? (
-                <a className="font-semibold text-teal underline" href={i.path}>
+                <a className="font-medium text-brand underline" href={i.path}>
                   {i.title}
                 </a>
               ) : (
@@ -421,7 +421,7 @@ function Review({ attachment, entity_id, projectId, config }) {
               )}
               {i.facts && <p className="mt-1 text-xs tabular-nums text-muted">{i.facts}</p>}
               <p className="mt-1">{i.finding}</p>
-              {i.quote && <blockquote className="my-1 border-l-2 border-teal pl-3">“{i.quote}”</blockquote>}
+              {i.quote && <blockquote className="my-1 border-l-2 border-brand pl-3">“{i.quote}”</blockquote>}
               <p className="text-muted">{i.next}</p>
               {(projectId || i.projectId) && (
                 <ProposeTask finding={i} attachment={attachment} projectId={projectId || i.projectId} />
@@ -521,7 +521,7 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
       subtitle={compact ? undefined : 'Certificates, invoices and photos'}
       actions={compact && canWrite ? (
         <div className="flex items-center gap-1.5">
-          <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Uploading…' : '+ Upload'}</Button>
+          <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Uploading…' : 'Upload'}</Button>
           {canDrive && <Button size="sm" variant="ghost" disabled={busy} onClick={fromDrive}>Drive</Button>}
           <input ref={input} type="file" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
         </div>
@@ -542,29 +542,29 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
             <TextInput label="Tags (optional)" placeholder="certificate, gas" value={tags} onChange={setTags} className="w-48 text-left" />
             <Button disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Working…' : 'Choose files'}</Button>
             {recordType==='deal' && <>
-              <label className="cursor-pointer text-sm text-teal">Take photo<input className="hidden" type="file" accept="image/*" capture="environment" onChange={e=>upload(e.target.files)}/></label>
-              <label className="cursor-pointer text-sm text-teal">Voice note<input className="hidden" type="file" accept="audio/*" capture="user" onChange={e=>upload(e.target.files)}/></label>
+              <label className="cursor-pointer text-sm text-brand">Take photo<input className="hidden" type="file" accept="image/*" capture="environment" onChange={e=>upload(e.target.files)}/></label>
+              <label className="cursor-pointer text-sm text-brand">Voice note<input className="hidden" type="file" accept="audio/*" capture="user" onChange={e=>upload(e.target.files)}/></label>
             </>}
             {canDrive && <Button disabled={busy} onClick={fromDrive}>From Google Drive</Button>}
             {drive.data?.connected && <Button disabled={busy} onClick={() => showShared(true)}>Files shared with NectarOS</Button>}
             {shared && <Suspense fallback={<Spinner />}><DriveFiles onClose={() => showShared(false)} onPick={attachPicked} /></Suspense>}
           </div>
           {session.isOwner && drive.data && !canDrive && (
-            <p className="mt-2 text-xs text-muted">Attach from Google Drive: <a className="text-teal underline" href="#/settings/drive">check Drive settings</a></p>
+            <p className="mt-2 text-xs text-muted">Attach from Google Drive: <a className="text-brand underline" href="#/settings/drive">check Drive settings</a></p>
           )}
           <input ref={input} type="file" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
         </div>
       )}
       {!compact && (files.data?.length > 0 || q) && (
-        <input type="search" aria-label="Search inside documents" placeholder="Search inside documents" value={q} onChange={(e) => setQ(e.target.value)}
-          className="mb-3 h-10 w-full rounded-full border border-line bg-paper px-4 text-sm placeholder:text-muted/70 focus:border-ink/30 focus:outline-none" />
+        <Input type="search" aria-label="Search inside documents" placeholder="Search inside documents" value={q} onChange={(e) => setQ(e.target.value)}
+          className="mb-3 w-full" />
       )}
       {hits ? (
         hits.length ? (
           <ul className="divide-y divide-line">
             {hits.map((h) => (
               <li key={h.id} className="py-2.5">
-                <button type="button" className="text-left text-sm font-medium text-teal hover:underline" onClick={() => openAttachment(h).catch(setError)}>{h.filename}</button>
+                <TextButton className="text-left" onClick={() => openAttachment(h).catch(setError)}>{h.filename}</TextButton>
                 {h.record_type !== recordType && <span className="ml-2 text-xs text-muted">from a {h.record_type}</span>}
                 {h.passages?.slice(0, 2).map((p, i) => <p key={i} className="mt-1 line-clamp-2 text-xs text-muted">…{p}…</p>)}
               </li>
@@ -578,19 +578,19 @@ export function AttachmentsPanel({ recordType, recordId, canWrite = true, title 
           {files.data.map((a) => (
             <li key={a.id} className={cx('flex items-center gap-2', compact ? 'py-1.5 text-xs' : 'flex-wrap gap-3 py-2.5')}>
               {!compact && <Thumb att={a} />}
-              <button type="button" className={cx('min-w-0 flex-1 truncate text-left font-medium text-teal hover:underline', compact ? 'text-xs' : 'text-sm')} onClick={() => open(a).catch(setError)}>
+              <button type="button" className={cx('min-w-0 flex-1 truncate text-left font-medium text-brand hover:underline', compact ? 'text-xs' : 'text-sm')} onClick={() => open(a).catch(setError)}>
                 {a.filename}
               </button>
               {!compact && a.tags?.map((t) => <Tag key={t}>{t}</Tag>)}
               {a.storage === 'gdrive-link' ? <Tag tone="accent" title="Linked from your Google Drive">{compact ? 'Drive' : 'From Drive'}</Tag> : !compact && a.drive_file_id && <Tag tone="success" title="A copy is in Google Drive">Drive</Tag>}
               {a.text_status === 'ocr_pending' && <Tag title="Reading the text from this scan">Reading…</Tag>}
               {a.text_status === 'no_text' && !compact && <Tag title="No text found, so it won't show in searches">No text</Tag>}
-              <span className="shrink-0 text-[11px] text-muted">{compact ? a.created_at?.slice(5, 10) : `${Math.max(1, Math.round((a.size || 0) / 1024))} KB · ${a.created_at?.slice(0, 10)}`}</span>
+              <span className="shrink-0 text-2xs text-muted">{compact ? dayMonth(a.created_at?.slice(0, 10)) : `${Math.max(1, Math.round((a.size || 0) / 1024))} KB · ${dayMonth(a.created_at?.slice(0, 10))}`}</span>
               {!compact && session.isOwner && reviewConfig.data?.aiAvailable && ['ok','ocr'].includes(a.text_status) &&
                 <div className="order-last w-full"><Insights config={reviewConfig.data} attachment={a.id} projectId={recordType==='project'?recordId:null}/></div>}
               {canWrite && (
                 compact ? (
-                  <button type="button" onClick={() => remove(a)} aria-label={`Delete ${a.filename}`} className="shrink-0 text-xs text-muted hover:text-rose-700">×</button>
+                  <IconButton icon="close" label={`Delete ${a.filename}`} tone="danger" onClick={() => remove(a)} />
                 ) : (
                   <Button size="sm" variant="ghost" onClick={() => remove(a)} aria-label={`Delete ${a.filename}`}>Delete</Button>
                 )
@@ -674,10 +674,10 @@ export function ConnectPanel() {
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" variant="primary" disabled={busy}>Sign in</Button>
                 {session.magicLinks && (
-                  <button type="button" className="text-sm font-medium text-teal underline" disabled={busy || !email.trim()}
+                  <TextButton disabled={busy || !email.trim()}
                     onClick={() => run(async () => setLinkSent((await session.requestLink(email)).message))}>
                     Email me a sign-in link instead
-                  </button>
+                  </TextButton>
                 )}
               </div>
               {linkSent && <Notice tone="success">{linkSent}</Notice>}
@@ -685,9 +685,9 @@ export function ConnectPanel() {
           )}
           {status === 'loading' && <Spinner label="Connecting" />}
           {(status === 'setup' || status === 'signin') && (
-            <button type="button" className="text-xs text-muted underline" onClick={() => setServerSettings({ url: '', token: '' })}>
+            <TextButton tone="muted" onClick={() => setServerSettings({ url: '', token: '' })}>
               Use a different server
-            </button>
+            </TextButton>
           )}
         </div>
       </Card>
@@ -711,7 +711,7 @@ export function SignInLink() {
         {error ? (
           <>
             <ErrorNotice error={error} />
-            <a className="mt-3 inline-block text-sm font-medium text-teal underline" href="#/">Go to sign in</a>
+            <a className="mt-3 inline-block text-sm font-medium text-brand underline" href="#/">Go to sign in</a>
           </>
         ) : <Spinner label="Checking the link" />}
       </Card>
@@ -755,7 +755,7 @@ export function useContextMenu() {
     e.stopPropagation();
     const anchor = e.currentTarget.getBoundingClientRect();
     const keyboard = e.type === 'click' && e.detail === 0;
-    const x = Math.max(8, Math.min(keyboard ? anchor.left : e.clientX, window.innerWidth - 230));
+    const x = Math.max(8, Math.min(keyboard ? anchor.left : e.clientX, window.innerWidth - 258));
     const y = Math.max(8, Math.min(keyboard ? anchor.bottom : e.clientY, window.innerHeight - 40 - items.length * 34));
     setMenu({ x, y, items });
   };
@@ -763,27 +763,26 @@ export function useContextMenu() {
   return { openAt, element, close: () => setMenu(null) };
 }
 
-function MenuList({ items, onPick, style, className }) {
+function MenuList({ items, onPick, style }) {
   return (
-    <div role="menu" style={style} className={cx('z-50 max-h-[calc(100dvh-1rem)] min-w-[210px] overflow-y-auto rounded-lg border border-line bg-white py-1 text-sm shadow-lg', className)} onClick={(e) => e.stopPropagation()}>
-      {items.filter(Boolean).map((it, i) => (it === 'divider' ? <div key={`d${i}`} className="my-1 border-t border-line" /> : (
-        <button key={it.label} type="button" role="menuitem" disabled={it.disabled}
-          onClick={() => { onPick(); it.onClick(); }}
-          className={cx('flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left hover:bg-paper disabled:opacity-40', it.danger ? 'text-rose-700' : 'text-ink')}>
-          {it.label}{it.hint && <span className="text-xs text-muted">{it.hint}</span>}
-        </button>
-      )))}
+    <div role="menu" style={style} className="panel-pop action-menu z-[115] flex max-h-[calc(100dvh-1rem)] w-[248px] max-w-[calc(100vw-20px)] flex-col gap-0.5 overflow-y-auto p-1.5 text-sm" onClick={(e) => e.stopPropagation()}>
+      <MenuItems items={items} onPick={onPick} />
     </div>
   );
 }
 
-/** "Actions ▾" button with a dropdown, as on a HubSpot record. */
-export function ActionsMenu({ items, label = 'Actions' }) {
-  return <ObjectActions label={label}>
-    {items.filter(Boolean).map((item,index)=>item==='divider'
-      ? <hr key={index} className="border-line"/>
-      : <Button key={item.label} size="sm" disabled={item.disabled} variant={item.danger?'danger':'ghost'} onClick={item.onClick}>
-          {item.label}{item.hint && <span className="text-xs text-muted">{item.hint}</span>}
-        </Button>)}
-  </ObjectActions>;
+function MenuItems({ items, onPick }) {
+  return items.filter(Boolean).map((it, i) => (it === 'divider' ? <hr key={`d${i}`} className="border-line" /> : (
+    <button key={it.label} type="button" role="menuitem" disabled={it.disabled} aria-current={it.selected || undefined}
+      onClick={() => { onPick?.(); it.onClick(); }} className={it.danger ? 'text-rose-700' : undefined}>
+      <span className="min-w-0 flex-1">{it.label}</span>
+      {it.hint && <span className="text-xs font-normal text-muted">{it.hint}</span>}
+      {it.selected && <Glyph name="check" className="text-brand" />}
+    </button>
+  )));
+}
+
+/** A menu from a list: { label, onClick, hint?, danger?, disabled?, selected? }, 'divider' or null. */
+export function ActionsMenu({ items, ...props }) {
+  return <ObjectActions {...props}><MenuItems items={items} /></ObjectActions>;
 }

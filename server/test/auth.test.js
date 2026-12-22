@@ -98,14 +98,14 @@ describe('per-entity access', () => {
     expect((await call('GET', `/api/properties/${ids.houseA}`, null, 'accountant')).status).toBe(403);
     const tasks = await call('GET', '/api/tasks', null, 'accountant');
     expect(tasks.body).toHaveLength(1);
-    const work = who => call('GET','/api/today/work',null,who);
-    expect((await work('accountant')).body).toMatchObject({live:1, tasks:[], viewings:[]});
-    expect((await work('spouse')).body.live).toBe(1);
+    const work = who => call('GET','/api/today',null,who);
+    expect((await work('accountant')).body).toMatchObject({work:{live:1, tasks:[], viewings:[]}, emails:[], runs:[], notices:[], waiting:null});
+    expect((await work('spouse')).body.work.live).toBe(1);
     const restricted = (await call('POST','/api/projects',{name:'Private work',entity_id:ids.joint},'owner')).body;
     await call('POST','/api/tasks',{project_id:restricted.id,name:'Restricted',due_on:'2025-01-01'},'owner');
-    expect((await work('accountant')).body.tasks).toEqual([]);
-    expect((await work('spouse')).body.tasks[0].name).toBe('Restricted');
-    expect((await call('GET','/api/today/work?entity_id='+ids.joint,null,'accountant')).body.live).toBe(0);
+    expect((await work('accountant')).body.items.filter(i=>i.type==='task_due')).toEqual([]);
+    expect((await work('spouse')).body.items.find(i=>i.type==='task_due').title).toBe('Restricted');
+    expect((await call('GET','/api/today?entity_id='+ids.joint,null,'accountant')).body.work.live).toBe(0);
   });
 
   it('lets read-only members read but not write', async () => {
@@ -199,6 +199,18 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/recipes/any/runs', { rerun: true }, 'automation-secret')).status).toBe(403);
     expect((await call('PUT', '/api/settings/limits', { callAnyTime: true }, 'automation-secret')).status).toBe(403);
     expect((await call('POST', '/api/recipes/calls/refine-brief', { brief: 'Ask for a quote' }, 'spouse')).status).toBe(403);
+    // Repairs: anyone who can read the project can read the job; only the owner, in person, changes the money.
+    const repair = (entity_id, property_id) => call('POST', '/api/projects', { entity_id, property_id, name: 'Leak', data: { type: 'maintenance' } }, 'owner');
+    const shared = (await repair(ids.joint, ids.houseA)).body.id;
+    expect((await call('POST', `/api/maintenance/${shared}`, {}, 'owner')).body.following).toBe(true);
+    await call('PATCH', `/api/maintenance/${shared}`, { quote: 90 }, 'owner');
+    const seen = (await call('GET', `/api/maintenance/${shared}`, null, 'spouse')).body;
+    expect(seen).toMatchObject({ following: true, pending: [], quote: { amount: 90 } });
+    expect(seen.quote).not.toHaveProperty('emailId');
+    expect((await call('GET', `/api/maintenance/${shared}`, null, 'accountant')).status).toBe(403);
+    expect((await call('POST', `/api/maintenance/${shared}`, {}, 'spouse')).status).toBe(403);
+    expect((await call('POST', '/api/maintenance/run', {}, 'spouse')).status).toBe(403);
+    for (const who of ['spouse', 'automation-secret']) expect((await call('PATCH', `/api/maintenance/${shared}`, { quote: 10 }, who)).status).toBe(403);
     expect((await call('POST', '/api/today-notices/one/dismiss', {}, 'spouse')).status).toBe(403);
     for (const path of ['/api/today-notices', '/api/runs/countdowns','/api/recipes/vapi/status', '/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/limits', '/api/settings/providers']) {
       expect((await call('GET', path, null, 'spouse')).status).toBe(403);

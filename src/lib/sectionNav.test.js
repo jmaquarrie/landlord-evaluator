@@ -1,20 +1,33 @@
 import { describe, expect, it } from 'vitest';
+import { DESTINATIONS } from './destinations.js';
 import { sectionBarFor } from './sectionNav.js';
 import { addAreaSearch, readAreaSearches, removeAreaSearch } from './areaSearches.js';
 
 describe('section bar (F-259)', () => {
   it('shows the section title with every page in it and marks the current one', () => {
     const bar = sectionBarFor('deal-inbox');
-    expect(bar.title).toBe('Deals');
-    expect(bar.tabs.map((t) => t.label)).toEqual(['Pipeline', 'Opportunities', 'Buy box & assumptions', 'Outreach']);
+    expect(bar.title).toBe('Portfolio');
+    expect(bar.tabs.map((t) => t.label)).toEqual(['Properties', 'Pipeline', 'Opportunities', 'Buy box & assumptions', 'Outreach', 'Area finder', 'Rents']);
+    expect(sectionBarFor('portfolio').tabs.map((t) => t.label)).toEqual(['Properties', 'Pipeline', 'Opportunities', 'Area finder', 'Rents']);
     expect(bar.tabs.find((t) => t.active).label).toBe('Opportunities');
     expect(bar.extras[0].href).toBe('#/settings/research');
   });
 
-  it('puts recipes in Deliver and workflows in Assistant', () => {
-    expect(sectionBarFor('recipes').title).toBe('Deliver');
+  it('puts recipes in Work and workflows in Assistant', () => {
+    expect(sectionBarFor('recipes').title).toBe('Work');
     expect(sectionBarFor('recipes', 'runs').tabs.find((t) => t.active).label).toBe('Recipes');
     expect(sectionBarFor('workflows').title).toBe('Assistant');
+  });
+
+  it('gives every menu page a bar named after its destination, with one settings link at most', () => {
+    const sections = { projects: 'tasks' };
+    for (const d of DESTINATIONS.filter((x) => x.label)) {
+      for (const id of d.ids) {
+        const bar = sectionBarFor(sections[id] || id);
+        expect([id, bar?.title]).toEqual([id, d.label]);
+        expect(bar.extras.length).toBeLessThanOrEqual(1);
+      }
+    }
   });
 
   it('leaves record pages, Today and Settings to their own headers', () => {

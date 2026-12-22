@@ -1649,11 +1649,11 @@ export async function discardDraft(db, id, { actor }) {
 
 /** Keeps drafts in step when an approval is decided on Today or finished by Hermes/n8n. */
 export async function syncDraftWithApproval(db, a) {
-  if (a?.kind !== 'email' || a.payload?.action !== 'send_email') return;
+  if (a?.kind !== 'email' || a.payload?.action !== 'send_email') return null;
   const sentId = a.status === 'done' ? await recordDelivery(db,a.result,{...a.payload,approvalId:a.id},'app') : null;
-  if (!a.payload.draftId) return;
+  if (!a.payload.draftId) return sentId;
   const status = { approved: 'queued', rejected: 'rejected', done: 'sent', failed: 'failed' }[a.status];
-  if (!status) return;
+  if (!status) return sentId;
   const body = a.status === 'approved' ? a.payload.body : null;
   await db.query(
     `UPDATE email_drafts SET status = $2, sent_email_id = coalesce($5, sent_email_id), body = coalesce($3, body), feedback = CASE WHEN $2 = 'rejected' THEN coalesce(feedback, $4) ELSE feedback END, updated_at = now()
@@ -1664,6 +1664,7 @@ export async function syncDraftWithApproval(db, a) {
     await db.query("UPDATE emails SET status = 'done', needs_attention = false, updated_at = now() WHERE id = $1", [a.payload.emailId]);
     await withdrawForEmail(db, a.payload.emailId, { actor: 'app', note: 'Answered with another reply', repliesOnly: true, keep: a.id });
   }
+  return sentId;
 }
 
 /** Approved "file this document on a property": moves the attachment from the contact or email. */

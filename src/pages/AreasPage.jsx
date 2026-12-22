@@ -5,7 +5,7 @@ import { salesByDistrict } from '../lib/data/landRegistry.js';
 import { postcodeSector, rankSectors } from '../lib/evidence.js';
 import { PageHeader } from '../os/components.jsx';
 import { gbp, gbpK, pct } from '../lib/format.js';
-import { Button, Card, EmptyState, Field, Metric, NumberInput, Notice, Segmented, Spinner, Tag, cx } from '../components/ui.jsx';
+import { Button, Card, EmptyState, Field, Metric, NumberInput, Notice, Segmented, Spinner, Tag, cx, IconButton, DataTable, Input } from '../components/ui.jsx';
 
 // Land Registry district names (councils). Free text works for any other.
 const SUGGESTED = [
@@ -29,7 +29,8 @@ const TYPES = [
   { value: 'both', label: 'Both' },
 ];
 
-const RAMP = ['bg-teal-soft text-teal', 'bg-teal-soft text-teal', 'bg-teal text-teal', 'bg-teal text-white', 'bg-teal text-white'];
+// Low to high, one hue. Dark text until the last step, so every band stays readable.
+const RAMP = ['bg-brand/5 text-ink', 'bg-brand/15 text-ink', 'bg-brand/30 text-ink', 'bg-brand/50 text-ink', 'bg-brand text-white'];
 
 export default function AreasPage() {
   const { buyBox, setBuyBox, areaRents, setAreaRent, deals } = useStore();
@@ -106,7 +107,7 @@ export default function AreasPage() {
           <Field label="Councils (comma-separated)">
             {(id) => (
               <>
-                <input
+                <Input
                   id={id}
                   list="districts"
                   value={input}
@@ -114,7 +115,7 @@ export default function AreasPage() {
                   placeholder="e.g. WYRE, BLACKPOOL"
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && search()}
-                  className="h-9 w-full rounded-lg border border-line px-3 text-sm uppercase focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal/20"
+                  className="w-full uppercase"
                 />
                 <datalist id="districts">
                   {SUGGESTED.map((d) => (
@@ -126,7 +127,7 @@ export default function AreasPage() {
           </Field>
           <Field label="Sold in the last">{() => <div className="flex h-9 items-center"><Segmented size="sm" value={months} onChange={setMonths} options={PERIODS} /></div>}</Field>
           <Field label="House type">{() => <div className="flex h-9 items-center"><Segmented size="sm" value={type} onChange={setType} options={TYPES} /></div>}</Field>
-          <Button variant="primary" className="h-9" onClick={() => search()} disabled={state.status === 'loading'}>
+          <Button variant="primary" onClick={() => search()} disabled={state.status === 'loading'}>
             {state.status === 'loading' ? 'Searching…' : 'Find areas'}
           </Button>
         </div>
@@ -136,15 +137,14 @@ export default function AreasPage() {
         <Card title="Past searches" info="Open one to run it again with today's data">
           <ul className="divide-y divide-line">
             {history.map((h) => (
-              <li key={h.id} className="flex items-center gap-3 py-1.5 text-[13px]">
+              <li key={h.id} className="flex items-center gap-3 py-1.5 text-sm">
                 <button type="button" onClick={() => search(h)} disabled={state.status === 'loading'}
-                  className="flex min-w-0 flex-1 items-center gap-3 text-left hover:text-teal disabled:opacity-50">
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left hover:text-brand disabled:opacity-50">
                   <span className="min-w-0 flex-1 truncate font-medium">{h.input}</span>
                   <span className="shrink-0 text-xs text-muted">{h.months} months · {TYPES.find((t) => t.value === h.type)?.label || h.type}{h.sales != null ? ` · ${h.sales.toLocaleString('en-GB')} sales` : ''}</span>
                   <span className="hidden shrink-0 text-xs tabular-nums text-muted sm:inline">{new Date(h.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                 </button>
-                <button type="button" aria-label={`Remove ${h.input} from past searches`} onClick={() => setHistory(removeAreaSearch(h.id))}
-                  className="shrink-0 text-xs text-muted hover:text-rose-700">×</button>
+                <IconButton icon="close" label={`Remove ${h.input} from past searches`} tone="danger"  onClick={() => setHistory(removeAreaSearch(h.id))} />
               </li>
             ))}
           </ul>
@@ -231,16 +231,16 @@ export default function AreasPage() {
 
           <Card title={`Ranked by ${M.label.toLowerCase()}`} padded={false}>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
+              <DataTable className="min-w-[640px]">
                 <thead>
-                  <tr className="text-right text-xs text-muted">
-                    <th className="px-3 sm:px-4 py-2 text-left font-medium">#</th>
-                    <th className="px-3 py-2 text-left font-medium">Sector</th>
-                    <th className="px-3 py-2 font-medium">Tired</th>
-                    <th className="px-3 py-2 font-medium">Done-up</th>
-                    <th className="px-3 py-2 font-medium">BRR gap</th>
-                    <th className="px-3 py-2 font-medium">Yield</th>
-                    <th className="px-3 sm:px-4 py-2 font-medium">Sales</th>
+                  <tr className="text-right">
+                    <th className="text-left">#</th>
+                    <th className="text-left">Sector</th>
+                    <th>Tired</th>
+                    <th>Done-up</th>
+                    <th>BRR gap</th>
+                    <th>Yield</th>
+                    <th>Sales</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -248,21 +248,21 @@ export default function AreasPage() {
                     <tr
                       key={s.sector}
                       onClick={() => setSelected(s.sector)}
-                      className={cx('cursor-pointer border-t border-line text-right tabular-nums hover:bg-paper', sel?.sector === s.sector && 'bg-paper')}
+                      className={cx('cursor-pointer text-right tabular-nums hover:bg-paper', sel?.sector === s.sector && 'bg-paper')}
                     >
-                      <td className="px-3 sm:px-4 py-2 text-left text-muted/70">{i + 1}</td>
-                      <td className="px-3 py-2 text-left font-medium text-ink">
+                      <td className="text-left text-muted/70">{i + 1}</td>
+                      <td className="text-left font-medium text-ink">
                         {s.sector} {buyBox.areas.includes(s.sector) && <Tag tone="accent">Buy box</Tag>}
                       </td>
-                      <td className="px-3 py-2">{gbpK(s.tired)}</td>
-                      <td className="px-3 py-2">{gbpK(s.doneUp)}</td>
-                      <td className="px-3 py-2 font-semibold text-teal">{gbpK(s.spread)}</td>
-                      <td className="px-3 py-2">{s.yield ? pct(s.yield, 1) : '—'}</td>
-                      <td className="px-3 sm:px-4 py-2">{s.count}</td>
+                      <td>{gbpK(s.tired)}</td>
+                      <td>{gbpK(s.doneUp)}</td>
+                      <td className="font-semibold text-brand">{gbpK(s.spread)}</td>
+                      <td>{s.yield ? pct(s.yield, 1) : '—'}</td>
+                      <td>{s.count}</td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           </Card>
         </>

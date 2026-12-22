@@ -1,3 +1,4 @@
+import { booksWhere } from './freeagentMirror.js';
 // Shared by Finance, buyer comparison, Today and the purchase planner.
 // All estimates stay with one entity. A potential refinance is never cash today.
 export const roundMoney = (n) => Math.round(n * 100) / 100;
@@ -87,7 +88,7 @@ export async function projectFunding(db, ids, at) {
     COALESCE((SELECT sum(-l.amount) FROM ledger_lines l
       WHERE l.project_id=p.id AND l.entity_id=p.entity_id AND l.date<=$2
       AND (p.property_id IS NULL OR p.property_id=l.property_id)
-      AND (l.source='freeagent' OR NOT EXISTS (SELECT 1 FROM freeagent_connections c WHERE c.entity_id=l.entity_id))),0) AS spent,
+      AND ${booksWhere('l')}),0) AS spent,
     t.open,t.total,t.refinanced,t.refi_due
     FROM projects p LEFT JOIN properties prop ON prop.id=p.property_id
     CROSS JOIN LATERAL (SELECT count(*) FILTER (WHERE done_at IS NULL)::int AS open, count(*)::int AS total,

@@ -1,27 +1,22 @@
 import EventLink from '../components/EventLink.jsx';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, EmptyState, Notice, Segmented, cx } from '../../components/ui.jsx';
+import { useMemo, useState } from 'react';
+import { Button, Card, EmptyState, Notice, Segmented, cx, BackLink, Heading, Caret, Input, Picker, Glyph } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { useStore } from '../../state/store.jsx';
 import { api, loadAll, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer, ActionsMenu } from '../components.jsx';
 import { dayMonth, daysUntil, initials } from '../format.js';
 import { NewProjectModal, ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
 import { rankOf } from '../../lib/reorder.js';
-import { states, priorities, groupBy, outline, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
+import { states, priorities, groupBy, outline, statusOf, statusPatch, statusTone } from '../../lib/taskWorkspace.js';
 import GanttChart from '../components/GanttChart.jsx';
 import SortableTaskRows from '../components/SortableTaskRows.jsx';
 import TaskBoard from '../components/TaskBoard.jsx';
 import TaskEditorModal from '../components/TaskEditorModal.jsx';
 
-const tones = {
-  todo:'bg-slate-100 text-slate-600', active:'bg-sky-100 text-sky-800',
-  waiting:'bg-amber-100 text-amber-900', done:'bg-teal-soft text-teal',
-};
-const flags = {urgent:'text-rose-600',high:'text-orange-600',normal:'text-sky-700',low:'text-muted'};
+const flags = {urgent:'text-rose-600',high:'text-amber-700',normal:'text-sky-700',low:'text-muted'};
 const path = id => id ? '/tasks/'+encodeURIComponent(id) : '/tasks';
-const box = 'h-9 min-w-0 rounded-md border border-line bg-white px-2.5 text-sm focus:border-teal';
 const grid = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 md:grid-cols-[minmax(0,1fr)_115px_110px_88px_85px_auto]';
 const shapes = {
   List:'M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1',
@@ -37,59 +32,11 @@ function Icon({name}) {
 }
 
 function TaskAddMenu({ taskName, canSubtask, canOneShot, onSubtask, onOneShot }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointer = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
   if (!canSubtask && !canOneShot) return null;
-  return (
-    <div ref={ref} className="relative" onClick={(e) => e.stopPropagation()}>
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={`Add to ${taskName}`}
-        title="Add subtask or one-shot recipe"
-        onClick={() => setOpen((o) => !o)}
-        className="flex h-7 w-7 items-center justify-center rounded-md text-lg leading-none text-teal hover:bg-teal-soft"
-      >
-        +
-      </button>
-      {open && (
-        <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-44 rounded-lg border border-line bg-white py-1 text-left text-xs shadow-float">
-          {canSubtask && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => { setOpen(false); onSubtask(); }}
-              className="block w-full px-3 py-1.5 text-left font-medium text-ink hover:bg-paper"
-            >
-              Add subtask
-            </button>
-          )}
-          {canOneShot && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => { setOpen(false); onOneShot(); }}
-              className="block w-full px-3 py-1.5 text-left font-medium text-ink hover:bg-paper"
-            >
-              Add one-shot recipe
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
+  return <ActionsMenu icon="add" label={`Add to ${taskName}`} items={[
+    canSubtask && { label: 'Add subtask', onClick: onSubtask },
+    canOneShot && { label: 'New one-shot', onClick: onOneShot },
+  ]} />;
 }
 
 // Property groups below the fold skip layout and paint until they are scrolled near, which
@@ -208,22 +155,22 @@ function Workspace({projectId,taskId}) {
   };
   if (projects.loading || tasks.loading) return <Loading/>;
   if (projects.error || tasks.error) return <ErrorNotice error={projects.error || tasks.error} onRetry={()=>{projects.reload();tasks.reload();}}/>;
-  if (projectId && !current) return <Card>Project unavailable in this workspace. <a className="text-teal underline" href="#/tasks">All tasks</a></Card>;
+  if (projectId && !current) return <Card>Project unavailable in this workspace. <a className="text-brand underline" href="#/tasks">All tasks</a></Card>;
 
-  const badge = t => <select aria-label={'Status of '+t.name} disabled={busy || !session.canWrite(byProject.get(t.project_id).entity_id)}
-    className={cx('max-w-full rounded-md px-1.5 py-1 text-xs font-semibold',tones[statusOf(t)])}
+  const badge = t => <Picker look="bare" aria-label={'Status of '+t.name} disabled={busy || !session.canWrite(byProject.get(t.project_id).entity_id)}
+    className={cx('max-w-full rounded-md px-1.5 py-1 text-xs font-semibold',statusTone[statusOf(t)])}
     value={statusOf(t)} onChange={e=>change(t,e.target.value)}>
     {Object.entries(states).map(([key,name])=><option className="bg-white text-ink" key={key} value={key}>{name}</option>)}
-  </select>;
+  </Picker>;
   const avatar = t => <span title={person(t) || 'Unassigned'} className="flex min-w-0 items-center gap-1.5 text-xs">
-    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-teal-soft text-[10px] font-bold text-teal">{person(t)?initials(person(t)):'–'}</span>
+    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-2xs font-bold text-brand">{person(t)?initials(person(t)):'–'}</span>
     <span className="truncate">{person(t)?.split(' ')[0] || 'Unassigned'}</span></span>;
   const date = t => <span className={cx('text-xs',due(t)?'font-semibold text-rose-700':'text-muted')}>{daysUntil(t.due_on)===0?'Today':dayMonth(t.due_on)}</span>;
   const flag = t => <span className={cx('flex items-center gap-1 text-xs font-medium',flags[t.priority])}><Icon name="Flag"/>{priorities[t.priority]}</span>;
-  const hints = t => <span className="inline-flex flex-wrap items-center gap-1 text-[11px] font-normal text-muted">
+  const hints = t => <span className="inline-flex flex-wrap items-center gap-1 text-2xs font-normal text-muted">
     {blocked(t) && !t.done_at && <span className="text-amber-800">Blocked</span>}
-    {t.checklist?.length>0 && <span>☑ {t.checklist.filter(c=>c.done).length}/{t.checklist.length}</span>}
-    {t.tags?.map(tag=><span key={tag} className="rounded bg-violet-50 px-1.5 py-0.5 text-violet-800">{tag}</span>)}
+    {t.checklist?.length>0 && <span><Glyph name="check" className="mr-0.5 inline !h-3 !w-3" />{t.checklist.filter(c=>c.done).length}/{t.checklist.length}</span>}
+    {t.tags?.map(tag=><span key={tag} className="rounded-md bg-violet-50 px-1.5 py-0.5 text-violet-800">{tag}</span>)}
   </span>;
 
   return <div className="space-y-2 md:space-y-3">
@@ -231,31 +178,31 @@ function Workspace({projectId,taskId}) {
       <span className="hidden text-xs tabular-nums text-muted lg:inline">{rows.filter(t=>!t.done_at).length} open · {rows.filter(due).length} overdue · {rows.filter(t=>t.done_at).length} done</span>
       <Segmented size="sm" label="View" value={view} onChange={v=>{setView(v);sessionStorage.setItem('nectar:taskView',v);}}
         options={['List','Board','Calendar','Gantt'].map(v=>({value:v,label:<span className="inline-flex items-center gap-1"><Icon name={v}/><span className="sr-only sm:not-sr-only">{v}</span></span>}))}/>
-      {!!entities.length && <Button size="sm" variant="accent" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>+ New project</Button>}
+      {!!entities.length && <Button size="sm" variant="primary" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>New project</Button>}
     </>}/>
-    {current && <div className="flex items-center justify-between gap-3 text-xs font-medium text-teal">
-      <a href="#/tasks" className="hover:underline">← All projects</a>
-      <a href={'#/project/'+current.id} className="hover:underline">Project details →</a>
+    {current && <div className="flex items-center justify-between gap-3 text-xs font-medium text-brand">
+      <BackLink href="#/tasks">All projects</BackLink>
+      <a href={'#/project/'+current.id} className="hover:underline">Project details</a>
     </div>}
     <ErrorNotice error={error || contacts.error || propertiesLoad.error}/>
     {scope.length>0 && <div className="flex flex-wrap items-center gap-2">
       <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={hideDone} onChange={e=>{setHideDone(e.target.checked); if(status==='done') setStatus('');}}/>Hide completed</label>
-      <input className={box+' flex-1 basis-full md:basis-48'} type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
-      <select className={box+' flex-1 md:flex-none'} aria-label="Filter status" value={status} onChange={e=>{setStatus(e.target.value); if(e.target.value==='done') setHideDone(false);}}>
+      <Input className="min-w-0 flex-1 basis-full md:basis-48" type="search" aria-label="Search tasks" placeholder="Search tasks, tags or people" value={search} onChange={e=>setSearch(e.target.value)}/>
+      <Picker className="min-w-0 flex-1 md:flex-none" aria-label="Filter status" value={status} onChange={e=>{setStatus(e.target.value); if(e.target.value==='done') setHideDone(false);}}>
         <option value="">All statuses</option><option value="open">Open</option><option value="late">Overdue</option>
         {Object.entries(states).map(([k,v])=><option key={k} value={k}>{v}</option>)}
-      </select>
-      <select className={box+' flex-1 md:max-w-[180px] md:flex-none'} aria-label="Filter assignee" value={owner} onChange={e=>setOwner(e.target.value)}>
+      </Picker>
+      <Picker className="min-w-0 flex-1 md:max-w-[180px] md:flex-none" aria-label="Filter assignee" value={owner} onChange={e=>setOwner(e.target.value)}>
         <option value="">All assignees</option>{session.me?.user?.id && <option value="me">Me</option>}<option value="none">Unassigned</option>
         {[...new Set(rows.map(t=>t.owner_contact_id).filter(Boolean))].map(id=><option key={id} value={id}>{people.get(id)||'Contact'}</option>)}
-      </select>
-      <select className={box} aria-label="Sort tasks" value={sort} onChange={e=>setSort(e.target.value)}>
+      </Picker>
+      <Picker className="min-w-0" aria-label="Sort tasks" value={sort} onChange={e=>setSort(e.target.value)}>
         <option value="mine">My order</option><option value="created">Oldest first</option><option value="due">Due date</option><option value="priority">Priority</option>
-      </select>
+      </Picker>
       {filtered && <Button onClick={()=>{setSearch('');setOwner('');setStatus('');}}>Clear</Button>}
     </div>}
     {!scope.length ? <EmptyState title="Start your first project" body={entities.length?'Create a blank project or use a template to schedule your tasks.':'A project needs an owning entity with write access.'}
-      action={entities.length ? <Button variant="primary" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>New project</Button> : session.isOwner && <a href="#/settings/entities" className="text-teal underline">Manage entities</a>}/> :
+      action={entities.length ? <Button variant="primary" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>New project</Button> : session.isOwner && <a href="#/settings/entities" className="text-brand underline">Manage entities</a>}/> :
     filtered && !matches.length ? <EmptyState title="No matching tasks" body="Try another search or clear the filters."/> :
     view==='Gantt' ? <GanttChart
       cards={cards}
@@ -291,23 +238,23 @@ function Workspace({projectId,taskId}) {
       {propertyBuckets.map(({ pid, property, cards: propCards }) => {
         const openCount = propCards.reduce((s, c) => s + (c.prog.total - c.prog.done), 0);
         return (
-          <section key={pid} className="rounded-xl border border-line bg-paper/45 p-2.5 sm:p-3" style={OFFSCREEN}>
+          <section key={pid} className="rounded-lg border border-line bg-paper/45 p-2.5 sm:p-3" style={OFFSCREEN}>
             <header className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-1">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-ink text-xs font-bold text-white" aria-hidden="true">
                   {property ? 'P' : 'G'}
                 </span>
                 <div className="min-w-0">
-                  <h2 className="truncate font-display text-sm font-bold text-ink sm:text-[15px]">
+                  <Heading as="h2" className="truncate">
                     {property ? (
-                      <a href={`#/property/${property.id}`} className="hover:text-teal hover:underline">
+                      <a href={`#/property/${property.id}`} className="hover:text-brand hover:underline">
                         {property.name}
                       </a>
                     ) : (
                       'Unassigned / General'
                     )}
-                  </h2>
-                  <p className="truncate text-[11px] text-muted">
+                  </Heading>
+                  <p className="truncate text-2xs text-muted">
                     {property ? [property.address, property.postcode].filter(Boolean).join(' · ') || 'Property' : 'Projects not linked to a property'}
                     {' · '}
                     {propCards.length} {propCards.length === 1 ? 'project' : 'projects'} · {openCount} open
@@ -321,7 +268,7 @@ function Workspace({projectId,taskId}) {
                 const canWrite = session.canWrite(p.entity_id);
                 const isProjectCollapsed = collapsedProjects.has(p.id);
                 return (
-                  <section key={p.id} className="overflow-hidden rounded-xl border border-line bg-white shadow-card">
+                  <section key={p.id} className="panel overflow-hidden">
                     <div onClick={e=>{if(!e.target.closest('a,button')) toggleProjectCollapse(p.id);}} className="flex cursor-pointer flex-wrap items-center gap-2.5 border-b border-line px-3 py-2.5 sm:px-4">
                       <button
                         type="button"
@@ -330,21 +277,21 @@ function Workspace({projectId,taskId}) {
                         onClick={() => toggleProjectCollapse(p.id)}
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-2xl text-muted hover:bg-paper hover:text-ink"
                       >
-                        {isProjectCollapsed ? '▸' : '▾'}
+                        <Caret open={!isProjectCollapsed} />
                       </button>
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-teal-soft text-teal"><Icon name="Folder"/></span>
-                      <h3 className="min-w-0 break-words font-display text-sm font-semibold">
-                        <a href={'#/project/'+p.id} className="hover:text-teal hover:underline">{p.name}</a>
-                      </h3>
-                      <span className="inline-flex h-5 items-center rounded-full border border-line bg-paper px-2 text-[11px] font-semibold tabular-nums text-muted">
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><Icon name="Folder"/></span>
+                      <Heading>
+                        <a href={'#/project/'+p.id} className="hover:text-brand hover:underline">{p.name}</a>
+                      </Heading>
+                      <span className="inline-flex h-5 items-center rounded-full border border-line bg-paper px-2 text-2xs font-semibold tabular-nums text-muted">
                         {filtered ? `${group.length} shown` : `${prog.done}/${prog.total}`}
                       </span>
                       <span className="text-xs text-muted">{session.entityById[p.entity_id]?.name}</span>
                       <div className="ml-auto flex items-center gap-2 text-xs text-muted">
                         <div className="hidden h-1.5 w-20 rounded-full bg-paper sm:block">
-                          <div className="h-full rounded-full bg-teal" style={{width:(prog.total ? prog.done/prog.total*100 : 0)+'%'}}/>
+                          <div className="h-full rounded-full bg-brand" style={{width:(prog.total ? prog.done/prog.total*100 : 0)+'%'}}/>
                         </div>
-                        <a href={'#/project/'+p.id} className="text-xs font-medium text-teal hover:underline">Details</a>
+                        <a href={'#/project/'+p.id} className="text-xs font-medium text-brand hover:underline">Details</a>
                       </div>
                     </div>
 
@@ -361,13 +308,13 @@ function Workspace({projectId,taskId}) {
                               <div className="flex items-center gap-2">
                                 {handle}
                                 {count && !filtered ? <button aria-expanded={!collapsed.has(t.id)} aria-label={'Toggle subtasks of '+t.name} className="w-5 shrink-0 text-muted"
-                                  onClick={()=>{const next=new Set(collapsed);next.has(t.id)?next.delete(t.id):next.add(t.id);setCollapsed(next);}}>{collapsed.has(t.id)?'▸':'▾'}</button> :
+                                  onClick={()=>{const next=new Set(collapsed);next.has(t.id)?next.delete(t.id):next.add(t.id);setCollapsed(next);}}><Caret open={!collapsed.has(t.id)} /></button> :
                                   <span className="w-5 shrink-0 text-center text-muted">{t.parent_id && <Icon name="Child"/>}</span>}
-                                <input type="checkbox" aria-label={'Complete '+t.name} checked={!!t.done_at} disabled={!canWrite || busy} className="h-4 w-4 shrink-0 accent-teal"
+                                <input type="checkbox" aria-label={'Complete '+t.name} checked={!!t.done_at} disabled={!canWrite || busy} className="h-4 w-4 shrink-0 accent-brand"
                                   onChange={()=>change(t,t.done_at?'todo':'done')}/>
                                 <button className="min-w-0 flex-1 truncate text-left md:whitespace-normal" onClick={()=>setEditor(t)}>
                                   <span className={cx('break-words font-medium',t.done_at && 'text-muted line-through')}>{t.name}</span>
-                                  {count>0 && <span className="ml-2 rounded bg-paper px-1.5 py-0.5 text-xs text-muted">{count} {count===1?'subtask':'subtasks'}</span>}
+                                  {count>0 && <span className="ml-2 rounded-md bg-paper px-1.5 py-0.5 text-xs text-muted">{count} {count===1?'subtask':'subtasks'}</span>}
                                   <span className="ml-2">{hints(t)}</span>
                                 </button>
                               </div>
@@ -386,13 +333,7 @@ function Workspace({projectId,taskId}) {
                             </div>
                           </>}/>
                         {canWrite ? (
-                          <div className="flex items-center pr-2"><button
-                            type="button"
-                            className="flex-1 border-t border-line/70 px-4 py-2 text-left text-xs font-semibold text-teal hover:bg-teal-soft/40"
-                            onClick={()=>add(p)}
-                          >
-                            + Task
-                          </button><EventLink/></div>
+                          <div className="flex items-center gap-2 border-t border-line/70 px-3 py-2"><Button size="sm" onClick={()=>add(p)}>Add task</Button><EventLink/></div>
                         ) : (
                           !group.length && <p className="p-3 text-sm text-muted">No tasks yet.</p>
                         )}
@@ -409,7 +350,7 @@ function Workspace({projectId,taskId}) {
                   size="sm"
                   onClick={() => setCreating({ property_id: property?.id || '', entity_id: property?.entity_id || session.entity?.id || '' })}
                 >
-                  + Project
+                  New project
                 </Button>
               </div>
             )}
@@ -417,8 +358,8 @@ function Workspace({projectId,taskId}) {
         );
       })}
     </div>}
-    {!!archive.data?.length && <details className="text-sm"><summary className="cursor-pointer">Archived projects ({archive.data.length})</summary>
-      {archive.data.map(p=><a key={p.id} className="block p-2 text-teal" href={'#/project/'+p.id}>{p.name}</a>)}</details>}
+    {!!archive.data?.length && <details className="text-sm"><summary>Archived projects ({archive.data.length})</summary>
+      {archive.data.map(p=><a key={p.id} className="block p-2 text-brand" href={'#/project/'+p.id}>{p.name}</a>)}</details>}
     {creating && <NewProjectModal entities={entities} defaultEntity={creating.entity_id || entities.find(e=>e.id===session.entity?.id)?.id}
       defaults={creating.property_id ? { property_id: creating.property_id } : {}} onClose={()=>setCreating(null)}
       onSaved={()=>{setCreating(null); projects.reload();}}/>}

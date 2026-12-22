@@ -23,7 +23,8 @@ roughly 90% of routine work automated and approved with one tap.
 - FreeAgent is the source of truth for money: never add manual money entry; read the books via `/api/reports/books` (DECISIONS #61)
 - FreeAgent writes: explanations go through approvals; invoices are created as Drafts by the owner's own click (DECISIONS #56-57), always in the property owner's entity account
 - Any new AI feature must call `chatJson()` in `server/src/domain/ai.js` (cap check and token log), and anything that sends or changes money outside the app must go through `POST /api/approvals`
-- UI design (8 screens, with PNG screenshots): `docs/ui/README.md`
+- UI style guide (colour, headings, buttons, menus, words): `docs/ui/STYLE-GUIDE.md`
+- Original mock-ups (8 screens, PNG): `docs/ui/README.md`
 - Chrome extension that saves listings as deals: `extension/README.md` (scraper notes for each portal are there)
 
 - Owner feedback: the owner leaves notes on screens with the Feedback tab and may paste the
@@ -105,7 +106,8 @@ To use the server from the dev front end: run both, open Settings > Server and d
   `effective_from` date when it changes over time, such as tax rates) and read it with
   `latestSettings(db, date)` from `server/src/routes/config.js`.
 - **A new screen:** follow the matching screen in `docs/ui/` (layout, colours, copy). Design
-  tokens are listed in `docs/ui/README.md`.
+  and look are in `docs/ui/STYLE-GUIDE.md`: read it before any UI change.
+  `src/lib/uiRules.test.js` checks its main rules.
 - **An integration (FreeAgent, EPC, Companies House...):** put API clients in
   `server/src/integrations/<name>.js`, keep secrets in env vars, store external ids in
   `external_ref` / `freeagent_account`, and write through the record functions so it's audited.

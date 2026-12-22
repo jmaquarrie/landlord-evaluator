@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx, IconButton, Heading, Chip } from '../../components/ui.jsx';
 import { EPC_BANDS, PROPERTY_TYPES } from '../../lib/defaults.js';
 import { filters, filterName, propertyKind, summariseRules } from '../../lib/research.js';
 import { api, useLoad } from '../api.js';
@@ -7,7 +7,7 @@ import { ErrorNotice, Loading } from '../components.jsx';
 import { intervalParts, intervalText, intervalUnits, siteName, useResearch, whenResearch } from '../research.js';
 import { useSession } from '../session.jsx';
 
-const link = 'font-medium text-teal underline';
+const link = 'font-medium text-brand underline';
 const changeChoice = (list, v) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 const unique = (values) => [...new Set(values.filter(Boolean))];
 const capitalise = (s) => s[0].toUpperCase() + s.slice(1);
@@ -16,21 +16,9 @@ function Choices({ values, options, set, label = (x) => x }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {options.map((v) => (
-        <button
-          key={v}
-          type="button"
-          aria-pressed={values.includes(v)}
-          onClick={() => set(changeChoice(values, v))}
-          className={cx(
-            'max-w-full break-all rounded-md border px-3 py-1.5 text-sm transition',
-            values.includes(v)
-              ? 'border-teal bg-teal-soft font-medium text-teal'
-              : 'border-line bg-white hover:border-teal',
-          )}
-        >
-          {values.includes(v) && <span aria-hidden="true">✓ </span>}
-          {label(v)}
-        </button>
+        <Chip key={v} active={values.includes(v)} className="max-w-full" onClick={() => set(changeChoice(values, v))}>
+          <span className="truncate">{label(v)}</span>
+        </Chip>
       ))}
     </div>
   );
@@ -56,7 +44,7 @@ function Rule({ field, rule, change, types }) {
         <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
           <input
             type="checkbox"
-            className="h-4 w-4 accent-teal"
+            className="h-4 w-4 accent-brand"
             checked={!!rule.allowMissing}
             aria-label={'Ignore if not found · ' + label}
             onChange={(e) => change({ allowMissing: e.target.checked })}
@@ -272,14 +260,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
               {(config.excludedPostcodes || []).map((prefix) => (
                 <span key={prefix} className="inline-flex items-center gap-1 rounded-md border border-line bg-paper px-2 py-0.5 font-medium text-ink">
                   {prefix}
-                  <button
-                    type="button"
-                    aria-label={`Remove excluded postcode ${prefix}`}
-                    onClick={() => update({ excludedPostcodes: config.excludedPostcodes.filter((p) => p !== prefix) })}
-                    className="ml-0.5 text-muted hover:text-rose-700"
-                  >
-                    ×
-                  </button>
+                  <IconButton icon="close" label={`Remove excluded postcode ${prefix}`} tone="danger" onClick={() => update({ excludedPostcodes: config.excludedPostcodes.filter((p) => p !== prefix) })} className="ml-0.5" />
                 </span>
               ))}
             </div>
@@ -300,7 +281,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
           )}
         </div>
         <div className="mt-3 space-y-3">
-          <h3 className="text-sm font-semibold">Websites to search</h3>
+          <Heading>Websites to search</Heading>
           <p className="text-xs text-muted">
             Choose public sites that allow this use, or add an agent’s public search page. Avoid private links and
             sign-in details.
@@ -446,7 +427,7 @@ function SearchForm({ initial, defaults, onClose, onSaved }) {
         </div>
       </Card>
       <ErrorNotice error={error} />
-      <div className="sticky bottom-2 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white p-3 shadow-sm">
+      <div className="panel sticky bottom-2 z-10 flex flex-wrap items-center gap-2 p-3">
         <Button type="submit" variant="primary" disabled={saving}>
           {saving ? 'Saving…' : 'Save search'}
         </Button>
@@ -502,7 +483,7 @@ function RunReport({ run }) {
             <>
               <p className="text-rose-700">{site.error}</p>
               {site.diagnostic && (
-                <p className="mt-0.5 text-[11px] text-muted">
+                <p className="mt-0.5 text-2xs text-muted">
                   Diagnostic:{' '}
                   {[
                     site.diagnostic.phase && `step=${site.diagnostic.phase}`,
@@ -585,7 +566,7 @@ function SearchCard({ job, edit, reload }) {
       {job.running_id && last?.report.sites?.length > 0 && (
         <div role="status" className="mt-3 text-sm">
           <progress
-            className="mr-2 accent-teal"
+            className="mr-2 accent-brand"
             value={last.report.sites.filter((s) => s.seconds != null).length}
             max={last.report.total}
           />
@@ -595,7 +576,7 @@ function SearchCard({ job, edit, reload }) {
       )}
       {last && (
         <details className="my-2 text-sm">
-          <summary className="cursor-pointer text-teal">
+          <summary>
             Latest run · {whenResearch(last.started_at)} · {last.status}
             {last.report.added != null && ' · ' + last.report.added + ' new'}
           </summary>
@@ -653,7 +634,7 @@ function SearchCard({ job, edit, reload }) {
           </>
         )}
         <a href={'#/deal-inbox?search=' + job.id} className={cx(link, 'text-sm')}>
-          View matches →
+          View matches
         </a>
       </div>
       <ErrorNotice error={error} />
@@ -699,13 +680,13 @@ export default function ResearchSettings() {
         info="Search by postcode. New listings stay in your inbox until you choose to create a deal."
         actions={
           <Button variant="primary" onClick={() => edit({})}>
-            + New search
+            New search
           </Button>
         }
       >
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <a className={link} href="#/deal-inbox">
-            Opportunities · {newCount} new →
+            Opportunities · {newCount} new
           </a>
           <span className="text-muted">{jobs.filter((j) => j.enabled).length} scheduled</span>
           <a className={link} href="#/settings/ai">
@@ -723,7 +704,7 @@ export default function ResearchSettings() {
       {jobs.filter((j) => !j.archived).map(card)}
       {archived.length > 0 && (
         <details className="space-y-3">
-          <summary className="cursor-pointer text-sm text-muted">Archived searches ({archived.length})</summary>
+          <summary className="text-sm">Archived searches ({archived.length})</summary>
           {archived.map(card)}
         </details>
       )}

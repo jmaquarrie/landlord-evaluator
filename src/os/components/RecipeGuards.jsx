@@ -25,7 +25,7 @@ export function SafetySummary({ recipe, limits }) {
     <section aria-label="Safety" className="rounded-lg border border-line bg-paper/40 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {check.data ? <ScoreRing score={safetyScore(check.data)} /> : <span className="text-xs text-muted">{check.error ? 'Score unavailable' : 'Checking…'}</span>}
-        <a href="#/settings/recipes" className="text-xs font-medium text-teal hover:underline">Change in Settings</a>
+        <a href="#/settings/recipes" className="text-xs font-medium text-brand hover:underline">Change in Settings</a>
       </div>
       {problems.length > 0 && (
         <ul className="mt-2 list-disc space-y-0.5 rounded-md bg-amber-50 py-1.5 pl-6 pr-2 text-xs text-amber-900">

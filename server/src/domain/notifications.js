@@ -13,8 +13,7 @@ import {
 import { audit } from './audit.js';
 import { expireOld } from './approvals.js';
 import { badRequest } from './errors.js';
-import { today } from './ids.js';
-import { followUps } from './prospecting.js';
+import { attentionEmails, attentionRuns, dueItems } from './attention.js';
 import { latestSettings, setting } from './settings.js';
 
 const MAX_LIMIT = 200;
@@ -34,12 +33,6 @@ function datePart(value) {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   const s = String(value);
   return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
-}
-
-function addDaysIso(dateStr, days) {
-  const ts = Date.parse(`${dateStr}T00:00:00Z`);
-  if (!Number.isFinite(ts)) return dateStr;
-  return new Date(ts + days * 86400000).toISOString().slice(0, 10);
 }
 
 function diffDays(dateStr, baseDateStr) {
@@ -256,7 +249,7 @@ export async function listNotifications(
   const isOwner = Boolean(access?.isOwner);
   const uKey = userKeyOf(access, user);
   const nowMs = now instanceof Date ? now.getTime() : Date.now();
-  const todayStr = today(now);
+  const todayStr = calendarDay(now);
   const todayStartIso = `${todayStr}T00:00:00.000Z`;
   const cappedLimit = Math.max(1, Math.min(MAX_LIMIT, Number(limit) || 100));
 
@@ -343,28 +336,7 @@ export async function listNotifications(
 
   // 2 & 3. Urgent emails and emails needing reply (owner only)
   if (enabled('email_urgent') || enabled('email_attention') || enabled('email_reminder')) {
-    const params = [];
-    const where = [
-      "e.direction = 'in'",
-      "e.status NOT IN ('done', 'ignored')",
-      '(e.needs_attention = true OR e.remind_at IS NOT NULL)',
-      '(e.remind_at IS NULL OR e.remind_at <= now())',
-    ];
-    if (scopedEntityIds) {
-      params.push(scopedEntityIds);
-      where.push(`(p.entity_id IS NULL OR p.entity_id = ANY($${params.length}))`);
-    }
-    const { rows } = await db.query(
-      `SELECT e.id, e.subject, e.from_address, e.from_name, e.received_at, e.created_at,
-              e.needs_attention, e.attention_level, e.attention_reason, e.remind_at, e.summary, e.property_id, e.contact_id,
-              p.name AS property_name, p.entity_id AS property_entity_id
-         FROM emails e
-         LEFT JOIN properties p ON p.id = e.property_id
-        WHERE ${where.join(' AND ')}
-        ORDER BY coalesce(e.remind_at, e.received_at) DESC
-        LIMIT 60`,
-      params,
-    );
+    const rows = await attentionEmails(db, { ids: scopedEntityIds });
     for (const e of rows) {
       const typeId = !e.needs_attention ? 'email_reminder' : e.attention_level === 'urgent' ? 'email_urgent' : 'email_attention';
       if (!enabled(typeId)) continue;
@@ -489,54 +461,45 @@ export async function listNotifications(
     }
   }
 
-  // 6. Tasks due today & overdue (entity-scoped; available to owners & members)
-  if (enabled('task_due') && (isOwner || (scopedEntityIds && scopedEntityIds.length > 0))) {
-    const params = [todayStr];
-    const where = ['t.done_at IS NULL', 't.due_on IS NOT NULL', 't.due_on <= $1::date'];
-    if (scopedEntityIds) {
-      params.push(scopedEntityIds);
-      where.push(`p.entity_id = ANY($${params.length})`);
-    }
-    const { rows } = await db.query(
-      `SELECT t.id, t.project_id, t.name, t.due_on, t.priority, t.created_at, t.updated_at,
-              p.name AS project_name, p.entity_id
-         FROM tasks t
-         JOIN projects p ON p.id = t.project_id AND p.deleted_at IS NULL
-        WHERE ${where.join(' AND ')}
-        ORDER BY t.due_on DESC, t.updated_at DESC
-        LIMIT 80`,
-      params,
-    );
-    for (const t of rows) {
-      const due = datePart(t.due_on);
-      const isOverdue = due && due < todayStr;
-      const writable = canWriteEntity(access, t.entity_id);
-      const href = `#/tasks/${encodeURIComponent(t.project_id)}/${encodeURIComponent(t.id)}`;
-      const occurred = recentEventTime([
-        toIso(t.updated_at),
-        toIso(t.created_at),
-        due === todayStr ? todayStartIso : toIso(due),
-      ], nowMs);
-      const actions = [];
-      if (writable) actions.push({ id: 'task_done', label: 'Mark done', kind: 'api', variant: 'primary' });
-      actions.push({ id: 'open', label: 'Open task', kind: 'navigate', href, variant: writable ? 'secondary' : 'primary' });
-      rawItems.push(makeItem('task_due', {
-        id: `task_due:${t.id}`,
-        tone: isOverdue ? 'danger' : 'warning',
-        title: t.name,
-        subtitle: [t.project_name, duePhrase(due, todayStr)].filter(Boolean).join(' · '),
-        detail: t.priority && t.priority !== 'normal' ? `Priority: ${t.priority}` : '',
-        occurred_at: occurred,
-        due_on: due,
-        href,
-        record_type: 'task',
-        record_id: t.id,
-        entity_id: t.entity_id || null,
-        can_write: writable,
-        meta: { project_id: t.project_id, project_name: t.project_name, priority: t.priority },
-        actions,
-      }));
-    }
+  // 6. Dated work: tasks, follow-ups, certificates, renewals and missing payments. The rules are
+  // shared with Today and the weekly review (attention.js); the bell shows what needs attention now.
+  const dated = ['task_due', 'follow_up', 'compliance', 'renewal_due', 'maintenance', 'payment_missing'].filter(enabled);
+  const due = dated.length ? await dueItems(db, { access, entityId, now, settings: cfg }) : [];
+  for (const i of due) {
+    if (!i.alert || !dated.includes(i.type)) continue;
+    const writable = i.type === 'follow_up' ? isOwner || access?.write?.size > 0 : canWriteEntity(access, i.entity_id);
+    const open = (label, variant = 'primary') => ({ id: 'open', label, kind: 'navigate', href: i.href, variant });
+    const dueTime = !i.due_on ? null : i.due_on === todayStr ? todayStartIso : toIso(i.due_on);
+    rawItems.push(makeItem(i.type, {
+      id: i.key,
+      tone: i.tone,
+      title: i.title,
+      subtitle: [i.detail, duePhrase(i.due_on, todayStr)].filter(Boolean).join(' · '),
+      detail: i.priority && i.priority !== 'normal' ? `Priority: ${i.priority}` : '',
+      occurred_at: i.type === 'follow_up'
+        ? clampToNow(toIso(i.due_on, todayStartIso), nowMs)
+        : recentEventTime([toIso(i.updated_at), toIso(i.created_at), dueTime], nowMs),
+      due_on: i.due_on,
+      href: i.href,
+      record_type: i.record_type,
+      record_id: i.record_id,
+      entity_id: i.entity_id,
+      can_write: writable,
+      meta: {
+        task_due: { project_id: i.project_id, project_name: i.project_name, priority: i.priority },
+        follow_up: { contact_id: i.record_id, due: i.due_on },
+        compliance: { property_id: i.property_id, rule_key: i.rule_key, status: i.status },
+      }[i.type] || { property_id: i.property_id },
+      actions: {
+        task_due: [
+          ...(writable ? [{ id: 'task_done', label: 'Mark done', kind: 'api', variant: 'primary' }] : []),
+          open('Open task', writable ? 'secondary' : 'primary'),
+        ],
+        follow_up: [open('Open contact'), ...(writable ? [{ id: 'followup_snooze', label: 'Snooze 7d', kind: 'api', variant: 'secondary' }] : [])],
+        compliance: [open('Open compliance')],
+        payment_missing: [open('Open bank')],
+      }[i.type] || [open(i.open || 'Open')],
+    }));
   }
 
   // 7. Upcoming viewings & calendar events (today + next 48 hours, owner only)
@@ -593,55 +556,9 @@ export async function listNotifications(
     }
   }
 
-  // 8. Contact follow-ups due today or overdue (shared resource; omitted when filtered to a single entity)
-  if (enabled('follow_up') && !entityId) {
-    const dueContacts = await followUps(db, { on: todayStr, withinDays: 0 });
-    const writable = isOwner || (access?.write?.size > 0);
-    for (const f of dueContacts.slice(0, 40)) {
-      const href = `#/contact/${encodeURIComponent(f.contact_id)}`;
-      const actions = [{ id: 'open', label: 'Open contact', kind: 'navigate', href, variant: 'primary' }];
-      if (writable) actions.push({ id: 'followup_snooze', label: 'Snooze 7d', kind: 'api', variant: 'secondary' });
-      rawItems.push(makeItem('follow_up', {
-        id: `follow_up:${f.contact_id}`,
-        tone: f.overdue ? 'warning' : 'neutral',
-        title: `Follow up · ${f.name}`,
-        subtitle: [f.kind, f.company, duePhrase(f.due, todayStr)].filter(Boolean).join(' · '),
-        detail: '',
-        occurred_at: clampToNow(toIso(f.due, todayStartIso), nowMs),
-        due_on: f.due,
-        href,
-        record_type: 'contact',
-        record_id: f.contact_id,
-        entity_id: null,
-        can_write: writable,
-        meta: { contact_id: f.contact_id, due: f.due },
-        actions,
-      }));
-    }
-  }
-
-  // 9. Recipe runs needing review (owner only)
+  // 8. Recipe runs needing review (owner only)
   if (enabled('recipe_attention')) {
-    const params = [];
-    const where = [
-      "rr.status NOT IN ('cancelled', 'expired')",
-      "(rr.status = 'awaiting_approval' OR (rr.ai_review->>'important') = 'true')",
-    ];
-    if (scopedEntityIds) {
-      params.push(scopedEntityIds);
-      where.push(`(p.entity_id IS NULL OR p.entity_id = ANY($${params.length}))`);
-    }
-    const { rows } = await db.query(
-      `SELECT rr.id, rr.status, rr.ai_review, rr.property_id, rr.started_at, rr.updated_at,
-              r.name AS recipe_name, p.name AS property_name, p.entity_id AS property_entity_id
-         FROM recipe_runs rr
-         LEFT JOIN recipes r ON r.id = rr.recipe_id
-         LEFT JOIN properties p ON p.id = rr.property_id
-        WHERE ${where.join(' AND ')}
-        ORDER BY rr.updated_at DESC
-        LIMIT 30`,
-      params,
-    );
+    const rows = await attentionRuns(db, { ids: scopedEntityIds });
     for (const r of rows) {
       const href = `#/recipes/runs/${encodeURIComponent(r.id)}`;
       rawItems.push(makeItem('recipe_attention', {
@@ -662,56 +579,7 @@ export async function listNotifications(
     }
   }
 
-  // 10. Compliance due within 30 days or missing (entity-scoped)
-  if (enabled('compliance') && (isOwner || (scopedEntityIds && scopedEntityIds.length > 0))) {
-    const horizon = addDaysIso(todayStr, 30);
-    const params = [horizon];
-    const where = [
-      "c.status <> 'not_needed'",
-      "(c.status = 'missing' OR (c.next_due IS NOT NULL AND c.next_due <= $1::date))",
-    ];
-    if (scopedEntityIds) {
-      params.push(scopedEntityIds);
-      where.push(`p.entity_id = ANY($${params.length})`);
-    }
-    const { rows } = await db.query(
-      `SELECT c.id, c.property_id, c.rule_key, c.next_due, c.status, c.created_at, c.updated_at,
-              p.name AS property_name, p.entity_id
-         FROM compliance_items c
-         JOIN properties p ON p.id = c.property_id
-        WHERE ${where.join(' AND ')}
-        ORDER BY c.updated_at DESC
-        LIMIT 50`,
-      params,
-    );
-    const rules = Object.fromEntries((cfg.compliance_rules || []).map((r) => [r.key, r.label]));
-    for (const c of rows) {
-      const due = datePart(c.next_due);
-      const isUrgent = c.status === 'missing' || (due && due < todayStr);
-      const href = `#/property/${encodeURIComponent(c.property_id)}/compliance`;
-      const label = rules[c.rule_key] || String(c.rule_key || '').replace(/_/g, ' ');
-      rawItems.push(makeItem('compliance', {
-        id: `compliance:${c.id}`,
-        tone: isUrgent ? 'danger' : 'warning',
-        title: `${label} · ${c.property_name}`,
-        subtitle: c.status === 'missing'
-          ? 'Certificate missing'
-          : [c.status === 'requested' ? 'Requested' : 'Certificate due', duePhrase(due, todayStr)].filter(Boolean).join(' · '),
-        detail: '',
-        occurred_at: recentEventTime([toIso(c.updated_at), toIso(c.created_at), due ? toIso(due) : null], nowMs),
-        due_on: due,
-        href,
-        record_type: 'compliance',
-        record_id: c.id,
-        entity_id: c.entity_id || null,
-        can_write: canWriteEntity(access, c.entity_id),
-        meta: { property_id: c.property_id, rule_key: c.rule_key, status: c.status },
-        actions: [{ id: 'open', label: 'Open compliance', kind: 'navigate', href, variant: 'primary' }],
-      }));
-    }
-  }
-
-  // 11. Letting agent draft statements awaiting review (owner only)
+  // 9. Letting agent draft statements awaiting review (owner only)
   if (enabled('statement_draft')) {
     const { rows } = await db.query(
       `SELECT s.id, s.filename, s.period_start, s.period_end, s.received_on, s.stated_payout,
@@ -743,176 +611,7 @@ export async function listNotifications(
     }
   }
 
-  // 12. Renewals & filings: loans, insurance, company filings, tenancy deposit/term alerts (entity-scoped)
-  if (enabled('renewal_due') && (isOwner || (scopedEntityIds && scopedEntityIds.length > 0))) {
-    const loanHorizon = addDaysIso(todayStr, 90);
-    const insHorizon = addDaysIso(todayStr, 30);
-    const accountsHorizon = addDaysIso(todayStr, Number(cfg.company_alerts?.accountsDays) || 30);
-    const confHorizon = addDaysIso(todayStr, Number(cfg.company_alerts?.confirmationDays) || 14);
-    const entityClause = scopedEntityIds ? 'AND entity_id = ANY($2)' : '';
-    const loanParams = scopedEntityIds ? [loanHorizon, scopedEntityIds] : [loanHorizon];
-    const insParams = scopedEntityIds ? [insHorizon, scopedEntityIds] : [insHorizon];
-    const entParams = scopedEntityIds ? [accountsHorizon, confHorizon, scopedEntityIds] : [accountsHorizon, confHorizon];
-    const tenHorizon = addDaysIso(todayStr, 30);
-    const tenParams = scopedEntityIds ? [tenHorizon, scopedEntityIds] : [tenHorizon];
-
-    const [loansRes, insRes, entRes, tenRes] = await Promise.all([
-      db.query(
-        `SELECT l.id, l.entity_id, l.property_id, l.lender, l.fixed_until, l.term_end, l.created_at, l.updated_at,
-                p.name AS property_name
-           FROM loans l
-           LEFT JOIN properties p ON p.id = l.property_id
-          WHERE ((l.fixed_until IS NOT NULL AND l.fixed_until <= $1::date)
-             OR (l.term_end IS NOT NULL AND l.term_end <= $1::date))
-            ${entityClause.replace('entity_id', 'l.entity_id')}
-          LIMIT 30`,
-        loanParams,
-      ),
-      db.query(
-        `SELECT i.id, i.entity_id, i.property_id, i.insurer, i.renews_on, i.created_at, i.updated_at,
-                p.name AS property_name
-           FROM insurance_policies i
-           LEFT JOIN properties p ON p.id = i.property_id
-          WHERE i.renews_on IS NOT NULL AND i.renews_on <= $1::date
-            ${entityClause.replace('entity_id', 'i.entity_id')}
-          LIMIT 30`,
-        insParams,
-      ),
-      db.query(
-        `SELECT id, name, accounts_due, confirmation_due, created_at, updated_at
-           FROM entities
-          WHERE archived_at IS NULL
-            AND ((accounts_due IS NOT NULL AND accounts_due <= $1::date)
-              OR (confirmation_due IS NOT NULL AND confirmation_due <= $2::date))
-            ${scopedEntityIds ? 'AND id = ANY($3)' : ''}
-          LIMIT 20`,
-        entParams,
-      ),
-      db.query(
-        `SELECT t.id, t.property_id, t.start_on, t.fixed_term_end, t.deposit, t.deposit_protected_on,
-                t.created_at, t.updated_at, p.name AS property_name, p.entity_id
-           FROM tenancies t
-           JOIN properties p ON p.id = t.property_id
-          WHERE t.status <> 'ended'
-            AND ((t.fixed_term_end IS NOT NULL AND t.fixed_term_end <= $1::date)
-              OR (t.deposit IS NOT NULL AND t.deposit > 0 AND t.deposit_protected_on IS NULL))
-            ${scopedEntityIds ? 'AND p.entity_id = ANY($2)' : ''}
-          LIMIT 30`,
-        tenParams,
-      ),
-    ]);
-
-    for (const l of loansRes.rows) {
-      const fixed = datePart(l.fixed_until);
-      const term = datePart(l.term_end);
-      const due = (fixed && fixed <= loanHorizon) ? fixed : term;
-      const isFixed = due === fixed;
-      const href = l.property_id ? `#/property/${encodeURIComponent(l.property_id)}/loans` : '#/finance/loans';
-      rawItems.push(makeItem('renewal_due', {
-        id: `renewal_loan:${l.id}`,
-        tone: due && due < todayStr ? 'danger' : 'warning',
-        title: `${isFixed ? 'Fixed rate ends' : 'Loan term ends'} · ${l.lender}`,
-        subtitle: [l.property_name, duePhrase(due, todayStr)].filter(Boolean).join(' · '),
-        detail: '',
-        occurred_at: recentEventTime([toIso(l.updated_at), toIso(l.created_at), due ? toIso(due) : null], nowMs),
-        due_on: due,
-        href,
-        record_type: 'loan',
-        record_id: l.id,
-        entity_id: l.entity_id,
-        can_write: canWriteEntity(access, l.entity_id),
-        meta: { property_id: l.property_id },
-        actions: [{ id: 'open', label: 'Open loan', kind: 'navigate', href, variant: 'primary' }],
-      }));
-    }
-
-    for (const i of insRes.rows) {
-      const due = datePart(i.renews_on);
-      const href = i.property_id ? `#/property/${encodeURIComponent(i.property_id)}/insurance` : '#/finance/insurance';
-      rawItems.push(makeItem('renewal_due', {
-        id: `renewal_insurance:${i.id}`,
-        tone: due && due < todayStr ? 'danger' : 'warning',
-        title: `Insurance renewal · ${i.insurer}`,
-        subtitle: [i.property_name, duePhrase(due, todayStr)].filter(Boolean).join(' · '),
-        detail: '',
-        occurred_at: recentEventTime([toIso(i.updated_at), toIso(i.created_at), due ? toIso(due) : null], nowMs),
-        due_on: due,
-        href,
-        record_type: 'insurance',
-        record_id: i.id,
-        entity_id: i.entity_id,
-        can_write: canWriteEntity(access, i.entity_id),
-        meta: { property_id: i.property_id },
-        actions: [{ id: 'open', label: 'Open policy', kind: 'navigate', href, variant: 'primary' }],
-      }));
-    }
-
-    for (const e of entRes.rows) {
-      const accDue = datePart(e.accounts_due);
-      const confDue = datePart(e.confirmation_due);
-      const href = `#/entity/${encodeURIComponent(e.id)}`;
-      if (accDue && accDue <= accountsHorizon) {
-        rawItems.push(makeItem('renewal_due', {
-          id: `renewal_entity_accounts:${e.id}`,
-          tone: accDue < todayStr ? 'danger' : 'warning',
-          title: `Company accounts due · ${e.name}`,
-          subtitle: ['Companies House / HMRC', duePhrase(accDue, todayStr)].filter(Boolean).join(' · '),
-          detail: '',
-          occurred_at: recentEventTime([toIso(e.updated_at), toIso(e.created_at), toIso(accDue)], nowMs),
-          due_on: accDue,
-          href,
-          record_type: 'entity',
-          record_id: e.id,
-          entity_id: e.id,
-          can_write: canWriteEntity(access, e.id),
-          meta: {},
-          actions: [{ id: 'open', label: 'Open entity', kind: 'navigate', href, variant: 'primary' }],
-        }));
-      }
-      if (confDue && confDue <= confHorizon) {
-        rawItems.push(makeItem('renewal_due', {
-          id: `renewal_entity_conf:${e.id}`,
-          tone: confDue < todayStr ? 'danger' : 'warning',
-          title: `Confirmation statement due · ${e.name}`,
-          subtitle: ['Companies House', duePhrase(confDue, todayStr)].filter(Boolean).join(' · '),
-          detail: '',
-          occurred_at: recentEventTime([toIso(e.updated_at), toIso(e.created_at), toIso(confDue)], nowMs),
-          due_on: confDue,
-          href,
-          record_type: 'entity',
-          record_id: e.id,
-          entity_id: e.id,
-          can_write: canWriteEntity(access, e.id),
-          meta: {},
-          actions: [{ id: 'open', label: 'Open entity', kind: 'navigate', href, variant: 'primary' }],
-        }));
-      }
-    }
-
-    for (const t of tenRes.rows) {
-      const termEnd = datePart(t.fixed_term_end);
-      const unprotected = Number(t.deposit) > 0 && !t.deposit_protected_on;
-      const href = `#/property/${encodeURIComponent(t.property_id)}/tenancy`;
-      rawItems.push(makeItem('renewal_due', {
-        id: `renewal_tenancy:${t.id}`,
-        tone: unprotected || (termEnd && termEnd < todayStr) ? 'danger' : 'warning',
-        title: unprotected ? `Unprotected deposit · ${t.property_name}` : `Fixed term ending · ${t.property_name}`,
-        subtitle: unprotected ? 'Record deposit protection details' : duePhrase(termEnd, todayStr),
-        detail: '',
-        occurred_at: recentEventTime([toIso(t.updated_at), toIso(t.created_at), termEnd ? toIso(termEnd) : null], nowMs),
-        due_on: unprotected ? null : termEnd,
-        href,
-        record_type: 'tenancy',
-        record_id: t.id,
-        entity_id: t.entity_id,
-        can_write: canWriteEntity(access, t.entity_id),
-        meta: { property_id: t.property_id },
-        actions: [{ id: 'open', label: 'Open tenancy', kind: 'navigate', href, variant: 'primary' }],
-      }));
-    }
-  }
-
-  // 13. New deal opportunities (owner only, recent 15)
+  // 10. New deal opportunities (owner only, recent 15)
   if (enabled('opportunity_new') && !entityId) {
     const { rows } = await db.query(
       `SELECT id, listing, first_seen_at

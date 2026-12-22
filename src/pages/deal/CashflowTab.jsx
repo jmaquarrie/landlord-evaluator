@@ -2,11 +2,11 @@ import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { breakEvenRent, calcBrr, holdYear, project } from '../../lib/finance/deal.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
-import { Card, Metric, NumberInput, Segmented, cx } from '../../components/ui.jsx';
+import { Card, Metric, NumberInput, Segmented, cx, TextButton } from '../../components/ui.jsx';
 
 function BarRow({ label, value, max, tone = 'cost' }) {
   const width = max > 0 ? Math.min(100, (Math.abs(value) / max) * 100) : 0;
-  const color = { income: 'bg-teal', cost: 'bg-rose-400', net: value >= 0 ? 'bg-teal' : 'bg-rose-600' }[tone];
+  const color = { income: 'bg-emerald-600', cost: 'bg-rose-400', net: value >= 0 ? 'bg-emerald-600' : 'bg-rose-600' }[tone];
   return (
     <div className="grid grid-cols-[minmax(0,170px)_minmax(0,1fr)_88px] items-center gap-3 py-1.5 text-sm">
       <span className={tone === 'net' ? 'font-semibold text-ink' : 'text-muted'}>{label}</span>
@@ -77,9 +77,9 @@ export default function CashflowTab({ deal, a, update }) {
           ]}
         />
         {(overrides.buyer || overrides.refi?.repayment) && (
-          <button type="button" className="text-xs font-medium text-teal hover:underline" onClick={() => update({ overrides: { ...overrides, buyer: undefined, refi: undefined } })}>
+          <TextButton onClick={() => update({ overrides: { ...overrides, buyer: undefined, refi: undefined } })}>
             Use my default settings
-          </button>
+          </TextButton>
         )}
         <span className="text-xs text-muted">Applies to this deal only, including stamp duty and lender checks.</span>
       </div>
@@ -109,7 +109,7 @@ export default function CashflowTab({ deal, a, update }) {
               {a.strategyIncome ? (
                 <p className="text-sm text-muted">
                   Income {gbp(a.inputs.rent)}/mo from the {a.strategyIncome.strategy === 'hmo' ? 'room rents' : 'nightly rate'}.{' '}
-                  <a href={`#/deal/${deal.id}/strategy`} className="font-medium text-teal hover:underline">Change</a>
+                  <a href={`#/deal/${deal.id}/strategy`} className="font-medium text-brand hover:underline">Change</a>
                 </p>
               ) : (
                 <NumberInput label="Rent per month" kind="money" value={deal.rent} onChange={(v) => update({ rent: v })} />
@@ -127,7 +127,7 @@ export default function CashflowTab({ deal, a, update }) {
             />
             <Metric label="Break-even rent" value={`${gbpK(breakEven)}/mo`} hint={`${pct(1 - breakEven / (inputs.rent || 1), 0)} headroom`} />
           </div>
-          <div className="rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">
+          <div className="panel-inset px-4 py-3 text-sm text-muted">
             {brr.directMortgage
               ? 'Direct mortgage (no refinance): mortgage starts on day 1 with no bridging interest or holding period.'
               : <>During works: about <strong className="text-ink">{gbp(duringWorks)}/mo</strong> in holding costs{A.bridging.use ? ' and bridging interest (rolled up into the bridge)' : ''}. It's already counted in money left in.</>}

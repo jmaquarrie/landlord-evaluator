@@ -372,6 +372,36 @@ Google's picker, loaded in `AttachmentsPanel`), `POST /api/attachments/:type/:id
 
 `people.other_income` is an owner-only column (`ownerOnlyColumns` in `resources.js`): members never see or filter on it.
 
+## Attention (0.2.0)
+
+`domain/attention.js` decides what needs someone, once. `GET /api/today` (one summary request), the
+notification bell and the weekly review all read it, so their counts agree. Windows such as "renewal
+due within" are the `attention_windows` setting.
+
+## Maintenance jobs (0.2.0)
+
+`domain/maintenance.js` follows a repair. The project's tasks are the plan; `maintenance_jobs.state`
+holds the evidence read so far (quote, go-ahead, completion, invoice, payment).
+
+| Evidence | What happens |
+| --- | --- |
+| Project started from an email or call | Drafts a quote request |
+| A price in the agent's reply | Ticks Quote and drafts the go-ahead, saying if it is over `approval_limits.repairGbp` |
+| The go-ahead is sent | Ticks Approved. The price is the one on the approved message |
+| "Booked", then "completed" with photos | Ticks Booked and Finished. No photos: drafts a request |
+| An invoice attached | Compares it with the agreed price. Higher: drafts a query |
+| One matching cost in the books at that property | Links it, ticks Paid, closes the job, writes the property log |
+| Nothing heard for `maintenance.chaseAfterDays` | Drafts a chaser, once per silence |
+
+Every message is an approval. Reading uses word lists (Settings › Lists), not AI. If a price is
+unclear or an invoice differs, the job asks the owner, on Today and the bell. It runs when mail
+arrives, when an approval is decided or sent, and hourly.
+
+- `GET /api/maintenance/:projectId` where it is. Members don't see the emails behind it.
+- `POST /api/maintenance/:projectId` follow a project started by hand (owner).
+- `PATCH /api/maintenance/:projectId` `{ quote, plusVat, invoice, acceptInvoice, paused }` (owner, signed in; not automation).
+- `POST /api/maintenance/run` check every open job now.
+
 ## Environment
 
 See `.env.example`: `DATABASE_URL`, `API_TOKEN`, `PORT`, `HOST`, `ATTACHMENTS_DIR`,

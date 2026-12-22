@@ -1,7 +1,7 @@
 // Invoices in FreeAgent (one account per entity) and the FreeAgent profit and loss for an entity.
 // Server: server/src/domain/invoices.js, routes under /api/freeagent/.
 import { useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, TextArea } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, TextArea, TextButton, IconButton, Picker } from '../../components/ui.jsx';
 import { api, openAttachment, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
@@ -65,10 +65,10 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
       <TableHeader title="Invoices" subtitle={owed ? `${money(owed)} owed` : 'FreeAgent and received invoices'}
         actions={<div className="flex flex-wrap gap-2">
           {!entityId && fa.connected.length > 0 && (
-            <select aria-label="FreeAgent account" value={id} onChange={(e) => fa.setPicked(e.target.value)} className="h-8 rounded-md border border-line bg-white px-3 text-sm">
+            <Picker aria-label="FreeAgent account" value={id} onChange={(e) => fa.setPicked(e.target.value)} >
               <option value="">All entities</option>
               {fa.connected.map((c) => <option key={c.entity_id} value={c.entity_id}>{c.name}</option>)}
-            </select>
+            </Picker>
           )}
           {fa.isConnected && !propertyId && <Button size="sm" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Refreshing…' : 'Refresh'}</Button>}
           {fa.isConnected && <Button size="sm" variant="primary" onClick={() => setAdding(true)}>New invoice</Button>}
@@ -89,7 +89,7 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
             { key: 'act', label: '', align: 'right', render: (r) => (
               <span onClick={e=>e.stopPropagation()} className="flex justify-end gap-1 whitespace-nowrap">
                 {r.status === 'Draft' && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => run(r.id, () => api.post(`/api/freeagent/invoices/${r.id}/mark-sent`, {}))}>{busy === r.id ? '…' : 'Mark sent'}</Button>}
-                {r.web_url && <a className="px-2 text-sm text-teal underline" href={r.web_url} target="_blank" rel="noreferrer">Open</a>}
+                {r.web_url && <a className="px-2 text-sm text-brand underline" href={r.web_url} target="_blank" rel="noreferrer">Open</a>}
               </span>
             ) },
           ]} />
@@ -105,8 +105,8 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
         {!selected.items?.length && <p>No itemised lines supplied.</p>}
         <p className="mb-3 font-semibold">Total {money(selected.total_value)}</p>
         <ErrorNotice error={error}/>
-        <div className="flex flex-wrap gap-2 text-sm text-teal">
-          {selected.files?.map(file=><button key={file.id} className="underline" onClick={()=>openAttachment(file).catch(setError)}>Open {file.filename}</button>)}
+        <div className="flex flex-wrap gap-2 text-sm text-brand">
+          {selected.files?.map(file=><TextButton tone="inherit" key={file.id} onClick={()=>openAttachment(file).catch(setError)}>Open {file.filename}</TextButton>)}
           {selected.source_email_id && <a className="underline" href={'#/email/'+selected.source_email_id}>Source email</a>}
           {selected.web_url && <a className="underline" href={selected.web_url} target="_blank" rel="noreferrer">Open original in FreeAgent</a>}
         </div>
@@ -181,7 +181,7 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
               <TextInput label={i === 0 ? 'Qty' : undefined} aria-label="Quantity" inputMode="decimal" value={l.quantity} onChange={(v) => setLine(i, { quantity: v.replace(/[^0-9.]/g, '') })} />
               <TextInput label={i === 0 ? 'Price (£)' : undefined} aria-label="Price" inputMode="decimal" value={l.price} onChange={(v) => setLine(i, { price: v.replace(/[^0-9.-]/g, '') })} />
               <TextInput label={i === 0 ? 'VAT %' : undefined} aria-label="VAT rate" inputMode="decimal" value={l.sales_tax_rate} onChange={(v) => setLine(i, { sales_tax_rate: v.replace(/[^0-9.]/g, '') })} />
-              <Button size="sm" variant="ghost" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>×</Button>
+              <IconButton icon="close" label="Remove line" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} tone="danger" />
             </div>
           ))}
           <div className="flex items-center justify-between">
@@ -208,9 +208,9 @@ export function FreeAgentPnl({ entityId, from, to, report, appProfit = null }) {
     <Card title="FreeAgent" subtitle={p?.account || 'Profit and loss from your books'}
       actions={<div className="flex gap-2">
         {!entityId && fa.connected.length > 1 && (
-          <select aria-label="FreeAgent account" value={fa.id} onChange={(e) => fa.setPicked(e.target.value)} className="h-8 rounded-md border border-line bg-white px-3 text-sm">
+          <Picker aria-label="FreeAgent account" value={fa.id} onChange={(e) => fa.setPicked(e.target.value)} >
             {fa.connected.map((c) => <option key={c.entity_id} value={c.entity_id}>{c.name}</option>)}
-          </select>
+          </Picker>
         )}
         <Button size="sm" onClick={pnl.reload} disabled={pnl.loading}>{pnl.loading ? 'Syncing…' : 'Sync'}</Button>
       </div>}>

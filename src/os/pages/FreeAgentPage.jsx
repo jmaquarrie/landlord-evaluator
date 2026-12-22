@@ -1,10 +1,10 @@
 // FreeAgent: connect each entity (Settings > FreeAgent) and check the letting agent's payments
 // arrived in the bank (Finance > Bank). Server: server/src/routes/freeagent.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx, Picker } from '../../components/ui.jsx';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { confirmDialog } from '../ConfirmDialog.jsx';
+import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { EntityChip, EntityDot, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
 import { dayMonth } from '../format.js';
@@ -75,9 +75,9 @@ export function FreeAgentSettings() {
     const p = r.proposed?.proposed ? ` ${r.proposed.proposed} sent for your approval to explain in FreeAgent.` : '';
     setResult(`Read ${r.fetched} bank line${r.fetched === 1 ? '' : 's'} since ${r.from} from ${r.accounts} account${r.accounts === 1 ? '' : 's'} (${r.added} new). Books: ${r.lines_added} added, ${r.lines_updated} updated, ${r.lines_removed} removed. ${r.matched} matched to statements.${p}`);
   });
-  const syncFrom = (id) => {
-    const d = window.prompt('Fetch everything from which date? (YYYY-MM-DD)', `${new Date().getFullYear() - 2}-04-06`);
-    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) sync(id, d);
+  const syncFrom = async (id) => {
+    const d = await promptDialog({ title: 'Fetch older transactions', label: 'Fetch everything from', type: 'date', value: `${new Date().getFullYear() - 2}-04-06`, confirmLabel: 'Fetch' });
+    if (d) sync(id, d);
   };
   const disconnect = async (id) => {
     if (!(await confirmDialog({
@@ -99,7 +99,7 @@ export function FreeAgentSettings() {
       {!s.configured ? (
         <Card title="Set up FreeAgent" info="Free. Takes about five minutes, once.">
           <ol className="list-decimal space-y-1.5 pl-5 text-sm">
-            <li>Sign in at <a className="text-teal underline" href="https://dev.freeagent.com" target="_blank" rel="noreferrer">dev.freeagent.com</a> and create an app.</li>
+            <li>Sign in at <a className="text-brand underline" href="https://dev.freeagent.com" target="_blank" rel="noreferrer">dev.freeagent.com</a> and create an app.</li>
             <li>Add this redirect address to the app: <code>{window.location.origin}/api/freeagent/callback</code></li>
             <li>On the server, put the app's ID and secret in <code>.env</code> as <code>FREEAGENT_CLIENT_ID</code>, <code>FREEAGENT_CLIENT_SECRET</code> and <code>FREEAGENT_REDIRECT_URI</code> (the same address), and set <code>APP_SECRET</code> to a long random value so tokens are stored encrypted. Restart.</li>
             <li>Come back here and connect each company or landlord account.</li>
@@ -132,7 +132,7 @@ export function FreeAgentSettings() {
                     <Button size="sm" disabled={!!busy} onClick={() => syncFrom(e.id)}>Fetch from…</Button>
                     <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => disconnect(e.id)}>Disconnect</Button>
                   </span>
-                ) : <Button size="sm" variant="accent" disabled={!!busy} onClick={() => connect(e.id)}>Connect</Button>;
+                ) : <Button size="sm" variant="primary" disabled={!!busy} onClick={() => connect(e.id)}>Connect</Button>;
               } },
             ]} />
         </Card>
@@ -191,11 +191,11 @@ function CategoryMapping() {
                 columns={[
                   { key: 'appCategory', label: 'In this app' },
                   { key: 'fa', label: 'In FreeAgent', render: (r) => (
-                    <select aria-label={`FreeAgent category for ${r.appCategory}`} className="h-8 w-full max-w-[320px] rounded-md border border-line bg-white px-2 text-sm" disabled={!session.isOwner}
+                    <Picker aria-label={`FreeAgent category for ${r.appCategory}`} className="w-full max-w-[320px]" disabled={!session.isOwner}
                       value={r.chosen?.nominal_code || ''} onChange={(ev) => run(`m${e.id}`, () => map(e.id, r.appCategory, ev.target.value))}>
                       <option value="">Not mapped</option>
                       {e.categories.map((c) => <option key={c.url} value={c.nominal_code || c.url}>{c.nominal_code ? `${c.nominal_code} · ` : ''}{c.description} ({c.kind})</option>)}
-                    </select>
+                    </Picker>
                   ) },
                   { key: 'hint', label: '', render: (r) => (r.chosen ? <Tag tone="success">Mapped</Tag> : r.suggestion ? <span className="text-xs text-muted">Suggest {r.suggestion.nominal_code} {r.suggestion.description}</span> : null) },
                 ]} />
@@ -278,17 +278,17 @@ export function BankReconciliation() {
             { key: 'dated_on', label: 'Date', render: (t) => dayMonth(t.dated_on) },
             { key: 'entity', label: 'Owner', render: (t) => <EntityChip id={t.entity_id} /> },
             { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
-            { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className="text-teal">{gbp(t.amount)}</span> },
+            { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className="text-brand">{gbp(t.amount)}</span> },
             { key: 'act', label: '', align: 'right', render: (t) => {
               const options = waiting.filter((r) => r.entity_id === t.entity_id);
               return (
                 <span className="flex justify-end gap-2">
                   {options.length > 0 && (
-                    <select aria-label="Match to statement" className={cx('h-8 rounded-md border border-line bg-white px-2 text-xs')} defaultValue=""
+                    <Picker size="sm" aria-label="Match to statement"  defaultValue=""
                       onChange={(e) => e.target.value && patch(t, { statement_id: e.target.value })}>
                       <option value="">Match to…</option>
                       {options.map((r) => <option key={r.statement_id} value={r.statement_id}>{label(r)}</option>)}
-                    </select>
+                    </Picker>
                   )}
                   <Button size="sm" variant="ghost" onClick={() => patch(t, { match_status: 'ignored' })}>Ignore</Button>
                 </span>
@@ -305,10 +305,10 @@ export function BankReconciliation() {
             { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => t.description || '—' },
             { key: 'amount', label: 'Amount', align: 'right', render: (t) => gbp(t.amount) },
             { key: 'act', label: '', align: 'right', render: (t) => (
-              <select aria-label="Explain as" className="h-8 rounded-md border border-line bg-white px-2 text-xs" defaultValue="" onChange={(e) => e.target.value && explain(t, e.target.value)}>
+              <Picker size="sm" aria-label="Explain as"  defaultValue="" onChange={(e) => e.target.value && explain(t, e.target.value)}>
                 <option value="">Explain as…</option>
                 {(cats.data || []).map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
+              </Picker>
             ) },
           ]} />
       </Card>

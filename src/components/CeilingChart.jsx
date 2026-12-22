@@ -24,15 +24,15 @@ export default function CeilingChart({ stats, arv, height = 240 }) {
           />
           <YAxis dataKey="y" type="number" domain={[yMin, yMax]} tickFormatter={gbpK} tick={{ fontSize: 11, fill: '#5B6660' }} stroke="#E7E5DD" width={52} />
           <ReferenceArea y1={stats.ceiling} y2={stats.ceiling * 1.03} fill="#fef3c7" fillOpacity={0.8} />
-          <ReferenceLine y={stats.ceiling} stroke="#d97706" strokeDasharray="4 3" label={{ value: `Ceiling ${gbpK(stats.ceiling)}`, position: 'insideTopLeft', fill: '#b45309', fontSize: 11 }} />
-          <ReferenceLine y={arv} stroke={over ? '#e11d48' : '#0B7A5E'} strokeWidth={2} label={{ value: `Your ARV ${gbpK(arv)}`, position: 'insideBottomRight', fill: over ? '#be123c' : '#047857', fontSize: 11 }} />
+          <ReferenceLine y={stats.ceiling} stroke="#d97706" strokeDasharray="4 3" label={{ value: `Ceiling ${gbpK(stats.ceiling)}`, position: 'insideTopLeft', fill: '#64707D', fontSize: 11 }} />
+          <ReferenceLine y={arv} stroke={over ? '#e11d48' : '#C2410C'} strokeWidth={2} label={{ value: `Your ARV ${gbpK(arv)}`, position: 'insideBottomRight', fill: over ? '#be123c' : '#047857', fontSize: 11 }} />
           <Tooltip
             cursor={false}
             content={({ payload }) => {
               const s = payload?.[0]?.payload?.s;
               if (!s) return null;
               return (
-                <div className="rounded-md border border-line bg-white px-3 py-2 text-xs shadow-sm">
+                <div className="panel px-3 py-2 text-xs">
                   <div className="font-semibold text-ink">{gbp(s.price)}</div>
                   <div className="text-muted">
                     {[s.saon, s.paon, s.street].filter(Boolean).join(' ')} · {shortDate(s.date)}

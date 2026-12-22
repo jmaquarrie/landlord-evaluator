@@ -302,3 +302,18 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] F-320–F-324. Shared finance periods, monthly and quarterly profit breakdowns, FreeAgent comparison and invoice source files.
 
 [Owner checks for F-311–F-332](DEC22-UAT.md)
+
+### Audit of 22 December: 0.2.0
+
+- [x] Missing changes recovered, and the version workflow no longer needs marketplace actions. The workflow has not yet run on GitHub.
+- [x] Vapi: automations run whichever way a call arrives, the assistant's own words never set do-not-call, imports are batched, and Settings shows whether the webhook is being delivered. Still to do: a check with the live account.
+- [x] One attention engine behind Today, the bell and the weekly review. Today makes one summary request.
+- [x] Custom reports count FreeAgent lines once.
+- [x] Five main places, orange as the key colour, settings folded.
+- [x] Repairs followed from the agent's email to the paid invoice (`server/src/domain/maintenance.js`).
+- [x] One set of headings, buttons and menus, with a [style guide](ui/STYLE-GUIDE.md) checked by a test.
+- [x] The same for fields, tables, boxes, text sizes, icons and pop-ups; no browser pop-ups left.
+- [ ] Tasks page: load long lists in pages.
+- [ ] Side panels: open a record beside its list.
+
+[Owner checks for this audit](AUDIT-UAT.md)

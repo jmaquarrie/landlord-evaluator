@@ -4,7 +4,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -36,7 +36,7 @@ function ConversationTag({email}) {
 function KnownContact({ contact, small }) {
   return (
     <span title={`${contact.name} is in Contacts`}
-      className={cx('flex shrink-0 items-center justify-center rounded-full bg-teal-soft font-bold text-teal', small ? 'h-6 w-6 text-[10px]' : 'h-9 w-9 text-sm')}>
+      className={cx('flex shrink-0 items-center justify-center rounded-full bg-brand-soft font-bold text-brand', small ? 'h-6 w-6 text-2xs' : 'h-9 w-9 text-sm')}>
       <span aria-hidden="true">{initials(contact.name)}</span><span className="sr-only">In Contacts: </span>
     </span>
   );
@@ -270,32 +270,32 @@ function Email({ id }) {
         />
         <Chip active={attentionOnly} count={attentionCount || undefined} onClick={() => setAttentionOnly((v) => !v)}>Needs attention</Chip>
         {(prefs.data?.inboxes?.length > 1 || inbox) && (
-          <select aria-label="Inbox" title="Show email sent to one of your inboxes" value={inbox} onChange={(e) => setInbox(e.target.value)}
-            className="h-8 max-w-[240px] rounded-lg border border-line bg-white px-2 text-xs">
+          <Picker size="sm" aria-label="Inbox" title="Show email sent to one of your inboxes" value={inbox} onChange={(e) => setInbox(e.target.value)}
+            className="max-w-[240px]">
             <option value="">All inboxes</option>
             {(prefs.data?.inboxes || []).map((a) => <option key={a.address} value={a.address}>{a.label ? `${a.label} · ${a.address}` : a.address}</option>)}
-          </select>
+          </Picker>
         )}
-        <select aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} className="h-8 rounded-lg border border-line bg-white px-2 text-xs">
+        <Picker size="sm" aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} >
           <option value="">Every sender</option>
           {(types.data?.email_domain_types || []).map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
-        <select aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}
-          className="h-8 max-w-full rounded-lg border border-line bg-white px-2 text-xs">
+        </Picker>
+        <Picker size="sm" aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}
+          className="max-w-full">
           <option value="">All tags</option>
           {filterTags.map(t => <option key={t} value={t}>#{t}</option>)}
-        </select>
+        </Picker>
         <div className="relative flex min-w-0 basis-full items-center gap-1.5 lg:min-w-[260px] lg:flex-1">
-          <input type="search" aria-label="Search email" placeholder="Search email" value={q} onChange={(e) => setQ(e.target.value)}
-            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-white px-2.5 text-xs placeholder:text-muted/70" />
+          <Input size="sm" type="search" aria-label="Search email" placeholder="Search email" value={q} onChange={(e) => setQ(e.target.value)}
+            className="min-w-0 flex-1" />
           <Button size="sm" onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>
             Filters
           </Button>
           {builderOpen && (
-            <div className="absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-white p-3 shadow-lg space-y-2.5">
+            <div className="panel-pop absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] p-3 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-ink">Search query builder</span>
-                <button type="button" onClick={() => setBuilderOpen(false)} className="text-xs text-muted hover:text-ink" aria-label="Close query builder">✕</button>
+                <IconButton icon="close" label="Close query builder" onClick={() => setBuilderOpen(false)} />
               </div>
               <TextInput label="domain:" placeholder="e.g. agent.co.uk" value={qb.domain} onChange={(v) => setQb({ ...qb, domain: v })} />
               <TextInput label="from:" placeholder="Sender name or address" value={qb.from} onChange={(v) => setQb({ ...qb, from: v })} />
@@ -303,7 +303,7 @@ function Email({ id }) {
               <Select label="status:" value={qb.status} onChange={(v) => setQb({ ...qb, status: v })}
                 options={[{ value: '', label: 'Any status' }, { value: 'new', label: 'New' }, { value: 'read', label: 'Read' }, { value: 'later', label: 'Later' }, { value: 'done', label: 'Archived' }, { value: 'ignored', label: 'Ignored' }]} />
               <label className="flex cursor-pointer items-center gap-2 text-xs text-ink pt-1">
-                <input type="checkbox" checked={qb.hasAttachment} onChange={(e) => setQb({ ...qb, hasAttachment: e.target.checked })} className="rounded border-line" />
+                <input type="checkbox" checked={qb.hasAttachment} onChange={(e) => setQb({ ...qb, hasAttachment: e.target.checked })} className="rounded-md border-line" />
                 <span>has:attachment (only emails with files)</span>
               </label>
               <div className="flex items-center justify-end gap-2 pt-1 border-t border-line">
@@ -321,7 +321,7 @@ function Email({ id }) {
         <Card padded={false} className={cx('self-start lg:sticky lg:top-14 lg:max-h-[calc(100dvh-4.5rem)] lg:overflow-y-auto', selected && 'hidden lg:block')}>
           {rows.length > 0 && (
             <div className="sticky top-0 z-10 flex min-h-[42px] flex-wrap items-center gap-2 rounded-t-xl border-b border-line bg-white px-3 py-1.5">
-              <input type="checkbox" aria-label="Select every email in the list" className="h-4 w-4 accent-teal"
+              <input type="checkbox" aria-label="Select every email in the list" className="h-4 w-4 accent-brand"
                 checked={picked.length === rows.length} ref={(el) => { if (el) el.indeterminate = picked.length > 0 && picked.length < rows.length; }}
                 onChange={() => setTicked(picked.length === rows.length ? new Set() : new Set(rows.map((e) => e.id)))} />
               {picked.length > 0 ? (
@@ -332,15 +332,15 @@ function Email({ id }) {
                     : <Button size="sm" disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'archive' }, 'archived')}>Archive</Button>}
                   <RemindMenu disabled={bulkBusy} remindAt={prefs.data?.remindAt}
                     onPick={(at) => bulk({ ids: pickedIds, action: 'later', remind_at: at }, `put off until ${remindLabel(at)}`)} />
-                  <button type="button" className="ml-auto px-1 text-muted hover:text-ink" aria-label="Clear selection" onClick={() => setTicked(new Set())}>✕</button>
+                  <IconButton icon="close" label="Clear selection" className="ml-auto"  onClick={() => setTicked(new Set())} />
                 </>
               ) : <span className="text-xs text-muted">{rows.length} email{rows.length === 1 ? '' : 's'}</span>}
             </div>
           )}
           {undo && (
-            <div role="status" className="flex items-center justify-between gap-2 border-b border-line bg-teal-soft px-3 py-1.5 text-xs text-ink">
+            <div role="status" className="flex items-center justify-between gap-2 border-b border-line bg-brand-soft px-3 py-1.5 text-xs text-ink">
               <span>{undo.message}</span>
-              <button type="button" className="font-semibold text-teal hover:underline" disabled={bulkBusy} onClick={() => bulk({ action: 'restore', items: undo.items })}>Undo</button>
+              <TextButton disabled={bulkBusy} onClick={() => bulk({ action: 'restore', items: undo.items })}>Undo</TextButton>
             </div>
           )}
           {list.loading ? <div className="p-3 sm:p-4"><Loading /></div> : rows.length === 0 ? (
@@ -368,12 +368,12 @@ function Email({ id }) {
                     className={cx(
                       'relative border-l-[3px] transition',
                       urgent ? 'border-l-rose-500' : attentionActive ? 'border-l-amber-400' : 'border-l-transparent',
-                      ticked.has(e.id) ? 'bg-teal-soft/60' : selected === e.id && 'bg-paper',
+                      ticked.has(e.id) ? 'bg-brand-soft/60' : selected === e.id && 'bg-paper',
                     )}
                   >
                     <label className="absolute inset-y-0 left-0 z-[1] flex w-9 cursor-pointer justify-center pt-3"
                       onMouseDown={(ev) => { if (ev.shiftKey) ev.preventDefault(); }}>
-                      <input type="checkbox" aria-label={`Select ${e.subject || 'email'}`} checked={ticked.has(e.id)} className="h-4 w-4 accent-teal"
+                      <input type="checkbox" aria-label={`Select ${e.subject || 'email'}`} checked={ticked.has(e.id)} className="h-4 w-4 accent-brand"
                         onChange={(ev) => tick(e.id, ev.nativeEvent.shiftKey)} />
                     </label>
                     <button
@@ -414,7 +414,7 @@ function Email({ id }) {
                       </div>
                     </button>
                     {attentionActive && (
-                      <div className="flex items-center justify-between gap-2 pb-1.5 pl-9 pr-3 text-[11px]">
+                      <div className="flex items-center justify-between gap-2 pb-1.5 pl-9 pr-3 text-2xs">
                         <span className="truncate text-muted" title={e.attention_reason || ''}>{e.attention_reason || 'Flagged for review'}</span>
                         <Button
                           size="sm"
@@ -433,7 +433,7 @@ function Email({ id }) {
           )}
         </Card>
         {selected ? <EmailDetail accounts={prefs.data?.accounts} accountError={prefs.error} id={selected} version={version} remindAt={prefs.data?.remindAt} onChanged={reloadAll} /> : (
-          <div className="hidden min-h-[240px] items-center justify-center self-start rounded-xl border border-dashed border-line text-sm text-muted lg:flex">Pick an email to read it here</div>
+          <div className="hidden min-h-[240px] items-center justify-center self-start rounded-lg border border-dashed border-line text-sm text-muted lg:flex">Pick an email to read it here</div>
         )}
       </div>
     </>
@@ -597,7 +597,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
   const active = d.drafts.find((x) => ['proposed', 'draft', 'failed'].includes(x.status));
   return (
     <div className="min-w-0 space-y-3">
-      <button type="button" className="text-sm text-muted hover:text-ink lg:hidden" onClick={() => navigate('/email')}>← Email</button>
+      <BackLink className="lg:hidden" onClick={() => navigate('/email')}>Email</BackLink>
       {d.invoices?.map(inv=><Notice key={inv.id} tone="success">
         Invoice saved · {inv.contact_name} · {inv.reference || inv.dated_on} · £{Number(inv.total_value).toFixed(2)}
       </Notice>)}
@@ -607,12 +607,12 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
       }>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2.5">
-            {e.known_contact && <a href={`#/contact/${e.known_contact.id}`} className="rounded-full hover:ring-2 hover:ring-teal/30"><KnownContact contact={e.known_contact} /></a>}
+            {e.known_contact && <a href={`#/contact/${e.known_contact.id}`} className="rounded-full hover:ring-2 hover:ring-brand/30"><KnownContact contact={e.known_contact} /></a>}
             <div className="min-w-0">
             <p className="mt-1 text-sm text-muted">
               {e.direction === 'out' && 'To '}
               {e.known_contact ?
-                <a className="text-teal underline" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
+                <a className="text-brand underline" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
                 : (e.direction === 'out' ? e.to_addresses.join(', ') : e.from_name || e.from_address)}
               {e.domain_type && <> · {e.domain_type}</>}
             </p>
@@ -623,10 +623,10 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
             {e.remind_at && ['new', 'read'].includes(e.status) && (
               <Tag tone="accent">
                 {new Date(e.remind_at) > new Date() ? `Later · ${remindLabel(e.remind_at)}` : 'Reminder'}
-                <button type="button" aria-label="Clear reminder" className="ml-1 opacity-70 hover:opacity-100" onClick={() => patch({ remind_at: null })}>×</button>
+                <IconButton icon="close" label="Clear reminder" className="ml-1" onClick={() => patch({ remind_at: null })} />
               </Tag>
             )}
-            {!e.known_contact && e.counterpart && <Button size="sm" variant="accent" onClick={() => setAddingContact(true)}>Add Contact</Button>}
+            {!e.known_contact && e.counterpart && <Button size="sm" variant="primary" onClick={() => setAddingContact(true)}>Add contact</Button>}
             {e.status === 'done'
               ? <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>
               : <Button size="sm" onClick={() => patch({ status: 'done' })}>Archive</Button>}
@@ -643,11 +643,11 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
           {emailTags.map((t) => (
             <Tag key={t} tone={tagTone(t)}>
               <span>#{t}</span>
-              <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
+              <IconButton icon="close" label={`Remove tag ${t}`} onClick={() => removeTag(t)} className="ml-0.5" />
             </Tag>
           ))}
           {!addingNewTag && (
-            <select
+            <Picker size="sm"
               aria-label="Add email tag"
               value=""
               onChange={(ev) => {
@@ -658,7 +658,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                   addTag(v);
                 }
               }}
-              className="h-7 min-h-[30px] w-20 rounded-md sm:min-h-0 border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none"
+              className="w-20"
             >
               <option value="">Tags</option>
               {[...new Set([...(Array.isArray(tagChoices.data) ? tagChoices.data : []), ...QUICK_TAGS])]
@@ -667,7 +667,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                   <option key={t} value={t}>#{t}</option>
                 ))}
               <option value="__add_new__">+ Add new…</option>
-            </select>
+            </Picker>
           )}
           {addingNewTag && (
             <form
@@ -678,14 +678,14 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                 setAddingNewTag(false);
               }}
             >
-              <input
+              <Input size="sm"
                 type="text"
                 autoFocus
                 aria-label="New email tag"
                 placeholder="New tag…"
                 value={newTag}
                 onChange={(ev) => setNewTag(ev.target.value)}
-                className="h-7 w-28 rounded-md border border-line bg-white px-2 text-xs focus:border-teal focus:outline-none"
+                className="w-28"
               />
               <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
               <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
@@ -696,12 +696,12 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
             {e.direction !== 'out' && (e.always_ignored ? (
               <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-paper px-2.5 text-xs text-muted">
                 Sender always ignored
-                <button type="button" className="font-semibold text-teal hover:underline" onClick={() => alwaysIgnore(false)}>Undo</button>
+                <TextButton onClick={() => alwaysIgnore(false)}>Undo</TextButton>
               </span>
             ) : e.status === 'ignored' && (
-              <span role="status" title={`Mail from ${e.from_address} will never show in To do`} className="inline-flex h-8 items-center gap-2 rounded-lg border border-teal/40 bg-teal-soft pl-2.5 pr-1 text-xs font-medium text-ink">
+              <span role="status" title={`Mail from ${e.from_address} will never show in To do`} className="inline-flex h-8 items-center gap-2 rounded-lg border border-brand/40 bg-brand-soft pl-2.5 pr-1 text-xs font-medium text-ink">
                 Always ignore?
-                <Button size="sm" variant="primary" className="!h-6 !min-h-0 !px-2" onClick={() => alwaysIgnore(true)}>Yes</Button>
+                <Button size="sm" variant="primary" onClick={() => alwaysIgnore(true)}>Yes</Button>
               </span>
             ))}
           </div>
@@ -720,12 +720,12 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
             <Button size="sm" key={job.id} onClick={()=>patch({linkProject:job.id})}>Link to {job.name}?</Button>)}
           <div className="flex flex-wrap gap-1.5 empty:hidden">
             {emailTags.includes('invoice') && (
-              <Button size="sm" variant="accent" disabled={extractingInvoice} onClick={extractInvoice}>
+              <Button size="sm" variant="primary" disabled={extractingInvoice} onClick={extractInvoice}>
                 {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
               </Button>
             )}
             {emailTags.includes('statement') && (
-              <Button size="sm" variant="accent" disabled={extractingStatement} onClick={extractStatement}>
+              <Button size="sm" variant="primary" disabled={extractingStatement} onClick={extractStatement}>
                 {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
               </Button>
             )}
@@ -759,7 +759,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
             <Notice tone="success">
               Invoice saved for <strong>{invoiceSaved.invoice?.contact_name}</strong> (£{Number(invoiceSaved.invoice?.total_value || 0).toFixed(2)})
               {invoiceSaved.attached?.length > 0 && ` and ${invoiceSaved.attached.length} file${invoiceSaved.attached.length === 1 ? '' : 's'} attached to property`}.{' '}
-              <a className="underline" href="#/finance/invoices">Open Invoices →</a>
+              <a className="underline" href="#/finance/invoices">Open invoices</a>
             </Notice>
           </div>
         )}
@@ -768,7 +768,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
             <Notice tone="success">
               {statementResult.alreadyExists ? 'Statement already linked' : `Statement queued (${statementResult.lines?.length || 0} lines read)`}:{' '}
               <strong>{statementResult.statement?.filename || 'Agent statement'}</strong>.{' '}
-              <a className="underline" href={statementResult.url}>Review statement →</a>{' · '}
+              <a className="underline" href={statementResult.url}>Review statement</a>{' · '}
               <a className="underline" href="#/finance/statements">All statements</a>
             </Notice>
           </div>
@@ -864,7 +864,7 @@ function AddContactModal({ email, onClose, onSaved }) {
   };
   return (
     <Modal open title="Add contact" onClose={onClose}
-      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="add-contact" disabled={busy || !form.name.trim()}>{busy ? 'Adding…' : 'Add Contact'}</Button></>}>
+      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="add-contact" disabled={busy || !form.name.trim()}>{busy ? 'Adding…' : 'Add contact'}</Button></>}>
       <form id="add-contact" className="space-y-3" onSubmit={save}>
         <ErrorNotice error={error} />
         <p className="break-words text-sm text-muted">{email.counterpart}</p>
@@ -893,9 +893,9 @@ function PropertySelect({ email, options, onChange }) {
   };
   return (
     <span className="inline-flex max-w-full items-center gap-1.5">
-      <select aria-label="Property" value={current ? current.key + ':' + id : ''} disabled={!options}
+      <Picker size="sm" aria-label="Property" value={current ? current.key + ':' + id : ''} disabled={!options}
         onChange={ev => select(ev.target.value)}
-        className="h-7 min-w-0 max-w-[220px] rounded-md border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none">
+        className="min-w-0 max-w-[220px]">
         {groups.map(g => (
           <optgroup key={g.key} label={g.label}>
             {g.rows?.map(row => <option key={row.id} value={g.key + ':' + row.id}>{targetName(row)}</option>)}
@@ -904,8 +904,8 @@ function PropertySelect({ email, options, onChange }) {
           </optgroup>
         ))}
         <option value="">No property</option>
-      </select>
-      {current && <a className="whitespace-nowrap text-xs font-medium text-teal hover:underline"
+      </Picker>
+      {current && <a className="whitespace-nowrap text-xs font-medium text-brand hover:underline"
         href={'#/' + current.path + '/' + encodeURIComponent(id) + (current.key === 'property_id' ? '/activity' : '')}>Open</a>}
     </span>
   );
@@ -920,7 +920,7 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
     return (
       <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-paper px-3 py-2 text-sm">
         <Tag tone="warning">Maintenance</Tag>
-        {projects.map((p) => <a key={p.id} className="text-teal underline" href={`#/project/${p.id}`}>{p.name}</a>)}
+        {projects.map((p) => <a key={p.id} className="text-brand underline" href={`#/project/${p.id}`}>{p.name}</a>)}
       </div>
     );
   }
@@ -939,7 +939,7 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
     }
   };
   return (
-    <div className="mt-3 rounded-lg bg-lime-soft px-3 py-2 text-sm">
+    <div className="mt-3 rounded-lg bg-brand-soft px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>Looks like maintenance <span className="text-muted">({maintenance.words.slice(0, 3).join(', ')})</span></span>
         <Button size="sm" variant="primary" disabled={busy || !email.property_id} onClick={create}>{busy ? 'Creating…' : 'Create maintenance task'}</Button>
@@ -991,7 +991,7 @@ function DraftCard({ email, accounts, draft, onChanged }) {
             onChange={v => { setSender(v); setSaved(false); }} disabled={!!busy}
             options={[...(!mailbox ? [{ value:'', label:'Choose a sending inbox…' }] : []),
               ...accounts.map(a => ({ value:a.address, label:a.label ? a.label+' · '+a.address : a.address }))]} />}
-          {accounts?.length === 0 && <a className="text-xs text-teal sm:col-span-2" href="#/settings/email">
+          {accounts?.length === 0 && <a className="text-xs text-brand sm:col-span-2" href="#/settings/email">
             Add sending inboxes in Settings › Email{!draft.from_mailbox && (email.mailbox ? ' · Using '+email.mailbox : ' · Using the default sender')}
           </a>}
           <TextInput label="To" value={form.to} onChange={(v) => { setForm({ ...form, to: v }); setSaved(false); }} />

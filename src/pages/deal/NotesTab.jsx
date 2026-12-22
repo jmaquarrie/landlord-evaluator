@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { gbp, uid } from '../../lib/format.js';
 import { EPC_BANDS, PROPERTY_TYPES } from '../../lib/defaults.js';
 import { SIGNALS } from '../../lib/signals.js';
-import { Button, Card, NumberInput, Select, TextArea, TextInput, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, NumberInput, Select, TextArea, TextInput, Tag, cx, Chip, Picker } from '../../components/ui.jsx';
 
 const OFFER_STATUS = [
   { value: 'pending', label: 'Pending' },
@@ -51,8 +51,8 @@ export default function NotesTab({ deal, a, update }) {
                 <li key={o.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                   <span className="font-medium tabular-nums">{gbp(o.amount)}</span>
                   <span className="text-muted">{new Date(o.date).toLocaleDateString('en-GB')}</span>
-                  <select
-                    className="h-8 rounded-md border border-line px-2 text-xs"
+                  <Picker size="sm"
+                    
                     value={o.status}
                     onChange={(e) => setOffer(o.id, { status: e.target.value })}
                     aria-label="Offer status"
@@ -62,7 +62,7 @@ export default function NotesTab({ deal, a, update }) {
                         {s.label}
                       </option>
                     ))}
-                  </select>
+                  </Picker>
                 </li>
               ))}
             </ul>
@@ -124,15 +124,12 @@ export default function NotesTab({ deal, a, update }) {
             {SIGNALS.map((s) => {
               const on = (deal.signals || []).includes(s.id);
               return (
-                <button
+                <Chip active={on}
                   key={s.id}
-                  type="button"
-                  aria-pressed={on}
                   onClick={() => toggleSignal(s.id)}
-                  className={cx('rounded-md border px-2 py-1 text-xs font-medium transition', on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:border-ink/30')}
                 >
                   {s.label}
-                </button>
+                </Chip>
               );
             })}
           </div>

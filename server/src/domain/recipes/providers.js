@@ -1377,7 +1377,7 @@ export function createLlmProvider({ db = null, askAi = null, fetchImpl = fetch, 
     },
 
     async draftRecipe({ prompt }) {
-      if(!askAi?.url || !askAi?.model) throw badRequest('Choose a Recipe AI Builder agent in Settings › Assistant and AI.');
+      if(!askAi?.url || !askAi?.model) throw badRequest('Choose a Recipe AI Builder agent in Settings › AI and Hermes.');
       const text=String(prompt||'').trim();
       if(!text || text.length>4000) throw badRequest('Describe your sequence in up to 4,000 characters.');
       const draft=await chatJson({db,ai:askAi,fetchImpl,actor,job:'recipe_draft',maxTokens:4000,

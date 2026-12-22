@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Info, Notice, Segmented, Select, Stat, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Info, Notice, Segmented, Select, Stat, Tag, cx, Glyph, Heading, tabClass, DataTable, Input } from '../../components/ui.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
-import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader } from '../components.jsx';
+import { EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, ActionsMenu } from '../components.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, money } from '../fields.js';
 import { dayMonth, dueTone } from '../format.js';
@@ -57,58 +57,16 @@ export default function FinancePage({ tab = 'overview' }) {
 }
 
 function OtherReportsDropdown({ activeTab, onSelect }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
   const activeItem = OTHER_REPORT_TABS.find((t) => t.id === activeTab);
-  useEffect(() => {
-    if (!open) return undefined;
-    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('mousedown', close);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', close);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
   return (
-    <div ref={ref} className="relative shrink-0">
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className={cx(
-          '-mb-px flex items-center gap-1 whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium transition',
-          activeItem ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
-        )}
-      >
-        {activeItem ? `Other reports: ${activeItem.label}` : 'Other reports'} <span aria-hidden="true">▾</span>
-      </button>
-      {open && (
-        <div
-          role="menu"
-          className="absolute left-0 top-full z-40 mt-1 min-w-[190px] rounded-lg border border-line bg-white py-1 text-sm shadow-lg"
-        >
-          {OTHER_REPORT_TABS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="menuitem"
-              onClick={() => { setOpen(false); onSelect(item.id); }}
-              className={cx(
-                'flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-paper',
-                activeTab === item.id ? 'font-semibold text-teal' : 'text-ink',
-              )}
-            >
-              <span>{item.label}</span>
-              {activeTab === item.id && <span aria-hidden="true" className="text-xs">✓</span>}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <ActionsMenu label="Other reports"
+      items={OTHER_REPORT_TABS.map((t) => ({ label: t.label, selected: t.id === activeTab, onClick: () => onSelect(t.id) }))}
+      trigger={({ open, toggle }) => (
+        <button type="button" aria-haspopup="true" aria-expanded={open} onClick={toggle}
+          className={cx('-mb-px flex items-center gap-1', tabClass(activeItem))}>
+          {activeItem ? `Other reports: ${activeItem.label}` : 'Other reports'}<Glyph name="down" />
+        </button>
+      )} />
   );
 }
 
@@ -241,13 +199,13 @@ function MonthBankTransactions({ filter, from, to, onClear }) {
         <Button size="sm" variant="ghost" onClick={onClear}>Clear</Button>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
-        <input
+        <Input
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search description or category"
           aria-label="Search filtered transactions"
-          className="h-8 min-w-0 w-full rounded-lg border border-line bg-white px-2.5 text-sm focus:border-teal focus:outline-none sm:min-w-[220px] sm:flex-1"
+          className="min-w-0 w-full sm:min-w-[220px] sm:flex-1"
         />
         <Select
           value={status}
@@ -277,7 +235,7 @@ function MonthBankTransactions({ filter, from, to, onClear }) {
                 <a href={t.subdomain ? `https://${t.subdomain}.freeagent.com/bank_accounts` : 'https://login.freeagent.com'} target="_blank" rel="noreferrer"><Tag tone="warning">To explain ↗</Tag></a>
               ) : <Tag tone="success">Explained</Tag>),
             },
-            { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', Number(t.amount) < 0 ? 'text-ink' : 'text-teal')}>{gbp2(t.amount)}</span> },
+            { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', Number(t.amount) < 0 ? 'text-ink' : 'text-brand')}>{gbp2(t.amount)}</span> },
           ]}
         />
       )}
@@ -322,7 +280,7 @@ function Finance({ tab }) {
         actions={(
           <div className="flex flex-wrap items-center gap-3">
             {(['overview','pnl','balance-sheet'].includes(tab) || (tab==='transactions' && !(filterFrom && filterTo))) && picker}
-            {session.isOwner && <a href="#/growth" className="text-sm text-teal hover:underline">Model a purchase →</a>}
+            {session.isOwner && <a href="#/growth" className="text-sm text-brand hover:underline">Model a purchase</a>}
           </div>
         )}
       />
@@ -334,10 +292,7 @@ function Finance({ tab }) {
               type="button"
               onClick={() => navigate(`/finance/${t.id}`)}
               aria-current={tab === t.id ? 'page' : undefined}
-              className={cx(
-                'whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium transition',
-                tab === t.id ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
-              )}
+              className={tabClass(tab === t.id)}
             >
               {t.label}
             </button>
@@ -456,7 +411,7 @@ function VacancyReportCard({ state, label }) {
             {v.totals.occupancyRate != null && (
               <Tag tone={occTone(v.totals.occupancyRate)}>Occupancy {v.totals.occupancyRate}%</Tag>
             )}
-            <Tag tone={v.totals.voidMonths > 0 ? 'warning' : 'success'}>
+            <Tag tone={v.totals.voidMonths> 0 ? 'warning' : 'success'}>
               {v.totals.voidMonths} void month{v.totals.voidMonths === 1 ? '' : 's'}
             </Tag>
             {v.totals.estimatedLostRent > 0 && (
@@ -496,7 +451,7 @@ function VacancyReportCard({ state, label }) {
               render: (r) => (
                 <div>
                   <div>{gbp0(r.expectedMonthlyRent)}</div>
-                  {r.rentSource && <div className="text-[11px] text-muted">{r.rentSource === 'tenancy' ? 'tenancy' : 'books avg'}</div>}
+                  {r.rentSource && <div className="text-2xs text-muted">{r.rentSource === 'tenancy' ? 'tenancy' : 'books avg'}</div>}
                 </div>
               ),
             },
@@ -635,68 +590,68 @@ function BalanceSheet({ filter, period }) {
           subtitle={granularity === 'full' ? `Position as at ${dayMonth(r.asAt)}` : 'Period-end snapshots (future periods shown as —)'}
         />
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <DataTable>
             <thead>
-              <tr className="border-b border-line bg-paper/60 text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
-                <th className="sticky left-0 bg-paper/95 px-3 py-2 font-medium">Line item</th>
+              <tr>
+                <th className="sticky left-0 bg-paper/95">Line item</th>
                 {r.periods.map((p) => (
-                  <th key={p.key} className="whitespace-nowrap px-3 py-2 text-right font-medium">
+                  <th key={p.key} className="whitespace-nowrap text-right">
                     {p.label}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody className="tabular-nums">
-              <tr className="border-b border-line bg-paper/40 text-xs font-semibold uppercase tracking-wide text-muted">
+              <tr className="bg-paper/40 text-xs font-semibold uppercase tracking-wide text-muted">
                 <td className="sticky left-0 bg-paper/95 px-3 py-1.5" colSpan={r.periods.length + 1}>Assets</td>
               </tr>
-              <tr className="border-b border-line">
-                <td className="sticky left-0 bg-white px-3 py-2">Property assets (valuation / purchase price)</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-2 text-right">{cellVal(p, (x) => x.assets.propertyValue)}</td>)}
+              <tr>
+                <td className="sticky left-0 bg-white">Property assets (valuation / purchase price)</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.propertyValue)}</td>)}
               </tr>
-              <tr className="border-b border-line text-xs text-muted">
-                <td className="sticky left-0 bg-white px-3 py-1.5 pl-6">Memo: cost basis + capital spend</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-1.5 text-right">{cellVal(p, (x) => x.assets.propertyCost)}</td>)}
+              <tr className="text-xs text-muted">
+                <td className="sticky left-0 bg-white pl-6">Memo: cost basis + capital spend</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.propertyCost)}</td>)}
               </tr>
-              <tr className="border-b border-line">
-                <td className="sticky left-0 bg-white px-3 py-2">Cash at bank</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-2 text-right">{cellVal(p, (x) => x.assets.cash)}</td>)}
+              <tr>
+                <td className="sticky left-0 bg-white">Cash at bank</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.cash)}</td>)}
               </tr>
-              <tr className="border-b border-line bg-paper/30 font-semibold">
-                <td className="sticky left-0 bg-paper/95 px-3 py-2">Total assets</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-2 text-right">{cellVal(p, (x) => x.assets.total)}</td>)}
+              <tr className="bg-paper/30 font-semibold">
+                <td className="sticky left-0 bg-paper/95">Total assets</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.total)}</td>)}
               </tr>
 
-              <tr className="border-b border-line bg-paper/40 text-xs font-semibold uppercase tracking-wide text-muted">
+              <tr className="bg-paper/40 text-xs font-semibold uppercase tracking-wide text-muted">
                 <td className="sticky left-0 bg-paper/95 px-3 py-1.5" colSpan={r.periods.length + 1}>Liabilities</td>
               </tr>
-              <tr className="border-b border-line">
-                <td className="sticky left-0 bg-white px-3 py-2">Mortgages & property loans</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-2 text-right">{cellVal(p, (x) => x.liabilities.mortgages)}</td>)}
+              <tr>
+                <td className="sticky left-0 bg-white">Mortgages & property loans</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.liabilities.mortgages)}</td>)}
               </tr>
-              <tr className="border-b border-line">
-                <td className="sticky left-0 bg-white px-3 py-2">Other loans</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-2 text-right">{cellVal(p, (x) => x.liabilities.otherLoans)}</td>)}
+              <tr>
+                <td className="sticky left-0 bg-white">Other loans</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.liabilities.otherLoans)}</td>)}
               </tr>
-              <tr className="border-b border-line bg-paper/30 font-semibold">
-                <td className="sticky left-0 bg-paper/95 px-3 py-2">Total liabilities</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-2 text-right">{cellVal(p, (x) => x.liabilities.total)}</td>)}
+              <tr className="bg-paper/30 font-semibold">
+                <td className="sticky left-0 bg-paper/95">Total liabilities</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.liabilities.total)}</td>)}
               </tr>
 
-              <tr className="border-b border-line bg-teal-soft/50 font-semibold text-ink">
-                <td className="sticky left-0 bg-teal-soft px-3 py-2.5">Net equity (Assets − Liabilities)</td>
+              <tr className="bg-brand-soft/50 font-semibold text-ink">
+                <td className="sticky left-0 bg-brand-soft">Net equity (Assets − Liabilities)</td>
                 {r.periods.map((p) => (
-                  <td key={p.key} className={cx('whitespace-nowrap px-3 py-2.5 text-right', !p.isFuture && p.equity?.net < 0 && 'text-rose-700')}>
+                  <td key={p.key} className={cx('whitespace-nowrap text-right', !p.isFuture && p.equity?.net < 0 && 'text-rose-700')}>
                     {cellVal(p, (x) => x.equity.net)}
                   </td>
                 ))}
               </tr>
               <tr className="text-xs text-muted">
-                <td className="sticky left-0 bg-white px-3 py-1.5 pl-6">Memo: unrealised revaluation over cost</td>
-                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap px-3 py-1.5 text-right">{cellVal(p, (x) => x.equity.revaluation)}</td>)}
+                <td className="sticky left-0 bg-white pl-6">Memo: unrealised revaluation over cost</td>
+                {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.equity.revaluation)}</td>)}
               </tr>
             </tbody>
-          </table>
+          </DataTable>
         </div>
       </Card>
 
@@ -727,7 +682,7 @@ function BalanceSheet({ filter, period }) {
             empty={<p className="px-3 pb-5 text-sm text-muted sm:px-4">No properties.</p>}
             columns={[
               { key: 'name', label: 'Property', render: (p) => <a className="flex items-center gap-2 hover:underline" href={`#/property/${p.property_id}/value`}><EntityDot entity={p.entity} />{p.name}</a> },
-              { key: 'value', label: 'Valuation', align: 'right', render: (p) => <div>{gbp0(p.value)}<div className="text-[11px] text-muted">{p.valueSource || '—'}</div></div> },
+              { key: 'value', label: 'Valuation', align: 'right', render: (p) => <div>{gbp0(p.value)}<div className="text-2xs text-muted">{p.valueSource || '—'}</div></div> },
               { key: 'cost', label: 'Cost basis', align: 'right', render: (p) => gbp0(p.cost) },
               { key: 'debt', label: 'Mortgage', align: 'right', render: (p) => gbp0(p.debt) },
               { key: 'equity', label: 'Equity', align: 'right', render: (p) => <strong>{gbp0(p.equity)}</strong> },
@@ -851,7 +806,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
                 <div>
                   <div>{l.rate != null ? `${l.rate}%` : '—'}</div>
                   {(l.rate_type || l.revert_rate != null) && (
-                    <div className="text-[11px] text-muted">
+                    <div className="text-2xs text-muted">
                       {[l.rate_type, l.revert_rate != null ? `→ ${l.revert_rate}%` : null].filter(Boolean).join(' ')}
                     </div>
                   )}
@@ -864,7 +819,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
               render: (l) => (
                 <div>
                   <div>{l.repayment_type === 'repayment' ? 'Repayment' : 'Interest only'}</div>
-                  {l.monthly_payment != null && <div className="text-[11px] text-muted">{money(l.monthly_payment)}/mo</div>}
+                  {l.monthly_payment != null && <div className="text-2xs text-muted">{money(l.monthly_payment)}/mo</div>}
                 </div>
               ),
             },
@@ -901,7 +856,7 @@ function LoansAndGuarantees({ filter, properties, propName }) {
       <div className="space-y-3 pt-1">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-ink">Personal guarantees <Info>Exposure per person across all guaranteed loans. Edit a loan above to change its guarantors.</Info></h2>
+            <Heading as="h2" info="Exposure per person across all guaranteed loans. Edit a loan above to change its guarantors.">Personal guarantees</Heading>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
@@ -1115,7 +1070,7 @@ function LettingAgentsByCompany({ properties }) {
   }
 
   const pct = (n) => (n == null ? '—' : `${n}%`);
-  const scoreBadgeClass = (s) => (s >= 80 ? 'bg-lime text-ink' : s >= 50 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800');
+  const scoreBadgeClass = (s) => (s >= 80 ? 'bg-emerald-100 text-emerald-800' : s >= 50 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800');
 
   return (
     <div className="space-y-4">
@@ -1124,16 +1079,16 @@ function LettingAgentsByCompany({ properties }) {
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-lg font-bold text-ink">{g.name}</h2>
+                <Heading as="h2" size="title">{g.name}</Heading>
                 {g.company?.kind && <Tag>{g.company.kind}</Tag>}
                 <Tag tone="neutral">{g.contacts.length} contact{g.contacts.length === 1 ? '' : 's'}</Tag>
                 <Tag tone={g.propertyCount ? 'accent' : 'neutral'}>{g.propertyCount} propert{g.propertyCount === 1 ? 'y' : 'ies'}</Tag>
               </div>
               <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
                 {g.company?.phone && <a href={`tel:${g.company.phone}`} className="hover:underline">{g.company.phone}</a>}
-                {g.company?.email && <a href={`mailto:${g.company.email}`} className="text-teal hover:underline">{g.company.email}</a>}
+                {g.company?.email && <a href={`mailto:${g.company.email}`} className="text-brand hover:underline">{g.company.email}</a>}
                 {g.company?.website && (
-                  <a href={g.company.website.startsWith('http') ? g.company.website : `https://${g.company.website}`} target="_blank" rel="noreferrer" className="text-teal hover:underline">
+                  <a href={g.company.website.startsWith('http') ? g.company.website : `https://${g.company.website}`} target="_blank" rel="noreferrer" className="text-brand hover:underline">
                     {g.company.website}
                   </a>
                 )}
@@ -1162,7 +1117,7 @@ function LettingAgentsByCompany({ properties }) {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <a href={`#/contact/${c.id}`} className="text-sm font-semibold text-teal hover:underline">{c.name}</a>
+                        <a href={`#/contact/${c.id}`} className="text-sm font-medium text-brand hover:underline">{c.name}</a>
                         {c.kind && <span className="text-xs text-muted">{c.kind}</span>}
                       </div>
                       <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted">
@@ -1187,7 +1142,7 @@ function LettingAgentsByCompany({ properties }) {
                         <a
                           key={p.id}
                           href={`#/property/${p.id}`}
-                          className="inline-flex items-center rounded-md border border-line bg-paper px-2 py-0.5 font-medium text-ink hover:border-teal hover:text-teal"
+                          className="inline-flex items-center rounded-md border border-line bg-paper px-2 py-0.5 font-medium text-ink hover:border-brand hover:text-brand"
                         >
                           {p.name}
                         </a>

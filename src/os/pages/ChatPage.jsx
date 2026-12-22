@@ -1,7 +1,7 @@
 // Chat with your Hermes agent. A full page (#/chat) and a panel that opens from any page and tells
 // the agent what you're looking at. Settings > Hermes chat picks the agent and holds the setup steps.
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Card, Notice, Select, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, TextInput, Toggle, cx, IconButton, Heading, Picker, TextBox } from '../../components/ui.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -70,10 +70,10 @@ function inline(text, keyBase) {
     if (m.index > last) out.push(text.slice(last, m.index));
     const t = m[0];
     if (t.startsWith('**')) out.push(<strong key={`${keyBase}-${k++}`}>{t.slice(2, -2)}</strong>);
-    else if (t.startsWith('`')) out.push(<code key={`${keyBase}-${k++}`} className="rounded bg-ink/5 px-1 text-[0.85em]">{t.slice(1, -1)}</code>);
+    else if (t.startsWith('`')) out.push(<code key={`${keyBase}-${k++}`} className="rounded-md bg-ink/5 px-1 text-[0.85em]">{t.slice(1, -1)}</code>);
     else {
       const [, label, href] = /\[([^\]]+)\]\(([^)]+)\)/.exec(t);
-      out.push(<a key={`${keyBase}-${k++}`} href={href} className="font-medium text-teal underline" {...(href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{label}</a>);
+      out.push(<a key={`${keyBase}-${k++}`} href={href} className="font-medium text-brand underline" {...(href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{label}</a>);
     }
     last = m.index + t.length;
   }
@@ -409,16 +409,16 @@ export function Conversation({ conversationId, onConversation, compact = false, 
             {placeholder || 'Ask about any record or request a change anywhere in NectarOS. Review proposed changes on Today.'}
             <div className="mt-3 flex flex-wrap gap-2">
               {questions.map(q=>
-                <button type="button" className="rounded-lg bg-teal-soft px-3 py-2 text-left text-xs text-teal" key={q} onClick={()=>setDraft(q)}>{q}</button>)}
+                <button type="button" className="rounded-lg bg-brand-soft px-3 py-2 text-left text-xs text-brand" key={q} onClick={()=>setDraft(q)}>{q}</button>)}
             </div>
           </div>
         )}
         {displayedMessages.map((m) => (
           <div key={m.id} className={cx('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
             <div className={cx('max-w-[85%] rounded-lg px-4 py-2.5', m.role === 'user' ? 'bg-ink text-white' : m.ok === false ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-white text-ink ring-1 ring-line')}>
-              {m.agent_name && <div className="mb-1 text-xs font-semibold text-teal">{m.agent_name}</div>}
+              {m.agent_name && <div className="mb-1 text-xs font-semibold text-brand">{m.agent_name}</div>}
               {m.role === 'user' ? <p className="whitespace-pre-wrap text-sm">{m.content}</p> : m.content ? <Markdown text={m.content} /> : <p className="text-sm text-muted">Thinking…</p>}
-              {m.at && !compact && <p className={cx('mt-1 text-[11px]', m.role === 'user' ? 'text-white/60' : 'text-muted')}>{new Date(m.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
+              {m.at && !compact && <p className={cx('mt-1 text-2xs', m.role === 'user' ? 'text-white/60' : 'text-muted')}>{new Date(m.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
             </div>
           </div>
         ))}
@@ -434,32 +434,32 @@ export function Conversation({ conversationId, onConversation, compact = false, 
           <input type="checkbox" checked={includePlan} onChange={e=>setIncludePlan(e.target.checked)}/>
           Share buyer, selected deals, timing, stress settings and forecast
         </label>}
-        {!!displayedMessages.length && <details><summary className="cursor-pointer font-medium text-teal">Suggested questions</summary>
-          {questions.map(q=><button type="button" key={q} onClick={()=>setDraft(q)} className="block py-1 text-left text-teal">{q}</button>)}
+        {!!displayedMessages.length && <details><summary>Suggested questions</summary>
+          {questions.map(q=><button type="button" key={q} onClick={()=>setDraft(q)} className="block py-1 text-left text-brand">{q}</button>)}
         </details>}
       </div>}
       <div className="mt-3 flex items-center gap-2">
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-white" aria-hidden="true" style={{backgroundColor:currentAgent?.colour||'#11665e'}}>{currentAgent?.icon||'✦'}</span>
-        <select aria-label="Replying agent" disabled={busy} value={chosen} onChange={e=>choose(e.target.value)} className="h-8 min-w-0 flex-1 rounded-md border border-line bg-white px-2 text-xs">
+        <Picker size="sm" aria-label="Replying agent" disabled={busy} value={chosen} onChange={e=>choose(e.target.value)} className="min-w-0 flex-1">
           {!chosen&&<option value="">{directory.loading?'Looking up agents…':'Choose an agent'}</option>}
           {chosen&&!currentAgent&&<option value={chosen}>{chosen.startsWith('workshop::')?'Saved agent':chosen.split('::').slice(1).join('::')}</option>}
           {agents.map(a=><option key={a.id} value={a.id}>{a.name||a.model} · {a.connectionLabel}</option>)}
-        </select>
-        <a className="text-xs text-teal underline" href="#/workshop" target="_blank" rel="noreferrer">Workshop ↗</a>
-        <button type="button" aria-label="Refresh chat agents" className="px-1 text-teal" disabled={directory.loading} onClick={directory.reload}>↻</button>
+        </Picker>
+        <a className="text-xs text-brand underline" href="#/workshop" target="_blank" rel="noreferrer">Workshop ↗</a>
+        <IconButton icon="refresh" label="Refresh chat agents" disabled={directory.loading} onClick={directory.reload} />
       </div>
       {directory.error && <ErrorNotice error={directory.error} onRetry={directory.reload}/>}
       {chosen&&choice&&choice!==directory.data?.defaultId&&!!displayedMessages.length&&<p className="mt-1 text-xs text-muted">This agent receives recent messages in this thread.</p>}
       <form className="mt-2 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <label className="sr-only" htmlFor={compact ? 'chat-input-panel' : 'chat-input'}>Message</label>
-        <textarea
+        <TextBox
           id={compact ? 'chat-input-panel' : 'chat-input'}
           rows={compact ? 2 : 3}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
           placeholder="Ask Hermes…"
-          className="min-w-0 flex-1 resize-none rounded-lg border border-line bg-white px-3 py-2 text-sm focus:border-teal focus:outline-none"
+          className="min-w-0 flex-1 resize-none"
         />
         {busy
           ? <Button onClick={() => activeRun?.controller.abort()}>Stop</Button>
@@ -578,15 +578,15 @@ function ChatPageInner({ id }) {
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between gap-2">
                         <span className="truncate font-medium text-ink">{c.title}</span>
-                        {dateText && <span className="shrink-0 text-[11px] tabular-nums text-muted">{dateText}</span>}
+                        {dateText && <span className="shrink-0 text-2xs tabular-nums text-muted">{dateText}</span>}
                       </span>
-                      <span className="flex items-center gap-1.5 text-[11px] text-muted">
+                      <span className="flex items-center gap-1.5 text-2xs text-muted">
                         <span className="truncate">{info.name}</span>
-                        {isThinking && <span className="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-teal" title="Thinking…" />}
+                        {isThinking && <span className="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-brand" title="Thinking…" />}
                       </span>
                     </span>
                   </a>
-                  <button type="button" onClick={() => remove(c)} className="rounded px-1.5 text-xs text-muted opacity-0 hover:text-ink group-hover:opacity-100 focus:opacity-100" aria-label={`Delete ${c.title}`}>✕</button>
+                  <IconButton icon="close" label={`Delete ${c.title}`} onClick={() => remove(c)} className="opacity-0 group-hover:opacity-100 focus:opacity-100" />
                 </div>
               );
             })}
@@ -603,7 +603,7 @@ function ChatPageInner({ id }) {
                   {headerAgent.icon}
                 </span>
                 <div className="min-w-0">
-                  <h2 className="truncate text-sm font-semibold text-ink">{activeConvo?.title || 'New chat'}</h2>
+                  <Heading as="h2" className="truncate">{activeConvo?.title || 'New chat'}</Heading>
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
                     <span className="inline-flex items-center gap-1 rounded-md bg-paper px-1.5 py-0.5 font-medium text-ink">
                       {headerAgent.name}
@@ -613,8 +613,8 @@ function ChatPageInner({ id }) {
                 </div>
               </div>
               {activeChatRuns.get(`convo:${current}`)?.busy && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-soft px-2.5 py-0.5 text-xs font-medium text-teal">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-teal" />
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-medium text-brand">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand" />
                   Thinking…
                 </span>
               )}
@@ -674,7 +674,7 @@ function ContextChat({ hideOnPhone }) {
     <Fragment>
       {!open && !keyboardOpen && createPortal(
         <button type="button" onClick={launch} aria-label="Ask Hermes" title="Ask Hermes"
-          className={cx('fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 h-11 items-center justify-center gap-1.5 rounded-full rounded-br-md bg-ink px-4 text-[13px] font-semibold text-white shadow-float hover:bg-ink-soft lg:bottom-4 no-print', hideOnPhone ? 'hidden lg:flex' : 'flex')}>
+          className={cx('fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 h-11 items-center justify-center gap-1.5 rounded-full rounded-br-md bg-ink px-4 text-sm font-semibold text-white shadow-float hover:bg-ink-soft lg:bottom-4 no-print', hideOnPhone ? 'hidden lg:flex' : 'flex')}>
           Ask <span className="text-lg leading-none" aria-hidden="true">🤖</span>
         </button>,
         document.body,
@@ -689,7 +689,7 @@ function ContextChat({ hideOnPhone }) {
             <div className="flex items-center gap-1">
               {convo && <Button size="sm" onClick={() => setConvo(null)}>New</Button>}
               <a href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:bg-white">Full page</a>
-              <button type="button" onClick={() => setOpen(false)} className="rounded-full px-2.5 py-1 text-sm text-muted hover:bg-white" aria-label="Close chat">✕</button>
+              <IconButton icon="close" label="Close chat" onClick={() => setOpen(false)} />
             </div>
           </div>
           {problem ? <ErrorNotice error={problem} onRetry={load}/> : !cfg ? <Loading /> : !cfg.agent && !cfg.connections?.length ? <NotSetUp /> : (
@@ -787,9 +787,9 @@ export function HermesSettings() {
             options={[6, 10, 20, 40].map((n) => ({ value: String(n), label: String(n) }))} />
         </div>
         <label className="mt-4 block text-sm font-medium" htmlFor="hermes-prompt">Instructions sent with every chat</label>
-        <textarea id="hermes-prompt" defaultValue={value.systemPrompt || ''} rows={4} disabled={!owner}
+        <TextBox id="hermes-prompt" defaultValue={value.systemPrompt || ''} rows={4} disabled={!owner}
           onBlur={(e) => { if (e.target.value !== (value.systemPrompt || '')) save({ systemPrompt: e.target.value }, 'Instructions saved.'); }}
-          className="mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm" />
+          className="mt-1 w-full" />
       </Card>
 
       <Card title="Hermes servers" info="One per Hermes profile">

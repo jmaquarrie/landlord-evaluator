@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button } from '../../components/ui.jsx';
+import { Button, Input } from '../../components/ui.jsx';
 import { localInputValue, remindLabel, remindOptions } from '../../lib/remind.js';
 import ObjectActions from './ObjectActions.jsx';
 
@@ -17,8 +17,8 @@ export default function RemindMenu({ onPick, remindAt, label = 'Remind me later'
         </button>
       ))}
       <div className="mt-1 flex items-center gap-1.5 border-t border-line px-1 pt-2">
-        <input type="datetime-local" aria-label="Pick a date and time" value={custom} min={localInputValue(new Date())}
-          onChange={(e) => setCustom(e.target.value)} className="h-8 min-w-0 flex-1 rounded-md border border-line bg-white px-1.5 text-xs" />
+        <Input size="sm" type="datetime-local" aria-label="Pick a date and time" value={custom} min={localInputValue(new Date())}
+          onChange={(e) => setCustom(e.target.value)} className="min-w-0 flex-1" />
         <Button size="sm" variant="primary" disabled={!valid} onClick={() => onPick(new Date(custom).toISOString())}>Set</Button>
       </div>
       {children}

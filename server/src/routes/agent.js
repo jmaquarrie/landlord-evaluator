@@ -34,6 +34,8 @@ import { createProviders } from '../domain/recipes/providers.js';
 import { resolveAiForFunction } from '../domain/hermes.js';
 import engagementRoutes from './engagement.js';
 import emailRoutes from './email.js';
+import maintenanceRoutes from './maintenance.js';
+import { advanceJobs, jobApprovalChanged } from '../domain/maintenance.js';
 
 const sameSecret = (a, b) => {
   const x = Buffer.from(String(a || ''));
@@ -55,8 +57,12 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     homeAssistantNotifier({ url: process.env.HA_URL, token: process.env.HA_TOKEN, service: process.env.HA_NOTIFY_SERVICE, fetchImpl }),
   );
   await app.register(engagementRoutes,{db,runEngagement,notify:notifier,fetchImpl,env:env||process.env});
+  await app.register(maintenanceRoutes, { db, notify: notifier, timer: runEngagement });
+  // New evidence or a decision may move a repair on. The request that brought it never fails for it.
+  const followJobs = () => advanceJobs(db, { notify: notifier })
+    .then((r) => { for (const e of r.errors) app.log.warn(e, 'maintenance job'); }, (err) => app.log.error(err));
   const emailListeners = new Set();
-  await app.register(emailRoutes, { db, listeners: emailListeners, storage, notify: notifier, fetchImpl, ...(env ? { env } : {}), ...(statementAi !== undefined ? { statementAi } : {}) });
+  await app.register(emailRoutes, { db, followJobs, listeners: emailListeners, storage, notify: notifier, fetchImpl, ...(env ? { env } : {}), ...(statementAi !== undefined ? { statementAi } : {}) });
 
   app.post('/api/agent/activity', async req => {
     requireOwner(accessOf(req));
@@ -113,8 +119,13 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     const actor = viaHa && access.automation ? `${access.actor} (phone)` : actorOf(req);
     const a = await decide(db, req.params.id, req.body || {}, { actor });
     // Items the app carries out itself (e.g. explaining a bank line in FreeAgent) run straight away.
-    if (a.status === 'approved' && a.executor === 'app') return runAppExecutor(db, a, { freeagent, fetchImpl, env:env||process.env, actor });
+    if (a.status === 'approved' && a.executor === 'app') {
+      const out = await runAppExecutor(db, a, { freeagent, fetchImpl, env:env||process.env, actor });
+      if (a.payload?.action === 'start_maintenance') await followJobs();
+      return out;
+    }
     if (a.status === 'rejected') await afterRejected(db, a);
+    if (await jobApprovalChanged(db, a)) await followJobs();
     await syncDraftWithApproval(db, a);
     if (a.payload?.action === 'send_email') for (const wake of emailListeners) wake();
     if (a.record_type === 'recipe_run') {
@@ -142,7 +153,8 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     requireOwner(accessOf(req));
     const a = await complete(db, req.params.id, { ok: req.body?.ok !== false, result: req.body?.result ?? null }, { actor: actorOf(req) });
     if (a.status === 'done') await afterDone(db, a);
-    await syncDraftWithApproval(db, a);
+    const sentId = await syncDraftWithApproval(db, a);
+    if (await jobApprovalChanged(db, a, { sentId })) await followJobs();
     if (a.payload?.action === 'send_email') for (const wake of emailListeners) wake();
     return a;
   });

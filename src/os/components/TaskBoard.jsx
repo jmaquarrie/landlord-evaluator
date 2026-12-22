@@ -1,20 +1,13 @@
 import EventLink from '../components/EventLink.jsx';
 // Reusable Kanban task board for single-project (ProjectPage) or multi-project (TasksPage) views.
 import { useState } from 'react';
-import { cx } from '../../components/ui.jsx';
-import { groupBy, priorities, states, statusOf } from '../../lib/taskWorkspace.js';
+import { cx, IconButton, Picker, Glyph } from '../../components/ui.jsx';
+import { groupBy, priorities, states, statusOf, statusTone } from '../../lib/taskWorkspace.js';
 import { dayMonth, daysUntil, initials } from '../format.js';
-
-const TONES = {
-  todo: 'bg-slate-100 text-slate-600',
-  active: 'bg-sky-100 text-sky-800',
-  waiting: 'bg-amber-100 text-amber-900',
-  done: 'bg-teal-soft text-teal',
-};
 
 const FLAGS = {
   urgent: 'text-rose-600',
-  high: 'text-orange-600',
+  high: 'text-amber-700',
   normal: 'text-sky-700',
   low: 'text-muted',
 };
@@ -61,21 +54,14 @@ export default function TaskBoard({
               if (dragged) onStatusChange?.(dragged, key);
               setDragId(null);
             }}
-            className={cx('min-h-32 rounded-xl bg-black/[.035] p-2', dragId && 'ring-1 ring-teal/25')}
+            className={cx('min-h-32 rounded-lg bg-black/[.035] p-2', dragId && 'ring-1 ring-brand/25')}
           >
             <div className="mb-2 flex items-center gap-2 p-1">
-              <h2 className={cx('rounded-md px-2 py-1 text-xs font-semibold', TONES[key])}>{label}</h2>
+              <h2 className={cx('rounded-md px-2 py-1 text-xs font-semibold', statusTone[key])}>{label}</h2>
               <span className="text-xs text-muted">{items.length}</span>
               {onAddTask && key !== 'done' && <EventLink/>}
               {onAddTask && key !== 'done' && (
-                <button
-                  type="button"
-                  className="ml-auto px-2 text-lg text-muted hover:text-ink"
-                  aria-label={`Add to ${label}`}
-                  onClick={() => onAddTask(key)}
-                >
-                  +
-                </button>
+                <IconButton icon="add" label={`Add to ${label}`} className="ml-auto" onClick={() => onAddTask(key)} />
               )}
             </div>
             {items.map((t) => {
@@ -92,22 +78,22 @@ export default function TaskBoard({
                     setDragId(t.id);
                   }}
                   onDragEnd={() => setDragId(null)}
-                  className="mb-2 rounded-lg border border-line bg-white p-3 shadow-sm hover:border-teal/50"
+                  className="panel mb-2 p-3 hover:border-brand/50"
                 >
                   <button type="button" className="block w-full space-y-2 text-left" onClick={() => onTaskClick?.(t)}>
                     <span className="block truncate text-xs text-muted">
                       {byId.get(t.parent_id)?.name || t.stage || project?.name}
                     </span>
                     <span className="block break-words text-sm font-semibold">{t.name}</span>
-                    <span className="inline-flex flex-wrap items-center gap-1 text-[11px] font-normal text-muted">
+                    <span className="inline-flex flex-wrap items-center gap-1 text-2xs font-normal text-muted">
                       {blocked(t) && !t.done_at && <span className="text-amber-800">Blocked</span>}
                       {t.checklist?.length > 0 && (
                         <span>
-                          ☑ {t.checklist.filter((c) => c.done).length}/{t.checklist.length}
+                          <Glyph name="check" className="mr-0.5 inline !h-3 !w-3" />{t.checklist.filter((c) => c.done).length}/{t.checklist.length}
                         </span>
                       )}
                       {t.tags?.map((tag) => (
-                        <span key={tag} className="rounded bg-violet-50 px-1.5 py-0.5 text-violet-800">
+                        <span key={tag} className="rounded-md bg-violet-50 px-1.5 py-0.5 text-violet-800">
                           {tag}
                         </span>
                       ))}
@@ -129,17 +115,17 @@ export default function TaskBoard({
                   </button>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-1 border-t border-line pt-2">
                     <span title={who || 'Unassigned'} className="flex min-w-0 items-center gap-1.5 text-xs">
-                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-teal-soft text-[10px] font-bold text-teal">
+                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-2xs font-bold text-brand">
                         {who ? initials(who) : '–'}
                       </span>
                       <span className="truncate">{who?.split(' ')[0] || 'Unassigned'}</span>
                     </span>
                     <div className="flex items-center gap-1">
                       {renderTaskMenu?.(t, project)}
-                      <select
+                      <Picker look="bare"
                         aria-label={`Status of ${t.name}`}
                         disabled={busy || !writable}
-                        className={cx('max-w-full rounded-md px-1.5 py-1 text-xs font-semibold', TONES[statusOf(t)])}
+                        className={cx('max-w-full rounded-md px-1.5 py-1 text-xs font-semibold', statusTone[statusOf(t)])}
                         value={statusOf(t)}
                         onChange={(e) => onStatusChange?.(t, e.target.value)}
                       >
@@ -148,7 +134,7 @@ export default function TaskBoard({
                             {sLabel}
                           </option>
                         ))}
-                      </select>
+                      </Picker>
                     </div>
                   </div>
                 </article>
