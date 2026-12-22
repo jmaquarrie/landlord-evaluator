@@ -866,7 +866,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                   <Button size="sm" disabled={!!busy} onClick={() => createOneShot({ startAndApprove: false })}>
                     {busy === 'builder' ? 'Opening…' : 'Open in Recipe Builder'}
                   </Button>
-                  <Button size="sm" variant="accent" disabled={!!busy} onClick={() => createOneShot({ startAndApprove: true })}>
+                  <Button size="sm" variant="primary" disabled={!!busy} onClick={() => createOneShot({ startAndApprove: true })}>
                     {busy === 'run' ? 'Queueing…' : 'Create & request approval'}
                   </Button>
                 </>
@@ -878,7 +878,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                       {busy === 'draft' ? 'Saving…' : 'Save draft'}
                     </Button>
                   )}
-                  <Button size="sm" variant="accent" disabled={!!busy} onClick={() => handleSaveEmailDraft({ send: true })}>
+                  <Button size="sm" variant="primary" disabled={!!busy} onClick={() => handleSaveEmailDraft({ send: true })}>
                     {busy === 'send' || busy === 'run'
                       ? 'Queueing…'
                       : isEmail ? 'Approve & send' : 'Queue via approval'}
@@ -886,12 +886,12 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                 </>
               )}
               {mode === 'create_task' && (
-                <Button size="sm" variant="accent" disabled={!!busy || !taskProjectId || !taskName.trim()} onClick={handleCreateTask}>
+                <Button size="sm" variant="primary" disabled={!!busy || !taskProjectId || !taskName.trim()} onClick={handleCreateTask}>
                   {busy === 'task' ? 'Creating…' : 'Create task'}
                 </Button>
               )}
               {mode === 'callback' && (
-                <Button size="sm" variant="accent" disabled={!!busy || !cbGoal.trim()} onClick={handleCallback}>
+                <Button size="sm" variant="primary" disabled={!!busy || !cbGoal.trim()} onClick={handleCallback}>
                   {busy === 'callback' || busy === 'run' ? 'Queueing…' : 'Create callback for approval'}
                 </Button>
               )}
@@ -1299,7 +1299,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
           call ? (
             <div className="flex w-full flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <Button size="sm" variant="accent" disabled={!!busyAction} onClick={() => setAiModalOpen(true)}>
+                <Button size="sm" variant="primary" disabled={!!busyAction} onClick={() => setAiModalOpen(true)}>
                   <SparkleGlyph />
                   AI next step
                 </Button>
@@ -1888,7 +1888,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         <Button size="sm" variant="primary" onClick={() => navigate(`/email/${encodeURIComponent(e.id)}`)}>
                           Open
                         </Button>
-                        <Button size="sm" variant="accent" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'email', item: e })}>
+                        <Button size="sm" variant="primary" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'email', item: e })}>
                           <SparkleGlyph />
                           AI next step
                         </Button>
@@ -2005,7 +2005,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                       <Button size="sm" variant="primary" onClick={() => setActiveCall(c)}>
                         Transcript
                       </Button>
-                      <Button size="sm" variant="accent" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'call', item: c })}>
+                      <Button size="sm" variant="primary" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'call', item: c })}>
                         <SparkleGlyph />
                         AI next step
                       </Button>

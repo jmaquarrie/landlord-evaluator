@@ -457,7 +457,7 @@ function OneShotCallScreen() {
           <Card
             title="2. Call goal & script"
             actions={
-              <Button size="sm" variant="accent" disabled={drafting || !goal.trim()} onClick={handleDraftWithAi}>
+              <Button size="sm" variant="primary" disabled={drafting || !goal.trim()} onClick={handleDraftWithAi}>
                 {drafting ? 'Drafting…' : '✦ Draft script with AI'}
               </Button>
             }

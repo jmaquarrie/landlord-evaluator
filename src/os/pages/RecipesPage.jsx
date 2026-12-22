@@ -1039,7 +1039,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
           </a>)}
         </details>}
         {(record || recipe?.is_one_shot) && <ActivityButton type={attachRecord.recordType} id={attachRecord.recordId} label="Review calls and activity"/>}
-        {record && <Button variant="accent"  onClick={() => setBuilding(true)} disabled={recipesLoad.loading}>+ New recipe</Button>}
+        {record && <Button variant="primary"  onClick={() => setBuilding(true)} disabled={recipesLoad.loading}>+ New recipe</Button>}
         {!initialRecipeId && recipes.length > 0 && (
           <Select
             label="Recipe"
@@ -2763,7 +2763,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                 {validation.unguardedCommitStepId && (
                   <Button
                     size="sm"
-                    variant="accent"
+                    variant="primary"
                     onClick={() => updateRecipe((r) => autoFixInsertApproval(r, validation.unguardedCommitStepId))}
                   >
                     Auto-fix: insert approval
@@ -3247,7 +3247,7 @@ function RunTimelineView({ runId }) {
                   Check now
                 </Button>
                 {run?.dry_run && (
-                  <Button size="sm" variant="accent" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/tick`, { advanceMinutes: 2880 }))}>
+                  <Button size="sm" variant="primary" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/tick`, { advanceMinutes: 2880 }))}>
                     +2 days (test)
                   </Button>
                 )}
@@ -3908,7 +3908,7 @@ function AutomationsAsRecipesView({ onConverted }) {
                     checked={Boolean(rule.needs_approval)}
                     onChange={(needs_approval) => toggleRule(rule, { needs_approval })}
                   />
-                  <Button size="sm" variant="accent" disabled={busyId === rule.id} onClick={() => convertToRecipe(rule)}>
+                  <Button size="sm" variant="primary" disabled={busyId === rule.id} onClick={() => convertToRecipe(rule)}>
                     Convert to recipe
                   </Button>
                 </div>
@@ -3962,7 +3962,7 @@ function RecipeListCard({ r, busy, onEdit, onToggle, onRun, onDuplicate, onDelet
         <div className="flex flex-wrap items-center gap-1.5 border-t border-line/70 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
           <Toggle label="Enabled" checked={r.enabled !== false} onChange={() => onToggle(r)} />
           <Button size="sm" onClick={() => onEdit(r)}>Edit</Button>
-          <Button size="sm" variant="accent" onClick={() => onRun(r)}>Review and run</Button>
+          <Button size="sm" variant="primary" onClick={() => onRun(r)}>Review and run</Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => onDuplicate(r)}>
             {r.is_example ? 'Copy to My recipes' : 'Clone'}
           </Button>

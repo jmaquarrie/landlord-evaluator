@@ -131,10 +131,10 @@ export function Metric({ label, value, hint, tone = 'neutral', size = 'md' }) {
   );
 }
 
-export function Button({ variant = 'secondary', size = 'md', className, children, ...props }) {
+/** Every button. Pass `href` for one that goes somewhere, so it is a real link that looks the same. */
+export function Button({ variant = 'secondary', size = 'md', className, children, href, ...props }) {
   const styles = {
     primary: 'bg-brand-bright text-ink hover:brightness-95 border-brand-bright font-semibold shadow-card',
-    accent: 'bg-brand-bright text-ink hover:brightness-95 border-brand-bright font-semibold',
     secondary: 'bg-white text-ink hover:bg-paper border-line shadow-card',
     ghost: 'bg-transparent text-ink/80 hover:bg-paper border-transparent',
     danger: 'bg-white text-rose-700 hover:bg-rose-50 border-rose-200',
@@ -143,15 +143,9 @@ export function Button({ variant = 'secondary', size = 'md', className, children
     sm: 'h-7 min-h-[30px] sm:min-h-0 px-2 text-xs',
     md: 'h-8 min-h-[34px] sm:min-h-0 px-2.5 text-[13px]',
   };
-  return (
-    <button
-      type="button"
-      className={cx('inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border font-medium transition disabled:cursor-not-allowed disabled:opacity-50', styles[variant], sizes[size], className)}
-      {...props}
-    >
-      {children}
-    </button>
-  );
+  const look = cx('inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border font-medium transition disabled:cursor-not-allowed disabled:opacity-50', styles[variant], sizes[size], className);
+  if (href) return <a href={href} className={look} {...props}>{children}</a>;
+  return <button type="button" className={look} {...props}>{children}</button>;
 }
 
 export function Segmented({ value, onChange, options, size = 'md', label }) {

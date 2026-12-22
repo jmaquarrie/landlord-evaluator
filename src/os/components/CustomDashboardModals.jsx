@@ -59,7 +59,7 @@ export function DashboardFormModal({ open, dashboard = null, onClose, onSaved })
       footer={(
         <>
           <Button onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button variant="accent" onClick={submit} disabled={saving || !name.trim()}>
+          <Button variant="primary" onClick={submit} disabled={saving || !name.trim()}>
             {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create dashboard'}
           </Button>
         </>
@@ -191,7 +191,7 @@ export function AddToDashboardModal({
             </button>
           )}
           <Button onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button variant="accent" onClick={save} disabled={saving}>
+          <Button variant="primary" onClick={save} disabled={saving}>
             {saving ? 'Saving…' : isSaved ? 'Save dashboards' : 'Apply selection'}
           </Button>
         </>
@@ -335,7 +335,7 @@ export function AddReportsToDashboardModal({ open, dashboard, onClose, onSaved }
             </Button>
           )}
           <Button onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button variant="accent" onClick={save} disabled={saving || reportsLoad.loading}>
+          <Button variant="primary" onClick={save} disabled={saving || reportsLoad.loading}>
             {saving ? 'Saving…' : `Save reports (${checked.length})`}
           </Button>
         </>

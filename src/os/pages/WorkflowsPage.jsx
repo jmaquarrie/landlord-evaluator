@@ -186,7 +186,7 @@ function Editor() {
               <Button size="sm" onClick={() => setRevision((r) => r + 1)}>Reload</Button>
               <Button
                 size="sm"
-                variant={useProxy ? 'accent' : 'secondary'}
+                variant={useProxy ? 'primary' : 'secondary'}
                 onClick={() => { setProxied(!useProxy); setRevision((r) => r + 1); }}
               >
                 {useProxy ? 'Using proxy' : 'Try built-in proxy'}

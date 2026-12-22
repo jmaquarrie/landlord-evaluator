@@ -16,6 +16,7 @@ import { states, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
 import { ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
 import { ProjectReview } from './ReviewPage.jsx';
 import GanttChart from '../components/GanttChart.jsx';
+import MaintenanceJob from '../components/MaintenanceJob.jsx';
 import TaskBoard from '../components/TaskBoard.jsx';
 import TaskEditorModal from '../components/TaskEditorModal.jsx';
 import { measure, useDragSort } from '../useDragSort.js';
@@ -223,6 +224,7 @@ function Project({ id }) {
         {p.data?.emailId && <a className="font-medium hover:underline" href={'#/email/'+p.data.emailId}>Source email ↗</a>}
         {p.data?.baseline && <span className="text-muted">Appraisal saved {dayMonth(p.data.baseline.on)} · {money(p.data.baseline.brr.cashIn)} required · {p.data.baseline.monthly == null ? 'Rent or valuation missing' : money(p.data.baseline.monthly)+'/mo estimated'}</span>}
       </div>
+      {p.data?.type === 'maintenance' && p.property_id && <MaintenanceJob projectId={p.id} isOwner={session.isOwner} revision={prog.done} onChange={tasks.reload} />}
       {prog.next && (
         <Card className="mb-2.5" title={'Next · '+prog.next.name} subtitle={[prog.next.stage,prog.next.due_on && dayMonth(prog.next.due_on),contactName(prog.next.owner_contact_id)||prog.next.data?.owner].filter(Boolean).join(' · ')}>
           {p.property_id && (

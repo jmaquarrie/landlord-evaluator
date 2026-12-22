@@ -363,7 +363,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
             </select>
           )}
           {start && (
-            <Button size="sm" variant="accent" onClick={() => choose('select')}>
+            <Button size="sm" variant="primary" onClick={() => choose('select')}>
               Finish walls
             </Button>
           )}

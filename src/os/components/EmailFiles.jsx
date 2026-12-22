@@ -89,7 +89,7 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onRead }) {
           )}
           {details.partial && <p className="text-xs text-amber-800">This is a long file. Only the first part was read.</p>}
           <div className="flex flex-wrap items-center gap-1.5">
-            {details.invoice && <Button size="sm" variant="accent" disabled={invoiceBusy} onClick={() => onInvoice(file.id)}>{invoiceBusy ? 'Reading invoice…' : 'Save as invoice'}</Button>}
+            {details.invoice && <Button size="sm" variant="primary" disabled={invoiceBusy} onClick={() => onInvoice(file.id)}>{invoiceBusy ? 'Reading invoice…' : 'Save as invoice'}</Button>}
             <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => read(true)}>Read again</Button>
             <span className="text-[11px] text-muted">Read by {details.model}. Check it against the file.</span>
           </div>

@@ -626,7 +626,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                 <button type="button" aria-label="Clear reminder" className="ml-1 opacity-70 hover:opacity-100" onClick={() => patch({ remind_at: null })}>×</button>
               </Tag>
             )}
-            {!e.known_contact && e.counterpart && <Button size="sm" variant="accent" onClick={() => setAddingContact(true)}>Add Contact</Button>}
+            {!e.known_contact && e.counterpart && <Button size="sm" variant="primary" onClick={() => setAddingContact(true)}>Add Contact</Button>}
             {e.status === 'done'
               ? <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>
               : <Button size="sm" onClick={() => patch({ status: 'done' })}>Archive</Button>}
@@ -720,12 +720,12 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
             <Button size="sm" key={job.id} onClick={()=>patch({linkProject:job.id})}>Link to {job.name}?</Button>)}
           <div className="flex flex-wrap gap-1.5 empty:hidden">
             {emailTags.includes('invoice') && (
-              <Button size="sm" variant="accent" disabled={extractingInvoice} onClick={extractInvoice}>
+              <Button size="sm" variant="primary" disabled={extractingInvoice} onClick={extractInvoice}>
                 {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
               </Button>
             )}
             {emailTags.includes('statement') && (
-              <Button size="sm" variant="accent" disabled={extractingStatement} onClick={extractStatement}>
+              <Button size="sm" variant="primary" disabled={extractingStatement} onClick={extractStatement}>
                 {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
               </Button>
             )}

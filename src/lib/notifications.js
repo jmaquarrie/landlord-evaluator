@@ -108,6 +108,14 @@ export const NOTIFICATION_TYPES = [
     tone: 'warning',
   },
   {
+    id: 'maintenance',
+    label: 'Repairs that need you',
+    shortLabel: 'Repair',
+    description: 'A followed repair has a question only you can answer, such as an invoice above the quote.',
+    group: 'portfolio',
+    tone: 'warning',
+  },
+  {
     id: 'payment_missing',
     label: 'Agent payments not in the bank',
     shortLabel: 'Payment',

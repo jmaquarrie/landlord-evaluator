@@ -57,7 +57,7 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
   };
   const unsold = "(p.id IS NULL OR p.status <> 'sold')";
 
-  const [compliance, tasks, loans, insurance, entities, tenancies, contacts, payments] = await Promise.all([
+  const [compliance, tasks, loans, insurance, entities, tenancies, repairs, contacts, payments] = await Promise.all([
     rows(`SELECT c.id, c.property_id, c.rule_key, c.next_due, c.status, c.created_at, c.updated_at, p.name AS property_name, p.entity_id
             FROM compliance_items c JOIN properties p ON p.id = c.property_id
            WHERE p.status <> 'sold' AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due <= $1)`,
@@ -83,6 +83,10 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
            WHERE p.status <> 'sold' AND t.status <> 'ended'
              AND ((t.status = 'current' AND t.fixed_term_end <= $1) OR (t.deposit > 0 AND t.deposit_protected_on IS NULL))`,
       { entity: 'p.entity_id', property: 't.property_id' }, [addDays(on, w.fixedTermDays)]),
+    rows(`SELECT j.id, j.name, j.entity_id, j.property_id, m.needs, m.created_at, m.updated_at, p.name AS property_name
+            FROM maintenance_jobs m JOIN projects j ON j.id = m.project_id JOIN properties p ON p.id = j.property_id
+           WHERE m.needs IS NOT NULL AND m.closed_at IS NULL AND NOT m.paused AND j.deleted_at IS NULL`,
+      { entity: 'j.entity_id', property: 'j.property_id' }),
     // Contacts are shared by every entity, so they only show with no entity picked.
     entityId || propertyId ? [] : followUps(db, { on, withinDays: w.followUpDays }),
     // Money is matched per entity, so a missing payment can't be pinned on one property.
@@ -172,6 +176,12 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
     add('follow_up', 'contact', { id: f.contact_id }, {
       key: `follow_up:${f.contact_id}`, due_on: f.due, title: `Follow up · ${f.name}`, detail: [f.kind, f.company].filter(Boolean).join(' · '),
       href: at('contact', f.contact_id), tone: f.due < on ? 'warning' : 'neutral', alert: f.due <= on,
+    });
+  }
+  for (const r of repairs) {
+    add('maintenance', 'project', r, {
+      key: `maintenance:${r.id}`, due_on: null, title: r.needs, detail: `${r.name} · ${r.property_name}`,
+      href: at('project', r.id), tone: 'warning', alert: true, open: 'Open job',
     });
   }
   for (const p of payments.filter((r) => r.status === 'missing')) {

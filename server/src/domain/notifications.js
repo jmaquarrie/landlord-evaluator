@@ -463,7 +463,7 @@ export async function listNotifications(
 
   // 6. Dated work: tasks, follow-ups, certificates, renewals and missing payments. The rules are
   // shared with Today and the weekly review (attention.js); the bell shows what needs attention now.
-  const dated = ['task_due', 'follow_up', 'compliance', 'renewal_due', 'payment_missing'].filter(enabled);
+  const dated = ['task_due', 'follow_up', 'compliance', 'renewal_due', 'maintenance', 'payment_missing'].filter(enabled);
   const due = dated.length ? await dueItems(db, { access, entityId, now, settings: cfg }) : [];
   for (const i of due) {
     if (!i.alert || !dated.includes(i.type)) continue;

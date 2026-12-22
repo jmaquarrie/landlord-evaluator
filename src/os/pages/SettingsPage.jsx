@@ -785,6 +785,7 @@ const THRESHOLDS = {
   digest: { label: 'Morning digest', fields: { minScore: 'Hide listings scoring under', maxItems: 'Most listings shown', hours: 'Look back (hours)' } },
   follow_up_cadences: { label: 'Follow-up cadence by contact type (days)', dynamic: true },
   chasers: { label: 'Chasers', fields: { complianceLeadDays: 'Chase certificates due within (days)', repeatAfterDays: 'Chase again after (days)', repairLookbackDays: 'Check repairs on statements from the last (days)' } },
+  maintenance: { label: 'Following repairs', info: 'Quote, go-ahead, chasers, invoice and payment for maintenance projects', fields: { chaseAfterDays: 'Chase the agent after no news for (days, 0: never)', photosNeeded: 'Photos needed before work counts as finished (0: none)', toleranceGbp: 'Invoice and payment may differ by (£)', vatPercent: 'VAT added when a quote is plus VAT (%)' } },
   ai_budget: { label: 'AI spending cap', fields: { monthlyCapGbp: 'Monthly cap (£)', warnAtPercent: 'Warn at (% of cap)' } },
   approvals: { label: 'Approvals', fields: { expireAfterDays: 'Unanswered proposals expire after (days)' } },
   sell_vs_hold: { label: 'Sell or hold', fields: { years: 'Compare over (years)', sellingCostPercent: 'Selling costs (% of price)', houseGrowthPercent: 'House price growth (% a year)', rentGrowthPercent: 'Rent growth (% a year)', alternativeReturnPercent: 'Return on cash if sold (% a year)', cgtBasicPercent: 'CGT basic rate (%)', cgtHigherPercent: 'CGT higher rate (%)', cgtAllowanceGbp: 'CGT allowance per person (£)' } },

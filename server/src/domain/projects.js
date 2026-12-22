@@ -65,6 +65,10 @@ export async function projectFromTemplate(db, body, { access, purchase = false }
         JSON.stringify({ key: t.key, owner: t.owner ?? null, evidence: t.evidence ?? [] })],
     );
   }
+  // A repair that came from an email or call is followed to the paid invoice (maintenance.js).
+  if (tpl.body.type === 'maintenance' && project.property_id && (data?.emailId || data?.callId)) {
+    await db.query('INSERT INTO maintenance_jobs (project_id) VALUES ($1) ON CONFLICT DO NOTHING', [project.id]);
+  }
   await audit(db, { actor: access.actor, action: 'create_tasks', recordType: 'projects', recordId: project.id, after: { tasks: planned.length } });
   const tasks = (await db.query('SELECT * FROM tasks WHERE project_id = $1 ORDER BY due_on, id', [project.id])).rows;
   return { project, tasks };

@@ -302,7 +302,7 @@ function DashboardSwitcherBar({ customDashboards, activeMode, activeCustomId, is
 
       <div className="flex shrink-0 items-center gap-1.5">
         {isOwner && (
-          <Button size="sm" variant="accent" onClick={onNewDashboard}>+ New dashboard</Button>
+          <Button size="sm" variant="primary" onClick={onNewDashboard}>+ New dashboard</Button>
         )}
       </div>
     </div>
@@ -736,7 +736,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
             </Button>
             {session.isOwner && (
               <>
-                <Button size="sm" variant="accent" onClick={() => setAddReportsOpen(true)} disabled={busy}>
+                <Button size="sm" variant="primary" onClick={() => setAddReportsOpen(true)} disabled={busy}>
                   + Add report
                 </Button>
                 {reports.length > 0 && (
@@ -785,7 +785,7 @@ function CustomDashboardView({ dashboardId, onListChanged, onOpenCreate }) {
             {session.isOwner && (
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <Button variant="primary" size="sm" onClick={() => setAddReportsOpen(true)}>+ Add existing report</Button>
-                <Button variant="accent" size="sm" onClick={() => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`)}>
+                <Button variant="primary" size="sm" onClick={() => navigate(`/reports/new?dashboard=${encodeURIComponent(dashboard.id)}`)}>
                   + Build new report
                 </Button>
               </div>

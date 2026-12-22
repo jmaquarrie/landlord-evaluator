@@ -88,6 +88,16 @@ const TEMPLATE_FIELDS = [
   ['complianceBody', 'Certificates email: body. {{agent}} first name, {{items}} the list, {{properties}}, {{signoff}}', 8],
   ['repairSubject', 'Repair query: subject', 1],
   ['repairBody', 'Repair query: body. {{agent}}, {{property}}, {{description}}, {{amount}}, {{limit}}, {{period}}, {{signoff}}', 8],
+  ['quoteSubject', 'Ask for a quote: subject', 1],
+  ['quoteBody', 'Ask for a quote: body. {{agent}}, {{job}}, {{property}}, {{signoff}}', 6],
+  ['acceptSubject', 'Accept a quote: subject', 1],
+  ['acceptBody', 'Accept a quote: body. {{agent}}, {{job}}, {{property}}, {{amount}}, {{signoff}}', 8],
+  ['jobChaseSubject', 'Chase a repair: subject', 1],
+  ['jobChaseBody', 'Chase a repair: body. {{agent}}, {{job}}, {{property}}, {{waiting}}, {{signoff}}', 6],
+  ['photosSubject', 'Ask for photos: subject', 1],
+  ['photosBody', 'Ask for photos: body. {{agent}}, {{job}}, {{property}}, {{signoff}}', 6],
+  ['invoiceQuerySubject', 'Query an invoice: subject', 1],
+  ['invoiceQueryBody', 'Query an invoice: body. {{agent}}, {{job}}, {{property}}, {{invoice}}, {{amount}}, {{signoff}}', 6],
   ['signoff', 'Sign-off (your name)', 1],
 ];
 

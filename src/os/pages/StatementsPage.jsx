@@ -75,7 +75,7 @@ export function StatementsList() {
             </select>
           </label>
           <input ref={input} type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
-          <Button variant="accent" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading…' : 'Upload PDF'}</Button>
+          <Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading…' : 'Upload PDF'}</Button>
         </div>
         {error && <div className="mt-3"><ErrorNotice error={error} /></div>}
       </Card>

@@ -132,7 +132,7 @@ export function FreeAgentSettings() {
                     <Button size="sm" disabled={!!busy} onClick={() => syncFrom(e.id)}>Fetch from…</Button>
                     <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => disconnect(e.id)}>Disconnect</Button>
                   </span>
-                ) : <Button size="sm" variant="accent" disabled={!!busy} onClick={() => connect(e.id)}>Connect</Button>;
+                ) : <Button size="sm" variant="primary" disabled={!!busy} onClick={() => connect(e.id)}>Connect</Button>;
               } },
             ]} />
         </Card>

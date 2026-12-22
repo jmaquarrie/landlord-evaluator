@@ -60,7 +60,7 @@ describe('attention rules', () => {
     const { db } = await portfolio();
     const today = await todaySummary(db, FULL_ACCESS, {}, NOW);
     const bell = await listNotifications(db, { access: FULL_ACCESS, now: NOW, limit: 200 });
-    const dated = ['task_due', 'follow_up', 'compliance', 'renewal_due', 'payment_missing'];
+    const dated = ['task_due', 'follow_up', 'compliance', 'renewal_due', 'maintenance', 'payment_missing'];
     expect(bell.items.filter((i) => dated.includes(i.type)).map((i) => i.id).sort())
       .toEqual(today.items.filter((i) => i.alert).map((i) => i.key).sort());
   });

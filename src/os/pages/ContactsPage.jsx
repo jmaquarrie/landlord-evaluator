@@ -711,7 +711,7 @@ function Contacts({ initialTab = 'contacts' }) {
             {selected.size > 0 && canWrite && (
               <div className="flex flex-wrap items-center gap-2 bg-ink px-3 py-2">
                 <span className="mr-1 text-xs font-semibold text-brand-bright">{selected.size} selected</span>
-                <Button size="sm" variant="accent" onClick={() => patchMany(() => ({ core_team: true }))}>
+                <Button size="sm" variant="primary" onClick={() => patchMany(() => ({ core_team: true }))}>
                   Add to core team
                 </Button>
                 <Button size="sm" className="border-white/10 bg-white/10 text-white hover:bg-white/20" onClick={() => patchMany(() => ({ core_team: false }))}>

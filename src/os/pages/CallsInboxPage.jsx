@@ -274,7 +274,7 @@ function CallsInboxView({ routeCallId }) {
             <Button size="sm" onClick={() => setLogModalPrefill({})}>
               + Log call
             </Button>
-            <Button size="sm" variant="accent" onClick={() => navigate('/call')}>
+            <Button size="sm" variant="primary" onClick={() => navigate('/call')}>
               + AI call
             </Button>
             <Button size="sm" variant="ghost" disabled={!items.length} onClick={() => exportCallsCsv(items)}>
@@ -625,7 +625,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
 
           <ObjectActions>
 
-            <Button size="sm" variant="accent" disabled={!!busy} onClick={() => setAiModalOpen(true)}>
+            <Button size="sm" variant="primary" disabled={!!busy} onClick={() => setAiModalOpen(true)}>
               <SparkleGlyph />
               AI next step
             </Button>
@@ -849,7 +849,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">One-shots &amp; recipes ({attachedRecipes.length})</h3>
-                  <Button size="sm" variant="accent" onClick={() => setAiModalOpen(true)}>
+                  <Button size="sm" variant="primary" onClick={() => setAiModalOpen(true)}>
                     <SparkleGlyph />
                     Create one-shot
                   </Button>
@@ -1003,7 +1003,7 @@ function LogDeviceCallModal({ prefill = {}, onClose, onSaved }) {
       footer={(
         <>
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="accent" onClick={submit} disabled={busy || (!phone.trim() && !contactId)}>
+          <Button variant="primary" onClick={submit} disabled={busy || (!phone.trim() && !contactId)}>
             {busy ? 'Saving…' : 'Save call log'}
           </Button>
         </>
@@ -1126,7 +1126,7 @@ function LinkCallObjectsModal({ call, onClose, onSaved }) {
       footer={(
         <>
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button variant="accent" onClick={save} disabled={busy}>
+          <Button variant="primary" onClick={save} disabled={busy}>
             {busy ? 'Saving…' : 'Save links'}
           </Button>
         </>

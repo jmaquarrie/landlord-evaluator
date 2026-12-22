@@ -265,7 +265,7 @@ function ReportsLibrary({ schema, dashboards, reloadDashboards, onUseTemplate, o
         title="Custom reports"
         info={`Charts, tables and pivots across ${schema.objects.length} kinds of record.`}
         actions={(
-          session.isOwner && <Button size="sm" variant="accent" onClick={onStartBlank}>+ New report</Button>
+          session.isOwner && <Button size="sm" variant="primary" onClick={onStartBlank}>+ New report</Button>
         )}
       />
 
@@ -686,7 +686,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
               {reportId && (
                 <Button size="sm" onClick={() => saveReport({ asNew: true })} disabled={saving}>Save copy</Button>
               )}
-              <Button size="sm" variant="accent" onClick={() => saveReport()} disabled={saving}>
+              <Button size="sm" variant="primary" onClick={() => saveReport()} disabled={saving}>
                 {saving ? 'Saving…' : 'Save report'}
               </Button>
             </>
