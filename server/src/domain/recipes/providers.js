@@ -487,9 +487,8 @@ export class VapiCallProvider {
         nectaros: true,
       },
     };
-    const callback = this.callbackUrl || req.webhookUrl;
-    if (!callback || !this.webhookSecret) throw new Error('Set an HTTPS PUBLIC_URL and Vapi webhook secret before calling.');
-    assistantOverrides.server = { url:callback, secret:this.webhookSecret };
+    // With a public address Vapi reports back when the call ends. Without one, collectFinishedCalls asks Vapi.
+    if (this.reportsBack) assistantOverrides.server = { url: this.callbackUrl, secret: this.webhookSecret };
 
     const body = {
       phoneNumberId: this.phoneNumberId,
@@ -516,10 +515,12 @@ export class VapiCallProvider {
     });
   }
 
+  get reportsBack() { return Boolean(this.callbackUrl && this.webhookSecret); }
+
   async getCall(providerCallId) {
     if (!this.apiKey) throw new Error('Vapi API key is not configured');
     const res = await this.fetchImpl(`https://api.vapi.ai/call/${encodeURIComponent(providerCallId)}`, {
-      headers: { authorization: `Bearer ${this.apiKey}` },
+      headers: { authorization: `Bearer ${this.apiKey}` }, signal: AbortSignal.timeout(15000),
     });
     if (!res.ok) throw new Error(`Vapi getCall failed (${res.status})`);
     return res.json();

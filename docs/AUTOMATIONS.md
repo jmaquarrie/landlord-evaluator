@@ -410,7 +410,7 @@ Multi-step automations (3-quotes, compliance renewal, agent chasing, viewing boo
 
 ### Connected operations
 
-Apply migration 033 with the normal server update. Set `PUBLIC_URL` to the HTTPS public origin. In **Settings → Recipes & calls**, save the provider details and use **Check saved integrations**. The check lists available resources, configuration and last Vapi reports. It does not test public reachability or send anything. The inbound assistant selection applies to assistant requests. If using a saved inbound assistant, configure the disclosure, recording policy and restrictions there. For an authorised test number verify the call, transcript, property assignment and next step in the run. A shared agent without a specific property stays unassigned. Review failed dispatches against provider history before starting a replacement run.
+Apply migration 033 with the normal server update. Outgoing calls need no public address: NectarOS asks Vapi for the result of each call it placed, every 15 seconds for up to a day. Only recipes that start from an incoming call need `PUBLIC_URL` (an HTTPS public origin) and the webhook secret. In **Settings → Recipes & calls**, save the provider details and use **Check saved integrations**. The check lists available resources, configuration and last Vapi reports. It does not test public reachability or send anything. The inbound assistant selection applies to assistant requests. If using a saved inbound assistant, configure the disclosure, recording policy and restrictions there. For an authorised test number verify the call, transcript, property assignment and next step in the run. A shared agent without a specific property stays unassigned. Review failed dispatches against provider history before starting a replacement run.
 
 For a direct Hermes mail webhook set `MAIL_WEBHOOK_URL`. Return JSON with `mailbox`, `threadId` and `rfcMessageId` after sending. For IMAP reply matching, `rfcMessageId` (or legacy `messageId`) must be the actual RFC Message-ID including angle brackets. Gmail's internal ID is different. When using the approvals executor return these same fields inside `result` on completion. A wait after an email can stop a sequence on a matching reply. The recipe worker checks imported replies on its next tick. Without a usable receipt, check the sent conversation manually.
 
@@ -423,6 +423,8 @@ a job moves on when a message is sent, not when it is approved. Days, photos and
 Settings › Rules and thresholds; wording is there too, under Message wording.
 
 ### Reverse proxy (Nginx Proxy Manager)
+Skip this if you only make outgoing calls. It is for incoming calls and texts.
+
 Expose **ONLY** `/webhooks/*` over public HTTPS so Vapi and Twilio can reach NectarOS. Keep `/api/*` private on your LAN or VPN:
 - `POST /webhooks/calls/vapi` — verified via `X-Vapi-Secret` (`VAPI_WEBHOOK_SECRET`; unsigned requests return `401`).
 - `POST /webhooks/sms/twilio` — verified via `X-Twilio-Signature` (`TWILIO_AUTH_TOKEN`; unsigned requests return `401`), returns TwiML `<Response></Response>`.

@@ -34,6 +34,7 @@ import {
   placeOneShotCall,
   processCallEvent,
   purgeExpiredRecordings,
+  collectFinishedCalls,
   syncVapiCalls,
   updateCall,
 } from '../domain/recipes/calls.js';
@@ -678,7 +679,7 @@ export default async function recipeRoutes(
       callback: vapiCallback(env.PUBLIC_URL), last,
       checks: [
         ['Calls', cfg.calls === 'vapi' ? 'Live provider selected' : 'Simulated'],
-        ['Webhook secret', secrets.vapiWebhookSecret ? 'Set' : 'Missing'],
+        ['Call results', vapiCallback(env.PUBLIC_URL) && secrets.vapiWebhookSecret ? 'Sent by Vapi' : runRecipes ? 'Fetched from Vapi' : 'Recipe worker is off'],
         ['Recipe worker', runRecipes ? 'Enabled' : 'Off'],
         ['Mail', cfg.email === 'hermes' && env.MAIL_WEBHOOK_URL ? 'Hermes webhook set' : 'Hermes approval queue'],
         ['Calendar', !calendar.enabled ? 'Sync off' : calendar.syncBookings ? 'Includes confirmed bookings' : 'Booking sync off'],
@@ -1407,6 +1408,27 @@ export default async function recipeRoutes(
 
   // ================================================================= Public Signature-Verified Webhooks
 
+  /** What happens when a Vapi call ends, whether Vapi told us or we asked. */
+  const finishVapiCall = async (report, { providers, baseUrl, req = null }) => {
+    const saved = await processCallEvent(db, report, {
+      providers,
+      notify,
+      onStepWake: (c) => handleCallStepWake(db, c, { providers, baseUrl }),
+      onInboundTrigger: (c) => triggerInboundCallRecipes(c, { providers, req }),
+    });
+    if (saved.duplicate) return saved;
+    await handleInboundEvent(db, 'call.completed', {
+      callId: saved.id,
+      providerCallId: saved.provider_call_id,
+      runId: saved.run_id,
+      stepRunId: saved.step_run_id,
+      summary: saved.summary,
+      ...(saved.extracted || {}),
+    }).catch(() => {});
+    await tickScheduler(db, { providers, notify, baseUrl, checkCronTriggers: false }).catch(() => {});
+    return saved;
+  };
+
   app.post('/webhooks/calls/:provider', async (req, reply) => {
     const providerName = req.params.provider;
     if (!['vapi', 'mock'].includes(providerName)) {
@@ -1444,28 +1466,8 @@ export default async function recipeRoutes(
       }
       if (parsed.type === 'end-of-call-report') {
         if (!parsed.providerCallId) throw badRequest('Missing Vapi call ID');
-        const saved = await processCallEvent(db, {...parsed,verifiedReport:Boolean(secrets.vapiWebhookSecret)}, {
-          providers,
-          notify,
-          onStepWake: (c) => handleCallStepWake(db, c, { providers, baseUrl: baseUrlOf(req) }),
-          onInboundTrigger: (c) => triggerInboundCallRecipes(c, { providers, req }),
-        });
-        if (saved.duplicate) return { ok: true, callId: saved.id, duplicate: true };
-        await handleInboundEvent(db, 'call.completed', {
-          callId: saved.id,
-          providerCallId: saved.provider_call_id,
-          runId: saved.run_id,
-          stepRunId: saved.step_run_id,
-          summary: saved.summary,
-          ...(saved.extracted || {}),
-        }).catch(() => {});
-        await tickScheduler(db, {
-          providers,
-          notify,
-          baseUrl: baseUrlOf(req),
-          checkCronTriggers: false,
-        }).catch(() => {});
-        return { ok: true, callId: saved.id };
+        const saved = await finishVapiCall({ ...parsed, verifiedReport: Boolean(secrets.vapiWebhookSecret) }, { providers, baseUrl: baseUrlOf(req), req });
+        return { ok: true, callId: saved.id, ...(saved.duplicate ? { duplicate: true } : {}) };
       }
       return { ok: true, type: parsed.type || 'ignored' };
     }
@@ -1685,6 +1687,7 @@ export default async function recipeRoutes(
   // ================================================================= Scheduler Worker Lifecycle
 
   if (runRecipes) {
+    let collectTimer = null;
     let tickTimer = null;
     let purgeTimer = null;
     let tickInFlight = false;
@@ -1721,7 +1724,22 @@ export default async function recipeRoutes(
       }
     };
 
+    let collecting = false;
+    const collect = async () => {
+      if (collecting) return;
+      collecting = true;
+      try {
+        if (!(await db.query("SELECT 1 FROM call_records WHERE provider = 'vapi' AND status = 'queued' AND started_at > now() - interval '1 day' LIMIT 1")).rows.length) return;
+        const providers = await providersFor(false, null);
+        await collectFinishedCalls(db, { vapi: providers.calls, onReport: (r) => finishVapiCall(r, { providers, baseUrl: env?.PUBLIC_URL || '' }), onError: (err) => app.log?.warn?.(err, 'Could not get a call result from Vapi') });
+      } catch (err) {
+        app.log?.error?.(err, 'Checking for finished calls failed');
+      } finally { collecting = false; }
+    };
+
     app.addHook('onReady', async () => {
+      collectTimer = setInterval(collect, 15000);
+      collectTimer.unref?.();
       tickTimer = setInterval(runTick, 1000);
       tickTimer.unref?.();
       purgeTimer = setInterval(runPurge, 24 * 3600 * 1000);
@@ -1729,6 +1747,7 @@ export default async function recipeRoutes(
     });
 
     app.addHook('onClose', async () => {
+      if (collectTimer) clearInterval(collectTimer);
       if (tickTimer) clearInterval(tickTimer);
       if (purgeTimer) clearInterval(purgeTimer);
     });

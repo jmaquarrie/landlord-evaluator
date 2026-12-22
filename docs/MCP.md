@@ -48,7 +48,7 @@ when it was last used.
 | --- | --- |
 | `MCP_PORT` | For example `8790`. Blank keeps it off |
 | `MCP_HOST` | Leave as `127.0.0.1` when the tunnel or proxy runs on the same machine |
-| `MCP_PUBLIC_URL` | The full address agents use, such as `https://mcp.example.org/mcp`. Other addresses are refused |
+| `MCP_PUBLIC_URL` | The full address agents use, such as `https://mcp.example.org/mcp`. Other addresses are refused. `example.org` stands for a domain you own; Tailscale Funnel gives a free `ts.net` address if you don't have one |
 
 Restart, then switch on **Allow outside agents** and make a key. To test on the server:
 
@@ -57,8 +57,23 @@ curl -s http://127.0.0.1:8790/mcp -H "Authorization: Bearer YOUR_KEY" -H "Conten
   -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
-**Going online:** forward only `MCP_PORT`, over HTTPS, through a tunnel or proxy. Never forward `PORT` (8787) or
+## Going online with Cloudflare
+
+For NectarOS running as a service on Debian, with a domain already added to Cloudflare. As root on that machine:
+
+```bash
+bash deploy/setup-mcp-tunnel.sh your-domain.com   # https://mcp.your-domain.com/mcp
+bash deploy/setup-mcp-tunnel.sh --off             # offline again
+```
+
+It installs `cloudflared` as its own service, forwards only `/mcp`, sets the three settings above in
+`/etc/nectaros-tunnel/mcp.env`, and checks from outside that the app can't be reached. It is safe to run again.
+
+**Any other way:** forward only `MCP_PORT`, over HTTPS, through a tunnel or proxy. Never forward `PORT` (8787) or
 PostgreSQL, and don't open a port on your router. With Docker, `MCP_PORT` isn't published until you add it.
 
-**Connecting:** give the agent the address and the header `Authorization: Bearer YOUR_KEY`. An agent that only
+**Connecting Claude:** Settings › Connectors › Add custom connector. Enter the address and, under Request headers,
+`Authorization` with `Bearer YOUR_KEY`. On Team and Enterprise an owner adds it for everyone.
+
+**Connecting others:** give the agent the address and the header `Authorization: Bearer YOUR_KEY`. An agent that only
 supports OAuth sign-in can't connect yet.
