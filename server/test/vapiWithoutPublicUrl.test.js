@@ -68,3 +68,29 @@ it('lets a webhook go first, then steps in if it was lost', async () => {
   calls.d.endedAt = ago(200);
   expect(await collect(both)).toBe(1);
 });
+
+it('sends the assistant\'s own model with the prompt, because Vapi rejects a model override without one', async () => {
+  const posts = [];
+  let assistantReads = 0;
+  const stub = async (url, init = {}) => {
+    if (String(url).includes('/assistant/')) {
+      assistantReads += 1;
+      return Response.json({ id: 'as-1', llm: { provider: 'vapi', model: 'sapien' } });
+    }
+    posts.push(JSON.parse(init.body));
+    return Response.json({ id: `v-${posts.length}`, status: 'queued' });
+  };
+  const provider = new VapiCallProvider({ apiKey: 'k', phoneNumberId: 'p', assistantId: 'as-1', fetchImpl: stub });
+
+  await provider.placeCall({ to: '+447****0001', brief: 'Ask about the boiler' });
+  expect(posts[0].assistantId).toBe('as-1');
+  // Without provider and model Vapi answers 400: assistantOverrides.model.provider must be one of...
+  expect(posts[0].assistantOverrides.model).toMatchObject({ provider: 'vapi', model: 'sapien' });
+  expect(posts[0].assistantOverrides.model.messages[0]).toMatchObject({ role: 'system' });
+  expect(posts[0].assistantOverrides.model.messages[0].content).toContain('Ask about the boiler');
+
+  await provider.placeCall({ to: '+447****0001', brief: 'Second call' });
+  expect(posts[1].assistantOverrides.model).toMatchObject({ provider: 'vapi', model: 'sapien' });
+  // Read once per assistant, not once per call.
+  expect(assistantReads).toBe(1);
+});

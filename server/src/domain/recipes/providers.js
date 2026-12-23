@@ -477,7 +477,11 @@ export class VapiCallProvider {
       firstMessage: disclosure,
       voicemailMessage: req.voicemailMessage || `${disclosure} Please call back when convenient.`,
       maxDurationSeconds,
+      // Vapi treats assistantOverrides.model as a whole model: it rejects an override that only
+      // carries messages with "assistantOverrides.model.provider must be one of ...". Send the
+      // assistant's own provider and model alongside the prompt.
       model: {
+        ...(await this.assistantModel()),
         messages: [{ role: 'system', content: systemPrompt }],
       },
       metadata: {
@@ -516,6 +520,31 @@ export class VapiCallProvider {
   }
 
   get reportsBack() { return Boolean(this.callbackUrl && this.webhookSecret); }
+
+  /**
+   * The assistant's own model, so an override can carry provider and model: Vapi validates
+   * assistantOverrides.model as a whole model and refuses one that only has messages.
+   * Cached per assistant id: the model does not change between calls in a run.
+   */
+  async assistantModel() {
+    if (!this.assistantId || !this.apiKey) return {};
+    if (this.modelFor === this.assistantId) return this.modelCache;
+    try {
+      const res = await this.fetchImpl(`https://api.vapi.ai/assistant/${encodeURIComponent(this.assistantId)}`, {
+        headers: { authorization: `Bearer ${this.apiKey}` },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) return {};
+      const assistant = await res.json();
+      const llm = assistant.llm || assistant.model || {};
+      const modelCache = llm.provider && llm.model ? { provider: llm.provider, model: llm.model } : {};
+      this.modelFor = this.assistantId;
+      this.modelCache = modelCache;
+      return modelCache;
+    } catch {
+      return {};
+    }
+  }
 
   async getCall(providerCallId) {
     if (!this.apiKey) throw new Error('Vapi API key is not configured');
