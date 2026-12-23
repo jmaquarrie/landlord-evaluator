@@ -646,7 +646,7 @@ export const REPORT_OBJECTS = {
     scope: { via: 'projects', col: 'project_id' },
     customType: null,
     defaultDate: 'created_at',
-    recordHref: '#/projects',
+    recordHref: '#/tasks',
     primaryField: 'description',
     fields: [
       f('id', 'Line ID', 'text', 'base.id'),

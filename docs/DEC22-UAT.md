@@ -66,3 +66,18 @@ Press **Sync** once in Settings › FreeAgent after updating, so existing entrie
 - **One item's cost** Under the slider, press Edit and type your own figure. The total and max offer should use it. Use estimate puts it back.
 - **Reply to the agent** On a viewing with an agent under Contact, choose Make an offer. Check the offer, try Write with AI, then close and reopen the viewing: the draft should still be there. Nothing should send until you press Approve and send.
 - **Maps** On a viewing linked to a deal, press Maps beside Open deal. Google Maps should open at the deal's address.
+
+## Third list: F-363 to F-376
+
+- **F-375, F-376** Open an email with an attached invoice. It should be asked about once, however long you stay on the page. Press **Action**: the file is read, then check the supplier, total, date, property, company, payment and FreeAgent category. Try Keep the file and Read as an agent statement to see the settings change. Closing the window does nothing.
+- **F-376** Press Action on each other kind you have: a reply (Send only happens when you press Send), money lines, a repair, a statement, a recipe question. The bell's Action button opens the same window.
+- **F-363** Generate the weekly briefing on Today. Property, project and recipe names should be links.
+- **F-364** Tasks in Calendar and on Today show their project above the title.
+- **F-365, F-370** On your phone, task rows start with the handle and tick box together, and show the due date as dd/mm. Tap the date to change it.
+- **F-366** Go to an old Projects link. It should open Projects & tasks. The trail at the top of a project leads there too.
+- **F-367** On Board, each card shows its project and property above the name.
+- **F-368** On your phone, the house in the top bar picks the property or owner.
+- **F-369, F-373** Fold From your recipes and some other boxes, close the browser and come back. They should be as you left them.
+- **F-371** Open calendar entries on your phone and swipe sideways. Only up and down should move.
+- **F-372** Work › Maintenance lists repairs only, under each property.
+- **F-374** Status boxes on a project are smaller on your phone.

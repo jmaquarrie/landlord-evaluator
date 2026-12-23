@@ -1,4 +1,5 @@
 // Passwords, sessions and loading a signed-in person's access.
+import { MOBILE_NAV_CATALOG } from '../../../src/lib/mobileNav.js';
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { badRequest } from './errors.js';
@@ -74,11 +75,7 @@ function accessFromRows(user, rows) {
   return { actor: user.email, userId: user.id, isOwner: user.role === 'owner', read, write };
 }
 
-export const MOBILE_NAV_IDS = [
-  'today', 'dashboards', 'reports', 'deals', 'deal-inbox', 'viewings',
-  'projects', 'portfolio', 'contacts', 'companies', 'email', 'chat',
-  'ask', 'finance', 'growth', 'workshop', 'workflows', 'recipes', 'settings',
-];
+export const MOBILE_NAV_IDS = MOBILE_NAV_CATALOG.map((item) => item.id);
 const MOBILE_NAV_SET = new Set(MOBILE_NAV_IDS);
 export const MAX_MOBILE_NAV = 5;
 
@@ -113,7 +110,7 @@ export function validatePreferencesPatch(body = {}) {
   }
   if (body.todayCards) {
     const {day,hidden}=body.todayCards;
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Array.isArray(hidden) || hidden.length>20 ||
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Array.isArray(hidden) || hidden.length>40 ||
       hidden.some(key=>typeof key!=='string'||key.length>50)) throw badRequest('Invalid Today preferences');
     patch.todayCards={day,hidden};
   }

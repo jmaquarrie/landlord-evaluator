@@ -12,6 +12,7 @@ import { addDays, todayIso } from '../format.js';
 import { listenForAlerts } from '../push.js';
 import { entityFilter, useSession } from '../session.jsx';
 
+const DecisionModal = lazy(() => import('./DecisionModal.jsx'));
 const CreateTaskModal = lazy(() => import('./CallsInbox.jsx').then((m) => ({ default: m.CreateTaskModal })));
 
 const NotificationCenterContext = createContext(null);
@@ -285,20 +286,21 @@ export function NotificationCenterPanel() {
   const [busyKey, setBusyKey] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [undoItem, setUndoItem] = useState(null); // { id, title }
+  const [decision, setDecision] = useState(null);
   const [taskModal, setTaskModal] = useState(null); // { kind: 'call' | 'email', item }
   const panelRef = useRef(null);
 
   useEffect(() => {
     if (!nc?.open) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape' && !taskModal) {
+      if (e.key === 'Escape' && !taskModal && !decision) {
         e.stopPropagation();
         nc.close();
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [nc, taskModal]);
+  }, [nc, taskModal, decision]);
 
   // Clear stale undo banner when panel closes.
   useEffect(() => {
@@ -390,7 +392,8 @@ export function NotificationCenterPanel() {
       return;
     }
     if (action.kind === 'modal') {
-      if (action.id === 'email_task') {
+      if (action.id === 'act') setDecision(item.record_id);
+      else if (action.id === 'email_task') {
         setTaskModal({
           kind: 'email',
           item: {
@@ -420,15 +423,10 @@ export function NotificationCenterPanel() {
     setBusyKey(key);
     setActionError(null);
     try {
-      if (action.id === 'approve' || action.id === 'reject') {
-        const res = await api.post(`/api/approvals/${encodeURIComponent(item.record_id)}/decide`, {
-          decision: action.id,
+      if (action.id === 'reject') {
+        await api.post(`/api/approvals/${encodeURIComponent(item.record_id)}/decide`, {
+          decision: 'reject',
         });
-        if (res?.status === 'failed') {
-          setActionError(new Error(res.result?.error || 'The approved action failed. Check approval history.'));
-        } else if (res?.payload?.action === 'place_call' && res.result?.simulated) {
-          setActionError(new Error('Nobody was rung. Calls are set to simulated in Settings › Recipes.'));
-        }
         window.dispatchEvent(new Event('nectar:approvals'));
       } else if (action.id === 'email_done') {
         await api.patch(`/api/email/${encodeURIComponent(item.record_id)}`, { status: 'done' });
@@ -705,6 +703,17 @@ export function NotificationCenterPanel() {
         </aside>
       </div>
 
+      {decision && (
+        <Suspense fallback={null}>
+          <DecisionModal id={decision} onClose={() => setDecision(null)} onDone={(res) => {
+            const problem = res?.status === 'failed' ? res.result?.error || 'It was approved but could not be carried out. Check approval history.'
+              : res?.payload?.action === 'place_call' && res.result?.simulated ? 'Nobody was rung. Calls are set to simulated in Settings › Recipes.' : res?.result?.warning;
+            if (problem) setActionError(new Error(problem));
+            window.dispatchEvent(new Event('nectar:approvals'));
+            nc.reload({ silent: true });
+          }} />
+        </Suspense>
+      )}
       {taskModal && (
         <Suspense fallback={null}>
           <CreateTaskModal

@@ -66,10 +66,10 @@ export const SECTION_BARS = [
     title: 'Work',
     tabs: [
       page('projects', 'Projects & tasks', '#/tasks', ['tasks']),
-      page('projects', 'Projects', '#/projects', ['projects']),
+      page('maintenance', 'Maintenance', '#/maintenance', ['maintenance']),
     ],
     extras: [
-      { label: 'Project templates', href: '#/settings/templates', ownerOnly: true, sections: ['tasks', 'projects'] },
+      { label: 'Project templates', href: '#/settings/templates', ownerOnly: true, sections: ['tasks', 'maintenance'] },
     ],
   },
   {

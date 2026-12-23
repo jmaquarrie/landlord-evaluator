@@ -54,7 +54,6 @@ const ContactPage = lazy(() => import('./os/pages/ContactPage.jsx'));
 const CompanyPage = lazy(() => import('./os/pages/CompanyPage.jsx'));
 const ViewingsPage = lazy(() => import('./os/pages/ViewingsPage.jsx'));
 const TasksPage = lazy(() => import('./os/pages/TasksPage.jsx'));
-const ProjectsPage = lazy(() => import('./os/pages/ProjectsPage.jsx'));
 const ProjectPage = lazy(() => import('./os/pages/ProjectPage.jsx'));
 const FinancePage = lazy(() => import('./os/pages/FinancePage.jsx'));
 const DashboardsPage = lazy(() => import('./os/pages/DashboardsPage.jsx'));
@@ -99,6 +98,7 @@ const NAV = [
   { id: 'rental-rules', label: 'Rental rules', href: '#/rental-rules', icon: icon(<><path d="M12 4v16M7 20h10M5 7h14" /><path d="M5 7l-2.5 6h5L5 7ZM19 7l-2.5 6h5L19 7Z" /></>) },
   { id: 'viewings', label: 'Calendar', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>) },
   { id: 'projects', label: 'Projects and tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
+  { id: 'maintenance', label: 'Maintenance', href: '#/maintenance', icon: icon(<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a2.1 2.1 0 0 0 3 3l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.7 2.7-2.5-.6-.6-2.5Z" />) },
   { id: 'portfolio', label: 'Portfolio', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
   { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>) },
   { id: 'companies', label: 'Companies', href: '#/companies', icon: icon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" /></>) },
@@ -122,7 +122,7 @@ const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement
 
 const SECTION_NAV = {
   'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', owners: 'owners', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
-  project: 'projects', projects: 'projects', tasks: 'projects',
+  project: 'projects', projects: 'projects', tasks: 'projects', maintenance: 'maintenance',
   portfolio: 'portfolio', property: 'portfolio', entity: 'owners',
   contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
   growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email', scan: 'scan',
@@ -161,8 +161,8 @@ const BREADCRUMB_LABELS = {
   rents: ['Portfolio', 'Rents'],
   'rental-rules': ['Portfolio', 'Rental rules'],
   tasks: ['Work', 'Projects & tasks'],
-  projects: ['Work', 'Projects'],
-  project: ['Work', 'Projects', 'Project'],
+  maintenance: ['Work', 'Maintenance'],
+  project: ['Work', 'Projects & tasks', 'Project'],
   viewings: ['Inbox', 'Calendar'],
   calendar: ['Inbox', 'Calendar'],
   recipes: ['Automations', 'Recipes'],
@@ -187,7 +187,7 @@ const BREADCRUMB_LABELS = {
 const CRUMB_HREF = {
   Today: '#/', Dashboards: '#/dashboards', 'Custom reports': '#/reports', Calls: '#/calls', History: '#/history',
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
-  Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', Projects: '#/projects',
+  Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', Maintenance: '#/maintenance',
   Properties: '#/portfolio', Workflows: '#/workflows', Recipes: '#/recipes', Engagement: '#/engagement', Overview: '#/finance',
   'Capital and growth': '#/growth', 'Agents and invoices': '#/finance/suppliers', 'Borrowing and insurance': '#/finance/borrowing', Owners: '#/owners', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
   'Search documents': '#/ask', Agents: '#/workshop', Settings: '#/settings',
@@ -239,6 +239,12 @@ class PageErrorBoundary extends Component {
     }
     return this.props.children;
   }
+}
+
+/** An address that moved. */
+function Redirect({ to }) {
+  useEffect(() => { window.location.replace(`#${to}`); }, [to]);
+  return <PageLoading />;
 }
 
 function PageLoading() {
@@ -311,7 +317,8 @@ function StatusCard() {
   );
 }
 
-function SidebarWorkspaceCard({ onNavigate }) {
+/** Whose figures the app shows: everyone, one owner or one property. `top` is the house icon in the phone's top bar (F-368). */
+function SidebarWorkspaceCard({ onNavigate, top }) {
   const session = useSession();
   const [open, setOpen] = useState(false);
   const boxRef = useRef(null);
@@ -352,8 +359,15 @@ function SidebarWorkspaceCard({ onNavigate }) {
   };
 
   return (
-    <div ref={boxRef} className="relative px-1">
-      <button
+    <div ref={boxRef} className={cx('relative', !top && 'px-1')}>
+      {top ? (
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={label}
+          aria-label={`Showing ${label}. Change household, owner or property`}
+          className={cx('relative flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10', (open || activeKey !== 'household') && 'bg-white/10 text-brand-bright')}>
+          {icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>)}
+          {activeKey !== 'household' && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-brand-bright" aria-hidden="true" />}
+        </button>
+      ) : <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
@@ -370,13 +384,14 @@ function SidebarWorkspaceCard({ onNavigate }) {
         <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-white/55" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="m5 6 3-3 3 3M5 10l3 3 3-3" />
         </svg>
-      </button>
+      </button>}
 
       {open && (
         <div
           role="menu"
           aria-label="Workspace scope"
-          className="absolute bottom-full left-1 right-1 z-50 mb-1 max-h-72 overflow-y-auto rounded-xl border border-white/15 bg-menu-soft p-1 text-xs text-white shadow-float"
+          className={cx('absolute z-50 overflow-y-auto rounded-xl border border-white/15 bg-menu-soft p-1 text-white shadow-float',
+            top ? '-right-16 top-full mt-2 max-h-[70dvh] w-64 text-sm' : 'bottom-full left-1 right-1 mb-1 max-h-72 text-xs')}
         >
           {hasEntities ? (
             <>
@@ -1314,7 +1329,7 @@ const QUICK_CREATE_ITEMS = [
   { id: 'deal', label: 'New deal', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
   { id: 'viewing', label: 'New event', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></>) },
   { id: 'task', label: 'New task', href: '#/tasks', icon: icon(<><path d="m9 11 3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>) },
-  { id: 'project', label: 'New project', href: '#/projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
+  { id: 'project', label: 'New project', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'contact', label: 'New contact', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
   { id: 'call', label: 'New one-shot', href: '#/call', ownerOnly: true, icon: icon(<><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>) },
   { id: 'recipe', label: 'New recipe', href: '#/recipes/new', ownerOnly: true, icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
@@ -1459,7 +1474,6 @@ function MobileMenu({active: here, close}) {
           </section>;
         })}
       </nav>
-      <div className="mx-2 mt-2 shrink-0 rounded-xl bg-menu py-1"><SidebarWorkspaceCard onNavigate={close}/></div>
       <a href="#/settings/account" onClick={close} className="block shrink-0 border-t border-line py-4 text-center text-sm font-semibold text-brand">Edit mobile menu</a>
     </section>
   </div>;
@@ -1695,7 +1709,8 @@ function Shell() {
     case 'scan': page = <ScanPage id={id} />; break;
     case 'assumptions': page = <AssumptionsPage />; break;
     case 'tasks': page = <TasksPage projectId={id} taskId={tab} />; break;
-    case 'projects': page = <ProjectsPage />; break;
+    case 'maintenance': page = <TasksPage only="maintenance" />; break;
+    case 'projects': page = <Redirect to="/tasks" />; break; // the old projects list (F-366)
     case 'project': page = <ProjectPage key={id} id={id} />; break;
     case 'portfolio': page = <PortfolioPage tab={id} />; break;
     case 'owners': page = <OwnersPage section={id} />; break;
@@ -1733,7 +1748,7 @@ function Shell() {
           <div className="ml-auto flex items-center gap-0.5">
             <div ref={setFeedbackSlot} />
             {session.isOwner && <a href="#/scan" aria-label="Scan a photo or file" className="rounded-full p-2 text-white">{NAV.find(n=>n.id==='scan').icon}</a>}
-            {session.isOwner && <a href="#/email" aria-label="Email" className="rounded-full p-2 text-white">{NAV.find(n=>n.id==='email').icon}</a>}
+            <SidebarWorkspaceCard top />
             <NotificationBellButton mobile />
             <button
               type="button"

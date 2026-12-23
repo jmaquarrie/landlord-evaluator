@@ -13,10 +13,10 @@ async function projectWork(db, { ids, propertyId, day, owner }) {
   if (ids) where.push(`entity_id = ANY($${params.push(ids)})`);
   if (propertyId) where.push(`property_id = $${params.push(propertyId)}`);
   const { rows: [work] } = await db.query(`
-    WITH visible AS (SELECT id FROM projects WHERE ${where.join(' AND ')})
+    WITH visible AS (SELECT id, name FROM projects WHERE ${where.join(' AND ')})
     SELECT count(DISTINCT t.project_id) FILTER (WHERE t.done_at IS NULL)::int AS live,
       coalesce(bool_or(t.done_at IS NULL AND t.due_on < $1::date), false) AS behind,
-      coalesce(json_agg(json_build_object('id', t.id, 'name', t.name, 'project_id', t.project_id, 'due_on', t.due_on, 'done_at', t.done_at)
+      coalesce(json_agg(json_build_object('id', t.id, 'name', t.name, 'project_id', t.project_id, 'project_name', p.name, 'due_on', t.due_on, 'done_at', t.done_at)
         ORDER BY t.due_on, t.id) FILTER (WHERE t.due_on >= $2::date AND t.due_on < $3::date), '[]') AS tasks
     FROM visible p JOIN tasks t ON t.project_id = p.id`, params);
   // The owner's calendar spans all properties and includes personal events.

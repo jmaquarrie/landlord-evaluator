@@ -428,6 +428,33 @@ describe('per-entity access', () => {
     expect((await patch(until)).status).toBe(409);
   });
 
+  it('only an owner in person can open or use the Action window', async () => {
+    const item = (await call('POST','/api/approvals',{title:'Check draft',payload:{note:'Hello'}},'owner')).body;
+    const path = '/api/approvals/'+item.id;
+    for (const who of ['spouse','automation-secret']) {
+      expect((await call('GET',path+'/form',null,who)).status).toBe(403);
+      expect((await call('POST',path+'/form/suggest',{},who)).status).toBe(403);
+      expect((await call('POST',path+'/decide',{decision:'approve',form:{outcome:'approve'}},who)).status).toBe(403);
+    }
+    expect((await call('GET',path+'/form',null,'owner')).body.outcomes[0].fields[0]).toMatchObject({key:'note',value:'Hello'});
+    expect((await call('POST',path+'/decide',{decision:'approve',form:{outcome:'approve',values:{note:'Hi'}}},'owner')).body).toMatchObject({status:'approved',payload:{note:'Hi'}});
+  });
+
+  it('gives out only the names of records that person can open', async () => {
+    await db.query("INSERT INTO recipes (id, slug, name) VALUES ('names-recipe', 'names-recipe', 'Rent chaser')");
+    const hidden = (await call('POST','/api/entities',{name:'Private Holdings Ltd',kind:'ltd_company'},'owner')).body.id;
+    const owner = (await call('GET','/api/record-names',null,'owner')).body;
+    const spouse = (await call('GET','/api/record-names',null,'spouse')).body;
+    expect(owner.some(r=>r.type==='recipe')).toBe(true);
+    expect(spouse.filter(r=>['recipe','deal'].includes(r.type))).toEqual([]);
+    for (const [path,type] of [['entities','entity'],['properties','property'],['projects','project']]) {
+      const open = (await call('GET','/api/'+path,null,'spouse')).body.map(r=>r.id).sort();
+      expect(spouse.filter(r=>r.type===type).map(r=>r.id).sort()).toEqual(open);
+    }
+    expect(owner.map(r=>r.id)).toContain(hidden);
+    expect(spouse.map(r=>r.id)).not.toContain(hidden);
+  });
+
   it('stores per-account mobile nav preferences independently and validates input', async () => {
     const ownerPatch = await call('PATCH', '/api/auth/preferences', { mobileNav: ['today', 'portfolio', 'projects', 'finance'] }, 'owner');
     expect(ownerPatch.status).toBe(200);

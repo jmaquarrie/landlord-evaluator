@@ -18,6 +18,11 @@ export async function expireOld(db) {
 
 export async function createApproval(db, body, { actor = 'automation', notify = null } = {}) {
   const cfg = (await setting(db, 'approvals')) || {};
+  // Saving an invoice or touching FreeAgent is only ever chosen by the owner, in the Action window.
+  if (body.payload?.action==='file_document') {
+    const { outcome:_o, invoice:_i, payment:_p, href:_h, ...payload } = body.payload;
+    body = { ...body, payload };
+  }
   if (body.payload?.action==='record_change') {
     const {approval,reused} = await db.transaction(async tx=>{
       const proposal = await prepareChange(tx,body);
@@ -136,8 +141,7 @@ async function get(db, id) {
 }
 
 /** approve | reject (or deny), by a person. Only pending items; edits to the payload may come with approval. */
-export async function decide(db, id, { decision, note = null, payload = undefined, choice = undefined }, { actor }) {
-  await expireOld(db);
+export async function decide(db, id, { decision, note = null, payload = undefined, choice = undefined }, { actor, edits = null }) {
   const before = await get(db, id);
   if (before.status !== 'pending') throw conflict(`Already ${before.status}`);
   const normDecision = decision === 'deny' ? 'reject' : decision;
@@ -155,8 +159,10 @@ export async function decide(db, id, { decision, note = null, payload = undefine
     if (before.payload.action==='record_change' && (payload!==undefined || choice!==undefined))
       throw badRequest('Reject and request a fresh change to edit the proposal.');
     return db.transaction(async tx=>{
-      await saveDecision(tx,before,status,actor,note,before,decision);
-      const result=await applyChange(tx,before,actor);
+      // Values the owner changed in the Action window get the same checks as a fresh proposal.
+      const change = edits ? JSON.parse(JSON.stringify(await prepareChange(tx,{...before,payload:edits}))) : before;
+      await saveDecision(tx,before,status,actor,note,change,decision);
+      const result=await applyChange(tx,change,actor);
       return complete(tx,id,{result},{actor:'app'});
     });
   }

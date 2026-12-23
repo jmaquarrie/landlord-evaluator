@@ -297,20 +297,10 @@ export async function listNotifications(
       params,
     );
     for (const a of rows) {
-      const hasOptions = Array.isArray(a.payload?.options) && a.payload.options.length > 0;
       const href = approvalHref(a);
       const actions = [];
       if (!access?.automation) {
-        if (hasOptions) {
-          actions.push({ id: 'open', label: 'Choose option', kind: 'navigate', href: '#/', variant: 'primary' });
-        } else {
-          actions.push({
-            id: 'approve',
-            label: a.payload?.action === 'send_email' ? 'Send' : a.payload?.action === 'place_call' ? 'Call now' : 'Approve',
-            kind: 'api',
-            variant: 'primary',
-          });
-        }
+        actions.push({ id: 'act', label: 'Action', kind: 'modal', variant: 'primary' });
         actions.push({ id: 'reject', label: 'Reject', kind: 'api', variant: 'secondary' });
       }
       if (href !== '#/' || !actions.length) {
@@ -328,7 +318,7 @@ export async function listNotifications(
         record_id: a.id,
         entity_id: a.entity_id || null,
         can_write: isOwner && !access?.automation,
-        meta: { kind: a.kind, hasOptions, action: a.payload?.action || null },
+        meta: { kind: a.kind, hasOptions: Array.isArray(a.payload?.options) && a.payload.options.length > 0, action: a.payload?.action || null },
         actions,
       }));
     }

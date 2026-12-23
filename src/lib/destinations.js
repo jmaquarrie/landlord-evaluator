@@ -5,7 +5,7 @@ export const DESTINATIONS = [
   { label: null, ids: ['today'] },
   { label: 'Inbox', ids: ['email', 'calls', 'viewings', 'scan'] },
   { label: 'Portfolio', ids: ['portfolio', 'deals', 'areas', 'rental-rules'] },
-  { label: 'Work', ids: ['projects'] },
+  { label: 'Work', ids: ['projects', 'maintenance'] },
   { label: 'Finance', ids: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-suppliers'] },
   { label: 'Contacts', ids: ['contacts', 'companies', 'owners'], secondary: true },
   { label: 'Automations', ids: ['recipes', 'workflows', 'workshop'], secondary: true },

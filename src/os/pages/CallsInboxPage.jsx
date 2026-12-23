@@ -1,4 +1,5 @@
 import ObjectActions from '../components/ObjectActions.jsx';
+import LinkedText from '../components/LinkedText.jsx';
 import EventLink from '../components/EventLink.jsx';
 // Dedicated Calls Inbox (#/calls and #/calls/:id).
 // Shows all calls made through NectarOS or synced from Vapi in a master-detail inbox
@@ -743,7 +744,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               {call.summary && (
                 <div className="rounded-lg border border-line bg-paper/50 p-3">
                   <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Summary</div>
-                  <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink">{call.summary}</p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink"><LinkedText>{call.summary}</LinkedText></p>
                 </div>
               )}
 

@@ -1,4 +1,5 @@
 import {lazy,Suspense,useState} from 'react';
+import LinkedText from './LinkedText.jsx';
 import { Button, Modal, TextButton, TextBox } from '../../components/ui.jsx';
 import {historyType} from '../../lib/activityTypes.js';
 import {api,useLoad} from '../api.js';
@@ -19,7 +20,7 @@ function ActivityEntry({entry:e,openCall}) {
     <div className="text-xs text-muted">{new Date(e.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}{e.actor && ' · '+e.actor}</div>
     <p className="font-semibold">{title}</p>
     {!!e.fields?.length && <p className="text-muted">{e.fields.map(readable).join(', ')}</p>}
-    {(e.text || e.summary) && <p className="whitespace-pre-wrap">{e.text || e.summary}</p>}
+    {(e.text || e.summary) && <p className="whitespace-pre-wrap"><LinkedText>{e.text || e.summary}</LinkedText></p>}
     {Array.isArray(e.action_items) && e.action_items.map((a,i)=><p key={i}>• {typeof a==='string'?a:JSON.stringify(a)}</p>)}
     <div className="flex gap-3 text-xs text-brand underline">
       {call && e.status!=='queued' && <TextButton onClick={()=>openCall(e.id)}>Call details</TextButton>}

@@ -12,8 +12,8 @@ describe('global calendar',()=>{
       {scheduled_for:'2026-12-22',event_type:'event'},
       {scheduled_for:'2026-12-20',event_type:'event',source:'ical:personal'},
       {scheduled_for:'2026-12-19',event_type:'viewing'},
-    ],[{id:'abc',project_id:'pid',due_on:'2026-12-21'},{}]);
+    ],[{id:'abc',project_id:'pid',due_on:'2026-12-21'},{}],[{id:'pid',name:'Kitchen refit'}]);
     expect(result.map(v=>v.category)).toEqual(['Viewings','Synced','Tasks','Manual']);
-    expect(result[2].href).toBe('#/tasks/pid/abc');
+    expect(result[2]).toMatchObject({href:'#/tasks/pid/abc',project:'Kitchen refit'});
   });
 });
