@@ -28,7 +28,7 @@ export function EntityChip({ id }) {
   const e = entityById[id];
   if (!e) return <span className="text-sm text-muted">—</span>;
   return (
-    <span className="chip border border-line bg-white text-ink">
+    <span className="chip border border-line bg-surface text-ink">
       <EntityDot entity={e} />
       {e.name}
     </span>

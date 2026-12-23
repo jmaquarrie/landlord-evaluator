@@ -167,10 +167,10 @@ export default function DealPage({ id, tab = 'brr' }) {
               className={cx(
                 'shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 font-medium transition',
                 deal.stage === s
-                  ? 'border-ink bg-ink text-white'
+                  ? 'border-solid bg-solid text-white'
                   : i < stageIndex && deal.stage !== 'Dropped'
-                    ? 'border-line bg-white text-ink hover:border-ink/30'
-                    : 'border-line bg-white/60 text-muted hover:border-ink/30 hover:text-ink',
+                    ? 'border-line bg-surface text-ink hover:border-ink/30'
+                    : 'border-line bg-surface/60 text-muted hover:border-ink/30 hover:text-ink',
               )}
             >
               {s}

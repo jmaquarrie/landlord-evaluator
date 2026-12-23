@@ -258,7 +258,7 @@ export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
                 // The whole card opens the record, except its own controls and any text being selected.
                 if (href && !e.target.closest('a,button,label,input,details') && !window.getSelection()?.toString()) window.location.hash = href;
               }}
-              className={cx('rounded-lg border border-amber-200/90 bg-white px-2.5 py-2 shadow-card', href && 'cursor-pointer hover:border-brand/50')}
+              className={cx('rounded-lg border border-amber-200/90 bg-surface px-2.5 py-2 shadow-card', href && 'cursor-pointer hover:border-brand/50')}
             >
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1 break-words">
@@ -1278,7 +1278,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                       {call.from_number && <span>From {call.from_number}</span>}
                       {call.to_number && <span>→ {call.to_number}</span>}
                       <span>· {formatLondonDateTime(call.started_at)}</span>
-                      <span className="inline-flex items-center rounded-md bg-white px-1.5 py-0.5 text-2xs font-semibold leading-none tabular-nums text-ink/75 ring-1 ring-inset ring-line">
+                      <span className="inline-flex items-center rounded-md bg-surface px-1.5 py-0.5 text-2xs font-semibold leading-none tabular-nums text-ink/75 ring-1 ring-inset ring-line">
                         {formatDuration(call.duration_sec)}
                       </span>
                       {call.status && call.status !== 'completed' && <span>· {call.status.replace('_', ' ')}</span>}
@@ -1305,7 +1305,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/company/${encodeURIComponent(call.resolved_company_id)}`}
                       onClick={onClose}
-                      className="chip border border-line bg-white text-brand hover:underline"
+                      className="chip border border-line bg-surface text-brand hover:underline"
                     >
                       {call.company_name || 'Company'}
                     </a>
@@ -1314,7 +1314,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/property/${encodeURIComponent(call.property_id)}`}
                       onClick={onClose}
-                      className="chip border border-line bg-white text-brand hover:underline"
+                      className="chip border border-line bg-surface text-brand hover:underline"
                     >
                       {call.property_name || 'Property'}
                     </a>
@@ -1323,7 +1323,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`}
                       onClick={onClose}
-                      className="chip border border-line bg-white text-brand hover:underline"
+                      className="chip border border-line bg-surface text-brand hover:underline"
                     >
                       {call.deal_title || 'Deal'}
                     </a>
@@ -1340,7 +1340,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   <a
                     href={`#/calls/${encodeURIComponent(call.id)}`}
                     onClick={onClose}
-                    className="chip border border-line bg-white text-ink/75 hover:border-brand hover:text-brand"
+                    className="chip border border-line bg-surface text-ink/75 hover:border-brand hover:text-brand"
                   >
                     Open in calls
                   </a>
@@ -1629,7 +1629,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
               </Tag>
             )}
             {newCallCount > 0 && (
-              <span className="chip bg-brand-bright tabular-nums text-ink">
+              <span className="chip bg-brand-bright tabular-nums text-onbright">
                 {newCallCount} new
               </span>
             )}
@@ -1733,7 +1733,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                           {e.property_id && (
                             <a
                               href={`#/property/${encodeURIComponent(e.property_id)}`}
-                              className="chip border border-line bg-white text-brand hover:underline"
+                              className="chip border border-line bg-surface text-brand hover:underline"
                             >
                               {e.property_name || 'Property'}
                             </a>
@@ -1786,7 +1786,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         ? 'border-rose-300 bg-rose-50/60'
                         : isNew
                           ? 'border-brand/35 bg-brand-soft/20'
-                          : 'border-line bg-white',
+                          : 'border-line bg-surface',
                     )}
                   >
                     <div className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:justify-between">
@@ -1840,7 +1840,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {c.property_id && (
                           <a
                             href={`#/property/${encodeURIComponent(c.property_id)}`}
-                            className="chip border border-line bg-white text-brand hover:underline"
+                            className="chip border border-line bg-surface text-brand hover:underline"
                           >
                             {c.property_name || 'Property'}
                           </a>

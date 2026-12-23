@@ -17,25 +17,13 @@ import {
   YAxis,
 } from 'recharts';
 import { cx, DataTable } from '../../components/ui.jsx';
+import { CHART, SERIES } from '../../lib/chartColours.js';
 
 // The first eight are checked together for colour-blind separation and contrast (docs/ui/STYLE-GUIDE.md).
-export const REPORT_PALETTE = [
-  '#C2410C', // Brand orange
-  '#2F6FB3', // Blue
-  '#0F8A6C', // Green
-  '#8B5CF6', // Violet
-  '#B7791F', // Ochre
-  '#0891B2', // Cyan
-  '#DB2777', // Pink
-  '#4D7C0F', // Olive
-  '#64748B', // Slate
-  '#EF4444', // Red
-  '#15221D', // Ink
-  '#A855F7', // Purple
-];
+export const REPORT_PALETTE = SERIES;
 
-const AXIS_TICK = { fontSize: 11, fill: '#64707D' };
-const GRID_COLOR = '#E6EAF0';
+const AXIS_TICK = { fontSize: 11, fill: CHART.axis };
+const GRID_COLOR = CHART.grid;
 
 export function formatReportValue(value, format = 'number', { compact = false } = {}) {
   if (value === null || value === undefined || value === '') return '—';
@@ -79,7 +67,7 @@ export function formatCellValue(value, type = 'text') {
 
 const tooltipStyle = {
   borderRadius: 12,
-  borderColor: '#E6EAF0',
+  borderColor: CHART.grid,
   boxShadow: '0 8px 24px -8px rgba(15, 26, 22, 0.16)',
   fontSize: 12,
 };
@@ -304,7 +292,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
                 const s = series.find((x) => x.label === name || x.key === name);
                 return [formatReportValue(v, s?.format || primaryFormat), name];
               }}
-              cursor={{ fill: '#F7F8FA' }}
+              cursor={{ fill: CHART.hover }}
               contentStyle={tooltipStyle}
             />
             {series.length > 1 && <Legend iconType="square" iconSize={9} wrapperStyle={{ fontSize: 11 }} />}
@@ -408,7 +396,7 @@ export default function ReportChart({ result, chartTypeOverride = null, height =
               const s = series.find((x) => x.label === name || x.key === name);
               return [formatReportValue(v, s?.format || primaryFormat), name];
             }}
-            cursor={{ fill: '#F7F8FA' }}
+            cursor={{ fill: CHART.hover }}
             contentStyle={tooltipStyle}
           />
           {series.length > 1 && <Legend iconType="square" iconSize={9} wrapperStyle={{ fontSize: 11 }} />}

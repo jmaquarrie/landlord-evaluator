@@ -32,7 +32,7 @@ export function outline(tasks, collapsed) {
 
 /** The colours a task's status has on every screen. */
 export const statusTone = {
-  todo: 'bg-slate-100 text-slate-600', active: 'bg-sky-100 text-sky-800',
+  todo: 'bg-slate-100 text-slate-700', active: 'bg-sky-100 text-sky-800',
   waiting: 'bg-amber-100 text-amber-900', done: 'bg-emerald-50 text-emerald-700',
 };
 

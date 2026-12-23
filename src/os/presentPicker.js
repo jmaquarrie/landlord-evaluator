@@ -4,7 +4,7 @@ export function presentPicker(picker, resolve) {
   close.type = 'button';
   close.setAttribute('aria-label', 'Close Google Drive');
   close.textContent = '✕';
-  close.className = 'fixed right-3 rounded-full bg-white p-3 text-ink shadow-lg';
+  close.className = 'fixed right-3 rounded-full bg-surface p-3 text-ink shadow-lg';
   close.style.top = 'calc(env(safe-area-inset-top) + 8px)';
   close.style.zIndex = '2147483647';
   close.onclick = () => {

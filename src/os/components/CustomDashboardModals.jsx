@@ -211,7 +211,7 @@ export function AddToDashboardModal({
                   key={d.id}
                   className={cx(
                     'flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition',
-                    isOn ? 'border-brand/50 bg-brand-soft/50 text-ink' : 'border-line bg-white hover:border-brand/30',
+                    isOn ? 'border-brand/50 bg-brand-soft/50 text-ink' : 'border-line bg-surface hover:border-brand/30',
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
@@ -367,7 +367,7 @@ export function AddReportsToDashboardModal({ open, dashboard, onClose, onSaved }
                   key={r.id}
                   className={cx(
                     'flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition',
-                    isOn ? 'border-brand/50 bg-brand-soft/50' : 'border-line bg-white hover:border-brand/30',
+                    isOn ? 'border-brand/50 bg-brand-soft/50' : 'border-line bg-surface hover:border-brand/30',
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">

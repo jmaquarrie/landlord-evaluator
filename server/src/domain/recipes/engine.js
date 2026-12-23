@@ -875,6 +875,18 @@ export async function createSignedApprovalLinks(
   return { approvalId, expiresAt, links };
 }
 
+/** What a signed link would do, without doing it. */
+export async function readSignedApprovalToken(db, rawToken, { now = new Date() } = {}) {
+  const row = (await db.query(
+    'SELECT t.*, a.title, a.summary, a.status FROM recipe_approval_tokens t JOIN approvals a ON a.id = t.approval_id WHERE t.token_hash = $1', [hashToken(rawToken)],
+  )).rows[0];
+  if (!row) throw notFound('Approval link is invalid');
+  if (row.used_at) throw new HttpError(410, 'Approval link has already been used');
+  if (new Date(row.expires_at) <= now) throw new HttpError(410, 'Approval link has expired');
+  if (row.status !== 'pending') throw new HttpError(410, 'This has already been answered');
+  return { decision: row.decision, choice: row.choice_key, title: row.title, summary: row.summary };
+}
+
 export async function redeemSignedApprovalToken(
   db,
   rawToken,

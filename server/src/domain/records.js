@@ -8,12 +8,12 @@ import { validateCustom } from './customFields.js';
 import { audit } from './audit.js';
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
-import { FULL_ACCESS, assertCan, requireOwner, scopeCondition } from './access.js';
+import { FULL_ACCESS, assertCan, forbidden, requireOwner, scopeCondition } from './access.js';
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 
 export function resource(path) {
-  const r = RESOURCES[path];
+  const r = Object.hasOwn(RESOURCES, path) ? RESOURCES[path] : null;
   if (!r) throw notFound(`Unknown record type: ${path}`);
   return r;
 }
@@ -135,6 +135,17 @@ export async function listRecords(db, path, query = {}, { access = FULL_ACCESS }
   return (await db.query(sql, params)).rows.map((row) => hidePrivate(r, access, row));
 }
 
+// A person with some owners' records can't tie one to a property, or a deal, that isn't theirs to change.
+async function checkLinks(db, path, row, access) {
+  if (access.isOwner) return;
+  // Who owned what, and when, decides whose records are whose. It changes through a transfer.
+  if (path === 'property-ownership') requireOwner(access);
+  if (path !== 'contact-activities') return;
+  if (row.deal_id) requireOwner(access);
+  if (row.property_id)
+    await assertCan(db, RESOURCES.properties, access, (await db.query('SELECT * FROM properties WHERE id = $1', [row.property_id])).rows[0] || {}, 'write');
+}
+
 async function checkProjectLine(db, row, access) {
   if (!row.project_id) return;
   const project = await getRecord(db, 'projects', row.project_id, { access });
@@ -160,6 +171,7 @@ export async function createRecord(db, path, body, { access = FULL_ACCESS, purch
   if (r.custom) row.custom = validateCustom(row.custom || {}, await fieldDefs(db, r.custom), { creating: true });
   if (r.beforeWrite) row = await r.beforeWrite(db, row);
   row = await checkOwnership(db, r, row);
+  await checkLinks(db, path, row, access);
   if (path === 'ledger') await checkProjectLine(db, row, access);
   if (path === 'tasks' && planLocation) row.plan_location = planLocation;
   const id = body.id || newId();
@@ -191,6 +203,8 @@ export async function updateRecord(db, path, id, body, { access = FULL_ACCESS, a
   const before = await getRecord(db, path, id, { access, internal: true });
   await assertCan(db, r, access, before, 'write');
   let patch = pick(r, body);
+  await checkLinks(db, path, patch, access);
+  if (path === 'contacts' && access.automation && before.do_not_call && patch.do_not_call === false) throw forbidden('Only a person can allow calls to someone marked do not call.');
   if (path === 'projects') {
     if (patch.deal_id !== undefined || (before.deal_id && (patch.entity_id !== undefined || patch.property_id !== undefined)))
       requireOwner(access);
@@ -263,6 +277,7 @@ export async function deleteRecord(db, path, id, { access = FULL_ACCESS, permane
   const r = resource(path);
   const before = await getRecord(db, path, id, { access });
   await assertCan(db, r, access, before, 'write');
+  if (path === 'property-ownership') requireOwner(access);
   if (path === 'ledger' && before.source === 'freeagent') throw badRequest('Edit the source in FreeAgent.');
   if (path === 'projects' && !access.isOwner) {
     const linked = (await db.query('SELECT deal_id FROM projects WHERE id=$1', [id])).rows[0];

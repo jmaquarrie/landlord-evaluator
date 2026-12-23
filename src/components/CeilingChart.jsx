@@ -1,5 +1,6 @@
 import { CartesianGrid, ReferenceArea, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
 import { gbp, gbpK, shortDate } from '../lib/format.js';
+import { CHART } from '../lib/chartColours.js';
 
 /** Street sales over time, with the street ceiling and the deal's ARV marked. */
 export default function CeilingChart({ stats, arv, height = 240 }) {
@@ -13,19 +14,19 @@ export default function CeilingChart({ stats, arv, height = 240 }) {
     <div style={{ height }}>
       <ResponsiveContainer>
         <ScatterChart margin={{ top: 16, right: 16, bottom: 4, left: 4 }}>
-          <CartesianGrid stroke="#e2e8f0" vertical={false} />
+          <CartesianGrid stroke={CHART.grid} vertical={false} />
           <XAxis
             dataKey="x"
             type="number"
             domain={['dataMin', 'dataMax']}
             tickFormatter={(v) => new Date(v).getFullYear()}
-            tick={{ fontSize: 11, fill: '#5B6660' }}
-            stroke="#E7E5DD"
+            tick={{ fontSize: 11, fill: CHART.axis }}
+            stroke={CHART.grid}
           />
-          <YAxis dataKey="y" type="number" domain={[yMin, yMax]} tickFormatter={gbpK} tick={{ fontSize: 11, fill: '#5B6660' }} stroke="#E7E5DD" width={52} />
-          <ReferenceArea y1={stats.ceiling} y2={stats.ceiling * 1.03} fill="#fef3c7" fillOpacity={0.8} />
-          <ReferenceLine y={stats.ceiling} stroke="#d97706" strokeDasharray="4 3" label={{ value: `Ceiling ${gbpK(stats.ceiling)}`, position: 'insideTopLeft', fill: '#64707D', fontSize: 11 }} />
-          <ReferenceLine y={arv} stroke={over ? '#e11d48' : '#C2410C'} strokeWidth={2} label={{ value: `Your ARV ${gbpK(arv)}`, position: 'insideBottomRight', fill: over ? '#be123c' : '#047857', fontSize: 11 }} />
+          <YAxis dataKey="y" type="number" domain={[yMin, yMax]} tickFormatter={gbpK} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={52} />
+          <ReferenceArea y1={stats.ceiling} y2={stats.ceiling * 1.03} fill={CHART.checkTint} fillOpacity={0.8} />
+          <ReferenceLine y={stats.ceiling} stroke="#d97706" strokeDasharray="4 3" label={{ value: `Ceiling ${gbpK(stats.ceiling)}`, position: 'insideTopLeft', fill: CHART.axis, fontSize: 11 }} />
+          <ReferenceLine y={arv} stroke={over ? '#e11d48' : CHART.out} strokeWidth={2} label={{ value: `Your ARV ${gbpK(arv)}`, position: 'insideBottomRight', fill: over ? CHART.badText : CHART.goodText, fontSize: 11 }} />
           <Tooltip
             cursor={false}
             content={({ payload }) => {
@@ -45,7 +46,7 @@ export default function CeilingChart({ stats, arv, height = 240 }) {
               );
             }}
           />
-          <Scatter isAnimationActive={false} data={points} fill="#5B6660" fillOpacity={0.65} />
+          <Scatter isAnimationActive={false} data={points} fill={CHART.axis} fillOpacity={0.65} />
         </ScatterChart>
       </ResponsiveContainer>
     </div>

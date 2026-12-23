@@ -7,6 +7,7 @@ import path from 'node:path';
 import { connectMemory, connectPostgres, migrate } from '../src/db.js';
 import { buildApp } from '../src/app.js';
 import { apiBase, contextNote, parseAgent } from '../src/domain/hermes.js';
+import { setKey } from '../src/domain/hermes.js';
 import { matchEpc, normaliseEpc, normalisePostcode } from '../src/domain/areaData.js';
 
 const TOKEN = 'tok';
@@ -29,6 +30,8 @@ const call = async (method, url, payload, headers = {}) => {
   const type = res.headers['content-type'] || '';
   return { status: res.statusCode, body: type.includes('json') ? JSON.parse(res.body) : res.body, headers: res.headers };
 };
+// Changing these needs a signed-in owner (security.test.js); here they are only the starting point.
+const saved = (key, value) => db.query("INSERT INTO settings (key, effective_from, value) VALUES ($1, '1900-01-01', $2) ON CONFLICT (key, effective_from) DO UPDATE SET value = EXCLUDED.value", [key, JSON.stringify(value)]);
 const events = (text) => text.split('\n\n').filter(Boolean).map((block) => {
   const ev = /event: (\w+)/.exec(block)?.[1];
   const data = /data: (.*)/.exec(block)?.[1];
@@ -61,18 +64,19 @@ describe('Hermes chat', () => {
       init.headers.authorization === 'Bearer hk' ? json({ object: 'list', data: [{ id: 'hermes-agent' }] }) : json({ error: 'no' }, 401));
     on((u) => u === 'http://work.test:8643/v1/models', (_u, init) =>
       init.headers.authorization === 'Bearer wk' ? json({ data: [{ id: 'work' }] }) : json({ error: 'no' }, 401));
-    await call('PUT', '/api/config/settings/hermes_chat', { value: { connections: [{ id: 'work', label: 'Work profile', url: 'http://work.test:8643' }], agent: null, historyMessages: 4, sendPageContext: true, systemPrompt: 'Be brief.' } });
+    await saved('hermes_chat', { connections: [{ id: 'work', label: 'Work profile', url: 'http://work.test:8643' }], agent: null, historyMessages: 4, sendPageContext: true, systemPrompt: 'Be brief.' });
     let cfg = (await call('GET', '/api/hermes/config')).body;
     expect(cfg.connections.map((c) => [c.id, c.hasKey])).toEqual([['env', true], ['work', false]]);
     let agents = (await call('GET', '/api/hermes/agents')).body;
     expect(agents.agents.map((a) => a.id)).toEqual(['env::hermes-agent']);
     expect(agents.errors[0].error).toMatch(/key was refused/);
-    await call('PUT', '/api/hermes/connections/work/key', { key: 'wk' });
+    expect((await call('PUT', '/api/hermes/connections/work/key', { key: 'wk' })).status).toBe(403); // a person's job
+    await setKey(db, 'work', 'wk');
     agents = (await call('GET', '/api/hermes/agents')).body;
     expect(agents.agents.map((a) => a.id)).toEqual(['env::hermes-agent', 'work::work']);
     cfg = (await call('GET', '/api/hermes/config')).body;
     expect(JSON.stringify(cfg)).not.toContain('wk');
-    expect((await call('PUT', '/api/hermes/connections/env/key', { key: 'x' })).status).toBe(400);
+    await expect(setKey(db, 'env', 'x')).rejects.toThrow(/server settings/);
   });
 
   it('streams an answer, keeps the conversation and sends history and page context', async () => {
@@ -87,7 +91,7 @@ describe('Hermes chat', () => {
     expect((await call('POST', '/api/hermes/chat', { message: 'hi' })).body).toContain('Pick a Hermes agent');
     const cfg = (await call('GET', '/api/config/settings')).body;
     void cfg;
-    await call('PUT', '/api/config/settings/hermes_chat', { value: { connections: [{ id: 'work', label: 'Work profile', url: 'http://work.test:8643' }], agent: 'work::work', historyMessages: 4, sendPageContext: true, systemPrompt: 'Be brief.' } });
+    await saved('hermes_chat', { connections: [{ id: 'work', label: 'Work profile', url: 'http://work.test:8643' }], agent: 'work::work', historyMessages: 4, sendPageContext: true, systemPrompt: 'Be brief.' });
     const r = await call('POST', '/api/hermes/chat', { message: 'How many properties?', context: { page: '#/portfolio', title: 'Portfolio' } });
     expect(r.status).toBe(200);
     const ev = events(r.body);
@@ -309,7 +313,7 @@ describe('sign-in links and approval webhooks', () => {
     await publicCall('POST', '/api/auth/setup', { email: 'owner@example.com', name: 'Owner', password: 'long-enough-pw' });
     expect((await publicCall('GET', '/api/auth/status')).body.magicLinks).toBe(false);
     expect((await publicCall('POST', '/api/auth/link', { email: 'owner@example.com' })).status).toBe(404);
-    await call('PUT', '/api/config/settings/sign_in', { value: { magicLinks: true, linkMinutes: 15 } });
+    await saved('sign_in', { magicLinks: true, linkMinutes: 15 });
     expect((await publicCall('GET', '/api/auth/status')).body.magicLinks).toBe(true);
     const unknown = await publicCall('POST', '/api/auth/link', { email: 'nobody@example.com' });
     const known = await publicCall('POST', '/api/auth/link', { email: 'Owner@Example.com' });
@@ -329,7 +333,8 @@ describe('sign-in links and approval webhooks', () => {
   });
 
   it('only owners chat with Hermes', async () => {
-    await call('POST', '/api/users', { email: 'member@example.com', name: 'Member', password: 'long-enough-pw', role: 'member', access: [] });
+    const owner = (await call('POST', '/api/auth/login', { email: 'owner@example.com', password: 'long-enough-pw' })).body.token;
+    await call('POST', '/api/users', { email: 'member@example.com', name: 'Member', password: 'long-enough-pw', role: 'member', access: [] }, { authorization: `Bearer ${owner}` });
     const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'member@example.com', password: 'long-enough-pw' } });
     const t = JSON.parse(login.body).token;
     for (const [method, url] of [['GET', '/api/hermes/config'], ['POST', '/api/hermes/chat'], ['GET', '/api/storage/status'], ['POST', '/api/area/rents/import']]) {

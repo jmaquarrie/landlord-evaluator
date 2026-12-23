@@ -81,3 +81,34 @@ Press **Sync** once in Settings › FreeAgent after updating, so existing entrie
 - **F-371** Open calendar entries on your phone and swipe sideways. Only up and down should move.
 - **F-372** Work › Maintenance lists repairs only, under each property.
 - **F-374** Status boxes on a project are smaller on your phone.
+
+## Dark mode
+
+- [ ] Settings › Appearance › Light or dark: pick Dark. The whole app changes at once, and on your phone when you next open it.
+- [ ] Pick Match device, then switch your phone between light and dark. The app follows.
+- [ ] Open a property map and a chart with your own figures. Both are easy to read.
+- [ ] Print an offer pack or lender pack while in Dark. The paper is white.
+
+## Outside agents: recipe logs and what needs attention
+
+- [ ] Settings › Outside agents › Change access on your Claude key. Tick Needs your attention and Recipe logs, and save.
+- [ ] In Claude, ask what needs your attention in NectarOS. Compare it with Today.
+- [ ] Ask why a recipe failed. It should name the step and the error.
+
+## Outside agents: changing records
+
+- [ ] Settings › Outside agents. Your existing key says Read only.
+- [ ] Change access, tick Tasks under What it can add and change, and save. Disconnect and reconnect the agent.
+- [ ] Ask it to change a task's due date. The task changes, and History shows it under the key's name.
+- [ ] Ask it to change a property. It should say it can't.
+- [ ] Tick Contacts, then ask it to replace a contact's phone number. It should be refused.
+
+## Security check
+
+- [ ] Sign in, open a few pages, a PDF and a photo. All should work as before.
+- [ ] Open a web page (.html) attached to an email. It should be saved, not opened.
+- [ ] If you approve from Telegram: Settings › Recipes and calls should show the Telegram webhook secret as Configured. Without it the buttons do nothing.
+- [ ] If you approve from an email or phone link: it now shows what you are approving, with a button to press.
+- [ ] If n8n changes call limits, message rules or Hermes keys, or switches the emergency stop off, it is now refused. Do those signed in.
+- [ ] Someone you gave only some owners' records can still add a loan, project and task to their own properties.
+- [ ] If you show NectarOS inside another page, such as a Home Assistant dashboard, open it in its own tab instead.

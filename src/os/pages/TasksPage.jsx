@@ -18,7 +18,7 @@ import TaskEditorModal from '../components/TaskEditorModal.jsx';
 import TaskField from '../components/TaskField.jsx';
 import { useUndo } from '../components/UndoBar.jsx';
 
-const flags = {urgent:'text-rose-600',high:'text-amber-700',normal:'text-sky-700',low:'text-muted'};
+const flags = {urgent:'text-rose-700',high:'text-amber-700',normal:'text-sky-700',low:'text-muted'};
 const path = id => id ? '/tasks/'+encodeURIComponent(id) : '/tasks';
 const grid = 'grid grid-cols-[minmax(0,1fr)_3rem_2rem] items-center gap-2 px-3 md:grid-cols-[minmax(0,1fr)_115px_110px_88px_85px_auto]';
 const shapes = {
@@ -169,7 +169,7 @@ function Workspace({projectId,taskId,only}) {
   const badge = t => <Picker look="bare" aria-label={'Status of '+t.name} disabled={busy || !session.canWrite(byProject.get(t.project_id).entity_id)}
     className={cx('max-w-full rounded-md px-1.5 py-1 text-xs font-semibold',statusTone[statusOf(t)])}
     value={statusOf(t)} onChange={e=>change(t,e.target.value)}>
-    {Object.entries(states).map(([key,name])=><option className="bg-white text-ink" key={key} value={key}>{name}</option>)}
+    {Object.entries(states).map(([key,name])=><option className="bg-surface text-ink" key={key} value={key}>{name}</option>)}
   </Picker>;
   const avatar = t => <span title={person(t) || 'Unassigned'} className="flex min-w-0 items-center gap-1.5 text-xs">
     <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-2xs font-bold text-brand">{person(t)?initials(person(t)):'–'}</span>
@@ -256,7 +256,7 @@ function Workspace({projectId,taskId,only}) {
           <section key={pid} className="rounded-lg border border-line bg-paper/45 p-2.5 sm:p-3" style={OFFSCREEN}>
             <header className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-1">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-ink text-xs font-bold text-white" aria-hidden="true">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-solid text-xs font-bold text-white" aria-hidden="true">
                   {property ? 'P' : 'G'}
                 </span>
                 <div className="min-w-0">

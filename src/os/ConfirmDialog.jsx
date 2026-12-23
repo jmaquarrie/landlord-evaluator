@@ -112,7 +112,7 @@ export function ConfirmProvider({ children }) {
       {/* In the body and above every other popup, so a question asked from a popup is never behind it. */}
       {current && createPortal(
         <div
-          className="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-ink/40 p-4"
+          className="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-scrim/40 p-4"
           onMouseDown={() => dismiss()}
         >
           <div

@@ -6,6 +6,13 @@
     <title>NectarOS</title>
     <meta name="theme-color" content="#11161C" />
     <meta name="description" content="NectarOS: deals, projects, portfolio and money in one place." />
+    <!-- Dark mode from the first moment, so the page never flashes white. src/lib/appearance.js does the rest. -->
+    <script>
+      try {
+        var mode = (JSON.parse(localStorage.getItem('nectaros:appearance')) || {}).mode;
+        if (mode === 'dark' || (mode === 'device' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark';
+      } catch (e) { /* storage blocked: light */ }
+    </script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

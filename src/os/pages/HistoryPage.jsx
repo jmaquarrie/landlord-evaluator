@@ -445,7 +445,7 @@ function HistoryView() {
                             {item.recordHref && (
                               <a
                                 href={item.recordHref}
-                                className="shrink-0 rounded-lg border border-brand/30 bg-white px-2.5 py-1 text-xs font-medium text-brand hover:bg-brand-soft"
+                                className="shrink-0 rounded-lg border border-brand/30 bg-surface px-2.5 py-1 text-xs font-medium text-brand hover:bg-brand-soft"
                               >
                                 Open record
                               </a>

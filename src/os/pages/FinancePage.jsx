@@ -20,6 +20,7 @@ import { Incorporation } from './ReviewPage.jsx';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { COSTS, CategoryList, INCOME, KpiTile, PropertyTable, SyncBar, Transactions, gbp, useBooks } from './Books.jsx';
+import { CHART, TOOLTIP } from '../../lib/chartColours.js';
 
 const gbp2 = (n) => gbp(n, 2);
 const gbp0 = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Math.round(Number(n))).toLocaleString('en-GB')}`);
@@ -82,19 +83,19 @@ function ClickableMonthsChart({ months, onSelectMonth }) {
             if (ym) trigger(ym);
           }}
         >
-          <CartesianGrid stroke="#E7E5DD" vertical={false} />
-          <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#5B6660' }} axisLine={{ stroke: '#E7E5DD' }} tickLine={false} />
-          <YAxis tickFormatter={(v) => gbp(v)} tick={{ fontSize: 12, fill: '#5B6660' }} axisLine={false} tickLine={false} width={72} />
+          <CartesianGrid stroke={CHART.grid} vertical={false} />
+          <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
+          <YAxis tickFormatter={(v) => gbp(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
           <Tooltip
             formatter={(v, n) => [gbp2(v), n]}
             labelFormatter={(label, payload) => {
               const ym = payload?.[0]?.payload?.month;
               return ym ? `${monYear(ym)} (click to view transactions)` : label;
             }}
-            cursor={{ fill: '#EAE8DF' }}
-            contentStyle={{ borderRadius: 8, borderColor: '#E7E5DD', fontSize: 12 }}
+            cursor={{ fill: CHART.hover }}
+            contentStyle={TOOLTIP}
           />
-          <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: '#0F1A16' }} />
+          <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
           <Bar
             dataKey="income"
             name="Money in"
@@ -506,14 +507,14 @@ function BalanceSheet({ filter, period }) {
           <div className="h-52 sm:h-64" role="img" aria-label="Assets, liabilities and net equity over the fiscal year">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} barGap={2} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid stroke="#E7E5DD" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#5B6660' }} axisLine={{ stroke: '#E7E5DD' }} tickLine={false} />
-                <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 11, fill: '#5B6660' }} axisLine={false} tickLine={false} width={76} />
-                <Tooltip formatter={(v, n) => [gbp0(v), n]} contentStyle={{ borderRadius: 8, borderColor: '#E7E5DD', fontSize: 12 }} />
+                <CartesianGrid stroke={CHART.grid} vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
+                <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 11, fill: CHART.axis }} axisLine={false} tickLine={false} width={76} />
+                <Tooltip formatter={(v, n) => [gbp0(v), n]} contentStyle={TOOLTIP} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="assets" name="Total assets" fill="#0B7A5E" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="liabilities" name="Total liabilities" fill="#C2410C" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="equity" name="Net equity" fill="#0F1A16" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="assets" name="Total assets" fill={CHART.in} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="liabilities" name="Total liabilities" fill={CHART.out} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="equity" name="Net equity" fill={CHART.ink} radius={[3, 3, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -542,15 +543,15 @@ function BalanceSheet({ filter, period }) {
                 <td className="sticky left-0 bg-paper/95 px-3 py-1.5" colSpan={r.periods.length + 1}>Assets</td>
               </tr>
               <tr>
-                <td className="sticky left-0 bg-white">Property assets (valuation / purchase price)</td>
+                <td className="sticky left-0 bg-surface">Property assets (valuation / purchase price)</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.propertyValue)}</td>)}
               </tr>
               <tr className="text-xs text-muted">
-                <td className="sticky left-0 bg-white pl-6">Memo: cost basis + capital spend</td>
+                <td className="sticky left-0 bg-surface pl-6">Memo: cost basis + capital spend</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.propertyCost)}</td>)}
               </tr>
               <tr>
-                <td className="sticky left-0 bg-white">Cash at bank</td>
+                <td className="sticky left-0 bg-surface">Cash at bank</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.cash)}</td>)}
               </tr>
               <tr className="bg-paper/30 font-semibold">
@@ -562,11 +563,11 @@ function BalanceSheet({ filter, period }) {
                 <td className="sticky left-0 bg-paper/95 px-3 py-1.5" colSpan={r.periods.length + 1}>Liabilities</td>
               </tr>
               <tr>
-                <td className="sticky left-0 bg-white">Mortgages & property loans</td>
+                <td className="sticky left-0 bg-surface">Mortgages & property loans</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.liabilities.mortgages)}</td>)}
               </tr>
               <tr>
-                <td className="sticky left-0 bg-white">Other loans</td>
+                <td className="sticky left-0 bg-surface">Other loans</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.liabilities.otherLoans)}</td>)}
               </tr>
               <tr className="bg-paper/30 font-semibold">
@@ -583,7 +584,7 @@ function BalanceSheet({ filter, period }) {
                 ))}
               </tr>
               <tr className="text-xs text-muted">
-                <td className="sticky left-0 bg-white pl-6">Memo: unrealised revaluation over cost</td>
+                <td className="sticky left-0 bg-surface pl-6">Memo: unrealised revaluation over cost</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.equity.revaluation)}</td>)}
               </tr>
             </tbody>

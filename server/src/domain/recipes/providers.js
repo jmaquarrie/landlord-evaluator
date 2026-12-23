@@ -1017,7 +1017,8 @@ export class MockNotifyProvider {
         stepRunId,
         actor: 'notify',
         type: 'notify.sent',
-        detail: { provider: 'mock', title, message, priority, actions, approvalId, url },
+        // The links can approve, so they are never written to a log.
+        detail: { provider: 'mock', title, message, priority, actions: (actions || []).map((a) => ({ label: a.label, decision: a.decision, choiceKey: a.choiceKey ?? null })), approvalId, url },
       });
     }
     return { delivered: true, provider: 'mock' };

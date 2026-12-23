@@ -437,7 +437,7 @@ function DealInboxMap({ items, search, reload }) {
                 const l = item.listing || {};
                 const scoreText = candidateScoreLabel(item, buyBox);
                 return (
-                  <div key={item.id} className={cx('p-3', preview === g ? 'bg-brand-soft' : 'bg-white')}>
+                  <div key={item.id} className={cx('p-3', preview === g ? 'bg-brand-soft' : 'bg-surface')}>
                     <button
                       type="button"
                       className="flex w-full items-center justify-between gap-2 text-left text-xs text-muted hover:underline"

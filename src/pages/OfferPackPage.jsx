@@ -28,14 +28,14 @@ export default function OfferPackPage({ id }) {
   const items = LINE_ITEMS.filter((i) => (deal.refurbItems || []).includes(i.id));
 
   return (
-    <div className="min-h-screen bg-paper py-6 print:bg-white print:py-0">
+    <div className="min-h-screen bg-paper py-6 print:bg-surface print:py-0">
       <div className="mx-auto mb-4 flex max-w-3xl justify-between px-4 no-print">
         <BackLink href={`#/deal/${deal.id}`}>Deal</BackLink>
         <Button variant="primary" onClick={() => window.print()}>
           Print or save as PDF
         </Button>
       </div>
-      <article className="mx-auto max-w-3xl space-y-4 bg-white p-10 text-sm text-ink shadow-sm print:max-w-none print:p-0 print:shadow-none">
+      <article className="mx-auto max-w-3xl space-y-4 bg-surface p-10 text-sm text-ink shadow-sm print:max-w-none print:p-0 print:shadow-none">
         <header className="border-b border-line pb-4">
           <p className="text-xs uppercase tracking-wide text-muted">Offer summary · {new Date().toLocaleDateString('en-GB')}</p>
           <h1 className="mt-1 text-2xl font-semibold text-ink">{deal.address}</h1>

@@ -674,7 +674,7 @@ function Contacts({ initialTab = 'contacts' }) {
               )}
             </div>
             {selected.size > 0 && canWrite && (
-              <div className="flex flex-wrap items-center gap-2 bg-ink px-3 py-2">
+              <div className="flex flex-wrap items-center gap-2 bg-solid px-3 py-2">
                 <span className="mr-1 text-xs font-semibold text-brand-bright">{selected.size} selected</span>
                 <Button size="sm" variant="primary" onClick={() => patchMany(() => ({ core_team: true }))}>
                   Add to core team
@@ -737,7 +737,7 @@ function Contacts({ initialTab = 'contacts' }) {
                         onContextMenu={(e) => rowMenu(e, c)}
                         className={cx(
                           'flex flex-col gap-1.5 rounded-xl border p-2.5 shadow-card transition hover:border-brand/40 hover:shadow-card-hover',
-                          selected.has(c.id) ? 'border-brand/50 bg-brand-soft/30' : 'border-line bg-white',
+                          selected.has(c.id) ? 'border-brand/50 bg-brand-soft/30' : 'border-line bg-surface',
                         )}
                       >
                         <div className="flex items-start justify-between gap-2">

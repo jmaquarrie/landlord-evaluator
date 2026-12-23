@@ -4,11 +4,11 @@
 // Then: POST /api/auth/login returns a session token for "Authorization: Bearer <token>".
 // Owners manage users and their per-entity access under /api/users.
 import {
-  checkLoginRate, clearLoginFailures, createSession, createSignInLink, endSession, hashPassword,
-  publicUser, recordLoginFailure, redeemSignInLink, usersExist, validatePreferencesPatch, verifyPassword,
+  checkSignIn, clearLoginFailures, createSession, createSignInLink, endOtherSessions, endSession, hashPassword,
+  publicUser, redeemSignInLink, takeTry, usersExist, validatePreferencesPatch, verifyPassword,
 } from '../domain/auth.js';
 import { setting } from '../domain/settings.js';
-import { requireOwner } from '../domain/access.js';
+import { forbidden, requireOwner } from '../domain/access.js';
 import { audit } from '../domain/audit.js';
 import { badRequest, HttpError, notFound } from '../domain/errors.js';
 import { newId } from '../domain/ids.js';
@@ -34,7 +34,20 @@ async function userWithAccess(db, id) {
 }
 
 export default async function authRoutes(app, { db, env = process.env, fetchImpl = fetch }) {
-  const linksOn = async () => !!env.SIGN_IN_WEBHOOK_URL && ((await setting(db, 'sign_in')) || {}).magicLinks === true;
+  // The link's address must come from the server's own setting. A request can claim to come from any site,
+  // and that site would then be sent the way in.
+  const linksOn = async () => !!env.SIGN_IN_WEBHOOK_URL && !!env.PUBLIC_URL?.trim() && ((await setting(db, 'sign_in')) || {}).magicLinks === true;
+
+  // Ten wrong passwords for one email, or a hundred from one address trying many emails.
+  const signIn = async (req, email) => {
+    const from = `from:${req.ip}`;
+    if (!takeTry(from, 100) || !takeTry(email)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
+    const user = await checkSignIn(db, email, req.body?.password);
+    if (!user) throw new HttpError(401, 'Wrong email or password');
+    clearLoginFailures(email);
+    clearLoginFailures(from);
+    return user;
+  };
 
   app.get('/api/auth/status', async (req) => ({
     usersExist: await usersExist(db),
@@ -46,13 +59,12 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
   app.post('/api/auth/link', async (req) => {
     if (!(await linksOn())) throw new HttpError(404, 'Sign-in links are not switched on');
     const email = cleanEmail(req.body?.email);
-    if (!checkLoginRate(`link:${email}`)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
-    recordLoginFailure(`link:${email}`); // counts requests, so a flood of links is slowed too
+    if (!takeTry(`link:${email}`)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.'); // a flood of links is slowed too
     const user = EMAIL.test(email) && (await db.query('SELECT * FROM users WHERE email = $1 AND NOT disabled', [email])).rows[0];
     if (user) {
       const cfg = (await setting(db, 'sign_in')) || {};
       const { token, expires } = await createSignInLink(db, user, { minutes: cfg.linkMinutes });
-      const origin = String(env.PUBLIC_URL || req.headers.origin || '').replace(/\/$/, '');
+      const origin = env.PUBLIC_URL.trim().replace(/\/$/, '');
       const url = `${origin}/#/sign-in-link?token=${encodeURIComponent(token)}`;
       try {
         await fetchImpl(env.SIGN_IN_WEBHOOK_URL, {
@@ -79,10 +91,16 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     if (await usersExist(db)) throw new HttpError(409, 'Already set up: sign in instead');
     const { email, name, password } = req.body || {};
     if (!EMAIL.test(cleanEmail(email)) || !name) throw badRequest('email and name are required');
-    const user = (await db.query(
-      `INSERT INTO users (id, email, name, role, password_hash) VALUES ($1, $2, $3, 'owner', $4) RETURNING *`,
-      [newId(), cleanEmail(email), name, await hashPassword(password)],
-    )).rows[0];
+    const hash = await hashPassword(password);
+    // Two people setting up at the same moment must not both become the owner.
+    const user = await db.transaction(async (tx) => {
+      await tx.query('LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE');
+      if (await usersExist(tx)) throw new HttpError(409, 'Already set up: sign in instead');
+      return (await tx.query(
+        `INSERT INTO users (id, email, name, role, password_hash) VALUES ($1, $2, $3, 'owner', $4) RETURNING *`,
+        [newId(), cleanEmail(email), name, hash],
+      )).rows[0];
+    });
     await audit(db, { actor: user.email, action: 'setup', recordType: 'users', recordId: user.id });
     reply.code(201);
     return { token: await createSession(db, user.id), user: publicUser(user) };
@@ -90,13 +108,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
 
   app.post('/api/auth/login', async (req) => {
     const email = cleanEmail(req.body?.email);
-    if (!checkLoginRate(email)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
-    const user = (await db.query('SELECT * FROM users WHERE email = $1 AND NOT disabled', [email])).rows[0];
-    if (!user || !(await verifyPassword(req.body?.password, user.password_hash))) {
-      recordLoginFailure(email);
-      throw new HttpError(401, 'Wrong email or password');
-    }
-    clearLoginFailures(email);
+    const user = await signIn(req, email);
     return { token: await createSession(db, user.id), user: publicUser(user) };
   });
 
@@ -121,13 +133,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
 
   app.post('/api/auth/switch', async (req, reply) => {
     const email = cleanEmail(req.body?.email);
-    if (!checkLoginRate(email)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
-    const user = (await db.query('SELECT * FROM users WHERE email = $1 AND NOT disabled', [email])).rows[0];
-    if (!user || !(await verifyPassword(req.body?.password, user.password_hash))) {
-      recordLoginFailure(email);
-      throw new HttpError(401, 'Wrong email or password');
-    }
-    clearLoginFailures(email);
+    const user = await signIn(req, email);
     const token = await createSession(db, user.id);
     const oldToken = req.headers.authorization?.replace(/^Bearer /, '');
     if (oldToken && req.user) await endSession(db, oldToken);
@@ -186,12 +192,23 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
 
   app.post('/api/auth/password', async (req) => {
     if (!req.user) throw badRequest('Sign in as a user to change a password');
+    const tries = `password:${req.user.id}`;
+    if (!takeTry(tries)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
     if (!(await verifyPassword(req.body?.current, req.user.password_hash))) throw new HttpError(401, 'Current password is wrong');
+    clearLoginFailures(tries);
     await db.query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [req.user.id, await hashPassword(req.body?.next)]);
+    // Anyone else signed in as this person is signed out. This device stays signed in.
+    await endOtherSessions(db, req.user.id, req.headers.authorization.slice(7));
+    await audit(db, { actor: req.user.email, action: 'password', recordType: 'users', recordId: req.user.id });
     return { ok: true };
   });
 
   // ----- Owners manage users -----
+  // The automation token can read who has access, but a new sign-in would let it approve its own requests.
+  const person = (req) => {
+    requireOwner(accessOf(req));
+    if (accessOf(req).automation) throw forbidden('Sign in as an owner to manage people.');
+  };
   app.get('/api/users', async (req) => {
     requireOwner(accessOf(req));
     const users = (await db.query('SELECT id FROM users ORDER BY created_at')).rows;
@@ -204,7 +221,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
   });
 
   app.post('/api/users', async (req, reply) => {
-    requireOwner(accessOf(req));
+    person(req);
     const { email, name, password, role = 'member', person_id = null, access = [] } = req.body || {};
     if (!EMAIL.test(cleanEmail(email)) || !name) throw badRequest('email and name are required');
     if (!['owner', 'member'].includes(role)) throw badRequest('role must be owner or member');
@@ -221,7 +238,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
   });
 
   app.patch('/api/users/:id', async (req) => {
-    requireOwner(accessOf(req));
+    person(req);
     const before = await userWithAccess(db, req.params.id);
     const { name, role, person_id, disabled, password, access } = req.body || {};
     if (role !== undefined && !['owner', 'member'].includes(role)) throw badRequest('role must be owner or member');
@@ -245,7 +262,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
   });
 
   app.delete('/api/users/:id', async (req) => {
-    requireOwner(accessOf(req));
+    person(req);
     if (req.user?.id === req.params.id) throw badRequest("You can't delete yourself");
     const before = await userWithAccess(db, req.params.id);
     await db.query('DELETE FROM users WHERE id = $1', [req.params.id]);

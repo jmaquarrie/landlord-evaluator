@@ -4,6 +4,7 @@
 import { inflateRawSync } from 'node:zlib';
 
 const MAX_PART = 30 * 1024 * 1024; // one unzipped part; stops a tiny file expanding without end
+const MAX_FILE = 80 * 1024 * 1024; // everything read from one file
 const MAX_CELLS = 50000;
 
 export const officeKind = (filename = '', mime = '') => {
@@ -19,6 +20,7 @@ export function openZip(buf) {
   while (end >= stop && buf.readUInt32LE(end) !== 0x06054b50) end -= 1;
   if (end < stop || end < 0) throw new Error('Not a zip file');
   const parts = new Map();
+  let read = 0;
   let at = buf.readUInt32LE(end + 16);
   for (let n = buf.readUInt16LE(end + 10); n > 0; n -= 1) {
     if (buf.readUInt32LE(at) !== 0x02014b50) throw new Error('Damaged zip file');
@@ -30,9 +32,12 @@ export function openZip(buf) {
     parts.set(name, () => {
       const from = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
       const data = buf.subarray(from, from + size);
-      if (method === 0) return data.toString('utf8');
+      if (read >= MAX_FILE) throw new Error('Too large to read');
+      if (method === 0) { read += data.length; return data.toString('utf8'); }
       if (method !== 8) throw new Error('Unsupported compression');
-      return inflateRawSync(data, { maxOutputLength: MAX_PART }).toString('utf8');
+      const out = inflateRawSync(data, { maxOutputLength: MAX_PART });
+      read += out.length;
+      return out.toString('utf8');
     });
     at += 46 + nameLength + buf.readUInt16LE(at + 30) + buf.readUInt16LE(at + 32);
   }
@@ -132,6 +137,7 @@ function xlsxText(parts) {
   if (!sheets.length) throw new Error('No worksheet inside');
   let left = MAX_CELLS;
   return sheets.map((name) => {
+    if (left <= 0) return '';
     const lines = [];
     let row = [];
     let cell = null;

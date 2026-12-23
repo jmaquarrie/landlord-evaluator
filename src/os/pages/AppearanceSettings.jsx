@@ -1,8 +1,8 @@
-// Settings › Appearance: colours, font, text size, menus and the moving background (F-362).
+// Settings › Appearance: light or dark, colours, font, text size, menus and the moving background (F-362).
 // Each choice shows straight away and is saved to your account, so it follows you to other devices.
 import { useState } from 'react';
 import { Button, Card, Chip, Field, Segmented, Toggle } from '../../components/ui.jsx';
-import { ACCENTS, DEFAULT_APPEARANCE, FONTS, MENUS, TEXT_SIZES, applyAppearance, savedAppearance } from '../../lib/appearance.js';
+import { ACCENTS, DEFAULT_APPEARANCE, FONTS, MENUS, MODES, TEXT_SIZES, applyAppearance, savedAppearance } from '../../lib/appearance.js';
 import { ErrorNotice } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
@@ -11,7 +11,7 @@ function Swatches({ options, value, onChange, colour }) {
     <div className="flex flex-wrap gap-2">
       {options.map((o) => (
         <Chip key={o.id} active={value === o.id} onClick={() => onChange(o.id)}>
-          <span className="h-3.5 w-3.5 rounded-full border border-black/10" style={{ background: o[colour] }} aria-hidden="true" />
+          <span className="h-3.5 w-3.5 rounded-full border border-ink/25" style={{ background: o[colour] }} aria-hidden="true" />
           {o.label}
         </Chip>
       ))}
@@ -41,9 +41,10 @@ export default function AppearanceSettings({ children }) {
   return (
     <>
       <ErrorNotice error={error} />
-      <Card title="Colours and text" info="Only you see these. Green, amber and red keep their meaning everywhere, and chart colours stay the same."
+      <Card title="Colours and text" info="Only you see these. Green, amber and red keep their meaning everywhere, and chart colours don't follow your key colour. Printed pages are always light."
         actions={<Button size="sm" disabled={standard} onClick={() => change(DEFAULT_APPEARANCE)}>Reset to default</Button>}>
         <div className="space-y-4">
+          <Field label="Light or dark"><Segmented value={look.mode} onChange={(mode) => change({ mode })} options={MODES.map((m) => ({ value: m.id, label: m.label }))} /></Field>
           <Field label="Key colour"><Swatches options={ACCENTS} value={look.accent} onChange={(accent) => change({ accent })} colour="bright" /></Field>
           <Field label="Menu colour"><Swatches options={MENUS} value={look.menu} onChange={(menu) => change({ menu })} colour="main" /></Field>
           <Field label="Font">

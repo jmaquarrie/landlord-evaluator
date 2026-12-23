@@ -1,4 +1,4 @@
-// What an outside agent can read. Every field is listed here by name: a new column in the database is
+// What an outside agent can read (edit.js has what it can change). Every field is listed here by name: a new column in the database is
 // never shared until someone adds it. Not shared at all: emails, calls, documents, files, passwords,
 // settings, custom fields, policy numbers, deposit references, people's income, archived records.
 import { scopeCondition } from '../domain/access.js';
@@ -31,6 +31,9 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Read-only access to the key's owners. Never an owner's own access. */
 export const accessOfKey = (key) => ({ actor: `agent: ${key.name}`, isOwner: false, read: new Set(key.entity_ids), write: new Set() });
+
+/** The names of the fields this key sees on a kind of record. */
+export const fieldsFor = (key, type) => [...shape(key, type).sql.keys()];
 
 export const typesFor = (key) => Object.keys(TYPES).filter((t) => key.areas.includes(TYPES[t].area));
 

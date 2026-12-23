@@ -30,7 +30,7 @@ const TYPES = [
 ];
 
 // Low to high, one hue. Dark text until the last step, so every band stays readable.
-const RAMP = ['bg-brand/5 text-ink', 'bg-brand/15 text-ink', 'bg-brand/30 text-ink', 'bg-brand/50 text-ink', 'bg-brand text-white'];
+const RAMP = ['bg-brand/5 text-ink', 'bg-brand/15 text-ink', 'bg-brand/30 text-ink', 'bg-brand/50 text-ink', 'bg-brand text-surface'];
 
 export default function AreasPage() {
   const { buyBox, setBuyBox, areaRents, setAreaRent, deals } = useStore();

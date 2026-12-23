@@ -38,7 +38,7 @@ export default function ViewingCosts() {
         In pounds, for a small, medium or big fix. A cost for the whole section covers every item in it unless the item has its own.
         Grey figures are what is used if you leave a box empty: starting estimates, worked out for a 70 m² home. Enter 0 if something costs nothing.
       </p>
-      <div className="sticky top-0 mt-3 grid grid-cols-3 gap-2 bg-white py-1 text-xs font-medium text-muted sm:grid-cols-[minmax(0,1fr)_6rem_6rem_6rem]">
+      <div className="sticky top-0 mt-3 grid grid-cols-3 gap-2 bg-surface py-1 text-xs font-medium text-muted sm:grid-cols-[minmax(0,1fr)_6rem_6rem_6rem]">
         <span className="hidden sm:block" />{FIX_SIZES.map((s) => <span key={s.value}>{s.value} {s.label}</span>)}
       </div>
       <div className="space-y-3">

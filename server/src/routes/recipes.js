@@ -56,6 +56,7 @@ import {
   onRecipeApprovalDecided,
   pauseRun,
   recheckHeldCalls,
+  readSignedApprovalToken,
   redeemSignedApprovalToken,
   resumeRun,
   retryStep,
@@ -132,7 +133,7 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-function renderApprovalHtml({ title, heading, body, ok }) {
+function renderApprovalHtml({ title, heading, body, ok, badge = ok ? 'Recorded' : 'Unavailable' }) {
   const accent = ok ? '#047857' : '#b91c1c';
   const bg = ok ? '#f0fdfa' : '#fef2f2';
   return `<!doctype html>
@@ -146,12 +147,13 @@ function renderApprovalHtml({ title, heading, body, ok }) {
     .card { max-width: 32rem; margin: 2rem auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.5rem; box-shadow: 0 4px 16px rgba(15,23,42,0.06); }
     .badge { display: inline-block; padding: 0.25rem 0.625rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; background: ${bg}; color: ${accent}; margin-bottom: 0.75rem; }
     h1 { font-size: 1.25rem; margin: 0 0 0.75rem; }
+    button { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 0.75rem 1.25rem; margin-top: 0.75rem; background: #0f172a; color: #fff; }
     p { line-height: 1.5; color: #334155; margin: 0.5rem 0; }
   </style>
 </head>
 <body>
   <main class="card">
-    <div class="badge">${ok ? 'Recorded' : 'Unavailable'}</div>
+    <div class="badge">${escapeHtml(badge)}</div>
     <h1>${escapeHtml(heading)}</h1>
     ${body}
   </main>
@@ -1018,7 +1020,7 @@ export default async function recipeRoutes(
   });
 
   app.put('/api/settings/triage', async (req) => {
-    requireOwner(accessOf(req));
+    personOnly(req);
     const body = req.body || {};
     const rules = Array.isArray(body) ? body : (Array.isArray(body.rules) ? body.rules : null);
     if (!rules) throw badRequest('rules array is required');
@@ -1031,7 +1033,7 @@ export default async function recipeRoutes(
   });
 
   app.put('/api/settings/limits', async (req) => {
-    requireOwner(accessOf(req));
+    personOnly(req); // These keep calls and texts within what the owner agreed to.
     const current = (await setting(db, 'recipe_limits')) || {};
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const next = {
@@ -1040,7 +1042,6 @@ export default async function recipeRoutes(
       ...(body.callHours ? { callHours: { ...(current.callHours || {}), ...body.callHours } } : {}),
     };
     if (body.callAnyTime !== undefined) {
-      if (Boolean(body.callAnyTime) !== Boolean(current.callAnyTime)) personOnly(req);
       next.callAnyTime = Boolean(body.callAnyTime);
     }
     if (body.callHours && (![next.callHours.start, next.callHours.end].every((t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t || '')) || !next.callHours.days?.length)) {
@@ -1062,6 +1063,7 @@ export default async function recipeRoutes(
     requireOwner(accessOf(req));
     const prev = (await setting(db, 'recipe_kill_switch')) || {};
     const enabled = Boolean(req.body?.enabled);
+    if (!enabled) personOnly(req); // Anything may stop messages going out. Only a person may start them again.
     const next = {
       enabled,
       reason: String(req.body?.reason ?? (enabled ? prev.reason || '' : '')),
@@ -1083,7 +1085,7 @@ export default async function recipeRoutes(
   });
 
   app.put('/api/settings/providers', async (req) => {
-    requireOwner(accessOf(req));
+    personOnly(req); // Whoever holds these keys can answer approvals.
     const body = req.body || {};
     const current = { ...DEFAULT_PROVIDERS_CFG, ...((await setting(db, 'recipe_providers')) || {}) };
 
@@ -1161,8 +1163,21 @@ export default async function recipeRoutes(
   // ================================================================= Signed Approval Links (Public)
 
   async function handleSignedApproval(req, reply) {
-    const wantsJson = req.method === 'POST' || String(req.headers.accept || '').includes('application/json');
+    // A form on the page below asks for HTML. Phone buttons (ntfy) and tools don't.
+    const wantsJson = !String(req.headers.accept || '').includes('text/html');
     try {
+      // Opening the link only shows what it is. Email scanners and chat previews open links by themselves,
+      // and that must never count as the owner's answer.
+      if (req.method !== 'POST') {
+        const { decision, choice, title, summary } = await readSignedApprovalToken(db, req.params.token);
+        const verb = decision === 'reject' ? 'Reject' : 'Approve';
+        if (wantsJson) return { ok: true, confirm: true, decision, choice, title };
+        reply.type('text/html; charset=utf-8');
+        return renderApprovalHtml({
+          title: `${verb}? NectarOS`, heading: title, ok: decision !== 'reject', badge: 'Waiting for you',
+          body: `${summary ? `<p>${escapeHtml(summary)}</p>` : ''}${choice ? `<p>Option: <strong>${escapeHtml(choice)}</strong></p>` : ''}<form method="post"><button type="submit">${verb}</button></form>`,
+        });
+      }
       const prov = await providersFor(false, req);
       const { approval, token } = await redeemSignedApprovalToken(db, req.params.token, {
         actor: 'signed-link',
@@ -1217,7 +1232,7 @@ export default async function recipeRoutes(
   app.post('/api/approvals/signed/:token', handleSignedApproval);
 
   app.post('/api/recipes/settings/telegram/test', async (req) => {
-    requireOwner(accessOf(req));
+    personOnly(req);
     const cfg = await recipeProviderSettings(db, env);
     const secrets = await getProviderSecrets(db, env);
     const botToken = req.body?.telegramBotToken?.trim() || secrets.telegramBotToken;
@@ -1242,7 +1257,7 @@ export default async function recipeRoutes(
   });
 
   app.post('/api/recipes/settings/telegram/dry-run-preview', async (req) => {
-    requireOwner(accessOf(req));
+    personOnly(req);
     const cfg = await recipeProviderSettings(db, env);
     const secrets = await getProviderSecrets(db, env);
     const botToken = req.body?.telegramBotToken?.trim() || secrets.telegramBotToken;
@@ -1297,11 +1312,11 @@ export default async function recipeRoutes(
     const cfg = await recipeProviderSettings(db, env);
     const secrets = await getProviderSecrets(db, env);
     const configuredSecret = secrets.telegramWebhookSecret || env?.TELEGRAM_WEBHOOK_SECRET || '';
-    if (configuredSecret) {
-      const provided = String(req.headers['x-telegram-bot-api-secret-token'] || '');
-      if (!safeEqual(provided, configuredSecret)) {
-        return reply.code(403).send({ ok: false, error: 'Invalid Telegram webhook secret' });
-      }
+    // This address needs no sign-in and can approve things, so without the secret nothing is accepted:
+    // the chat ID is part of the message and anyone could write it.
+    if (!configuredSecret) return reply.code(403).send({ ok: false, error: 'Set a Telegram webhook secret in Settings › Recipes first' });
+    if (!safeEqual(String(req.headers['x-telegram-bot-api-secret-token'] || ''), configuredSecret)) {
+      return reply.code(403).send({ ok: false, error: 'Invalid Telegram webhook secret' });
     }
 
     const cb = req.body?.callback_query;
@@ -1472,7 +1487,8 @@ export default async function recipeRoutes(
       return { ok: true, type: parsed.type || 'ignored' };
     }
 
-    // mock provider webhook
+    // Practice calls come from the owner, never from outside: one can start a recipe.
+    requireOwner(await resolveNonApiAccess(req));
     const cfg = (await setting(db, 'recipe_providers')) || {};
     if (env?.NODE_ENV === 'production' && cfg.calls !== 'mock') {
       throw forbidden('Mock call webhook is disabled in production');
@@ -1534,6 +1550,7 @@ export default async function recipeRoutes(
         : new TwilioSmsProvider({ db, authToken: secrets.twilioAuthToken, fetchImpl });
       event = twilio.parseWebhook(req.body || {});
     } else {
+      requireOwner(await resolveNonApiAccess(req));
       const cfg = (await setting(db, 'recipe_providers')) || {};
       if (env?.NODE_ENV === 'production' && cfg.sms !== 'mock') {
         throw forbidden('Mock SMS webhook is disabled in production');

@@ -52,7 +52,7 @@ function Campaigns() {
       </Card>
       <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {list.loading ? <Loading /> : (list.data || []).map((c) => (
-          <a key={c.id} href={`#/outreach/${c.id}`} className="block rounded-lg bg-white p-3 sm:p-4 shadow-sm ring-1 ring-line hover:ring-ink/30">
+          <a key={c.id} href={`#/outreach/${c.id}`} className="block rounded-lg bg-surface p-3 sm:p-4 shadow-sm ring-1 ring-line hover:ring-ink/30">
             <div className="font-semibold">{c.name}</div>
             <div className="mt-1 text-sm text-muted">{c.total} addresses · {c.sent} written to · {c.replies} replies{c.replyRate != null ? ` (${c.replyRate}%)` : ''}</div>
             <div className="mt-3 flex flex-wrap gap-1.5">
@@ -209,7 +209,7 @@ export function OutreachLetters({ id }) {
     }
   };
   return (
-    <div className="min-h-screen bg-paper print:bg-white">
+    <div className="min-h-screen bg-paper print:bg-surface">
       <div className="mx-auto max-w-[800px] space-y-3 p-6 no-print">
         <BackLink href={`#/outreach/${id}`}>{x.campaign.name}</BackLink>
         <h1 className="font-display text-2xl font-bold">{x.letters.length} letter{x.letters.length === 1 ? '' : 's'} to print</h1>
@@ -223,7 +223,7 @@ export function OutreachLetters({ id }) {
         )}
       </div>
       {x.letters.map((l) => (
-        <article key={l.target.id} className="mx-auto mb-4 min-h-[1000px] max-w-[800px] whitespace-pre-wrap bg-white p-16 font-serif text-base leading-relaxed shadow-sm ring-1 ring-line print:mb-0 print:min-h-0 print:shadow-none print:ring-0" style={{ breakAfter: 'page' }}>
+        <article key={l.target.id} className="mx-auto mb-4 min-h-[1000px] max-w-[800px] whitespace-pre-wrap bg-surface p-16 font-serif text-base leading-relaxed shadow-sm ring-1 ring-line print:mb-0 print:min-h-0 print:shadow-none print:ring-0" style={{ breakAfter: 'page' }}>
           {l.text}
         </article>
       ))}

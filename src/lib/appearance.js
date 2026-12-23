@@ -1,14 +1,17 @@
 // How the app looks to you: key colour, menu colour, font, text size and the moving background
-// (F-361, F-362). Colours come from a short checked list, not a free picker, so text stays readable.
+// (F-361, F-362), and light or dark. Colours come from a short checked list, not a free picker, so text stays readable.
 // Green, amber and red are left out: across the app they mean good, check and bad.
 
-/** `main` is for text and links on white, `bright` for button fills with dark text, `soft` for tints. */
+import { channels } from './themeColours.js';
+
+/** `main` is for text and links on white, `bright` for button fills with dark text, `soft` for tints.
+ *  In dark mode `bright` does the text and links, on `dark` for tints. */
 export const ACCENTS = [
-  { id: 'orange', label: 'Orange', main: '#C2410C', soft: '#FFF0EA', bright: '#FF7A59' },
-  { id: 'blue', label: 'Blue', main: '#1D4ED8', soft: '#EAF1FF', bright: '#7DB0FF' },
-  { id: 'teal', label: 'Teal', main: '#0F766E', soft: '#E6F6F4', bright: '#2DD4BF' },
-  { id: 'violet', label: 'Violet', main: '#6D28D9', soft: '#F3EEFF', bright: '#B79CFF' },
-  { id: 'pink', label: 'Pink', main: '#BE185D', soft: '#FDECF4', bright: '#F985B8' },
+  { id: 'orange', label: 'Orange', main: '#C2410C', soft: '#FFF0EA', bright: '#FF7A59', dark: '#3A2019' },
+  { id: 'blue', label: 'Blue', main: '#1D4ED8', soft: '#EAF1FF', bright: '#7DB0FF', dark: '#1B2A44' },
+  { id: 'teal', label: 'Teal', main: '#0F766E', soft: '#E6F6F4', bright: '#2DD4BF', dark: '#12332F' },
+  { id: 'violet', label: 'Violet', main: '#6D28D9', soft: '#F3EEFF', bright: '#B79CFF', dark: '#2C2346' },
+  { id: 'pink', label: 'Pink', main: '#BE185D', soft: '#FDECF4', bright: '#F985B8', dark: '#3D1D2E' },
 ];
 
 export const MENUS = [
@@ -34,8 +37,14 @@ export const TEXT_SIZES = [
   { id: 'large', label: 'Large', scale: '112.5%' },
 ];
 
-export const DEFAULT_APPEARANCE = { accent: 'orange', menu: 'ink', font: 'standard', text: 'standard', background: true };
-const CHOICES = { accent: ACCENTS, menu: MENUS, font: FONTS, text: TEXT_SIZES };
+export const MODES = [
+  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
+  { id: 'device', label: 'Match device' },
+];
+
+export const DEFAULT_APPEARANCE = { mode: 'light', accent: 'orange', menu: 'ink', font: 'standard', text: 'standard', background: true };
+const CHOICES = { mode: MODES, accent: ACCENTS, menu: MENUS, font: FONTS, text: TEXT_SIZES };
 
 /** A full set of choices from whatever was saved. Anything unknown falls back to the default. */
 export function resolveAppearance(saved) {
@@ -46,9 +55,6 @@ export function resolveAppearance(saved) {
   return out;
 }
 
-/** "#C2410C" as "194 65 12", the form Tailwind needs to mix in transparency. */
-export const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');
-
 /** Every CSS variable a set of choices needs. */
 export function appearanceVars(saved) {
   const chosen = resolveAppearance(saved);
@@ -56,6 +62,7 @@ export function appearanceVars(saved) {
   const [accent, menu, font] = [pick('accent'), pick('menu'), pick('font')];
   return {
     '--brand': channels(accent.main), '--brand-soft': channels(accent.soft), '--brand-bright': channels(accent.bright),
+    '--dark-brand': channels(accent.bright), '--dark-brand-soft': channels(accent.dark),
     '--menu': channels(menu.main), '--menu-soft': channels(menu.soft),
     '--font-body': font.body, '--font-heading': font.heading,
   };
@@ -71,11 +78,21 @@ export function savedAppearance() {
   }
 }
 
+const deviceDark = () => window.matchMedia('(prefers-color-scheme: dark)');
+const paintMode = (mode) => {
+  document.documentElement.dataset.theme = mode === 'dark' || (mode === 'device' && deviceDark().matches) ? 'dark' : 'light';
+};
+/** Follows the device when it changes, such as at sunset. Call once, when the app starts. */
+export function followDevice() {
+  deviceDark().addEventListener('change', () => applyAppearance(savedAppearance()));
+}
+
 /** Puts a look on the page and remembers it on this device. */
 export function applyAppearance(saved) {
   const chosen = resolveAppearance(saved);
   const root = document.documentElement;
   for (const [name, value] of Object.entries(appearanceVars(chosen))) root.style.setProperty(name, value);
+  paintMode(chosen.mode);
   root.style.fontSize = TEXT_SIZES.find((o) => o.id === chosen.text).scale;
   const { web } = FONTS.find((o) => o.id === chosen.font);
   if (web && !document.querySelector(`link[data-font="${chosen.font}"]`)) {

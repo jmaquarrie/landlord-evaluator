@@ -334,7 +334,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                   key={key}
                   aria-pressed={key === tool}
                   onClick={() => choose(key)}
-                  className="flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold hover:bg-white aria-pressed:bg-brand aria-pressed:text-white"
+                  className="flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold hover:bg-surface aria-pressed:bg-brand aria-pressed:text-surface"
                 >
                   <svg
                     width="17"
@@ -528,7 +528,7 @@ function Inspector({ label, note, wall, opening, linked, canWrite, finish, openi
           <label className="flex items-center gap-2 text-xs">
             Colour
             <input
-              className="h-8 w-9 cursor-pointer bg-white"
+              className="h-8 w-9 cursor-pointer bg-surface"
               type="color"
               value={note?.colour || '#ffffff'}
               onChange={(e) => finish({ colour: e.target.value })}

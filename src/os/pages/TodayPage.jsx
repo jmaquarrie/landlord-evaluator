@@ -201,7 +201,7 @@ function TodayBriefing() {
             </div>
             <div className="flex flex-wrap gap-1.5 text-2xs tabular-nums">
               <span
-                className="chip border border-line bg-white text-muted"
+                className="chip border border-line bg-surface text-muted"
                 title={`Entity reserves (${money(totalReserve)}) + active project commitments (${money(totalCommitted)})`}
               >
                 Reserved: <strong className="text-ink">{money(totalReservedAndCommitted)}</strong>
@@ -473,8 +473,8 @@ function DayIcon({ day }) {
   const date = new Date(`${day}T12:00:00Z`);
   const say = (options) => date.toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
   return (
-    <span className="flex h-8 w-8 shrink-0 flex-col overflow-hidden rounded-md border border-line bg-white text-center leading-none" title={say({ weekday: 'long', day: 'numeric', month: 'long' })}>
-      <span className="bg-brand py-0.5 text-2xs font-semibold uppercase leading-none text-white" aria-hidden="true">{say({ month: 'short' }).slice(0, 3)}</span>
+    <span className="flex h-8 w-8 shrink-0 flex-col overflow-hidden rounded-md border border-line bg-surface text-center leading-none" title={say({ weekday: 'long', day: 'numeric', month: 'long' })}>
+      <span className="bg-brand py-0.5 text-2xs font-semibold uppercase leading-none text-surface" aria-hidden="true">{say({ month: 'short' }).slice(0, 3)}</span>
       <span className="flex flex-1 items-center justify-center text-xs font-bold tabular-nums text-ink" aria-hidden="true">{date.getUTCDate()}</span>
       <span className="sr-only">{say({ day: 'numeric', month: 'long' })}</span>
     </span>

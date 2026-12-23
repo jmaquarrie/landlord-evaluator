@@ -919,7 +919,8 @@ function ProvidersCard({ canEdit }) {
               onChange={(telegramChatId) => setForm({ ...form, telegramChatId })}
             />
             <SecretInput
-              label="Webhook secret (optional)"
+              label="Webhook secret"
+              hint="Needed for the buttons in Telegram to work. Give Telegram the same secret when you set the webhook."
               disabled={!canEdit}
               configured={isSecretConfigured(load.data, 'TELEGRAM_WEBHOOK_SECRET', 'telegramWebhookSecret')}
               value={secrets.TELEGRAM_WEBHOOK_SECRET}
@@ -977,7 +978,7 @@ function ProvidersCard({ canEdit }) {
         <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-3.5 text-xs">
           <div className="font-semibold text-ink">Public Webhook URLs</div>
           <p className="text-muted">
-            Configure Nginx Proxy Manager to expose <strong>ONLY</strong> <code className="rounded-md bg-white px-1 py-0.5 text-ink">/webhooks/*</code> over HTTPS to the public internet. Keep <code className="rounded-md bg-white px-1 py-0.5 text-ink">/api/*</code> private on your LAN or VPN.
+            Configure Nginx Proxy Manager to expose <strong>ONLY</strong> <code className="rounded-md bg-surface px-1 py-0.5 text-ink">/webhooks/*</code> over HTTPS to the public internet. Keep <code className="rounded-md bg-surface px-1 py-0.5 text-ink">/api/*</code> private on your LAN or VPN.
           </p>
           <ul className="space-y-1.5 pt-1">
             {webhooks.map((w) => {

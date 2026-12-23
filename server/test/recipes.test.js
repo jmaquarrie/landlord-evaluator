@@ -1279,10 +1279,11 @@ describe('Telegram owner approvals and Workshop agent routing', () => {
       );
       await saveProviderSecrets(tempDb, { telegramBotToken: 'bot-preview-tok', telegramWebhookSecret: 'preview-sec' });
 
+      const signedIn = JSON.parse((await customApp.inject({ method: 'POST', url: '/api/auth/setup', payload: { email: 'owner@sample.example', name: 'Sample Owner', password: 'correct horse battery staple' } })).body).token;
       const previewRes = await customApp.inject({
         method: 'POST',
         url: '/api/recipes/settings/telegram/dry-run-preview',
-        headers: { authorization: `Bearer ${API_TOKEN}` },
+        headers: { authorization: `Bearer ${signedIn}` },
         payload: {},
       });
       expect(previewRes.statusCode).toBe(200);

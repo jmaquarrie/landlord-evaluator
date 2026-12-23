@@ -17,6 +17,7 @@ import { uid } from '../../lib/format.js';
 import { money } from '../fields.js';
 import { milestoneStage } from '../../lib/defaults.js';
 import { hashQuery } from '../../router.js';
+import { CHART } from '../../lib/chartColours.js';
 
 const link = 'font-medium text-brand hover:underline';
 const cash = (n) => (n == null ? 'Unknown' : money(Math.round(n)));
@@ -54,11 +55,11 @@ function BalanceChart({ plan, baseline, changed }) {
           <ComposedChart data={rows} margin={{ left: 0, right: 15, top: 12, bottom: 0 }}>
             <defs>
               <linearGradient id="planCashFill" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor="#C2410C" stopOpacity={0.17} />
-                <stop offset="100%" stopColor="#C2410C" stopOpacity={0.015} />
+                <stop offset="0%" stopColor={CHART.out} stopOpacity={0.17} />
+                <stop offset="100%" stopColor={CHART.out} stopOpacity={0.015} />
               </linearGradient>
             </defs>
-            <CartesianGrid vertical={false} stroke="#e5e2d9" strokeDasharray="3 3" />
+            <CartesianGrid vertical={false} stroke={CHART.grid} strokeDasharray="3 3" />
             <XAxis
               dataKey="name"
               tickLine={false}
@@ -73,17 +74,17 @@ function BalanceChart({ plan, baseline, changed }) {
               domain={['auto', 'auto']}
               tickFormatter={(v) => (Math.abs(v) >= 1000 ? money(Math.round(v / 100) / 10) + 'k' : cash(v))}
             />
-            <ReferenceLine y={0} stroke="#11161C" strokeDasharray="4 4" ifOverflow="extendDomain" />
+            <ReferenceLine y={0} stroke={CHART.ink} strokeDasharray="4 4" ifOverflow="extendDomain" />
             <Tooltip
               formatter={(value) => cash(value)}
-              contentStyle={{ borderRadius: 8, border: '1px solid #e5e2d9' }}
+              contentStyle={{ borderRadius: 8, border: `1px solid ${CHART.grid}` }}
             />
             {changed && (
               <Line
                 name="Base"
                 dataKey="base"
                 type="linear"
-                stroke="#707975"
+                stroke={CHART.axis}
                 strokeDasharray="5 3"
                 strokeWidth={2}
                 dot={false}
@@ -94,10 +95,10 @@ function BalanceChart({ plan, baseline, changed }) {
               name={changed ? 'Stress case' : 'Headroom'}
               type="linear"
               dataKey="trial"
-              stroke="#08735a"
+              stroke={CHART.in}
               strokeWidth={2.5}
               fill="url(#planCashFill)"
-              dot={{ r: 3, fill: '#fff' }}
+              dot={{ r: 3, fill: CHART.surface }}
               isAnimationActive={false}
             />
           </ComposedChart>
@@ -398,7 +399,7 @@ export default function PurchasePlanner({ forecasts, projects, goals, preferred,
               aria-pressed={f.entity_id === b.entity_id}
               className={cx(
                 'rounded-lg border p-3 text-left transition',
-                f.entity_id === b.entity_id ? 'border-brand bg-brand-soft' : 'border-line bg-white hover:border-brand',
+                f.entity_id === b.entity_id ? 'border-brand bg-brand-soft' : 'border-line bg-surface hover:border-brand',
               )}
             >
               <span className="flex items-center gap-2 text-sm font-semibold">

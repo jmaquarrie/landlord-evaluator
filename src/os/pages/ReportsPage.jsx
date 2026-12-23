@@ -140,7 +140,7 @@ function Big({detail,...props}) {
   if (!detail) return <Stat {...props} />;
   return <div tabIndex={0} className="group relative min-w-0">
     <Stat {...props} />
-    <div role="tooltip" className="absolute inset-x-0 top-full z-20 hidden rounded-lg bg-ink p-3 text-xs text-white shadow-lg group-hover:block group-focus:block">{detail}</div>
+    <div role="tooltip" className="absolute inset-x-0 top-full z-20 hidden rounded-lg bg-solid p-3 text-xs text-white shadow-lg group-hover:block group-focus:block">{detail}</div>
   </div>;
 }
 
