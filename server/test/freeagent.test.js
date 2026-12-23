@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { connectMemory, connectPostgres, migrate } from '../src/db.js';
 import { buildApp } from '../src/app.js';
+import { ledgerWindows } from '../src/domain/freeagentMirror.js';
 import { open, seal } from '../src/domain/secrets.js';
 
 let db;
@@ -253,12 +254,22 @@ describe('FreeAgent', () => {
     acct.ledger = [{ url: `${BASE}/v2/accounting/transactions/1`, dated_on: '2026-12-06', category: `${BASE}/v2/categories/285`, nominal_code: '285', debit_value: '40', source_item_url: `${BASE}/v2/bank_transaction_explanations/E1` }];
     const sync = async () => (await call('POST', `/api/freeagent/${joint.id}/sync`, { from_date: '2025-04-06' })).body.books_note;
     // Without a start date to go by, the note carries FreeAgent's own reason.
-    expect(await sync()).toMatch(/FreeAgent replied 400: No accounting period includes the specified dates/);
+    expect(await sync()).toMatch(/FreeAgent replied 400: No accounting period includes the specified dates \(ledger, 6 Apr 2025 to /);
     acct.company = { ...acct.company, annual_accounting_periods: [{ starts_on: '2026-11-14', ends_on: '2027-11-30' }] };
     expect(await sync()).toBeNull();
     for (const k of ['ledger', 'startsOn']) delete acct[k];
     acct.company = saved.company;
     await sync();
+  });
+
+  it('asks for the ledger one accounting period at a time', () => {
+    const young = { annual_accounting_periods: [{ starts_on: '2025-06-10', ends_on: '2026-06-30' }, { starts_on: '2026-07-01', ends_on: '2027-06-30' }] };
+    expect(ledgerWindows(young, '2025-04-06', '2026-12-23')).toEqual([['2025-06-10', '2026-06-30'], ['2026-07-01', '2026-12-23']]);
+    expect(ledgerWindows(young, '2026-10-24', '2026-12-23')).toEqual([['2026-10-24', '2026-12-23']]);
+    // After the last period, and with no periods listed.
+    expect(ledgerWindows(young, '2027-06-01', '2027-08-01')).toEqual([['2027-06-01', '2027-06-30'], ['2027-07-01', '2027-08-01']]);
+    expect(ledgerWindows({ company_start_date: '2025-06-10' }, '2025-04-06', '2026-12-23')).toEqual([['2025-06-10', '2026-06-09'], ['2026-06-10', '2026-12-23']]);
+    expect(ledgerWindows({}, '2026-04-06', '2026-12-23')).toEqual([['2026-04-06', '2026-12-23']]);
   });
 
   it("saves the owner's change to a bank line in FreeAgent and reads it back (F-385, F-386)", async () => {

@@ -82,12 +82,12 @@ export async function disconnect(db, entityId) {
   return rows.length > 0;
 }
 
-/** The words FreeAgent gave for refusing, from its JSON error ({ errors: { error: { message } } } or a list). */
+/** The words FreeAgent gave for refusing: usually { errors: { error: { message } } } or a list, else whatever text it sent. */
 function reasonIn(text) {
-  try {
-    const { errors } = JSON.parse(text);
-    return (Array.isArray(errors) ? errors : Object.values(errors || {})).map((e) => (typeof e === 'string' ? e : e?.message)).filter(Boolean).join('. ').slice(0, 200);
-  } catch { return ''; }
+  let body;
+  try { body = JSON.parse(text); } catch { return /<\w/.test(text) ? '' : text.trim().slice(0, 200); }
+  const words = (x) => (typeof x === 'string' ? [x] : x && typeof x === 'object' ? (x.message ? [x.message] : Object.values(x)).flatMap(words) : []);
+  return words(body?.errors ?? body?.error_description ?? body?.error ?? body).join('. ').slice(0, 200);
 }
 
 /** An API client for one entity, refreshing the access token when it is about to run out. */
