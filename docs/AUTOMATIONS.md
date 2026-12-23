@@ -303,7 +303,8 @@ this server" is off, removes local copies that are safely in Drive.
    own sender on `GET /api/approvals?status=approved&executor=n8n`, use one or the other, not both.
    For a Gmail account already signed in to n8n, use [the Gmail version](../connectors/hermes-workshop/n8n-gmail-send.json)
    instead of SMTP. It asks Gmail which account it is signed in to and collects only that account's email (and its
-   `name+tag@` addresses), so make one copy per account. It keeps replies in their conversation and reports Gmail's
+   `name+tag@` addresses), so make one copy per account
+   and change the sign-in on all four Gmail steps. Gmail refuses to send if they don't match. It keeps replies in their conversation and reports Gmail's
    thread ID and the message ID. It needs a Gmail OAuth2 credential; an IMAP sign-in can only read.
    While n8n is chosen, `GET /api/approvals?status=approved&executor=hermes` leaves emails out, so a Hermes
    job can't send them too. Pause that job anyway. A recipe's email step chooses

@@ -98,7 +98,7 @@
       ],
       "onError": "continueRegularOutput",
       "parameters": {
-        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages",
+        "url": "=https://gmail.googleapis.com/gmail/v1/users/{{ $('Which Gmail account').first().json.emailAddress }}/messages",
         "sendQuery": true,
         "queryParameters": {
           "parameters": [
@@ -142,7 +142,7 @@
       "onError": "continueErrorOutput",
       "parameters": {
         "method": "POST",
-        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        "url": "=https://gmail.googleapis.com/gmail/v1/users/{{ $('Which Gmail account').first().json.emailAddress }}/messages/send",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json) }}",
@@ -165,7 +165,7 @@
       "maxTries": 3,
       "waitBetweenTries": 2000,
       "parameters": {
-        "url": "=https://gmail.googleapis.com/gmail/v1/users/me/messages/{{ $json.id }}",
+        "url": "=https://gmail.googleapis.com/gmail/v1/users/{{ $('Which Gmail account').first().json.emailAddress }}/messages/{{ $json.id }}",
         "sendQuery": true,
         "queryParameters": {
           "parameters": [

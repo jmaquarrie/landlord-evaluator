@@ -350,10 +350,10 @@ function SendingCard({ form, set, saved }) {
         <ol className="mt-3 list-decimal space-y-1.5 pl-5">
           <li>{(saved.sendVia || 'hermes') === 'n8n' ? 'n8n is chosen above.' : 'Save this page with n8n chosen.'}</li>
           <li><a className="font-medium text-brand underline" download={gmail ? 'nectaros-send-gmail.json' : 'nectaros-send.json'} href={gmail ? gmailWorkflow : sendWorkflow}>Download the sending workflow</a> and import it into your n8n.</li>
-          {gmail ? <li>On <b>Which Gmail account</b>, <b>Find the conversation</b>, <b>Send email</b> and <b>Read its message ID</b>, choose the same Gmail sign-in (Gmail OAuth2).</li>
+          {gmail ? <li>On <b>Which Gmail account</b>, <b>Find the conversation</b>, <b>Send email</b> and <b>Read its message ID</b>, choose the same Gmail sign-in (Gmail OAuth2). If they differ, nothing is sent.</li>
             : <li>On <b>Send email</b>, add an SMTP credential (Gmail: smtp.gmail.com, port 465, SSL, app password).</li>}
           <li>On the three NectarOS nodes, use the same header credential and address as your incoming workflow.</li>
-          {gmail ? <li>With several Gmail accounts, make one copy for each and choose that account’s sign-in. The account must be listed above.</li>
+          {gmail ? <li>With several Gmail accounts, make one copy for each and choose that account’s sign-in on all four steps. The account must be listed above.</li>
             : <li>With several mailboxes, make one copy for each and put its address in <b>Collect approved emails</b>, between the quotes after <code>mailbox</code>.</li>}
           <li>If a Hermes job sends approved emails, pause it, so only n8n does.</li>
           <li>Switch the workflow on. It looks for approved emails every minute.</li>
