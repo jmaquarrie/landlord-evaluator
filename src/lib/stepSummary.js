@@ -94,6 +94,7 @@ export function describeStepRun(sr, { stepType = '', stepName = '', emails = [],
   if (status === 'running') {
     return stepName ? `Currently running “${stepName}”…` : 'Currently running this step…';
   }
+  if (status === 'pending' && sr.defer_reason === 'delivery') return truncate(sr.error, 140);
   if (status === 'pending' && wakeLabel) {
     return `${sr.defer_reason ? 'Held until' : 'Queued to run at'} ${wakeLabel}.`;
   }

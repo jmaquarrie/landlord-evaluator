@@ -6,6 +6,8 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { connectMemory, connectPostgres, migrate } from '../src/db.js';
 import { buildApp } from '../src/app.js';
+import { startRun, tickScheduler } from '../src/domain/recipes/engine.js';
+import { createProviders, HermesEmailProvider } from '../src/domain/recipes/providers.js';
 
 let db;
 let app;
@@ -39,6 +41,8 @@ describe('outbox', () => {
     const today = async () => (await call('GET', '/api/today')).body.items.filter((i) => i.type === 'email_unsent');
     expect(await today()).toEqual([]);
     await age(id, 'decided_at', 20);
+    expect(await today()).toEqual([]); // Hermes looks every 15 minutes, so this is not late yet
+    await age(id, 'decided_at', 40);
     expect((await call('GET', '/api/email/outbox')).body.waiting[0].why).toMatch(/Hermes has not collected it/);
     expect(await today()).toMatchObject([{ title: 'Email not sent · jane@example.test', alert: true }]);
     // n8n gets nothing while Hermes is the chosen sender, so one email can't go twice.
@@ -82,6 +86,49 @@ describe('outbox', () => {
     await call('POST', `/api/approvals/${a.id}/decide`, { decision: 'approve' });
     await call('POST', `/api/approvals/${a.id}/complete`, { ok: false, result: { error: 'Mailbox refused it' } });
     expect((await call('POST', `/api/email/outbox/${a.id}/send-again`)).status).toBe(200);
+  });
+
+  it('offers an email to one sender only', async () => {
+    const id = await approved('Only once');
+    const hermes = async () => (await call('GET', '/api/approvals?status=approved&executor=hermes')).body.map((a) => a.id);
+    await settings({ sendVia: 'hermes' });
+    expect(await hermes()).toContain(id);
+    await db.query("UPDATE approvals SET executor = 'hermes' WHERE id = $1", [id]);
+    await settings({ sendVia: 'n8n' });
+    expect(await hermes()).toEqual([]);
+    expect((await claim('')).filter((m) => m.approval_id === id)).toHaveLength(1);
+    expect((await claim('')).filter((m) => m.approval_id === id)).toHaveLength(0);
+  });
+
+  it('sends a recipe email from the account it names, then matches the reply without a Gmail thread', async () => {
+    await call('PUT', '/api/config/settings/email', { value: { sendVia: 'n8n', accounts: [{ address: FIRST, label: 'Work' }, { address: SECOND, label: 'Personal' }] } });
+    const steps = [
+      { id: 'ask', name: 'Ask', type: 'email.send', config: { account: 'personal', to: 'jane@example.test', subject: 'Pick a number', body: 'Hello' }, next: 'wait' },
+      { id: 'wait', name: 'Wait', type: 'wait.event', config: { kind: 'email.reply', timeoutDays: 2, matchThreadsFrom: 'ask' }, next: { onSuccess: '__end__', onTimeout: '__end__' } },
+    ];
+    const recipe = (await call('POST', '/api/recipes', { name: 'Number quiz', trigger: { kind: 'manual' }, inputs: [], steps, enabled: true })).body;
+    const run = await startRun(db, recipe.id, { inputs: { email: 'jane@example.test' } });
+    const providers = await createProviders({ db, env: { HERMES_API_URL: 'http://hermes.test' }, dryRun: false });
+    providers.email = new HermesEmailProvider({ db });
+    let now = Date.now();
+    const tick = () => tickScheduler(db, { providers, now: new Date(now += 61000) });
+    const step = async (name) => (await db.query('SELECT * FROM recipe_step_runs WHERE run_id = $1 AND step_id = $2', [run.id, name])).rows[0];
+    await tick();
+    await tick();
+    expect(await step('ask')).toMatchObject({ status: 'pending', error: 'Waiting for you to approve this email.' });
+    const { rows: [a] } = await db.query("SELECT id FROM approvals WHERE record_id = $1 AND kind = 'email'", [run.id]);
+    await call('POST', `/api/approvals/${a.id}/decide`, { decision: 'approve' });
+    expect(await claim('')).toMatchObject([{ approval_id: a.id, from: SECOND }]);
+    await call('POST', `/api/approvals/${a.id}/complete`, { ok: true, result: { sent: true, mailbox: SECOND, rfcMessageId: '<real@example.test>' } });
+    await tick();
+    await tick();
+    expect(await step('ask')).toMatchObject({ status: 'succeeded', output: { messageId: '<real@example.test>', mailbox: SECOND } });
+    expect(await step('wait')).toMatchObject({ status: 'waiting' });
+    const reply = await call('POST', '/api/email/n8n-ingest', { mailbox: SECOND, messageId: '<reply@example.test>', from: 'jane@example.test', subject: 'Re: Pick a number', text: '7', threadRef: '<real@example.test>', inReplyTo: '<real@example.test>', references: ['<real@example.test>'] });
+    expect(reply.status).toBe(201);
+    await tick();
+    expect(await step('wait')).toMatchObject({ status: 'succeeded', output: { which: 'event' } });
+    expect((await db.query("SELECT count(*)::int AS n FROM approvals WHERE record_id = $1 AND kind = 'email'", [run.id])).rows[0].n).toBe(1);
   });
 
   it('ships a workflow that only joins nodes that exist', () => {

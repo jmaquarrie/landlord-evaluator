@@ -118,6 +118,7 @@ Press **Sync** once in Settings › FreeAgent after updating, so existing entrie
 F-389 and F-390 (calls) are checked with their own pull request.
 
 - **F-378** Settings › Email › Sending approved emails. Choose n8n, download the workflow, import it, add your mailbox's SMTP sign-in and switch it on. Approve an email to yourself in Ask: it should arrive within about a minute and its card should say it was sent. An email waiting since before that shows here with **Send again**.
+- **F-378, recipes.** Pause any Hermes job that sends approved emails, with n8n chosen as the sender. Run a test recipe that emails yourself and waits for a reply, with no call in it. Approve the email, reply to it, and check the wait step finishes once n8n has read your reply. You should get one copy, from the account the recipe names.
 - **F-377** Ask something, open another page and press Ask again: the same conversation is there. It opens on the last 24 hours, with **Load more history** at the top.
 - **F-387** Finance › Transactions › Sync. The ledger error should be gone. If FreeAgent still refuses, the message now gives FreeAgent's own reason.
 - **F-385, F-386, F-388** Change a category in the table, then open a line and change its description. Check both in FreeAgent. Filter by a date range. A transfer or a locked entry says why it can't be changed here.

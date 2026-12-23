@@ -3339,9 +3339,9 @@ function RunTimelineView({ runId }) {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span>
                           {sr.error && <>{sr.error} </>}
-                          <strong className="whitespace-nowrap">{run?.status === 'paused' ? 'Due' : 'Runs by itself'} {formatLondonTime(sr.wake_at)}</strong>
+                          <strong className="whitespace-nowrap">{run?.status === 'paused' ? 'Due' : sr.defer_reason === 'delivery' ? 'Checks again' : 'Runs by itself'} {formatLondonTime(sr.wake_at)}</strong>
                         </span>
-                        {!run?.dry_run && run?.status !== 'paused' && <Button size="sm" disabled={busy} onClick={() => runNow(sr)}>Run now</Button>}
+                        {!run?.dry_run && run?.status !== 'paused' && sr.defer_reason !== 'delivery' && <Button size="sm" disabled={busy} onClick={() => runNow(sr)}>Run now</Button>}
                       </div>
                     </Notice>
                   ) : sr.error && (

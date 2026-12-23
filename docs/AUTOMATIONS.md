@@ -301,7 +301,12 @@ this server" is off, removes local copies that are safely in Drive.
    calls `POST /api/email/outbox/claim` (`{ mailbox? }`, one copy per mailbox), which hands over each
    approved email once, sends it by SMTP and calls `POST /api/approvals/:id/complete`. If you built your
    own sender on `GET /api/approvals?status=approved&executor=n8n`, use one or the other, not both.
-6. An approved email nobody has reported sent after 15 minutes shows on Today, in the bell and in
+   While n8n is chosen, `GET /api/approvals?status=approved&executor=hermes` leaves emails out, so a Hermes
+   job can't send them too. Pause that job anyway. A recipe's account (personal, work) is matched to the
+   account's name in Settings › Email; with no match the first account sends.
+   **The receipt.** Whoever sends must complete with `result: { mailbox, rfcMessageId }`, and `threadId` if
+   it has one. Without `rfcMessageId` a later "wait for a reply" step stops, because a reply can't be matched.
+6. An approved email nobody has reported sent after 15 minutes (35 with Hermes, which looks every 15) shows on Today, in the bell and in
    Settings › Email. One approved more than 24 hours ago is not handed over until you press Send again.
 
 ## 16. Ideas for next recipes
