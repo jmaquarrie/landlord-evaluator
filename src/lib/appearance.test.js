@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ACCENTS, DEFAULT_APPEARANCE, MENUS, PAGES, SCHEMES, appearanceVars, resolveAppearance, schemeOf } from './appearance.js';
+import { ACCENTS, AURORA, DEFAULT_APPEARANCE, MENUS, MUTED_ON_FILL, PAGES, PATTERNS, SCHEMES, WARM, appearanceVars, resolveAppearance, schemeOf } from './appearance.js';
+import { SCENES } from '../components/backgroundScenes.js';
 import { DARK, HUES, LIGHT, channels } from './themeColours.js';
 
 const light = (hex) => {
@@ -44,6 +45,28 @@ describe('appearance', () => {
     }
     expect(appearanceVars({ page: 'sky' })['--page']).toBe('linear-gradient(135deg, #EDF5FF, #EDF5FF)');
     expect(appearanceVars({ page: 'red;}' })['--page']).toBe('none');
+  });
+
+  it('has a drawing for every pattern, and keeps text readable on their filled areas', () => {
+    expect(PATTERNS.map((p) => p.id)).toEqual(Object.keys(SCENES));
+    const over = (behind, top, alpha) => {
+      const [b, t] = [behind, top].map((hex) => channels(hex).split(' ').map(Number));
+      return `#${b.map((n, i) => Math.round(n + (t[i] - n) * alpha).toString(16).padStart(2, '0')).join('')}`;
+    };
+    for (const [mode, c] of Object.entries({ light: LIGHT, dark: DARK })) for (const { label, fill } of PATTERNS.filter((p) => p.fill)) {
+      const colours = { ink: [c.ink], warm: [WARM], aurora: Object.values(AURORA[mode]), brand: ACCENTS.map((a) => (mode === 'light' ? a.main : a.bright)) }[fill.with];
+      for (const behind of [c.paper, ...PAGES.flatMap((p) => p[mode])]) for (const colour of colours) {
+        const filled = over(behind, colour, fill[mode]);
+        expect(contrast(c.ink, filled), `${label} ${mode} text`).toBeGreaterThanOrEqual(7);
+        expect(contrast(mode === 'light' ? MUTED_ON_FILL : c.muted, filled), `${label} ${mode} help text on ${behind}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('keeps a saved pattern, and what was chosen before there were several', () => {
+    expect(resolveAppearance({ pattern: 'hexagons' }).pattern).toBe('hexagons');
+    expect(resolveAppearance({ pattern: 'lava' }).pattern).toBe('data');
+    expect(resolveAppearance({ background: false })).toMatchObject({ background: false, pattern: 'data' });
   });
 
   it('starts light, and keeps a saved choice of mode', () => {

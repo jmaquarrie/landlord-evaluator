@@ -1,9 +1,9 @@
-// Settings › Appearance: light or dark, colours, font, text size, menus and the moving background (F-362).
+// Settings › Appearance: light or dark, colours, font, text size, menus and what is behind the page (F-362).
 // Each choice shows straight away and is saved to your account, so it follows you to other devices.
 import { useEffect, useState } from 'react';
-import { Bits } from '../../components/DataBackground.jsx';
+import { Backdrop } from '../../components/DataBackground.jsx';
 import { Button, Card, Chip, Field, Glyph, Segmented, Toggle, cx } from '../../components/ui.jsx';
-import { ACCENTS, DEFAULT_APPEARANCE, FONTS, MENUS, MODES, PAGES, SCHEMES, TEXT_SIZES, applyAppearance, pageImage, savedAppearance, schemeOf } from '../../lib/appearance.js';
+import { ACCENTS, DEFAULT_APPEARANCE, FONTS, MENUS, MODES, PAGES, PATTERNS, SCHEMES, TEXT_SIZES, applyAppearance, pageImage, savedAppearance, schemeOf } from '../../lib/appearance.js';
 import { ErrorNotice } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
@@ -51,21 +51,21 @@ function Pages({ look, onChange }) {
   );
 }
 
-/** A small picture of the page each way (F-399). Click one to use it. */
-function Movement({ look, onChange, still }) {
+/** A small picture of the page with each pattern (F-399). Click one to use it. */
+function Patterns({ look, onChange, still }) {
+  const chosen = look.background ? look.pattern : null;
   return (
-    <div role="radiogroup" aria-label="Movement" className="grid max-w-md grid-cols-2 gap-3">
-      {[[true, 'Moving background'], [false, 'Plain background']].map(([on, label]) => (
-        <button key={label} type="button" role="radio" aria-checked={look.background === on} onClick={() => onChange({ background: on })}
-          className={cx('panel overflow-hidden text-left transition', look.background === on ? 'border-brand ring-2 ring-brand/30' : 'hover:border-brand/40')}>
+    <div role="radiogroup" aria-label="Pattern" className="grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-3">
+      {[{ id: null, label: 'None' }, ...PATTERNS].map(({ id, label }) => (
+        <button key={label} type="button" role="radio" aria-checked={chosen === id} onClick={() => onChange(id ? { background: true, pattern: id } : { background: false })}
+          className={cx('panel overflow-hidden text-left transition', chosen === id ? 'border-brand ring-2 ring-brand/30' : 'hover:border-brand/40')}>
           <span className="page-background relative block h-24 bg-paper" aria-hidden="true">
-            {on && !still && <Bits count={7} className="absolute inset-0" />}
-            <span className="panel absolute left-3 top-3 h-8 w-2/5" />
-            <span className="panel absolute bottom-3 right-3 h-9 w-1/2" />
+            {id && <Backdrop pattern={id} small still={still} className="absolute inset-0" />}
+            <span className="panel absolute left-3 top-3 h-10 w-1/3" />
           </span>
           <span className="flex items-center gap-1.5 border-t border-line px-3 py-2 text-sm font-medium text-ink">
             <span className="min-w-0 flex-1">{label}</span>
-            {look.background === on && <Glyph name="check" className="text-brand" />}
+            {chosen === id && <Glyph name="check" className="text-brand" />}
           </span>
         </button>
       ))}
@@ -116,11 +116,11 @@ export default function AppearanceSettings({ children }) {
           </Field>
           <Field label="Text size"><Segmented value={look.text} onChange={(text) => change({ text })} options={TEXT_SIZES.map((t) => ({ value: t.id, label: t.label }))} /></Field>
           <Field label="Page background"><Pages look={look} onChange={(page) => change({ page })} /></Field>
-          <Field label="Movement" hint="Small bits of data with fading trails, moving behind the page.">
-            <Movement look={look} onChange={change} still={lessMotion && !look.motion} />
+          <Field label="Pattern" hint="Drawn faintly over the page background. Street map and Paper grain are still, the others move slowly.">
+            <Patterns look={look} onChange={change} still={lessMotion && !look.motion} />
           </Field>
-          {look.background && lessMotion && (
-            <Toggle label="Show it on this device anyway" hint="Your device is set to reduce motion, so the moving background is off here until you turn this on."
+          {look.background && lessMotion && PATTERNS.find((p) => p.id === look.pattern).fps > 0 && (
+            <Toggle label="Let it move on this device" hint="Your device is set to reduce motion, so Data is hidden here and the other patterns stay still until you turn this on."
               checked={look.motion} onChange={(motion) => change({ motion })} />
           )}
         </div>
