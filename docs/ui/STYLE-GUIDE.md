@@ -37,8 +37,8 @@ For status hues the ends swap (50 with 950, 700 with 300) and 400–600 stay, so
 text only goes on 500 or 600. Charts take their colours from `src/lib/chartColours.js`. Printed pages are always
 light. The plan drawing, map markers and photos keep their own colours.
 
-Those are the defaults. Settings › Appearance can change light or dark, the key colour, the menu colour, the font and the
-text size, so use the tokens, never a hex value, and add choices only in `src/lib/appearance.js`, where a
+Those are the defaults. Settings › Appearance can change light or dark, the key colour, the menu colour, the font, the
+text size and the page background, so use the tokens, never a hex value, and add choices only in `src/lib/appearance.js`, where a
 test checks each one is readable. In CSS that cannot use a class, write `rgb(var(--brand))`. Chart colours
 stay fixed: there orange means money out.
 

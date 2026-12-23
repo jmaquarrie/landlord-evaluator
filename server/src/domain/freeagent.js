@@ -82,6 +82,14 @@ export async function disconnect(db, entityId) {
   return rows.length > 0;
 }
 
+/** The words FreeAgent gave for refusing, from its JSON error ({ errors: { error: { message } } } or a list). */
+function reasonIn(text) {
+  try {
+    const { errors } = JSON.parse(text);
+    return (Array.isArray(errors) ? errors : Object.values(errors || {})).map((e) => (typeof e === 'string' ? e : e?.message)).filter(Boolean).join('. ').slice(0, 200);
+  } catch { return ''; }
+}
+
 /** An API client for one entity, refreshing the access token when it is about to run out. */
 export async function clientFor(db, cfg, entityId, { fetchImpl = fetch } = {}) {
   if (!cfg) throw badRequest('FreeAgent is not set up on the server');
@@ -103,7 +111,10 @@ export async function clientFor(db, cfg, entityId, { fetchImpl = fetch } = {}) {
     for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== null) url.searchParams.set(k, v);
     const res = await fetchImpl(url.href, { headers: { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': UA } });
     if (res.status === 401) throw new HttpError(502, 'FreeAgent access was revoked. Connect again in Settings.');
-    if (!res.ok) throw new HttpError(502, `FreeAgent replied ${res.status}`);
+    if (!res.ok) {
+      const why = reasonIn(typeof res.text === 'function' ? await res.text().catch(() => '') : '');
+      throw new HttpError(502, `FreeAgent replied ${res.status}${why ? `: ${why}` : ''}`);
+    }
     return res.json();
   };
   // FreeAgent pages lists with page/per_page (100 max).

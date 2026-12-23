@@ -1,7 +1,7 @@
 // Chat with your Hermes agent. A full page (#/chat) and a panel that opens from any page and tells
 // the agent what you're looking at. Settings > Hermes chat picks the agent and holds the setup steps.
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Card, Notice, Select, TextInput, Toggle, cx, IconButton, Heading, Picker, TextBox, Glyph } from '../../components/ui.jsx';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Button, Card, Notice, Select, TextInput, Toggle, cx, IconButton, Heading, Picker, TextBox, TextButton, Glyph } from '../../components/ui.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -280,7 +280,7 @@ const prompts={
   growth:['Explain the funding gap and the earliest purchase dates in this plan.','How does the stress case change monthly net income and the reserve?','Compare the selected deals and identify the assumptions to check.'],
   finance:['Explain the largest changes and cite records.','Check liquidity by entity.']
 };
-export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null, reviewPlan = false, scopeKey = null }) {
+export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null, reviewPlan = false, scopeKey = null, onMissing = null }) {
   const session = useSession();
   const {syncNow} = useStore();
   const resolvedScope = scopeKey || (context?.recordId ? `ctx:${context.recordType}:${context.recordId}` : compact ? 'panel' : 'main');
@@ -298,12 +298,48 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   const offerPlan = withContext && section === 'growth' && !!document.querySelector('[data-purchase-plan]');
   const questions = prompts[context?.recordType || (withContext && section)] || ['Add a new contact.','Draft an email to one of my contacts.','Build a recipe that chases a quote.'];
   const [messages, setMessages] = useState([]);
+  const [more, setMore] = useState(false);
+  const [older, setOlder] = useState(false);
   const [draft, setDraft] = useState(reviewPlan && withContext ? prompts.growth[0] : '');
   const [error, setError] = useState(null);
   const attach = useChatFiles(setError);
   const [, setRunTick] = useState(0);
   const idRef = useRef(conversationId);
   const endRef = useRef(null);
+  const listRef = useRef(null);
+  const keepAt = useRef(null); // distance from the bottom, held while older messages go in above
+
+  // The last 24 hours. Anything older that was already loaded stays above it.
+  const read = (id) => api.get(`/api/hermes/conversations/${id}`, { recent: 1 }).then((c) => {
+    if (idRef.current !== id) return c;
+    setMessages((had) => {
+      const start = c.messages[0]?.at;
+      const fresh = new Set(c.messages.map((m) => m.id));
+      const above = had.filter((m) => !fresh.has(m.id) && (!start || m.at < start));
+      if (!above.length) setMore(Boolean(c.more));
+      return [...above, ...c.messages];
+    });
+    return c;
+  });
+  const loadOlder = async () => {
+    setOlder(true);
+    setError(null);
+    try {
+      const id = conversationId;
+      // With nothing from the last day there is no message to count back from, so start at the end.
+      const c = await api.get(`/api/hermes/conversations/${id}`, { before: messages[0]?.id || 'end' });
+      if (idRef.current !== id) return;
+      const box = listRef.current;
+      keepAt.current = box ? box.scrollHeight - box.scrollTop : null;
+      setMessages((had) => [...c.messages, ...had]);
+      setMore(Boolean(c.more));
+    } catch (e) { setError(e); } finally { setOlder(false); }
+  };
+  useLayoutEffect(() => {
+    if (keepAt.current == null || !listRef.current) return;
+    listRef.current.scrollTop = listRef.current.scrollHeight - keepAt.current;
+    keepAt.current = null;
+  }, [messages]);
 
   useEffect(() => subscribeChatRuns(() => setRunTick((t) => t + 1)), []);
 
@@ -313,9 +349,10 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   useEffect(() => {
     idRef.current = conversationId;
     setError(null);
+    setMessages([]);
+    setMore(false);
     if (!conversationId) {
       choose('');
-      setMessages([]);
       const draftRun = activeChatRuns.get(`draft:${resolvedScope}`);
       if (draftRun?.conversationId) {
         onConversation?.(draftRun.conversationId);
@@ -323,9 +360,8 @@ export function Conversation({ conversationId, onConversation, compact = false, 
       return undefined;
     }
     let live = true;
-    api.get(`/api/hermes/conversations/${conversationId}`).then((c) => {
+    read(conversationId).then((c) => {
       if (!live) return;
-      setMessages(c.messages);
       choose(c.agent || '');
       const existing = activeChatRuns.get(`convo:${conversationId}`);
       if (existing && !existing.busy && existing.completedMessage && c.messages.some((m) => m.id === existing.completedMessage.id)) {
@@ -335,7 +371,10 @@ export function Conversation({ conversationId, onConversation, compact = false, 
         }
         notifyChatRuns();
       }
-    }).catch((e) => live && setError(e));
+    }).catch((e) => {
+      if (!live) return;
+      if (e.status === 404 && onMissing) onMissing(); else setError(e);
+    });
     return () => { live = false; };
   }, [conversationId, resolvedScope]);
 
@@ -344,9 +383,8 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   useEffect(() => {
     if (prevBusyRef.current && !busy && conversationId && activeRun?.completedMessage) {
       let live = true;
-      api.get(`/api/hermes/conversations/${conversationId}`).then((c) => {
+      read(conversationId).then((c) => {
         if (!live) return;
-        setMessages(c.messages);
         if (c.messages.some((m) => m.id === activeRun.completedMessage.id)) {
           activeChatRuns.delete(`convo:${conversationId}`);
           if (activeChatRuns.get(`draft:${activeRun.scopeKey}`) === activeRun) {
@@ -387,7 +425,15 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   // A draft reworded later in the chat shows once, at its latest place.
   const newest = new Map(displayedMessages.flatMap((m) => m.actions || []).filter((c) => c.approval_id).map((c) => [c.approval_id, c.id]));
 
-  useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [displayedMessages.length, activeRun?.assistantMessage?.content]);
+  useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [displayedMessages.at(-1)?.id, activeRun?.assistantMessage?.content]);
+
+  // An email on its way out: look again until it is reported sent.
+  const sending = displayedMessages.some((m) => m.actions?.some((c) => c.kind === 'email' && c.state === 'queued'));
+  useEffect(() => {
+    if (!sending || busy || !conversationId) return undefined;
+    const timer = setInterval(() => { if (!document.hidden) read(conversationId).catch(() => {}); }, 30000);
+    return () => clearInterval(timer);
+  }, [sending, busy, conversationId]);
 
   // The server keeps working if a phone drops the connection, so Stop has to tell it.
   const stop = async () => {
@@ -435,7 +481,8 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   return (
     <div onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={(e) => takeFiles(e, e.dataTransfer)}
       className={cx('flex min-h-0 flex-col', compact ? 'h-full' : 'h-[calc(100dvh-13.5rem)] min-h-[360px] sm:h-[calc(100dvh-14rem)]')}>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
+      <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
+        {more && <div className="text-center"><TextButton disabled={older} onClick={loadOlder}>{older ? 'Loading…' : 'Load more history'}</TextButton></div>}
         {!displayedMessages.length && (
           <div className="rounded-lg bg-surface p-4 text-sm text-muted ring-1 ring-line">
             {placeholder || 'Ask a question, or say what you want done: add a contact, change a project, draft an email, build a recipe. Add a file with the clip to have it read or saved. Changes can be undone, and nothing is sent until you press Send.'}
@@ -682,25 +729,25 @@ export function ChatLauncher({ hideOnPhone }) {
   return <ContextChat key={[session.me?.user?.id,session.entityId].join('/')} hideOnPhone={hideOnPhone}/>;
 }
 
+const LAST_CHAT = 'nectar:last-chat';
+
 function ContextChat({ hideOnPhone }) {
   const [task,setTask] = useState(null);
   const [reviewPlan,setReviewPlan] = useState(false);
   const [problem,setProblem] = useState(null);
   const [open, setOpen] = useState(false);
-  const [convo, setConvo] = useState(null);
+  const [convo, keepConvo] = useState(() => { try { return localStorage.getItem(LAST_CHAT); } catch { return null; } });
+  const setConvo = useCallback((id) => {
+    keepConvo(id);
+    try { if (id) localStorage.setItem(LAST_CHAT, id); else localStorage.removeItem(LAST_CHAT); } catch { /* private browsing */ }
+  }, []);
   const [cfg, setCfg] = useState(null);
-  // Following a link from the chat keeps the conversation. On a phone the panel steps aside to show
-  // the page, and Ask brings it back. Any other move to a new page starts a fresh one.
-  const following = useRef(false);
-  const state = useRef({});
-  state.current = { open };
+  // One conversation, whatever page you are on, until you press New (F-377). On a phone, following a
+  // link moves the panel aside to show the page, and Ask brings it back.
   useEffect(() => {
     const moved = () => {
-      const keep = following.current || state.current.open;
-      following.current = false;
       setTask(null);
       setReviewPlan(false);
-      if (!keep) setConvo(null);
     };
     window.addEventListener('hashchange', moved);
     return () => window.removeEventListener('hashchange', moved);
@@ -708,7 +755,6 @@ function ContextChat({ hideOnPhone }) {
   const followed = (e) => {
     const link = e.target.closest?.('a[href^="#/"]');
     if (!link || link.target === '_blank' || link.dataset.leave) return;
-    following.current = link.getAttribute('href') !== window.location.hash;
     if (window.innerWidth < 640) setOpen(false);
   };
   const load = useCallback(() => { setProblem(null); api.get('/api/hermes/config').then(setCfg).catch(setProblem); }, []);
@@ -720,19 +766,19 @@ function ContextChat({ hideOnPhone }) {
     };
     const ask = e => {
       setTask({page:'#/tasks',recordType:'task',recordId:e.detail});
-      setReviewPlan(false);setConvo(null);setOpen(true);
+      setReviewPlan(false);setOpen(true);
     };
     window.addEventListener('nectar:ask-task',ask);
     window.addEventListener('keydown', onKey);
     return () => {window.removeEventListener('keydown', onKey);window.removeEventListener('nectar:ask-task',ask);};
   }, []);
   useEffect(() => {
-    const review = () => {setReviewPlan(true);setConvo(null);setOpen(true);};
+    const review = () => {setReviewPlan(true);setOpen(true);};
     window.addEventListener('nectar:plan-review',review);
     return () => window.removeEventListener('nectar:plan-review',review);
   }, []);
   const keyboardOpen = useMobileKeyboardOpen();
-  const launch = () => { if (task) setConvo(null); setTask(null); setReviewPlan(false); setOpen(true); };
+  const launch = () => { setTask(null); setReviewPlan(false); setOpen(true); };
   return (
     <Fragment>
       {!open && !keyboardOpen && createPortal(
@@ -757,7 +803,7 @@ function ContextChat({ hideOnPhone }) {
           </div>
           {problem ? <ErrorNotice error={problem} onRetry={load}/> : !cfg ? <Loading /> : !cfg.agent && !cfg.connections?.length ? <NotSetUp /> : (
             <div className="min-h-0 flex-1">
-              <Conversation key={task?.recordId || "screen"} context={cfg.sendPageContext === false ? null : task} conversationId={convo} onConversation={setConvo} compact withContext={cfg.sendPageContext !== false} reviewPlan={reviewPlan} />
+              <Conversation key={task?.recordId || "screen"} context={cfg.sendPageContext === false ? null : task} conversationId={convo} onConversation={setConvo} onMissing={() => setConvo(null)} compact withContext={cfg.sendPageContext !== false} reviewPlan={reviewPlan} />
             </div>
           )}
         </section>, document.body

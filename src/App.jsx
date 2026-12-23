@@ -1738,6 +1738,7 @@ function Shell() {
 
   return (
     <div className="relative isolate min-h-screen min-h-[100dvh] bg-paper">
+      <div aria-hidden="true" className="page-background no-print pointer-events-none fixed inset-0 -z-20" />
       <DataBackground />
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[216px] lg:block no-print">
         <Sidebar active={active} />

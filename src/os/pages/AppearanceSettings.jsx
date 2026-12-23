@@ -2,7 +2,7 @@
 // Each choice shows straight away and is saved to your account, so it follows you to other devices.
 import { useState } from 'react';
 import { Button, Card, Chip, Field, Segmented, Toggle } from '../../components/ui.jsx';
-import { ACCENTS, DEFAULT_APPEARANCE, FONTS, MENUS, MODES, SCHEMES, TEXT_SIZES, applyAppearance, savedAppearance, schemeOf } from '../../lib/appearance.js';
+import { ACCENTS, DEFAULT_APPEARANCE, FONTS, MENUS, MODES, PAGES, SCHEMES, TEXT_SIZES, applyAppearance, pageImage, savedAppearance, schemeOf } from '../../lib/appearance.js';
 import { ErrorNotice } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
@@ -35,6 +35,21 @@ function Schemes({ look, onChange }) {
   );
 }
 
+/** Each background as it looks now, in light or dark. */
+function Pages({ look, onChange }) {
+  const shade = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  return (
+    <div className="flex flex-wrap gap-2">
+      {PAGES.map((p) => (
+        <Chip key={p.id} active={look.page === p.id} onClick={() => onChange(p.id)}>
+          <span className="h-3.5 w-6 rounded-full border border-ink/25 bg-paper" style={{ backgroundImage: pageImage(p[shade]) }} aria-hidden="true" />
+          {p.label}
+        </Chip>
+      ))}
+    </div>
+  );
+}
+
 export default function AppearanceSettings({ children }) {
   const session = useSession();
   const signedIn = session.status === 'ready';
@@ -52,6 +67,7 @@ export default function AppearanceSettings({ children }) {
       setError(e);
     }
   };
+  const lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const standard = Object.keys(DEFAULT_APPEARANCE).every((k) => look[k] === DEFAULT_APPEARANCE[k]);
 
   return (
@@ -70,8 +86,13 @@ export default function AppearanceSettings({ children }) {
             </div>
           </Field>
           <Field label="Text size"><Segmented value={look.text} onChange={(text) => change({ text })} options={TEXT_SIZES.map((t) => ({ value: t.id, label: t.label }))} /></Field>
-          <Toggle label="Moving background" hint="Small bits of data drifting behind the page. It stays off if your device is set to reduce motion."
+          <Field label="Page background"><Pages look={look} onChange={(page) => change({ page })} /></Field>
+          <Toggle label="Moving background" hint="Small bits of data with fading trails, moving behind the page."
             checked={look.background} onChange={(background) => change({ background })} />
+          {look.background && lessMotion && (
+            <Toggle label="Show it on this device anyway" hint="Your device is set to reduce motion, so the moving background is off here until you turn this on."
+              checked={look.motion} onChange={(motion) => change({ motion })} />
+          )}
         </div>
       </Card>
       <Card title="Side menu" info="Choose which pages show in the menu on a computer, and their order.">

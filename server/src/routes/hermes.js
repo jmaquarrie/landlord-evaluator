@@ -5,7 +5,7 @@
 //   GET    /api/hermes/agents                  every agent each connection lists (/v1/models)
 //   GET    /api/hermes/setup                   lines to paste into Hermes (.env, config.yaml)
 //   GET    /api/hermes/conversations           recent chats
-//   GET    /api/hermes/conversations/:id       one chat with its messages
+//   GET    /api/hermes/conversations/:id       one chat with its messages (?recent=1 last 24 hours, ?before=<message id> the 20 before it)
 //   PATCH  /api/hermes/conversations/:id       { title }
 //   DELETE /api/hermes/conversations/:id
 //   POST   /api/hermes/chat                    { conversationId?, message, context?, agent?, files? } files: IDs from POST /api/attachments/chat/pending
@@ -153,7 +153,7 @@ export default async function hermesRoutes(app, { db, storage = null, fetchImpl 
   });
   app.get('/api/hermes/conversations/:id', async (req) => {
     owner(req);
-    return getConversation(db, req.params.id);
+    return getConversation(db, req.params.id, { recent: req.query.recent === '1', before: req.query.before ? String(req.query.before) : null });
   });
   app.patch('/api/hermes/conversations/:id', async (req) => {
     owner(req);

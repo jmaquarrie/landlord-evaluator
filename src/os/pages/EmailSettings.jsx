@@ -4,7 +4,8 @@
 // server/src/domain/emailTriage.js. n8n template: connectors/hermes-workshop/n8n-email-ingest.json.
 import { useEffect, useMemo, useState } from 'react';
 import inboxWorkflow from '../../../connectors/hermes-workshop/n8n-email-ingest.json?url';
-import { Button, Card, Info, Select, TextArea, TextInput, Toggle, IconButton, TextButton, Heading } from '../../components/ui.jsx';
+import sendWorkflow from '../../../connectors/hermes-workshop/n8n-email-send.json?url';
+import { Button, Card, Notice, Info, Select, TextArea, TextInput, Toggle, IconButton, TextButton, Heading } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -95,6 +96,7 @@ export default function EmailSettingsSection() {
       <RulesCard form={form} set={set} canEdit={canEdit} types={lists.data?.email_domain_types || ['Letting agent', 'Tenant', 'Other']} />
       {form.aiTriage && <SkippedCard onFollow={(address) => set({ contacts: [...new Set([...form.contacts, address])] })} />}
       <RepliesCard form={form} set={set} canEdit={canEdit} />
+      {canEdit && <SendingCard form={form} set={set} saved={JSON.parse(saved)} />}
       <HermesJobCard form={form} set={set} canEdit={canEdit} />
       <TimelineCard settings={all.data} canEdit={canEdit} onSaved={all.reload} />
       {canEdit && (dirty || msg) && (
@@ -301,17 +303,68 @@ function RepliesCard({ form, set, canEdit }) {
           checked={!!form.proposeMaintenance} onChange={(proposeMaintenance) => canEdit && set({ proposeMaintenance })} />
         <TextArea label="How replies should sound" rows={3} disabled={!canEdit} value={form.replyInstructions || ''} onChange={(replyInstructions) => set({ replyInstructions })} />
         <TextArea label="Signature" rows={2} disabled={!canEdit} value={form.signature || ''} onChange={(signature) => set({ signature })} />
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-3">
           <TextInput label="Learn from last" type="number" min={0} disabled={!canEdit} hint="replies you sent"
             value={String(form.examples ?? 6)} onChange={(v) => set({ examples: Number(v) || 0 })} />
           <TextInput label="Follow up after (days)" type="number" min={0} step={1} disabled={!canEdit} info="Shows on Today when no one has replied"
             value={String(form.followUpDays ?? 0)} onChange={(v) => set({ followUpDays: Number(v) })} />
           <TextInput label="Remind me at" type="time" disabled={!canEdit} info="Time of day used by Remind me: tomorrow, next week and in a month"
             value={form.remindAt || '09:00'} onChange={(remindAt) => set({ remindAt })} />
-          <Select label="Approved emails sent by" disabled={!canEdit} value={form.sendVia || 'hermes'} onChange={(sendVia) => set({ sendVia })}
-            options={[{ value: 'n8n', label: 'n8n' }, { value: 'hermes', label: 'Hermes' }]} />
         </div>
       </div>
+    </Card>
+  );
+}
+
+/** Who sends what you approve, whether it is working, and anything stuck (F-378). */
+function SendingCard({ form, set, saved }) {
+  const box = useLoad(() => api.get('/api/email/outbox'), 'email-outbox');
+  const [guide, setGuide] = useState(false);
+  const [busy, setBusy] = useState(null);
+  const [error, setError] = useState(null);
+  const via = form.sendVia || 'hermes';
+  const waiting = box.data?.waiting || [];
+  const act = async (id, work) => {
+    setBusy(id);
+    setError(null);
+    try { await work(); box.reload(); } catch (e) { setError(e); } finally { setBusy(null); }
+  };
+  return (
+    <Card title="Sending approved emails" info="NectarOS keeps no mail password. When you press Send, n8n or Hermes collects the email, sends it from your mailbox and reports back."
+      actions={via === 'n8n' && <TextButton onClick={() => setGuide((g) => !g)}>{guide ? 'Hide setup' : 'How to connect'}</TextButton>}>
+      <ErrorNotice error={error || box.error} onRetry={box.reload} />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <Select className="w-44" label="Sent by" value={via} onChange={(sendVia) => { set({ sendVia }); setGuide(sendVia === 'n8n'); }}
+          options={[{ value: 'n8n', label: 'n8n' }, { value: 'hermes', label: 'Hermes' }]} />
+        {box.data && <p className="text-xs text-muted">{box.data.last_sent_at ? `Last sent ${new Date(box.data.last_sent_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Nothing has been sent yet'}</p>}
+      </div>
+      {via === 'hermes' && <p className="mt-2 text-xs text-muted">Hermes sends only when its scheduled email job runs (below). If you use n8n for incoming mail, choose n8n here too.</p>}
+      {(guide || (via === 'n8n' && box.data && !box.data.last_sent_at)) && via === 'n8n' && (
+        <ol className="mt-3 list-decimal space-y-1.5 rounded-lg border border-line bg-paper/60 p-3 pl-8 text-sm text-ink/90">
+          <li>{(saved.sendVia || 'hermes') === 'n8n' ? 'n8n is chosen above.' : 'Save this page with n8n chosen.'}</li>
+          <li><a className="font-medium text-brand underline" download="nectaros-send.json" href={sendWorkflow}>Download the sending workflow</a> and import it into your n8n.</li>
+          <li>On <b>Send email</b>, add an SMTP credential (Gmail: smtp.gmail.com, port 465, SSL, app password).</li>
+          <li>On the three NectarOS nodes, use the same header credential and address as your incoming workflow.</li>
+          <li>With several mailboxes, make one copy for each and put its address in <b>Collect approved emails</b>, between the quotes after <code>mailbox</code>.</li>
+          <li>Switch the workflow on. It looks for approved emails every minute.</li>
+        </ol>
+      )}
+      {waiting.length > 0 && (
+        <ul className="mt-3 divide-y divide-line border-t border-line">
+          {waiting.map((m) => (
+            <li key={m.id} className="flex flex-wrap items-center gap-2 py-2.5">
+              <div className="min-w-0 flex-1 basis-56">
+                <p className="break-words text-sm font-medium text-ink">{m.subject || '(no subject)'}</p>
+                <p className="break-words text-xs text-muted">To {m.to.join(', ')}</p>
+                <p className={m.late ? 'text-xs text-rose-700' : 'text-xs text-muted'}>{m.why || 'On its way'}</p>
+              </div>
+              {m.late && <Button size="sm" disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/email/outbox/${m.id}/send-again`))}>Send again</Button>}
+              <Button size="sm" variant="ghost" disabled={busy === m.id} onClick={() => act(m.id, () => api.post(`/api/approvals/${m.id}/complete`, { ok: false, result: { error: 'Cancelled before it was sent' } }))}>Don&apos;t send</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {waiting.some((m) => m.late) && <div className="mt-2"><Notice>Emails approved more than a day ago stay here until you press Send again.</Notice></div>}
     </Card>
   );
 }

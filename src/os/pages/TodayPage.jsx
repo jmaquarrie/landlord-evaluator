@@ -408,11 +408,78 @@ function WeeklySummaryCard() {
   );
 }
 
+const RUN_STATUS = {
+  running: ['Running', 'accent'], waiting: ['Waiting', 'warning'], awaiting_approval: ['Needs your approval', 'warning'], paused: ['Paused', 'neutral'],
+  completed: ['Finished', 'success'], failed: ['Failed', 'danger'], cancelled: ['Cancelled', 'neutral'], expired: ['Ran out of time', 'danger'],
+};
+
+function RunSteps({ title, steps }) {
+  if (!steps.length) return null;
+  return (
+    <div>
+      <Heading size="label" className="mb-0.5">{title}</Heading>
+      <ul className="space-y-1">
+        {steps.map((s) => (
+          <li key={s.key} className="break-words text-xs text-muted">
+            {s.name && <span className={cx('font-medium', s.failed ? 'text-rose-700' : 'text-ink')}>{s.name}{s.text ? ': ' : ''}</span>}
+            {s.text && <LinkedText>{s.text}</LinkedText>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** One recipe that ran: its status, and on opening it what happened, what comes next and any note it left. */
+function RunRow({ run, notices, busy, onClear }) {
+  const [open, setOpen] = useState(false);
+  const [label, tone] = RUN_STATUS[run.status] || [run.status, 'neutral'];
+  return (
+    <li className="py-1.5 first:pt-0 last:pb-0">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex min-h-[44px] w-full items-center gap-2 text-left">
+        <Caret open={open} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium text-ink">{run.recipe_name}</span>
+          <span className="block truncate text-2xs text-muted">{[dayMonth(run.started_at), run.property_name].filter(Boolean).join(' · ')}</span>
+        </span>
+        <Tag tone={tone} className="shrink-0">{label}</Tag>
+      </button>
+      {open && (
+        <div className="space-y-2 pb-1 pl-5">
+          <NoticeList notices={notices} busy={busy} onClear={onClear} />
+          <RunSteps title="What happened" steps={run.done} />
+          <RunSteps title="Coming up" steps={run.next} />
+          {!run.done.length && !run.next.length && <p className="text-xs text-muted">No steps have run yet.</p>}
+          <TextButton href={`#/recipes/runs/${encodeURIComponent(run.id)}`}>Open this run</TextButton>
+        </div>
+      )}
+    </li>
+  );
+}
+
 // Notes a recipe step put on Today. Each stays until it is cleared.
-function RecipeNotices({ notices, onCleared }) {
+function NoticeList({ notices, busy, onClear }) {
+  if (!notices.length) return null;
+  return (
+    <ul className="divide-y divide-line/80">
+      {notices.map((n) => (
+        <li key={n.id} className="flex items-start justify-between gap-2.5 py-1.5 first:pt-0 last:pb-0">
+          <div className="min-w-0 flex-1">
+            <span className="text-sm font-medium text-ink">{n.title}</span>
+            {n.message && <p className="whitespace-pre-line break-words text-xs text-muted"><LinkedText>{n.message}</LinkedText></p>}
+          </div>
+          <Button size="sm" disabled={busy === n.id} aria-label={`Clear ${n.title}`} onClick={() => onClear(n.id)}>Clear</Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The last five recipes to run (F-379), plus notes left by runs older than those. */
+function RecipeRuns({ runs, notices, onCleared }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
-  if (!notices?.length) return null;
+  if (!runs.length && !notices.length) return null;
   const clear = async (id) => {
     setBusy(id);
     setError(null);
@@ -425,22 +492,17 @@ function RecipeNotices({ notices, onCleared }) {
       setBusy(null);
     }
   };
+  const shown = new Set(runs.map((r) => r.id));
+  const loose = notices.filter((n) => !shown.has(n.run_id));
   return (
-    <Card section="From your recipes" title={<span className="inline-flex items-center gap-1.5">From your recipes <Tag tone="accent" className="tabular-nums">{notices.length}</Tag></span>}>
+    <Card section="From your recipes" title="From your recipes" actions={<TextButton href="#/recipes/runs">All runs</TextButton>}>
       <ErrorNotice error={error} />
-      <ul className="divide-y divide-line/80">
-        {notices.map((n) => (
-          <li key={n.id} className="flex items-start justify-between gap-2.5 py-1.5 first:pt-0 last:pb-0">
-            <div className="min-w-0 flex-1">
-              {n.run_id
-                ? <a href={`#/recipes/runs/${encodeURIComponent(n.run_id)}`} className="text-sm font-medium text-ink hover:text-brand hover:underline">{n.title}</a>
-                : <span className="text-sm font-medium text-ink">{n.title}</span>}
-              {n.message && <p className="whitespace-pre-line break-words text-xs text-muted"><LinkedText>{n.message}</LinkedText></p>}
-            </div>
-            <Button size="sm" disabled={busy === n.id} aria-label={`Clear ${n.title}`} onClick={() => clear(n.id)}>Clear</Button>
-          </li>
-        ))}
-      </ul>
+      {runs.length > 0 && (
+        <ul className="divide-y divide-line/80">
+          {runs.map((r) => <RunRow key={r.id} run={r} notices={notices.filter((n) => n.run_id === r.id)} busy={busy} onClear={clear} />)}
+        </ul>
+      )}
+      {loose.length > 0 && <div className={cx(runs.length > 0 && 'mt-2 border-t border-line pt-2')}><NoticeList notices={loose} busy={busy} onClear={clear} /></div>}
     </Card>
   );
 }
@@ -490,7 +552,7 @@ function WeekAheadCard({ items, week, showCalendar }) {
   return (
     <Card
       section="Coming up"
-      title="This week and coming up"
+      title="Tasks and coming up"
       actions={
         <div className="flex items-center gap-2 text-xs font-medium">
           <a href="#/tasks" className="text-brand hover:underline">Tasks</a>
@@ -610,7 +672,7 @@ function Dashboard() {
 
   if (data.loading && !data.data) return <Loading />;
   if (!data.data) return <ErrorNotice error={data.error} onRetry={data.reload} />;
-  const { items, work, emails, runs, notices, waiting } = data.data;
+  const { items, work, emails, runs, notices, waiting, recent = [] } = data.data;
   const { tasks, viewings } = work;
 
   const urgent = items.filter((i) => i.alert);
@@ -662,11 +724,12 @@ function Dashboard() {
         </>}
       </div>
       <ErrorNotice error={data.error} onRetry={data.reload} />
+      <div className="grid items-start gap-3.5 sm:gap-4 lg:grid-flow-col lg:auto-cols-fr">
       <DailyBrief Card={Card} title={BRIEF} filter={filter} count={attention.length} asked={asked}>
         <ul className="divide-y divide-line/80">{attention.map((i) => <DueRow key={i.key} i={i} />)}</ul>
       </DailyBrief>
-
-      <RecipeNotices notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />
+      <RecipeRuns runs={recent} notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />
+      </div>
       <WeekAheadCard items={items.filter((i) => !i.alert)} week={week} showCalendar />
 
       {session.isOwner && <section className="space-y-3">

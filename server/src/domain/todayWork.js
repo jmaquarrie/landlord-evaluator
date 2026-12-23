@@ -3,6 +3,7 @@ import { attentionEmails, attentionRuns, attentionScope, dueItems } from './atte
 import { emailCounts } from './email.js';
 import { listTodayNotices } from './recipes/engine.js';
 import { latestSettings } from './settings.js';
+import { describeStepRun } from '../../../src/lib/stepSummary.js';
 import { calendarDay, weekOf } from '../../../src/lib/calendar.js';
 
 /** Live projects, whether any is behind, and this week's calendar. */
@@ -28,19 +29,67 @@ async function projectWork(db, { ids, propertyId, day, owner }) {
   return work;
 }
 
+const RUN_OPEN = ['running', 'waiting', 'awaiting_approval', 'paused'];
+
+/**
+ * The last recipes to run, each with what it did and what it has still to do (F-379). Practice runs are
+ * left out. What happened is worked out from the steps by fixed wording, not written by AI.
+ */
+export async function recentRuns(db, { ids, propertyId }, limit = 5) {
+  const params = [limit];
+  const where = ['NOT rr.dry_run'];
+  if (ids) where.push(`(rr.property_id IS NULL OR p.entity_id = ANY($${params.push(ids)}))`);
+  if (propertyId) where.push(`rr.property_id = $${params.push(propertyId)}`);
+  const runs = (await db.query(
+    `SELECT rr.id, rr.status, rr.started_at, rr.finished_at, rr.current_step_id, coalesce(r.name, 'Deleted recipe') AS recipe_name,
+            p.name AS property_name, v.snapshot
+       FROM recipe_runs rr LEFT JOIN recipes r ON r.id = rr.recipe_id LEFT JOIN properties p ON p.id = rr.property_id
+       LEFT JOIN recipe_versions v ON v.recipe_id = rr.recipe_id AND v.version = rr.recipe_version
+      WHERE ${where.join(' AND ')} ORDER BY rr.started_at DESC, rr.id LIMIT $1`, params)).rows;
+  if (!runs.length) return [];
+  const all = (await db.query(
+    `SELECT s.*, (SELECT json_agg(json_build_object('to_number', c.to_number, 'status', c.status, 'summary', c.summary, 'duration_sec', c.duration_sec))
+                    FROM call_records c WHERE c.step_run_id = s.id) AS calls
+       FROM recipe_step_runs s WHERE s.run_id = ANY($1) ORDER BY s.created_at, s.item_index NULLS FIRST`, [runs.map((r) => r.id)])).rows;
+  return runs.map(({ snapshot, current_step_id: current, ...run }) => {
+    const steps = snapshot?.steps || [];
+    const named = new Map(steps.map((s) => [s.id, s]));
+    const say = (s) => {
+      const step = named.get(s.step_id);
+      return {
+        key: s.id, name: step?.name || null, failed: s.status === 'failed',
+        text: describeStepRun(s, { stepType: step?.type, stepName: step?.name, calls: s.calls || [] }),
+      };
+    };
+    const mine = all.filter((s) => s.run_id === run.id);
+    const open = RUN_OPEN.includes(run.status);
+    const doing = open ? mine.filter((s) => ['pending', 'running', 'waiting'].includes(s.status)) : [];
+    // Steps not reached yet, in the order written. A recipe that branches may skip some of them.
+    const seen = new Set(mine.map((s) => s.step_id));
+    const at = steps.findIndex((s) => s.id === current);
+    const later = open ? steps.slice(at + 1).filter((s) => !seen.has(s.id)) : [];
+    return {
+      ...run,
+      done: mine.filter((s) => ['succeeded', 'failed'].includes(s.status)).slice(-6).map(say),
+      next: [...doing.map(say), ...later.map((s) => ({ key: s.id, name: s.name || s.id, text: null }))].slice(0, 6),
+    };
+  });
+}
+
 export async function todaySummary(db, access, { entity_id: entityId = null, property_id: propertyId = null } = {}, now = new Date()) {
   const owner = Boolean(access.isOwner);
   const ids = attentionScope(access, entityId);
   const settings = await latestSettings(db);
   const day = calendarDay(now);
   const scope = { ids, propertyId };
-  const [items, work, emails, runs, notices, waiting] = await Promise.all([
+  const [items, work, emails, runs, notices, waiting, recent] = await Promise.all([
     dueItems(db, { access, entityId, propertyId, now, settings }),
     projectWork(db, { ids, propertyId, day, owner }),
     owner ? attentionEmails(db, { ...scope, limit: 500 }) : [],
     owner ? attentionRuns(db, scope) : [],
     owner ? listTodayNotices(db) : [],
     owner ? emailCounts(db, { waiting: 'true', entity_id: entityId, property_id: propertyId }) : null,
+    owner ? recentRuns(db, scope) : [],
   ]);
   return {
     day,
@@ -50,5 +99,6 @@ export async function todaySummary(db, access, { entity_id: entityId = null, pro
     runs: runs.map(({ id, status, recipe_name, property_name, ai_review }) => ({ id, status, recipe_name, property_name, summary: ai_review?.summary || ai_review?.recommendation || null })),
     notices: notices.map(({ id, run_id, title, message }) => ({ id, run_id, title, message })),
     waiting,
+    recent,
   };
 }

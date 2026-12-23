@@ -44,16 +44,6 @@ function monthRange(ym) {
   };
 }
 
-function formatFilterPeriod(from, to) {
-  if (from && to && from.slice(0, 7) === to.slice(0, 7)) {
-    const d = new Date(`${from.slice(0, 7)}-01T00:00:00Z`);
-    if (!Number.isNaN(d.getTime())) {
-      return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-    }
-  }
-  return [from && dayMonth(from), to && dayMonth(to)].filter(Boolean).join(' – ');
-}
-
 function ClickableMonthsChart({ months, onSelectMonth }) {
   const [hoverIdx, setHoverIdx] = useState(null);
   const data = useMemo(
@@ -138,79 +128,6 @@ function ClickableMonthsChart({ months, onSelectMonth }) {
   );
 }
 
-function MonthBankTransactions({ filter, from, to, onClear }) {
-  const [status, setStatus] = useState('');
-  const [q, setQ] = useState('');
-  const [term, setTerm] = useState('');
-  useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t); }, [q]);
-  const key = `${JSON.stringify(filter)}-${from}-${to}-${status}-${term}`;
-  const lines = useLoad(
-    () => api.get('/api/reports/bank-lines', { ...filter, from, to, status: status || undefined, q: term || undefined, limit: 5000 }),
-    `bank-month-${key}`,
-  );
-  const rows = lines.data || [];
-  const inSum = rows.filter((r) => Number(r.amount) > 0).reduce((t, r) => t + Number(r.amount), 0);
-  const outSum = rows.filter((r) => Number(r.amount) < 0).reduce((t, r) => t - Number(r.amount), 0);
-  const label = formatFilterPeriod(from, to);
-
-  return (
-    <Card padded={false}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Tag tone="accent">Filtered: {label}</Tag>
-          <span className="text-xs text-muted">{from} to {to}</span>
-        </div>
-        <Button size="sm" variant="ghost" onClick={onClear}>Clear</Button>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
-        <Input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search description or category"
-          aria-label="Search filtered transactions"
-          className="min-w-0 w-full sm:min-w-[220px] sm:flex-1"
-        />
-        <Select
-          value={status}
-          onChange={setStatus}
-          aria-label="Status"
-          options={[
-            { value: '', label: 'All lines' },
-            { value: 'explained', label: 'Explained' },
-            { value: 'unexplained', label: 'To explain in FreeAgent' },
-          ]}
-        />
-      </div>
-      <div className="px-3 sm:px-4"><ErrorNotice error={lines.error} onRetry={lines.reload} /></div>
-      {lines.loading ? <Loading /> : (
-        <Table
-          rows={rows}
-          empty={<p className="p-6 text-center text-sm text-muted">No bank transactions in FreeAgent for {label}.</p>}
-          columns={[
-            { key: 'dated_on', label: 'Date', render: (t) => <span className="whitespace-nowrap">{dayMonth(t.dated_on)}</span> },
-            { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div className="min-w-[180px]"><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
-            { key: 'category', label: 'Category', render: (t) => t.category || <span className="text-muted">—</span> },
-            { key: 'entity', label: 'Entity', render: (t) => <EntityChip id={t.entity_id} /> },
-            {
-              key: 'status',
-              label: 'In FreeAgent',
-              render: (t) => (Number(t.unexplained_amount) ? (
-                <a href={t.subdomain ? `https://${t.subdomain}.freeagent.com/bank_accounts` : 'https://login.freeagent.com'} target="_blank" rel="noreferrer"><Tag tone="warning">To explain ↗</Tag></a>
-              ) : <Tag tone="success">Explained</Tag>),
-            },
-            { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', Number(t.amount) < 0 ? 'text-ink' : 'text-brand')}>{gbp2(t.amount)}</span> },
-          ]}
-        />
-      )}
-      <div className="flex flex-wrap justify-between gap-2 border-t border-line px-3 py-2 text-xs text-muted sm:px-4">
-        <span>{rows.length} lines · in {gbp2(inSum)} · out {gbp2(outSum)}</span>
-        <span>Showing {label}</span>
-      </div>
-    </Card>
-  );
-}
-
 function Finance({ address }) {
   const session = useSession();
   const filter = entityFilter(session);
@@ -242,9 +159,7 @@ function Finance({ address }) {
   const parts = {
     overview: () => <FinanceOverview filter={filter} period={period} />,
     goals: () => <Goals />,
-    transactions: () => (month
-      ? <MonthBankTransactions filter={filter} from={filterFrom} to={filterTo} onClear={() => navigate('/finance/transactions')} />
-      : <Transactions period={period} filter={filter} />),
+    transactions: () => <Transactions period={period} filter={filter} />,
     bank: () => <BankReconciliation />,
     pnl: () => <ProfitAndLoss period={period} filter={filter} />,
     'balance-sheet': () => <BalanceSheet period={period} filter={filter} />,
@@ -275,7 +190,7 @@ function Finance({ address }) {
   return (
     <>
       <PageHeader title="Finance" info="Mirrored from FreeAgent"
-        actions={['overview', 'transactions', 'reports'].includes(tab.id) && !month && picker} />
+        actions={['overview', 'transactions', 'reports'].includes(tab.id) && picker} />
       <Sections key={tab.id} name={`finance:${tab.id}`} sections={tab.sections} wanted={month ? null : section}>{(part) => parts[part]()}</Sections>
     </>
   );

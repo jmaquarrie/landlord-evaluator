@@ -10,6 +10,7 @@ export const PROPERTY_TABS = [
   { id: 'overview', label: 'Overview', sections: [
     { id: 'floor-plan', label: 'Floor plan', hint: 'Rooms, sizes and condition' },
     { id: 'area', label: 'Area', hint: 'Prices, rents and local rules' },
+    { id: 'projects', label: 'Projects', hint: 'Every project at this property' },
     { id: 'overview', label: 'Overview', main: true },
   ] },
   { id: 'tenancy', label: 'Tenancy', sections: [
@@ -22,7 +23,8 @@ export const PROPERTY_TABS = [
     { id: 'value', label: 'Value', hint: 'Valuations, equity and base cost' },
     { id: 'loans', label: 'Loans', hint: 'Rates and when they end' },
     { id: 'insurance', label: 'Insurance', hint: 'Policies and renewals' },
-    { id: 'invoices', label: 'Invoices', hint: 'Invoices and service charges' },
+    { id: 'service-charges', label: 'Service charges', hint: 'Demands, due dates and their papers' },
+    { id: 'invoices', label: 'Invoices', hint: 'Sent and owed' },
     { id: 'money', label: 'Income and costs', hint: 'What came in and went out', open: true },
   ] },
   { id: 'documents', label: 'Documents', sections: [{ id: 'documents', label: 'Documents', main: true }] },

@@ -8,6 +8,7 @@ import { KINDS } from '../../../src/lib/captures.js';
 import { fixedTermsApply } from '../../../src/lib/rentalLaw.js';
 import { agentAttention } from './agentWatch.js';
 import { rentalAttention } from './rentalLaw.js';
+import { outbox } from './outbox.js';
 import { reconciliation } from './freeagent.js';
 import { followUps } from './prospecting.js';
 import { latestSettings } from './settings.js';
@@ -63,7 +64,7 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
   };
   const unsold = "(p.id IS NULL OR p.status <> 'sold')";
 
-  const [compliance, tasks, loans, insurance, entities, tenancies, repairs, contacts, payments, scans, legal, agents, empty] = await Promise.all([
+  const [compliance, tasks, loans, insurance, entities, tenancies, repairs, contacts, payments, scans, legal, agents, empty, outgoing] = await Promise.all([
     rows(`SELECT c.id, c.property_id, c.rule_key, c.next_due, c.status, c.created_at, c.updated_at, p.name AS property_name, p.entity_id
             FROM compliance_items c JOIN properties p ON p.id = c.property_id
            WHERE p.status <> 'sold' AND c.status <> 'not_needed' AND (c.status = 'missing' OR c.next_due <= $1)`,
@@ -113,6 +114,7 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
                    AND (t.start_on <= $1 OR (t.start_on IS NULL AND t.status <> 'upcoming')) AND (t.ended_on IS NULL OR t.ended_on >= $1))
              AND (p.status <> 'let' OR EXISTS (SELECT 1 FROM tenancies t WHERE t.property_id = p.id))`,
       { entity: 'p.entity_id', property: 'p.id' }, [on]) : [],
+    owner && !entityId && !propertyId ? outbox(db, { now: +new Date(now) }) : null,
   ]);
 
   const labels = Object.fromEntries((cfg.compliance_rules || []).map((r) => [r.key, r.label]));
@@ -229,6 +231,12 @@ export async function dueItems(db, { access, entityId = null, propertyId = null,
   for (const a of agents) {
     add('agent_watch', 'contact', a, {
       key: `agent_watch:${a.id}`, due_on: null, title: a.title, detail: a.detail, href: '#/finance/agents', tone: a.silent ? 'danger' : 'warning', alert: true, open: 'Open questions',
+    });
+  }
+  for (const m of (outgoing?.waiting || []).filter((x) => x.late)) {
+    add('email_unsent', 'approvals', m, {
+      key: `email_unsent:${m.id}`, due_on: null, title: `Email not sent · ${m.to.join(', ')}`, detail: m.why,
+      href: '#/settings/email', tone: 'danger', alert: true, open: 'Fix sending',
     });
   }
   for (const s of scans) {

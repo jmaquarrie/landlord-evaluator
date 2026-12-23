@@ -1212,6 +1212,9 @@ function DraftWithAiModal({ onClose, onDrafted }) {
     'Email 3 roofers for a quote on 12 Sample Street, wait 2 days for replies, call anyone who has not replied, then ask me to approve the best quote.',
     '14 days before a gas safety certificate expires, email the tenant and gas engineer with proposed timeslots, hold a tentative slot, and ask me to confirm.',
     'When a guest calls the cottage number asking about check-in or Wi-Fi, reply with property notes and log the call on the property file.',
+    '60 days before a fixed term ends, ask the letting agent for the current market rent and the tenant’s plans, wait 7 days, then ask me whether to renew, raise the rent or give notice.',
+    'When a tenant reports a repair by email, create a maintenance task, ask 2 contractors for a price, chase after 2 days, and ask me to approve one.',
+    '30 days before landlord insurance renews, email the broker for 3 quotes, wait 5 days for replies, compare them, and put the cheapest matching cover on Today for me to approve.',
   ];
 
   const submit = async (e) => {
@@ -1259,7 +1262,7 @@ function DraftWithAiModal({ onClose, onDrafted }) {
         />
         <div className="space-y-1.5">
           <div className="text-xs font-medium text-muted">Example prompts</div>
-          <div className="flex flex-col gap-1.5">
+          <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
             {examples.map((ex, i) => (
               <button
                 key={i}

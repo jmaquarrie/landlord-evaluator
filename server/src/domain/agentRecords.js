@@ -16,7 +16,7 @@ const catalogue = {
   companies: ['company','name kind website email phone address notes tags'],
   projects: ['project','name stage','entity_id property_id','description startOn','entity_id'],
   tasks: ['task','name stage description owner_contact_id due_on priority work_state tags parent_id depends_on checklist done_at','project_id'],
-  properties: ['property','name address postcode uprn nation tenure strategy letting_agent_id','entity_id acquired_on'],
+  properties: ['property','name address postcode uprn nation tenure strategy letting_agent_id property_type beds bathrooms receptions floor_area furnishing parking outside_space council_tax_band','entity_id acquired_on'],
   entities: ['entity','name notes company_number accounts_due confirmation_due','kind'],
   people: ['person','name email phone notes'],
   deals: ['deal','','','address postcode askingPrice beds baths notes','address'],
@@ -26,6 +26,7 @@ const catalogue = {
   loans: ['loan','lender product balance rate rate_type fixed_until term_end notes monthly_payment','entity_id property_id','','entity_id'],
   insurance: ['insurance policy','insurer policy_number renews_on sum_insured rebuild_cost premium notes','entity_id property_id','','entity_id'],
   'property-visits': ['visit','visited_on notes','property_id'],
+  'service-charges': ['service charge','charged_by kind reference amount period_from period_to due_on paid_on notes','property_id'],
   valuations: ['valuation','valued_on amount source notes','property_id'],
   goals: ['goal','label target start_value start_on target_on notes','entity_id metric'],
   'project-budget': ['budget line','category description amount capital_or_revenue','project_id'],
@@ -71,7 +72,7 @@ function pathFor(type,row) {
 function describe(def,row) {
   const fields = {...select(row,def.create),...select(row.data || {},def.data)};
   const label = fields.name || fields.title || fields.address || fields.label || fields.lender ||
-    fields.insurer || fields.rule_key || fields.category || fields.summary || fields.body || def.label;
+    fields.insurer || fields.charged_by || fields.rule_key || fields.category || fields.summary || fields.body || def.label;
   return {id:row.id,label:String(label).slice(0,160),path:pathFor(def.type,row),revision:revision(row),fields};
 }
 

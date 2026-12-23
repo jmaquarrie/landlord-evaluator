@@ -117,6 +117,15 @@ export const NOTIFICATION_TYPES = [
     tone: 'warning',
   },
   {
+    id: 'email_unsent',
+    label: 'Approved emails not sent',
+    shortLabel: 'Not sent',
+    description: 'An email you approved that n8n or Hermes has not reported as sent.',
+    group: 'comms',
+    ownerOnly: true,
+    tone: 'danger',
+  },
+  {
     id: 'agent_watch',
     label: 'Questions for letting agents',
     shortLabel: 'Agent',
