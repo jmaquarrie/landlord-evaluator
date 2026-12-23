@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCENTS, DEFAULT_APPEARANCE, MENUS, appearanceVars, resolveAppearance } from './appearance.js';
+import { ACCENTS, DEFAULT_APPEARANCE, MENUS, SCHEMES, appearanceVars, resolveAppearance, schemeOf } from './appearance.js';
 import { DARK, HUES, LIGHT, channels } from './themeColours.js';
 
 const light = (hex) => {
@@ -40,6 +40,15 @@ describe('appearance', () => {
     expect(resolveAppearance({ accent: 'blue' }).mode).toBe('light');
     expect(resolveAppearance({ mode: 'device' }).mode).toBe('device');
     expect(resolveAppearance({ mode: 'sepia' }).mode).toBe('light');
+  });
+
+  it('offers schemes made only of colours on the list, starting with the default', () => {
+    for (const { id, accent, menu } of SCHEMES) {
+      expect(resolveAppearance({ accent, menu })).toEqual({ ...DEFAULT_APPEARANCE, accent, menu });
+      expect(schemeOf({ accent, menu })).toBe(id);
+    }
+    expect(schemeOf(DEFAULT_APPEARANCE)).toBe('classic');
+    expect(schemeOf({ accent: 'blue', menu: 'plum' })).toBe(null);
   });
 
   it('falls back to the default for anything it does not know', () => {

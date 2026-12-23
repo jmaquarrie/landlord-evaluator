@@ -2,7 +2,7 @@
 // Each choice shows straight away and is saved to your account, so it follows you to other devices.
 import { useState } from 'react';
 import { Button, Card, Chip, Field, Segmented, Toggle } from '../../components/ui.jsx';
-import { ACCENTS, DEFAULT_APPEARANCE, FONTS, MENUS, MODES, TEXT_SIZES, applyAppearance, savedAppearance } from '../../lib/appearance.js';
+import { ACCENTS, DEFAULT_APPEARANCE, FONTS, MENUS, MODES, SCHEMES, TEXT_SIZES, applyAppearance, savedAppearance, schemeOf } from '../../lib/appearance.js';
 import { ErrorNotice } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
@@ -13,6 +13,22 @@ function Swatches({ options, value, onChange, colour }) {
         <Chip key={o.id} active={value === o.id} onClick={() => onChange(o.id)}>
           <span className="h-3.5 w-3.5 rounded-full border border-ink/25" style={{ background: o[colour] }} aria-hidden="true" />
           {o.label}
+        </Chip>
+      ))}
+    </div>
+  );
+}
+
+/** Both colours of each scheme in one dot: menu on the left, key colour on the right. */
+function Schemes({ look, onChange }) {
+  const colour = (list, id, key) => list.find((o) => o.id === id)[key];
+  return (
+    <div className="flex flex-wrap gap-2">
+      {SCHEMES.map(({ id, label, accent, menu }) => (
+        <Chip key={id} active={schemeOf(look) === id} onClick={() => onChange({ accent, menu })}>
+          <span className="h-3.5 w-3.5 rounded-full border border-ink/25" aria-hidden="true"
+            style={{ background: `linear-gradient(90deg, ${colour(MENUS, menu, 'main')} 50%, ${colour(ACCENTS, accent, 'bright')} 50%)` }} />
+          {label}
         </Chip>
       ))}
     </div>
@@ -45,6 +61,7 @@ export default function AppearanceSettings({ children }) {
         actions={<Button size="sm" disabled={standard} onClick={() => change(DEFAULT_APPEARANCE)}>Reset to default</Button>}>
         <div className="space-y-4">
           <Field label="Light or dark"><Segmented value={look.mode} onChange={(mode) => change({ mode })} options={MODES.map((m) => ({ value: m.id, label: m.label }))} /></Field>
+          <Field label="Colour scheme" hint="Sets the key and menu colours together. You can still change either one below."><Schemes look={look} onChange={change} /></Field>
           <Field label="Key colour"><Swatches options={ACCENTS} value={look.accent} onChange={(accent) => change({ accent })} colour="bright" /></Field>
           <Field label="Menu colour"><Swatches options={MENUS} value={look.menu} onChange={(menu) => change({ menu })} colour="main" /></Field>
           <Field label="Font">
