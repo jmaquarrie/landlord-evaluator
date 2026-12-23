@@ -323,3 +323,120 @@ describe('recipe logs and what needs attention', () => {
     expect(clean(none, 'Ring +44 7700 900123')).toBe('Ring [phone]');
   });
 });
+
+describe('changing records', () => {
+  const EDITS = ['properties', 'compliance', 'tenancies', 'loans', 'insurance', 'valuations', 'projects', 'tasks', 'deals', 'contacts', 'companies'];
+  const rowOf = async (table, id) => (await db.query(`SELECT * FROM ${table} WHERE id = $1`, [id])).rows[0];
+
+  it('is off for every key until chosen, and only for records the key can read', async () => {
+    const k = await newKey();
+    expect(k.edits).toEqual([]);
+    const a = await agent(k);
+    expect(await a.tools()).not.toContain('change_record');
+    await a.close();
+    // Asking for the tool by name gets nowhere either.
+    const r = await raw(auth(k), { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'change_record', arguments: { type: 'properties', id: here.id, fields: { name: 'X' } } } });
+    expect(r.body).toMatch(/not found|isError":true/i);
+    expect((await rowOf('properties', here.id)).name).toBe('12 Sample Street');
+    const body = { name: 'X', areas: ['portfolio'], entity_ids: [mine.id], days: 30, password: PASSWORD };
+    for (const edits of [['tasks'], ['entities'], ['transactions'], ['users'], ['constructor']]) expect((await call('POST', '/api/mcp/keys', { ...body, edits })).status, edits[0]).toBe(400);
+    expect((await call('GET', '/api/mcp')).body.edits.map((e) => e.id).sort()).toEqual([...EDITS].sort());
+  });
+
+  it('is chosen one kind of record at a time, and can be taken away', async () => {
+    const k = await newKey({ edits: ['tasks'] });
+    const a = await agent(k);
+    expect(await a.tools()).toEqual(expect.arrayContaining(['add_record', 'change_record']));
+    expect(Object.keys((await a.use('about')).can_change)).toEqual(['tasks']);
+    const task = (await a.use('list_records', { type: 'tasks' })).records[0];
+    const done = await a.use('change_record', { type: 'tasks', id: task.id, fields: { priority: 'high', due_on: '2027-01-05' } });
+    expect(done).toMatchObject({ record: { priority: 'high', due_on: '2027-01-05' }, was: { priority: 'normal', due_on: null } });
+    expect((await db.query("SELECT actor, action FROM audit_log WHERE record_id = $1 ORDER BY id DESC LIMIT 1", [task.id])).rows[0]).toEqual({ actor: 'agent: Test agent', action: 'update' });
+    expect((await a.use('change_record', { type: 'properties', id: here.id, fields: { name: 'X' } })).error).toBeTruthy();
+    const read = { areas: k.areas, entity_ids: k.entity_ids, password: PASSWORD };
+    expect((await call('PUT', `/api/mcp/keys/${k.id}`, read)).body.edits).toEqual([]);
+    expect((await a.use('change_record', { type: 'tasks', id: task.id, fields: { priority: 'low' } })).error).toBeTruthy();
+    expect((await rowOf('tasks', task.id)).priority).toBe('high');
+    await a.close();
+  });
+
+  it('keeps to the key’s owners, whatever it names', async () => {
+    const a = await agent(await newKey({ edits: EDITS }));
+    const theirTask = (await db.query('SELECT t.id, t.project_id FROM tasks t JOIN projects p ON p.id = t.project_id WHERE p.entity_id = $1', [theirs.id])).rows[0];
+    for (const [tool, args] of [
+      ['change_record', { type: 'properties', id: there.id, fields: { name: 'X' } }],
+      ['change_record', { type: 'tasks', id: theirTask.id, fields: { name: 'X' } }],
+      ['add_record', { type: 'tasks', fields: { project_id: theirTask.project_id, name: 'X' } }],
+      ['add_record', { type: 'properties', fields: { entity_id: theirs.id, name: 'X' } }],
+      ['add_record', { type: 'projects', fields: { entity_id: mine.id, property_id: there.id, name: 'X' } }],
+      ['add_record', { type: 'loans', fields: { entity_id: mine.id, property_id: there.id, lender: 'X' } }],
+      ['add_record', { type: 'tenancies', fields: { property_id: there.id } }],
+      ['change_record', { type: 'properties', id: here.id, fields: { entity_id: theirs.id } }],
+    ]) expect((await a.use(tool, args)).error, JSON.stringify(args)).toBeTruthy();
+    expect((await rowOf('properties', there.id)).name).toBe('99 Hidden Road');
+    const deal = await post('/api/deals', { entity_id: theirs.id, stage: 'Lead', data: { address: '99 Hidden Road' } });
+    expect((await a.use('change_record', { type: 'deals', id: deal.id, fields: { askingPrice: 1 } })).error).toBeTruthy();
+    await a.close();
+  });
+
+  it('takes only listed fields with sensible values', async () => {
+    const a = await agent(await newKey({ edits: EDITS }));
+    for (const fields of [{ custom: 'x' }, { letting_agent_id: 'x' }, { freeagent_ref: 'x' }, { id: 'x' }, { __proto__x: 'x' }, { constructor: 'x' }, { beds: 'three' }, { beds: 1.5 }, { purchase_price: -1 }, { acquired_on: '2026-02-30' }, { nation: 'france' }, { name: '' }, { name: null }, { name: 'a\u0000b' }, { name: 'x'.repeat(201) }, {}])
+      expect((await a.use('change_record', { type: 'properties', id: here.id, fields })).error, JSON.stringify(fields)).toBeTruthy();
+    expect((await a.use('add_record', { type: 'compliance', fields: { property_id: here.id, rule_key: 'made_up' } })).error).toMatch(/use one of/);
+    expect((await a.use('add_record', { type: 'tasks', fields: { name: 'No project' } })).error).toMatch(/project_id/);
+    // Without Money it can't see a price, so it can't set one.
+    const b = await agent(await newKey({ areas: ['portfolio'], edits: ['properties'] }));
+    expect((await b.use('change_record', { type: 'properties', id: here.id, fields: { purchase_price: 5 } })).error).toMatch(/can't be changed/);
+    expect((await b.use('change_record', { type: 'properties', id: here.id, fields: { beds: 3 } })).record.beds).toBe(3);
+    await a.close(); await b.close();
+  });
+
+  it('adds each kind of record it is allowed', async () => {
+    const a = await agent(await newKey({ edits: EDITS }));
+    const add = async (type, fields) => { const r = await a.use('add_record', { type, fields }); expect(r.error, `${type} ${r.error}`).toBeUndefined(); return r.record; };
+    const link = { entity_id: mine.id, property_id: here.id };
+    const project = await add('projects', { ...link, name: 'New bathroom' });
+    const task = await add('tasks', { project_id: project.id, name: 'Get quotes', done_at: '2026-01-05' });
+    await add('tasks', { project_id: project.id, parent_id: task.id, name: 'Ring round' });
+    await add('properties', { entity_id: mine.id, name: '14 Sample Street' });
+    await add('compliance', { property_id: here.id, rule_key: 'epc', last_done: '2026-01-01' });
+    await add('tenancies', { property_id: here.id, tenants: ['Sam Sample'], rent: 700, start_on: '2026-01-01' });
+    await add('loans', { ...link, lender: 'Sample Bank', balance: 50000, rate: 4.5 });
+    await add('insurance', { ...link, insurer: 'Sample Insurer' });
+    await add('valuations', { property_id: here.id, valued_on: '2026-01-01', amount: 150000 });
+    const company = await add('companies', { name: 'Sample Agents' });
+    await add('contacts', { name: 'Pat Sample', company_id: company.id, email: 'pat@example.test' });
+    const deal = await add('deals', { address: '20 Sample Street', askingPrice: 90000 });
+    expect((await rowOf('deals', deal.id)).data).toMatchObject({ id: deal.id, stage: 'Lead', address: '20 Sample Street' });
+    const moved = await a.use('change_record', { type: 'deals', id: deal.id, fields: { stage: 'Viewed' } });
+    expect(moved.record.stage).toBe('Viewed');
+    expect((await rowOf('deals', deal.id)).data).toMatchObject({ stage: 'Viewed', decisions: [{ from: 'Lead', to: 'Viewed' }] });
+    // Dropping one would delete its files two weeks later.
+    expect((await a.use('change_record', { type: 'deals', id: deal.id, fields: { stage: 'Dropped' } })).error).toMatch(/Only a person/);
+    await a.close();
+  });
+
+  it('can’t redirect a message or set one going', async () => {
+    const a = await agent(await newKey({ edits: EDITS }));
+    const c = await post('/api/contacts', { name: 'Alex Sample', phone: '07700 900456' });
+    expect((await a.use('change_record', { type: 'contacts', id: c.id, fields: { phone: '07700 900999' } })).error).toMatch(/Only a person/);
+    expect((await a.use('change_record', { type: 'contacts', id: c.id, fields: { phone: null } })).error).toMatch(/Only a person/);
+    expect((await a.use('change_record', { type: 'contacts', id: c.id, fields: { do_not_call: false } })).error).toBeTruthy();
+    expect((await a.use('change_record', { type: 'contacts', id: c.id, fields: { email: 'alex@example.test' } })).record.email).toBe('alex@example.test');
+    expect((await a.use('change_record', { type: 'contacts', id: c.id, fields: { email: 'other@example.test' } })).error).toMatch(/Only a person/);
+    const r = await createRecipe(db, { name: 'Ring the plumber', enabled: true, trigger: { kind: 'manual' }, steps: [{ id: 'ring', type: 'call.place', name: 'Ring', config: { to: '07700900456', goal: 'Hello' }, next: null }] }, { actor: 'test' });
+    expect((await a.use('change_record', { type: 'contacts', id: c.id, fields: { trades: ['plumber'] } })).error).toMatch(/Ring the plumber/);
+    expect((await a.use('add_record', { type: 'contacts', fields: { name: 'X', phone: '07700 900999' } })).error).toMatch(/Ring the plumber/);
+    await db.query('UPDATE recipes SET enabled = false WHERE id = $1', [r.id]);
+    expect((await a.use('change_record', { type: 'contacts', id: c.id, fields: { trades: ['plumber'] } })).record.trades).toEqual(['plumber']);
+    await a.close();
+  });
+
+  it('stops after a day’s worth of changes', async () => {
+    const a = await agent(await newKey({ name: 'Busy agent', edits: ['properties'] }));
+    await db.query("INSERT INTO audit_log (actor, action, record_type, record_id) SELECT 'agent: Busy agent', 'update', 'properties', 'x' FROM generate_series(1, 200)");
+    expect((await a.use('change_record', { type: 'properties', id: here.id, fields: { beds: 2 } })).error).toMatch(/changes in a day/);
+    await a.close();
+  });
+});

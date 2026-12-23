@@ -2,8 +2,9 @@
 // assistant can never give itself or anyone else a key.
 //   GET /api/mcp   PUT /api/mcp {enabled}   POST /api/mcp/keys   PUT and DELETE /api/mcp/keys/:id
 import { forbidden, requireOwner } from '../domain/access.js';
-import { checkLoginRate, clearLoginFailures, recordLoginFailure, verifyPassword } from '../domain/auth.js';
+import { clearLoginFailures, takeTry, verifyPassword } from '../domain/auth.js';
 import { HttpError, badRequest } from '../domain/errors.js';
+import { EDIT_LIST } from '../mcp/edit.js';
 import { AREAS, MAX_DAYS, changeKey, createKey, isEnabled, listKeys, revokeKey, setEnabled } from '../mcp/keys.js';
 import { accessOf } from './records.js';
 
@@ -15,7 +16,7 @@ export default async function mcpRoutes(app, { db }) {
     if (!req.user || accessOf(req).automation) throw forbidden('Sign in as an owner to manage outside agents.');
     return req.user;
   };
-  const status = async () => ({ ...app.mcp, enabled: await isEnabled(db), keys: await listKeys(db), areas: AREAS, maxDays: MAX_DAYS });
+  const status = async () => ({ ...app.mcp, enabled: await isEnabled(db), keys: await listKeys(db), areas: AREAS, edits: EDIT_LIST, maxDays: MAX_DAYS });
 
   app.get('/api/mcp', async (req) => { owner(req); return status(); });
   app.put('/api/mcp', async (req) => {
@@ -28,11 +29,8 @@ export default async function mcpRoutes(app, { db }) {
   const withPassword = async (req) => {
     const user = owner(req);
     const attempts = `mcp:${user.email}`;
-    if (!checkLoginRate(attempts)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
-    if (!(await verifyPassword(req.body?.password, user.password_hash))) {
-      recordLoginFailure(attempts);
-      throw forbidden("That isn't your password.");
-    }
+    if (!takeTry(attempts)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
+    if (!(await verifyPassword(req.body?.password, user.password_hash))) throw forbidden("That isn't your password.");
     clearLoginFailures(attempts);
     return user;
   };

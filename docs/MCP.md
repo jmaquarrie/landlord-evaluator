@@ -1,7 +1,7 @@
-# Read-only access for outside agents (MCP)
+# Access for outside agents (MCP)
 
 Lets an AI agent outside your network look things up in NectarOS using the Model Context Protocol. It can
-only read. This is separate from the [Hermes connector](../connectors/hermes-mcp/README.md), which runs on
+only read, unless you choose kinds of record it may change. This is separate from the [Hermes connector](../connectors/hermes-mcp/README.md), which runs on
 your own network with the powerful `API_TOKEN` and can propose changes. Never expose that one.
 
 ## How it is kept apart
@@ -10,7 +10,8 @@ your own network with the powerful `API_TOKEN` and can propose changes. Never ex
   API and sign-in stay on `PORT` and are not served there.
 - It accepts only keys made in **Settings › Outside agents**. Sign-ins and `API_TOKEN` don't work on it, and its keys
   don't work on the app.
-- Each tool runs in a read-only database transaction, and there are no tools that change anything.
+- Reading tools run in a read-only database transaction. The two tools that change records exist only on a key you
+  allowed them on, and what they can touch is listed in `server/src/mcp/edit.js`.
 - Shared fields are listed one by one in `server/src/mcp/data.js`. New database columns are private until added.
 
 It runs in the same process and uses the same database login as the app. A flaw in Node or a library could
@@ -19,7 +20,7 @@ therefore reach further than these rules. Keep the server updated, and put a tun
 ## Keys
 
 Use one for each agent. A key covers the owners (entities) and areas you tick, and runs out within a year. It is
-shown once and stored as a hash. Making one needs your password. **Change access** alters what a key can read without
+shown once and stored as a hash. Making one needs your password. **Change access** alters what a key can read and change without
 replacing it, and needs your password too. Cancelling it, or switching off **Allow outside
 agents**, works on the next request. A key also stops if the owner who made it loses access.
 
@@ -46,10 +47,30 @@ fields, people's income and archived records. Names you typed for tasks, project
 
 What an agent reads is sent to whichever company runs it, and NectarOS can't take it back. Share the least that works.
 
+## Letting an agent change records
+
+Off for every key until you choose. When making a key, or with **Change access**, tick each kind of record it may add and
+change: properties, certificates, tenancies, insurance, loans, valuations, projects, tasks, deals, contacts or companies.
+Each needs the area that reads it, and only fields the key can read can be set, so without **Money** it can't set a price.
+
+It can never:
+
+- send, approve or start anything, or change recipes, settings, people's access or files
+- delete or archive, drop a deal, or bring a dropped one back (a dropped deal's files are deleted after two weeks)
+- move a record to another owner, or touch owners, bank lines or FreeAgent
+- replace a phone number, email or website that is already there, or clear **do not call**. Your next message could go to someone else
+- confirm that a purchase or refinance has completed
+
+Contacts, companies, properties, certificates, tenancies, insurance and loans feed recipes. While any recipe that is
+switched on, or part way through, calls or texts without asking you first, agents can't change those, and are told which recipe it is.
+
+Every change is in **History** as `agent: ` and the key's name, with what was there before. A key can make 200 changes a day.
+An agent can be misled by text it reads, so allow only the kinds you need.
+
 ## Tools
 
 `about` (what the key covers), `list_records` and `get_record`. With Money, `profit_and_loss`. With Needs your attention,
-`needs_attention`. With Recipe logs, `list_recipe_runs` and `get_recipe_run`. None of them can approve, start or stop anything. Up to 50 records at a
+`needs_attention`. With Recipe logs, `list_recipe_runs` and `get_recipe_run`. With kinds of record it may change, `add_record` and `change_record`. None of them can approve, start or stop anything. Up to 50 records at a
 time and 60 requests a minute for each key. Every request is in **History › Logs** for 24 hours, and each key shows
 when it was last used.
 

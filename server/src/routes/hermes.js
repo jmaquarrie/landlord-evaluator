@@ -89,6 +89,10 @@ function proxyRequest(targetUrl, method, headers, bodyBuf) {
 
 export default async function hermesRoutes(app, { db, storage = null, fetchImpl = fetch, env = process.env }) {
   const owner = (req) => requireOwner(accessOf(req));
+  const personOnly = (req) => {
+    owner(req);
+    if (accessOf(req).automation) throw forbidden('Sign in to do this.');
+  };
 
   app.get('/api/hermes/config', async (req) => {
     owner(req);
@@ -97,7 +101,7 @@ export default async function hermesRoutes(app, { db, storage = null, fetchImpl 
   });
 
   app.put('/api/hermes/connections/:id/key', async (req) => {
-    owner(req);
+    personOnly(req);
     return setKey(db, req.params.id, req.body?.key ? String(req.body.key).trim() : '');
   });
 
@@ -195,10 +199,6 @@ export default async function hermesRoutes(app, { db, storage = null, fetchImpl 
     res.end();
   });
 
-  const personOnly = (req) => {
-    owner(req);
-    if (accessOf(req).automation) throw forbidden('Sign in to do this.');
-  };
   app.post('/api/hermes/conversations/:id/stop', async (req) => {
     personOnly(req);
     return stopChat(req.params.id);

@@ -4,8 +4,8 @@
 // Then: POST /api/auth/login returns a session token for "Authorization: Bearer <token>".
 // Owners manage users and their per-entity access under /api/users.
 import {
-  checkLoginRate, checkSignIn, clearLoginFailures, createSession, createSignInLink, endOtherSessions, endSession, hashPassword,
-  publicUser, recordLoginFailure, redeemSignInLink, usersExist, validatePreferencesPatch, verifyPassword,
+  checkSignIn, clearLoginFailures, createSession, createSignInLink, endOtherSessions, endSession, hashPassword,
+  publicUser, redeemSignInLink, takeTry, usersExist, validatePreferencesPatch, verifyPassword,
 } from '../domain/auth.js';
 import { setting } from '../domain/settings.js';
 import { forbidden, requireOwner } from '../domain/access.js';
@@ -38,6 +38,17 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
   // and that site would then be sent the way in.
   const linksOn = async () => !!env.SIGN_IN_WEBHOOK_URL && !!env.PUBLIC_URL?.trim() && ((await setting(db, 'sign_in')) || {}).magicLinks === true;
 
+  // Ten wrong passwords for one email, or a hundred from one address trying many emails.
+  const signIn = async (req, email) => {
+    const from = `from:${req.ip}`;
+    if (!takeTry(from, 100) || !takeTry(email)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
+    const user = await checkSignIn(db, email, req.body?.password);
+    if (!user) throw new HttpError(401, 'Wrong email or password');
+    clearLoginFailures(email);
+    clearLoginFailures(from);
+    return user;
+  };
+
   app.get('/api/auth/status', async (req) => ({
     usersExist: await usersExist(db),
     signedIn: req.user ? publicUser(req.user) : null,
@@ -48,8 +59,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
   app.post('/api/auth/link', async (req) => {
     if (!(await linksOn())) throw new HttpError(404, 'Sign-in links are not switched on');
     const email = cleanEmail(req.body?.email);
-    if (!checkLoginRate(`link:${email}`)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
-    recordLoginFailure(`link:${email}`); // counts requests, so a flood of links is slowed too
+    if (!takeTry(`link:${email}`)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.'); // a flood of links is slowed too
     const user = EMAIL.test(email) && (await db.query('SELECT * FROM users WHERE email = $1 AND NOT disabled', [email])).rows[0];
     if (user) {
       const cfg = (await setting(db, 'sign_in')) || {};
@@ -81,10 +91,16 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
     if (await usersExist(db)) throw new HttpError(409, 'Already set up: sign in instead');
     const { email, name, password } = req.body || {};
     if (!EMAIL.test(cleanEmail(email)) || !name) throw badRequest('email and name are required');
-    const user = (await db.query(
-      `INSERT INTO users (id, email, name, role, password_hash) VALUES ($1, $2, $3, 'owner', $4) RETURNING *`,
-      [newId(), cleanEmail(email), name, await hashPassword(password)],
-    )).rows[0];
+    const hash = await hashPassword(password);
+    // Two people setting up at the same moment must not both become the owner.
+    const user = await db.transaction(async (tx) => {
+      await tx.query('LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE');
+      if (await usersExist(tx)) throw new HttpError(409, 'Already set up: sign in instead');
+      return (await tx.query(
+        `INSERT INTO users (id, email, name, role, password_hash) VALUES ($1, $2, $3, 'owner', $4) RETURNING *`,
+        [newId(), cleanEmail(email), name, hash],
+      )).rows[0];
+    });
     await audit(db, { actor: user.email, action: 'setup', recordType: 'users', recordId: user.id });
     reply.code(201);
     return { token: await createSession(db, user.id), user: publicUser(user) };
@@ -92,13 +108,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
 
   app.post('/api/auth/login', async (req) => {
     const email = cleanEmail(req.body?.email);
-    if (!checkLoginRate(email)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
-    const user = await checkSignIn(db, email, req.body?.password);
-    if (!user) {
-      recordLoginFailure(email);
-      throw new HttpError(401, 'Wrong email or password');
-    }
-    clearLoginFailures(email);
+    const user = await signIn(req, email);
     return { token: await createSession(db, user.id), user: publicUser(user) };
   });
 
@@ -123,13 +133,7 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
 
   app.post('/api/auth/switch', async (req, reply) => {
     const email = cleanEmail(req.body?.email);
-    if (!checkLoginRate(email)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
-    const user = await checkSignIn(db, email, req.body?.password);
-    if (!user) {
-      recordLoginFailure(email);
-      throw new HttpError(401, 'Wrong email or password');
-    }
-    clearLoginFailures(email);
+    const user = await signIn(req, email);
     const token = await createSession(db, user.id);
     const oldToken = req.headers.authorization?.replace(/^Bearer /, '');
     if (oldToken && req.user) await endSession(db, oldToken);
@@ -189,11 +193,8 @@ export default async function authRoutes(app, { db, env = process.env, fetchImpl
   app.post('/api/auth/password', async (req) => {
     if (!req.user) throw badRequest('Sign in as a user to change a password');
     const tries = `password:${req.user.id}`;
-    if (!checkLoginRate(tries)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
-    if (!(await verifyPassword(req.body?.current, req.user.password_hash))) {
-      recordLoginFailure(tries);
-      throw new HttpError(401, 'Current password is wrong');
-    }
+    if (!takeTry(tries)) throw new HttpError(429, 'Too many attempts. Try again in 15 minutes.');
+    if (!(await verifyPassword(req.body?.current, req.user.password_hash))) throw new HttpError(401, 'Current password is wrong');
     clearLoginFailures(tries);
     await db.query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [req.user.id, await hashPassword(req.body?.next)]);
     // Anyone else signed in as this person is signed out. This device stays signed in.

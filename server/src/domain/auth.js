@@ -37,7 +37,7 @@ export async function checkSignIn(db, email, password) {
 }
 
 /** Compares two secrets without the time it takes giving anything away. */
-export const sameSecret = (a, b) => timingSafeEqual(createHash('sha256').update(String(a)).digest(), createHash('sha256').update(String(b)).digest());
+export const sameSecret = (a, b) => Boolean(a && b) && timingSafeEqual(createHash('sha256').update(String(a)).digest(), createHash('sha256').update(String(b)).digest());
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
@@ -234,6 +234,16 @@ export function recordLoginFailure(email) {
   const f = failures.get(email);
   if (!f || now - f.since > 15 * 60000) failures.set(email, { since: now, count: 1 });
   else f.count++;
+}
+/**
+ * Counts a try before the password is checked, so a burst sent at once can't slip past the limit.
+ * A right password clears it. Returns false when there have been too many.
+ */
+export function takeTry(name, max = 10) {
+  const f = failures.get(name);
+  if (f && Date.now() - f.since < 15 * 60000 && f.count >= max) return false;
+  recordLoginFailure(name);
+  return true;
 }
 export function clearLoginFailures(email) {
   failures.delete(email);

@@ -121,7 +121,9 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
     const isN8nProxy = ['/api/hermes/n8n-proxy', '/api/hermes/n8n-proxy/*'].includes(url);
     const cookieToken = !bearer && isN8nProxy ? readCookie(req.headers.cookie, 'nectar_n8n_session') : null;
     const token = bearer || cookieToken;
-    const xActor = String(req.headers['x-actor'] || '').slice(0, 60);
+    // The name an automation gives itself for History. It can't be a person's, or an outside agent's.
+    const named = String(req.headers['x-actor'] || '').slice(0, 60);
+    const xActor = /@|^agent:/i.test(named) ? '' : named;
     if (apiToken && bearer && sameSecret(bearer, apiToken)) {
       req.access = { actor: xActor || 'automation', isOwner: true, automation: true, read: new Set(), write: new Set() };
       return;

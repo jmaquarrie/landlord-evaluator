@@ -42,7 +42,7 @@ const KEYS = {
 // Addresses that let anyone holding them read a calendar, and how the owner is reached. Only for owners.
 const OWNER_SETTINGS = ['calendar_inbound_sync', 'calendar_sync', 'owner_account_preferences', 'recipe_limits', 'recipe_providers', 'hermes_chat', 'workflows'];
 // Where keys and approvals are sent, and whose pages open inside the app. An automation can't redirect them.
-const PERSON_SETTINGS = ['workflows', 'hermes_chat', 'recipe_providers', 'sign_in'];
+const PERSON_SETTINGS = ['workflows', 'hermes_chat', 'recipe_providers', 'recipe_limits', 'recipe_kill_switch', 'recipe_triage', 'sign_in'];
 
 export default async function configRoutes(app, { db }) {
   // ----- Templates: every save is a new version; running projects keep theirs -----

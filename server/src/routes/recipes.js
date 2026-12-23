@@ -1020,7 +1020,7 @@ export default async function recipeRoutes(
   });
 
   app.put('/api/settings/triage', async (req) => {
-    requireOwner(accessOf(req));
+    personOnly(req);
     const body = req.body || {};
     const rules = Array.isArray(body) ? body : (Array.isArray(body.rules) ? body.rules : null);
     if (!rules) throw badRequest('rules array is required');
@@ -1033,7 +1033,7 @@ export default async function recipeRoutes(
   });
 
   app.put('/api/settings/limits', async (req) => {
-    requireOwner(accessOf(req));
+    personOnly(req); // These keep calls and texts within what the owner agreed to.
     const current = (await setting(db, 'recipe_limits')) || {};
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const next = {
@@ -1042,7 +1042,6 @@ export default async function recipeRoutes(
       ...(body.callHours ? { callHours: { ...(current.callHours || {}), ...body.callHours } } : {}),
     };
     if (body.callAnyTime !== undefined) {
-      if (Boolean(body.callAnyTime) !== Boolean(current.callAnyTime)) personOnly(req);
       next.callAnyTime = Boolean(body.callAnyTime);
     }
     if (body.callHours && (![next.callHours.start, next.callHours.end].every((t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t || '')) || !next.callHours.days?.length)) {
@@ -1064,6 +1063,7 @@ export default async function recipeRoutes(
     requireOwner(accessOf(req));
     const prev = (await setting(db, 'recipe_kill_switch')) || {};
     const enabled = Boolean(req.body?.enabled);
+    if (!enabled) personOnly(req); // Anything may stop messages going out. Only a person may start them again.
     const next = {
       enabled,
       reason: String(req.body?.reason ?? (enabled ? prev.reason || '' : '')),
@@ -1232,7 +1232,7 @@ export default async function recipeRoutes(
   app.post('/api/approvals/signed/:token', handleSignedApproval);
 
   app.post('/api/recipes/settings/telegram/test', async (req) => {
-    requireOwner(accessOf(req));
+    personOnly(req);
     const cfg = await recipeProviderSettings(db, env);
     const secrets = await getProviderSecrets(db, env);
     const botToken = req.body?.telegramBotToken?.trim() || secrets.telegramBotToken;
@@ -1257,7 +1257,7 @@ export default async function recipeRoutes(
   });
 
   app.post('/api/recipes/settings/telegram/dry-run-preview', async (req) => {
-    requireOwner(accessOf(req));
+    personOnly(req);
     const cfg = await recipeProviderSettings(db, env);
     const secrets = await getProviderSecrets(db, env);
     const botToken = req.body?.telegramBotToken?.trim() || secrets.telegramBotToken;

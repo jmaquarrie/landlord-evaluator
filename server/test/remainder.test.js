@@ -7,6 +7,7 @@ import path from 'node:path';
 import { connectMemory, connectPostgres, migrate } from '../src/db.js';
 import { buildApp } from '../src/app.js';
 import { apiBase, contextNote, parseAgent } from '../src/domain/hermes.js';
+import { setKey } from '../src/domain/hermes.js';
 import { matchEpc, normaliseEpc, normalisePostcode } from '../src/domain/areaData.js';
 
 const TOKEN = 'tok';
@@ -69,12 +70,13 @@ describe('Hermes chat', () => {
     let agents = (await call('GET', '/api/hermes/agents')).body;
     expect(agents.agents.map((a) => a.id)).toEqual(['env::hermes-agent']);
     expect(agents.errors[0].error).toMatch(/key was refused/);
-    await call('PUT', '/api/hermes/connections/work/key', { key: 'wk' });
+    expect((await call('PUT', '/api/hermes/connections/work/key', { key: 'wk' })).status).toBe(403); // a person's job
+    await setKey(db, 'work', 'wk');
     agents = (await call('GET', '/api/hermes/agents')).body;
     expect(agents.agents.map((a) => a.id)).toEqual(['env::hermes-agent', 'work::work']);
     cfg = (await call('GET', '/api/hermes/config')).body;
     expect(JSON.stringify(cfg)).not.toContain('wk');
-    expect((await call('PUT', '/api/hermes/connections/env/key', { key: 'x' })).status).toBe(400);
+    await expect(setKey(db, 'env', 'x')).rejects.toThrow(/server settings/);
   });
 
   it('streams an answer, keeps the conversation and sends history and page context', async () => {
