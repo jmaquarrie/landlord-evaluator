@@ -109,9 +109,11 @@ async function fileAt(path) {
   const res = await fetch(`${apiBase(cfg.url)}${path}`, {
     headers: cfg.token ? { authorization: `Bearer ${cfg.token}` } : {},
   });
-  if (!res.ok) throw new ApiError(res.status, 'Could not open the file');
+  if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => null))?.error || 'Could not open the file');
   return { blob: await res.blob(), name: nameOf(res) };
 }
+/** A call's recording, fetched through the server, which holds the Vapi key. */
+export const recordingBlob = (id) => blobAt(`/api/calls/${encodeURIComponent(id)}/recording`);
 const blobAt = async (path) => (await fileAt(path)).blob;
 // Only these open in a tab. A web page or drawing opened from here would run as the app, with your
 // sign-in, so anything else is saved instead.

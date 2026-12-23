@@ -1,3 +1,4 @@
+import CallRecording from './CallRecording.jsx';
 import { DecisionClock, DecisionDetails, DecisionSnooze, decisionDate } from './DecisionDetails.jsx';
 import DecisionModal, { decisionOutcome } from './DecisionModal.jsx';
 import LinkedText from './LinkedText.jsx';
@@ -1347,12 +1348,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                 </div>
               </div>
 
-              {call.recording_url && (
-                <div className="panel-inset p-2.5">
-                  <div className="mb-1.5 text-xs font-medium text-muted">Recording</div>
-                  <audio controls src={call.recording_url} className="w-full" />
-                </div>
-              )}
+              <CallRecording key={call.id} call={call} />
 
               {call.summary && (
                 <div>

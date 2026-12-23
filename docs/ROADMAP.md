@@ -4,6 +4,7 @@ Five phases, each useful on its own. Work top to bottom; one PR per item where p
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
 - [x] [Read-only access for outside AI agents](MCP.md) on its own port, with a key for each agent (`server/src/mcp`, migration 066).
+- [x] Call recordings play in Calls: NectarOS fetches them from Vapi with its key (F-389, `recipes/recordings.js`). Recipe calls and texts convert 07 numbers to +44 (`phone.js`), and calls with no saved assistant send a model. Archive sits beside Actions on a computer (F-390).
 - [x] Vapi calls work without a public address: NectarOS fetches each result itself (`collectFinishedCalls`).
 - [ ] Put that port online through a tunnel, and check nothing else is reachable. Script ready: `deploy/setup-mcp-tunnel.sh`.
 - [x] Approving a call rings the contact (`callRequests.js`), from Ask, Today, the bell or Telegram. History › Logs shows the last 24 hours of app, server, background and outside activity (`logs.js`, migration 065). On phones, page buttons sit under the tabs.

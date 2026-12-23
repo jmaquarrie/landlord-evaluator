@@ -112,3 +112,10 @@ Press **Sync** once in Settings › FreeAgent after updating, so existing entrie
 - [ ] If n8n changes call limits, message rules or Hermes keys, or switches the emergency stop off, it is now refused. Do those signed in.
 - [ ] Someone you gave only some owners' records can still add a loan, project and task to their own properties.
 - [ ] If you show NectarOS inside another page, such as a Home Assistant dashboard, open it in its own tab instead.
+
+## Calls: F-389 and F-390
+
+- [ ] **F-389** Open a Vapi call and press Play recording. If it can't play, the message says why.
+- [ ] **F-390** On a computer, Archive is beside Actions. On your phone it stays inside Actions.
+- [ ] Ring a contact saved as 07… from a recipe. The phone should ring.
+- [ ] Settings › Recipes and calls: Built-in assistant model is used only when no assistant is chosen.
