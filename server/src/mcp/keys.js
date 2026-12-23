@@ -10,6 +10,8 @@ export const AREAS = [
   { id: 'money', label: 'Money', hint: 'Rents, loans, values, transactions and profit' },
   { id: 'work', label: 'Projects and tasks', hint: '' },
   { id: 'deals', label: 'Deals', hint: 'Address, asking price and stage. Includes deals with no buyer chosen' },
+  { id: 'attention', label: 'Needs your attention', hint: 'Decisions waiting for you, what is due or late, and email subjects and calls waiting. Never the messages themselves' },
+  { id: 'recipes', label: 'Recipe logs', hint: 'Each recipe run, its steps, results and errors' },
   { id: 'contacts', label: 'People', hint: "All contacts and companies with phone and email, and tenants' names" },
   { id: 'notes', label: 'Notes', hint: 'Notes, descriptions and bank wording. These can hold anything you typed' },
 ];
@@ -26,15 +28,36 @@ export async function setEnabled(db, enabled, actor) {
 
 export const listKeys = async (db) => (await db.query(`SELECT ${PUBLIC} FROM mcp_keys ORDER BY created_at DESC`)).rows;
 
+const readAreas = (body) => {
+  const areas = [...new Set(Array.isArray(body.areas) ? body.areas : [])];
+  if (!areas.length || areas.some((a) => !AREA_IDS.includes(a))) throw badRequest('Choose what this agent can read.');
+  return areas;
+};
+async function readEntities(db, body) {
+  const entities = [...new Set(Array.isArray(body.entity_ids) ? body.entity_ids : [])];
+  const known = (await db.query('SELECT id FROM entities WHERE id = ANY($1)', [entities.map(String)])).rows.length;
+  if (!entities.length || known !== entities.length) throw badRequest('Choose at least one owner to share.');
+  return entities;
+}
+
+/** Changes what a working key can read. The key itself, its name and when it runs out stay the same. */
+export async function changeKey(db, id, body, actor) {
+  const areas = readAreas(body);
+  const entities = await readEntities(db, body);
+  const before = (await db.query(`SELECT ${PUBLIC} FROM mcp_keys WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()`, [id])).rows[0];
+  if (!before) throw notFound('That key was not found, or no longer works.');
+  const row = (await db.query(`UPDATE mcp_keys SET areas = $2, entity_ids = $3 WHERE id = $1 AND revoked_at IS NULL RETURNING ${PUBLIC}`, [id, areas, entities])).rows[0];
+  if (!row) throw notFound('That key was not found, or no longer works.');
+  await audit(db, { actor, action: 'update', recordType: 'mcp_keys', recordId: id, before: { areas: before.areas, entity_ids: before.entity_ids }, after: { name: row.name, areas, entity_ids: entities } });
+  return row;
+}
+
 /** The key itself is in this reply and nowhere else. */
 export async function createKey(db, body, user) {
   const name = String(body.name ?? '').trim();
   if (!name || name.length > 60) throw badRequest('Give the key a name of up to 60 characters.');
-  const areas = [...new Set(Array.isArray(body.areas) ? body.areas : [])];
-  if (!areas.length || areas.some((a) => !AREA_IDS.includes(a))) throw badRequest('Choose what this agent can read.');
-  const entities = [...new Set(Array.isArray(body.entity_ids) ? body.entity_ids : [])];
-  const known = (await db.query('SELECT id FROM entities WHERE id = ANY($1)', [entities.map(String)])).rows.length;
-  if (!entities.length || known !== entities.length) throw badRequest('Choose at least one owner to share.');
+  const areas = readAreas(body);
+  const entities = await readEntities(db, body);
   const days = Number(body.days);
   if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) throw badRequest(`Choose between 1 and ${MAX_DAYS} days.`);
   const key = `nmcp_${randomBytes(32).toString('base64url')}`;

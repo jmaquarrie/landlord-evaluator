@@ -19,7 +19,8 @@ therefore reach further than these rules. Keep the server updated, and put a tun
 ## Keys
 
 Use one for each agent. A key covers the owners (entities) and areas you tick, and runs out within a year. It is
-shown once and stored as a hash. Making one needs your password. Cancelling it, or switching off **Allow outside
+shown once and stored as a hash. Making one needs your password. **Change access** alters what a key can read without
+replacing it, and needs your password too. Cancelling it, or switching off **Allow outside
 agents**, works on the next request. A key also stops if the owner who made it loses access.
 
 | Area | Shares |
@@ -28,17 +29,27 @@ agents**, works on the next request. A key also stops if the owner who made it l
 | Money | Rents, deposits, loans, valuations, transactions, profit |
 | Projects and tasks | Names, stages and dates |
 | Deals | Address, asking price, beds, stage. Deals with no buyer chosen are included |
+| Needs your attention | Decisions waiting, things due or late, emails and calls waiting, recipe runs that need a look. Email subjects, but never the message |
+| Recipe logs | Each recipe run with its steps, times, errors and log |
 | People | All contacts and companies, whichever owner they relate to, and tenants' names |
-| Notes | Notes, descriptions and bank wording for the areas above. These can hold anything you typed |
+| Notes | Notes, descriptions and bank wording for the areas above, and with the two areas before this, why something is waiting and the wording of step results such as call summaries. These can hold anything you typed |
 
-Never shared: emails, calls, documents, files, settings, passwords, policy numbers, deposit references, custom
+The areas work together. Without **Money**, loans and missing payments are left out of what needs attention. Without
+**People**, follow-ups, agent questions and who an email or call is from are left out, and email addresses and phone
+numbers in errors are hidden. The answer says when something was left out for this reason.
+
+Recipes and decisions often aren't linked to one owner. Those are shared only with a key that covers every owner. A key
+for some of them sees what can be traced to its own.
+
+Never shared: email and text messages, call transcripts and recordings, what a recipe was set to say or send, documents, files, settings, passwords, policy numbers, deposit references, custom
 fields, people's income and archived records. Names you typed for tasks, projects and owners are shared as they are.
 
 What an agent reads is sent to whichever company runs it, and NectarOS can't take it back. Share the least that works.
 
 ## Tools
 
-`about` (what the key covers), `list_records`, `get_record` and, with Money, `profit_and_loss`. Up to 50 records at a
+`about` (what the key covers), `list_records` and `get_record`. With Money, `profit_and_loss`. With Needs your attention,
+`needs_attention`. With Recipe logs, `list_recipe_runs` and `get_recipe_run`. None of them can approve, start or stop anything. Up to 50 records at a
 time and 60 requests a minute for each key. Every request is in **History › Logs** for 24 hours, and each key shows
 when it was last used.
 

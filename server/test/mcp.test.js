@@ -9,6 +9,9 @@ import { buildApp } from '../src/app.js';
 import { buildMcpGateway } from '../src/mcp/gateway.js';
 import { TYPES } from '../src/mcp/data.js';
 import { AREAS } from '../src/mcp/keys.js';
+import { clean } from '../src/mcp/activity.js';
+import { createRecipe, startRun } from '../src/domain/recipes/engine.js';
+import { writeRecipeAudit } from '../src/domain/recipes/safety.js';
 
 const AUTOMATION = 'automation-token-for-tests';
 const PASSWORD = 'long-enough-password';
@@ -184,7 +187,24 @@ describe('what an agent can read', () => {
 
   it('runs in a transaction that cannot write', async () => {
     await expect(db.transaction(async (tx) => { await tx.query('SET TRANSACTION READ ONLY'); await tx.query("UPDATE properties SET name = 'x'"); })).rejects.toThrow(/read-only/);
-    expect(await (async () => { const a = await agent(await newKey()); const t = await a.tools(); await a.close(); return t; })()).toEqual(['about', 'list_records', 'get_record', 'profit_and_loss']);
+    expect(await (async () => { const a = await agent(await newKey()); const t = await a.tools(); await a.close(); return t; })()).toEqual(['about', 'list_records', 'get_record', 'needs_attention', 'list_recipe_runs', 'get_recipe_run', 'profit_and_loss']);
+  });
+
+  it('changes what a key can read without replacing it, with the password', async () => {
+    const k = await newKey({ areas: ['portfolio'] });
+    const change = (body, as) => call('PUT', `/api/mcp/keys/${k.id}`, { areas: ['recipes'], entity_ids: [theirs.id], password: PASSWORD, ...body }, as);
+    expect((await change({ password: 'wrong' })).status).toBe(403);
+    expect((await change({}, AUTOMATION)).status).toBe(403);
+    expect((await change({ areas: ['everything'] })).status).toBe(400);
+    expect((await change({ entity_ids: [] })).status).toBe(400);
+    const done = await change({});
+    expect(done.body).toMatchObject({ id: k.id, areas: ['recipes'], entity_ids: [theirs.id], expires_at: k.expires_at });
+    const a = await agent(k);
+    expect(await a.tools()).toEqual(['about', 'list_recipe_runs', 'get_recipe_run']);
+    expect((await a.use('about')).owners.map((o) => o.name)).toEqual(['Private Holding Ltd']);
+    await a.close();
+    await call('DELETE', `/api/mcp/keys/${k.id}`);
+    expect((await change({})).status).toBe(404);
   });
 
   it('is logged by key name', async () => {
@@ -196,5 +216,110 @@ describe('what an agent can read', () => {
     expect(items[0]).toMatchObject({ actor: 'agent: Logged agent', details: { asked: { type: 'properties' }, records: 1 } });
     expect(JSON.stringify(items)).not.toContain(k.key);
     expect((await call('GET', '/api/mcp')).body.keys.find((x) => x.id === k.id)).toMatchObject({ uses: 1, last_used_at: expect.any(String) });
+  });
+});
+
+describe('recipe logs and what needs attention', () => {
+  const runs = {};
+  const EVERYTHING = AREAS.map((a) => a.id);
+  const read = async (tool, args, more = {}) => { const a = await agent(await newKey(more)); const out = await a.use(tool, args); await a.close(); return out; };
+  const both = () => [mine.id, theirs.id];
+
+  beforeAll(async () => {
+    const recipe = await createRecipe(db, { name: 'Rent chaser', enabled: true, steps: [{ id: 'mail', name: 'Email the tenant', type: 'email.send', config: { to: 'tenant@example.test', subject: 'SECRET-SUBJECT', body: 'SECRET-BODY' } }] });
+    const contact = (await db.query("SELECT id FROM contacts WHERE name = 'Sam Sample'")).rows[0];
+    for (const [name, opts] of Object.entries({ here: { propertyId: here.id }, there: { propertyId: there.id }, loose: { record_type: 'contact', record_id: contact.id, inputs: { word: 'SECRET-INPUT' } } })) {
+      runs[name] = (await startRun(db, recipe.id, opts)).id;
+      await db.query(`UPDATE recipe_step_runs SET status = 'failed', finished_at = now(), error = $2, resolved_config = '{"body":"SECRET-CONFIG"}', output = $3 WHERE run_id = $1`,
+        [runs[name], `Mail server refused tenant@example.test (07700 900456), token=SECRET-TOKEN at https://mail.example.test/send?key=SECRET-KEY for ${name}`, JSON.stringify({ approved: true, summary: `Result for ${name}`, body: 'SECRET-OUTPUT', transcript: 'SECRET-TRANSCRIPT' })]);
+      await db.query("UPDATE recipe_runs SET status = 'failed', finished_at = now(), ai_review = $2 WHERE id = $1", [runs[name], JSON.stringify({ important: true, summary: `Review of ${name}` })]);
+      await writeRecipeAudit(db, { runId: runs[name], actor: 'owner@example.test', type: 'step.failed', detail: { stepId: 'mail', error: 'Refused', to: 'SECRET-TO' } });
+    }
+    const ask = (id, title, more) => db.query('INSERT INTO approvals (id, title, summary, payload, entity_id, record_type, record_id, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+      [id, title, 'Because of the leak', '{"body":"SECRET-DRAFT"}', more.entity ?? null, more.type ?? null, more.id ?? null, more.expires ?? null]);
+    await ask('d-here', 'Decide for here', { type: 'property', id: here.id });
+    await ask('d-there', 'Decide for there', { type: 'property', id: there.id });
+    await ask('d-run-there', 'Run decision there', { type: 'recipe_run', id: runs.there });
+    await ask('d-mixed', 'Mixed owners', { entity: mine.id, type: 'property', id: there.id });
+    await ask('d-loose', 'Loose decision', {});
+    await ask('d-old', 'Out of date', { type: 'property', id: here.id, expires: '2020-01-01' });
+    for (const p of [here, there]) {
+      await post('/api/loans', { entity_id: p.entity_id, property_id: p.id, lender: `Lender for ${p.name}`, balance: 1, fixed_until: '2020-01-01' });
+      await db.query("INSERT INTO call_records (id, direction, provider, provider_call_id, from_number, property_id, status, summary, transcript) VALUES ($1, 'inbound', 'mock', $1, '07700 900789', $2, 'voicemail', 'Boiler is broken', '[\"SECRET-TRANSCRIPT\"]')", [`call-${p.id}`, p.id]);
+      await db.query("INSERT INTO emails (id, message_id, direction, from_address, from_name, subject, body_text, received_at, needs_attention, property_id) VALUES ($1, $1, 'in', 'agent@example.test', 'Ada Agent', $2, 'SECRET-EMAIL', now(), true, $3)", [`mail-${p.id}`, `Leak at ${p.name}`, p.id]);
+    }
+  });
+
+  it('shows only what belongs to the owners on the key', async () => {
+    const need = await read('needs_attention', { limit: 50 });
+    expect(need.decisions.items.map((d) => d.id)).toEqual(['d-here']);
+    expect(need.due.items.some((d) => d.title.includes('Lender for 12 Sample Street'))).toBe(true);
+    expect(need.emails.items).toEqual([expect.objectContaining({ subject: 'Leak at 12 Sample Street', from: 'Ada Agent' })]);
+    expect(need.calls.items).toEqual([expect.objectContaining({ status: 'voicemail', property_id: here.id })]);
+    expect(need.recipe_runs.items.map((r) => r.id)).toEqual([runs.here]);
+    expect(need.note).toContain('left out');
+    const listed = await read('list_recipe_runs', {});
+    expect(listed.records.map((r) => r.id)).toEqual([runs.here]);
+    for (const bit of ['Hidden Road', there.id, theirs.id, 'loose', 'there']) expect(JSON.stringify([need, listed])).not.toContain(bit === 'there' ? 'for there' : bit);
+    for (const id of [runs.there, runs.loose, 'made-up']) expect(await read('get_recipe_run', { id })).toEqual({ error: 'No recipe run with that ID.' });
+    expect((await read('needs_attention', { entity_id: theirs.id })).error).toBe('Not available.');
+    expect((await read('list_recipe_runs', { property_id: there.id })).records).toEqual([]);
+  });
+
+  it('shows items with no owner to a key that covers every owner', async () => {
+    const need = await read('needs_attention', { limit: 50 }, { entity_ids: both() });
+    expect(need.decisions.items.map((d) => d.id).sort()).toEqual(['d-here', 'd-loose', 'd-mixed', 'd-run-there', 'd-there']);
+    expect(need.note).toBeUndefined();
+    expect(need.total).toBe(['decisions', 'due', 'emails', 'calls', 'recipe_runs'].reduce((n, k) => n + need[k].total, 0));
+    expect((await read('list_recipe_runs', {}, { entity_ids: both() })).records).toHaveLength(3);
+    const one = await read('needs_attention', { entity_id: mine.id, limit: 50 }, { entity_ids: both() });
+    expect(one.recipe_runs.items.map((r) => r.id)).toEqual([runs.here]);
+    expect(JSON.stringify(one)).not.toContain('Hidden Road');
+  });
+
+  it('gives the steps, error and log of a run, never what it was set to send', async () => {
+    const full = await read('get_recipe_run', { id: runs.here });
+    expect(full.run).toMatchObject({ recipe: 'Rent chaser', status: 'failed', property_id: here.id, review: 'Review of here' });
+    expect(full.steps).toEqual([expect.objectContaining({ step: 'mail', name: 'Email the tenant', type: 'email.send', status: 'failed', result: { approved: true, summary: 'Result for here' } })]);
+    expect(full.steps[0].error).toContain('tenant@example.test');
+    expect(full.log.at(-1)).toMatchObject({ by: 'person', event: 'step.failed', step: 'mail', error: 'Refused' });
+    expect(full.log[0].event).toBe('run.started');
+    const all = JSON.stringify([full, await read('list_recipe_runs', {}, { entity_ids: both() }), await read('needs_attention', { limit: 50 }, { entity_ids: both() })]);
+    expect(all).not.toMatch(/SECRET/);
+    expect(all).not.toContain('owner@example.test');
+  });
+
+  it('keeps wording, people and money behind their own areas', async () => {
+    const only = (areas) => ({ entity_ids: both(), areas });
+    const full = JSON.stringify(await read('get_recipe_run', { id: runs.here }, only(['recipes'])));
+    expect(full).toContain('[email]');
+    expect(full).not.toMatch(/tenant@|07700|Result for|Review of/);
+    const need = await read('needs_attention', { limit: 50 }, only(['attention']));
+    expect(JSON.stringify(need)).not.toMatch(/Lender|Ada|Because of|Boiler|Refused|Mail server|07700/);
+    expect(need.needs_more_access).toMatch(/Money/);
+    expect(need.needs_more_access).toMatch(/People/);
+    // A key made before these areas existed gets neither.
+    const old = await agent(await newKey({ areas: EVERYTHING.filter((a) => !['attention', 'recipes'].includes(a)) }));
+    expect(await old.tools()).toEqual(['about', 'list_records', 'get_record', 'profit_and_loss']);
+    expect((await old.use('list_recipe_runs')).error).toBeTruthy();
+    await old.close();
+  });
+
+  it('filters and pages runs', async () => {
+    const more = { entity_ids: both() };
+    const first = await read('list_recipe_runs', { limit: 2 }, more);
+    const rest = await read('list_recipe_runs', { limit: 2, offset: first.next_offset }, more);
+    expect(new Set([...first.records, ...rest.records].map((r) => r.id)).size).toBe(3);
+    expect(rest.next_offset).toBeUndefined();
+    const count = async (args) => (await read('list_recipe_runs', args, more)).records?.length;
+    expect([await count({ status: 'failed' }), await count({ status: 'completed' }), await count({ recipe: 'rent' }), await count({ recipe: 'boiler' }), await count({ to: '2020-01-01' }), await count({ from: '2020-01-01' })]).toEqual([3, 0, 3, 0, 0, 3]);
+    expect((await read('list_recipe_runs', { from: 'yesterday' }, more)).error).toBeTruthy();
+  });
+
+  it('cleans free text but leaves ordinary words, dates and IDs alone', () => {
+    const none = { areas: [] };
+    for (const same of ['Due 2026-12-23 10:05, fix-the-boiler-at-12-sample-street-by-friday', here.id, 'Rent of £1,250.00 is 14 days late']) expect(clean(none, same)).toBe(same);
+    expect(clean({ areas: ['contacts'] }, 'Authorization: Bearer abcdefgh12345678 sk-abc123def456ghi')).not.toMatch(/abcdefgh|abc123/);
+    expect(clean(none, 'Ring +44 7700 900123')).toBe('Ring [phone]');
   });
 });

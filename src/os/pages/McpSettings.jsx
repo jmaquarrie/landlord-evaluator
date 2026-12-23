@@ -14,6 +14,7 @@ export default function McpSettings() {
   const list = useLoad(() => api.get('/api/mcp'), 'mcp');
   const [error, setError] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [changing, setChanging] = useState(null);
   const run = async (fn) => {
     setError(null);
     try { await fn(); list.reload(); } catch (e) { setError(e); }
@@ -42,7 +43,7 @@ export default function McpSettings() {
                       <div className="text-xs text-muted">{k.areas.map((a) => data.areas.find((x) => x.id === a)?.label || a).join(', ')} · {k.entity_ids.map((id) => session.entityById[id]?.name || 'removed owner').join(', ')}</div>
                       <div className="text-xs text-muted">Ends in {k.hint} · {label === 'Expired' ? 'Ran out' : 'Runs out'} {day(k.expires_at)} · {k.last_used_at ? `Last used ${day(k.last_used_at)}, ${k.uses} ${k.uses === 1 ? 'request' : 'requests'}` : 'Never used'}</div>
                     </div>
-                    {label === 'Working' && <Button size="sm" onClick={() => cancel(k)}>Cancel key</Button>}
+                    {label === 'Working' && <div className="flex gap-2"><Button size="sm" onClick={() => setChanging(k)}>Change access</Button><Button size="sm" onClick={() => cancel(k)}>Cancel key</Button></div>}
                   </li>
                 );
               })}
@@ -50,14 +51,15 @@ export default function McpSettings() {
           )}
         </div>
       )}
-      {adding && <NewKey areas={data.areas} onClose={() => { setAdding(false); list.reload(); }} />}
+      {(adding || changing) && <KeyForm areas={data.areas} existing={changing} onClose={() => { setAdding(false); setChanging(null); list.reload(); }} />}
     </Card>
   );
 }
 
-function NewKey({ areas, onClose }) {
+/** Makes a key, or changes what `existing` can read. */
+function KeyForm({ areas, existing, onClose }) {
   const { entities } = useSession();
-  const [form, setForm] = useState({ name: '', areas: ['portfolio'], entity_ids: [], days: '90', password: '' });
+  const [form, setForm] = useState({ name: '', areas: existing?.areas || ['portfolio'], entity_ids: existing?.entity_ids || [], days: '90', password: '' });
   const [made, setMade] = useState(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(null);
@@ -67,7 +69,12 @@ function NewKey({ areas, onClose }) {
   const save = async () => {
     setError(null);
     setBusy(true);
-    try { setMade(await api.post('/api/mcp/keys', { ...form, days: Number(form.days) })); } catch (e) { setError(e); } finally { setBusy(false); }
+    try {
+      if (existing) {
+        await api.put(`/api/mcp/keys/${existing.id}`, { areas: form.areas, entity_ids: form.entity_ids, password: form.password });
+        onClose();
+      } else setMade(await api.post('/api/mcp/keys', { ...form, days: Number(form.days) }));
+    } catch (e) { setError(e); } finally { setBusy(false); }
   };
   const copy = async () => {
     try { await navigator.clipboard.writeText(made.key); setCopied(true); } catch { setError(new Error('Couldn’t copy. Select the key and copy it by hand.')); }
@@ -82,14 +89,14 @@ function NewKey({ areas, onClose }) {
     </Modal>
   );
   return (
-    <Modal open wide title="New key" onClose={onClose}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={busy || !form.name.trim() || !form.areas.length || !form.entity_ids.length || !form.password}>{busy ? 'Making…' : 'Make key'}</Button></>}>
+    <Modal open wide title={existing ? `Change what ${existing.name} can read` : 'New key'} onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={busy || (!existing && !form.name.trim()) || !form.areas.length || !form.entity_ids.length || !form.password}>{busy ? 'Saving…' : existing ? 'Save' : 'Make key'}</Button></>}>
       <div className="space-y-4">
         <ErrorNotice error={error} />
-        <div className="grid gap-3 sm:grid-cols-2">
+        {existing ? <p className="text-sm text-muted">The key stays the same and works with these choices straight away. If the agent doesn’t show the new tools, disconnect it and connect it again.</p> : <div className="grid gap-3 sm:grid-cols-2">
           <TextInput label="Agent" hint="Use one key for each agent" maxLength={60} value={form.name} onChange={(name) => set({ name })} />
           <Select label="Runs out after" value={form.days} onChange={(days) => set({ days })} options={[7, 30, 90, 180, 365].map((n) => ({ value: String(n), label: `${n} days` }))} />
-        </div>
+        </div>}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <div className="text-xs font-medium text-muted">What it can read</div>
