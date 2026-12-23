@@ -1,5 +1,5 @@
 /** @type {import('tailwindcss').Config} */
-// Design tokens inspired by ClickUp 3.0 on top of NectarOS brand palette (ink, lime, teal).
+// Keep legacy utility names as aliases for bright actions and darker accessible links.
 export default {
   content: {
     relative: true,
@@ -8,12 +8,12 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: { DEFAULT: '#11161C', soft: '#1A222B', muted: '#25303C' },
-        lime: { DEFAULT: '#C2F23C', soft: '#EEFBC8' },
-        teal: { DEFAULT: '#0F8A6C', soft: '#E6F6F1' },
-        paper: '#F7F8FA',
+        ink: { DEFAULT: '#252931', soft: '#333842', muted: '#414853' },
+        lime: { DEFAULT: '#FF865C', soft: '#FFE2D3' },
+        teal: { DEFAULT: '#AB390F', soft: '#FFF0E9' },
+        paper: '#F5F7FA',
         line: '#E6EAF0',
-        muted: '#64707D',
+        muted: '#5D6877',
       },
       fontFamily: {
         display: ['"Bricolage Grotesque"', 'Geist', 'ui-sans-serif', 'system-ui', 'sans-serif'],

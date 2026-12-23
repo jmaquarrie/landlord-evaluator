@@ -106,8 +106,8 @@ const GROUPS = [
   { label: null, ids: ['today', 'dashboards', 'email', 'calls', 'viewings'] },
   { label: 'Deals', ids: ['deals', 'deal-inbox'] },
   { label: 'Research', ids: ['areas', 'rents'] },
-  { label: 'Deliver', ids: ['projects', 'recipes'] },
-  { label: 'Manage', ids: ['portfolio'] },
+  { label: 'Deliver', display: 'Work', ids: ['projects', 'recipes'] },
+  { label: 'Manage', display: 'Portfolio', ids: ['portfolio'] },
   { label: 'Finance', ids: ['finance', 'growth'] },
   { label: 'Relationships', ids: ['contacts', 'companies'] },
   { label: 'Assistant', ids: ['chat', 'ask', 'workshop', 'workflows'] },
@@ -123,7 +123,7 @@ const SECTION_NAV = {
 
 // Breadcrumbs: [label, href] pairs, every part a link (F-263). Record pages add the list they belong to.
 const GROUP_HOME = {
-  Home: '#/', Deals: '#/deals', Research: '#/areas', Deliver: '#/tasks', Manage: '#/portfolio',
+  Home: '#/', Deals: '#/deals', Research: '#/areas', Work: '#/tasks', Portfolio: '#/portfolio',
   Finance: '#/finance', Relationships: '#/contacts', Assistant: '#/chat', System: '#/settings', Dashboards: '#/dashboards',
 };
 const BREADCRUMB_LABELS = {
@@ -143,16 +143,16 @@ const BREADCRUMB_LABELS = {
   rents: ['Research', 'Rents'],
   outreach: ['Deals', 'Outreach'],
   assumptions: ['Deals', 'Assumptions'],
-  tasks: ['Deliver', 'Projects & tasks'],
-  projects: ['Deliver', 'Projects'],
-  project: ['Deliver', 'Projects', 'Project'],
-  portfolio: ['Manage', 'Portfolio'],
-  property: ['Manage', 'Portfolio', 'Property'],
-  entity: ['Manage', 'Portfolio', 'Entity'],
+  tasks: ['Work', 'Projects & tasks'],
+  projects: ['Work', 'Projects'],
+  project: ['Work', 'Projects', 'Project'],
+  portfolio: ['Portfolio'],
+  property: ['Portfolio', 'Property'],
+  entity: ['Portfolio', 'Entity'],
   workflows: ['Assistant', 'Workflows'],
-  recipes: ['Deliver', 'Recipes'],
-  engagement: ['Deliver', 'Engagement'],
-  call: ['Deliver', 'Recipes', 'One-shot'],
+  recipes: ['Work', 'Recipes'],
+  engagement: ['Work', 'Engagement'],
+  call: ['Work', 'Recipes', 'One-shot'],
   finance: ['Finance', 'Overview'],
   statement: ['Finance', 'Overview', 'Statement'],
   growth: ['Finance', 'Capital & growth'],
@@ -646,7 +646,7 @@ function Sidebar({ active, onNavigate }) {
       className={cx(
         'relative flex items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium transition',
         active === n.id
-          ? 'bg-white/[0.11] text-white shadow-sm ring-1 ring-inset ring-white/10'
+          ? 'bg-lime/15 text-white shadow-[inset_3px_0_0_#ff865c]'
           : 'text-white/75 hover:bg-white/[0.07] hover:text-white',
       )}
     >
@@ -680,7 +680,7 @@ function Sidebar({ active, onNavigate }) {
                 onMouseEnter={(e) => { if (window.matchMedia('(hover: hover)').matches) show(e.currentTarget); }}
                 className={cx(
                   'flex w-full items-center rounded-lg text-[13px] font-medium text-white/80 transition hover:bg-white/10',
-                  (expanded || links.some((l) => l.id === active)) && 'bg-white/10 text-white',
+                  (expanded || links.some((l) => l.id === active)) && 'bg-lime/15 text-lime shadow-[inset_3px_0_0_#ff865c]',
                 )}
               >
                 {/* The parent opens its first page (F-260); the arrow shows the rest of the group. */}
@@ -691,13 +691,13 @@ function Sidebar({ active, onNavigate }) {
                   className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-2.5"
                 >
                   {links[0].icon}
-                  <span className="truncate">{entry.groupLabel}</span>
+                  <span className="truncate">{entry.label}</span>
                   {entry.groupLabel === 'Deals' && badge}
                 </a>
                 <button
                   type="button"
                   aria-expanded={expanded}
-                  aria-label={`Show ${entry.groupLabel} pages`}
+                  aria-label={`Show ${entry.label} pages`}
                   onClick={(e) => { if (expanded) setMenu(null); else show(e.currentTarget.parentElement); }}
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-white/70 hover:text-white"
                 >
@@ -1476,21 +1476,21 @@ function MobileMenu({active, close}) {
   useEffect(() => { menu.current.focus(); }, []);
   return <div className="fixed inset-0 z-50 flex items-end bg-ink/45 backdrop-blur-sm lg:hidden" onClick={close}>
     <section role="dialog" aria-label="All pages" aria-modal="true" tabIndex={-1} ref={menu}
-      onClick={e=>e.stopPropagation()} className="flex max-h-[88dvh] w-full flex-col rounded-t-3xl bg-white px-3 pb-safe shadow-xl outline-none"
+      onClick={e=>e.stopPropagation()} className="flex max-h-[88dvh] w-full flex-col rounded-t-3xl bg-ink text-white px-3 pb-safe shadow-xl outline-none"
       onTouchStart={e=>{start.current=e.target.closest('nav,[role="menu"]')?.scrollTop ? null : e.touches[0].clientY;}}
       onTouchEnd={e=>{if(start.current!=null && e.changedTouches[0].clientY-start.current>55) close();}}>
       <button className="flex w-full shrink-0 justify-center py-4" aria-label="Close menu" onClick={close}>
-        <span className="h-1.5 w-12 rounded-full bg-ink/30"/>
+        <span className="h-1.5 w-12 rounded-full bg-white/40"/>
       </button>
       <nav className="grid grid-cols-4 gap-1 overflow-y-auto overscroll-contain" aria-label="Mobile pages">
         {NAV.filter(n=>canNavigate(n.id,session.isOwner)).map(n=>
           <a key={n.id} href={n.href} onClick={close} aria-current={active===n.id?'page':undefined}
-             className={cx('flex flex-col items-center gap-1 rounded-xl px-0.5 py-2 text-center text-[11px] font-medium',active===n.id?'bg-teal-soft text-teal':'text-ink hover:bg-paper')}>
-            <span className="rounded-xl bg-paper p-2 text-teal">{n.icon}</span>{n.label}
+             className={cx('flex flex-col items-center gap-1 rounded-xl px-0.5 py-2 text-center text-[11px] font-medium',active===n.id?'bg-lime/15 text-lime':'text-white/80 hover:bg-white/10')}>
+            <span className="rounded-xl bg-white/10 p-2 text-lime">{n.icon}</span>{n.label}
           </a>)}
       </nav>
       <div className="mx-2 mt-2 shrink-0 rounded-xl bg-ink py-1"><SidebarWorkspaceCard onNavigate={close}/></div>
-      <a href="#/settings/account" onClick={close} className="block shrink-0 border-t border-line py-4 text-center text-sm font-semibold text-teal">Edit mobile menu</a>
+      <a href="#/settings/account" onClick={close} className="block shrink-0 border-t border-white/10 py-4 text-center text-sm font-semibold text-lime">Edit mobile menu</a>
     </section>
   </div>;
 }
@@ -1528,10 +1528,10 @@ function MobileBottomNav({ active, onOpenMore }) {
       style={{touchAction:'none'}}
       onTouchStart={e=>{touch.current=e.touches[0].clientY;}}
       onTouchEnd={e=>{if(touch.current!=null && touch.current-e.changedTouches[0].clientY>30) onOpenMore();}}
-      className="mobile-bottom-nav z-30 border-t border-line bg-white shadow-[0_-4px_16px_-6px_rgba(15,26,22,0.12)] lg:hidden pb-safe no-print"
+      className="mobile-bottom-nav z-30 border-t border-white/10 bg-ink text-white shadow-[0_-4px_16px_-6px_rgba(15,26,22,0.12)] lg:hidden pb-safe no-print"
     >
-      <button aria-label="Open all pages" onClick={onOpenMore} className="absolute -top-3 left-1/2 flex h-5 w-24 -translate-x-1/2 items-center justify-center rounded-t-xl border-t border-line bg-white">
-        <span className="h-1 w-10 rounded-full bg-ink/30"/>
+      <button aria-label="Open all pages" onClick={onOpenMore} className="absolute -top-3 left-1/2 flex h-5 w-24 -translate-x-1/2 items-center justify-center rounded-t-xl border-t border-white/10 bg-ink text-white">
+        <span className="h-1 w-10 rounded-full bg-white/40"/>
       </button>
       <div className="flex items-stretch px-1">
         {tabs.map((t) => {
@@ -1547,10 +1547,10 @@ function MobileBottomNav({ active, onOpenMore }) {
               aria-current={isActive ? 'page' : undefined}
               className={cx(
                 'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[10.5px] font-medium transition',
-                isActive ? 'text-teal' : 'text-muted',
+                isActive ? 'text-lime' : 'text-white/80',
               )}
             >
-              <span className={cx('flex h-6 w-10 shrink-0 items-center justify-center rounded-full', isActive && 'bg-teal-soft text-teal')}>
+              <span className={cx('flex h-6 w-10 shrink-0 items-center justify-center rounded-full', isActive && 'bg-lime/15 text-lime')}>
                 {t.icon}
               </span>
               <span className="max-w-full truncate leading-tight">{t.label}</span>
@@ -1581,7 +1581,7 @@ function SectionBar({ bar, setInfoSlot, setActionsSlot }) {
         <nav aria-label={bar.title} className="no-scrollbar flex min-w-0 flex-1 gap-0.5 self-stretch overflow-x-auto sm:flex-initial">
           {bar.tabs.map((t) => (
             <a key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined}
-              className={cx('flex items-center whitespace-nowrap border-b-2 border-t-2 border-t-transparent px-2 py-2 text-[12.5px] font-semibold transition', t.active ? 'border-b-teal text-ink' : 'border-b-transparent text-muted hover:text-ink')}>
+              className={cx('flex items-center whitespace-nowrap border-b-2 border-t-2 border-t-transparent px-2 py-2 text-[12.5px] font-semibold transition', t.active ? 'border-b-lime text-teal' : 'border-b-transparent text-muted hover:text-ink')}>
               {t.label}
             </a>
           ))}

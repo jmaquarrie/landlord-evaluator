@@ -54,7 +54,7 @@ export function buildDefaultEntries(groups, byId, canNavigate = () => true) {
         key: groupKey(g.label),
         kind: 'group',
         groupLabel: g.label,
-        label: g.label,
+        label: g.display || g.label,
         itemIds: allowedIds,
       });
     }

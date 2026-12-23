@@ -1238,14 +1238,14 @@ export default function GanttChart({
                       <path d="M0,1 L7,4 L0,7 z" fill="#e11d48" />
                     </marker>
                     <marker id="gantt-arrow-active" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-                      <path d="M0,1 L7,4 L0,7 z" fill="#0f8a6c" />
+                      <path d="M0,1 L7,4 L0,7 z" fill="#e56130" />
                     </marker>
                   </defs>
 
                   {dependencyEdges.map((edge) => {
                     const isSelected = selectedEdge?.predId === edge.predId && selectedEdge?.succId === edge.succId;
                     const isCritical = settings.showCriticalPath && edge.critical;
-                    const stroke = isSelected ? '#0f8a6c' : isCritical ? '#e11d48' : '#94a3b8';
+                    const stroke = isSelected ? '#e56130' : isCritical ? '#e11d48' : '#94a3b8';
                     const marker = isSelected
                       ? 'url(#gantt-arrow-active)'
                       : isCritical
@@ -1288,7 +1288,7 @@ export default function GanttChart({
                     <path
                       d={`M ${connectState.x1} ${connectState.y1} C ${connectState.x1 + (connectState.sourceEnd === 'end' ? 40 : -40)} ${connectState.y1}, ${connectState.curX + (connectState.sourceEnd === 'end' ? -40 : 40)} ${connectState.curY}, ${connectState.curX} ${connectState.curY}`}
                       fill="none"
-                      stroke={connectPreview && !connectPreview.ok ? '#e11d48' : '#0f8a6c'}
+                      stroke={connectPreview && !connectPreview.ok ? '#e11d48' : '#e56130'}
                       strokeWidth="2"
                       strokeDasharray="5 3"
                       markerEnd={connectPreview && !connectPreview.ok ? 'url(#gantt-arrow-critical)' : 'url(#gantt-arrow-active)'}

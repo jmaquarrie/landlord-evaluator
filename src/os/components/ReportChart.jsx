@@ -19,7 +19,7 @@ import {
 import { cx } from '../../components/ui.jsx';
 
 export const REPORT_PALETTE = [
-  '#0F8A6C', // NectarOS teal
+  '#E56130', // NectarOS orange
   '#3B82F6', // Blue
   '#8B5CF6', // Indigo
   '#F59E0B', // Amber

@@ -842,6 +842,7 @@ function ProvidersCard({ canEdit }) {
           </div>
         </div>
 
+        <details className="rounded-lg border border-line p-3"><summary className="cursor-pointer text-sm font-semibold open:mb-3">SMS with Twilio</summary>
         {/* Twilio SMS */}
         <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
           <div>
@@ -873,6 +874,8 @@ function ProvidersCard({ canEdit }) {
           </div>
         </div>
 
+        </details>
+        <details className="rounded-lg border border-line p-3"><summary className="cursor-pointer text-sm font-semibold open:mb-3">Telegram approvals</summary>
         {/* Telegram owner approvals */}
         <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -932,6 +935,8 @@ function ProvidersCard({ canEdit }) {
           </div>
         </div>
 
+        </details>
+        <details className="rounded-lg border border-line p-3"><summary className="cursor-pointer text-sm font-semibold open:mb-3">Other notifications</summary>
         {/* ntfy notifications */}
         <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
           <div>
@@ -963,6 +968,7 @@ function ProvidersCard({ canEdit }) {
           </div>
         </div>
 
+        </details>
         {canEdit && (
           <div>
             <Button type="submit" variant="primary" disabled={busy}>
@@ -971,6 +977,7 @@ function ProvidersCard({ canEdit }) {
           </div>
         )}
 
+        <details className="rounded-lg border border-line p-3"><summary className="cursor-pointer text-sm font-semibold open:mb-3">Webhook addresses and Hermes setup</summary>
         {/* Public Webhook URLs reference */}
         <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-3.5 text-xs">
           <div className="font-semibold text-ink">Public Webhook URLs</div>
@@ -1010,6 +1017,7 @@ function ProvidersCard({ canEdit }) {
             {HERMES_VAPI_MCP_YAML}
           </pre>
         </div>
+        </details>
       </form>
     </Card>
   );
@@ -1029,9 +1037,15 @@ export default function RecipesSettings() {
         </div>
       </Notice>
       <KillSwitchCard canEdit={canEdit} />
-      <SafetyLimitsCard canEdit={canEdit} />
-      <TriageRulesCard canEdit={canEdit} />
       <ProvidersCard canEdit={canEdit} />
+      <details className="rounded-xl border border-line bg-white p-3">
+        <summary className="cursor-pointer font-semibold">Safety limits and calling hours</summary>
+        <SafetyLimitsCard canEdit={canEdit} />
+      </details>
+      <details className="rounded-xl border border-line bg-white p-3">
+        <summary className="cursor-pointer font-semibold">Call triage rules</summary>
+        <TriageRulesCard canEdit={canEdit} />
+      </details>
     </div>
   );
 }

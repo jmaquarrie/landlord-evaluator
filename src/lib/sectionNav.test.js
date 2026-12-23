@@ -11,9 +11,10 @@ describe('section bar (F-259)', () => {
     expect(bar.extras[0].href).toBe('#/settings/research');
   });
 
-  it('puts recipes in Deliver and workflows in Assistant', () => {
-    expect(sectionBarFor('recipes').title).toBe('Deliver');
+  it('puts recipes in Work and workflows in Assistant', () => {
+    expect(sectionBarFor('recipes').title).toBe('Work');
     expect(sectionBarFor('recipes', 'runs').tabs.find((t) => t.active).label).toBe('Recipes');
+    expect(sectionBarFor('calls').tabs.map(t=>t.label)).toEqual(['Email','Calls']);
     expect(sectionBarFor('workflows').title).toBe('Assistant');
   });
 

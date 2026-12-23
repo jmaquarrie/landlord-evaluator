@@ -133,7 +133,7 @@ export function Metric({ label, value, hint, tone = 'neutral', size = 'md' }) {
 
 export function Button({ variant = 'secondary', size = 'md', className, children, ...props }) {
   const styles = {
-    primary: 'bg-ink text-white hover:bg-ink-soft border-ink shadow-card',
+    primary: 'bg-lime text-ink hover:brightness-95 border-lime font-semibold shadow-card',
     accent: 'bg-lime text-ink hover:brightness-95 border-lime font-semibold',
     secondary: 'bg-white text-ink hover:bg-paper border-line shadow-card',
     ghost: 'bg-transparent text-ink/80 hover:bg-paper border-transparent',
@@ -416,7 +416,7 @@ export function Notice({ tone = 'neutral', children }) {
     neutral: 'border-line bg-paper text-ink/80',
     warning: 'border-amber-200 bg-amber-50 text-amber-900',
     danger: 'border-rose-200 bg-rose-50 text-rose-800',
-    success: 'border-teal/20 bg-teal-soft text-teal',
+    success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
   };
   return <div className={cx('rounded-lg border px-2.5 py-1.5 text-xs leading-snug sm:text-[13px]', styles[tone])}>{children}</div>;
 }

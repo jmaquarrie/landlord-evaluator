@@ -28,10 +28,10 @@ export const SECTION_BARS = [
   },
   {
     key: 'deliver',
-    title: 'Deliver',
+    title: 'Work',
     tabs: [
-      { id: 'projects', label: 'Projects & tasks', href: '#/tasks', sections: ['tasks'] },
-      { id: 'projects', label: 'Projects', href: '#/projects', sections: ['projects'] },
+      { id: 'projects', label: 'Tasks', href: '#/tasks', sections: ['tasks'] },
+      { id: 'projects', label: 'Project overview', href: '#/projects', sections: ['projects'] },
       { id: 'recipes', label: 'Recipes', href: '#/recipes', sections: ['recipes', 'engagement', 'call'] },
     ],
     extras: [
@@ -84,16 +84,16 @@ export const SECTION_BARS = [
     extras: [],
   },
   {
-    key: 'email',
-    title: 'Email',
-    tabs: [{ id: 'email', label: 'Inbox', href: '#/email', sections: ['email'] }],
-    extras: [{ label: 'Accounts and rules', href: '#/settings/email', ownerOnly: true }],
-  },
-  {
-    key: 'calls',
-    title: 'Calls',
-    tabs: [{ id: 'calls', label: 'Call history', href: '#/calls', sections: ['calls'] }],
-    extras: [{ label: 'Recipes & calls settings', href: '#/settings/recipes', ownerOnly: true }],
+    key: 'inbox',
+    title: 'Inbox',
+    tabs: [
+      { id: 'email', label: 'Email', href: '#/email', sections: ['email'] },
+      { id: 'calls', label: 'Calls', href: '#/calls', sections: ['calls'] },
+    ],
+    extras: [
+      { label: 'Accounts and rules', href: '#/settings/email', sections:['email'], ownerOnly: true },
+      { label: 'Recipes & calls settings', href: '#/settings/recipes', sections:['calls'], ownerOnly: true },
+    ],
   },
   {
     key: 'calendar',
