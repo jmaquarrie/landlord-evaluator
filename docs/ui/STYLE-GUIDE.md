@@ -38,9 +38,12 @@ text only goes on 500 or 600. Charts take their colours from `src/lib/chartColou
 light. The plan drawing, map markers and photos keep their own colours.
 
 Those are the defaults. Settings › Appearance can change light or dark, the key colour, the menu colour, the font, the
-text size and the page background, so use the tokens, never a hex value, and add choices only in `src/lib/appearance.js`, where a
+text size, the page background and the pattern over it, so use the tokens, never a hex value, and add choices only in `src/lib/appearance.js`, where a
 test checks each one is readable. In CSS that cannot use a class, write `rgb(var(--brand))`. Chart colours
 stay fixed: there orange means money out.
+
+Patterns are drawn in `src/components/backgroundScenes.js` and listed in `PATTERNS`. Lines are thin and faint; filled
+areas stay under the strength given in `PATTERNS`, and in light mode help text goes a little darker while one is on.
 
 Colour schemes (`SCHEMES` in the same file) set the key and menu colours together: Classic (orange, ink) and
 Plum (plum, plum). The logo is a honey-coloured honeycomb building on plum `#3A1549`, and keeps its own colours in
