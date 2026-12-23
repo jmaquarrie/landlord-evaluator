@@ -124,6 +124,14 @@ describe('per-entity access', () => {
     expect((await call('GET', '/api/brief')).status).toBe(401);
   });
 
+  it('keeps condition visits to properties the member can see', async () => {
+    const visit = (await call('POST', '/api/property-visits', { property_id: ids.houseA, visited_on: '2026-12-01', notes: 'Dry' }, 'owner')).body;
+    expect((await call('GET', '/api/property-visits', null, 'accountant')).body).toEqual([]);
+    expect((await call('GET', `/api/property-visits/${visit.id}`, null, 'accountant')).status).toBe(403);
+    expect((await call('POST', '/api/property-visits', { property_id: ids.houseB, visited_on: '2026-12-01' }, 'accountant')).status).toBe(403);
+    expect((await call('GET', '/api/property-visits', null, 'spouse')).body.map((v) => v.id)).toEqual([visit.id]);
+  });
+
   it('lets writers change their own entity only', async () => {
     const ok = await call('POST', '/api/ledger', { property_id: ids.houseA, date: '2026-02-01', amount: 5, category: 'Repairs' }, 'spouse');
     expect(ok.status).toBe(201);
@@ -146,7 +154,8 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/freeagent/invoices', { property_id: ids.houseA, items: [] }, 'spouse')).status).toBe(403);
     expect((await call('GET', `/api/freeagent/pnl?entity_id=${ids.company}`, null, 'spouse')).status).toBe(403);
     expect((await call('PATCH','/api/email/x',{following:true},'spouse')).status).toBe(403);
-    for (const path of ['/api/agent/activity/last-call','/api/agent/activity','/api/agent/activity/note','/api/agent/records','/api/email/compose','/api/recipes/project-description','/api/recipes/email-template','/api/feedback/complete']) {
+    expect((await call('GET','/api/viewings/x/reply',null,'spouse')).status).toBe(403);
+    for (const path of ['/api/viewings/x/reply/write','/api/agent/activity/last-call','/api/agent/activity','/api/agent/activity/note','/api/agent/records','/api/email/compose','/api/recipes/project-description','/api/recipes/email-template','/api/feedback/complete']) {
       expect((await call('POST',path,{},'spouse')).status).toBe(403);
     }
     expect((await call("GET","/api/email/property-options",null,"spouse")).status).toBe(403);

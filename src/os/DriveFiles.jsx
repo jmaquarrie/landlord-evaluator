@@ -371,7 +371,7 @@ export function RecordFiles({
         )}
       </div>
       {canWrite && (
-        <div className={cx('mt-2 grid grid-cols-2 gap-1.5', session.isOwner ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
+        <div className={"mt-2 grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-1.5"}>
           {add('upload', 'clip', 'Upload', () => uploadRef.current?.click())}
           {session.isOwner && add('drive', 'external', 'Google Drive', fromDrive)}
           {add('link', 'link', 'Add link', () => setDialog('link'))}

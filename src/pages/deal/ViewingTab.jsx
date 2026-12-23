@@ -1,13 +1,12 @@
 // Viewing checklist: big buttons for a phone, a note per question, photos on the deal, and
 // problems tick refurb items in the estimator on the BRR tab.
-import { Button, Card, Notice, Tag, TextArea, TextInput, cx, Chip, Input } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextArea, TextInput } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
-import { VIEWING_ANSWERS, viewingChecklist, viewingSummary } from '../../lib/viewing.js';
+import { viewingChecklist, viewingSummary } from '../../lib/viewing.js';
 import { LINE_ITEMS } from '../../lib/refurb.js';
-import { serverConfigured } from '../../os/api.js';
+import { api, serverConfigured, useLoad } from '../../os/api.js';
+import ViewingChecklist, { RepairEstimate } from '../../os/components/ViewingChecklist.jsx';
 import { AttachmentsPanel } from '../../os/components.jsx';
-
-const ANSWER_TONE = { ok: 'success', issue: 'warning', unknown: 'neutral' };
 
 export default function ViewingTab({ deal, update }) {
   const { settings } = useStore();
@@ -17,7 +16,10 @@ export default function ViewingTab({ deal, update }) {
   const set = (patch) => update({ viewing: { ...viewing, ...patch } });
   const answer = (key, patch) => set({ answers: { ...answers, [key]: { ...answers[key], ...patch } } });
   const s = viewingSummary(deal, list);
-  const sections = [...new Set(list.map((q) => q.section || 'Checks'))];
+  const server = serverConfigured();
+  // Photos taken on the calendar's own viewing screen belong to that visit, so show them here too.
+  const booked = useLoad(() => (server ? api.get('/api/viewings', { deal_id: deal.id }).catch(() => []) : Promise.resolve([])), `deal-visits-${server}-${deal.id}`);
+  const visits = (booked.data || []).map((v) => ({ type: 'viewing', id: v.id }));
   const newJobs = s.jobs.filter((j) => !(deal.refurbItems || []).includes(j));
 
   return (
@@ -31,35 +33,11 @@ export default function ViewingTab({ deal, update }) {
               <TextInput label="Vendor's reason for selling" value={viewing.reason || ''} onChange={(v) => set({ reason: v })} />
             </div>
           </Card>
-          {sections.map((section) => (
-            <Card key={section} title={section}>
-              <ul className="divide-y divide-line">
-                {list.filter((q) => (q.section || 'Checks') === section).map((q) => {
-                  const a = answers[q.key] || {};
-                  return (
-                    <li key={q.key} className="py-2 first:pt-0 last:pb-0">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-sm font-medium">{q.label}</span>
-                        <div role="group" aria-label={q.label} className="flex gap-1.5">
-                          {VIEWING_ANSWERS.map((o) => (
-                            <Chip key={o.value} tone={ANSWER_TONE[o.value]} active={a.value === o.value} onClick={() => answer(q.key, { value: a.value === o.value ? null : o.value })}>{o.label}</Chip>
-                          ))}
-                        </div>
-                      </div>
-                      {(a.value === 'issue' || a.value === 'unknown' || a.note) && (
-                        <Input aria-label={`Note on ${q.label}`} placeholder="What did you see?" value={a.note || ''}
-                          onChange={(e) => answer(q.key, { note: e.target.value })}
-                          className="mt-2 w-full" />
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </Card>
-          ))}
+          <ViewingChecklist list={list} answers={answers} onAnswer={answer} floorArea={deal.floorArea} photosOn={server ? { type: 'deal', id: deal.id } : null} alsoFrom={visits} />
           <Card title="Overall">
             <TextArea label="Notes" rows={4} value={viewing.notes || ''} onChange={(v) => set({ notes: v })} placeholder="First impressions, what the agent said, offers already made…" />
           </Card>
+          <RepairEstimate list={list} answers={answers} deal={deal} onUse={(refurbCost) => update({ refurbCost })} />
         </div>
         <div className="space-y-3 sm:space-y-4">
           <Card title="Summary">
@@ -88,7 +66,7 @@ export default function ViewingTab({ deal, update }) {
               </div>
             )}
           </Card>
-          {serverConfigured()
+          {server
             ? <AttachmentsPanel recordType="deal" recordId={deal.id} title="Photos and documents" />
             : <Notice>Connect the server (Assumptions › Server sync) to add photos from the viewing.</Notice>}
         </div>

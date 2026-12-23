@@ -25,6 +25,7 @@ const catalogue = {
   tenancies: ['tenancy','tenants start_on fixed_term_end rent rent_frequency rent_due_day deposit deposit_scheme agent_contact_id notes','property_id'],
   loans: ['loan','lender product balance rate rate_type fixed_until term_end notes monthly_payment','entity_id property_id','','entity_id'],
   insurance: ['insurance policy','insurer policy_number renews_on sum_insured rebuild_cost premium notes','entity_id property_id','','entity_id'],
+  'property-visits': ['visit','visited_on notes','property_id'],
   valuations: ['valuation','valued_on amount source notes','property_id'],
   goals: ['goal','label target start_value start_on target_on notes','entity_id metric'],
   'project-budget': ['budget line','category description amount capital_or_revenue','project_id'],

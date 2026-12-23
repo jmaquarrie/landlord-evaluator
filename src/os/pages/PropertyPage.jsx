@@ -117,6 +117,7 @@ function Tenancy({ p, canWrite }) {
   const alerts = settings.data?.tenancy_alerts || {};
   const freq = (v) => RENT_FREQUENCIES.find((f) => f.value === v)?.label.toLowerCase() || v;
   return (
+    <div className="space-y-3 sm:space-y-4">
     <RecordSection title="Tenancies" info="Checked against agent statements"
       path="tenancies" query={{ property_id: p.id, sort: 'start_on', dir: 'desc' }} fields={tenancyFields(lists.data?.deposit_schemes || [], agents.data || [])}
       defaults={{ property_id: p.id, status: 'current', rent_frequency: 'monthly', agent_contact_id: p.letting_agent_id || '' }} customType="tenancy"
@@ -133,6 +134,18 @@ function Tenancy({ p, canWrite }) {
         { key: 'rent', label: 'Rent', align: 'right', render: (t) => (t.rent == null ? '—' : <div>{money(t.rent)} <span className="text-xs text-muted">{freq(t.rent_frequency)}</span>{t.rent_frequency !== 'monthly' && <div className="text-xs text-muted">{money(monthlyRent(t))} a month</div>}</div>) },
         { key: 'deposit', label: 'Deposit', align: 'right', render: (t) => (t.deposit == null ? '—' : <div>{money(t.deposit)}<div className="text-xs text-muted">{t.deposit_scheme || ''}</div></div>) },
       ]} />
+    <RecordSection title="Condition visits" info="While there is no active tenancy, Today reminds you to visit. Settings › Rules sets how often"
+      path="property-visits" query={{ property_id: p.id, sort: 'visited_on', dir: 'desc' }} defaults={{ property_id: p.id, visited_on: todayIso() }}
+      canWrite={canWrite} addLabel="Record visit" empty="No visits recorded."
+      fields={[
+        { key: 'visited_on', label: 'Date', type: 'date', required: true },
+        { key: 'notes', label: 'What you found', type: 'textarea' },
+      ]}
+      columns={[
+        { key: 'visited_on', label: 'Date', render: (v) => dayMonth(v.visited_on) },
+        { wrap: true, className: 'min-w-[200px]', key: 'notes', label: 'What you found', render: (v) => v.notes || '—' },
+      ]} />
+    </div>
   );
 }
 
