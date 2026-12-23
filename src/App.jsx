@@ -227,7 +227,7 @@ class PageErrorBoundary extends Component {
   render() {
     if (this.state.error) {
       return (
-        <div role="alert" className="mx-auto my-4 max-w-xl rounded-xl border border-rose-200 bg-white p-4 shadow-card">
+        <div role="alert" className="mx-auto my-4 max-w-xl rounded-xl border border-rose-200 bg-surface p-4 shadow-card">
           <Heading as="h2">This page ran into an error</Heading>
           <p className="mt-1 break-words text-xs text-muted">{this.state.error?.message || String(this.state.error)}</p>
           <div className="mt-3 flex gap-2">
@@ -248,7 +248,7 @@ function Redirect({ to }) {
 }
 
 function PageLoading() {
-  return <div className="h-32 animate-pulse rounded-lg bg-white/60" aria-busy="true" aria-label="Loading" />;
+  return <div className="h-32 animate-pulse rounded-lg bg-surface/60" aria-busy="true" aria-label="Loading" />;
 }
 
 function NectarMark() {
@@ -263,7 +263,7 @@ function NectarMark() {
 function Logo({ small }) {
   return (
     <a href="#/" className="flex items-center gap-2">
-      <span className={cx('flex items-center justify-center bg-brand-bright text-ink', small ? 'h-7 w-7 rounded-md' : 'h-8 w-8 rounded-lg')}>
+      <span className={cx('flex items-center justify-center bg-brand-bright text-onbright', small ? 'h-7 w-7 rounded-md' : 'h-8 w-8 rounded-lg')}>
         <NectarMark />
       </span>
       <span className={cx('font-display font-bold tracking-tight text-white', small ? 'text-lg max-[360px]:hidden' : 'text-xl')}>
@@ -312,7 +312,7 @@ function StatusCard() {
           </a>
         )}
       </div>
-      {server.status === 'error' && session.status === 'ready' && <p className="mt-1 text-amber-200">Deals not synced: {server.error}</p>}
+      {server.status === 'error' && session.status === 'ready' && <p className="mt-1 text-amber-400">Deals not synced: {server.error}</p>}
     </div>
   );
 }
@@ -602,7 +602,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
                 {isGroup && isOpen && (
                   <div className="space-y-1 border-t border-line bg-paper/45 px-2.5 py-2 pl-7">
                     {entry.items.map((child, cIdx) => (
-                      <div key={child.id} className="flex items-center gap-2 rounded-md bg-white px-2 py-1 ring-1 ring-line/70">
+                      <div key={child.id} className="flex items-center gap-2 rounded-md bg-surface px-2 py-1 ring-1 ring-line/70">
                         <input
                           type="checkbox"
                           aria-label={`Show ${child.label}`}
@@ -657,7 +657,7 @@ function Sidebar({ active: here, onNavigate }) {
   }, []);
   const summary=useResearchSummary(session.isOwner);
   const count=summary.data?.newCount || 0;
-  const badge=count>0 && <span className="chip ml-auto bg-brand-bright text-ink">{count}</span>;
+  const badge=count>0 && <span className="chip ml-auto bg-brand-bright text-onbright">{count}</span>;
   const leave = () => { setMenu(null); onNavigate?.(); };
   const item = (n) => (
     <a
@@ -773,8 +773,8 @@ function QuickView({item,close,go}) {
     window.addEventListener('keydown',dismiss);
     return ()=>window.removeEventListener('keydown',dismiss);
   },[close]);
-  return <div className="fixed inset-0 z-50 bg-ink/30" onClick={close}>
-    <aside role="dialog" aria-label="Quick view" className="ml-auto h-full w-full max-w-md overflow-y-auto bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+  return <div className="fixed inset-0 z-50 bg-scrim/30" onClick={close}>
+    <aside role="dialog" aria-label="Quick view" className="ml-auto h-full w-full max-w-md overflow-y-auto bg-surface p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
       <IconButton label="Close" autoFocus className="float-right" onClick={close} />
       <p className="text-xs uppercase text-muted">{kind}</p><Heading as="h2" size="title" className="my-4">{item.title}</Heading>
       {result.loading?'Loading…':result.error?'Could not load this record.':r&&Object.entries(r).filter(([k,v])=>v&&typeof v!=='object'&&['address','postcode','stage','company','phone','email','status','strategy','from_address','body_text','notes','acquired_on','purchase_price','askingPrice','rent'].includes(k)).map(([k,v])=>
@@ -1049,7 +1049,7 @@ function AdvancedSearchModal({ initialQuery = '', onClose, onSelect }) {
                     key={t.id}
                     className={cx(
                       'flex cursor-pointer items-center gap-2 rounded-md border border-line px-2.5 py-1.5 text-sm',
-                      types.includes(t.id) ? 'border-brand/40 bg-brand-soft/30 text-ink' : 'bg-white text-muted',
+                      types.includes(t.id) ? 'border-brand/40 bg-brand-soft/30 text-ink' : 'bg-surface text-muted',
                       disabled && 'cursor-not-allowed opacity-50',
                     )}
                   >
@@ -1278,7 +1278,7 @@ function RecordSearch({ autoFocus, onDone }) {
             aria-label="Advanced search"
             title="Advanced search"
             onClick={() => { setOpen(false); setAdvancedOpen(true); }}
-            className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-white hover:text-ink"
+            className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-ink"
           >
             <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M4 6h16M7 12h10M10 18h4" />
@@ -1383,7 +1383,7 @@ function ShortcutsModal({ open, onClose }) {
             ].map((row) => (
               <div key={row.keys} className="flex items-center justify-between gap-2 px-3 py-2">
                 <span className="text-ink">{row.label}</span>
-                <kbd className="rounded-md border border-line bg-white px-1.5 py-0.5 font-mono text-2xs font-medium text-ink shadow-sm">{row.keys}</kbd>
+                <kbd className="rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-2xs font-medium text-ink shadow-sm">{row.keys}</kbd>
               </div>
             ))}
           </div>
@@ -1411,7 +1411,7 @@ function ShortcutsModal({ open, onClose }) {
 function TopBar({ section, id, onOpenShortcuts }) {
   const crumbs = breadcrumbs(section, id);
   return (
-    <div className="sticky top-0 z-20 hidden h-11 items-center gap-3 border-b border-line bg-white/95 px-4 backdrop-blur lg:flex lg:px-5 no-print">
+    <div className="sticky top-0 z-20 hidden h-11 items-center gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur lg:flex lg:px-5 no-print">
       <nav aria-label="Breadcrumb" className="flex min-w-0 shrink-0 items-center gap-1.5 text-sm">
         {crumbs.map(([label, href], i) => (
           <span key={label + i} className="flex items-center gap-1.5">
@@ -1437,7 +1437,7 @@ function TopBar({ section, id, onOpenShortcuts }) {
           onClick={onOpenShortcuts}
           aria-label="Keyboard shortcuts"
           title="Keyboard shortcuts (?)"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-xs font-bold text-muted shadow-card transition hover:border-brand/40 hover:bg-paper hover:text-ink"
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-xs font-bold text-muted shadow-card transition hover:border-brand/40 hover:bg-paper hover:text-ink"
         >
           ?
         </button>
@@ -1453,9 +1453,9 @@ function MobileMenu({active: here, close}) {
   const start = useRef(null);
   const menu = useRef(null);
   useEffect(() => { menu.current.focus(); }, []);
-  return <div className="fixed inset-0 z-50 flex items-end bg-ink/45 backdrop-blur-sm lg:hidden" onClick={close}>
+  return <div className="fixed inset-0 z-50 flex items-end bg-scrim/45 backdrop-blur-sm lg:hidden" onClick={close}>
     <section role="dialog" aria-label="All pages" aria-modal="true" tabIndex={-1} ref={menu}
-      onClick={e=>e.stopPropagation()} className="flex max-h-[88dvh] w-full flex-col rounded-t-3xl bg-white px-3 pb-safe shadow-xl outline-none"
+      onClick={e=>e.stopPropagation()} className="flex max-h-[88dvh] w-full flex-col rounded-t-3xl bg-surface px-3 pb-safe shadow-xl outline-none"
       onTouchStart={e=>{start.current=e.target.closest('nav,[role="menu"]')?.scrollTop ? null : e.touches[0].clientY;}}
       onTouchEnd={e=>{if(start.current!=null && e.changedTouches[0].clientY-start.current>55) close();}}>
       <button className="flex w-full shrink-0 justify-center py-4" aria-label="Close menu" onClick={close}>
@@ -1512,9 +1512,9 @@ function MobileBottomNav({ active, onOpenMore }) {
       style={{touchAction:'none'}}
       onTouchStart={e=>{touch.current=e.touches[0].clientY;}}
       onTouchEnd={e=>{if(touch.current!=null && touch.current-e.changedTouches[0].clientY>30) onOpenMore();}}
-      className="mobile-bottom-nav z-30 border-t border-line bg-white shadow-[0_-4px_16px_-6px_rgba(15,26,22,0.12)] lg:hidden pb-safe no-print"
+      className="mobile-bottom-nav z-30 border-t border-line bg-surface shadow-[0_-4px_16px_-6px_rgba(15,26,22,0.12)] lg:hidden pb-safe no-print"
     >
-      <button aria-label="Open all pages" onClick={onOpenMore} className="absolute -top-3 left-1/2 flex h-5 w-24 -translate-x-1/2 items-center justify-center rounded-t-xl border-t border-line bg-white">
+      <button aria-label="Open all pages" onClick={onOpenMore} className="absolute -top-3 left-1/2 flex h-5 w-24 -translate-x-1/2 items-center justify-center rounded-t-xl border-t border-line bg-surface">
         <span className="h-1 w-10 rounded-full bg-ink/30"/>
       </button>
       <div className="flex items-stretch px-1">

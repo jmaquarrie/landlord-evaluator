@@ -428,7 +428,7 @@ function CallsInboxView({ routeCallId }) {
                             {attr.who}
                           </span>
                           {c.property_name && (
-                            <span className="chip max-w-[120px] truncate border border-line bg-white text-brand">
+                            <span className="chip max-w-[120px] truncate border border-line bg-surface text-brand">
                               {c.property_name}
                             </span>
                           )}
@@ -631,7 +631,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             {dialHref && (
               <a
                 href={dialHref}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-brand/35 bg-white px-2.5 text-xs font-semibold text-brand transition hover:bg-brand-soft"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-brand/35 bg-surface px-2.5 text-xs font-semibold text-brand transition hover:bg-brand-soft"
               >
                 <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />

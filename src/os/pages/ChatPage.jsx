@@ -437,7 +437,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
       className={cx('flex min-h-0 flex-col', compact ? 'h-full' : 'h-[calc(100dvh-13.5rem)] min-h-[360px] sm:h-[calc(100dvh-14rem)]')}>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
         {!displayedMessages.length && (
-          <div className="rounded-lg bg-white p-4 text-sm text-muted ring-1 ring-line">
+          <div className="rounded-lg bg-surface p-4 text-sm text-muted ring-1 ring-line">
             {placeholder || 'Ask a question, or say what you want done: add a contact, change a project, draft an email, build a recipe. Add a file with the clip to have it read or saved. Changes can be undone, and nothing is sent until you press Send.'}
             <div className="mt-3 flex flex-wrap gap-2">
               {questions.map(q=>
@@ -447,7 +447,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
         )}
         {displayedMessages.map((m) => (
           <div key={m.id} className={cx('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
-            <div className={cx('min-w-0', m.actions?.length ? 'w-full sm:w-[85%]' : 'max-w-[85%]')}><div className={cx('rounded-lg px-4 py-2.5', m.role === 'user' ? 'bg-ink text-white' : m.ok === false ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-white text-ink ring-1 ring-line')}>
+            <div className={cx('min-w-0', m.actions?.length ? 'w-full sm:w-[85%]' : 'max-w-[85%]')}><div className={cx('rounded-lg px-4 py-2.5', m.role === 'user' ? 'bg-solid text-white' : m.ok === false ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-surface text-ink ring-1 ring-line')}>
               {m.agent_name && <div className="mb-1 text-xs font-semibold text-brand">{m.agent_name}</div>}
               {m.role === 'user' ? <><p className="whitespace-pre-wrap text-sm">{m.content}</p><SentFiles files={m.files} onError={setError} /></> : m.content ? <Markdown text={m.content} /> : <p className="text-sm text-muted">{m.doing ? `${m.doing}…` : 'Thinking…'}</p>}
               {m.at && !compact && <p className={cx('mt-1 text-2xs', m.role === 'user' ? 'text-white/60' : 'text-muted')}>{new Date(m.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
@@ -604,7 +604,7 @@ function ChatPageInner({ id }) {
               const dateText = chatDate(c.created_at || c.updated_at);
               const isThinking = Boolean(activeChatRuns.get(`convo:${c.id}`)?.busy);
               return (
-                <div key={c.id} className={cx('group flex items-center gap-1 rounded-lg pr-1', current === c.id ? 'bg-white shadow-sm ring-1 ring-line' : 'hover:bg-white/60')}>
+                <div key={c.id} className={cx('group flex items-center gap-1 rounded-lg pr-1', current === c.id ? 'bg-surface shadow-sm ring-1 ring-line' : 'hover:bg-surface/60')}>
                   <a href={`#/chat/${c.id}`} className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-sm" aria-current={current === c.id ? 'page' : undefined}>
                     <span
                       aria-hidden="true"
@@ -737,7 +737,7 @@ function ContextChat({ hideOnPhone }) {
     <Fragment>
       {!open && !keyboardOpen && createPortal(
         <button type="button" onClick={launch} aria-label="Ask the assistant" title="Ask the assistant"
-          className={cx('fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 h-11 items-center justify-center gap-1.5 rounded-full rounded-br-md bg-ink px-4 text-sm font-semibold text-white shadow-float hover:bg-ink-soft lg:bottom-4 no-print', hideOnPhone ? 'hidden lg:flex' : 'flex')}>
+          className={cx('fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 h-11 items-center justify-center gap-1.5 rounded-full rounded-br-md bg-solid px-4 text-sm font-semibold text-white shadow-float hover:bg-solid-soft lg:bottom-4 no-print', hideOnPhone ? 'hidden lg:flex' : 'flex')}>
           <Glyph name="ai" filled className="!h-5 !w-5 text-brand-bright" />Ask
         </button>,
         document.body,
@@ -751,7 +751,7 @@ function ContextChat({ hideOnPhone }) {
             </div>
             <div className="flex items-center gap-1">
               {convo && <Button size="sm" onClick={() => setConvo(null)}>New</Button>}
-              <a data-leave="" href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:bg-white">Full page</a>
+              <a data-leave="" href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:bg-surface">Full page</a>
               <IconButton icon="close" label="Close chat" onClick={() => setOpen(false)} />
             </div>
           </div>
@@ -892,11 +892,11 @@ export function HermesSettings() {
         <ol className="list-decimal space-y-3 pl-5 text-sm">
           <li>
             Switch on Hermes's API server: add these lines to <code>~/.hermes/.env</code> (or a profile's <code>.env</code> in <code>~/.hermes/profiles/&lt;name&gt;/</code>, with its own port), then run <code>hermes gateway</code>.
-            <pre className="mt-2 overflow-x-auto rounded-lg bg-ink p-3 text-xs text-white">{setup.data?.env}</pre>
+            <pre className="mt-2 overflow-x-auto rounded-lg bg-solid p-3 text-xs text-white">{setup.data?.env}</pre>
           </li>
           <li>
             Give Hermes the NectarOS tools: add this to Hermes's <code>config.yaml</code>, using the app's automation token (<code>API_TOKEN</code> in the app server's <code>.env</code>), then restart Hermes.
-            <pre className="mt-2 overflow-x-auto rounded-lg bg-ink p-3 text-xs text-white">{setup.data?.mcp}</pre>
+            <pre className="mt-2 overflow-x-auto rounded-lg bg-solid p-3 text-xs text-white">{setup.data?.mcp}</pre>
           </li>
           <li>Add the Hermes address and the <code>API_SERVER_KEY</code> above, press <strong>Find my agents</strong> and pick one.</li>
           <li>Ask something from the <a className="font-medium underline" href="#/chat">Chat</a> page or the <strong>Ask</strong> button on any page.</li>

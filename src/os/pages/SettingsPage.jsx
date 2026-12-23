@@ -82,7 +82,7 @@ export default function SettingsPage({ section = 'server' }) {
   const link = (s) => (
     <a key={s.id} href={`#/settings/${s.id}`} aria-current={active === s.id ? 'page' : undefined}
       className={cx('whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm font-medium',
-        active === s.id ? 'bg-white text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink')}>
+        active === s.id ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink')}>
       {s.label}
     </a>
   );
@@ -1855,9 +1855,9 @@ function CalendarN8nSyncCard() {
             </Button>
           </div>
           <p className="text-muted">
-            Import <code className="rounded-md bg-white px-1 py-0.5 text-ink">connectors/hermes-workshop/n8n-calendar-sync.json</code> into n8n to pull from{' '}
-            <code className="rounded-md bg-white px-1 py-0.5 text-ink">GET /api/calendar/sync-payload</code> on a schedule or receive pushes from{' '}
-            <code className="rounded-md bg-white px-1 py-0.5 text-ink">POST /api/calendar/n8n-sync</code>.
+            Import <code className="rounded-md bg-surface px-1 py-0.5 text-ink">connectors/hermes-workshop/n8n-calendar-sync.json</code> into n8n to pull from{' '}
+            <code className="rounded-md bg-surface px-1 py-0.5 text-ink">GET /api/calendar/sync-payload</code> on a schedule or receive pushes from{' '}
+            <code className="rounded-md bg-surface px-1 py-0.5 text-ink">POST /api/calendar/n8n-sync</code>.
           </p>
         </div>
       </div>

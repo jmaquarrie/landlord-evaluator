@@ -159,7 +159,7 @@ export function ProjectsCalendar({ cards, onTask }) {
                       <span
                         className={cx(
                           'inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-2xs font-semibold tabular-nums',
-                          isToday ? 'bg-brand text-white' : cell.inMonth ? 'text-ink' : 'text-muted',
+                          isToday ? 'bg-brand text-surface' : cell.inMonth ? 'text-ink' : 'text-muted',
                         )}
                       >
                         {cell.day}

@@ -117,7 +117,7 @@ export default function ValueAddTab({ deal, a, update, evidence, assumptions, bu
               type="button"
               onClick={() => setSelected(o.id)}
               className={cx(
-                'rounded-lg border bg-white p-4 text-left transition',
+                'rounded-lg border bg-surface p-4 text-left transition',
                 selected === o.id ? 'border-brand ring-2 ring-brand/20' : 'border-line hover:border-line',
               )}
             >

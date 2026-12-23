@@ -73,7 +73,7 @@ export function Info({ children, label = 'More information' }) {
           style={at}
           onPointerEnter={() => clearTimeout(timer.current)}
           onPointerLeave={hideSoon}
-          className="fixed z-[130] rounded-lg bg-ink px-2.5 py-2 text-left text-xs font-normal normal-case leading-snug tracking-normal text-white shadow-float"
+          className="fixed z-[130] rounded-lg bg-solid px-2.5 py-2 text-left text-xs font-normal normal-case leading-snug tracking-normal text-white shadow-float"
         >
           {children}
         </div>,

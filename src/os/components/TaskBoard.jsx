@@ -7,7 +7,7 @@ import { StatusBox } from './TaskField.jsx';
 import { dayMonth, daysUntil, initials } from '../format.js';
 
 const FLAGS = {
-  urgent: 'text-rose-600',
+  urgent: 'text-rose-700',
   high: 'text-amber-700',
   normal: 'text-sky-700',
   low: 'text-muted',
@@ -56,7 +56,7 @@ export default function TaskBoard({
               if (dragged) onStatusChange?.(dragged, key);
               setDragId(null);
             }}
-            className={cx('min-h-32 rounded-lg bg-black/[.035] p-2', dragId && 'ring-1 ring-brand/25')}
+            className={cx('min-h-32 rounded-lg bg-ink/[.05] p-2', dragId && 'ring-1 ring-brand/25')}
           >
             <div className="mb-2 flex items-center gap-2 p-1">
               <h2 className={cx('rounded-md px-2 py-1 text-xs font-semibold', statusTone[key])}>{label}</h2>

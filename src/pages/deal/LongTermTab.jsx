@@ -3,8 +3,9 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 import { dealIrr, project } from '../../lib/finance/deal.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
 import { Card, Metric, Segmented, Slider, Toggle, TextButton, Caret, DataTable } from '../../components/ui.jsx';
+import { CHART, SERIES } from '../../lib/chartColours.js';
 
-const COLORS = { property: '#C2410C', index: '#7c3aed', equity: '#94a3b8' };
+const COLORS = { property: CHART.out, index: SERIES[3], equity: SERIES[8] };
 
 export default function LongTermTab({ deal, a, update }) {
   const [mode, setMode] = useState('tied');
@@ -85,14 +86,14 @@ export default function LongTermTab({ deal, a, update }) {
         <div className="mt-2 h-52 sm:h-[300px]">
           <ResponsiveContainer>
             <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 4 }}>
-              <CartesianGrid stroke="#e2e8f0" vertical={false} />
-              <XAxis dataKey="year" tickFormatter={(v) => `Y${v}`} tick={{ fontSize: 11, fill: '#5B6660' }} stroke="#E7E5DD" />
-              <YAxis tickFormatter={gbpK} tick={{ fontSize: 11, fill: '#5B6660' }} stroke="#E7E5DD" width={56} />
+              <CartesianGrid stroke={CHART.grid} vertical={false} />
+              <XAxis dataKey="year" tickFormatter={(v) => `Y${v}`} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} />
+              <YAxis tickFormatter={gbpK} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={56} />
               <Tooltip
                 formatter={(v, name) => [gbp(v), { property: 'Property net wealth', index: 'Index fund', equity: 'Equity' }[name]]}
                 labelFormatter={(v) => `Year ${v}`}
               />
-              <ReferenceLine x={exitYear} stroke="#E7E5DD" strokeDasharray="3 3" label={{ value: 'Sell', position: 'top', fontSize: 11, fill: '#5B6660' }} />
+              <ReferenceLine x={exitYear} stroke={CHART.grid} strokeDasharray="3 3" label={{ value: 'Sell', position: 'top', fontSize: 11, fill: CHART.axis }} />
               <Line isAnimationActive={false} type="monotone" dataKey="equity" stroke={COLORS.equity} strokeDasharray="4 4" dot={false} strokeWidth={1.5} />
               <Line isAnimationActive={false} type="monotone" dataKey="index" stroke={COLORS.index} dot={false} strokeWidth={2.5} />
               <Line isAnimationActive={false} type="monotone" dataKey="property" stroke={COLORS.property} dot={false} strokeWidth={2.5} />

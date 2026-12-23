@@ -1,4 +1,7 @@
 /** @type {import('tailwindcss').Config} */
+import plugin from 'tailwindcss/plugin.js';
+import { DARK, LIGHT, cssVars, tailwindColours } from './src/lib/themeColours.js';
+
 // Design tokens inspired by ClickUp 3.0 on top of NectarOS brand palette (ink and orange).
 export default {
   content: {
@@ -8,16 +11,17 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: { DEFAULT: '#11161C', soft: '#1A222B', muted: '#25303C' },
+        // ink, paper, surface, line, muted, solid and the status hues: src/lib/themeColours.js, light and dark.
+        ...tailwindColours(),
+        scrim: '#080B0E', // behind a dialog
+        onbright: '#11161C', // text on `brand-bright`, in both modes
         // The key colour. `brand` is dark enough for text and links on white (5.2:1); `brand-bright`
         // is for fills such as main buttons, always with ink text (7.1:1). Good news stays emerald.
         // The values are in src/index.css and can be changed in Settings › Appearance (src/lib/appearance.js).
         brand: { DEFAULT: 'rgb(var(--brand) / <alpha-value>)', soft: 'rgb(var(--brand-soft) / <alpha-value>)', bright: 'rgb(var(--brand-bright) / <alpha-value>)' },
         menu: { DEFAULT: 'rgb(var(--menu) / <alpha-value>)', soft: 'rgb(var(--menu-soft) / <alpha-value>)' },
-        paper: '#F7F8FA',
-        line: '#E6EAF0',
-        muted: '#64707D',
       },
+      borderColor: { DEFAULT: 'rgb(var(--line))' },
       fontFamily: {
         display: 'var(--font-heading)',
         sans: 'var(--font-body)',
@@ -35,5 +39,19 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    plugin(({ addBase }) => addBase({
+      ':root': cssVars(LIGHT),
+      // Only on screen, so paper always comes out light. The key colour is set on the page itself by
+      // src/lib/appearance.js, which is why its dark values have to be marked important.
+      '@media screen': {
+        ':root[data-theme="dark"]': {
+          ...cssVars(DARK),
+          'color-scheme': 'dark',
+          '--brand': 'var(--dark-brand) !important',
+          '--brand-soft': 'var(--dark-brand-soft) !important',
+        },
+      },
+    })),
+  ],
 };

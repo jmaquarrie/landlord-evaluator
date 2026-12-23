@@ -14,6 +14,7 @@ import { COSTS, CategoryList, INCOME, KpiTile, MonthsChart, PropertyTable, SyncB
 import ReportChart from '../components/ReportChart.jsx';
 import { AddReportsToDashboardModal, DashboardFormModal } from '../components/CustomDashboardModals.jsx';
 import { navigate } from '../../router.js';
+import { CHART, SERIES, TOOLTIP } from '../../lib/chartColours.js';
 
 const WIDGETS = [
   { id: 'kpis', label: 'Headline figures' },
@@ -25,7 +26,7 @@ const WIDGETS = [
   { id: 'costs_by_category', label: 'Biggest costs' },
   { id: 'unexplained', label: 'Lines to explain in FreeAgent' },
 ];
-const AXIS = { fontSize: 12, fill: '#5B6660' };
+const AXIS = { fontSize: 12, fill: CHART.axis };
 
 export function SalesPipelineCard({ compact = false, dealStageMeta: propMeta = null }) {
   const session = useSession();
@@ -399,11 +400,11 @@ function CashflowWidget({ data, loading }) {
         <div className="h-48 sm:h-[260px]" role="img" aria-label="Forecast rent and outgoings by month">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={rows} barGap={2} barCategoryGap="18%" margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke="#E7E5DD" vertical={false} />
-              <XAxis dataKey="label" tick={AXIS} axisLine={{ stroke: '#E7E5DD' }} tickLine={false} />
+              <CartesianGrid stroke={CHART.grid} vertical={false} />
+              <XAxis dataKey="label" tick={AXIS} axisLine={{ stroke: CHART.grid }} tickLine={false} />
               <YAxis tickFormatter={(v) => gbp(v)} tick={AXIS} axisLine={false} tickLine={false} width={72} />
-              <Tooltip formatter={(v, n) => [gbp(v, 2), n]} cursor={{ fill: '#F3F2EC' }} contentStyle={{ borderRadius: 8, borderColor: '#E7E5DD', fontSize: 12 }} />
-              <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: '#0F1A16' }} />
+              <Tooltip formatter={(v, n) => [gbp(v, 2), n]} cursor={{ fill: CHART.hover }} contentStyle={TOOLTIP} />
+              <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
               <Bar dataKey="rent" name="Rent" fill={INCOME} radius={[4, 4, 0, 0]} isAnimationActive={false} />
               <Bar dataKey="out" name="Outgoings" fill={COSTS} radius={[4, 4, 0, 0]} isAnimationActive={false} />
             </BarChart>
@@ -473,7 +474,7 @@ function MonthlySales({meta}) {
   return <Card title="Deal performance" info="Last 12 months · Last stage change per deal each month. Won value uses purchase price or asking price.">
     <div className="h-56"><ResponsiveContainer width="100%" height="100%"><BarChart data={data}>
       <XAxis dataKey="month" tick={AXIS}/><YAxis allowDecimals={false}/><Tooltip/><Legend/>
-      <Bar dataKey="added" name="New" fill="#527ba5"/><Bar dataKey="won" name="Won" fill="#087963"/><Bar dataKey="lost" name="Lost" fill="#c65154"/>
+      <Bar dataKey="added" name="New" fill={SERIES[1]}/><Bar dataKey="won" name="Won" fill={CHART.in}/><Bar dataKey="lost" name="Lost" fill="#c65154"/>
     </BarChart></ResponsiveContainer></div>
     <div className="overflow-x-auto"><DataTable flush className="text-right"><thead><tr>{['Month','New','Won','Lost','Win rate','Won value'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead>
     <tbody>{[...data].reverse().map(r=><tr  key={r.month}>

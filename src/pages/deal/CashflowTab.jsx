@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis
 import { breakEvenRent, calcBrr, holdYear, project } from '../../lib/finance/deal.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
 import { Card, Metric, NumberInput, Segmented, cx, TextButton } from '../../components/ui.jsx';
+import { CHART } from '../../lib/chartColours.js';
 
 function BarRow({ label, value, max, tone = 'cost' }) {
   const width = max > 0 ? Math.min(100, (Math.abs(value) / max) * 100) : 0;
@@ -139,10 +140,10 @@ export default function CashflowTab({ deal, a, update }) {
         <div style={{ height: 220 }}>
           <ResponsiveContainer>
             <BarChart data={chart} margin={{ top: 8, right: 8, bottom: 0, left: 4 }}>
-              <CartesianGrid stroke="#e2e8f0" vertical={false} />
-              <XAxis dataKey="year" tick={{ fontSize: 11, fill: '#5B6660' }} stroke="#E7E5DD" interval={1} />
-              <YAxis tickFormatter={gbpK} tick={{ fontSize: 11, fill: '#5B6660' }} stroke="#E7E5DD" width={52} />
-              <Tooltip formatter={(v) => [gbp(v), 'After-tax cashflow']} cursor={{ fill: '#f1f5f9' }} />
+              <CartesianGrid stroke={CHART.grid} vertical={false} />
+              <XAxis dataKey="year" tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} interval={1} />
+              <YAxis tickFormatter={gbpK} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={52} />
+              <Tooltip formatter={(v) => [gbp(v), 'After-tax cashflow']} cursor={{ fill: CHART.hover }} />
               <Bar isAnimationActive={false} dataKey="cashflow" radius={[3, 3, 0, 0]}>
                 {chart.map((d) => (
                   <Cell key={d.year} fill={d.cashflow >= 0 ? '#10b981' : '#f43f5e'} />

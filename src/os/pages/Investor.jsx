@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { CHART, TOOLTIP } from '../../lib/chartColours.js';
 import {
   Area,
   Bar,
@@ -380,9 +381,9 @@ export function Business({ compact = false }) {
 
 const gbp0 = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Math.round(Number(n))).toLocaleString('en-GB')}`);
 const HORIZONS = [5, 10, 15, 20, 25];
-const COLOR_PROP = '#C2410C';
-const COLOR_INDEX = '#0F1A16';
-const COLOR_CASH = '#5B6660';
+const COLOR_PROP = CHART.out;
+const COLOR_INDEX = CHART.ink;
+const COLOR_CASH = CHART.axis;
 
 function MultiYearPlanner({ forecasts, netWorth }) {
   const portfolioCash = useMemo(() => {
@@ -647,10 +648,10 @@ function NetWorthTrajectoryChart({ rows, tall = false }) {
               <stop offset="100%" stopColor={COLOR_PROP} stopOpacity={0.01} />
             </linearGradient>
           </defs>
-          <CartesianGrid stroke="#E7E5DD" vertical={false} />
-          <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#5B6660' }} axisLine={{ stroke: '#E7E5DD' }} tickLine={false} />
-          <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 12, fill: '#5B6660' }} axisLine={false} tickLine={false} width={78} />
-          <Tooltip formatter={(v, n) => [gbp0(v), n]} contentStyle={{ borderRadius: 8, borderColor: '#E7E5DD', fontSize: 12 }} />
+          <CartesianGrid stroke={CHART.grid} vertical={false} />
+          <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
+          <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={78} />
+          <Tooltip formatter={(v, n) => [gbp0(v), n]} contentStyle={TOOLTIP} />
           <Legend wrapperStyle={{ fontSize: 12 }} />
           <Area isAnimationActive={false} type="monotone" dataKey="propertyNetWorth" name="Adding properties (BRR/BTL)" stroke={COLOR_PROP} strokeWidth={2.5} fill="url(#growthPropFill)" />
           <Line isAnimationActive={false} type="monotone" dataKey="indexNetWorth" name="Index fund" stroke={COLOR_INDEX} strokeWidth={2.2} dot={false} />
@@ -667,10 +668,10 @@ function PassiveIncomeChart({ rows, tall = false }) {
     <div className={tall ? 'h-64 sm:h-80' : 'h-56 sm:h-72'} role="img" aria-label="Annual passive income comparison chart">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} barGap={2} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
-          <CartesianGrid stroke="#E7E5DD" vertical={false} />
-          <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#5B6660' }} axisLine={{ stroke: '#E7E5DD' }} tickLine={false} />
-          <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 12, fill: '#5B6660' }} axisLine={false} tickLine={false} width={72} />
-          <Tooltip formatter={(v, n) => [gbp0(v), n]} contentStyle={{ borderRadius: 8, borderColor: '#E7E5DD', fontSize: 12 }} />
+          <CartesianGrid stroke={CHART.grid} vertical={false} />
+          <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
+          <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
+          <Tooltip formatter={(v, n) => [gbp0(v), n]} contentStyle={TOOLTIP} />
           <Legend wrapperStyle={{ fontSize: 12 }} />
           <Bar isAnimationActive={false} dataKey="propertyIncome" name="Property net rent/yr" fill={COLOR_PROP} radius={[3, 3, 0, 0]} />
           <Bar isAnimationActive={false} dataKey="indexIncome" name="Index fund income/yr" fill={COLOR_INDEX} radius={[3, 3, 0, 0]} />

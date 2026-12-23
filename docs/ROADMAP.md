@@ -312,6 +312,7 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] The daily call limit for each contact applies to automated recipes only.
 
 - [x] F-363–F-376. An Action window for every waiting decision (`decisionForms.js`, migration 069), names in AI summaries become links, Work › Maintenance, one Projects & tasks page, folds and views remembered, and phone fixes for tasks, projects and the top bar.
+- [x] Dark mode: Settings › Appearance, Light, Dark or Match device (`themeColours.js`).
 
 [Owner checks for F-311–F-376](DEC22-UAT.md)
 

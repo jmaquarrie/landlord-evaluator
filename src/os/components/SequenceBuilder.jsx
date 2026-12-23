@@ -19,7 +19,7 @@ export function TimelineStep({type, children}) {
     type === 'call.place' ? 'bg-brand-soft text-ink' : 'bg-paper text-muted';
   return <li className="group relative flex items-start gap-2 pb-3 text-left last:pb-0">
     <span className="absolute bottom-0 left-4 top-8 w-px bg-line group-last:hidden" />
-    <span className={'relative mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full ring-4 ring-white '+colour}>
+    <span className={'relative mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full ring-4 ring-surface '+colour}>
       <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round"><path d={icons[type] || icons['wait.duration']}/></svg>
     </span>
     <div className="panel-inset min-w-0 flex-1 text-sm">{children}</div>

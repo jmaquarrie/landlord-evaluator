@@ -175,18 +175,18 @@ export default function FeedbackTab({ route, mobileSlot }) {
           <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
             <path d="M4 4h16v12H9l-5 4zM8 8h8m-8 4h5" />
           </svg>
-          {openCount > 0 && <span className="absolute right-0 top-0 rounded-full bg-brand-bright px-1 text-xs text-ink">{openCount}</span>}
+          {openCount > 0 && <span className="absolute right-0 top-0 rounded-full bg-brand-bright px-1 text-xs text-onbright">{openCount}</span>}
         </button>, mobileSlot)}
       {!open && (
         <button type="button" onClick={() => setOpen(true)} aria-label={`Feedback${openCount ? `, ${openCount} open on this page` : ''}`}
-          className="fixed right-0 top-1/2 z-40 hidden lg:flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-l-lg bg-ink px-0.5 py-2.5 text-2xs font-semibold text-white shadow-lg hover:bg-ink-soft no-print">
+          className="fixed right-0 top-1/2 z-40 hidden lg:flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-l-lg bg-solid px-0.5 py-2.5 text-2xs font-semibold text-white shadow-lg hover:bg-solid-soft no-print">
           <span className="[writing-mode:vertical-rl] rotate-180 tracking-wide">Feedback</span>
-          {openCount > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-bright px-1 text-2xs text-ink">{openCount}</span>}
+          {openCount > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-bright px-1 text-2xs text-onbright">{openCount}</span>}
         </button>
       )}
       {open && (
         <section role="dialog" aria-label="Feedback on this page"
-          className="fixed inset-x-3 top-1/2 z-50 flex max-h-[min(640px,calc(100dvh-24px))] -translate-y-1/2 flex-col rounded-xl bg-white p-4 shadow-2xl ring-1 ring-line sm:left-auto sm:right-3 sm:w-[360px] no-print">
+          className="fixed inset-x-3 top-1/2 z-50 flex max-h-[min(640px,calc(100dvh-24px))] -translate-y-1/2 flex-col rounded-xl bg-surface p-4 shadow-2xl ring-1 ring-line sm:left-auto sm:right-3 sm:w-[360px] no-print">
           <div className="mb-3 flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="font-display text-base font-bold text-ink">Feedback</p>

@@ -966,7 +966,7 @@ function CalendarView({ initialId = null }) {
                       <span
                         className={cx(
                           'inline-flex h-5 w-5 items-center justify-center rounded-full text-2xs font-medium sm:h-6 sm:w-6 sm:text-xs',
-                          isToday ? 'bg-ink text-brand-bright font-semibold' : cell.inMonth ? 'text-ink' : 'text-muted',
+                          isToday ? 'bg-solid text-white font-semibold' : cell.inMonth ? 'text-ink' : 'text-muted',
                         )}
                       >
                         {cell.day}
@@ -1006,7 +1006,7 @@ function CalendarView({ initialId = null }) {
                                   ? 'border-brand/30 bg-brand-soft text-brand'
                                   : isEvent
                                     ? 'border-sky-200 bg-sky-50/70 text-ink hover:border-brand'
-                                    : 'border-line bg-white text-ink hover:border-brand',
+                                    : 'border-line bg-surface text-ink hover:border-brand',
                             )}
                           >
                             {v.project && <span className="block truncate text-2xs text-muted">{v.project}</span>}

@@ -61,7 +61,7 @@ export function WaitingFiles({ files, onRemove }) {
   return (
     <ul aria-label="Files to send" className="mt-2 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
       {files.map((f) => (
-        <li key={f.key} className={cx(chip, 'bg-white pl-2 ring-1 ring-line')}>
+        <li key={f.key} className={cx(chip, 'bg-surface pl-2 ring-1 ring-line')}>
           <Glyph name="clip" className="text-muted" />
           <span className="truncate">{f.filename}</span>
           {f.uploading && <span role="status" className="shrink-0 text-muted">Adding…</span>}

@@ -8,6 +8,7 @@ import { Button, Card, Notice, NumberInput, Row, Segmented, Tag, cx, verdictTone
 import RefurbEstimator from '../../components/RefurbEstimator.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, serverConfigured } from '../../os/api.js';
+import { CHART, SERIES } from '../../lib/chartColours.js';
 
 const OFFER_OFFSETS = [
   { delta: -0.2, label: '−20%' },
@@ -426,10 +427,10 @@ export default function BrrTab({ deal, a, update, buyBox }) {
               <div style={{ height: 240 }}>
                 <ResponsiveContainer>
                   <ComposedChart data={offerRows} margin={{ top: 8, right: 8, bottom: 0, left: 4 }}>
-                    <CartesianGrid stroke="#e2e8f0" vertical={false} />
-                    <XAxis dataKey="offerPrice" tickFormatter={gbpK} tick={{ fontSize: 11, fill: '#5B6660' }} stroke="#E7E5DD" />
-                    <YAxis yAxisId="left" tickFormatter={gbpK} tick={{ fontSize: 11, fill: '#5B6660' }} stroke="#E7E5DD" width={54} />
-                    <YAxis yAxisId="right" orientation="right" tickFormatter={(v) => `${v}%`} tick={{ fontSize: 11, fill: '#64707D' }} stroke="#E7E5DD" width={42} />
+                    <CartesianGrid stroke={CHART.grid} vertical={false} />
+                    <XAxis dataKey="offerPrice" tickFormatter={gbpK} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} />
+                    <YAxis yAxisId="left" tickFormatter={gbpK} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={54} />
+                    <YAxis yAxisId="right" orientation="right" tickFormatter={(v) => `${v}%`} tick={{ fontSize: 11, fill: CHART.axis }} stroke={CHART.grid} width={42} />
                     <Tooltip
                       formatter={(val, name) => {
                         if (name === 'Cash left in') return [gbp(val), name];
@@ -444,12 +445,12 @@ export default function BrrTab({ deal, a, update, buyBox }) {
                       y={targetIrrPct}
                       stroke="#D97706"
                       strokeDasharray="3 3"
-                      label={{ value: `Target ${targetIrrPct}%`, position: 'insideTopRight', fill: '#B45309', fontSize: 10 }}
+                      label={{ value: `Target ${targetIrrPct}%`, position: 'insideTopRight', fill: CHART.checkText, fontSize: 10 }}
                     />
-                    <Bar yAxisId="left" isAnimationActive={false} dataKey="moneyLeftIn" name="Cash left in" fill="#18221D" radius={[3, 3, 0, 0]} />
-                    <Line yAxisId="right" isAnimationActive={false} type="monotone" dataKey="roiPct" name="ROI %" stroke="#C2410C" strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
-                    <Line yAxisId="right" isAnimationActive={false} type="monotone" dataKey="irrPct" name="10y IRR %" stroke="#7C3AED" strokeDasharray="4 3" strokeWidth={2} dot={{ r: 3 }} connectNulls />
-                    <Line yAxisId="left" isAnimationActive={false} type="monotone" dataKey="monthly" name="Monthly cashflow" stroke="#2F6FB3" strokeWidth={2} dot={{ r: 2.5 }} />
+                    <Bar yAxisId="left" isAnimationActive={false} dataKey="moneyLeftIn" name="Cash left in" fill={CHART.ink} radius={[3, 3, 0, 0]} />
+                    <Line yAxisId="right" isAnimationActive={false} type="monotone" dataKey="roiPct" name="ROI %" stroke={CHART.out} strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
+                    <Line yAxisId="right" isAnimationActive={false} type="monotone" dataKey="irrPct" name="10y IRR %" stroke={SERIES[3]} strokeDasharray="4 3" strokeWidth={2} dot={{ r: 3 }} connectNulls />
+                    <Line yAxisId="left" isAnimationActive={false} type="monotone" dataKey="monthly" name="Monthly cashflow" stroke={SERIES[1]} strokeWidth={2} dot={{ r: 2.5 }} />
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>

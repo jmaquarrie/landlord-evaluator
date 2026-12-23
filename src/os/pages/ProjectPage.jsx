@@ -26,6 +26,7 @@ import TaskEditorModal from '../components/TaskEditorModal.jsx';
 import { measure, useDragSort } from '../useDragSort.js';
 import { moveItem } from '../../lib/reorder.js';
 import { moveStage, projectStages, stageLabel } from '../../lib/projectStages.js';
+import { CHART } from '../../lib/chartColours.js';
 
 export default function ProjectPage({ id }) {
   return (
@@ -257,7 +258,7 @@ function Project({ id }) {
                 <li key={s} data-stage={s}
                   onPointerDown={movable ? (e) => { if (e.pointerType === 'mouse') startStageDrag(e, strip, stripRef, 'x', stageNames, s); } : undefined}
                   style={{ transform: strip.drag ? `translateX(${strip.shift(s)}px)` : undefined }}
-                  className={cx('min-w-0 rounded-md bg-white', movable && (dragged ? 'cursor-grabbing' : 'cursor-grab'),
+                  className={cx('min-w-0 rounded-md bg-surface', movable && (dragged ? 'cursor-grabbing' : 'cursor-grab'),
                     dragged ? 'relative z-10 shadow-float ring-2 ring-brand' : strip.drag && 'transition-transform duration-150')}>
                   <div className={cx('h-1.5 rounded-full', st === 'Done' ? 'bg-emerald-600' : st === 'In progress' ? 'bg-brand' : 'bg-line')} />
                   <div className="mt-1.5 flex items-start gap-1">
@@ -364,7 +365,7 @@ function Project({ id }) {
             return (
               <section key={s} data-stage={s}
                 style={{ transform: sections.drag ? `translateY(${sections.shift(s)}px)` : undefined }}
-                className={cx('overflow-hidden rounded-lg border bg-white',
+                className={cx('overflow-hidden rounded-lg border bg-surface',
                   sections.drag?.id === s ? 'relative z-20 border-brand shadow-float ring-2 ring-brand/60' : 'border-line shadow-card',
                   sections.drag && 'select-none', sections.drag && sections.drag.id !== s && 'transition-transform duration-150')}>
                 <div className={cx('flex items-stretch', !isCollapsed && 'border-b border-line bg-paper/35')}>
@@ -554,7 +555,7 @@ function ProjectBudgetDonut({ projectId, revision }) {
           </div>
           <div className="relative flex h-[92px] w-[92px] shrink-0 items-center justify-center">
             <svg viewBox="0 0 88 88" className="h-[92px] w-[92px] -rotate-90" aria-hidden="true">
-              <circle cx="44" cy="44" r={r} fill="none" stroke="#E6EAF0" strokeWidth="8.5" />
+              <circle cx="44" cy="44" r={r} fill="none" stroke={CHART.grid} strokeWidth="8.5" />
               <circle
                 cx="44"
                 cy="44"

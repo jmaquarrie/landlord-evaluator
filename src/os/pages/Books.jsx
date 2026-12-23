@@ -10,10 +10,11 @@ import { useSession } from '../session.jsx';
 import { EntityChip, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
 import { hashQuery } from '../../router.js';
 import { dayMonth, todayIso } from '../format.js';
+import { CHART, TOOLTIP } from '../../lib/chartColours.js';
 
-export const INCOME = '#0B7A5E'; // green: money in
-export const COSTS = '#C2410C'; // burnt orange: money out (validated pair, see docs/ui/STYLE-GUIDE.md)
-const AXIS = { fontSize: 12, fill: '#5B6660' };
+export const INCOME = CHART.in; // green: money in
+export const COSTS = CHART.out; // burnt orange: money out (validated pair, see docs/ui/STYLE-GUIDE.md)
+const AXIS = { fontSize: 12, fill: CHART.axis };
 
 export const gbp = (n, dp = 0) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Number(n)).toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`);
 const gbp2 = (n) => gbp(n, 2);
@@ -100,11 +101,11 @@ export function MonthsChart({ months, height }) {
     <div style={height ? { height } : undefined} className={height ? undefined : 'h-48 sm:h-[260px]'} role="img" aria-label="Money in and out by month">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} barGap={2} barCategoryGap="18%" margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          <CartesianGrid stroke="#E7E5DD" vertical={false} />
-          <XAxis dataKey="label" tick={AXIS} axisLine={{ stroke: '#E7E5DD' }} tickLine={false} />
+          <CartesianGrid stroke={CHART.grid} vertical={false} />
+          <XAxis dataKey="label" tick={AXIS} axisLine={{ stroke: CHART.grid }} tickLine={false} />
           <YAxis tickFormatter={(v) => gbp(v)} tick={AXIS} axisLine={false} tickLine={false} width={72} />
-          <Tooltip formatter={(v, n) => [gbp2(v), n]} cursor={{ fill: '#F3F2EC' }} contentStyle={{ borderRadius: 8, borderColor: '#E7E5DD', fontSize: 12 }} />
-          <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: '#0F1A16' }} />
+          <Tooltip formatter={(v, n) => [gbp2(v), n]} cursor={{ fill: CHART.hover }} contentStyle={TOOLTIP} />
+          <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
           <Bar dataKey="income" name="Money in" fill={INCOME} radius={[4, 4, 0, 0]} isAnimationActive={false} />
           <Bar dataKey="costs" name="Costs" fill={COSTS} radius={[4, 4, 0, 0]} isAnimationActive={false} />
         </BarChart>

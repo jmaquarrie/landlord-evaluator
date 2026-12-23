@@ -13,6 +13,7 @@ import { confirmDialog, promptDialog } from '../os/ConfirmDialog.jsx';
 import { ErrorNotice, ActionsMenu } from '../os/components.jsx';
 import SignalTags from './SignalTags.jsx';
 import { Button, Modal, Tag, TextInput, cx, IconButton, Glyph } from './ui.jsx';
+import { CHART, SERIES } from '../lib/chartColours.js';
 
 const FIXED = ['Lead', 'Dropped'];
 const META_STORAGE_KEY = 'nectaros:deal_stage_meta';
@@ -54,7 +55,7 @@ function stageBadgeClass(stage) {
     return 'bg-emerald-600 text-white';
   }
   if (s.includes('refurb') || s.includes('refinanc') || s.includes('complet')) {
-    return 'bg-brand text-white';
+    return 'bg-brand text-surface';
   }
   if (s.includes('view')) {
     return 'bg-amber-500 text-white';
@@ -63,7 +64,7 @@ function stageBadgeClass(stage) {
     return 'bg-indigo-600 text-white';
   }
   if (s.includes('lead') || s.includes('new') || s.includes('inbox')) {
-    return 'bg-slate-700 text-white';
+    return 'bg-slate-600 text-white';
   }
   return 'bg-indigo-600 text-white';
 }
@@ -87,7 +88,7 @@ function ScoreRing({ score, needsAppraisal, overlaid = false }) {
   const circ = 2 * Math.PI * r;
   const offset = needsAppraisal ? circ : circ * (1 - numeric / 100);
   const strokeColor = needsAppraisal
-    ? '#CBD5E1'
+    ? SERIES[8]
     : numeric >= 70
       ? '#059669'
       : numeric >= 50
@@ -106,11 +107,11 @@ function ScoreRing({ score, needsAppraisal, overlaid = false }) {
       title={needsAppraisal ? 'Needs appraisal' : `Deal score ${numeric}/100`}
       className={cx(
         'relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
-        overlaid ? 'bg-white/95 shadow-sm ring-1 ring-black/5 backdrop-blur-[2px]' : 'bg-white',
+        overlaid ? 'bg-surface/95 shadow-sm ring-1 ring-black/5 backdrop-blur-[2px]' : 'bg-surface',
       )}
     >
       <svg viewBox="0 0 32 32" className="h-8 w-8 -rotate-90" aria-hidden="true">
-        <circle cx="16" cy="16" r={r} fill="none" stroke="#E6EAF0" strokeWidth="3" />
+        <circle cx="16" cy="16" r={r} fill="none" stroke={CHART.grid} strokeWidth="3" />
         <circle
           cx="16"
           cy="16"
@@ -394,7 +395,7 @@ export default function DealBoard({ rows }) {
                     {hasPct && (
                       <span
                         title={`${meta.completionPct}% completion`}
-                        className="chip shrink-0 border border-line bg-white/90 tabular-nums text-ink"
+                        className="chip shrink-0 border border-line bg-surface/90 tabular-nums text-ink"
                       >
                         {meta.completionPct}%
                       </span>

@@ -1007,7 +1007,7 @@ function ReportStudio({ schema, dashboards = [], reloadDashboards = null, initia
                   </div>
                   <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
                     {(activeObj?.fields || []).map((f) => (
-                      <label key={f.key} className="flex items-center gap-2 rounded-md px-1 py-0.5 text-xs hover:bg-white">
+                      <label key={f.key} className="flex items-center gap-2 rounded-md px-1 py-0.5 text-xs hover:bg-surface">
                         <input
                           type="checkbox"
                           className="h-3.5 w-3.5 accent-brand"

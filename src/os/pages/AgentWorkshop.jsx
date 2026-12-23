@@ -97,7 +97,7 @@ function Editor({ initial, inventory: { options, styles }, close, done }) {
                     type="button"
                     aria-pressed={draft.icon === icon}
                     aria-label={'Icon ' + icon}
-                    className={cx('h-9 w-9 rounded-lg text-lg', draft.icon === icon ? 'bg-ink text-white' : 'bg-paper')}
+                    className={cx('h-9 w-9 rounded-lg text-lg', draft.icon === icon ? 'bg-solid text-white' : 'bg-paper')}
                     onClick={() => update({ icon })}
                   >
                     {icon}

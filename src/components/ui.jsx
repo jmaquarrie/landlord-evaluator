@@ -219,11 +219,11 @@ export const Buttons = ({ size, children }) => <ButtonSize.Provider value={size}
 export function Button({ variant = 'secondary', size, className, children, href, ...props }) {
   const place = useContext(ButtonSize);
   const styles = {
-    primary: 'bg-brand-bright text-ink hover:brightness-95 border-brand-bright font-semibold shadow-card',
-    secondary: 'bg-white text-ink hover:bg-paper border-line shadow-card',
+    primary: 'bg-brand-bright text-onbright hover:brightness-95 border-brand-bright font-semibold shadow-card',
+    secondary: 'bg-surface text-ink hover:bg-paper border-line shadow-card',
     ghost: 'bg-transparent text-ink/80 hover:bg-paper border-transparent',
-    danger: 'bg-white text-rose-700 hover:bg-rose-50 border-rose-200',
-    dangerSolid: 'bg-rose-600 text-white hover:bg-rose-700 border-rose-600 font-semibold',
+    danger: 'bg-surface text-rose-700 hover:bg-rose-50 border-rose-200',
+    dangerSolid: 'bg-rose-600 text-white hover:brightness-95 border-rose-600 font-semibold',
     inverse: 'bg-white/10 text-white hover:bg-white/20 border-white/10',
   };
   const sizes = {
@@ -308,7 +308,7 @@ export function Caret({ open, className }) {
  */
 export function IconButton({ icon = 'close', label, tone = 'neutral', boxed, busy, href, className, ...props }) {
   const look = cx('icon-button inline-flex shrink-0 items-center justify-center text-muted transition disabled:cursor-not-allowed disabled:opacity-40',
-    boxed ? 'h-8 w-8 rounded-lg border border-line bg-white shadow-card' : 'h-7 w-7 rounded-md',
+    boxed ? 'h-8 w-8 rounded-lg border border-line bg-surface shadow-card' : 'h-7 w-7 rounded-md',
     tone === 'danger' ? 'hover:bg-rose-50 hover:text-rose-700' : 'hover:bg-paper hover:text-ink', className);
   const inner = <Glyph name={icon} className={cx(boxed && '!h-4 !w-4', busy && 'animate-spin')} />;
   if (href) return <a href={href} aria-label={label} title={label} className={look} {...props}>{inner}</a>;
@@ -349,7 +349,7 @@ export function Segmented({ value, onChange, options, size = 'md', label }) {
           className={cx(
             'whitespace-nowrap rounded-md font-medium transition',
             size === 'sm' ? 'px-2 py-1 text-2xs sm:py-0.5 sm:text-xs' : 'px-2.5 py-1 text-xs sm:text-sm',
-            value === o.value ? 'bg-white text-ink shadow-sm ring-1 ring-line/80' : 'text-muted hover:text-ink',
+            value === o.value ? 'bg-surface text-ink shadow-sm ring-1 ring-line/80' : 'text-muted hover:text-ink',
           )}
         >
           {o.label}
@@ -377,7 +377,7 @@ export function Field({ label, hint, info, children, className }) {
 
 const FIELD = 'rounded-lg border text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft disabled:text-muted';
 const fieldClass = ({ size = 'md', look = 'plain', tall } = {}) => look === 'bare' ? 'focus:outline-none focus:ring-2 focus:ring-brand-soft' : cx(FIELD,
-  look === 'quiet' ? 'border-transparent bg-transparent hover:border-line focus:bg-white disabled:hover:border-transparent' : 'border-line bg-white disabled:bg-paper',
+  look === 'quiet' ? 'border-transparent bg-transparent hover:border-line focus:bg-surface disabled:hover:border-transparent' : 'border-line bg-surface disabled:bg-paper',
   size === 'sm' ? 'px-2 text-xs' : size === 'title' ? 'px-2.5 font-display text-lg font-bold' : 'px-2.5 text-sm',
   tall ? 'py-1.5' : size === 'sm' ? 'h-8 sm:h-7' : 'h-9 sm:h-8');
 const inputClass = cx(fieldClass(), 'w-full');
@@ -551,7 +551,7 @@ export function Toggle({ checked, onChange, label, hint, info }) {
       <span className="relative mt-0.5 inline-flex shrink-0">
         <input type="checkbox" className="peer sr-only" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
         <span className="h-5 w-9 rounded-full bg-line transition peer-checked:bg-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40" />
-        <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition peer-checked:translate-x-4" />
+        <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white/95 shadow-sm transition peer-checked:translate-x-4" />
       </span>
       <span>
         <span className="block text-sm leading-snug text-ink">{label}</span>
@@ -578,7 +578,7 @@ export function Chip({ active, tone = 'brand', count, className, children, ...pr
       aria-pressed={!!active}
       className={cx(
         'inline-flex h-7 min-h-[30px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0',
-        active ? CHIP_ON[tone] : 'border-line bg-white text-muted hover:border-brand/30 hover:text-ink',
+        active ? CHIP_ON[tone] : 'border-line bg-surface text-muted hover:border-brand/30 hover:text-ink',
         className,
       )}
       {...props}
@@ -685,14 +685,14 @@ export function Modal({ open, title, onClose, children, footer, wide, above }) {
   }, [open, onClose]);
   if (!open) return null;
   return createPortal(
-    <div className={cx('modal-overlay fixed inset-0 flex items-end justify-center overflow-y-auto overscroll-contain bg-ink/45 backdrop-blur-[1px] sm:items-start sm:p-6', above ? 'z-[120]' : 'z-[100]')} onMouseDown={onClose}>
+    <div className={cx('modal-overlay fixed inset-0 flex items-end justify-center overflow-y-auto overscroll-contain bg-scrim/45 backdrop-blur-[1px] sm:items-start sm:p-6', above ? 'z-[120]' : 'z-[100]')} onMouseDown={onClose}>
       <div
         ref={panel}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={cx('flex min-w-0 max-h-[90dvh] w-full flex-col rounded-t-2xl bg-white text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
+        className={cx('flex min-w-0 max-h-[90dvh] w-full flex-col rounded-t-2xl bg-surface text-left shadow-float outline-none sm:mt-4 sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <header className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ACCENTS, DEFAULT_APPEARANCE, MENUS, appearanceVars, channels, resolveAppearance } from './appearance.js';
+import { ACCENTS, DEFAULT_APPEARANCE, MENUS, appearanceVars, resolveAppearance } from './appearance.js';
+import { DARK, HUES, LIGHT, channels } from './themeColours.js';
 
 const light = (hex) => {
   const [r, g, b] = channels(hex).split(' ').map((n) => { const c = n / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
@@ -18,6 +19,27 @@ describe('appearance', () => {
       expect(contrast('#FFFFFF', m.main), `white on ${m.label}`).toBeGreaterThanOrEqual(7);
       for (const a of ACCENTS) expect(contrast(a.bright, m.main), `${a.label} on ${m.label}`).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it('keeps text readable in light and in dark', () => {
+    for (const [mode, c] of Object.entries({ light: LIGHT, dark: DARK })) {
+      for (const behind of [c.surface, c.paper]) {
+        expect(contrast(c.ink, behind), `${mode} text`).toBeGreaterThanOrEqual(7);
+        expect(contrast(c.muted, behind), `${mode} help text`).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrast('#FFFFFF', c.solid), `${mode} white on a dark box`).toBeGreaterThanOrEqual(7);
+      for (const hue of HUES) for (const shade of [700, 800, 900]) {
+        for (const behind of [c.surface, c[`${hue}-50`]]) expect(contrast(c[`${hue}-${shade}`], behind), `${mode} ${hue} ${shade}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    for (const a of ACCENTS) for (const behind of [DARK.surface, DARK.paper, a.dark]) expect(contrast(a.bright, behind), `${a.label} in dark`).toBeGreaterThanOrEqual(4.5);
+    expect(Object.keys(DARK)).toEqual(Object.keys(LIGHT));
+  });
+
+  it('starts light, and keeps a saved choice of mode', () => {
+    expect(resolveAppearance({ accent: 'blue' }).mode).toBe('light');
+    expect(resolveAppearance({ mode: 'device' }).mode).toBe('device');
+    expect(resolveAppearance({ mode: 'sepia' }).mode).toBe('light');
   });
 
   it('falls back to the default for anything it does not know', () => {

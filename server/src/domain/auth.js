@@ -119,7 +119,7 @@ export function validatePreferencesPatch(body = {}) {
     if (raw !== null && (typeof raw !== 'object' || Array.isArray(raw))) throw badRequest('appearance must be an object or null');
     // Names of choices only; the app knows what each one looks like and ignores any it doesn't.
     const look = {};
-    for (const key of ['accent', 'menu', 'font', 'text']) {
+    for (const key of ['mode', 'accent', 'menu', 'font', 'text']) {
       if (raw?.[key] === undefined) continue;
       if (!/^[a-z]{1,20}$/.test(raw[key])) throw badRequest(`Unknown appearance choice for ${key}`);
       look[key] = raw[key];

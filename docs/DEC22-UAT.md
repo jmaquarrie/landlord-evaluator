@@ -81,3 +81,10 @@ Press **Sync** once in Settings › FreeAgent after updating, so existing entrie
 - **F-371** Open calendar entries on your phone and swipe sideways. Only up and down should move.
 - **F-372** Work › Maintenance lists repairs only, under each property.
 - **F-374** Status boxes on a project are smaller on your phone.
+
+## Dark mode
+
+- [ ] Settings › Appearance › Light or dark: pick Dark. The whole app changes at once, and on your phone when you next open it.
+- [ ] Pick Match device, then switch your phone between light and dark. The app follows.
+- [ ] Open a property map and a chart with your own figures. Both are easy to read.
+- [ ] Print an offer pack or lender pack while in Dark. The paper is white.

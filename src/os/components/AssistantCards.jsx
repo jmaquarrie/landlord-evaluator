@@ -41,7 +41,7 @@ function Card({ card, onChange }) {
   const d = now.detail || {};
   const off = now.undone || ['discarded', 'expired', 'gone'].includes(now.state);
   return (
-    <section aria-label={now.title} className="rounded-lg bg-white p-3 text-sm text-ink ring-1 ring-line">
+    <section aria-label={now.title} className="rounded-lg bg-surface p-3 text-sm text-ink ring-1 ring-line">
       <div className="flex items-start gap-2">
         <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-brand" aria-hidden="true"><Glyph name={ICON[now.kind] || 'check'} /></span>
         <div className="min-w-0 flex-1">
