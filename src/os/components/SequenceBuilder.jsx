@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button, Modal, Select, TextArea, TextInput, Input, TextBox } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
+import SendFrom from './SendFrom.jsx';
 import { registerDates, readActions, sequenceFields, sequenceRecipe } from '../../lib/sequence.js';
 
 const labels = {'call.place':'AI call', 'email.send':'Email', 'wait.duration':'Wait'};
@@ -157,6 +158,7 @@ export default function SequenceBuilder({record, recordType, recipe, onClose, on
             </> :
             <>
               {email && <>
+                <SendFrom value={a.account} onChange={account => patch(i,{account})}/>
                 <TextInput label="What should AI write about?" placeholder="Ask for a viewing next week" value={a.topic} onChange={topic => patch(i,{topic})}/>
                 <div className="flex items-center gap-2">{tagPicker('topic')}
                   <Button size="sm" disabled={!a.topic?.trim() || busy} onClick={() => request(async () => {

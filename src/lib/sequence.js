@@ -27,7 +27,7 @@ export function sequenceRecipe(name, actions) {
     if (!result || /[{}]/.test(value.replace(tagPattern, ''))) throw Error('Complete the message and check its tags.');
     return result;
   }
-  actions.forEach(({type, body, subject, days, stopOnReply}, i) => {
+  actions.forEach(({type, body, subject, days, stopOnReply, account}, i) => {
     const id = 'action' + i;
     if (type === 'wait.duration') {
       if (!Number.isInteger(+days) || +days < 1) throw Error('Choose a whole number of days.');
@@ -43,7 +43,7 @@ export function sequenceRecipe(name, actions) {
     const to = template(call ? '{{phone}}' : '{{email}}');
     const content = template(body);
     const config = call ? {to, brief: content, contactName: '{{inputs.name}}'}
-      : {to, subject: template(subject), body: content};
+      : {to, subject: template(subject), body: content, ...(account ? {account} : {})};
     steps.push({id: 'review' + i, type: 'approval.ask', config: {
       title: (call ? 'Call ' : 'Email ') + to,
       summary: call ? content : config.subject + '\n\n' + content,
@@ -60,7 +60,7 @@ export function readActions(recipe) {
   const unpack = s => s?.replaceAll('{{inputs.', '{{');
   return recipe.steps.filter(s => s.type !== 'approval.ask').map(({type,config}) => ({
     type: type === 'wait.event' ? 'wait.duration' : type,
-    ...(type === 'wait.event' ? {stopOnReply:true} : {}), subject: unpack(config.subject), body: unpack(config.body ?? config.brief), days: config.days,
+    ...(type === 'wait.event' ? {stopOnReply:true} : {}), ...(config.account ? {account:config.account} : {}), subject: unpack(config.subject), body: unpack(config.body ?? config.brief), days: config.days,
   }));
 }
 

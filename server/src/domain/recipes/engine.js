@@ -1752,7 +1752,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       const emailRes = await providers.email.send({
         runId: run.id,
         stepRunId: sr.id,
-        account: cfg.account || 'personal',
+        account: cfg.account || null,
         to: toEmail,
         subject: cfg.subject || 'Update',
         body: cfg.body || cfg.message || '',

@@ -7,6 +7,7 @@ import {badRequest} from '../errors.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { chatJson } from '../ai.js';
 import { createApproval } from '../approvals.js';
+import { emailSettings, senderFor } from '../email.js';
 import { newId } from '../ids.js';
 import { normalizePhone } from '../phone.js';
 import { open, seal } from '../secrets.js';
@@ -850,7 +851,7 @@ export class HermesEmailProvider {
     this.fetchImpl = fetchImpl;
   }
 
-  async send({ runId = null, stepRunId = null, account = 'personal', to, subject, body, threadId = null, idempotencyKey = null }) {
+  async send({ runId = null, stepRunId = null, account = null, to, subject, body, threadId = null, idempotencyKey = null }) {
     if (idempotencyKey) {
       const cached = await getCachedIdempotency(this.db, idempotencyKey);
       if (cached) return cached;
@@ -864,7 +865,7 @@ export class HermesEmailProvider {
         const res = await this.fetchImpl(this.webhookUrl, {
           method: 'POST', signal:AbortSignal.timeout(15000),
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ event: 'email.send', account, to: recipients, subject, body, threadId: resolvedThreadId, idempotencyKey }),
+          body: JSON.stringify({ event: 'email.send', account: account || 'personal', to: recipients, subject, body, threadId: resolvedThreadId, idempotencyKey }),
         });
         if (!res.ok) throw new Error(`Hermes mail webhook failed (${res.status})`);
         const receipt = await res.json?.().catch(() => null);
@@ -876,11 +877,13 @@ export class HermesEmailProvider {
     }
 
     if (this.db) {
+      // The address is fixed now, so what you approve is what sends it.
+      const mailbox = senderFor(await emailSettings(this.db), account);
       const approval = await createApproval(this.db, {
         kind: 'email',
         title: `Send email: ${subject || '(no subject)'}`,
         summary: `To: ${recipients.join(', ')}`,
-        payload: { action: 'send_email', account, to: recipients, subject, body, threadId: resolvedThreadId, runId, stepRunId },
+        payload: { action: 'send_email', account: account || 'personal', ...(mailbox ? { mailbox } : {}), to: recipients, subject, body, threadId: resolvedThreadId, runId, stepRunId },
         record_type: runId ? 'recipe_run' : null,
         record_id: runId || null,
         executor: 'hermes',
