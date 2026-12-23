@@ -346,6 +346,7 @@ function SendingCard({ form, set, saved }) {
           <li>On <b>Send email</b>, add an SMTP credential (Gmail: smtp.gmail.com, port 465, SSL, app password).</li>
           <li>On the three NectarOS nodes, use the same header credential and address as your incoming workflow.</li>
           <li>With several mailboxes, make one copy for each and put its address in <b>Collect approved emails</b>, between the quotes after <code>mailbox</code>.</li>
+          <li>If a Hermes job sends approved emails, pause it, so only n8n does.</li>
           <li>Switch the workflow on. It looks for approved emails every minute.</li>
         </ol>
       )}

@@ -1,5 +1,5 @@
 import DataBackground from './components/DataBackground.jsx';
-import { applyAppearance } from './lib/appearance.js';
+import { applyAppearance, savedAppearance } from './lib/appearance.js';
 import Countdowns from './os/components/Countdowns.jsx';
 import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -641,6 +641,31 @@ function SidebarIcon({ label, href, on, onClick, children }) {
   );
 }
 
+/** Swaps light and dark, and saves it to your account like Settings › Appearance does. */
+function DarkModeIcon() {
+  const session = useSession();
+  const isDark = () => document.documentElement.dataset.theme === 'dark';
+  const [dark, setDark] = useState(isDark);
+  useEffect(() => {
+    const sync = () => setDark(isDark());
+    sync();
+    window.addEventListener('nectar:appearance', sync);
+    return () => window.removeEventListener('nectar:appearance', sync);
+  }, []);
+  const swap = () => {
+    const appearance = applyAppearance({ ...savedAppearance(), mode: dark ? 'light' : 'dark' });
+    // If it can't be saved to the account, it still applies on this device.
+    if (session.status === 'ready') session.updatePreferences({ appearance }).catch(() => {});
+  };
+  return (
+    <SidebarIcon label={dark ? 'Light mode' : 'Dark mode'} onClick={swap}>
+      {icon(dark
+        ? <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>
+        : <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />)}
+    </SidebarIcon>
+  );
+}
+
 function Sidebar({ active: here, onNavigate }) {
   const active = menuPage(here);
   const session = useSession();
@@ -744,6 +769,7 @@ function Sidebar({ active: here, onNavigate }) {
         <div className="flex gap-1">
           {session.isOwner && <SidebarIcon label="History" href={byId.history.href} on={active === 'history'} onClick={leave}>{byId.history.icon}</SidebarIcon>}
           <SidebarIcon label="Settings" href={byId.settings.href} on={active === 'settings'} onClick={leave}>{byId.settings.icon}</SidebarIcon>
+          <DarkModeIcon />
           <SidebarIcon label="Edit menu" onClick={() => { setMenu(null); setEditOpen(true); }}>
             {icon(<><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" /></>)}
           </SidebarIcon>

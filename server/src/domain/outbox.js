@@ -2,10 +2,11 @@
 // mail password (DECISIONS #26), so an approved email only goes when n8n or Hermes collects it. If
 // neither does, this is what notices and says so.
 import { audit } from './audit.js';
-import { emailSettings, sendingAddresses } from './email.js';
+import { emailAccounts, emailSettings, sendingAddresses } from './email.js';
 import { badRequest, conflict, notFound } from './errors.js';
 
-const LATE_MINUTES = 15;
+// Hermes looks every 15 minutes or so, so one of its emails is only late once it has missed two turns.
+const LATE_MINUTES = { n8n: 15, Hermes: 35 };
 // An email approved long ago isn't sent out of the blue the day a sender is finally connected.
 const FRESH_HOURS = 24;
 const EMAIL = "kind = 'email' AND payload->>'action' = 'send_email'";
@@ -20,6 +21,8 @@ export async function claimOutbox(db, { mailbox = null, by = 'n8n' } = {}) {
   const settings = await emailSettings(db);
   if ((settings.sendVia || 'hermes') !== 'n8n') throw conflict('Settings › Email says Hermes sends approved emails. Choose n8n there first.');
   const accounts = sendingAddresses(settings).map(lower);
+  // A recipe names an account by its label in Settings (Personal, Work), not by its address.
+  const labelled = new Map(emailAccounts(settings).filter((a) => a.label).map((a) => [lower(a.label), lower(a.address)]));
   const fallback = accounts[0] || null;
   const wanted = lower(mailbox) || null;
   const rows = await db.transaction(async (tx) => {
@@ -27,7 +30,7 @@ export async function claimOutbox(db, { mailbox = null, by = 'n8n' } = {}) {
       `SELECT * FROM approvals WHERE ${EMAIL} AND status = 'approved' AND claimed_at IS NULL AND ${SINCE} > now() - make_interval(hours => $1)
         ORDER BY ${SINCE} LIMIT 50 FOR UPDATE`, [FRESH_HOURS],
     )).rows.map((a) => {
-      const from = [a.payload.mailbox, a.payload.account].map(lower).find((x) => x.includes('@')) || fallback;
+      const from = [a.payload.mailbox, a.payload.account].map(lower).map((x) => labelled.get(x) || x).find((x) => x.includes('@')) || fallback;
       return { ...a, from };
     }).filter((a) => a.from && (!wanted || a.from === wanted) && [].concat(a.payload.to || []).length).slice(0, 10);
     // The executor changes with it, so Hermes no longer sees an email n8n has taken.
@@ -49,10 +52,10 @@ const minutesSince = (ts, now) => (ts ? (now - new Date(ts).getTime()) / 60000 :
 export function deliveryOf(a, { now = Date.now(), sender = 'Hermes' } = {}) {
   if (a.status !== 'approved') return { late: false, why: null };
   if (a.claimed_at) {
-    const late = minutesSince(a.claimed_at, now) > LATE_MINUTES;
+    const late = minutesSince(a.claimed_at, now) > LATE_MINUTES.n8n;
     return { late, why: late ? 'n8n collected this but never said it was sent. Check your Sent folder before trying again.' : null };
   }
-  const late = minutesSince(a.queued_at || a.decided_at, now) > LATE_MINUTES;
+  const late = minutesSince(a.queued_at || a.decided_at, now) > LATE_MINUTES[sender];
   return { late, why: late ? `Approved, but ${sender} has not collected it, so it has not been sent.` : null };
 }
 

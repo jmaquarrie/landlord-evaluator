@@ -1,6 +1,6 @@
 // Settings › Appearance: light or dark, colours, font, text size, menus and the moving background (F-362).
 // Each choice shows straight away and is saved to your account, so it follows you to other devices.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Card, Chip, Field, Segmented, Toggle } from '../../components/ui.jsx';
 import { ACCENTS, DEFAULT_APPEARANCE, FONTS, MENUS, MODES, PAGES, SCHEMES, TEXT_SIZES, applyAppearance, pageImage, savedAppearance, schemeOf } from '../../lib/appearance.js';
 import { ErrorNotice } from '../components.jsx';
@@ -55,6 +55,12 @@ export default function AppearanceSettings({ children }) {
   const signedIn = session.status === 'ready';
   const [look, setLook] = useState(savedAppearance);
   const [error, setError] = useState(null);
+  // The menu's dark mode button changes the look too.
+  useEffect(() => {
+    const sync = () => setLook(savedAppearance());
+    window.addEventListener('nectar:appearance', sync);
+    return () => window.removeEventListener('nectar:appearance', sync);
+  }, []);
 
   const change = async (patch) => {
     const next = applyAppearance({ ...look, ...patch });

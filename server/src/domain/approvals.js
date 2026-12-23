@@ -97,6 +97,12 @@ export async function listApprovals(db, { recordId = null, status = null, execut
     where.push(`(a.record_id=${ref} OR a.entity_id=${ref} OR strpos(a.payload::text,${ref})>0)`);
   }
   if (executor) { params.push(executor); where.push(`executor = $${params.length}`); }
+  // Only the sender chosen in Settings › Email is offered approved emails. Otherwise a Hermes job left
+  // running beside n8n could send the same one twice.
+  if (executor === 'hermes' && String(status) === 'approved') {
+    where.push(`NOT (a.kind = 'email' AND a.payload->>'action' = 'send_email' AND EXISTS (SELECT 1 FROM (
+      SELECT value FROM settings WHERE key = 'email' ORDER BY effective_from DESC LIMIT 1) s WHERE s.value->>'sendVia' = 'n8n'))`);
+  }
   const join = todayAccount
     ? 'LEFT JOIN decision_snoozes s ON s.approval_id = a.id AND s.account_key = $' + params.push(todayAccount)
     : '';

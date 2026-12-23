@@ -1761,9 +1761,9 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       if (emailRes.queuedApprovalId) {
         const delivery = (await db.query('SELECT status,result FROM approvals WHERE id=$1',[emailRes.queuedApprovalId])).rows[0];
         if (['approved','pending'].includes(delivery?.status)) {
-          return {status:'deferred',wakeAt:new Date(now.getTime()+60000).toISOString(),error:'Awaiting Hermes delivery receipt'};
+          return {status:'deferred',wakeAt:new Date(now.getTime()+60000).toISOString(),error:delivery.status==='pending' ? 'Waiting for you to approve this email.' : 'Approved. Waiting for the email to be sent.',reason:'delivery'};
         }
-        if (delivery?.status !== 'done') throw Object.assign(new Error('Hermes did not send this email.'),{noRetry:true});
+        if (delivery?.status !== 'done') throw Object.assign(new Error(`This email was not sent${delivery?.result?.error ? `: ${String(delivery.result.error).slice(0,200)}` : '.'}`),{noRetry:true});
         emailRes.mailbox = String(delivery.result?.mailbox || '').trim().toLowerCase() || undefined;
         emailRes.messageId = delivery.result?.rfcMessageId || delivery.result?.messageId || emailRes.messageId;
         emailRes.threadId = delivery.result?.threadId || emailRes.threadId;
@@ -1893,7 +1893,7 @@ async function executeStep(db, run, sr, step, { providers, now, baseUrl }) {
       if (source && cfg.matchThreadsFrom && run.inputs && !run.dry_run) {
         const sent = ctx.steps?.[source]?.output;
         if (sent?.provider==='hermes' && sent.threadId?.startsWith('hermes-thread-') && sent.messageId?.endsWith('@nectaros.local>'))
-          throw new SafetyBlockError('missing_receipt','No mail tracking ID returned. Check the original message before following up.');
+          throw new SafetyBlockError('missing_receipt','The email was sent, but its sender did not report the message ID, so a reply can’t be matched to it. Check your Sent folder before following up.');
       }
       if (source) {
         const srcOut = ctx.steps?.[source]?.output;
