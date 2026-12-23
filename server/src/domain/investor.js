@@ -69,6 +69,7 @@ export async function propertyHistory(db, id) {
       FROM recipe_runs r LEFT JOIN recipes rec ON rec.id=r.recipe_id WHERE r.property_id=$1 AND NOT r.dry_run
     UNION ALL SELECT created_at,'Maintenance · '||name,'/tasks/'||id FROM projects
       WHERE property_id=$1 AND data->>'type'='maintenance'
+    UNION ALL SELECT created_at,text,NULL FROM property_log_entries WHERE property_id=$1 AND ((entry_type='maintenance' AND created_by='maintenance') OR entry_type='meter')
     UNION ALL SELECT received_at,subject,'/email/'||id FROM emails WHERE property_id=$1
     UNION ALL SELECT created_at,filename,'file/'||id FROM attachments WHERE (record_type='property' AND record_id=$1)
         OR (record_type='project' AND record_id IN (SELECT id FROM linked))

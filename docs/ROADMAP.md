@@ -3,6 +3,10 @@
 Five phases, each useful on its own. Work top to bottom; one PR per item where possible.
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
+- [x] [Read-only access for outside AI agents](MCP.md) on its own port, with a key for each agent (`server/src/mcp`, migration 066).
+- [x] Vapi calls work without a public address: NectarOS fetches each result itself (`collectFinishedCalls`).
+- [ ] Put that port online through a tunnel, and check nothing else is reachable. Script ready: `deploy/setup-mcp-tunnel.sh`.
+- [x] Approving a call rings the contact (`callRequests.js`), from Ask, Today, the bell or Telegram. History › Logs shows the last 24 hours of app, server, background and outside activity (`logs.js`, migration 065). On phones, page buttons sit under the tabs.
 - [x] F-271–F-282. Floor plan bulldozer, right-click door swing, scroll zoom and maintenance that survives removals; service charge reports, a main property photo and created dates on maintenance; project buttons in one row; Ask 🤖 bubble; decisions on Today open their record. [Checks for the owner](DEC21-UAT.md#f-271f-282).
 - [x] Show sent and received email together on a newest-first dotted timeline. Expand or collapse each message and keep replies linked across sending inboxes.
 - [x] Link emails to portfolio properties, pipeline opportunities or inbox prospects. Show Check with Hermes only without configured email accounts. Group tags beside Actions with the property selector below, pick a reply account, write in a 15-row editor and collapse extra blank lines in displayed messages.
@@ -29,6 +33,7 @@ Status key: `[x]` done · `[~]` partly done · `[ ]` not started.
 ---
 
 ## Phase 0: Foundation (database, API, sync, configuration)
+- [x] Scope Today work to relevant dates and fetch detailed reports on demand.
 
 **Done when:** the owner can run the server on the LXC, import the browser backup, and see the
 same deals on phone and laptop; every record type can carry custom fields and attachments; every
@@ -179,6 +184,7 @@ move a lead to an offer in two taps, and every agent conversation is on the cont
 - [x] Vendor outreach letters (Deals › Outreach: paste addresses or pick deals, print, follow-ups, reply → deal + vendor contact); licensing and Article 4 checks; deal post-mortems (project page Review)
 
 ## Phase 4: Agent operations (Hermes)
+ - [x] Handle Vapi reports after imports, batch history reads and show verified delivery.
 
 **Done when:** Hermes drafts the routine work overnight and the owner approves it from the Today
 page or Home Assistant, with token spend under the monthly cap.
@@ -292,3 +298,49 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] Full UI pass: one bar per page, explanations behind (i) hints, matching chips, figures, dates and tables, folding settings with a search. Rules in [docs/ui](ui/README.md).
 - [x] Email: opening an email keeps the tab and filters; tick boxes with shift-select; Archive and Remind me later for one or many, with Undo; "Always ignore?" after Ignore, list in Settings › Email (migration 048).
 - [x] Received email never adds anyone to Contacts. Add Contact on an email does, and brings the person's earlier emails and files with it; people already in Contacts show their initials beside the subject and in the email list.
+
+## Owner requests from 22 December 2026
+
+- [x] F-311–F-314, F-325–F-326. Floor guides, draggable labels, property tabs and books, mortgage deposit percentage.
+- [x] F-315–F-316, F-329–F-331. Linked decisions, extracted lines, per-entity cash, unread inboxes and open feedback.
+- [x] F-317–F-319, F-327–F-328, F-332. Mobile dialogs, Drive close, task visibility, mailbox settings and bottom navigation.
+- [x] F-320–F-324. Shared finance periods, monthly and quarterly profit breakdowns, FreeAgent comparison and invoice source files.
+- [x] F-321, F-325, F-345, F-349–F-351, F-357, F-358. Money: FreeAgent's own direction on each entry, a check table, occupancy, and statements from email or upload (migration 067).
+- [x] F-334, F-340, F-344, F-348, F-352–F-356, F-359. Map, storage, one files box everywhere (upload, photo, Drive, link), one-shots list, names and sizes.
+- [x] F-333, F-335–F-338, F-346. Projects and repairs: click a value to edit it, Undo, budget and review switches, one line per maintenance job.
+- [x] F-339, F-341–F-343, F-347, F-360. Calendar under Inbox, Sent mail, every Today box folds, and records linked to the email they came from.
+- [x] F-361, F-362. Settings › Appearance: colours, font, text size, menus and a moving background (`src/lib/appearance.js`).
+- [x] The daily call limit for each contact applies to automated recipes only.
+
+[Owner checks for F-311–F-362](DEC22-UAT.md)
+
+### Audit of 22 December: 0.2.0
+
+- [x] Missing changes recovered, and the version workflow no longer needs marketplace actions. The workflow has not yet run on GitHub.
+- [x] Vapi: automations run whichever way a call arrives, the assistant's own words never set do-not-call, imports are batched, and Settings shows whether the webhook is being delivered. Still to do: a check with the live account.
+- [x] One attention engine behind Today, the bell and the weekly review. Today makes one summary request.
+- [x] Custom reports count FreeAgent lines once.
+- [x] Five main places, orange as the key colour, settings folded.
+- [x] Repairs followed from the agent's email to the paid invoice (`server/src/domain/maintenance.js`).
+- [x] One set of headings, buttons and menus, with a [style guide](ui/STYLE-GUIDE.md) checked by a test.
+- [x] The same for fields, tables, boxes, text sizes, icons and pop-ups; no browser pop-ups left.
+- [x] Email: one row of buttons, with property, tags and status below (one short line with Edit on a phone). A whole conversation can be archived, with Undo.
+- [ ] Tasks page: load long lists in pages.
+- [ ] Side panels: open a record beside its list.
+
+[Owner checks for this audit](AUDIT-UAT.md)
+
+### Joining things up (agreed 22 December)
+
+One pull request each, in this order. Each one makes something the app already knows lead to an action.
+
+- [x] Scans: photograph or upload a document, or let a certificate arrive by email. It is read, matched to a property and shown as an exact update to check (`server/src/domain/captures.js`, migration 057).
+- [x] Rental rules for England: register deadlines and fees, rent increases, pet requests, tenant papers and possession dates, each linked to GOV.UK (`src/lib/rentalLaw.js`, migration 058). Wales, Scotland and Northern Ireland still to do.
+- [x] Letting agent watchdog: short rent, fees, double charges, repairs over the limit, slow repairs, low rents and missing statements, with one drafted email for each agent (`server/src/domain/agentWatch.js`, migration 059).
+- [x] Ask does the work: adds and edits records, budget lines, reports and recipes with Undo, drafts emails to check, and explains each recipe step by step. It has no way to send, call or text (`server/src/domain/assistant.js`, migration 060).
+- [x] Files in Ask: add, paste or drop a file; it is read, answered from, and saved to the page, a named record or one just created. Certificates, policies and similar go through the Scans rules (`assistantFiles.js`, migration 061).
+- [x] What to do with a property: keep, refinance, sell, raise the rent or move to a company. One answer from real costs in the books, the figures behind it, and what would change it. Property › What to do, Portfolio › What to do, and in Ask (`holding.js`, `advice.js`, migration 062).
+- [x] Simpler menus: six tabs at most on any page, the rest as sections that open in place (`src/lib/pageSections.js`). Old links still work.
+- [x] Lender pack with documents and a list of gaps: one owner at a time, found by fixed rules, downloaded as one zip (`lenderPack.js`, `lenderPdf.js`, `zip.js`, migration 063). A fixed rate that is ending leads to it. Nothing is sent.
+- [x] Daily brief and phone alerts: up to five things first on Today, ranked by fixed rules, each with why and one button. “Not useful” ranks that kind lower; legal deadlines can only wait. The brief and anything urgent can go to your phone, switched on per device in Settings › Notifications (`brief.js`, `push.js`, `public/sw.js`, migration 064).
+

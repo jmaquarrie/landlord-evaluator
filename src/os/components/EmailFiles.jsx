@@ -1,23 +1,24 @@
 // Files on an email: open one, view its text, or have AI pull out what matters. Details are kept
 // with the file, so opening them again costs nothing.
 import { useState } from 'react';
-import { Button, Notice, Tag, cx } from '../../components/ui.jsx';
+import { Button, Notice, Tag, cx, Heading } from '../../components/ui.jsx';
 import { api, openAttachment } from '../api.js';
 import { ErrorNotice, Insights } from '../components.jsx';
+import { navigate } from '../../router.js';
 
-export default function EmailFiles({ emailId, files, onInvoice, invoiceBusy, onRead }) {
+export default function EmailFiles({ emailId, files, onInvoice, invoiceBusy, onStatement, statementBusy, onRead }) {
   if (!files.length) return null;
   return (
     <section className="mt-3" aria-label="Attachments">
-      <h3 className="mb-1.5 text-xs font-semibold text-muted">{files.length} attachment{files.length === 1 ? '' : 's'}</h3>
+      <Heading size="label" className="mb-1.5">{files.length} attachment{files.length === 1 ? '' : 's'}</Heading>
       <ul className="space-y-1.5">
-        {files.map((f) => <EmailFile key={f.id} emailId={emailId} file={f} onInvoice={onInvoice} invoiceBusy={invoiceBusy} onRead={onRead} />)}
+        {files.map((f) => <EmailFile key={f.id} emailId={emailId} file={f} onInvoice={onInvoice} invoiceBusy={invoiceBusy} onStatement={onStatement} statementBusy={statementBusy} onRead={onRead} />)}
       </ul>
     </section>
   );
 }
 
-function EmailFile({ emailId, file, onInvoice, invoiceBusy, onRead }) {
+function EmailFile({ emailId, file, onInvoice, invoiceBusy, onStatement, statementBusy, onRead }) {
   const [view, setView] = useState(null); // 'details' | 'text'
   const [text, setText] = useState(null); // { text, problem }
   const [details, setDetails] = useState(file.details || null);
@@ -29,6 +30,8 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onRead }) {
     setError(null);
     try { await fn(); } catch (e) { setError(e); } finally { setBusy(null); }
   };
+  // Files read before statements were told apart only have their type to go on.
+  const isStatement = details?.statement ?? /(rent|landlord|agent|letting|owner).*statement/i.test(details?.type || '');
   const showText = () => {
     if (view === 'text') return setView(null);
     setView('text');
@@ -46,10 +49,10 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onRead }) {
   };
 
   return (
-    <li className="rounded-lg border border-line bg-white">
+    <li className="panel-inset">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2.5 py-1.5">
         <button type="button" title={`Open ${file.filename}`} onClick={() => { setError(null); openAttachment(file).catch(setError); }}
-          className="min-w-0 max-w-full truncate text-left text-[13px] font-medium text-ink hover:text-teal hover:underline">{file.filename}</button>
+          className="min-w-0 max-w-full truncate text-left text-sm font-medium text-ink hover:text-brand hover:underline">{file.filename}</button>
         {file.record_type === 'property' && <Tag tone="success">Filed</Tag>}
         {details && <Tag tone="accent">{details.type}</Tag>}
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -68,14 +71,14 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onRead }) {
       )}
       {view === 'details' && details && (
         <div className="space-y-2.5 border-t border-line p-2.5 text-sm">
-          {details.summary && <p className="text-[13px] text-ink">{details.summary}</p>}
+          {details.summary && <p className="text-sm text-ink">{details.summary}</p>}
           {details.fields.length > 0 && (
             <dl className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
               {details.fields.map((f, i) => (
                 <div key={i} className="min-w-0 border-b border-line/70 pb-1">
-                  <dt className="text-[11px] text-muted">{f.label}</dt>
-                  <dd className={cx('break-words text-[13px] font-medium', f.found ? 'text-ink' : 'text-amber-800')}>
-                    {f.value}{!f.found && <span className="ml-1.5 text-[11px] font-normal" title="These words are not in the file exactly as shown">check this</span>}
+                  <dt className="text-2xs text-muted">{f.label}</dt>
+                  <dd className={cx('break-words text-sm font-medium', f.found ? 'text-ink' : 'text-amber-800')}>
+                    {f.value}{!f.found && <span className="ml-1.5 text-2xs font-normal" title="These words are not in the file exactly as shown">check this</span>}
                   </dd>
                 </div>
               ))}
@@ -83,15 +86,17 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onRead }) {
           )}
           {details.actions.length > 0 && (
             <div>
-              <p className="text-[11px] text-muted">To do</p>
-              <ul className="list-disc pl-4 text-[13px]">{details.actions.map((a, i) => <li key={i}>{a}</li>)}</ul>
+              <p className="text-2xs text-muted">To do</p>
+              <ul className="list-disc pl-4 text-sm">{details.actions.map((a, i) => <li key={i}>{a}</li>)}</ul>
             </div>
           )}
           {details.partial && <p className="text-xs text-amber-800">This is a long file. Only the first part was read.</p>}
           <div className="flex flex-wrap items-center gap-1.5">
-            {details.invoice && <Button size="sm" variant="accent" disabled={invoiceBusy} onClick={() => onInvoice(file.id)}>{invoiceBusy ? 'Reading invoice…' : 'Save as invoice'}</Button>}
+            {details.invoice || isStatement || <Button size="sm" disabled={!!busy} onClick={() => run('scan', async () => { const made = await api.post('/api/captures/email', { emailId, fileId: file.id }); navigate(`/scan/${made.id}`); })}>{busy === 'scan' ? 'Opening…' : 'Update records'}</Button>}
+            {(details.invoice || isStatement) && <Button size="sm" variant={isStatement ? 'secondary' : 'primary'} disabled={invoiceBusy} onClick={() => onInvoice(file.id)}>{invoiceBusy ? 'Reading invoice…' : 'Save as invoice'}</Button>}
+            {(details.invoice || isStatement) && <Button size="sm" variant={isStatement ? 'primary' : 'secondary'} disabled={statementBusy} onClick={() => onStatement(file.id)}>{statementBusy ? 'Reading statement…' : 'Save as statement'}</Button>}
             <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => read(true)}>Read again</Button>
-            <span className="text-[11px] text-muted">Read by {details.model}. Check it against the file.</span>
+            <span className="text-2xs text-muted">Read by {details.model}. Check it against the file.</span>
           </div>
           <Insights attachment={file.id} />
         </div>

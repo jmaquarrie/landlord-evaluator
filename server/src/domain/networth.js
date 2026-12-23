@@ -3,6 +3,7 @@
 // Base cost = purchase price + purchase costs + capital spend in the ledger (not tax advice:
 // reliefs, part disposals and transfers between entities need an accountant).
 import { cashPositions } from './capital.js';
+import { booksWhere } from './freeagentMirror.js';
 import { lookThrough } from './ownership.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -20,8 +21,8 @@ export async function netWorth(db, { at, entityIds = null }) {
   )).rows : [];
   const loans = (await db.query('SELECT * FROM loans WHERE entity_id = ANY($1)', [ids])).rows;
   const capital = pids.length ? (await db.query(
-    "SELECT property_id, sum(-amount) AS spend FROM ledger_lines WHERE property_id = ANY($1) AND capital_or_revenue = 'capital' AND date <= $2 " +
-    "AND (source = 'freeagent' OR entity_id NOT IN (SELECT entity_id FROM freeagent_connections)) GROUP BY property_id",
+    `SELECT l.property_id, sum(-l.amount) AS spend FROM ledger_lines l
+      WHERE l.property_id = ANY($1) AND l.capital_or_revenue = 'capital' AND l.date <= $2 AND ${booksWhere('l')} GROUP BY l.property_id`,
     [pids, at],
   )).rows : [];
   const positions = await cashPositions(db, entities);

@@ -61,7 +61,7 @@ export async function indexAttachment(db, attachmentsDir, att, { ocrNow = true }
 
 export async function reindexAll(db, attachmentsDir, { onlyMissing = true } = {}) {
   // "Missing" includes files with no text yet, so turning OCR on later reads old photos and scans.
-  const rows = (await db.query(`SELECT * FROM attachments ${onlyMissing ? "WHERE text_status IS NULL OR text_status = 'no_text'" : ''} ORDER BY created_at`)).rows
+  const rows = (await db.query(`SELECT * FROM attachments WHERE storage <> 'link' ${onlyMissing ? "AND (text_status IS NULL OR text_status = 'no_text')" : ''} ORDER BY created_at`)).rows
     .concat(onlyMissing ? (await db.query("SELECT * FROM attachments WHERE text_status = 'ocr_pending'")).rows : []);
   const counts = { ok: 0, ocr: 0, no_text: 0, failed: 0, ocr_pending: 0 };
   for (const a of rows) counts[await indexAttachment(db, attachmentsDir, a)]++;

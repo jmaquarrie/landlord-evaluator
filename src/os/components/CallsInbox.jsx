@@ -3,11 +3,11 @@ import EventLink from './EventLink.jsx';
 import { ActivityButton, ActivityList } from '../components/Activity.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, cx, TextButton, Heading, Caret, DataTable, Input, TextBox } from '../../components/ui.jsx';
 import { decisionHref } from '../../lib/decisions.js';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { ErrorNotice, Loading } from '../components.jsx';
+import { ErrorNotice, Loading, ActionsMenu } from '../components.jsx';
 
 const TZ = 'Europe/London';
 
@@ -91,7 +91,7 @@ export function DirectionIcon({ direction }) {
       aria-label={inbound ? 'Inbound call' : 'Outbound call'}
       className={cx(
         'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full',
-        inbound ? 'bg-teal-soft text-teal' : 'bg-paper text-ink',
+        inbound ? 'bg-brand-soft text-brand' : 'bg-paper text-ink',
       )}
     >
       <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -141,11 +141,14 @@ function optionDetail(opt) {
  * High-visibility strip at the very top of Today for pending approvals.
  * Renders null when there are no pending approvals.
  */
-export function PendingApprovalsStrip({ onChanged, cards }) {
-  const list = useLoad(() => api.get('/api/approvals', { status: 'pending', view: 'today', limit: 500 }), 'pending-approvals-strip');
+export function PendingApprovalsStrip({ onChanged, cards, recordPath }) {
+  const list = useLoad(() => api.get('/api/approvals', {
+    status:'pending', limit:500, record_id:recordPath?.split('/').at(-1), view:recordPath ? undefined : 'today',
+  }), 'pending-approvals-strip'+(recordPath || ''));
   const [choices, setChoices] = useState({});
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState(null);
+  const [said, setSaid] = useState(null);
   const [snooze, setSnooze] = useState(null);
   const [now, setNow] = useState(Date.now);
   const skipSelfEventRef = useRef(false);
@@ -194,16 +197,22 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
     }
   }
 
-  const pending = (list.data || []).filter(a => !a.expires_at || Date.parse(a.expires_at) > now);
+  const pending = (list.data || []).filter(a => {
+    if (a.expires_at && Date.parse(a.expires_at) <= now) return false;
+    if (!recordPath) return true;
+    const path = decisionHref(a)?.replace(/^#/, '').split('?')[0];
+    return path === recordPath || path?.startsWith(recordPath + '/');
+  });
   const sleeping = pending.filter(a => Date.parse(a.snoozed_until) > now)
     .sort((a,b) => Date.parse(a.snoozed_until) - Date.parse(b.snoozed_until));
   const items = pending.filter(a => !(Date.parse(a.snoozed_until) > now));
-  if (!list.loading && !list.error && pending.length === 0) return null;
+  if (!list.error && pending.length === 0) return said ? <div className="mb-3">{said}</div> : null;
   if (list.loading && !list.data) return null;
 
   const decide = async (approval, decision) => {
     setBusyId(approval.id);
     setError(null);
+    setSaid(null);
     try {
       const options = Array.isArray(approval.payload?.options) ? approval.payload.options : null;
       const selectedChoice = options?.length
@@ -215,6 +224,13 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
       });
       if (res?.status === 'failed') {
         setError(new Error(res.result?.error || 'The approved action failed. Check approval history.'));
+      } else if (res?.payload?.action === 'place_call' && res.status === 'done') {
+        setSaid(res.result?.simulated
+          ? <Notice tone="warning">Nobody was rung. Calls are set to simulated in <a className="underline" href="#/settings/recipes">Settings › Recipes</a>.</Notice>
+          : <Notice tone="success">Calling {res.payload.name} now. The summary appears in <a className="underline" href={`#/calls/${res.result?.callId || ''}`}>Calls</a> when it ends.</Notice>);
+      } else if (res?.status === 'approved' && ['hermes', 'n8n'].includes(res.executor) && res.payload?.action !== 'send_email') {
+        // The app can't do these itself, so never leave a silent approval that looks finished.
+        setSaid(<Notice>Approved and left for {res.executor === 'n8n' ? 'n8n' : 'Hermes'} to carry out. It stays under Approved in <a className="underline" href="#/settings/ai">approval history</a> until it reports back.</Notice>);
       }
       skipSelfEventRef.current = true;
       window.dispatchEvent(new Event('nectar:approvals'));
@@ -234,13 +250,13 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
   return (
     <section
       aria-label="Pending approvals" data-folded={cards?.hidden.includes('approvals')}
-      className="rounded-xl border border-amber-300/80 bg-amber-50/70 p-2.5 shadow-card sm:p-3"
+      className="mb-3 rounded-xl border border-amber-300/80 bg-amber-50/70 p-2.5 shadow-card sm:p-3"
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div className="flex items-center gap-2">
           <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-amber-500 ring-2 ring-amber-200" aria-hidden="true" />
-          <button className="text-[13px] font-semibold text-ink sm:text-sm" aria-expanded={!cards?.hidden.includes('approvals')} onClick={()=>cards?.toggle('approvals')}>
-            {cards?.hidden.includes('approvals')?'▸':'▾'} Needs your decision
+          <button type="button" className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink" aria-expanded={!cards?.hidden.includes('approvals')} onClick={()=>cards?.toggle('approvals')}>
+            <Caret open={!cards?.hidden.includes('approvals')} /> Needs your decision
           </button>
           <Tag tone="warning" className="tabular-nums">{items.length}</Tag>
           {!!sleeping.length && <span className="text-xs text-muted">{sleeping.length} snoozed</span>}
@@ -249,12 +265,13 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
           <a href="#/settings/recipes" className="text-amber-900/75 hover:text-ink hover:underline">
             Mirrored to Telegram when configured
           </a>
-          <a href="#/settings/ai" className="font-medium text-teal hover:underline">
+          <a href="#/settings/ai" className="font-medium text-brand hover:underline">
             Approval history
           </a>
         </div>
       </div>
 
+      {said && <div className="mb-2">{said}</div>}
       {snooze && pending.some(a => a.id === snooze.id) &&
         <DecisionSnooze item={snooze} busy={!!busyId} error={error} save={changeSnooze}
           close={() => { setSnooze(null); setError(null); }} />}
@@ -270,7 +287,7 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
           const activeChoice = options ? (choices[a.id] ?? optionKey(options[0], 0)) : undefined;
           const question = typeof a.payload?.question === 'string' && a.payload.question !== a.title ? a.payload.question : null;
           const isBusy = busyId === a.id;
-          const href = decisionHref(a);
+          const href = recordPath ? null : decisionHref(a);
 
           return (
             <div
@@ -279,34 +296,41 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
                 // The whole card opens the record, except its own controls and any text being selected.
                 if (href && !e.target.closest('a,button,label,input,details') && !window.getSelection()?.toString()) window.location.hash = href;
               }}
-              className={cx('rounded-lg border border-amber-200/90 bg-white px-2.5 py-2 shadow-card', href && 'cursor-pointer hover:border-teal/50')}
+              className={cx('rounded-lg border border-amber-200/90 bg-white px-2.5 py-2 shadow-card', href && 'cursor-pointer hover:border-brand/50')}
             >
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1 break-words">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {href
-                      ? <a href={href} className="text-[13px] font-semibold leading-snug text-ink hover:text-teal hover:underline">{a.title} →</a>
-                      : <span className="text-[13px] font-semibold leading-snug text-ink">{a.title}</span>}
+                      ? <a href={href} className="text-sm font-semibold leading-snug text-ink hover:text-brand hover:underline">{a.title}</a>
+                      : <span className="text-sm font-semibold leading-snug text-ink">{a.title}</span>}
                     {a.kind && <Tag tone="warning">{a.kind}</Tag>}
                   </div>
-                  {question && <p className="mt-0.5 text-[13px] font-medium leading-snug text-ink/90">{question}</p>}
+                  {question && <p className="mt-0.5 text-sm font-medium leading-snug text-ink/90">{question}</p>}
+                  {recordPath && a.payload?.action === 'add_lines' && Array.isArray(a.payload.lines) &&
+                    <div className="my-2 rounded-lg bg-paper p-3 text-xs">
+                      <strong>Extracted from email · awaiting approval</strong>
+                      {a.payload.lines.map((line,i)=><div key={i} className="mt-2 flex justify-between gap-2 border-t border-line pt-2">
+                        <div>{line.date} · {line.category}<br/>{line.description}</div>
+                        <strong>{Number(line.amount).toLocaleString('en-GB',{style:'currency',currency:'GBP'})}</strong>
+                      </div>)}
+                    </div>}
+                  {a.payload?.action === 'place_call' && <p className="mt-1 whitespace-pre-wrap text-sm">{a.payload.brief}</p>}
                   <DecisionDetails item={a}/>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                  <DecisionClock item={a} disabled={!!busyId} onClick={() => { setError(null); setSnooze(a); }} />
+                  {!recordPath && <DecisionClock item={a} disabled={!!busyId} onClick={() => { setError(null); setSnooze(a); }} />}
                   <Button
                     size="sm"
                     variant="primary"
-                    className="rounded-full px-3"
                     disabled={!!busyId}
                     onClick={() => decide(a, 'approve')}
                   >
-                    {isBusy ? 'Saving…' : a.payload?.action === 'send_email' ? 'Send' : 'Approve'}
+                    {a.payload?.action === 'place_call' ? (isBusy ? 'Calling…' : 'Call now') : isBusy ? 'Saving…' : a.payload?.action === 'send_email' ? 'Send' : 'Approve'}
                   </Button>
                   <Button
                     size="sm"
                     variant="secondary"
-                    className="rounded-full px-3"
                     disabled={!!busyId}
                     onClick={() => decide(a, 'reject')}
                   >
@@ -331,7 +355,7 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
                         key={key}
                         className={cx(
                           'flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition',
-                          selected ? 'border-teal bg-teal-soft/50 text-ink' : 'border-line bg-paper/50 text-ink/80 hover:bg-paper',
+                          selected ? 'border-brand bg-brand-soft/50 text-ink' : 'border-line bg-paper/50 text-ink/80 hover:bg-paper',
                         )}
                       >
                         <input
@@ -340,7 +364,7 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
                           value={key}
                           checked={selected}
                           onChange={() => setChoices((prev) => ({ ...prev, [a.id]: key }))}
-                          className="mt-0.5 accent-teal"
+                          className="mt-0.5 accent-brand"
                         />
                         <span className="min-w-0 flex-1">
                           <span className="block font-medium text-ink">{label}</span>
@@ -357,9 +381,9 @@ export function PendingApprovalsStrip({ onChanged, cards }) {
       </div>
       {!!sleeping.length && (
         <details className="mt-2 text-xs">
-          <summary className="w-fit cursor-pointer py-1 font-semibold">Snoozed until {decisionDate(sleeping[0].snoozed_until)} · UK time</summary>
+          <summary className="w-fit py-1">Snoozed until {decisionDate(sleeping[0].snoozed_until)} · UK time</summary>
           {sleeping.map(a => (
-            <div key={a.id} className="mt-1 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white p-2">
+            <div key={a.id} className="panel-inset mt-1 flex flex-wrap items-center gap-2 p-2">
               <div className="min-w-0 flex-1 basis-40 break-words">
                 <strong>{a.title}</strong>
                 <p className="text-muted">{decisionDate(a.snoozed_until)}</p>
@@ -553,7 +577,7 @@ export function CreateTaskModal({ call = null, email = null, onClose, onCreated 
         <TextInput label="Due date (optional)" type="date" value={dueOn} onChange={setDueOn} />
         {isEmail && (
           <label className="flex items-center gap-2 text-xs text-ink">
-            <input type="checkbox" className="h-4 w-4 accent-teal" checked={markDone} onChange={(e) => setMarkDone(e.target.checked)} />
+            <input type="checkbox" className="h-4 w-4 accent-brand" checked={markDone} onChange={(e) => setMarkDone(e.target.checked)} />
             Also mark email as done
           </label>
         )}
@@ -849,9 +873,9 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
               {mode === 'one_shot_recipe' && (
                 <>
                   <Button size="sm" disabled={!!busy} onClick={() => createOneShot({ startAndApprove: false })}>
-                    {busy === 'builder' ? 'Opening…' : 'Open in Recipe Builder'}
+                    {busy === 'builder' ? 'Opening…' : 'Open in recipe builder'}
                   </Button>
-                  <Button size="sm" variant="accent" disabled={!!busy} onClick={() => createOneShot({ startAndApprove: true })}>
+                  <Button size="sm" variant="primary" disabled={!!busy} onClick={() => createOneShot({ startAndApprove: true })}>
                     {busy === 'run' ? 'Queueing…' : 'Create & request approval'}
                   </Button>
                 </>
@@ -863,7 +887,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                       {busy === 'draft' ? 'Saving…' : 'Save draft'}
                     </Button>
                   )}
-                  <Button size="sm" variant="accent" disabled={!!busy} onClick={() => handleSaveEmailDraft({ send: true })}>
+                  <Button size="sm" variant="primary" disabled={!!busy} onClick={() => handleSaveEmailDraft({ send: true })}>
                     {busy === 'send' || busy === 'run'
                       ? 'Queueing…'
                       : isEmail ? 'Approve & send' : 'Queue via approval'}
@@ -871,12 +895,12 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                 </>
               )}
               {mode === 'create_task' && (
-                <Button size="sm" variant="accent" disabled={!!busy || !taskProjectId || !taskName.trim()} onClick={handleCreateTask}>
+                <Button size="sm" variant="primary" disabled={!!busy || !taskProjectId || !taskName.trim()} onClick={handleCreateTask}>
                   {busy === 'task' ? 'Creating…' : 'Create task'}
                 </Button>
               )}
               {mode === 'callback' && (
-                <Button size="sm" variant="accent" disabled={!!busy || !cbGoal.trim()} onClick={handleCallback}>
+                <Button size="sm" variant="primary" disabled={!!busy || !cbGoal.trim()} onClick={handleCallback}>
                   {busy === 'callback' || busy === 'run' ? 'Queueing…' : 'Create callback for approval'}
                 </Button>
               )}
@@ -889,7 +913,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
         <ErrorNotice error={error} />
 
         {/* Source context strip */}
-        <div className="rounded-xl border border-line bg-paper/60 px-3 py-2 text-xs">
+        <div className="rounded-lg border border-line bg-paper/60 px-3 py-2 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-ink">{data?.title || item.subject || item.contact_name || 'Item'}</span>
             {data?.property?.name && <Tag tone="accent">{data.property.name}</Tag>}
@@ -918,7 +942,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
         ) : data ? (
           <>
             {/* Rationale banner */}
-            <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-teal/25 bg-teal-soft/40 px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-brand/25 bg-brand-soft/40 px-3 py-2 text-xs">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Tag tone={data.aiPowered ? 'accent' : 'neutral'}>
@@ -928,9 +952,9 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                   <span className="text-ink">{data.plan?.rationale}</span>
                 </div>
                 {!data.aiPowered && (
-                  <p className="mt-1 text-[11px] text-muted">
+                  <p className="mt-1 text-2xs text-muted">
                     Configure a Workshop agent in{' '}
-                    <a href="#/settings/ai" onClick={onClose} className="font-medium text-teal hover:underline">
+                    <a href="#/settings/ai" onClick={onClose} className="font-medium text-brand hover:underline">
                       Settings › AI and Hermes
                     </a>{' '}
                     for richer personalised drafts.
@@ -949,19 +973,17 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                 </div>
                 <div className="space-y-2">
                   {recipeActions.map((a, idx) => (
-                    <div key={idx} className="space-y-2 rounded-xl border border-line bg-paper/40 p-2.5">
+                    <div key={idx} className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <Tag tone={a.type === 'email.send' ? 'info' : a.type === 'call.place' ? 'warning' : 'neutral'}>
                           Step {idx + 1} · {a.type === 'email.send' ? 'Email' : a.type === 'call.place' ? 'AI call' : 'Wait'}
                         </Tag>
                         {recipeActions.length > 1 && (
-                          <button
-                            type="button"
+                          <TextButton tone="danger"
                             onClick={() => setRecipeActions((prev) => prev.filter((_, i) => i !== idx))}
-                            className="text-xs font-medium text-rose-600 hover:underline"
                           >
                             Remove
-                          </button>
+                          </TextButton>
                         )}
                       </div>
                       {a.type === 'email.send' && (
@@ -970,9 +992,9 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                             <TextInput label="To" type="email" value={a.to || ''} onChange={(v) => updateRecipeAction(idx, { to: v })} />
                             <TextInput label="Subject" value={a.subject || ''} onChange={(v) => updateRecipeAction(idx, { subject: v })} />
                           </div>
-                          <textarea
+                          <TextBox
                             rows={3}
-                            className="w-full rounded-lg border border-line bg-white p-2 text-[13px] text-ink focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft"
+                            className="w-full"
                             value={a.body || ''}
                             onChange={(e) => updateRecipeAction(idx, { body: e.target.value })}
                           />
@@ -992,7 +1014,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                           <label className="mt-4 flex items-center gap-1.5 text-ink">
                             <input
                               type="checkbox"
-                              className="h-4 w-4 accent-teal"
+                              className="h-4 w-4 accent-brand"
                               checked={a.stopOnReply !== false}
                               onChange={(e) => updateRecipeAction(idx, { stopOnReply: e.target.checked })}
                             />
@@ -1003,9 +1025,9 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                       {a.type === 'call.place' && (
                         <>
                           <TextInput label="Phone number" value={a.to || ''} onChange={(v) => updateRecipeAction(idx, { to: v })} />
-                          <textarea
+                          <TextBox
                             rows={2}
-                            className="w-full rounded-lg border border-line bg-white p-2 text-[13px] text-ink focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft"
+                            className="w-full"
                             value={a.brief || ''}
                             onChange={(e) => updateRecipeAction(idx, { brief: e.target.value })}
                           />
@@ -1026,11 +1048,11 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                   <TextInput label="To" type="email" value={emailTo} onChange={setEmailTo} placeholder="recipient@example.co.uk" />
                   <TextInput label="Subject" value={emailSubject} onChange={setEmailSubject} />
                 </div>
-                <label className="block text-[11px] font-medium text-muted">
+                <label className="block text-2xs font-medium text-muted">
                   Message
-                  <textarea
+                  <TextBox
                     rows={6}
-                    className="mt-1 w-full rounded-lg border border-line bg-white p-2.5 text-[13px] text-ink focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft"
+                    className="mt-1 w-full"
                     value={emailBody}
                     onChange={(e) => setEmailBody(e.target.value)}
                   />
@@ -1061,7 +1083,7 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
                 <TextInput label="Due date (optional)" type="date" value={taskDueOn} onChange={setTaskDueOn} />
                 {isEmail && (
                   <label className="flex items-center gap-2 text-xs text-ink">
-                    <input type="checkbox" className="h-4 w-4 accent-teal" checked={markEmailDone} onChange={(e) => setMarkEmailDone(e.target.checked)} />
+                    <input type="checkbox" className="h-4 w-4 accent-brand" checked={markEmailDone} onChange={(e) => setMarkEmailDone(e.target.checked)} />
                     Also mark email as done
                   </label>
                 )}
@@ -1071,11 +1093,11 @@ export function AiNextStepModal({ kind, item, onClose, onCompleted }) {
             {mode === 'callback' && (
               <div className="space-y-2.5">
                 <TextInput label="Goal" value={cbGoal} onChange={setCbGoal} />
-                <label className="block text-[11px] font-medium text-muted">
+                <label className="block text-2xs font-medium text-muted">
                   AI call script
-                  <textarea
+                  <TextBox
                     rows={4}
-                    className="mt-1 w-full rounded-lg border border-line bg-white p-2.5 text-[13px] text-ink focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft"
+                    className="mt-1 w-full"
                     value={cbScript}
                     onChange={(e) => setCbScript(e.target.value)}
                   />
@@ -1183,7 +1205,7 @@ export function RunRecipePickerModal({ call = null, email = null, onClose, onSta
           <div className="space-y-2 text-sm text-muted">
             <p>No recipes available yet.</p>
             <Button size="sm" onClick={() => { onClose(); navigate('/recipes'); }}>
-              Open Recipes →
+              Open recipes
             </Button>
           </div>
         ) : (
@@ -1284,12 +1306,8 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
           call ? (
             <div className="flex w-full flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <Button size="sm" variant="accent" disabled={!!busyAction} onClick={() => setAiModalOpen(true)}>
-                  <SparkleGlyph />
-                  AI next step
-                </Button>
                 <Button size="sm" disabled={!!busyAction} onClick={() => setTaskModalOpen(true)}>
-                  Create task
+                  Add task
                 </Button><EventLink/>
                 <Button
                   size="sm"
@@ -1299,18 +1317,13 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     else setRunModalOpen(true);
                   }}
                 >
-                  Run recipe…
+                  Run recipe
                 </Button>
                 <Button size="sm" disabled={!!busyAction} onClick={handleCallback}>
                   {busyAction === 'callback' ? 'Calling…' : 'AI callback'}
                 </Button>
                 {callerNumber && (
-                  <a
-                    href={`tel:${String(callerNumber).replace(/[^\d+]/g, '')}`}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-ink transition hover:border-teal hover:text-teal"
-                  >
-                    Call from device
-                  </a>
+                  <Button size="sm" href={`tel:${String(callerNumber).replace(/[^\d+]/g, '')}`}>Call from device</Button>
                 )}
                 {call.inbox_state !== 'archived' && (
                   <Button size="sm" disabled={!!busyAction} onClick={handleArchive}>
@@ -1318,8 +1331,8 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   </Button>
                 )}
               </div>
-              <Button variant="primary" size="sm" onClick={onClose}>Close</Button>
-            </div>
+              <Button size="sm" variant="primary" disabled={!!busyAction} onClick={() => setAiModalOpen(true)}><SparkleGlyph />AI next step</Button>
+              </div>
           ) : (
             <Button size="sm" onClick={onClose}>Close</Button>
           )
@@ -1339,9 +1352,9 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                 <div className="flex min-w-0 items-center gap-2">
                   <DirectionIcon direction={call.direction} />
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-semibold text-ink">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-semibold text-ink">
                       {call.contact_id ? (
-                        <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="text-teal hover:underline" onClick={onClose}>
+                        <a href={`#/contact/${encodeURIComponent(call.contact_id)}`} className="text-brand hover:underline" onClick={onClose}>
                           {callerTitle}
                         </a>
                       ) : (
@@ -1353,13 +1366,13 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                       {call.from_number && <span>From {call.from_number}</span>}
                       {call.to_number && <span>→ {call.to_number}</span>}
                       <span>· {formatLondonDateTime(call.started_at)}</span>
-                      <span className="inline-flex items-center rounded-md bg-white px-1.5 py-0.5 text-[10.5px] font-semibold leading-none tabular-nums text-ink/75 ring-1 ring-inset ring-line">
+                      <span className="inline-flex items-center rounded-md bg-white px-1.5 py-0.5 text-2xs font-semibold leading-none tabular-nums text-ink/75 ring-1 ring-inset ring-line">
                         {formatDuration(call.duration_sec)}
                       </span>
                       {call.status && call.status !== 'completed' && <span>· {call.status.replace('_', ' ')}</span>}
                     </div>
                     {(call.resolved_initiated_by || call.assistant_name || call.provider) && (
-                      <div className="mt-0.5 text-[11px] text-muted">
+                      <div className="mt-0.5 text-2xs text-muted">
                         {call.direction === 'inbound' ? 'Answered by' : 'Made by'}{' '}
                         <span className="font-medium text-ink">
                           {call.assistant_name || call.resolved_initiated_by || call.provider}
@@ -1370,17 +1383,17 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1">
-                  <Tag tone={URGENCY_TONE[urgency] || 'neutral'} className="text-[10px] uppercase tracking-wider">
+                  <Tag tone={URGENCY_TONE[urgency] || 'neutral'}>
                     {urgency}
                   </Tag>
-                  <Tag tone={CATEGORY_TONE[category] || 'neutral'} className="text-[10px] uppercase tracking-wider">
+                  <Tag tone={CATEGORY_TONE[category] || 'neutral'}>
                     {category}
                   </Tag>
                   {call.resolved_company_id && (
                     <a
                       href={`#/company/${encodeURIComponent(call.resolved_company_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                      className="chip border border-line bg-white text-brand hover:underline"
                     >
                       {call.company_name || 'Company'}
                     </a>
@@ -1389,7 +1402,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/property/${encodeURIComponent(call.property_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                      className="chip border border-line bg-white text-brand hover:underline"
                     >
                       {call.property_name || 'Property'}
                     </a>
@@ -1398,7 +1411,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/deal/${encodeURIComponent(call.resolved_deal_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                      className="chip border border-line bg-white text-brand hover:underline"
                     >
                       {call.deal_title || 'Deal'}
                     </a>
@@ -1407,23 +1420,23 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                     <a
                       href={`#/recipes/runs/${encodeURIComponent(call.run_id)}`}
                       onClick={onClose}
-                      className="inline-flex items-center rounded-full border border-teal/25 bg-teal-soft/60 px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                      className="chip border border-brand/25 bg-brand-soft/60 text-brand hover:underline"
                     >
-                      {call.run_recipe_name || 'Recipe run'} →
+                      {call.run_recipe_name || 'Recipe run'}
                     </a>
                   )}
                   <a
                     href={`#/calls/${encodeURIComponent(call.id)}`}
                     onClick={onClose}
-                    className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink/75 hover:border-teal hover:text-teal"
+                    className="chip border border-line bg-white text-ink/75 hover:border-brand hover:text-brand"
                   >
-                    Open in Calls →
+                    Open in calls
                   </a>
                 </div>
               </div>
 
               {call.recording_url && (
-                <div className="rounded-md border border-line bg-white p-2.5">
+                <div className="panel-inset p-2.5">
                   <div className="mb-1.5 text-xs font-medium text-muted">Recording</div>
                   <audio controls src={call.recording_url} className="w-full" />
                 </div>
@@ -1431,14 +1444,14 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
 
               {call.summary && (
                 <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">AI summary</h3>
+                  <Heading size="label">AI summary</Heading>
                   <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink">{call.summary}</p>
                 </div>
               )}
 
               {reasons.length > 0 && (
                 <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Triage reasons</h3>
+                  <Heading size="label">Triage reasons</Heading>
                   <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-ink/80">
                     {reasons.map((r, i) => (
                       <li key={i}>{r}</li>
@@ -1449,7 +1462,7 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
 
               {actionItems.length > 0 && (
                 <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Action items</h3>
+                  <Heading size="label">Action items</Heading>
                   <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-ink">
                     {actionItems.map((item, i) => (
                       <li key={i}>
@@ -1462,28 +1475,28 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
 
               {extractedEntries.length > 0 && (
                 <div>
-                  <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Extracted details</h3>
+                  <Heading size="label" className="mb-1.5">Extracted details</Heading>
                   <div className="overflow-hidden rounded-md border border-line">
-                    <table className="w-full text-sm">
+                    <DataTable>
                       <tbody>
                         {extractedEntries.map(([k, v]) => (
-                          <tr key={k} className="border-b border-line last:border-b-0">
-                            <th scope="row" className="w-1/3 bg-paper/50 px-3 py-1.5 text-left text-xs font-medium text-muted">
+                          <tr key={k}>
+                            <th scope="row" className="w-1/3 bg-paper/50 text-left text-xs font-medium text-muted">
                               {k.replace(/_/g, ' ')}
                             </th>
-                            <td className="px-3 py-1.5 text-ink">
+                            <td className="text-ink">
                               {typeof v === 'object' ? JSON.stringify(v) : String(v)}
                             </td>
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </DataTable>
                   </div>
                 </div>
               )}
 
               <div>
-                <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">Transcript</h3>
+                <Heading size="label" className="mb-1.5">Transcript</Heading>
                 <TranscriptBubbles
                   transcript={transcript}
                   contactName={callerTitle}
@@ -1492,8 +1505,8 @@ export function TranscriptModal({ callId, initialCall = null, onClose, onChanged
                 />
               </div>
 
-              <details className="rounded-xl border border-line bg-white p-3">
-                <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-muted hover:text-ink">
+              <details className="panel-inset p-3">
+                <summary className="text-xs">
                   Notes & activity
                 </summary>
                 <div className="mt-3">
@@ -1560,8 +1573,6 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
     () => api.get('/api/settings/providers').catch(() => ({ calls: 'mock' })),
     'calls-providers',
   );
-  const [simOpen, setSimOpen] = useState(false);
-  const simRef = useRef(null);
   const [activeCall, setActiveCall] = useState(null);
   const [taskTarget, setTaskTarget] = useState(null); // { kind: 'call'|'email', item }
   const [aiTarget, setAiTarget] = useState(null); // { kind: 'call'|'email', item }
@@ -1574,22 +1585,6 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
   useEffect(() => {
     setDismissedEmailIds(new Set());
   }, [emails]);
-
-  useEffect(() => {
-    if (!simOpen) return undefined;
-    const onPointer = (e) => {
-      if (!simRef.current?.contains(e.target)) setSimOpen(false);
-    };
-    const onKey = (e) => {
-      if (e.key === 'Escape') setSimOpen(false);
-    };
-    window.addEventListener('mousedown', onPointer);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onPointer);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [simOpen]);
 
   const isMock = (providers.data?.calls || 'mock') === 'mock';
 
@@ -1641,7 +1636,6 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
   }, [effectiveView, activeCalls, openUrgentEmails]);
 
   const simulateCall = async (scenario) => {
-    setSimOpen(false);
     setBusyKey(`sim:${scenario}`);
     setError(null);
     setFeedback(null);
@@ -1723,7 +1717,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
               </Tag>
             )}
             {newCallCount > 0 && (
-              <span className="rounded-full bg-lime px-2 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-ink">
+              <span className="chip bg-brand-bright tabular-nums text-ink">
                 {newCallCount} new
               </span>
             )}
@@ -1744,40 +1738,13 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
               options={filterOptions}
             />
             {mergedMode && (
-              <a href="#/email" className="px-1 text-xs font-medium text-teal hover:underline">
-                All email →
+              <a href="#/email" className="px-1 text-xs font-medium text-brand hover:underline">
+                All email
               </a>
             )}
             {isMock && effectiveView !== 'emails' && (
-              <div ref={simRef} className="relative">
-                <Button
-                  size="sm"
-                  disabled={!!busyKey}
-                  aria-haspopup="menu"
-                  aria-expanded={simOpen}
-                  onClick={() => setSimOpen((o) => !o)}
-                >
-                  {busyKey?.startsWith('sim:') ? 'Simulating…' : 'Simulate call ▾'}
-                </Button>
-                {simOpen && (
-                  <div
-                    role="menu"
-                    className="absolute right-0 top-full z-30 mt-1 min-w-[190px] rounded-xl border border-line bg-white py-1 text-[13px] shadow-float"
-                  >
-                    {MOCK_SCENARIOS.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => simulateCall(s.id)}
-                        className="block w-full px-3 py-1.5 text-left text-ink hover:bg-paper"
-                      >
-                        {s.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <ActionsMenu size="sm" disabled={!!busyKey} label={busyKey?.startsWith('sim:') ? 'Simulating…' : 'Simulate call'}
+                items={MOCK_SCENARIOS.map((x) => ({ label: x.label, onClick: () => simulateCall(x.id) }))} />
             )}
           </div>
         }
@@ -1789,7 +1756,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
           {calls.loading && !calls.data && effectiveView !== 'emails' ? (
             <Loading />
           ) : mergedItems.length === 0 ? (
-            <p className="py-1.5 text-[13px] text-muted">
+            <p className="py-1.5 text-sm text-muted">
               {isArchivedView
                 ? 'No archived calls.'
                 : effectiveView === 'emails'
@@ -1820,16 +1787,16 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                               {e.status === 'new' && (
-                                <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-teal" title="Unread" />
+                                <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-brand" title="Unread" />
                               )}
                               <a
                                 href={`#/email/${encodeURIComponent(e.id)}`}
-                                className="truncate text-[13px] font-semibold text-ink hover:text-teal hover:underline"
+                                className="truncate text-sm font-semibold text-ink hover:text-brand hover:underline"
                               >
                                 {e.subject || '(no subject)'}
                               </a>
                             </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-muted">
                               <span className="font-medium text-ink/80">{sender}</span>
                               <span>· {formatCallShortTime(e.received_at)}</span>
                               {e.files > 0 && <span>· {e.files} file{e.files === 1 ? '' : 's'}</span>}
@@ -1840,22 +1807,21 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         <div className="flex flex-wrap items-center gap-1">
                           <Tag
                             tone={isUrgent ? 'solidDanger' : 'warning'}
-                            className="text-[10px] uppercase tracking-wider"
                           >
                             {isUrgent ? 'Urgent' : 'Needs reply'}
                           </Tag>
-                          <Tag tone="info" className="text-[10px] uppercase tracking-wider">
+                          <Tag tone="info">
                             {e.domain_type && e.domain_type !== 'other' ? e.domain_type : 'Email'}
                           </Tag>
                           {e.draft_status && (
-                            <Tag tone="accent" className="text-[10px] uppercase tracking-wider">
+                            <Tag tone="accent">
                               Draft
                             </Tag>
                           )}
                           {e.property_id && (
                             <a
                               href={`#/property/${encodeURIComponent(e.property_id)}`}
-                              className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                              className="chip border border-line bg-white text-brand hover:underline"
                             >
                               {e.property_name || 'Property'}
                             </a>
@@ -1864,7 +1830,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                       </div>
 
                       {preview && (
-                        <p className="mt-1.5 line-clamp-2 text-[13px] leading-snug text-ink/90 sm:line-clamp-1" title={preview}>
+                        <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-ink/90 sm:line-clamp-1" title={preview}>
                           {preview}
                         </p>
                       )}
@@ -1873,7 +1839,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         <Button size="sm" variant="primary" onClick={() => navigate(`/email/${encodeURIComponent(e.id)}`)}>
                           Open
                         </Button>
-                        <Button size="sm" variant="accent" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'email', item: e })}>
+                        <Button size="sm" variant="primary" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'email', item: e })}>
                           <SparkleGlyph />
                           AI next step
                         </Button>
@@ -1907,7 +1873,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                       isUrgent
                         ? 'border-rose-300 bg-rose-50/60'
                         : isNew
-                          ? 'border-teal/35 bg-teal-soft/20'
+                          ? 'border-brand/35 bg-brand-soft/20'
                           : 'border-line bg-white',
                     )}
                   >
@@ -1917,17 +1883,17 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                             {isNew && (
-                              <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-teal" title="Unread" />
+                              <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-brand" title="Unread" />
                             )}
                             {c.contact_id ? (
                               <a
                                 href={`#/contact/${encodeURIComponent(c.contact_id)}`}
-                                className="truncate text-[13px] font-semibold text-teal hover:underline"
+                                className="truncate text-sm font-semibold text-brand hover:underline"
                               >
                                 {displayName}
                               </a>
                             ) : (
-                              <span className="truncate text-[13px] font-semibold text-ink">{displayName}</span>
+                              <span className="truncate text-sm font-semibold text-ink">{displayName}</span>
                             )}
                             {c.contact_company && (
                               <span className="truncate text-xs text-muted">{c.contact_company}</span>
@@ -1936,9 +1902,9 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                               <span className="text-xs tabular-nums text-muted">{phoneNumber}</span>
                             )}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-muted">
                             <span>{formatCallShortTime(c.started_at)}</span>
-                            <span className="inline-flex items-center rounded-md bg-paper px-1.5 py-0.5 text-[10.5px] font-semibold leading-none tabular-nums text-ink/75 ring-1 ring-inset ring-line">
+                            <span className="inline-flex items-center rounded-md bg-paper px-1.5 py-0.5 text-2xs font-semibold leading-none tabular-nums text-ink/75 ring-1 ring-inset ring-line">
                               {formatDuration(c.duration_sec)}
                             </span>
                             {c.status && c.status !== 'completed' && (
@@ -1951,20 +1917,18 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                       <div className="flex flex-wrap items-center gap-1">
                         <Tag
                           tone={URGENCY_TONE[urgency] || 'neutral'}
-                          className="text-[10px] uppercase tracking-wider"
                         >
                           {urgency}
                         </Tag>
                         <Tag
                           tone={CATEGORY_TONE[category] || 'neutral'}
-                          className="text-[10px] uppercase tracking-wider"
                         >
                           {category}
                         </Tag>
                         {c.property_id && (
                           <a
                             href={`#/property/${encodeURIComponent(c.property_id)}`}
-                            className="inline-flex items-center rounded-full border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                            className="chip border border-line bg-white text-brand hover:underline"
                           >
                             {c.property_name || 'Property'}
                           </a>
@@ -1972,7 +1936,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                         {c.run_id && (
                           <a
                             href={`#/recipes/runs/${encodeURIComponent(c.run_id)}`}
-                            className="inline-flex items-center rounded-full border border-teal/25 bg-teal-soft/60 px-2 py-0.5 text-[11px] font-medium text-teal hover:underline"
+                            className="chip border border-brand/25 bg-brand-soft/60 text-brand hover:underline"
                           >
                             {c.run_recipe_name || 'Recipe run'}
                           </a>
@@ -1981,7 +1945,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                     </div>
 
                     {c.summary && (
-                      <p className="mt-1.5 line-clamp-2 text-[13px] leading-snug text-ink/90 sm:line-clamp-1" title={c.summary}>
+                      <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-ink/90 sm:line-clamp-1" title={c.summary}>
                         {c.summary}
                       </p>
                     )}
@@ -1990,7 +1954,7 @@ export function CallsInboxPanel({ emails = null, onEmailsChanged = null, onOpenR
                       <Button size="sm" variant="primary" onClick={() => setActiveCall(c)}>
                         Transcript
                       </Button>
-                      <Button size="sm" variant="accent" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'call', item: c })}>
+                      <Button size="sm" variant="primary" disabled={!!busyKey} onClick={() => setAiTarget({ kind: 'call', item: c })}>
                         <SparkleGlyph />
                         AI next step
                       </Button>
@@ -2113,9 +2077,9 @@ export function CallbackBuilder({call,close}) {
       {call.summary && <p>{call.summary}</p>}
       <ActivityButton type="call" id={call.id} label="Review calls and activity"/>
       <label className="block">What should the assistant do?
-        <textarea className="mt-1 w-full rounded border border-line p-2" rows={4} value={goal} onChange={e=>setGoal(e.target.value)} placeholder="Ask whether Tuesday at 10 is still available and report back."/></label>
+        <TextBox className="mt-1 w-full" rows={4} value={goal} onChange={e=>setGoal(e.target.value)} placeholder="Ask whether Tuesday at 10 is still available and report back."/></label>
       <label className="block">Earliest callback in your local time
-        <input className="mt-1 block rounded border border-line p-2" type="datetime-local" value={when} onChange={e=>setWhen(e.target.value)}/></label>
+        <Input className="mt-1 block" type="datetime-local" value={when} onChange={e=>setWhen(e.target.value)}/></label>
       <p>Leave blank for the next permitted calling window. Review the script and start the run to request approval. The call still follows your calling hours and cannot commit to a booking.</p>
     </div>
   </Modal>;

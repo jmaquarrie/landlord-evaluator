@@ -1,10 +1,11 @@
 // Settings > Notifications: choose which item types appear in the Notification Center
 // and manage dismissed (hidden) notifications.
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Notice, Tag, Toggle } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, Toggle, Heading } from '../../components/ui.jsx';
 import { NOTIFICATION_GROUPS, availableNotificationTypes } from '../../lib/notifications.js';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading } from '../components.jsx';
+import PhoneAlerts from '../components/PhoneAlerts.jsx';
 import { useNotificationCenter } from '../components/NotificationCenter.jsx';
 import { useSession } from '../session.jsx';
 
@@ -101,6 +102,7 @@ export default function NotificationSettings() {
 
   return (
     <div className="space-y-3 sm:space-y-4">
+      <PhoneAlerts />
       <Card
         title="Notification center"
         info="Choose which attention item types appear in the top-right notifications panel and badge count. Turning a type off only removes it from notifications; the underlying records stay unchanged."
@@ -150,10 +152,10 @@ export default function NotificationSettings() {
 
             {grouped.map((group) => (
               <div key={group.id} className="space-y-2">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <Heading size="label">
                   {group.label}
-                </h3>
-                <div className="divide-y divide-line rounded-xl border border-line bg-paper/35">
+                </Heading>
+                <div className="divide-y divide-line rounded-lg border border-line bg-paper/35">
                   {group.items.map((item) => {
                     const isEnabled = !disabledSet.has(item.id);
                     return (

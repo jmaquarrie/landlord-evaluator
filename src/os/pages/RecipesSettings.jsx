@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Notice, Select, Tag, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, FoldingCards, Notice, Select, Tag, TextInput, Toggle, cx, Chip, IconButton, Heading, Input } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -50,14 +50,14 @@ function SecretInput({ label, hint, configured, value, onChange, disabled }) {
         <span className="text-xs font-medium text-muted">{label}</span>
         <Tag tone={configured ? 'success' : 'neutral'}>{configured ? 'Configured' : 'Not set'}</Tag>
       </div>
-      <input
+      <Input
         type="password"
         autoComplete="new-password"
         disabled={disabled}
         placeholder={configured ? 'Enter new value to replace (write-only)' : 'Enter value (write-only)'}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 w-full rounded-md border border-line bg-white px-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft disabled:bg-paper"
+        className="w-full"
       />
       {hint && <p className="text-xs text-muted">{hint}</p>}
     </div>
@@ -239,7 +239,7 @@ function SafetyLimitsCard({ canEdit }) {
 
         <div className="grid gap-3 sm:grid-cols-3">
           <TextInput label="Max calls per day" type="number" min="0" disabled={!canEdit} value={form.maxCallsPerDay} onChange={(v) => setNum('maxCallsPerDay', v)} />
-          <TextInput label="Max attempts / contact / day" type="number" min="1" disabled={!canEdit} value={form.maxAttemptsPerContactPerDay} onChange={(v) => setNum('maxAttemptsPerContactPerDay', v)} />
+          <TextInput label="Max attempts / contact / day" hint="Automated recipes only. One-shots and single calls aren’t held to it." type="number" min="1" disabled={!canEdit} value={form.maxAttemptsPerContactPerDay} onChange={(v) => setNum('maxAttemptsPerContactPerDay', v)} />
           <TextInput label="Default max calls / run" type="number" min="0" disabled={!canEdit} value={form.defaultMaxCallsPerRun} onChange={(v) => setNum('defaultMaxCallsPerRun', v)} />
           <TextInput label="Default max call minutes" type="number" min="1" disabled={!canEdit} value={form.defaultMaxCallMinutes} onChange={(v) => setNum('defaultMaxCallMinutes', v)} />
           <TextInput label="Default run expiry (days)" type="number" min="1" disabled={!canEdit} value={form.defaultExpiresAfterDays} onChange={(v) => setNum('defaultExpiresAfterDays', v)} />
@@ -276,20 +276,17 @@ function SafetyLimitsCard({ canEdit }) {
                 const days = form.callHours.days || [];
                 const on = days.includes(d.value);
                 return (
-                  <button
+                  <Chip active={on}
                     key={d.value}
-                    type="button"
                     disabled={!canEdit}
-                    aria-pressed={on}
                     onClick={() => {
                       const nextDays = on ? days.filter((x) => x !== d.value) : [...days, d.value];
                       setForm({ ...form, callHours: { ...form.callHours, days: nextDays } });
                       setSavedMsg('');
                     }}
-                    className={cx('rounded-md border px-2.5 py-1 text-xs font-medium', on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted')}
                   >
                     {d.label}
-                  </button>
+                  </Chip>
                 );
               })}
             </div></>}
@@ -316,7 +313,7 @@ function SafetyLimitsCard({ canEdit }) {
         )}
 
         <details className="rounded-lg border border-line bg-paper/40 p-3 text-xs">
-          <summary className="cursor-pointer font-semibold text-ink">
+          <summary>
             11 locked safety rules (read-only platform guarantees)
           </summary>
           <ol className="mt-2 space-y-1.5 pl-4 list-decimal text-muted">
@@ -430,7 +427,7 @@ function TriageRulesCard({ canEdit }) {
       actions={
         canEdit && (
           <div className="flex gap-2">
-            <Button size="sm" onClick={addRule}>+ Add rule</Button>
+            <Button size="sm" onClick={addRule}>Add rule</Button>
             <Button size="sm" variant="primary" disabled={busy} onClick={save}>
               {busy ? 'Saving…' : 'Save triage rules'}
             </Button>
@@ -451,12 +448,12 @@ function TriageRulesCard({ canEdit }) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
                     <span className="text-xs font-semibold text-muted">{idx + 1}.</span>
-                    <input
+                    <Input
                       aria-label="Rule label"
                       disabled={!canEdit}
                       value={r.label || ''}
                       onChange={(e) => updateRule(idx, { label: e.target.value })}
-                      className="h-8 flex-1 min-w-[160px] rounded-md border border-line bg-white px-2.5 text-sm font-medium text-ink focus:border-teal focus:outline-none"
+                      className="flex-1 min-w-[160px]"
                     />
                     <Tag>{describeMatch(r.match)}</Tag>
                   </div>
@@ -469,10 +466,10 @@ function TriageRulesCard({ canEdit }) {
                     />
                     {canEdit && (
                       <>
-                        <Button size="sm" variant="ghost" aria-label="Move up" disabled={idx === 0} onClick={() => move(idx, -1)}>↑</Button>
-                        <Button size="sm" variant="ghost" aria-label="Move down" disabled={idx === rules.length - 1} onClick={() => move(idx, 1)}>↓</Button>
+                        <IconButton icon="up" label="Move up" disabled={idx === 0} onClick={() => move(idx, -1)} />
+                        <IconButton icon="down" label="Move down" disabled={idx === rules.length - 1} onClick={() => move(idx, 1)} />
                         {!r.match?.always && (
-                          <Button size="sm" variant="ghost" aria-label={`Remove ${r.label}`} onClick={() => removeRule(idx)}>×</Button>
+                          <IconButton icon="close" label={`Remove ${r.label}`} onClick={() => removeRule(idx)} tone="danger" />
                         )}
                       </>
                     )}
@@ -490,7 +487,7 @@ function TriageRulesCard({ canEdit }) {
                           disabled={!canEdit}
                           checked={checked}
                           onChange={() => toggleAction(idx, a.id)}
-                          className="accent-teal"
+                          className="accent-brand"
                         />
                         {a.label}
                       </label>
@@ -498,14 +495,14 @@ function TriageRulesCard({ canEdit }) {
                   })}
                   <label className="ml-auto flex items-center gap-1.5 text-xs text-muted">
                     Retain (days):
-                    <input
+                    <Input size="sm"
                       type="number"
                       min="1"
                       placeholder="Default"
                       disabled={!canEdit}
                       value={r.retainDays ?? ''}
                       onChange={(e) => updateRule(idx, { retainDays: e.target.value === '' ? undefined : Number(e.target.value) })}
-                      className="h-7 w-20 rounded border border-line bg-white px-2 text-xs text-ink"
+                      className="w-20"
                     />
                   </label>
                 </div>
@@ -679,6 +676,7 @@ function ProvidersCard({ canEdit }) {
   return (
     <Card
       title="Providers & Vapi + Twilio setup"
+      subtitle={allMock ? 'Everything simulated' : 'Live providers in use'}
     >
       <form onSubmit={save} className="space-y-5">
         <ErrorNotice error={error || load.error} />
@@ -730,7 +728,7 @@ function ProvidersCard({ canEdit }) {
         <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-ink">Vapi voice (REST API)</h3>
+              <Heading>Vapi voice (REST API)</Heading>
               <p className="text-xs text-muted">Used by NectarOS backend to place and transcribe calls.</p>
             </div>
             <Button size="sm" onClick={fetchVapi} disabled={fetchingVapi}>
@@ -738,17 +736,21 @@ function ProvidersCard({ canEdit }) {
             </Button>
           </div>
 
-          {vapiStatus?.checks && <div className="rounded-lg border border-line bg-white p-3 text-sm">
-            <h4 className="font-semibold">Integration health</h4>
+          {vapiStatus?.checks && <div className="panel-inset p-3 text-sm">
+            <Heading as="h4">Integration health</Heading>
             <p className="mb-2 text-xs text-muted">Saved settings and recent reports. This check places no calls and sends no messages.</p>
             <dl className="grid gap-x-5 sm:grid-cols-2">
-              {[...vapiStatus.checks, ['Last Vapi report', vapiStatus.last.report ? new Date(vapiStatus.last.report).toLocaleString('en-GB') : 'None received'],
+              {[...vapiStatus.checks, ['Last verified Vapi report', vapiStatus.last.report ? new Date(vapiStatus.last.report).toLocaleString('en-GB') : 'None received'],
+                ['Call results, last 7 days', `${vapiStatus.last.delivered || 0} received${vapiStatus.callback ? `, ${vapiStatus.last.undelivered || 0} missed` : ''}`],
                 ['Last transcript',vapiStatus.last.transcript ? new Date(vapiStatus.last.transcript).toLocaleString('en-GB') : 'None received']].map(([key,value]) =>
                 <div key={key} className="flex justify-between gap-3 border-t border-line py-2">
                   <dt>{key}</dt><dd className="text-right font-medium">{value}</dd>
                 </div>)}
             </dl>
-            <p className="break-all text-xs text-muted">{vapiStatus.callback || 'Set PUBLIC_URL to your public HTTPS address before calling.'}</p>
+            {vapiStatus.callback && vapiStatus.last.undelivered > 0 && <Notice tone="warning">
+              Vapi finished {vapiStatus.last.undelivered} call{vapiStatus.last.undelivered === 1 ? '' : 's'} this week without its report reaching NectarOS, so any recipe that starts from an inbound call did not run. Check that the Server URL and secret in Vapi match the address below.
+            </Notice>}
+            <p className="break-all text-xs text-muted">{vapiStatus.callback || 'No public address needed: NectarOS asks Vapi for the result after each call it makes. Recipes that start from an incoming call do need one.'}</p>
           </div>}
           {vapiStatus?.error && <Notice tone="warning">{vapiStatus.error}</Notice>}
           {vapiStatus && !vapiStatus.error && (
@@ -845,7 +847,7 @@ function ProvidersCard({ canEdit }) {
         {/* Twilio SMS */}
         <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
           <div>
-            <h3 className="text-sm font-semibold text-ink">Twilio SMS</h3>
+            <Heading>Twilio SMS</Heading>
             <p className="text-xs text-muted">Used for outbound SMS steps and inbound reply matching.</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -877,7 +879,7 @@ function ProvidersCard({ canEdit }) {
         <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-ink">Telegram owner approvals</h3>
+              <Heading>Telegram owner approvals</Heading>
               <p className="text-xs text-muted">
                 Tap Approve / Reject straight from Telegram — mirrored in Today&apos;s top approval banner.
               </p>
@@ -924,7 +926,7 @@ function ProvidersCard({ canEdit }) {
               onChange={(v) => setSecrets({ ...secrets, TELEGRAM_WEBHOOK_SECRET: v })}
             />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-white px-2.5 py-1.5 text-xs">
+          <div className="panel-inset flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 text-xs">
             <span className="truncate font-mono text-muted">{`${origin}/api/recipes/webhooks/telegram`}</span>
             <Button size="sm" onClick={() => copyText('tg-webhook', `${origin}/api/recipes/webhooks/telegram`)}>
               {copiedKey === 'tg-webhook' ? 'Copied' : 'Copy URL'}
@@ -935,7 +937,7 @@ function ProvidersCard({ canEdit }) {
         {/* ntfy notifications */}
         <div className="space-y-3 rounded-lg border border-line bg-paper/30 p-3.5">
           <div>
-            <h3 className="text-sm font-semibold text-ink">ntfy notifications</h3>
+            <Heading>ntfy notifications</Heading>
             <p className="text-xs text-muted">Instant push alerts for urgent calls, failures, and pending approvals.</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -975,16 +977,16 @@ function ProvidersCard({ canEdit }) {
         <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-3.5 text-xs">
           <div className="font-semibold text-ink">Public Webhook URLs</div>
           <p className="text-muted">
-            Configure Nginx Proxy Manager to expose <strong>ONLY</strong> <code className="rounded bg-white px-1 py-0.5 text-ink">/webhooks/*</code> over HTTPS to the public internet. Keep <code className="rounded bg-white px-1 py-0.5 text-ink">/api/*</code> private on your LAN or VPN.
+            Configure Nginx Proxy Manager to expose <strong>ONLY</strong> <code className="rounded-md bg-white px-1 py-0.5 text-ink">/webhooks/*</code> over HTTPS to the public internet. Keep <code className="rounded-md bg-white px-1 py-0.5 text-ink">/api/*</code> private on your LAN or VPN.
           </p>
           <ul className="space-y-1.5 pt-1">
             {webhooks.map((w) => {
               const full = (w.id === 'vapi' && vapiStatus?.callback) || origin + w.path;
               return (
-                <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-white px-2.5 py-1.5">
+                <li key={w.id} className="panel-inset flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5">
                   <div className="min-w-0">
                     <span className="font-medium text-ink">{w.label}: </span>
-                    <code className="break-all font-mono text-teal">{w.path}</code>
+                    <code className="break-all font-mono text-brand">{w.path}</code>
                   </div>
                   <Button size="sm" onClick={() => copyText(w.id, full)}>
                     {copiedKey === w.id ? 'Copied' : 'Copy URL'}
@@ -1006,7 +1008,7 @@ function ProvidersCard({ canEdit }) {
           <p className="text-muted">
             The NectarOS backend uses the Vapi REST API above, while Hermes uses Vapi&apos;s OAuth MCP endpoint for interactive assistant and schema management (no API key header needed).
           </p>
-          <pre className="overflow-x-auto rounded border border-line bg-white p-2.5 font-mono text-xs text-ink">
+          <pre className="panel-inset overflow-x-auto p-2.5 font-mono text-xs text-ink">
             {HERMES_VAPI_MCP_YAML}
           </pre>
         </div>
@@ -1022,16 +1024,12 @@ export default function RecipesSettings() {
   const canEdit = session.isOwner;
   return (
     <div className="space-y-4">
-      <Notice tone="neutral">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>New automations are created as recipes. Manage recipes and legacy automation rules in one place.</span>
-          <a href="#/recipes/automations" className="text-xs font-semibold text-teal hover:underline">Open Automations &amp; Recipes →</a>
-        </div>
-      </Notice>
       <KillSwitchCard canEdit={canEdit} />
-      <SafetyLimitsCard canEdit={canEdit} />
-      <TriageRulesCard canEdit={canEdit} />
-      <ProvidersCard canEdit={canEdit} />
+      <FoldingCards>
+        <SafetyLimitsCard canEdit={canEdit} />
+        <TriageRulesCard canEdit={canEdit} />
+        <ProvidersCard canEdit={canEdit} />
+      </FoldingCards>
     </div>
   );
 }

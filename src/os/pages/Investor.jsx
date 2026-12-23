@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Card, Button, Notice, NumberInput, Segmented, Stat, Tabs, Tag, TextArea, Toggle, cx } from '../../components/ui.jsx';
+import { Card, Button, Notice, NumberInput, Sections, Segmented, Stat, Tag, TextArea, Toggle, cx, TextButton, Heading } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { useSession, entityFilter } from '../session.jsx';
 import { api, openFile, useLoad } from '../api.js';
@@ -27,7 +27,7 @@ import { milestoneStage, isInactiveDeal } from '../../lib/defaults.js';
 import { NewProjectModal } from './ProjectsPage.jsx';
 import { RefurbHistoryCard } from './ReviewPage.jsx';
 
-const link = 'font-medium text-teal hover:underline';
+const link = 'font-medium text-brand hover:underline';
 const line = 'flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-sm last:border-0';
 const cash = (n) => (n == null ? 'Unknown' : money(n));
 const date = (at) => dayMonth(at);
@@ -57,7 +57,7 @@ export function Journey({ p }) {
         ))}
         {projects.map((j) => (
           <a key={j.id} className={link} href={'#/project/' + j.id}>
-            {j.name} ↗
+            {j.name}
           </a>
         ))}
         <a className={link} href={'#/property/' + p.id + '/money'}>
@@ -70,24 +70,24 @@ export function Journey({ p }) {
       {history.data.team.map((c) => (
         <a className={line} key={c.id + c.role} href={'#/contact/' + c.id}>
           {c.role}
-          <span className={link}>{c.name} ↗</span>
+          <span className={link}>{c.name}</span>
         </a>
       ))}
       {next && (
         <a className={line} href={'#' + next.path}>
-          <strong className={link}>Next · {next.name} →</strong>
+          <strong className={link}>Next · {next.name}</strong>
           <span>{[next.assignee, next.due_on && date(next.due_on)].filter(Boolean).join(' · ')}</span>
         </a>
       )}
       {priorChecks.length > 0 && (
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer font-medium text-amber-800">
+          <summary>
             Earlier purchase checks still open · {priorChecks.length}
           </summary>
           <p className="my-2 text-xs text-muted">Review these tasks before marking them complete.</p>
           {priorChecks.map((task) => (
             <a key={task.id} className={line} href={'#' + task.path}>
-              <span className={link}>{task.name} →</span>
+              <span className={link}>{task.name}</span>
               <span>{[task.assignee, task.due_on && date(task.due_on)].filter(Boolean).join(' · ')}</span>
             </a>
           ))}
@@ -128,13 +128,19 @@ export function Journey({ p }) {
   );
 }
 
+const GROWTH_SECTIONS = [
+  { id: 'purchases', label: '12-month purchase plan', hint: 'What to buy, when, and with what' },
+  { id: 'portfolio', label: 'Portfolio and delivery', hint: 'Property health and preferences' },
+  { id: 'planner', label: 'Capital planner', hint: 'Cash and equity over the years ahead', open: true },
+];
+
 export default function Investor() {
   const session = useSession();
   return (
     <RequireServer title="Capital & growth">
       {session.isOwner ? (
         <>
-          <PageHeader title="Capital & growth" eyebrow="Investment planning" switcher={false} />
+          <PageHeader title="Capital and growth" />
           <Business key={hashQuery().deal || 'planner'} />
         </>
       ) : (
@@ -156,7 +162,6 @@ export function Business({ compact = false }) {
   const netWorth = useLoad(() => (!compact ? api.get('/api/reports/net-worth') : Promise.resolve(null)), `growth-nw-${compact}`);
   const { deals, settings, setSettings } = useStore();
   const [draft, setProfile] = useState(null);
-  const [growthTab, setGrowthTab] = useState(() => (query.deal || query.buyer ? 'purchases' : 'planner'));
   const profile = draft ?? settings.investorProfile ?? '';
   if (result.loading) return compact ? null : <Loading />;
   if (result.error) return <ErrorNotice error={result.error} onRetry={result.reload} />;
@@ -177,7 +182,7 @@ export function Business({ compact = false }) {
           info="Cash after reserves and estimated outstanding project costs"
           actions={
             <a className={link} href="#/growth">
-              Model a purchase →
+              Model a purchase
             </a>
           }
         >
@@ -249,7 +254,7 @@ export function Business({ compact = false }) {
               </a>
             ))}
           <details className="mt-3 text-sm">
-            <summary className="cursor-pointer font-semibold">
+            <summary>
               Last seven days · {week.reduce((n, w) => n + w.completed, 0)} tasks completed
             </summary>
             {week.map((w) => (
@@ -263,7 +268,7 @@ export function Business({ compact = false }) {
           </details>
           <Insights entity_id={session.entity?.id} />
           <details className="mt-3 text-sm">
-            <summary className="cursor-pointer font-semibold">
+            <summary>
               Waiting on others · {waiting.length} possible follow-ups
             </summary>
             <p className="mt-2 text-xs text-muted">
@@ -278,7 +283,7 @@ export function Business({ compact = false }) {
                     {[e.property_name, e.to_addresses.join(', '), e.days === 0 ? 'Sent today' : e.days + (e.days === 1 ? ' day ago' : ' days ago')].filter(Boolean).join(' · ')}
                   </span>
                 </span>
-                <span className={link}>{e.has_draft ? 'Review draft' : 'Review thread'} →</span>
+                <span className={link}>{e.has_draft ? 'Review draft' : 'Review thread'}</span>
               </a>
             ))}
           </details>
@@ -286,19 +291,9 @@ export function Business({ compact = false }) {
       )}
       {!compact && (
         <>
-          <Tabs
-            active={growthTab}
-            onChange={setGrowthTab}
-            tabs={[
-              { id: 'planner', label: 'Capital Planner' },
-              { id: 'purchases', label: '12-month purchase plan' },
-              { id: 'portfolio', label: 'Portfolio & delivery' },
-            ]}
-          />
-          {growthTab === 'planner' && (
-            <MultiYearPlanner forecasts={forecasts} netWorth={netWorth.data} />
-          )}
-          {growthTab === 'purchases' && (
+          <Sections name="growth" sections={GROWTH_SECTIONS} wanted={query.deal || query.buyer ? 'purchases' : null}>{(part) => ({
+            planner: () => <MultiYearPlanner forecasts={forecasts} netWorth={netWorth.data} />,
+            purchases: () => (
             <PurchasePlanner
               forecasts={forecasts}
               projects={projects}
@@ -306,8 +301,8 @@ export function Business({ compact = false }) {
               preferred={session.entity?.id}
               onBuyer={session.setEntityId}
             />
-          )}
-          {growthTab === 'portfolio' && (
+            ),
+            portfolio: () => (
             <div className="space-y-4">
               <Card
                 title="Property health"
@@ -375,7 +370,8 @@ export function Business({ compact = false }) {
               </Card>
               <RefurbHistoryCard />
             </div>
-          )}
+            ),
+          })[part]()}</Sections>
         </>
       )}
     </div>
@@ -384,7 +380,7 @@ export function Business({ compact = false }) {
 
 const gbp0 = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Math.round(Number(n))).toLocaleString('en-GB')}`);
 const HORIZONS = [5, 10, 15, 20, 25];
-const COLOR_PROP = '#0B7A5E';
+const COLOR_PROP = '#C2410C';
 const COLOR_INDEX = '#0F1A16';
 const COLOR_CASH = '#5B6660';
 
@@ -444,15 +440,13 @@ function MultiYearPlanner({ forecasts, netWorth }) {
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="space-y-3 rounded-lg bg-paper/70 p-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Starting capital & savings</h3>
+              <Heading size="label">Starting capital & savings</Heading>
               {portfolioCash > 0 && form.startingCash !== portfolioCash && (
-                <button
-                  type="button"
-                  className="text-xs font-medium text-teal underline"
+                <TextButton
                   onClick={() => set({ startingCash: portfolioCash })}
                 >
                   Use portfolio cash ({gbp0(portfolioCash)})
-                </button>
+                </TextButton>
               )}
             </div>
             <div className="grid grid-cols-2 gap-2.5">
@@ -491,22 +485,10 @@ function MultiYearPlanner({ forecasts, netWorth }) {
 
           <div className="space-y-3 rounded-lg bg-paper/70 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Adding properties (BRR / BTL)</h3>
+              <Heading size="label">Adding properties (BRR / BTL)</Heading>
               <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => set({ propertyValue: 160000, cashPerDeal: 25000, ltvPercent: 75 })}
-                  className="rounded border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink hover:border-teal"
-                >
-                  BRR preset
-                </button>
-                <button
-                  type="button"
-                  onClick={() => set({ propertyValue: 180000, cashPerDeal: 52000, ltvPercent: 75 })}
-                  className="rounded border border-line bg-white px-2 py-0.5 text-[11px] font-medium text-ink hover:border-teal"
-                >
-                  BTL preset
-                </button>
+                <Button size="sm" onClick={() => set({ propertyValue: 160000, cashPerDeal: 25000, ltvPercent: 75 })}>BRR preset</Button>
+                <Button size="sm" onClick={() => set({ propertyValue: 180000, cashPerDeal: 52000, ltvPercent: 75 })}>BTL preset</Button>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-2">
@@ -522,7 +504,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
           </div>
 
           <div className="space-y-3 rounded-lg bg-paper/70 p-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Index fund & Cash benchmarks</h3>
+            <Heading size="label">Index fund & Cash benchmarks</Heading>
             <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-1">
               <NumberInput
                 label="Index fund annual return"
@@ -636,7 +618,7 @@ function MultiYearPlanner({ forecasts, netWorth }) {
               { key: 'propertiesAdded', label: 'Properties', align: 'right', render: (r) => r.propertiesAdded },
               { key: 'propertyAssetValue', label: 'Prop. value', align: 'right', render: (r) => gbp0(r.propertyAssetValue) },
               { key: 'propertyDebt', label: 'Mortgages', align: 'right', render: (r) => gbp0(r.propertyDebt) },
-              { key: 'propertyNetWorth', label: 'Prop. equity', align: 'right', render: (r) => <strong className="text-teal">{gbp0(r.propertyNetWorth)}</strong> },
+              { key: 'propertyNetWorth', label: 'Prop. equity', align: 'right', render: (r) => <strong className="text-brand">{gbp0(r.propertyNetWorth)}</strong> },
               { key: 'propertyIncome', label: 'Prop. inc/yr', align: 'right', render: (r) => gbp0(r.propertyIncome) },
               { key: 'indexNetWorth', label: 'Index fund', align: 'right', render: (r) => <strong>{gbp0(r.indexNetWorth)}</strong> },
               { key: 'indexIncome', label: 'Index inc/yr', align: 'right', render: (r) => gbp0(r.indexIncome) },

@@ -98,13 +98,30 @@ describe('per-entity access', () => {
     expect((await call('GET', `/api/properties/${ids.houseA}`, null, 'accountant')).status).toBe(403);
     const tasks = await call('GET', '/api/tasks', null, 'accountant');
     expect(tasks.body).toHaveLength(1);
+    const work = who => call('GET','/api/today',null,who);
+    expect((await work('accountant')).body).toMatchObject({work:{live:1, tasks:[], viewings:[]}, emails:[], runs:[], notices:[], waiting:null});
+    expect((await work('spouse')).body.work.live).toBe(1);
+    const restricted = (await call('POST','/api/projects',{name:'Private work',entity_id:ids.joint},'owner')).body;
+    await call('POST','/api/tasks',{project_id:restricted.id,name:'Restricted',due_on:'2025-01-01'},'owner');
+    expect((await work('accountant')).body.items.filter(i=>i.type==='task_due')).toEqual([]);
+    expect((await work('spouse')).body.items.find(i=>i.type==='task_due').title).toBe('Restricted');
+    expect((await call('GET','/api/today?entity_id='+ids.joint,null,'accountant')).body.work.live).toBe(0);
   });
 
   it('lets read-only members read but not write', async () => {
     const res = await call('POST', '/api/ledger', { property_id: ids.houseB, date: '2026-02-01', amount: 1, category: 'Rent' }, 'accountant');
     expect(res.status).toBe(403);
     expect((await call('PATCH', `/api/properties/${ids.houseB}`, { postcode: 'X' }, 'accountant')).status).toBe(403);
+    // ID and tax papers are gathered here, so reading the entity is not enough.
+    expect((await call('GET', `/api/lender-pack?entity_id=${(await call('GET', `/api/properties/${ids.houseB}`, null, 'accountant')).body.entity_id}`, null, 'accountant')).status).toBe(403);
+    expect((await call('POST', '/api/lender-pack/download', { entity_id: 'x', files: [] }, 'accountant')).status).toBe(403);
+    expect((await call('POST', '/api/lender-pack/files', { entity_id: 'x' }, 'accountant')).status).toBe(403);
     expect((await call('POST', '/api/contacts', { name: 'New' }, 'accountant')).status).toBe(403);
+    // Phone alerts are each person's own: automations can't add a device, and nobody sees another's (brief.test.js).
+    expect((await call('GET', '/api/push', null, 'automation-secret')).status).toBe(403);
+    expect((await call('POST', '/api/push/devices', {}, 'automation-secret')).status).toBe(403);
+    expect((await call('GET', '/api/push', null, 'accountant')).body.devices).toEqual([]);
+    expect((await call('GET', '/api/brief')).status).toBe(401);
   });
 
   it('lets writers change their own entity only', async () => {
@@ -191,6 +208,18 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/recipes/any/runs', { rerun: true }, 'automation-secret')).status).toBe(403);
     expect((await call('PUT', '/api/settings/limits', { callAnyTime: true }, 'automation-secret')).status).toBe(403);
     expect((await call('POST', '/api/recipes/calls/refine-brief', { brief: 'Ask for a quote' }, 'spouse')).status).toBe(403);
+    // Repairs: anyone who can read the project can read the job; only the owner, in person, changes the money.
+    const repair = (entity_id, property_id) => call('POST', '/api/projects', { entity_id, property_id, name: 'Leak', data: { type: 'maintenance' } }, 'owner');
+    const shared = (await repair(ids.joint, ids.houseA)).body.id;
+    expect((await call('POST', `/api/maintenance/${shared}`, {}, 'owner')).body.following).toBe(true);
+    await call('PATCH', `/api/maintenance/${shared}`, { quote: 90 }, 'owner');
+    const seen = (await call('GET', `/api/maintenance/${shared}`, null, 'spouse')).body;
+    expect(seen).toMatchObject({ following: true, pending: [], quote: { amount: 90 } });
+    expect(seen.quote).not.toHaveProperty('emailId');
+    expect((await call('GET', `/api/maintenance/${shared}`, null, 'accountant')).status).toBe(403);
+    expect((await call('POST', `/api/maintenance/${shared}`, {}, 'spouse')).status).toBe(403);
+    expect((await call('POST', '/api/maintenance/run', {}, 'spouse')).status).toBe(403);
+    for (const who of ['spouse', 'automation-secret']) expect((await call('PATCH', `/api/maintenance/${shared}`, { quote: 10 }, who)).status).toBe(403);
     expect((await call('POST', '/api/today-notices/one/dismiss', {}, 'spouse')).status).toBe(403);
     for (const path of ['/api/today-notices', '/api/runs/countdowns','/api/recipes/vapi/status', '/api/recipes', '/api/runs', '/api/calls', '/api/settings/kill-switch', '/api/settings/triage', '/api/settings/limits', '/api/settings/providers']) {
       expect((await call('GET', path, null, 'spouse')).status).toBe(403);
@@ -275,6 +304,22 @@ describe('per-entity access', () => {
     expect((await library('spouse')).some((x) => x.record_id === ids.houseA)).toBe(true);
     expect((await library('accountant')).some((x) => x.record_id === ids.houseA)).toBe(false);
     expect((await call('GET', `/api/attachments/property/${ids.houseA}`, null, 'accountant')).status).toBe(403);
+  });
+
+  it('adds web links to files and renames files only for people who can change the record', async () => {
+    const add = (body, who, id = ids.houseA) => call('POST', `/api/attachments/property/${id}/link`, body, who);
+    const link = await add({ url: 'example.com/survey', name: 'Sample survey' }, 'spouse');
+    expect(link).toMatchObject({ status: 201, body: { filename: 'Sample survey', link_url: 'https://example.com/survey', storage: 'link' } });
+    expect((await add({ url: 'https://example.com/x' }, 'accountant')).status).toBe(403);
+    expect((await add({ url: 'https://example.com/x' }, 'spouse', ids.houseB)).status).toBe(403);
+    for (const url of ['', 'javascript:alert(1)', 'file:///etc/passwd', 'nonsense']) expect((await add({ url }, 'spouse')).status, url).toBe(400);
+
+    const change = (id, body, who) => call('PATCH', `/api/attachments/file/${id}`, body, who);
+    expect((await change(link.body.id, { filename: 'Damp survey', tags: ['Survey'] }, 'spouse')).body).toMatchObject({ filename: 'Damp survey', tags: ['Survey'], link_url: 'https://example.com/survey' });
+    expect((await change(link.body.id, { filename: ' ' }, 'spouse')).status).toBe(400);
+    expect((await change(link.body.id, { filename: 'No' }, 'accountant')).status).toBe(403);
+    const text = (await call('GET', `/api/attachments/property/${ids.houseA}`, null, 'spouse')).body.find((f) => f.filename === 'a.txt');
+    expect((await change(text.id, { filename: 'Notes' }, 'spouse')).body.filename).toBe('Notes.txt'); // keeps its ending
   });
 
   it('keeps nested tasks and comments in the right project and respects read-only access', async () => {
@@ -399,6 +444,14 @@ describe('per-entity access', () => {
     expect(reset.status).toBe(200);
     expect(reset.body.preferences.mobileNav).toBeUndefined();
     expect((await call('GET', '/api/auth/me', null, 'owner')).body.preferences.mobileNav).toBeUndefined();
+  });
+
+  it('saves how the app looks to each person, and only known kinds of choice', async () => {
+    const save = (appearance, who = 'accountant') => call('PATCH', '/api/auth/preferences', { appearance }, who);
+    expect((await save({ accent: 'blue', background: false, extra: 'x' })).body.preferences.appearance).toEqual({ accent: 'blue', background: false });
+    expect((await call('GET', '/api/auth/me', null, 'owner')).body.preferences.appearance).toBeUndefined();
+    for (const bad of [{ accent: 'red;}' }, { font: 4 }, [], 'blue']) expect((await save(bad)).status).toBe(400);
+    expect((await save(null)).body.preferences.appearance).toBeUndefined();
   });
 
   it('scopes Notification Center items, settings, and dismissals per user and entity access', async () => {

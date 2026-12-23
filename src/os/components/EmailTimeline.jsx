@@ -1,10 +1,10 @@
 import { useId, useState } from 'react';
-import { Card, Tag, cx } from '../../components/ui.jsx';
+import { Card, Tag, cx, Caret } from '../../components/ui.jsx';
 import { emailText } from '../../lib/emailView.js';
 
 const stamp = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/London', day: 'numeric', month: 'short', year: 'numeric',
-  hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
+  hour: '2-digit', minute: '2-digit',
 });
 
 function Message({ message, selected, newest, children, attachments }) {
@@ -17,13 +17,13 @@ function Message({ message, selected, newest, children, attachments }) {
   return (
     <li className="relative min-w-0">
       <span aria-hidden="true" className={cx('absolute -left-[22px] top-5 h-3 w-3 rounded-full border-2 border-white ring-1',
-        outgoing ? 'bg-teal ring-teal' : 'bg-slate-400 ring-slate-400')} />
+        outgoing ? 'bg-brand ring-brand' : 'bg-slate-400 ring-slate-400')} />
       <Card>
         <button type="button" aria-expanded={expanded} aria-controls={panelId}
           onClick={() => setExpanded(value => !value)}
-          className="block w-full rounded-md text-left hover:text-teal focus-visible:outline-teal">
+          className="block w-full rounded-md text-left hover:text-brand focus-visible:outline-brand">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-            <span aria-hidden="true" className="text-teal">{expanded ? '▾' : '▸'}</span>
+            <Caret open={expanded} />
             <span className="min-w-0 break-words font-semibold">{outgoing ? 'You' : sender}</span>
             {outgoing && <Tag tone={queued ? 'warning' : 'success'}>{queued ? 'Queued' : 'Sent'}</Tag>}
             <time dateTime={message.received_at} className="ml-auto text-muted">{stamp.format(new Date(message.received_at))}</time>
@@ -38,7 +38,7 @@ function Message({ message, selected, newest, children, attachments }) {
               <span className="min-w-0 flex-1 break-words">
                 {message.from_address || 'You'}{recipients && ' → ' + recipients}
               </span>
-              {message.id && <a className="font-semibold text-teal hover:underline" href={'#/email/' + encodeURIComponent(message.id)}>Open email →</a>}
+              {message.id && <a className="font-medium text-brand hover:underline" href={'#/email/' + encodeURIComponent(message.id)}>Open email</a>}
             </div>
           )}
           <div className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-paper p-3 text-sm leading-relaxed">{emailText(message.body_text) || '(no text)'}</div>

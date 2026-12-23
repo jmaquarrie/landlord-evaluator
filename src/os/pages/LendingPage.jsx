@@ -1,7 +1,7 @@
-// Lender pack (printable, #/lender-pack?entity=...) and Finance > Capital planner.
+// Lender pack figures (printable, #/lender-pack/print?entity=...; the checklist is LenderPackPage.jsx) and Finance > Capital planner.
 // Server: server/src/domain/lending.js.
 import { useState } from 'react';
-import { Button, Card, NumberInput, Tag, cx, Stat } from '../../components/ui.jsx';
+import { Button, Card, NumberInput, Tag, cx, Stat, BackLink, Input } from '../../components/ui.jsx';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading, RequireServer, Table, TableHeader } from '../components.jsx';
@@ -32,10 +32,10 @@ function LenderPack() {
   return (
     <div className="min-h-screen bg-paper py-6 print:bg-white print:py-0">
       <div className="mx-auto mb-4 flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 no-print">
-        <a href="#/finance/capital" className="text-sm text-muted hover:text-ink">← Back to Finance</a>
+        <BackLink href={`#/lender-pack${q.entity ? `?entity=${encodeURIComponent(q.entity)}` : ''}`}>Lender pack</BackLink>
         <div className="flex items-center gap-3">
           <label className="flex items-center gap-2 text-sm text-muted">As at
-            <input type="date" className="h-9 rounded-lg border border-line bg-white px-2 text-ink" value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
+            <Input type="date"  value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
           </label>
           <Button variant="primary" onClick={() => window.print()}>Print or save as PDF</Button>
         </div>
@@ -132,9 +132,9 @@ function EntitySection({ e }) {
           <table className="w-full text-xs">
             <tbody>
               <Row label="Property at value" value={gbp(t.value)} />
-              <Row label="Cash" value={gbp(t.cash)} />
+              <Row label="Cash" value={t.cashKnown ? gbp(t.cash) : 'Not recorded'} />
               <Row label="Mortgages and loans" value={gbp(-t.debt)} />
-              <Row label="Net assets" value={gbp(t.equity)} strong />
+              <Row label={t.cashKnown ? 'Net assets' : 'Net assets, without cash'} value={gbp(t.equity)} strong />
             </tbody>
           </table>
           {e.otherLoans.length > 0 && <p className="mt-2 text-xs text-muted">Includes loans not secured on a listed property: {e.otherLoans.map((l) => `${l.lender} ${gbp(l.balance)}`).join(', ')}.</p>}
@@ -186,7 +186,7 @@ export function CapitalPlanner({ filter }) {
               onChange={(v) => setWhat((w) => ({ ...w, [f.key]: v }))} />
           ))}
           {Object.keys(what).length > 0 && <Button onClick={() => setWhat({})}>Back to settings</Button>}
-          <a className="ml-auto text-sm font-medium text-teal hover:underline" href={`#/lender-pack${filter.entity_id ? `?entity=${filter.entity_id}` : ''}`}>Open lender pack →</a>
+          <a className="ml-auto text-sm font-medium text-brand hover:underline" href={`#/lender-pack${filter.entity_id ? `?entity=${filter.entity_id}` : ''}`}>Open lender pack</a>
         </div>
         <p className="mt-3 text-xs text-muted">Rental cover needed: {plan.cfg.icrCompanyPercent}% for companies, {plan.cfg.icrPersonalPercent}% for personal names. Releases under {gbp(plan.cfg.minReleaseGbp)} are not counted.</p>
       </Card>
@@ -204,7 +204,7 @@ export function CapitalPlanner({ filter }) {
           <div className="px-4 pb-3 text-xs text-muted">{e.cashSource}
             {e.cashMissing.map(m => <p className="text-amber-800" key={m}>{m}</p>)}
             {e.incomplete.map(name => <p className="text-amber-800" key={name}>Check costs for {name}</p>)}
-            <a className="ml-2 text-teal underline" href={'#/growth?buyer=' + encodeURIComponent(e.entity_id)}>Model purchases →</a>
+            <a className="ml-2 text-brand underline" href={'#/growth?buyer=' + encodeURIComponent(e.entity_id)}>Model purchases</a>
           </div>
           <Table rows={e.properties} rowKey={(p) => p.property_id}
             empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No properties.</p>}

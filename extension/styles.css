@@ -1,6 +1,6 @@
 /* NectarOS look: ink, lime accent, paper background (tokens from tailwind.config.js). */
 :root {
-  --ink: #0F1A16; --ink-soft: #1E2A25; --lime: #D4F24A; --lime-soft: #F1FAC4; --teal: #0B7A5E; --teal-soft: #E3F2EC;
+  --ink: #0F1A16; --ink-soft: #1E2A25; --lime: #FF7A59; --lime-soft: #FFF0EA; --teal: #C2410C; --teal-soft: #FFF0EA;
   --paper: #F3F2EC; --line: #E7E5DD; --muted: #5B6660; --warn: #8A5A00; --warn-soft: #FFF4DB; --bad: #A3261B; --bad-soft: #FCE9E6;
 }
 * { box-sizing: border-box; }

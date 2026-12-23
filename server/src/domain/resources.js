@@ -82,7 +82,7 @@ export const RESOURCES = {
   properties: {
     scope: { col: 'entity_id' },
     table: 'properties',
-    columns: ['entity_id', 'name', 'address', 'postcode', 'uprn', 'nation', 'tenure', 'status', 'acquired_on', 'letting_agent_id', 'custom', 'purchase_price', 'purchase_costs', 'strategy', 'freeagent_ref', 'calendar_target', 'photo_id'],
+    columns: ['entity_id', 'name', 'address', 'postcode', 'uprn', 'nation', 'tenure', 'status', 'acquired_on', 'letting_agent_id', 'custom', 'purchase_price', 'purchase_costs', 'strategy', 'beds', 'freeagent_ref', 'calendar_target', 'photo_id'],
     json: ['custom'],
     custom: 'property',
     required: ['entity_id', 'name'],
@@ -205,7 +205,7 @@ export const RESOURCES = {
     scope: { via: 'properties', col: 'property_id' },
     table: 'tenancies',
     columns: ['property_id', 'tenants', 'status', 'start_on', 'fixed_term_end', 'ended_on', 'rent', 'rent_frequency', 'rent_due_day',
-      'deposit', 'deposit_scheme', 'deposit_ref', 'deposit_protected_on', 'prescribed_info_on', 'how_to_rent_on', 'agent_contact_id', 'notes', 'custom'],
+      'deposit', 'deposit_scheme', 'deposit_ref', 'deposit_protected_on', 'prescribed_info_on', 'how_to_rent_on', 'terms_given_on', 'agent_contact_id', 'notes', 'custom'],
     json: ['custom'],
     arrays: ['tenants'],
     custom: 'tenancy',

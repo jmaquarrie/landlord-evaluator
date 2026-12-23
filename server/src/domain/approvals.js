@@ -8,6 +8,7 @@ import { badRequest, conflict, notFound } from './errors.js';
 import { newId } from './ids.js';
 import { createFollowUp, isFollowUp, prepareFollowUp } from './followUps.js';
 import { setting } from './settings.js';
+import { editedCall, isCallRequest, prepareCall, replaceWaiting } from './callRequests.js';
 
 const KINDS = ['email', 'message', 'ledger', 'freeagent', 'task', 'payment', 'call', 'recipe', 'other'];
 
@@ -32,6 +33,12 @@ export async function createApproval(db, body, { actor = 'automation', notify = 
   }
   const a = pageChange(body) ? await db.transaction(async tx=>insertApproval(tx,await prepareChange(tx,body),actor,cfg)) : isFollowUp(body)
     ? await db.transaction(async tx => insertApproval(tx, await prepareFollowUp(tx,body), actor,cfg))
+    : body.kind==='call' && body.record_type!=='recipe_run'
+    ? await db.transaction(async tx => {
+      const ready = await prepareCall(tx,body);
+      await replaceWaiting(tx,ready.record_id,{actor});
+      return insertApproval(tx,ready,actor,cfg);
+    })
     : await insertApproval(db,body,actor,cfg);
   return notifyApproval(db,a,notify,cfg);
 }
@@ -74,11 +81,16 @@ async function insertApproval(db, body, actor, cfg) {
   return a;
 }
 
-export async function listApprovals(db, { status = null, executor = null, limit = 100, todayAccount = null } = {}) {
+export async function listApprovals(db, { recordId = null, status = null, executor = null, limit = 100, todayAccount = null } = {}) {
   await expireOld(db);
   const where = [];
   const params = [];
   if (status) { params.push(String(status).split(',')); where.push(`status = ANY($${params.length})`); }
+  if (recordId) {
+    // Include approvals whose destination is inferred from payload references or a route.
+    const ref = '$' + params.push(String(recordId));
+    where.push(`(a.record_id=${ref} OR a.entity_id=${ref} OR strpos(a.payload::text,${ref})>0)`);
+  }
   if (executor) { params.push(executor); where.push(`executor = $${params.length}`); }
   const join = todayAccount
     ? 'LEFT JOIN decision_snoozes s ON s.approval_id = a.id AND s.account_key = $' + params.push(todayAccount)
@@ -135,6 +147,7 @@ export async function decide(db, id, { decision, note = null, payload = undefine
   if (choice !== undefined && normDecision === 'approve') {
     nextPayload = { ...(nextPayload && typeof nextPayload === 'object' ? nextPayload : {}), choice };
   }
+  if (status==='approved' && isCallRequest(before)) nextPayload = editedCall(before.payload, nextPayload);
   if (status==='approved' && before.record_type==='engagement') {
     return db.transaction(async tx=>saveDecision(tx,before,status,actor,note,await reviewEngagement(tx,before,nextPayload),decision));
   }

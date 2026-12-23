@@ -1,8 +1,9 @@
 // Invoices in FreeAgent (one account per entity) and the FreeAgent profit and loss for an entity.
 // Server: server/src/domain/invoices.js, routes under /api/freeagent/.
 import { useMemo, useState } from 'react';
-import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, TextArea } from '../../components/ui.jsx';
-import { api, useLoad } from '../api.js';
+import { Button, Card, Modal, Notice, Segmented, Select, Tag, TextInput, TextArea, TextButton, IconButton, Picker } from '../../components/ui.jsx';
+import { navigate } from '../../router.js';
+import { api, openAttachment, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
 import { money } from '../fields.js';
@@ -23,7 +24,7 @@ export function useConnectedEntity(entityId) {
   const connected = (status.data?.connections || []).map((c) => ({ ...c, name: entities.find((e) => e.id === c.entity_id)?.name || c.company_name }));
   const [picked, setPicked] = useState('');
   const id = entityId || picked || connected[0]?.entity_id || '';
-  return { status, connected, id, setPicked, isConnected: connected.some((c) => c.entity_id === id) };
+  return { status, connected, id, picked, setPicked, isConnected: connected.some((c) => c.entity_id === id) };
 }
 
 function NotConnected({ status }) {
@@ -36,16 +37,14 @@ function NotConnected({ status }) {
 /** Invoices for an entity, or for one property (sent from the owner's FreeAgent account). */
 export function InvoicesPanel({ entityId, propertyId = null, propertyName = null }) {
   const fa = useConnectedEntity(entityId);
-  const id = fa.id;
-  const list = useLoad(() => (fa.isConnected ? api.get('/api/freeagent/invoices', propertyId ? { property_id: propertyId } : { entity_id: id }) : Promise.resolve([])), `inv:${id}:${propertyId}:${fa.isConnected}`);
+  const id = entityId || fa.picked || '';
+  const list = useLoad(() => (fa.status.data ? api.get('/api/freeagent/invoices', propertyId ? { property_id: propertyId } : { entity_id: id || undefined }) : Promise.resolve([])), `inv:${id}:${propertyId}:${!!fa.status.data}`);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [msg, setMsg] = useState(null);
-  if (!fa.isConnected) {
-    if (!entityId && fa.connected.length === 0) return <NotConnected status={fa.status} />;
-    if (entityId) return <NotConnected status={fa.status} />;
-  }
+  const [selected,setSelected] = useState(null);
+  if (!fa.status.data) return <NotConnected status={fa.status}/>;
   const run = async (what, fn) => {
     setBusy(what);
     setError(null);
@@ -53,29 +52,34 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
     try { await fn(); list.reload(); } catch (e) { setError(e); } finally { setBusy(null); }
   };
   const sync = () => run('sync', async () => {
-    const r = await api.post(`/api/freeagent/${id}/invoices/sync`, {});
-    setMsg(`${r.invoices} invoices in FreeAgent, ${r.added} new`);
+    let added = 0;
+    for (const account of fa.connected.filter(c=>!id || c.entity_id===id)) {
+      const r = await api.post(`/api/freeagent/${account.entity_id}/invoices/sync`, {});
+      added += r.added;
+    }
+    setMsg(`Refreshed · ${added} new`);
   });
   const rows = list.data || [];
-  const owed = rows.filter((r) => !['Draft', 'Paid'].includes(r.status)).reduce((s, r) => s + (Number(r.due_value) || 0), 0);
+  const owed = rows.filter((r) => !['Draft', 'Paid','Received'].includes(r.status)).reduce((s, r) => s + (Number(r.due_value) || 0), 0);
   return (
     <Card padded={false}>
-      <TableHeader title="Invoices" subtitle={owed ? `${money(owed)} owed` : 'From FreeAgent'}
+      <TableHeader title="Invoices" subtitle={owed ? `${money(owed)} owed` : 'FreeAgent and received invoices'}
         actions={<div className="flex flex-wrap gap-2">
-          {!entityId && fa.connected.length > 1 && (
-            <select aria-label="FreeAgent account" value={id} onChange={(e) => fa.setPicked(e.target.value)} className="h-8 rounded-md border border-line bg-white px-3 text-sm">
+          {!entityId && fa.connected.length > 0 && (
+            <Picker aria-label="FreeAgent account" value={id} onChange={(e) => fa.setPicked(e.target.value)} >
+              <option value="">All entities</option>
               {fa.connected.map((c) => <option key={c.entity_id} value={c.entity_id}>{c.name}</option>)}
-            </select>
+            </Picker>
           )}
-          {!propertyId && <Button size="sm" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Refreshing…' : 'Refresh'}</Button>}
-          <Button size="sm" variant="primary" onClick={() => setAdding(true)}>New invoice</Button>
+          {fa.isConnected && !propertyId && <Button size="sm" disabled={!!busy} onClick={sync}>{busy === 'sync' ? 'Refreshing…' : 'Refresh'}</Button>}
+          {fa.isConnected && <Button size="sm" variant="primary" onClick={() => setAdding(true)}>New invoice</Button>}
         </div>} />
       <div className="px-3 sm:px-4">
         <ErrorNotice error={error || list.error} />
         {msg && <Notice tone="success">{msg}</Notice>}
       </div>
       {list.loading ? <div className="p-3 sm:p-4"><Loading /></div> : (
-        <Table rows={rows} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No invoices{propertyName ? ' for this property' : ''} yet.</p>}
+        <Table rows={rows} onRowClick={setSelected} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">No invoices{propertyName ? ' for this property' : ''} yet.</p>}
           columns={[
             { key: 'dated_on', label: 'Date', render: (r) => dayMonth(r.dated_on) },
             { key: 'reference', label: 'Ref', render: (r) => r.reference || '—' },
@@ -84,14 +88,35 @@ export function InvoicesPanel({ entityId, propertyId = null, propertyName = null
             { key: 'total_value', label: 'Total', align: 'right', render: (r) => money(r.total_value) },
             { key: 'due_value', label: 'Due', align: 'right', render: (r) => (r.status === 'Paid' ? '—' : money(r.due_value)) },
             { key: 'act', label: '', align: 'right', render: (r) => (
-              <span className="flex justify-end gap-1 whitespace-nowrap">
+              <span onClick={e=>e.stopPropagation()} className="flex justify-end gap-1 whitespace-nowrap">
                 {r.status === 'Draft' && <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => run(r.id, () => api.post(`/api/freeagent/invoices/${r.id}/mark-sent`, {}))}>{busy === r.id ? '…' : 'Mark sent'}</Button>}
-                {r.web_url && <a className="px-2 text-sm text-teal underline" href={r.web_url} target="_blank" rel="noreferrer">Open</a>}
+                {r.web_url && <a className="px-2 text-sm text-brand underline" href={r.web_url} target="_blank" rel="noreferrer">Open</a>}
               </span>
             ) },
           ]} />
       )}
-      {adding && <InvoiceModal entityId={id} propertyId={propertyId} propertyName={propertyName} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); list.reload(); }} />}
+      {selected && <Modal open title={selected.reference || 'Invoice details'} onClose={()=>setSelected(null)}>
+        <p className="text-sm">{selected.contact_name} · {selected.dated_on} · {selected.status}</p>
+        <ul className="my-3 divide-y divide-line text-sm">
+          {selected.items?.map((item,i)=><li key={i} className="py-2">
+            <strong>{item.description}</strong>
+            {selected.source_email_id ? <div>{money(item.price)}</div> : item.item_type!=='Comment' && <div>{item.quantity} × {money(item.price)} · VAT {item.sales_tax_rate || 0}%</div>}
+          </li>)}
+        </ul>
+        {!selected.items?.length && <p>No itemised lines supplied.</p>}
+        <p className="mb-3 font-semibold">Total {money(selected.total_value)}</p>
+        <ErrorNotice error={error}/>
+        <div className="flex flex-wrap gap-2 text-sm text-brand">
+          {selected.files?.map(file=><TextButton tone="inherit" key={file.id} onClick={()=>openAttachment(file).catch(setError)}>Open {file.filename}</TextButton>)}
+          {selected.source_email_id && <a className="underline" href={'#/email/'+selected.source_email_id}>Source email</a>}
+          {selected.source_email_id && !selected.freeagent_url && selected.status === 'Received' && <TextButton tone="inherit" disabled={!!busy} onClick={() => run('statement', async () => {
+            const out = await api.post(`/api/email/${selected.source_email_id}/extract-statement`, { attachment_id: selected.source_attachment_id || undefined, replace_invoice: true });
+            navigate(out.url.slice(1));
+          })}>{busy === 'statement' ? 'Reading…' : 'This is a rent statement'}</TextButton>}
+          {selected.web_url && <a className="underline" href={selected.web_url} target="_blank" rel="noreferrer">Open original in FreeAgent</a>}
+        </div>
+      </Modal>}
+      {adding && <InvoiceModal entityId={fa.id} propertyId={propertyId} propertyName={propertyName} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); list.reload(); }} />}
     </Card>
   );
 }
@@ -161,7 +186,7 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
               <TextInput label={i === 0 ? 'Qty' : undefined} aria-label="Quantity" inputMode="decimal" value={l.quantity} onChange={(v) => setLine(i, { quantity: v.replace(/[^0-9.]/g, '') })} />
               <TextInput label={i === 0 ? 'Price (£)' : undefined} aria-label="Price" inputMode="decimal" value={l.price} onChange={(v) => setLine(i, { price: v.replace(/[^0-9.-]/g, '') })} />
               <TextInput label={i === 0 ? 'VAT %' : undefined} aria-label="VAT rate" inputMode="decimal" value={l.sales_tax_rate} onChange={(v) => setLine(i, { sales_tax_rate: v.replace(/[^0-9.]/g, '') })} />
-              <Button size="sm" variant="ghost" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>×</Button>
+              <IconButton icon="close" label="Remove line" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} tone="danger" />
             </div>
           ))}
           <div className="flex items-center justify-between">
@@ -176,50 +201,62 @@ export function InvoiceModal({ entityId, propertyId, propertyName, onClose, onSa
   );
 }
 
-/** Finance > Profit and loss: the same period straight from the entity's FreeAgent account. */
-export function FreeAgentPnl({ entityId, from, to, appProfit = null }) {
-  const fa = useConnectedEntity(entityId);
-  const pnl = useLoad(() => (fa.isConnected ? api.get('/api/freeagent/pnl', { entity_id: fa.id, from, to }) : Promise.resolve(null)), `fapnl:${fa.id}:${from}:${to}:${fa.isConnected}`);
-  if (!fa.status.data || (!fa.isConnected && !entityId && fa.connected.length === 0)) return null;
-  if (!fa.isConnected) return <Notice>This entity isn't connected to FreeAgent. <a className="underline" href="#/settings/freeagent">Connect</a></Notice>;
-  const p = pnl.data;
+/**
+ * Finance > Profit and loss: FreeAgent's own totals beside ours, one row for each account, so any
+ * difference is in plain sight. Both should agree once synced.
+ */
+export function FreeAgentPnl({ entityId, from, to, report, onSynced }) {
+  const status = useFreeagentStatus();
+  const { entities } = useSession();
+  const accounts = (status.data?.connections || []).filter((c) => !entityId || c.entity_id === entityId);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const key = `${accounts.map((c) => c.entity_id)}:${from}:${to}`;
+  const totals = useLoad(() => Promise.all(accounts.map((c) => api.get('/api/freeagent/pnl', { entity_id: c.entity_id, from, to }).catch((e) => ({ entity_id: c.entity_id, error: e.message })))), `fapnl:${key}`);
+  if (!status.data || (!accounts.length && !entityId)) return null;
+  if (!accounts.length) return <Notice>This entity isn't connected to FreeAgent. <a className="underline" href="#/settings/freeagent">Connect</a></Notice>;
+  const sync = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const done = await api.post('/api/freeagent/sync-all', {});
+      const failed = done.filter((x) => !x.ok);
+      if (failed.length) setError(new Error(failed.map((x) => x.error).join('; ')));
+      await Promise.all([status.reload(), totals.reload()]);
+      onSynced?.();
+    } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  const rows = accounts.map((c) => {
+    const fa = (totals.data || []).find((x) => x.entity_id === c.entity_id);
+    const ours = report?.entities.find((e) => e.entity_id === c.entity_id)?.totals;
+    const app = ours && { income: ours.income, costs: ours.expenses + ours.financeCosts, profit: ours.profit };
+    const known = fa && !fa.error && fa.income != null;
+    const gap = known && app ? { income: app.income - fa.income, costs: app.costs - fa.expenses } : null;
+    return { id: c.entity_id, name: entities.find((e) => e.id === c.entity_id)?.name || c.company_name, fa, app, known, gap, matches: gap && Math.abs(gap.income) < 1 && Math.abs(gap.costs) < 1, synced: c.last_sync_at, note: c.books_note };
+  });
+  const pair = (theirs, ours) => <div><div className="font-medium">{theirs == null ? '—' : money(theirs)}</div><div className="text-xs text-muted">{ours == null ? '—' : money(ours)}</div></div>;
+  const off = rows.filter((r) => r.gap && !r.matches);
   return (
-    <Card title="FreeAgent" subtitle={p?.account || 'Profit and loss from your books'}
-      actions={<div className="flex gap-2">
-        {!entityId && fa.connected.length > 1 && (
-          <select aria-label="FreeAgent account" value={fa.id} onChange={(e) => fa.setPicked(e.target.value)} className="h-8 rounded-md border border-line bg-white px-3 text-sm">
-            {fa.connected.map((c) => <option key={c.entity_id} value={c.entity_id}>{c.name}</option>)}
-          </select>
-        )}
-        <Button size="sm" onClick={pnl.reload} disabled={pnl.loading}>{pnl.loading ? 'Syncing…' : 'Sync'}</Button>
-      </div>}>
-      <ErrorNotice error={pnl.error} onRetry={pnl.reload} />
-      {pnl.loading && !p ? <Loading /> : p && (
-        <div className="grid gap-x-8 sm:grid-cols-2">
-          <div>
-            <Line label="Income" value={money(p.income)} />
-            <Line label="Expenses" value={money(p.expenses)} />
-            <Line label="Operating profit" value={money(p.operating_profit)} strong />
-          </div>
-          <div>
-            {p.less.map((x) => <Line key={x.title} label={x.title} value={money(x.total)} />)}
-            <Line label="Retained profit" value={money(p.retained_profit)} strong />
-            {appProfit != null && p.operating_profit != null && Math.abs(appProfit - p.operating_profit) >= 1 && (
-              <p className="mt-2 text-xs text-muted">NectarOS shows {money(appProfit)}; the gap is usually lines not yet in FreeAgent, or costs FreeAgent holds that aren't tied to a property.</p>
-            )}
-          </div>
-        </div>
+    <Card padded={false}>
+      <TableHeader title="FreeAgent check" subtitle="FreeAgent's total, with NectarOS underneath" info="Both use FreeAgent's own profit and loss for these dates. NectarOS updates its copy when you sync."
+        actions={<Button size="sm" onClick={sync} disabled={busy}>{busy ? 'Syncing…' : 'Sync'}</Button>} />
+      <div className="px-3 sm:px-4"><ErrorNotice error={error || totals.error} /></div>
+      {totals.loading && !totals.data ? <Loading /> : (
+        <Table rows={rows} columns={[
+          { key: 'name', label: 'Account', render: (r) => <div><div className="font-medium">{r.name}</div>{r.fa?.error && <div className="text-xs text-rose-700">{r.fa.error}</div>}</div> },
+          { key: 'income', label: 'Income', align: 'right', render: (r) => pair(r.fa?.income, r.app?.income) },
+          { key: 'costs', label: 'Costs', align: 'right', render: (r) => pair(r.fa?.expenses, r.app?.costs) },
+          { key: 'profit', label: 'Profit', align: 'right', render: (r) => pair(r.fa?.operating_profit, r.app?.profit) },
+          { key: 'match', label: '', render: (r) => (r.gap ? <Tag tone={r.matches ? 'success' : 'warning'}>{r.matches ? 'Matches' : 'Different'}</Tag> : null) },
+        ]} />
       )}
-      {p && <p className="mt-3 text-xs text-muted">{dayMonth(p.from)} to {dayMonth(p.to)} · synced {new Date(p.fetched_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</p>}
+      {off.map((r) => (
+        <div key={r.id} className="px-3 pb-3 sm:px-4"><Notice tone="warning">
+          {r.name}: NectarOS has {money(Math.abs(r.gap.income))} {r.gap.income < 0 ? 'less' : 'more'} income and {money(Math.abs(r.gap.costs))} {r.gap.costs < 0 ? 'less' : 'more'} costs.{' '}
+          {r.note || `Last synced ${r.synced ? new Date(r.synced).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'never'}. Sync to bring them together.`}
+        </Notice></div>
+      ))}
     </Card>
   );
 }
 
-function Line({ label, value, strong }) {
-  return (
-    <div className={`flex justify-between border-t border-line py-2 text-sm first:border-t-0 ${strong ? 'font-semibold' : ''}`}>
-      <span className={strong ? 'text-ink' : 'text-muted'}>{label}</span>
-      <span className="tabular-nums">{value}</span>
-    </div>
-  );
-}

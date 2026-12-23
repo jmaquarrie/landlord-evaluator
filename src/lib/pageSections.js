@@ -1,0 +1,123 @@
+// What is on each big page: at most six tabs, and everything else is a section inside one of them
+// (docs/ui/STYLE-GUIDE.md, "Finding your way"). A section's id is also its address, so
+// #/finance/insurance opens the right tab with Insurance open, and old links never break.
+// Closed parts come first, as short rows, then what is already showing: a long list never buries them.
+//   main  always showing, at the top of its tab     open  starts open     hint  shown while closed
+
+export const MAX_TABS = 6;
+
+export const PROPERTY_TABS = [
+  { id: 'overview', label: 'Overview', sections: [
+    { id: 'floor-plan', label: 'Floor plan', hint: 'Rooms, sizes and condition' },
+    { id: 'area', label: 'Area', hint: 'Prices, rents and local rules' },
+    { id: 'overview', label: 'Overview', main: true },
+  ] },
+  { id: 'tenancy', label: 'Tenancy', sections: [
+    { id: 'tenancy', label: 'Tenancy', main: true },
+    { id: 'compliance', label: 'Compliance', hint: 'Gas, electrics, EPC and other certificates', open: true },
+  ] },
+  { id: 'maintenance', label: 'Repairs', sections: [{ id: 'maintenance', label: 'Repairs', main: true }] },
+  { id: 'finances', label: 'Money', sections: [
+    { id: 'sell', label: 'What to do', hint: 'Keep, raise the rent, refinance, sell or move to a company', ownerOnly: true },
+    { id: 'value', label: 'Value', hint: 'Valuations, equity and base cost' },
+    { id: 'loans', label: 'Loans', hint: 'Rates and when they end' },
+    { id: 'insurance', label: 'Insurance', hint: 'Policies and renewals' },
+    { id: 'invoices', label: 'Invoices', hint: 'Invoices and service charges' },
+    { id: 'money', label: 'Income and costs', hint: 'What came in and went out', open: true },
+  ] },
+  { id: 'documents', label: 'Documents', sections: [{ id: 'documents', label: 'Documents', main: true }] },
+  { id: 'timeline', label: 'Activity', ownerOnly: true, sections: [
+    { id: 'emails', label: 'Emails', hint: 'Mail linked to this property', ownerOnly: true },
+    { id: 'activity', label: 'Activity', hint: 'Everything that happened here', open: true },
+  ] },
+];
+
+export const DEAL_TABS = [
+  { id: 'numbers', label: 'Numbers', sections: [
+    { id: 'cashflow', label: 'Monthly cashflow', hint: 'Rent against costs each month' },
+    { id: 'long-term', label: 'Long-term vs index fund', hint: 'Against investing the money instead' },
+    { id: 'brr', label: 'BRR', hint: 'Buy, refurbish, refinance', open: true },
+  ] },
+  { id: 'options', label: 'Options', sections: [
+    { id: 'value-add', label: 'Value-add options', hint: 'Works that could raise the value' },
+    { id: 'who-buys', label: 'Which entity buys', hint: 'Compare owners after tax' },
+    { id: 'strategy', label: 'Strategy (HMO / SA)', hint: 'Other ways to let it', open: true },
+  ] },
+  { id: 'viewing', label: 'Viewing', sections: [{ id: 'viewing', label: 'Viewing', main: true }] },
+  { id: 'evidence', label: 'Evidence', sections: [{ id: 'evidence', label: 'Evidence', main: true }] },
+  { id: 'paperwork', label: 'Notes and files', sections: [
+    { id: 'notes', label: 'Notes and offers', hint: 'Notes, offers and their status', open: true },
+    { id: 'files', label: 'Files', hint: 'Photos, surveys and quotes', open: true },
+  ] },
+];
+
+// Finance's tabs are in the bar at the top of the page (sectionNav.js) and in the main menu.
+export const FINANCE_TABS = [
+  { id: 'overview', nav: 'finance', label: 'Overview', sections: [
+    { id: 'goals', label: 'Goals', hint: 'Targets, and whether you are on pace' },
+    { id: 'overview', label: 'Overview', main: true },
+  ] },
+  { id: 'transactions', nav: 'finance-transactions', label: 'Transactions', sections: [
+    { id: 'bank', label: 'Bank', hint: 'Did each agent payment arrive?' },
+    { id: 'transactions', label: 'Transactions', main: true },
+  ] },
+  { id: 'reports', nav: 'finance-reports', label: 'Reports', sections: [
+    { id: 'balance-sheet', label: 'Balance sheet', hint: 'What you own and owe' },
+    { id: 'cashflow', label: 'Cashflow', hint: 'The next 12 months' },
+    { id: 'networth', label: 'Net worth', hint: 'Value, borrowing and cash' },
+    { id: 'pnl', label: 'Profit and loss', hint: 'By property, owner and person', open: true },
+  ] },
+  { id: 'borrowing', nav: 'finance-borrowing', label: 'Borrowing and insurance', sections: [
+    { id: 'insurance', label: 'Insurance', hint: 'Policies and renewals' },
+    { id: 'capital', label: 'Equity release', hint: 'What refinancing could free up' },
+    { id: 'incorporation', label: 'Incorporation', hint: 'Personal names against a company' },
+    { id: 'loans', label: 'Loans and guarantees', hint: 'Rates, end dates and who guarantees them', open: true },
+  ] },
+  { id: 'suppliers', nav: 'finance-suppliers', label: 'Agents and invoices', sections: [
+    { id: 'agents', label: 'Letting agents', hint: 'Questions to ask them, fees and performance' },
+    { id: 'invoices', label: 'Invoices', hint: 'Sent and owed' },
+    { id: 'statements', label: 'Agent statements', hint: 'Upload and check', open: true },
+  ] },
+];
+
+export const RENTAL_RULES_SECTIONS = [
+  { id: 'requests', label: 'Rent and pets', hint: 'Rent increases and pet requests' },
+  { id: 'papers', label: 'Tenant papers', hint: 'What each tenant must be given' },
+  { id: 'ending', label: 'Ending a tenancy', hint: 'Grounds and notice' },
+  { id: 'register', label: 'Register', hint: 'Landlord and property registration', open: true },
+];
+
+export const OWNERS_SECTIONS = [
+  { id: 'entities', label: 'Owning entities', main: true },
+  { id: 'people', label: 'People', hint: 'Who owns what, and their other income', open: true },
+];
+
+const ALIASES = { ledger: 'transactions', guarantees: 'loans' };
+
+/** The tabs this person sees, without the sections they may not. */
+export const tabsFor = (tabs, isOwner = true) => tabs
+  .filter((t) => isOwner || !t.ownerOnly)
+  .map((t) => ({ ...t, sections: t.sections.filter((s) => isOwner || !s.ownerOnly) }));
+
+/**
+ * Which tab an address means, and which of its sections was asked for by name (null for the tab
+ * itself, or a section that always shows). Anything unknown is the first tab.
+ */
+export function findSection(tabs, id) {
+  const wanted = ALIASES[id] || id;
+  const own = tabs.find((t) => t.id === wanted);
+  if (own) return { tab: own, section: null };
+  for (const tab of tabs) {
+    const s = tab.sections.find((x) => x.id === wanted);
+    if (s) return { tab, section: s.main ? null : s.id };
+  }
+  return { tab: tabs[0], section: null };
+}
+
+/** Sections that search can jump straight to. */
+export const SECTION_LINKS = [
+  { id: 'lender-pack', title: 'Lender pack', sub: 'Finance › Borrowing and insurance', path: '/lender-pack', nav: 'finance-borrowing' },
+  ...FINANCE_TABS.flatMap((t) => t.sections.map((s) => ({ id: `finance:${s.id}`, title: s.label, sub: `Finance › ${t.label}`, path: `/finance/${s.id}`, nav: t.nav, main: s.main }))),
+  ...RENTAL_RULES_SECTIONS.map((s) => ({ id: `rules:${s.id}`, title: s.label, sub: 'Portfolio › Rental rules', path: `/rental-rules/${s.id}`, nav: 'rental-rules' })),
+  ...OWNERS_SECTIONS.map((s) => ({ id: `owners:${s.id}`, title: s.label, sub: 'Contacts › Owners', path: `/owners/${s.id}`, nav: 'owners' })),
+].filter((s) => !s.main || s.path.startsWith('/owners'));

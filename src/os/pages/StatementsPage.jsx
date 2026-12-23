@@ -1,7 +1,7 @@
 // Letting agent statements: upload the monthly PDF, review what was read, post it to the ledger.
 // Server side: server/src/routes/statements.js. The n8n recipe in docs/AUTOMATIONS.md sends them in by email.
 import { useEffect, useRef, useState } from 'react';
-import { Button, Card, Info, Notice, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Info, Notice, Tag, cx, TextButton, Heading, DataTable, Input, Picker } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, openFile, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -15,7 +15,6 @@ const LEVEL_TONE = { error: 'danger', warning: 'warning', info: 'neutral' };
 const period = (s) => (s.period_start ? `${dayMonth(s.period_start)} to ${dayMonth(s.period_end)} ${s.period_end.slice(0, 4)}` : `Received ${dayMonth(s.received_on)}`);
 // Statements are checked to the penny, so always show pence.
 const money = (n) => (n === null || n === undefined ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Number(n)).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
-const inputCls = 'w-full rounded-md border border-line bg-white px-2 py-1 text-sm focus:border-teal focus:outline-none disabled:bg-paper';
 
 /** Finance > Agent statements: upload and list. */
 export function StatementsList() {
@@ -58,24 +57,24 @@ export function StatementsList() {
       <Card>
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-ink">Add a statement <Info>Drop in the agent's PDF. Lines are matched and checked, then wait for you to post.</Info></h2>
+            <Heading as="h2" info="PDF, Word, Excel or CSV. Lines are matched and checked, then wait for you to post.">Add a statement</Heading>
           </div>
           <label className="text-xs text-muted">
             Agent
-            <select className={cx(inputCls, 'mt-1 min-w-[160px]')} value={agent} onChange={(e) => setAgent(e.target.value)}>
+            <Picker className="w-full mt-1 min-w-[160px]" value={agent} onChange={(e) => setAgent(e.target.value)}>
               <option value="">Not set</option>
               {(agents.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            </Picker>
           </label>
           <label className="text-xs text-muted">
             Reader
-            <select className={cx(inputCls, 'mt-1')} value={parser} onChange={(e) => setParser(e.target.value)}>
+            <Picker className="w-full mt-1" value={parser} onChange={(e) => setParser(e.target.value)}>
               <option value="rules">Built-in (free)</option>
               <option value="ai" disabled={!cfg.data?.aiAvailable}>AI{cfg.data?.aiModel ? ` (${cfg.data.aiModel})` : ' (not set up)'}</option>
-            </select>
+            </Picker>
           </label>
-          <input ref={input} type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
-          <Button variant="accent" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading…' : 'Upload PDF'}</Button>
+          <input ref={input} type="file" accept=".pdf,.docx,.xlsx,.csv" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
+          <Button variant="primary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading…' : 'Upload doc'}</Button>
         </div>
         {error && <div className="mt-3"><ErrorNotice error={error} /></div>}
       </Card>
@@ -183,7 +182,7 @@ function Statement({ id }) {
           <Stat dark label="Lines add up to" value={money(total)} hint={`${lines.filter((l) => !l.skip).length} lines`} />
           <Card>
             <div className="text-xs font-medium text-muted">Statement says paid to you</div>
-            <input className={cx(inputCls, 'mt-1 text-lg font-semibold tabular-nums')} type="number" step="0.01" disabled={!editable}
+            <Input size="title" className="w-full mt-1 tabular-nums" type="number" step="0.01" disabled={!editable}
               defaultValue={s.stated_payout ?? ''} key={`payout-${s.stated_payout}`}
               onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== s.stated_payout) saveStatement({ stated_payout: v }); }} />
             <div className="mt-1 text-xs text-muted">Fix this if the reader got it wrong.</div>
@@ -245,16 +244,16 @@ function Statement({ id }) {
               </>
             )} />
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <DataTable>
               <thead>
-                <tr className="border-b border-line bg-paper/60 text-left text-xs font-medium text-muted">
-                  <th className="px-3 py-2.5 font-medium">Property</th>
-                  <th className="px-3 py-2.5 font-medium">Date</th>
-                  <th className="px-3 py-2.5 font-medium">Description</th>
-                  <th className="px-3 py-2.5 font-medium">Category</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Amount</th>
-                  <th className="px-3 py-2.5 font-medium">Include</th>
-                  <th className="px-3 py-2.5" />
+                <tr>
+                  <th>Property</th>
+                  <th>Date</th>
+                  <th>Description</th>
+                  <th>Category</th>
+                  <th className="text-right">Amount</th>
+                  <th>Include</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
@@ -264,13 +263,13 @@ function Statement({ id }) {
                     onDelete={() => act(() => api.del(`/api/statements/${id}/lines/${l.id}`))} />
                 ))}
               </tbody>
-            </table>
+            </DataTable>
             {!lines.length && <p className="px-3 sm:px-4 py-5 text-sm text-muted">No lines were read. Add them by hand, or try the AI reader.</p>}
           </div>
         </Card>
 
         {editable && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-3 sm:px-4 py-3 text-ink shadow-card">
+          <div className="panel flex flex-wrap items-center justify-between gap-3 px-3 sm:px-4 py-3 text-ink">
             <span className="text-sm font-medium text-ink">
               {errors.length ? `${errors.length} thing${errors.length === 1 ? '' : 's'} to fix before posting.` : `Ready to post ${lines.filter((l) => !l.skip).length} lines to the ledger.`}
             </span>
@@ -324,42 +323,42 @@ function LineRow({ line, editable, problems, propOptions, categories, projects, 
   const warn = problems.some((p) => p.level === 'warning');
   const cats = categories.includes(line.category) ? categories : [line.category, ...categories];
   return (
-    <tr className={cx('border-b border-line last:border-b-0', line.skip && 'opacity-50', bad && 'bg-rose-50/60', warn && !bad && 'bg-amber-50/60')}>
-      <td className="px-3 py-2 align-top">
-        <select className={inputCls} disabled={!editable} value={draft.property_id || ''} onChange={(e) => commit('property_id', e.target.value)}>
+    <tr className={cx(line.skip && 'opacity-50', bad && 'bg-rose-50/60', warn && !bad && 'bg-amber-50/60')}>
+      <td className="align-top">
+        <Picker className="w-full" disabled={!editable} value={draft.property_id || ''} onChange={(e) => commit('property_id', e.target.value)}>
           {propOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
+        </Picker>
         {!line.property_id && line.property_hint && <div className="mt-1 text-xs text-muted">Statement: {line.property_hint}</div>}
       </td>
-      <td className="px-3 py-2 align-top">
-        <input type="date" className={inputCls} disabled={!editable} value={draft.date || ''}
+      <td className="align-top">
+        <Input type="date" className="w-full" disabled={!editable} value={draft.date || ''}
           onChange={(e) => setDraft({ ...draft, date: e.target.value })} onBlur={(e) => commit('date', e.target.value)} />
       </td>
-      <td className="min-w-[220px] px-3 py-2 align-top">
-        <input className={inputCls} disabled={!editable} value={draft.description}
+      <td className="min-w-[220px] align-top">
+        <Input className="w-full" disabled={!editable} value={draft.description}
           onChange={(e) => setDraft({ ...draft, description: e.target.value })} onBlur={(e) => commit('description', e.target.value)} />
         {projects.length > 0 && (line.project_id || ['Repairs', 'Refurbishment'].includes(line.category)) && (
-          <select aria-label="Project" className={cx(inputCls, 'mt-1 text-xs')} disabled={!editable} value={line.project_id || ''} onChange={(e) => commit('project_id', e.target.value)}>
+          <Picker size="sm" aria-label="Project" className="w-full mt-1" disabled={!editable} value={line.project_id || ''} onChange={(e) => commit('project_id', e.target.value)}>
             <option value="">No project</option>
             {projects.filter((pr) => !pr.property_id || pr.property_id === line.property_id).map((pr) => <option key={pr.id} value={pr.id}>Project: {pr.name}</option>)}
-          </select>
+          </Picker>
         )}
       </td>
-      <td className="px-3 py-2 align-top">
-        <select className={inputCls} disabled={!editable} value={draft.category} onChange={(e) => commit('category', e.target.value)}>
+      <td className="align-top">
+        <Picker className="w-full" disabled={!editable} value={draft.category} onChange={(e) => commit('category', e.target.value)}>
           {cats.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
+        </Picker>
       </td>
-      <td className="w-32 px-3 py-2 align-top">
-        <input type="number" step="0.01" className={cx(inputCls, 'text-right tabular-nums', Number(draft.amount) < 0 ? 'text-rose-700' : 'text-teal')} disabled={!editable}
+      <td className="w-32 align-top">
+        <Input type="number" step="0.01" className={cx('w-full', 'text-right tabular-nums', Number(draft.amount) < 0 ? 'text-rose-700' : 'text-emerald-700')} disabled={!editable}
           value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })}
           onBlur={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v !== line.amount) onSave({ amount: v }); }} />
       </td>
-      <td className="px-3 py-2 text-center align-top">
-        <input type="checkbox" aria-label="Include this line" className="mt-2 h-4 w-4 accent-teal" disabled={!editable} checked={!line.skip} onChange={(e) => onSave({ skip: !e.target.checked })} />
+      <td className="text-center align-top">
+        <input type="checkbox" aria-label="Include this line" className="mt-2 h-4 w-4 accent-brand" disabled={!editable} checked={!line.skip} onChange={(e) => onSave({ skip: !e.target.checked })} />
       </td>
-      <td className="px-3 py-2 align-top">
-        {editable && <button type="button" className="mt-1 text-xs text-muted hover:text-rose-700" onClick={onDelete} aria-label="Delete line">Delete</button>}
+      <td className="align-top">
+        {editable && <TextButton tone="danger" className="mt-1" onClick={onDelete} aria-label="Delete line">Delete</TextButton>}
       </td>
     </tr>
   );

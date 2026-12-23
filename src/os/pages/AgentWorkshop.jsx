@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Card, Notice, Select, TextInput, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, TextInput, Tag, cx, Heading, TextBox, Glyph } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
@@ -118,7 +118,7 @@ function Editor({ initial, inventory: { options, styles }, close, done }) {
                     style={{ backgroundColor: colour }}
                     className="h-9 w-9 rounded-full text-white"
                   >
-                    {draft.colour === colour ? '✓' : ''}
+                    {draft.colour === colour && <Glyph name="check" />}
                   </button>
                 ))}
               </div>
@@ -156,8 +156,8 @@ function Editor({ initial, inventory: { options, styles }, close, done }) {
           )}
           <label className="block text-sm font-medium">
             Context and instructions
-            <textarea
-              className="mt-1 block w-full rounded-lg border border-line p-3 font-normal"
+            <TextBox
+              className="mt-1 block w-full"
               required
               rows={5}
               maxLength={6000}
@@ -197,7 +197,7 @@ function Destination({ target, row, onSync, busy }) {
               : info.status}
       </span>
       {pending ? (
-        <a className="text-teal underline" href={'#/?approval=' + info.approvalId}>
+        <a className="text-brand underline" href={'#/?approval=' + info.approvalId}>
           Review on Today
         </a>
       ) : (
@@ -272,7 +272,7 @@ function Workshop() {
                   edit({});
                 }}
               >
-                + New agent
+                New agent
               </Button>
             </div>
           )
@@ -292,7 +292,7 @@ function Workshop() {
           <Card
             title="Connected profiles"
             actions={
-              <a className="text-sm text-teal underline" href="#/settings/ai">
+              <a className="text-sm text-brand underline" href="#/settings/ai">
                 Manage connections
               </a>
             }
@@ -309,8 +309,8 @@ function Workshop() {
             {!options.length && (
               <p className="text-sm">Connect your Hermes API server, then refresh this list to choose a model.</p>
             )}
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-teal underline">
-              <a href="#/chat">Open Chat</a>
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-brand underline">
+              <a href="#/chat">Open chat</a>
               <a href="#/settings/research">Choose a research agent</a>
               <button onClick={() => toggle(!archived)}>{archived ? 'Active agents' : 'Archived agents'}</button>
             </div>
@@ -323,9 +323,9 @@ function Workshop() {
                   <div className="mb-3 flex items-center gap-3">
                     <Pip agent={row} />
                     <div className="min-w-0">
-                      <h2 className="truncate font-display text-lg font-semibold">
+                      <Heading as="h2" size="title" className="truncate">
                         {row.name} {selected === keyOf(row) && <Tag tone="success">Default</Tag>}
-                      </h2>
+                      </Heading>
                       <p className="truncate text-xs text-muted">
                         {options.find((o) => o.connection === row.connection)?.connectionLabel || 'Offline'} ·{' '}
                         {row.provider || 'Profile default'} · {row.model}
@@ -372,8 +372,8 @@ function Workshop() {
                 : 'Create an agent to give a connected profile a name, a role and a model.'}
             </Notice>
           )}
-          <details className="rounded-lg border border-line bg-white p-4 text-sm">
-            <summary className="cursor-pointer font-medium">
+          <details className="panel-inset p-4 text-sm">
+            <summary>
               Profile sync · {targets.length} of 2 destinations connected
             </summary>
             <p className="mt-2">
@@ -386,7 +386,7 @@ function Workshop() {
             </p>
             <p>n8n · {targets.includes('n8n') ? 'Configured' : 'Set N8N_AGENT_SYNC_URL and N8N_AGENT_SYNC_KEY'}</p>
             <a
-              className="mt-2 block text-teal underline"
+              className="mt-2 block text-brand underline"
               href="https://github.com/jmaquarrie/landlord-evaluator/blob/main/docs/WORKSHOP.md"
               target="_blank"
               rel="noreferrer"

@@ -8,11 +8,11 @@ import { recordTags, withRecordTags } from '../../lib/recipeTags.js';
 import { callHoursText, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
 import { RefineBrief, SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, EmptyState, Info, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Info, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass, Input, Glyph } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
-import { confirmDialog } from '../ConfirmDialog.jsx';
-import { ErrorNotice, Loading, PageHeader, RequireServer, Table } from '../components.jsx';
+import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
+import { ErrorNotice, Loading, PageHeader, RequireServer, Table, ActionsMenu } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
 const LONDON_TZ = 'Europe/London';
@@ -321,15 +321,15 @@ function stepTheme(type) {
     };
   }
   return {
-    iconBox: 'bg-teal-soft text-teal ring-1 ring-inset ring-teal/20',
-    badge: 'bg-teal-soft text-teal ring-1 ring-inset ring-teal/20',
+    iconBox: 'bg-brand-soft text-brand ring-1 ring-inset ring-brand/20',
+    badge: 'bg-brand-soft text-brand ring-1 ring-inset ring-brand/20',
     tagTone: 'accent',
   };
 }
 
-function SafetyGatePill({ className, label = 'Safety Gate Active' }) {
+function SafetyGatePill({ className, label = 'Safety gate active' }) {
   return (
-    <span className={cx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-[11.5px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20', className)}>
+    <span className={cx('chip bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20', className)}>
       <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M10 2.5 4 5v4.5c0 3.7 2.5 6.8 6 8 3.5-1.2 6-4.3 6-8V5l-6-2.5Z" />
         <path d="m7.5 10 1.7 1.7 3.3-3.4" />
@@ -343,15 +343,7 @@ function StepConnector({ onInsert, top = true, bottom = true, label = 'Insert st
   return (
     <div className="flex flex-col items-center">
       {top && <span className="h-3 w-px bg-line" aria-hidden="true" />}
-      <button
-        type="button"
-        onClick={onInsert}
-        title={label}
-        aria-label={label}
-        className="flex h-6 w-6 items-center justify-center rounded-full border border-line bg-white text-xs font-semibold leading-none text-muted shadow-sm transition hover:border-teal hover:bg-teal-soft hover:text-teal"
-      >
-        +
-      </button>
+      <IconButton icon="add" label={label} onClick={onInsert} />
       {bottom && <span className="h-3 w-px bg-line" aria-hidden="true" />}
     </div>
   );
@@ -601,6 +593,24 @@ function autoFixInsertApproval(recipe, targetStepId) {
   }
   steps.splice(insertAt, 0, approvalStep);
   return { ...recipe, steps };
+}
+
+const UNNAMED = ['', 'one shot', 'untitled recipe'];
+const isUnnamed = (name) => UNNAMED.includes(String(name || '').trim().toLowerCase());
+
+/** Asks for a name. The suggestion is what the first step does, so just pressing Save is still useful. */
+function askName(recipe, title = recipe.is_one_shot ? 'Name this one shot' : 'Name this recipe') {
+  const first = recipe.steps?.[0];
+  return promptDialog({ title, label: 'Name', value: isUnnamed(recipe.name) ? (first?.name || first?.label || '') : recipe.name,
+    validate: (v) => (isUnnamed(v) ? 'Enter a name you will recognise later.' : undefined) });
+}
+
+/** Rename without opening the recipe. True when it changed. */
+async function renameRecipe(recipe) {
+  const name = await askName(recipe, 'Rename');
+  if (!name || name.trim() === recipe.name) return false;
+  await api.put(`/api/recipes/${recipe.id}`, { name: name.trim() });
+  return true;
 }
 
 /** A copy to edit and run separately. It keeps the steps, limits and attached record, not the runs. */
@@ -920,22 +930,21 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
         <div key={f.key} className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted">{label} ({selectedList.length} selected)</span>
-            <input
+            <Input size="sm"
               type="search"
               placeholder="Filter contacts…"
               value={contactFilter}
               onChange={(e) => setContactFilter(e.target.value)}
-              className="h-7 rounded border border-line bg-white px-2 text-xs"
             />
           </div>
-          <div className="max-h-36 space-y-1 overflow-y-auto rounded border border-line bg-white p-2">
+          <div className="panel-inset max-h-36 space-y-1 overflow-y-auto p-2">
             {filtered.length === 0 ? (
               <p className="text-xs text-muted">No saved contacts match.</p>
             ) : (
               filtered.map((c) => (
-                <label key={c.id} className="flex cursor-pointer items-center justify-between gap-2 rounded px-1.5 py-1 text-xs hover:bg-paper">
+                <label key={c.id} className="flex cursor-pointer items-center justify-between gap-2 rounded-md px-1.5 py-1 text-xs hover:bg-paper">
                   <span className="flex items-center gap-2 min-w-0">
-                    <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => toggleContact(c)} className="accent-teal" />
+                    <input type="checkbox" checked={selectedIds.has(c.id)} onChange={() => toggleContact(c)} className="accent-brand" />
                     <span className="truncate font-medium text-ink">{c.name}</span>
                     <span className="truncate text-muted">{[c.kind, c.email || c.phone].filter(Boolean).join(' · ')}</span>
                   </span>
@@ -949,16 +958,16 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
               {selectedList.filter((x) => String(x?.id || '').startsWith('manual_')).map((m) => (
                 <Tag key={m.id} tone="accent">
                   {m.name}
-                  <button type="button" aria-label={`Remove ${m.name}`} className="ml-1" onClick={() => setVal(selectedList.filter((x) => x.id !== m.id))}>×</button>
+                  <IconButton icon="close" label={`Remove ${m.name}`} onClick={() => setVal(selectedList.filter((x) => x.id !== m.id))} />
                 </Tag>
               ))}
             </div>
           )}
           <div className="grid gap-1.5 sm:grid-cols-4">
-            <input placeholder="Name" value={manualContact.name} onChange={(e) => setManualContact({ ...manualContact, name: e.target.value })} className="h-8 rounded border border-line bg-white px-2 text-xs" />
-            <input placeholder="Email" value={manualContact.email} onChange={(e) => setManualContact({ ...manualContact, email: e.target.value })} className="h-8 rounded border border-line bg-white px-2 text-xs" />
-            <input placeholder="Phone" value={manualContact.phone} onChange={(e) => setManualContact({ ...manualContact, phone: e.target.value })} className="h-8 rounded border border-line bg-white px-2 text-xs" />
-            <Button size="sm" onClick={addManual}>+ Add contact</Button>
+            <Input size="sm" placeholder="Name" value={manualContact.name} onChange={(e) => setManualContact({ ...manualContact, name: e.target.value })}  />
+            <Input size="sm" placeholder="Email" value={manualContact.email} onChange={(e) => setManualContact({ ...manualContact, email: e.target.value })}  />
+            <Input size="sm" placeholder="Phone" value={manualContact.phone} onChange={(e) => setManualContact({ ...manualContact, phone: e.target.value })}  />
+            <Button size="sm" onClick={addManual}>Add contact</Button>
           </div>
         </div>
       );
@@ -969,11 +978,11 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
         <div key={f.key} className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted">{label}</span>
-            <Button size="sm" onClick={() => setVal([...slots, { label: '' }])}>+ Add slot</Button>
+            <Button size="sm" onClick={() => setVal([...slots, { label: '' }])}>Add slot</Button>
           </div>
           {slots.map((s, idx) => (
             <div key={idx} className="flex items-center gap-2">
-              <input
+              <Input
                 value={typeof s === 'string' ? s : s.label ?? ''}
                 placeholder="e.g. Tue 23 Dec, 10:00–12:00"
                 onChange={(e) => {
@@ -981,7 +990,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
                   next[idx] = { ...(typeof s === 'object' ? s : {}), label: e.target.value };
                   setVal(next);
                 }}
-                className="h-8 flex-1 rounded-md border border-line bg-white px-2.5 text-sm"
+                className="flex-1"
               />
               <Button size="sm" variant="ghost" onClick={() => setVal(slots.filter((_, j) => j !== idx))}>Remove</Button>
             </div>
@@ -1022,10 +1031,10 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
         <>
           <Button onClick={onClose} disabled={busy}>Cancel</Button>
           <Button variant={defaultDryRun ? 'primary' : 'secondary'} onClick={() => submit(true)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
-            {busy ? 'Running…' : 'Dry Run'}
+            {busy ? 'Running…' : 'Dry run'}
           </Button>
           <Button variant={defaultDryRun ? 'secondary' : 'primary'} onClick={() => submit(false)} disabled={busy || !recipe || !!problem || contactsLoad.loading}>
-            {busy ? 'Starting…' : rerun ? 'Run again' : 'Start Run'}
+            {busy ? 'Starting…' : rerun ? 'Run again' : 'Run'}
           </Button>
         </>
       }
@@ -1033,13 +1042,13 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
       <div className="space-y-4">
         <ErrorNotice error={error || recipesLoad.error || propsLoad.error || history.error || lastCall.error} />
         {history.data?.length > 0 && <details>
-          <summary className="cursor-pointer text-sm">Recent runs on this record</summary>
-          {history.data.map(run => <a key={run.id} className="block text-sm text-teal" href={'#/recipes/runs/'+run.id}>
+          <summary className="text-sm">Recent runs on this record</summary>
+          {history.data.map(run => <a key={run.id} className="block text-sm text-brand" href={'#/recipes/runs/'+run.id}>
             {run.recipe_name} · {run.dry_run ? 'Test · ' : ''}{run.status}
           </a>)}
         </details>}
         {(record || recipe?.is_one_shot) && <ActivityButton type={attachRecord.recordType} id={attachRecord.recordId} label="Review calls and activity"/>}
-        {record && <Button variant="accent"  onClick={() => setBuilding(true)} disabled={recipesLoad.loading}>+ New recipe</Button>}
+        {record && <Button variant="primary"  onClick={() => setBuilding(true)} disabled={recipesLoad.loading}>New recipe</Button>}
         {!initialRecipeId && recipes.length > 0 && (
           <Select
             label="Recipe"
@@ -1094,18 +1103,18 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
                 <TimelineStep key={id} type={type}>
                   <div className="break-words px-3 py-2">
                     <strong>{type === 'wait.event' ? 'Stop on reply within '+(config.timeoutDays || config.timeout || '2')+' day(s)' : type === 'wait.duration' ? summariseStep({type,config}, recipe.steps) : (type === 'call.place' ? 'Call ' : 'Email ') + preview(config.to)}</strong>
-                    {config.subject && <p className="my-1 font-medium text-teal">{preview(config.subject)}</p>}
+                    {config.subject && <p className="my-1 font-medium text-brand">{preview(config.subject)}</p>}
                     <div className="whitespace-pre-wrap text-muted">{preview(config.brief || config.body || '')}</div>
                   </div>
                 </TimelineStep>)}</ol>
               <Notice>Each call and email needs approval. A dry run uses simulated providers.</Notice>
             </>}
             <SafetySummary recipe={recipe} limits={{ ...recipe.limits, ...limits }} />
-            <details><summary className="cursor-pointer text-sm text-muted">Limits and simulation settings</summary>
+            <details><summary className="text-sm">Limits and simulation settings</summary>
             <div className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted">Tighten-only limits</span>
-                <span className="text-[11px] text-muted">Can only be equal to or stricter than the recipe defaults</span>
+                <span className="text-2xs text-muted">Can only be equal to or stricter than the recipe defaults</span>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <TextInput
@@ -1156,13 +1165,13 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
 
             {!simple && firstTwo.length > 0 && (
               <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">Preview of first steps</div>
+                <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Preview of first steps</div>
                 <ol className="space-y-1.5">
                   {firstTwo.map((s, idx) => {
                     const meta = stepMeta(s.type);
                     const theme = stepTheme(s.type);
                     return (
-                      <li key={s.id || idx} className="flex items-start gap-2.5 rounded-xl border border-line bg-white px-2.5 py-2 text-xs shadow-card">
+                      <li key={s.id || idx} className="panel flex items-start gap-2.5 px-2.5 py-2 text-xs">
                         <span className={cx('mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>{meta.icon}</span>
                         <div className="min-w-0">
                           <div className="font-semibold text-ink">{idx + 1}. {s.label || meta.label}</div>
@@ -1175,7 +1184,7 @@ export function StartRunModal({ recipeId: initialRecipeId, initialInputs = {}, r
               </div>
             )}
 
-            <div className="rounded-lg border border-teal/20 bg-teal-soft/40 p-3">
+            <div className="rounded-lg border border-brand/20 bg-brand-soft/40 p-3">
               <Select
                 label="Dry-run mock scenario"
                 info="Only used when clicking Dry run — runs immediately with simulated replies and calls."
@@ -1236,7 +1245,7 @@ function DraftWithAiModal({ onClose, onDrafted }) {
     >
       <form onSubmit={submit} className="space-y-3">
         <Notice tone="neutral">
-          Generating a draft replaces the steps in this editor. Review before saving or running. <a className="text-teal underline" href="#/settings/ai">Choose Recipe AI Builder agent</a>
+          Generating a draft replaces the steps in this editor. Review before saving or running. <a className="text-brand underline" href="#/settings/ai">Choose Recipe AI Builder agent</a>
         </Notice>
         <ErrorNotice error={error} />
         <TextArea
@@ -1255,7 +1264,7 @@ function DraftWithAiModal({ onClose, onDrafted }) {
                 key={i}
                 type="button"
                 onClick={() => setPrompt(ex)}
-                className="rounded-md border border-line bg-paper/60 px-2.5 py-1.5 text-left text-xs text-ink hover:border-teal hover:bg-white"
+                className="rounded-md border border-line bg-paper/60 px-2.5 py-1.5 text-left text-xs text-ink hover:border-brand hover:bg-white"
               >
                 {ex}
               </button>
@@ -1283,18 +1292,18 @@ function StepPickerModal({ onPick, onClose }) {
             <div className="flex min-w-0 items-center gap-2.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-white">{ifType.icon}</span>
               <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-ink">Quick add · If (AI Condition)</div>
+                <div className="text-sm font-semibold text-ink">Quick add · If (AI Condition)</div>
                 <div className="truncate text-xs text-muted">Branch on replies using AI — book viewings, file invoices, notify, or draft replies</div>
               </div>
             </div>
-            <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-300">
+            <span className="chip shrink-0 bg-white text-amber-800 ring-1 ring-amber-300">
               + Insert
             </span>
           </button>
         )}
         {STEP_CATEGORIES.map((cat) => (
           <div key={cat.id} className="space-y-1.5">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted">{cat.label}</h3>
+            <Heading size="label">{cat.label}</Heading>
             <div className="grid gap-2 sm:grid-cols-2">
               {STEP_TYPES.filter((s) => s.category === cat.id).map((s) => {
                 const theme = stepTheme(s.type);
@@ -1303,11 +1312,11 @@ function StepPickerModal({ onPick, onClose }) {
                     key={s.label}
                     type="button"
                     onClick={() => onPick(s)}
-                    className="flex min-h-[52px] items-start gap-2.5 rounded-xl border border-line bg-white p-2.5 text-left shadow-card transition hover:border-teal/50 hover:shadow-card-hover"
+                    className="panel flex min-h-[52px] items-start gap-2.5 p-2.5 text-left transition hover:border-brand/50 hover:shadow-card-hover"
                   >
                     <span className={cx('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>{s.icon}</span>
                     <div className="min-w-0">
-                      <div className="text-[13px] font-semibold text-ink">{s.label}</div>
+                      <div className="text-sm font-semibold text-ink">{s.label}</div>
                       <div className="text-xs leading-snug text-muted">{s.description}</div>
                     </div>
                   </button>
@@ -1348,19 +1357,12 @@ function IfRulesEditor({ rules = [], onChange, otherStepOptions }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold text-ink">AI-powered If conditions</span>
         <Button size="sm" onClick={() => onChange([...list, { condition: '', action: 'notify_owner', note: '', goto: '' }])}>
-          + Add condition
+          Add condition
         </Button>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {IF_PRESETS.map((p) => (
-          <button
-            key={p.label}
-            type="button"
-            onClick={() => addPreset(p)}
-            className="rounded-full border border-teal/25 bg-teal-soft/50 px-2.5 py-1 text-[11px] font-medium text-teal hover:bg-teal-soft"
-          >
-            + {p.label}
-          </button>
+          <Chip key={p.label} onClick={() => addPreset(p)}>{p.label}</Chip>
         ))}
       </div>
       {list.length === 0 ? (
@@ -1370,14 +1372,12 @@ function IfRulesEditor({ rules = [], onChange, otherStepOptions }) {
           {list.map((r, i) => (
             <div key={i} className="space-y-2 rounded-lg border border-line bg-paper/40 p-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Rule {i + 1}</span>
-                <button
-                  type="button"
-                  className="text-xs font-medium text-rose-700 hover:underline"
+                <span className="text-2xs font-semibold uppercase tracking-wide text-muted">Rule {i + 1}</span>
+                <TextButton tone="danger"
                   onClick={() => onChange(list.filter((_, j) => j !== i))}
                 >
                   Remove
-                </button>
+                </TextButton>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
                 <TextInput
@@ -1554,7 +1554,7 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, onSave, onMov
         </div>
 
         <div className="rounded-lg border border-line bg-paper/50 p-2.5">
-          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
+          <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">
             Insert template variable (click a field first, then click a chip)
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -1564,7 +1564,7 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, onSave, onMov
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => insertToken(c.token)}
-                className="rounded-md border border-line bg-white px-2 py-0.5 font-mono text-[11px] text-teal hover:border-teal hover:bg-teal-soft/40"
+                className="panel-inset px-2 py-0.5 font-mono text-2xs text-brand hover:border-brand hover:bg-brand-soft/40"
               >
                 {c.token}
               </button>
@@ -1942,7 +1942,7 @@ function LockedRulesModal({ onClose }) {
       <ul className="space-y-1.5 text-xs">
         {LOCKED_SAFETY_RULES.map((rule, i) => (
           <li key={rule.id} className="flex items-start gap-2 rounded-lg border border-line bg-paper/60 px-3 py-2">
-            <span aria-hidden="true" className="mt-0.5 text-emerald-600">✓</span>
+            <Glyph name="check" className="mt-0.5 text-emerald-600" />
             <div className="min-w-0">
               <div className="font-semibold text-ink">{i + 1}. {rule.title}</div>
               <div className="text-muted">{rule.detail}</div>
@@ -1968,7 +1968,7 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
         </div>
         <TextArea label="Description" rows={2} value={recipe.description || ''} onChange={(v) => update((r) => ({ ...r, description: v }))} />
 
-        {!recipe.is_one_shot && <div className="rounded-xl border border-line bg-paper/40 p-3">
+        {!recipe.is_one_shot && <div className="rounded-lg border border-line bg-paper/40 p-3">
           <RecordAttachmentField
             label="Attach recipe to record (optional)"
             recordType={recipe.attached_record_type || null}
@@ -1981,7 +1981,7 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
           />
         </div>}
 
-        <div className="space-y-2.5 rounded-xl border border-line bg-paper/50 p-3">
+        <div className="space-y-2.5 rounded-lg border border-line bg-paper/50 p-3">
           <div className="text-xs font-semibold text-ink">Trigger</div>
           <div className="grid gap-2.5 sm:grid-cols-3">
             <Select
@@ -2041,11 +2041,11 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
           </div>
         </div>
 
-        <div className="space-y-2 rounded-xl border border-line p-3">
+        <div className="space-y-2 rounded-lg border border-line p-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-xs font-semibold text-ink">Inputs</div>
-              <div className="text-[11px] text-muted">Fields prompted when someone starts this recipe</div>
+              <div className="text-2xs text-muted">Fields prompted when someone starts this recipe</div>
             </div>
             <Button
               size="sm"
@@ -2054,7 +2054,7 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
                 inputs: [...(r.inputs || []), { key: `input_${(r.inputs || []).length + 1}`, label: 'New input', type: 'text', required: false }],
               }))}
             >
-              + Add input
+              Add input
             </Button>
           </div>
           {(recipe.inputs || []).length === 0 ? (
@@ -2062,7 +2062,7 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
           ) : (
             <div className="space-y-2">
               {recipe.inputs.map((inp, idx) => (
-                <div key={idx} className="grid items-end gap-2 rounded-xl border border-line bg-paper/40 p-2.5 sm:grid-cols-12">
+                <div key={idx} className="grid items-end gap-2 rounded-lg border border-line bg-paper/40 p-2.5 sm:grid-cols-12">
                   <TextInput
                     className="sm:col-span-3"
                     label="Key"
@@ -2104,18 +2104,11 @@ function RecipeSettingsModal({ recipe, onChange, onClose }) {
                           next[idx] = { ...inp, required: e.target.checked };
                           return { ...r, inputs: next };
                         })}
-                        className="h-4 w-4 accent-teal"
+                        className="h-4 w-4 accent-brand"
                       />
                       Req
                     </label>
-                    <button
-                      type="button"
-                      aria-label={`Remove input ${inp.label}`}
-                      className="min-h-[32px] rounded-md px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 sm:min-h-0"
-                      onClick={() => update((r) => ({ ...r, inputs: r.inputs.filter((_, j) => j !== idx) }))}
-                    >
-                      Remove
-                    </button>
+                    <TextButton tone="danger" aria-label={`Remove input ${inp.label}`} onClick={() => update((r) => ({ ...r, inputs: r.inputs.filter((_, j) => j !== idx) }))}>Remove</TextButton>
                   </div>
                 </div>
               ))}
@@ -2169,7 +2162,7 @@ function RecipeLimitsModal({ recipe, onChange, onClose }) {
           checked={Boolean(limits.mayCommit)}
           onChange={(mayCommit) => update((r) => ({ ...r, limits: { ...(r.limits || {}), mayCommit } }))}
         />
-        <div className="space-y-2 rounded-xl border border-line bg-paper/50 p-2.5">
+        <div className="space-y-2 rounded-lg border border-line bg-paper/50 p-2.5">
           <Toggle
             label="Use the call hours in Settings"
             info="Turn this off to keep this recipe to shorter hours. A call must then fit both."
@@ -2194,19 +2187,16 @@ function RecipeLimitsModal({ recipe, onChange, onClose }) {
             {WEEKDAYS.map((d) => {
               const on = (callHours.days || []).includes(d.value);
               return (
-                <button
+                <Chip active={on}
                   key={d.value}
-                  type="button"
-                  aria-pressed={on}
                   onClick={() => {
                     const cur = callHours.days || [];
                     const nextDays = on ? cur.filter((x) => x !== d.value) : [...cur, d.value];
                     update((r) => ({ ...r, limits: { ...(r.limits || {}), callHours: { ...callHours, days: nextDays } } }));
                   }}
-                  className={cx('min-h-[30px] rounded-md border px-2.5 py-1 text-xs font-medium transition sm:min-h-0', on ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink')}
                 >
                   {d.label}
-                </button>
+                </Chip>
               );
             })}
           </div></>}
@@ -2322,12 +2312,12 @@ function RecipeQuickSearch({ currentId }) {
 
   return (
     <div ref={wrapRef} className="relative hidden md:block">
-      <div className="flex h-8 w-full items-center gap-1.5 rounded-lg border border-line bg-paper/70 px-2.5 text-xs focus-within:border-teal focus-within:bg-white focus-within:ring-2 focus-within:ring-teal-soft sm:w-52">
+      <div className="flex h-8 w-full items-center gap-1.5 rounded-lg border border-line bg-paper/70 px-2.5 text-xs focus-within:border-brand focus-within:bg-white focus-within:ring-2 focus-within:ring-brand-soft sm:w-52">
         <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-3.5-3.5" />
         </svg>
-        <input
+        <Input look="bare"
           type="search"
           value={query}
           onFocus={() => setOpen(true)}
@@ -2338,7 +2328,7 @@ function RecipeQuickSearch({ currentId }) {
         />
       </div>
       {open && (
-        <div className="absolute left-0 top-full z-40 mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-white p-1.5 shadow-float">
+        <div className="panel-pop absolute left-0 top-full z-40 mt-1.5 w-72 max-w-[calc(100vw-2rem)] p-1.5">
           {matches.length === 0 ? (
             <div className="px-2.5 py-2 text-xs text-muted">{loaded ? 'No matching recipes.' : 'Loading recipes…'}</div>
           ) : (
@@ -2349,11 +2339,11 @@ function RecipeQuickSearch({ currentId }) {
                 onClick={() => { setOpen(false); setQuery(''); }}
                 className={cx(
                   'flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs transition hover:bg-paper',
-                  r.id === currentId ? 'bg-teal-soft/60 font-semibold text-teal' : 'text-ink',
+                  r.id === currentId ? 'bg-brand-soft/60 font-semibold text-brand' : 'text-ink',
                 )}
               >
-                <span className="truncate">{r.name || 'Untitled Recipe'}</span>
-                <span className="shrink-0 text-[10.5px] text-muted">{r.is_example ? 'Sample' : `v${r.version || 1}`}</span>
+                <span className="truncate">{r.name || 'Untitled recipe'}</span>
+                <span className="shrink-0 text-2xs text-muted">{r.is_example ? 'Sample' : `v${r.version || 1}`}</span>
               </a>
             ))
           )}
@@ -2388,7 +2378,6 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   const [pickerIndex, setPickerIndex] = useState(null);
   const [editingStepIdx, setEditingStepIdx] = useState(null);
   const [runTarget, setRunTarget] = useState(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [limitsOpen, setLimitsOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -2437,13 +2426,20 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
     if(recipe.is_one_shot && (!recipe.attached_record_type || !recipe.attached_record_id)) {
       setError(new Error('Choose one target before saving.'));return null;
     }
+    let toSave = recipe;
+    if (isUnnamed(recipe.name)) {
+      const name = await askName(recipe);
+      if (!name) return null;
+      toSave = { ...recipe, name: name.trim() };
+      setRecipe(toSave);
+    }
     setBusy(true);
     setError(null);
     setSavedMsg('');
     try {
       const saved = recipe.id
-        ? await api.put(`/api/recipes/${recipe.id}`, recipe)
-        : await api.post('/api/recipes', recipe);
+        ? await api.put(`/api/recipes/${recipe.id}`, toSave)
+        : await api.post('/api/recipes', toSave);
       setRecipe(saved);
       setDirty(false);
       setSavedMsg(`Saved v${saved.version}`);
@@ -2547,7 +2543,6 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   };
 
   const cloneWholeRecipe = async () => {
-    setMenuOpen(false);
     setBusy(true);
     setError(null);
     try {
@@ -2561,7 +2556,6 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   };
 
   const exportRecipeJson = () => {
-    setMenuOpen(false);
     const blob = new Blob([JSON.stringify(recipe, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -2572,7 +2566,6 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   };
 
   const deleteWholeRecipe = async () => {
-    setMenuOpen(false);
     if (!recipe?.id) {
       navigate('/recipes');
       return;
@@ -2627,20 +2620,15 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
   return (
     <div className="space-y-3 pb-20">
       {/* Mockup Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-line bg-white px-3 py-2.5 shadow-card sm:px-4">
+      <div className="panel flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:px-4">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <a href="#/recipes" className="text-xs font-medium text-muted hover:text-teal">Recipes</a>
+          <a href={recipe.is_one_shot ? '#/recipes/one-shots' : '#/recipes'} className="text-xs font-medium text-muted hover:text-brand">{recipe.is_one_shot ? 'One-shots' : 'Recipes'}</a>
           <span className="text-xs text-muted">/</span>
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            title="Edit recipe name, trigger & attached record"
-            className="truncate font-display text-sm font-bold text-ink hover:text-teal sm:text-base"
-          >
-            {recipe.name || 'Untitled Recipe'} <span className="font-normal text-muted">(v{recipe.version || 1})</span>
-          </button>
+          <Input size="sm" aria-label="Name" placeholder={recipe.is_one_shot ? 'Name this one shot' : 'Name this recipe'} maxLength={160}
+            value={isUnnamed(recipe.name) ? '' : recipe.name} onChange={(e) => updateRecipe({ name: e.target.value })} className="w-56 max-w-full font-semibold sm:w-72" />
+          <span className="text-xs text-muted">v{recipe.version || 1}</span>
           <span className={cx(
-            'rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset',
+            'chip ring-1 ring-inset',
             dirty
               ? 'bg-amber-50 text-amber-800 ring-amber-500/20'
               : recipe.enabled !== false
@@ -2654,61 +2642,33 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
         <div className="flex flex-wrap items-center gap-2">
           <RecipeQuickSearch currentId={recipe.id} />
           <SafetyGatePill />
-          {recipe.id && <ActivityButton type="recipe" id={recipe.id}/>}
+          {recipe.id && <ActivityButton size="sm" type="recipe" id={recipe.id}/>}
           {isNew && <Button size="sm" onClick={()=>setDraftOpen(true)}>Build sequence with AI</Button>}
           <Button size="sm" disabled={busy} onClick={() => launchRunModal(true)}>
-            Dry Run
+            Dry run
           </Button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={stillGoing ? () => onOpenRun(lastRun.run.id) : newSteps.length ? continueRun : () => launchRunModal(false, Boolean(lastRun))}
-            title={newSteps.length ? `Run the ${newSteps.length === 1 ? 'step' : `${newSteps.length} steps`} added since the last run` : undefined}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-ink bg-ink px-3 text-xs font-semibold text-lime shadow-card transition hover:bg-ink/90 disabled:opacity-50"
-          >
-            <svg viewBox="0 0 16 16" className="h-3 w-3 fill-current" aria-hidden="true">
-              <path d="M4 2.8v10.4L13 8 4 2.8Z" />
-            </svg>
-            {stillGoing ? 'View run' : newSteps.length ? 'Continue' : lastRun ? 'Run again' : 'Start Run'}
-          </button>
           {newSteps.length > 0 && <Button size="sm" disabled={busy} onClick={() => launchRunModal(false, true)}>Run all again</Button>}
-          <Button size="sm" disabled={busy || !recipe.name?.trim()} onClick={save}>
+          <Button size="sm" disabled={busy} onClick={save}>
             {busy ? 'Saving…' : savedMsg && !dirty ? savedMsg : dirty ? 'Save*' : 'Save'}
           </Button>
 
-          <div className="relative">
-            <button
-              type="button"
-              aria-label="More recipe actions"
-              onClick={() => setMenuOpen((o) => !o)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-sm font-bold text-ink shadow-card hover:bg-paper"
-            >
-              ⋯
-            </button>
-            {menuOpen && (
-              <div className="absolute right-0 z-30 mt-1.5 w-56 rounded-xl border border-line bg-white p-1.5 shadow-float">
-                <button type="button" onClick={() => { setMenuOpen(false); setSettingsOpen(true); }} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
-                  Details, trigger &amp; record
-                </button>
-                <button type="button" onClick={() => { setMenuOpen(false); setLimitsOpen(true); }} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
-                  Budget &amp; schedule limits
-                </button>
-                <button type="button" onClick={() => { setMenuOpen(false); updateRecipe((r) => ({ ...r, enabled: r.enabled === false })); }} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
-                  {recipe.enabled !== false ? 'Disable recipe' : 'Enable recipe'}
-                </button>
-                <button type="button" onClick={cloneWholeRecipe} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
-                  Clone
-                </button>
-                <button type="button" onClick={exportRecipeJson} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-ink hover:bg-paper">
-                  Export JSON
-                </button>
-                <div className="my-1 border-t border-line" />
-                <button type="button" onClick={deleteWholeRecipe} className="flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-rose-700 hover:bg-rose-50">
-                  Delete recipe
-                </button>
-              </div>
-            )}
-          </div>
+          <ActionsMenu icon="more" label="Recipe actions" items={[
+            { label: 'Details, trigger and record', onClick: () => setSettingsOpen(true) },
+            { label: 'Budget and schedule limits', onClick: () => setLimitsOpen(true) },
+            { label: recipe.enabled !== false ? 'Turn off recipe' : 'Turn on recipe', onClick: () => updateRecipe((r) => ({ ...r, enabled: r.enabled === false })) },
+            { label: 'Duplicate', onClick: cloneWholeRecipe },
+            { label: 'Export JSON', onClick: exportRecipeJson },
+            'divider',
+            { label: 'Delete recipe', danger: true, onClick: deleteWholeRecipe },
+          ]} />
+          <Button
+            size="sm" variant="primary"
+            disabled={busy}
+            onClick={stillGoing ? () => onOpenRun(lastRun.run.id) : newSteps.length ? continueRun : () => launchRunModal(false, Boolean(lastRun))}
+            title={newSteps.length ? `Run the ${newSteps.length === 1 ? 'step' : `${newSteps.length} steps`} added since the last run` : undefined}
+          >
+            {stillGoing ? 'View run' : newSteps.length ? 'Continue' : lastRun ? 'Run again' : 'Run'}
+          </Button>
         </div>
       </div>
 
@@ -2721,39 +2681,21 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
       {/* 2-Column Builder + Safety Limits */}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Left Pane: Automation Recipe Builder */}
-        <div className="rounded-2xl border border-line bg-white p-4 shadow-card sm:p-5">
+        <div className="panel p-4 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-sm font-bold text-ink sm:text-[15px]">Automation Recipe Builder</h2>
+            <Heading as="h2">Steps</Heading>
             <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="inline-flex items-center gap-1 rounded-full border border-line bg-paper/70 px-2.5 py-0.5 text-[11px] font-medium text-muted hover:border-teal hover:text-ink"
-              >
-                {summariseTrigger(trigger)}
-              </button>
+              <Chip onClick={() => setSettingsOpen(true)}>{summariseTrigger(trigger)}</Chip>
               {recipe.attached_record_type && (
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(true)}
-                  className="inline-flex items-center gap-1 rounded-full border border-teal/20 bg-teal-soft px-2.5 py-0.5 text-[11px] font-medium text-teal"
-                >
-                  Linked: {recipe.attached_record_type}
-                </button>
+                <Chip active onClick={() => setSettingsOpen(true)}>Linked: {recipe.attached_record_type}</Chip>
               )}
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-0.5 text-[11px] font-medium text-muted hover:border-teal hover:text-ink"
-              >
-                {(recipe.inputs || []).length} input{(recipe.inputs || []).length === 1 ? '' : 's'}
-              </button>
+              <Chip onClick={() => setSettingsOpen(true)}>{(recipe.inputs || []).length} input{(recipe.inputs || []).length === 1 ? '' : 's'}</Chip>
             </div>
           </div>
 
           {validation && (errCount > 0 || warnCount > 0) && (
             <div className={cx(
-              'mb-3 rounded-xl border px-3 py-2 text-xs',
+              'mb-3 rounded-lg border px-3 py-2 text-xs',
               errCount > 0 ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-amber-200 bg-amber-50 text-amber-900',
             )}>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2763,7 +2705,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                 {validation.unguardedCommitStepId && (
                   <Button
                     size="sm"
-                    variant="accent"
+                    variant="primary"
                     onClick={() => updateRecipe((r) => autoFixInsertApproval(r, validation.unguardedCommitStepId))}
                   >
                     Auto-fix: insert approval
@@ -2777,11 +2719,11 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
             </div>
           )}
 
-          <div className="rounded-xl bg-paper/45 p-3 sm:p-4">
+          <div className="rounded-lg bg-paper/45 p-3 sm:p-4">
             {steps.length === 0 ? (
               <div className="flex flex-col items-center gap-2 py-8 text-center">
                 <StepConnector top={false} bottom={false} onInsert={() => setPickerIndex(0)} label="Add first step" />
-                <span className="text-xs text-muted">Click + to add your first recipe step</span>
+                <span className="text-xs text-muted">Choose Add step to add your first recipe step</span>
               </div>
             ) : (
               <div className="flex flex-col">
@@ -2803,7 +2745,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                             setEditingStepIdx(idx);
                           }
                         }}
-                        className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3 shadow-card transition hover:border-teal/50 focus:outline-none focus:ring-2 focus:ring-teal-soft cursor-pointer"
+                        className="panel group flex items-center justify-between gap-3 px-4 py-3 transition hover:border-brand/50 focus:outline-none focus:ring-2 focus:ring-brand-soft cursor-pointer"
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           <span className={cx('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', theme.iconBox)}>
@@ -2811,14 +2753,14 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                           </span>
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-[13.5px] font-semibold leading-snug text-ink group-hover:text-teal">
+                              <span className="text-sm font-semibold leading-snug text-ink group-hover:text-brand">
                                 {s.name || s.label || meta.label}
                               </span>
-                              <span className="rounded-md border border-line bg-paper/70 px-1.5 py-0.5 text-[10.5px] font-medium text-muted">
+                              <span className="rounded-md border border-line bg-paper/70 px-1.5 py-0.5 text-2xs font-medium text-muted">
                                 {meta.pill || meta.label}
                               </span>
                               {isLoop && (
-                                <span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10.5px] font-medium text-sky-700">
+                                <span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-2xs font-medium text-sky-700">
                                   forEach
                                 </span>
                               )}
@@ -2838,10 +2780,10 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                             <button type="button" aria-pressed={source===idx && focus?.index===ri}
                               onClick={()=>setFocus(source===idx && focus?.index===ri ? null : {id:s.id,index:ri})}
                               key={ri}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-2.5 py-1.5 text-[11.5px] shadow-sm aria-pressed:ring-2 aria-pressed:ring-teal"
+                              className="panel inline-flex items-center gap-1.5 px-2.5 py-1.5 text-2xs aria-pressed:ring-2 aria-pressed:ring-brand"
                             >
                               <span className={cx(
-                                'rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold text-white',
+                                'rounded-md px-1.5 py-0.5 text-2xs font-semibold text-white',
                                 rt.tone === 'emerald' ? 'bg-emerald-600' : 'bg-amber-500',
                               )}>
                                 {rt.badge}
@@ -2866,30 +2808,24 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => setPickerIndex(steps.length)}
-              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line bg-white/80 py-2.5 text-xs font-semibold text-muted transition hover:border-teal hover:bg-white hover:text-teal"
-            >
-              + Add Step
-            </button>
+            <Button className="mt-3 w-full" onClick={() => setPickerIndex(steps.length)}>Add step</Button>
           </div>
         </div>
 
         {/* Right Pane: Safety Limits & Live Run Timeline */}
-        <div className="space-y-3 rounded-2xl border border-line bg-white p-4 shadow-card">
-          <h3 className="font-display text-sm font-bold text-ink sm:text-[15px]">Safety Limits &amp; Live Run Timeline</h3>
+        <div className="panel space-y-3 p-4">
+          <Heading>Safety and preview</Heading>
 
           {/* Locked Safety Rules */}
-          <div className="space-y-2.5 rounded-xl border border-line bg-paper/30 p-3.5">
+          <div className="space-y-2.5 rounded-lg border border-line bg-paper/30 p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <span className="text-emerald-600" aria-hidden="true">🛡</span>
-                Locked Safety Rules
+                <Glyph name="shield" className="text-emerald-600" />
+                Locked safety rules
               </div>
-              <button type="button" onClick={() => setRulesOpen(true)} className="text-[11px] font-medium text-teal hover:underline">
+              <TextButton onClick={() => setRulesOpen(true)}>
                 All {LOCKED_SAFETY_RULES.length} rules
-              </button>
+              </TextButton>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {[
@@ -2899,41 +2835,38 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                 'Instant Kill Switch',
                 'Full Audio & Text Audit',
               ].map((pill) => (
-                <span
-                  key={pill}
-                  className="inline-flex items-center gap-1 rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-ink"
-                >
-                  <span className="text-emerald-600" aria-hidden="true">✓</span>
+                <Tag key={pill}>
+                  <Glyph name="check" className="!h-3 !w-3 text-emerald-600" />
                   {pill}
-                </span>
+                </Tag>
               ))}
             </div>
           </div>
 
           {/* Budget & Schedule Guards */}
-          <div className="space-y-2.5 rounded-xl border border-line bg-paper/30 p-3.5">
+          <div className="space-y-2.5 rounded-lg border border-line bg-paper/30 p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <span className="text-teal" aria-hidden="true">📅</span>
-                Budget &amp; Schedule Guards
+                <Glyph name="calendar" className="text-brand" />
+                Budget and schedule
               </div>
-              <button type="button" onClick={() => setLimitsOpen(true)} className="text-[11px] font-medium text-teal hover:underline">
+              <TextButton onClick={() => setLimitsOpen(true)}>
                 Edit
-              </button>
+              </TextButton>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              <span className="rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-ink">
+              <Tag>
                 Max £{maxSpend} / run
-              </span>
-              <span className="rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-ink">
+              </Tag>
+              <Tag>
                 Calls: {callHoursText(settingsLoad.data, limits)}
-              </span>
-              <span className="rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-muted">
+              </Tag>
+              <Tag>
                 {limits.mayCommit ? 'Commit enabled (gated)' : 'Info only'}
-              </span>
+              </Tag>
             </div>
             <div className="space-y-1 pt-0.5">
-              <div className="flex items-center justify-between text-[11.5px]">
+              <div className="flex items-center justify-between text-2xs">
                 <span className="text-muted">Estimated run cost:</span>
                 <span className="font-semibold tabular-nums text-ink">£{estCost.toFixed(2)}</span>
               </div>
@@ -2944,13 +2877,13 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           </div>
 
           {/* Live Run Timeline (Preview) */}
-          <div className="space-y-2.5 rounded-xl border border-line bg-paper/30 p-3.5">
+          <div className="space-y-2.5 rounded-lg border border-line bg-paper/30 p-3.5">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-              <span className="text-teal" aria-hidden="true">🕒</span>
-              Live Run Timeline (Preview)
+              <Glyph name="clock" className="text-brand" />
+              Run preview
             </div>
             <div className="space-y-2.5">
-              <div className="flex items-start gap-2.5 text-[11.5px]">
+              <div className="flex items-start gap-2.5 text-2xs">
                 <span className="w-11 shrink-0 tabular-nums text-muted">09:00</span>
                 <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-emerald-600" aria-hidden="true" />
                 <span className="text-ink">Triggered: {summariseTrigger(trigger)}</span>
@@ -2963,7 +2896,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                     ? 'bg-emerald-600'
                     : 'bg-line';
                 return (
-                  <div key={`${s.id}-pv-${idx}`} className="flex items-start gap-2.5 text-[11.5px]">
+                  <div key={`${s.id}-pv-${idx}`} className="flex items-start gap-2.5 text-2xs">
                     <span className="w-11 shrink-0 tabular-nums text-muted">09:0{Math.min(9, idx + 1)}</span>
                     <span className={cx('mt-1 h-2 w-2 shrink-0 rounded-full', dotColor)} aria-hidden="true" />
                     <span className="min-w-0 truncate text-ink">
@@ -2973,13 +2906,13 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                 );
               })}
               {steps.length > 6 && (
-                <div className="pl-[62px] text-[11px] text-muted">+{steps.length - 6} more step{steps.length - 6 === 1 ? '' : 's'}</div>
+                <div className="pl-[62px] text-2xs text-muted">+{steps.length - 6} more step{steps.length - 6 === 1 ? '' : 's'}</div>
               )}
             </div>
           </div>
 
           {/* Bottom Safety Score Pill */}
-          <div className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3.5 py-2.5 shadow-sm">
+          <div className="panel flex items-center gap-2.5 px-3.5 py-2.5">
             <ScoreRing score={scoreOf(validation)} />
           </div>
         </div>
@@ -3064,7 +2997,7 @@ function BookingReview({ev, runId, act, busy}) {
   const [start,setStart] = useState(local(ev.start_at));
   const [end,setEnd] = useState(local(ev.end_at));
   return <details className="w-full">
-    <summary className="cursor-pointer font-medium text-teal">{ev.sync_approved_at ? 'Approved for sync · Edit times' : 'Review for calendar sync'}</summary>
+    <summary>{ev.sync_approved_at ? 'Approved for sync · Edit times' : 'Review for calendar sync'}</summary>
     <p className="my-2 text-xs">Times in {Intl.DateTimeFormat().resolvedOptions().timeZone}. Enable bookings in <a className="underline" href="#/settings/calendar">Calendar settings</a> for n8n to collect them.</p>
     <div className="flex flex-wrap items-end gap-2">
       <TextInput type="datetime-local" label="Start" value={start} onChange={setStart}/>
@@ -3194,7 +3127,7 @@ function RunTimelineView({ runId }) {
   return (
     <div className="space-y-2.5 sm:space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <a href="#/recipes/runs" className="inline-flex items-center gap-1 text-xs font-medium text-teal hover:underline">← Back to runs</a>
+        <BackLink href="#/recipes/runs">Runs</BackLink>
         <Button size="sm" onClick={load.reload} disabled={busy}>Refresh</Button>
       </div>
 
@@ -3204,7 +3137,7 @@ function RunTimelineView({ runId }) {
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <h2 className="font-display text-base font-bold text-ink sm:text-lg">{recipe?.name || run?.recipe_id}</h2>
+              <Heading as="h2" size="title">{recipe?.name || run?.recipe_id}</Heading>
               <Tag tone={RUN_STATUS_TONES[run?.status] || 'neutral'}>{run?.status}</Tag>
               <Tag>v{run?.recipe_version}</Tag>
               {run?.dry_run && <Tag tone="warning">Dry run{run.mock_scenario ? ` · ${run.mock_scenario}` : ''}</Tag>}
@@ -3213,17 +3146,17 @@ function RunTimelineView({ runId }) {
                 <Tag tone="info">{run.record_type}: {run.record_id}</Tag>
               )}
               <SafetyGatePill />
-              <ActivityButton type="recipe_run" id={run?.id}/>
+              <ActivityButton size="sm" type="recipe_run" id={run?.id}/>
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
               <span>Started: {formatLondonTime(run?.started_at)}</span>
               {nextWake && !isFinished && <span className="font-medium text-ink">Next step: {formatLondonTime(nextWake)}</span>}
               {run?.expires_at && <span>Expires: {formatLondonTime(run.expires_at)}</span>}
               {run?.property_id && (
-                <a href={`#/property/${run.property_id}`} className="font-medium text-teal hover:underline">Open property →</a>
+                <a href={`#/property/${run.property_id}`} className="font-medium text-brand hover:underline">Open property</a>
               )}
               {run?.recipe_id && (
-                <a href={`#/recipes/${run.recipe_id}`} className="font-medium text-teal hover:underline">{isFinished && run.one_shot ? 'Add steps or run again →' : 'Edit recipe →'}</a>
+                <a href={`#/recipes/${run.recipe_id}`} className="font-medium text-brand hover:underline">{isFinished && run.one_shot ? 'Add steps or run again' : 'Edit recipe'}</a>
               )}
             </div>
           </div>
@@ -3247,17 +3180,22 @@ function RunTimelineView({ runId }) {
                   Check now
                 </Button>
                 {run?.dry_run && (
-                  <Button size="sm" variant="accent" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/tick`, { advanceMinutes: 2880 }))}>
-                    +2 days (test)
+                  <Button size="sm" variant="primary" disabled={busy} onClick={() => act(() => api.post(`/api/runs/${runId}/tick`, { advanceMinutes: 2880 }))}>
+                    Skip 2 days (test)
                   </Button>
                 )}
                 <Button size="sm" variant="danger" disabled={busy} onClick={cancelRun}>Cancel</Button>
               </>
             )}
+            {run?.recipe_id && <ActionsMenu size="sm" items={[
+              { label: 'Rename', onClick: () => act(() => renameRecipe({ ...recipe, id: run.recipe_id })) },
+              { label: isFinished && run.one_shot ? 'Add steps or run again' : 'Edit steps', onClick: () => navigate(`/recipes/${run.recipe_id}`) },
+              run.one_shot && { label: 'All one-shots', onClick: () => navigate('/recipes/one-shots') },
+            ]} />}
           </div>
         </div>
         {!isFinished && (
-          <p className="mt-2 text-[11.5px] text-muted">
+          <p className="mt-2 text-2xs text-muted">
             Cancelling stops future steps. Messages or calls already sent cannot be unsent.
           </p>
         )}
@@ -3276,7 +3214,7 @@ function RunTimelineView({ runId }) {
             </div>
           }
         >
-          <div className="space-y-1 text-xs sm:text-[13px]">
+          <div className="space-y-1 text-xs sm:text-sm">
             {run.ai_review.summary && <p className="text-ink">{run.ai_review.summary}</p>}
             {run.ai_review.recommendedAction && (
               <p className="text-muted"><span className="font-semibold text-ink">Recommended next:</span> {run.ai_review.recommendedAction}</p>
@@ -3293,12 +3231,12 @@ function RunTimelineView({ runId }) {
               const options = a.payload?.options || a.payload?.choices || [];
               const pending = a.status === 'pending';
               return (
-                <div key={a.id} className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/70 p-2.5 sm:p-3">
+                <div key={a.id} className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 sm:p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-[13px] font-semibold text-ink">{a.title}</div>
+                    <div className="text-sm font-semibold text-ink">{a.title}</div>
                     <Tag tone={a.status === 'pending' ? 'warning' : a.status === 'rejected' ? 'danger' : 'success'}>{a.status}</Tag>
                   </div>
-                  {a.summary && <p className="text-xs leading-snug text-ink/90 sm:text-[13px]">{a.summary}</p>}
+                  {a.summary && <p className="text-xs leading-snug text-ink/90 sm:text-sm">{a.summary}</p>}
                   {pending && Array.isArray(options) && options.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {options.map((opt, idx) => {
@@ -3306,17 +3244,12 @@ function RunTimelineView({ runId }) {
                         const label = typeof opt === 'string' ? opt : opt.label || val;
                         const selected = pickedChoice[a.id] === val;
                         return (
-                          <button
+                          <Chip active={selected}
                             key={idx}
-                            type="button"
                             onClick={() => setPickedChoice((p) => ({ ...p, [a.id]: val }))}
-                            className={cx(
-                              'min-h-[32px] rounded-lg border px-2.5 py-1 text-xs font-medium transition sm:min-h-0',
-                              selected ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-teal',
-                            )}
                           >
                             {label}
-                          </button>
+                          </Chip>
                         );
                       })}
                     </div>
@@ -3343,7 +3276,7 @@ function RunTimelineView({ runId }) {
         <Card title="Calendar events">
           <div className="space-y-1.5">
             {calendarEvents.map((ev) => (
-              <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-paper/50 px-2.5 py-2 text-xs sm:text-[13px]">
+              <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper/50 px-2.5 py-2 text-xs sm:text-sm">
                 <div className="min-w-0">
                   <div className="font-medium text-ink">{ev.title}</div>
                   <div className="text-xs text-muted">
@@ -3373,9 +3306,9 @@ function RunTimelineView({ runId }) {
               const def = stepDef(sr.step_id);
               const meta = def ? stepMeta(def.type) : null;
               const theme = def ? stepTheme(def.type) : null;
-              const dotTone = sr.status === 'succeeded' ? 'bg-emerald-600 ring-emerald-100' : sr.status === 'failed' ? 'bg-rose-600 ring-rose-100' : sr.status === 'waiting' ? 'bg-amber-500 ring-amber-100' : sr.status === 'running' ? 'bg-teal ring-teal-soft' : 'bg-muted/50 ring-paper';
+              const dotTone = sr.status === 'succeeded' ? 'bg-emerald-600 ring-emerald-100' : sr.status === 'failed' ? 'bg-rose-600 ring-rose-100' : sr.status === 'waiting' ? 'bg-amber-500 ring-amber-100' : sr.status === 'running' ? 'bg-brand ring-brand-soft' : 'bg-muted/50 ring-paper';
               return (
-                <div key={sr.id} className="relative space-y-2 rounded-xl border border-line bg-white p-2.5 shadow-card sm:p-3">
+                <div key={sr.id} className="panel relative space-y-2 p-2.5 sm:p-3">
                   <span className={cx('absolute -left-4 top-3.5 h-2.5 w-2.5 -translate-x-[0.5px] rounded-full ring-2', dotTone)} aria-hidden="true" />
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -3384,15 +3317,15 @@ function RunTimelineView({ runId }) {
                           {meta.icon}
                         </span>
                       )}
-                      <span className="text-[13px] font-semibold text-ink">{stepName(sr.step_id)}</span>
-                      <code className="rounded bg-paper px-1.5 py-0.5 text-[10.5px] text-muted">{sr.step_id}</code>
+                      <span className="text-sm font-semibold text-ink">{stepName(sr.step_id)}</span>
+                      <code className="rounded-md bg-paper px-1.5 py-0.5 text-2xs text-muted">{sr.step_id}</code>
                       <Tag tone={STEP_STATUS_TONES[sr.status] || 'neutral'}>{sr.status}</Tag>
                       <Tag>Attempt #{sr.attempt || 1}</Tag>
                       {sr.item_index !== null && sr.item_index !== undefined && (
                         <Tag tone="accent">Item #{sr.item_index + 1}</Tag>
                       )}
                     </div>
-                    <span className="text-[11.5px] tabular-nums text-muted">
+                    <span className="text-2xs tabular-nums text-muted">
                       {sr.finished_at ? formatLondonTime(sr.finished_at) : sr.started_at ? formatLondonTime(sr.started_at) : sr.wake_at ? `Wakes ${formatLondonTime(sr.wake_at)}` : ''}
                     </span>
                   </div>
@@ -3426,7 +3359,7 @@ function RunTimelineView({ runId }) {
                     });
                     return (
                       <div className="rounded-lg border border-line/80 bg-paper/70 px-3 py-2 text-xs">
-                        <div className="text-[10.5px] font-semibold uppercase tracking-wide text-muted">Simplified Output</div>
+                        <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Simplified Output</div>
                         <p className="mt-0.5 leading-snug text-ink">{summary}</p>
                       </div>
                     );
@@ -3434,15 +3367,15 @@ function RunTimelineView({ runId }) {
 
                   {sr.resolved_config && (
                     <details className="text-xs">
-                      <summary className="cursor-pointer font-medium text-muted hover:text-ink">Resolved config</summary>
-                      <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-paper p-2 font-mono text-[11px]">{JSON.stringify(sr.resolved_config, null, 2)}</pre>
+                      <summary>Resolved config</summary>
+                      <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-paper p-2 font-mono text-2xs">{JSON.stringify(sr.resolved_config, null, 2)}</pre>
                     </details>
                   )}
 
                   {sr.output && (
                     <details className="text-xs">
-                      <summary className="cursor-pointer font-medium text-muted hover:text-ink">Raw output (JSON)</summary>
-                      <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-paper p-2 font-mono text-[11px]">{JSON.stringify(sr.output, null, 2)}</pre>
+                      <summary>Raw output (JSON)</summary>
+                      <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-paper p-2 font-mono text-2xs">{JSON.stringify(sr.output, null, 2)}</pre>
                     </details>
                   )}
 
@@ -3470,13 +3403,13 @@ function RunTimelineView({ runId }) {
                           </Button>
                         )}
                       </div>
-                      <div className="text-[11px] text-muted">
+                      <div className="text-2xs text-muted">
                         From: {em.from_address} → To: {(em.to_addresses || []).join(', ')} · Thread: <code>{em.thread_id}</code>
                       </div>
                       <p className="whitespace-pre-wrap text-ink">{em.body}</p>
                       {replyTarget?.id === em.id && (
-                        <form onSubmit={sendMockReply} className="mt-2 space-y-2 rounded-lg border border-teal/30 bg-white p-2.5">
-                          <div className="font-semibold text-teal">Simulate inbound email reply</div>
+                        <form onSubmit={sendMockReply} className="mt-2 space-y-2 rounded-lg border border-brand/30 bg-white p-2.5">
+                          <div className="font-semibold text-brand">Simulate inbound email reply</div>
                           <div className="grid gap-2 sm:grid-cols-2">
                             <TextInput label="From" value={replyForm.from} onChange={(v) => setReplyForm({ ...replyForm, from: v })} />
                             <TextInput label="Subject" value={replyForm.subject} onChange={(v) => setReplyForm({ ...replyForm, subject: v })} />
@@ -3516,7 +3449,7 @@ function RunTimelineView({ runId }) {
                             {c.extracted && (
                               <div>
                                 <div className="font-semibold text-muted">Extracted fields</div>
-                                <pre className="mt-1 overflow-auto rounded-lg bg-white p-2 font-mono text-[11px]">{JSON.stringify(c.extracted, null, 2)}</pre>
+                                <pre className="mt-1 overflow-auto rounded-lg bg-white p-2 font-mono text-2xs">{JSON.stringify(c.extracted, null, 2)}</pre>
                               </div>
                             )}
                             <div>
@@ -3569,7 +3502,7 @@ function RunTimelineView({ runId }) {
 
       {propertyLog.length > 0 && (
         <Card title="Property log entries">
-          <ul className="divide-y divide-line text-xs sm:text-[13px]">
+          <ul className="divide-y divide-line text-xs sm:text-sm">
             {propertyLog.map((entry) => (
               <li key={entry.id} className="py-1.5 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
@@ -3586,7 +3519,7 @@ function RunTimelineView({ runId }) {
       {/* Audit log */}
       <Card padded={false}>
         <div className="border-b border-line px-3 py-2 sm:px-3.5">
-          <h2 className="text-[13px] font-semibold text-ink sm:text-sm">Audit log</h2>
+          <Heading as="h2">Audit log</Heading>
         </div>
         <Table
           rows={auditEvents}
@@ -3623,22 +3556,18 @@ function RunsListView() {
   return (
     <div className="space-y-2.5 sm:space-y-3">
       <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
-        <button
-          type="button"
+        <Chip active={!statusFilter}
           onClick={() => setStatusFilter('')}
-          className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', !statusFilter ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink')}
         >
           All
-        </button>
+        </Chip>
         {RUN_STATUSES.map((s) => (
-          <button
+          <Chip active={statusFilter === s}
             key={s}
-            type="button"
             onClick={() => setStatusFilter(s)}
-            className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', statusFilter === s ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink')}
           >
             {s.replace(/_/g, ' ')}
-          </button>
+          </Chip>
         ))}
       </div>
 
@@ -3680,7 +3609,7 @@ function RunsListView() {
                 key: 'act',
                 label: '',
                 align: 'right',
-                render: (r) => <a href={`#/recipes/runs/${r.id}`} className="text-xs font-medium text-teal hover:underline" onClick={(e) => e.stopPropagation()}>Open →</a>,
+                render: (r) => <a href={`#/recipes/runs/${r.id}`} className="text-xs font-medium text-brand hover:underline" onClick={(e) => e.stopPropagation()}>Open</a>,
               },
             ]}
           />
@@ -3739,7 +3668,7 @@ function OneShotsView({ onOpenRun }) {
       </Card>
 
       <Card
-        title="Recent One Shots"
+        title="Recent one-shots"
         info="Each one is hidden 90 days after you make it. Turn on Show archived to see them."
         actions={
           <Toggle label="Show archived (>90 days)" checked={includeHidden} onChange={setIncludeHidden} />
@@ -3759,7 +3688,7 @@ function OneShotsView({ onOpenRun }) {
               <div key={r.id} className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <a href={`#/recipes/${r.id}`} className="text-[13.5px] font-semibold text-ink hover:text-teal">{r.name}</a>
+                    <a href={`#/recipes/${r.id}`} className="text-sm font-semibold text-ink hover:text-brand">{r.name}</a>
                     <Tag tone="accent">One Shot</Tag>
                     {r.attached_record_type && <Tag tone="info">{r.attached_record_type}</Tag>}
                     {r.last_run?.status && (
@@ -3767,150 +3696,19 @@ function OneShotsView({ onOpenRun }) {
                     )}
                   </div>
                   <div className="text-xs text-muted">
-                    {r.description || `${(r.steps || []).length} step${(r.steps || []).length === 1 ? '' : 's'}`}
+                    {r.created_at && `Made ${formatLondonTime(r.created_at)} · `}{r.description || `${(r.steps || []).length} step${(r.steps || []).length === 1 ? '' : 's'}`}
                     {r.hidden_after && ` · Auto-hides ${formatLondonTime(r.hidden_after)}`}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Button size="sm" onClick={()=>navigate('/recipes/'+r.id)}>Open builder</Button>
-                  {r.last_run?.id && (
-                    <Button size="sm" onClick={() => onOpenRun(r.last_run.id)}>View run</Button>
-                  )}
-                  <Button size="sm" variant="ghost" onClick={() => cloneOneShot(r)}>Clone</Button>
-                  {r.is_one_shot && <Button size="sm" variant="danger" onClick={() => deleteOneShot(r)}>Delete</Button>}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-    </div>
-  );
-}
-
-// ================================================================= Automations (as Recipes) View (F-108)
-
-function mapRuleTriggerToRecipeTrigger(rule) {
-  const raw = String(rule?.trigger || rule?.event || '').toLowerCase();
-  if (raw.includes('email')) return { kind: 'inboundEmail', match: {} };
-  if (raw.includes('call')) return { kind: 'inboundCall', match: {} };
-  if (raw.includes('schedule') || raw.includes('cron') || raw.includes('daily') || raw.includes('weekly')) {
-    return { kind: 'schedule', cron: '0 9 * * 1' };
-  }
-  return { kind: 'manual' };
-}
-
-function AutomationsAsRecipesView({ onConverted }) {
-  const rulesLoad = useLoad(() => api.get('/api/automation-rules', { sort: 'name' }), 'automations-rules');
-  const [busyId, setBusyId] = useState(null);
-  const [error, setError] = useState(null);
-
-  const rules = Array.isArray(rulesLoad.data) ? rulesLoad.data : rulesLoad.data?.rules || [];
-
-  const toggleRule = async (rule, patch) => {
-    setBusyId(rule.id);
-    setError(null);
-    try {
-      const updated = await api.patch(`/api/automation-rules/${rule.id}`, patch);
-      rulesLoad.setData((prev) => (Array.isArray(prev) ? prev.map((r) => (r.id === rule.id ? { ...r, ...updated, ...patch } : r)) : prev));
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const convertToRecipe = async (rule) => {
-    setBusyId(rule.id);
-    setError(null);
-    try {
-      const steps = [];
-      if (rule.needs_approval) {
-        steps.push({
-          id: 'approve_1',
-          type: 'approval.ask',
-          name: `Approve: ${rule.name}`,
-          label: `Approve: ${rule.name}`,
-          config: { title: rule.name, summary: rule.description || rule.action || 'Approve automated action', expiresInHours: 48 },
-        });
-      }
-      steps.push({
-        id: 'notify_1',
-        type: 'notify',
-        name: rule.name || 'Automation action',
-        label: rule.name || 'Automation action',
-        config: {
-          title: rule.name || 'Automation triggered',
-          message: rule.description || rule.action || 'Converted from automation rule',
-          priority: 'default',
-        },
-      });
-      const created = await api.post('/api/recipes', {
-        name: rule.name || 'Converted automation',
-        description: rule.description || `Converted from automation rule (${rule.trigger || 'manual'})`,
-        trigger: mapRuleTriggerToRecipeTrigger(rule),
-        steps,
-        enabled: Boolean(rule.enabled),
-      });
-      if (created?.id) onConverted(created);
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  return (
-    <div className="space-y-3">
-      <Notice tone="info">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>
-            New automations are made as recipes, with approvals and a run timeline.
-          </span>
-          <Button size="sm" variant="primary" onClick={() => navigate('/recipes/new')}>+ New automation recipe</Button>
-        </div>
-      </Notice>
-
-      <ErrorNotice error={error || rulesLoad.error} onRetry={rulesLoad.reload} />
-
-      <Card title="Automations (as recipes)" info="Toggle legacy automation rules or convert any rule into an editable visual recipe">
-        {rulesLoad.loading ? (
-          <Loading />
-        ) : rules.length === 0 ? (
-          <EmptyState
-            title="No legacy automation rules"
-            body="Create a new automation directly as a recipe from the Recipes tab."
-          />
-        ) : (
-          <div className="divide-y divide-line">
-            {rules.map((rule) => (
-              <div key={rule.id} className="flex flex-col gap-2.5 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[13.5px] font-semibold text-ink">{rule.name}</span>
-                    {rule.trigger && <Tag>{rule.trigger}</Tag>}
-                    {rule.needs_approval && <Tag tone="warning">Asks approval</Tag>}
-                  </div>
-                  {rule.description && <p className="text-xs text-muted">{rule.description}</p>}
-                  {rule.action && <p className="text-[11.5px] text-muted">Action: {rule.action}</p>}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <Toggle
-                    label="Enabled"
-                    disabled={busyId === rule.id}
-                    checked={Boolean(rule.enabled)}
-                    onChange={(enabled) => toggleRule(rule, { enabled })}
-                  />
-                  <Toggle
-                    label="Ask first"
-                    disabled={busyId === rule.id}
-                    checked={Boolean(rule.needs_approval)}
-                    onChange={(needs_approval) => toggleRule(rule, { needs_approval })}
-                  />
-                  <Button size="sm" variant="accent" disabled={busyId === rule.id} onClick={() => convertToRecipe(rule)}>
-                    Convert to recipe
-                  </Button>
+                  {r.last_run?.id && <Button size="sm" onClick={() => onOpenRun(r.last_run.id)}>View run</Button>}
+                  <ActionsMenu size="sm" items={[
+                    { label: 'Edit steps', onClick: () => navigate(`/recipes/${r.id}`) },
+                    { label: 'Rename', onClick: async () => { try { if (await renameRecipe(r)) reload(); } catch (e) { setError(e); } } },
+                    { label: 'Duplicate', onClick: () => cloneOneShot(r) },
+                    r.is_one_shot && 'divider',
+                    r.is_one_shot && { label: 'Delete', danger: true, onClick: () => deleteOneShot(r) },
+                  ]} />
                 </div>
               </div>
             ))}
@@ -3932,7 +3730,7 @@ function RecipeListCard({ r, busy, onEdit, onToggle, onRun, onDuplicate, onDelet
             <a
               href={`#/recipes/${r.id}`}
               onClick={isSequence(r) ? (e) => { e.preventDefault(); onEdit(r); } : undefined}
-              className="font-display text-[15px] font-semibold text-ink hover:text-teal"
+              className="font-display text-base font-semibold text-ink hover:text-brand"
             >
               {r.name}
             </a>
@@ -3945,8 +3743,8 @@ function RecipeListCard({ r, busy, onEdit, onToggle, onRun, onDuplicate, onDelet
               </Tag>
             )}
           </div>
-          {r.description && <p className="text-xs leading-snug text-muted sm:text-[13px]">{r.description}</p>}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted">
+          {r.description && <p className="text-xs leading-snug text-muted sm:text-sm">{r.description}</p>}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted">
             {isSequence(r) ? (
               <span>{r.steps.filter((s) => s.type !== 'approval.ask').map((s) => stepMeta(s.type).label).join(' → ')}</span>
             ) : (
@@ -3962,9 +3760,9 @@ function RecipeListCard({ r, busy, onEdit, onToggle, onRun, onDuplicate, onDelet
         <div className="flex flex-wrap items-center gap-1.5 border-t border-line/70 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
           <Toggle label="Enabled" checked={r.enabled !== false} onChange={() => onToggle(r)} />
           <Button size="sm" onClick={() => onEdit(r)}>Edit</Button>
-          <Button size="sm" variant="accent" onClick={() => onRun(r)}>Review and run</Button>
+          <Button size="sm" variant="primary" onClick={() => onRun(r)}>Review and run</Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => onDuplicate(r)}>
-            {r.is_example ? 'Copy to My recipes' : 'Clone'}
+            {r.is_example ? 'Copy to My recipes' : 'Duplicate'}
           </Button>
           <Button size="sm" variant="danger" onClick={() => onDelete(r)}>Delete</Button>
         </div>
@@ -3984,7 +3782,7 @@ function parseRecipesHash() {
     return { sub: 'runs', runId: parts[2] || null };
   }
   if (parts[1] === 'one-shots') return { sub: 'one-shots', runId: null };
-  if (parts[1] === 'automations') return { sub: 'automations', runId: null };
+  if (parts[1] === 'automations') return { sub: 'recipes', runId: null }; // an old address
   if (parts[1]) return { sub: 'editor', recipeId: parts[1], runId: null };
   return { sub: 'recipes', runId: null };
 }
@@ -4010,14 +3808,13 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
   }, []);
 
   const resolvedRunId = runId || hashState.runId || null;
-  const effectiveId = id ?? hashState.recipeId ?? null;
+  const effectiveId = (id === 'automations' ? null : id) ?? hashState.recipeId ?? null;
   const activeTabProp = tab || initialTab || null;
 
   const isRunsTab = !resolvedRunId && (effectiveId === 'runs' || hashState.sub === 'runs' || activeTabProp === 'runs');
   const isOneShotsTab = !resolvedRunId && (effectiveId === 'one-shots' || hashState.sub === 'one-shots' || activeTabProp === 'one-shots');
-  const isAutomationsTab = !resolvedRunId && (effectiveId === 'automations' || hashState.sub === 'automations' || activeTabProp === 'automations');
-  const isEditor = !resolvedRunId && Boolean(effectiveId && !['runs', 'one-shots', 'automations'].includes(effectiveId));
-  const showLibrary = session.status === 'ready' && session.isOwner && !resolvedRunId && !isEditor && !isRunsTab && !isOneShotsTab && !isAutomationsTab;
+  const isEditor = !resolvedRunId && Boolean(effectiveId && !['runs', 'one-shots'].includes(effectiveId));
+  const showLibrary = session.status === 'ready' && session.isOwner && !resolvedRunId && !isEditor && !isRunsTab && !isOneShotsTab;
 
   const recipesLoad = useLoad(
     () => (showLibrary ? api.get('/api/recipes') : Promise.resolve([])),
@@ -4123,20 +3920,10 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
           actions={
             <div className="flex flex-wrap items-center gap-1.5">
               {!killEnabled && !isEditor && !resolvedRunId && <SafetyGatePill />}
-              <button
-                type="button"
-                disabled={busy || !killSwitchLoad.data}
-                onClick={toggleKillSwitch}
-                className={cx(
-                  'inline-flex h-8 min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold shadow-card transition sm:min-h-0',
-                  killEnabled
-                    ? 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100'
-                    : 'border-line bg-white text-ink hover:bg-paper',
-                )}
-              >
-                <span className={cx('h-2 w-2 rounded-full', !killSwitchLoad.data ? 'bg-muted' : killEnabled ? 'bg-rose-600' : 'bg-teal')} />
+              <Button size="sm" variant={killEnabled ? 'danger' : 'secondary'} disabled={busy || !killSwitchLoad.data} onClick={toggleKillSwitch}>
+                <span className={cx('h-2 w-2 rounded-full', !killSwitchLoad.data ? 'bg-muted' : killEnabled ? 'bg-rose-600' : 'bg-emerald-600')} />
                 {killSwitchLoad.error ? 'Status unavailable' : !killSwitchLoad.data ? 'Checking status…' : killEnabled ? 'Resume automations' : 'Pause all automations'}
-              </button>
+              </Button>
             </div>
           }
         />
@@ -4156,52 +3943,6 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
         <ErrorNotice error={killSwitchLoad.error} onRetry={killSwitchLoad.reload} />
         <ErrorNotice error={actionError} />
 
-        {/* Sub-nav Tabs when at list level */}
-        {!resolvedRunId && !isEditor && (
-          <nav aria-label="Recipes sections" className="-mb-px flex flex-wrap gap-0.5 border-b border-line">
-            <a
-              href="#/recipes"
-              aria-current={showLibrary ? 'page' : undefined}
-              className={cx(
-                'border-b-2 px-2.5 py-1.5 text-[13px] font-semibold transition',
-                showLibrary ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
-              )}
-            >
-              Recipes
-            </a>
-            <a
-              href="#/recipes/one-shots"
-              aria-current={isOneShotsTab ? 'page' : undefined}
-              className={cx(
-                'border-b-2 px-2.5 py-1.5 text-[13px] font-semibold transition',
-                isOneShotsTab ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
-              )}
-            >
-              One Shots
-            </a>
-            <a
-              href="#/recipes/automations"
-              aria-current={isAutomationsTab ? 'page' : undefined}
-              className={cx(
-                'border-b-2 px-2.5 py-1.5 text-[13px] font-semibold transition',
-                isAutomationsTab ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
-              )}
-            >
-              Automations
-            </a>
-            <a
-              href="#/recipes/runs"
-              aria-current={isRunsTab ? 'page' : undefined}
-              className={cx(
-                'border-b-2 px-2.5 py-1.5 text-[13px] font-semibold transition',
-                isRunsTab ? 'border-teal text-ink' : 'border-transparent text-muted hover:text-ink',
-              )}
-            >
-              Runs
-            </a>
-          </nav>
-        )}
-
         {/* View switcher */}
         {resolvedRunId ? (
           <RunTimelineView runId={resolvedRunId} />
@@ -4218,27 +3959,25 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
           />
         ) : isOneShotsTab ? (
           <OneShotsView onOpenRun={(rid) => navigate(`/recipes/runs/${rid}`)} />
-        ) : isAutomationsTab ? (
-          <AutomationsAsRecipesView onConverted={(created) => navigate(`/recipes/${created.id}`)} />
         ) : isRunsTab ? (
           <RunsListView />
         ) : (
           <div className="space-y-4">
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-              <input
+              <Input
                 type="search"
                 aria-label="Search recipes"
                 placeholder="Search recipes by name or description…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[13px] placeholder:text-muted/70 focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal-soft sm:h-8 sm:max-w-xs"
+                className="w-full sm:max-w-xs"
               />
 
               <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="primary" onClick={() => setQuickRecipe({})}>+ New recipe</Button>
                 <Button size="sm" onClick={() => { setUnsavedDraft(blankRecipe()); navigate('/recipes/new'); }}>Visual builder</Button>
                 <Button size="sm" disabled={busy} onClick={() => navigate("/recipes/new?draft=ai")}>Draft with AI</Button>
-                <Button size="sm" variant="ghost" disabled={busy} onClick={seedExamples}>Seed sample recipes</Button>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={seedExamples}>Add sample recipes</Button>
+                <Button size="sm" variant="primary" onClick={() => setQuickRecipe({})}>New recipe</Button>
               </div>
             </div>
 
@@ -4260,7 +3999,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                 {/* F-119: My recipes */}
                 <section className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <h2 className="font-display text-sm font-bold text-ink">My recipes ({myRecipes.length})</h2>
+                    <Heading as="h2">My recipes ({myRecipes.length})</Heading>
                   </div>
                   {myRecipes.length === 0 ? (
                     <Card>
@@ -4291,7 +4030,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                   <section className="space-y-2">
                     <div className="flex items-center justify-between">
                       <div>
-                        <h2 className="flex items-center gap-1.5 text-sm font-semibold text-ink">Sample recipes ({sampleRecipes.length}) <Info>Off until you enable one. Copy a sample to My recipes to change it.</Info></h2>
+                        <Heading as="h2" info="Off until you enable one. Copy a sample to My recipes to change it.">Sample recipes ({sampleRecipes.length})</Heading>
                       </div>
                     </div>
                     <div className="grid gap-2">

@@ -58,10 +58,10 @@ function TranscriptViewer({ transcript }) {
         const text = turn.text || turn.message || turn.content || '';
         return (
           <div key={idx} className="flex gap-2 text-xs leading-snug">
-            <span className="w-11 shrink-0 font-mono text-[10.5px] tabular-nums text-muted">
+            <span className="w-11 shrink-0 font-mono text-2xs tabular-nums text-muted">
               {turn.atSec != null ? formatAtSec(turn.atSec) : turn.time || `#${idx + 1}`}
             </span>
-            <span className={cx('w-16 shrink-0 truncate font-semibold', isAi ? 'text-teal' : 'text-ink')}>
+            <span className={cx('w-16 shrink-0 truncate font-semibold', isAi ? 'text-brand' : 'text-ink')}>
               {isAi ? 'AI' : speaker}
             </span>
             <span className="min-w-0 flex-1 whitespace-pre-wrap text-ink/90">{text}</span>
@@ -350,8 +350,8 @@ function OneShotCallScreen() {
         eyebrow="Sales"
         title="Call"
         actions={
-          <a href="#/recipes/runs" className="text-xs font-medium text-teal hover:underline">
-            All recipe runs →
+          <a href="#/recipes/runs" className="text-xs font-medium text-brand hover:underline">
+            All recipe runs
           </a>
         }
       />
@@ -411,8 +411,8 @@ function OneShotCallScreen() {
                         <span className="tabular-nums text-muted">{selectedContact.phone || 'No phone number'}</span>
                         {selectedContact.company && <Tag>{selectedContact.company}</Tag>}
                       </div>
-                      <a href={`#/contact/${encodeURIComponent(selectedContact.id)}`} className="font-medium text-teal hover:underline">
-                        Open contact →
+                      <a href={`#/contact/${encodeURIComponent(selectedContact.id)}`} className="font-medium text-brand hover:underline">
+                        Open contact
                       </a>
                     </div>
                   )}
@@ -457,8 +457,8 @@ function OneShotCallScreen() {
           <Card
             title="2. Call goal & script"
             actions={
-              <Button size="sm" variant="accent" disabled={drafting || !goal.trim()} onClick={handleDraftWithAi}>
-                {drafting ? 'Drafting…' : '✦ Draft script with AI'}
+              <Button size="sm" variant="primary" disabled={drafting || !goal.trim()} onClick={handleDraftWithAi}>
+                {drafting ? 'Drafting…' : 'Draft script with AI'}
               </Button>
             }
           >
@@ -508,9 +508,9 @@ function OneShotCallScreen() {
                 label="May commit / book?"
                 info="Allow auto-booking a confirmed calendar meeting when agreed on the call."
               />
-              <div className="rounded-lg border border-teal/20 bg-teal-soft/50 p-2.5">
+              <div className="rounded-lg border border-brand/20 bg-brand-soft/50 p-2.5">
                 <div className="mb-1 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-teal">AI disclosure</span>
+                  <span className="text-2xs font-semibold uppercase tracking-wide text-brand">AI disclosure</span>
                   <Tag tone="accent">Always on</Tag>
                 </div>
                 <p className="text-xs italic text-ink/85">“{AI_DISCLOSURE_TEXT}”</p>
@@ -565,8 +565,8 @@ function OneShotCallScreen() {
                 {submitting
                   ? 'Submitting…'
                   : scheduleMode === 'scheduled'
-                    ? 'Schedule One-Shot Call'
-                    : 'Place One-Shot Call'}
+                    ? 'Schedule call'
+                    : 'Place call'}
               </Button>
             </div>
           </Card>
@@ -577,14 +577,14 @@ function OneShotCallScreen() {
         title="Recent one-shot calls"
         actions={
           <Button size="sm" onClick={data.reload} disabled={data.loading}>
-            {data.loading ? 'Refreshing…' : '↻ Refresh'}
+            {data.loading ? 'Refreshing…' : 'Refresh'}
           </Button>
         }
       >
         {data.loading && !data.data ? (
           <Loading />
         ) : recentItems.length === 0 ? (
-          <p className="text-[13px] text-muted">No one-shot AI calls placed yet. Configure one above to get started.</p>
+          <p className="text-sm text-muted">No one-shot AI calls placed yet. Configure one above to get started.</p>
         ) : (
           <div className="divide-y divide-line">
             {recentItems.map((item) => {
@@ -595,7 +595,7 @@ function OneShotCallScreen() {
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[13px] font-semibold text-ink">{item.contactName}</span>
+                        <span className="text-sm font-semibold text-ink">{item.contactName}</span>
                         {item.phone && <span className="text-xs tabular-nums text-muted">{item.phone}</span>}
                         <Tag tone={STATUS_TONE[item.status] || 'neutral'}>{String(item.status || '').replace(/_/g, ' ')}</Tag>
                         {item.propertyName && <Tag>{item.propertyName}</Tag>}
@@ -604,8 +604,8 @@ function OneShotCallScreen() {
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {item.runId && (
-                        <a href={`#/recipes/runs/${encodeURIComponent(item.runId)}`} className="text-xs font-medium text-teal hover:underline">
-                          Run timeline →
+                        <a href={`#/recipes/runs/${encodeURIComponent(item.runId)}`} className="text-xs font-medium text-brand hover:underline">
+                          Run timeline
                         </a>
                       )}
                       <Button size="sm" onClick={() => setOpenTranscriptId(isOpen ? null : item.id)}>
@@ -615,20 +615,20 @@ function OneShotCallScreen() {
                   </div>
 
                   {item.summary && (
-                    <p className="text-[13px] leading-snug text-ink/90">{item.summary}</p>
+                    <p className="text-sm leading-snug text-ink/90">{item.summary}</p>
                   )}
 
                   {actions.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-medium text-muted">Autonomous actions:</span>
+                      <span className="text-2xs font-medium text-muted">Autonomous actions:</span>
                       {actions.map((a, idx) =>
                         a.href ? (
                           <a
                             key={idx}
                             href={a.href}
-                            className="inline-flex items-center gap-1 rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-semibold text-teal ring-1 ring-inset ring-teal/20 hover:underline"
+                            className="chip bg-brand-soft text-brand ring-1 ring-inset ring-brand/20 hover:underline"
                           >
-                            {a.label} →
+                            {a.label}
                           </a>
                         ) : (
                           <Tag key={idx} tone="success">{a.label}</Tag>

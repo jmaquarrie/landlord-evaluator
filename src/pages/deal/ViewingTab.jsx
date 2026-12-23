@@ -1,17 +1,13 @@
 // Viewing checklist: big buttons for a phone, a note per question, photos on the deal, and
 // problems tick refurb items in the estimator on the BRR tab.
-import { Button, Card, Notice, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextArea, TextInput, cx, Chip, Input } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { VIEWING_ANSWERS, viewingChecklist, viewingSummary } from '../../lib/viewing.js';
 import { LINE_ITEMS } from '../../lib/refurb.js';
 import { serverConfigured } from '../../os/api.js';
 import { AttachmentsPanel } from '../../os/components.jsx';
 
-const ANSWER_STYLE = {
-  ok: 'bg-teal text-white ring-teal',
-  issue: 'bg-amber-500 text-white ring-amber-500',
-  unknown: 'bg-muted text-white ring-ink/40',
-};
+const ANSWER_TONE = { ok: 'success', issue: 'warning', unknown: 'neutral' };
 
 export default function ViewingTab({ deal, update }) {
   const { settings } = useStore();
@@ -43,22 +39,17 @@ export default function ViewingTab({ deal, update }) {
                   return (
                     <li key={q.key} className="py-2 first:pt-0 last:pb-0">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[13px] font-medium">{q.label}</span>
-                        <div role="radiogroup" aria-label={q.label} className="flex gap-1.5">
+                        <span className="text-sm font-medium">{q.label}</span>
+                        <div role="group" aria-label={q.label} className="flex gap-1.5">
                           {VIEWING_ANSWERS.map((o) => (
-                            <button key={o.value} type="button" role="radio" aria-checked={a.value === o.value}
-                              onClick={() => answer(q.key, { value: a.value === o.value ? null : o.value })}
-                              className={cx('h-10 rounded-lg px-3 text-sm font-medium sm:h-8 sm:px-2.5 sm:text-xs ring-1 transition',
-                                a.value === o.value ? ANSWER_STYLE[o.value] : 'bg-white text-ink ring-line hover:ring-ink/40')}>
-                              {o.label}
-                            </button>
+                            <Chip key={o.value} tone={ANSWER_TONE[o.value]} active={a.value === o.value} onClick={() => answer(q.key, { value: a.value === o.value ? null : o.value })}>{o.label}</Chip>
                           ))}
                         </div>
                       </div>
                       {(a.value === 'issue' || a.value === 'unknown' || a.note) && (
-                        <input aria-label={`Note on ${q.label}`} placeholder="What did you see?" value={a.note || ''}
+                        <Input aria-label={`Note on ${q.label}`} placeholder="What did you see?" value={a.note || ''}
                           onChange={(e) => answer(q.key, { note: e.target.value })}
-                          className="mt-2 h-10 w-full sm:h-8 rounded-lg border border-line bg-white px-3 text-sm" />
+                          className="mt-2 w-full" />
                       )}
                     </li>
                   );
@@ -73,7 +64,7 @@ export default function ViewingTab({ deal, update }) {
         <div className="space-y-3 sm:space-y-4">
           <Card title="Summary">
             <div className="text-sm text-muted">{s.answered} of {s.total} checked</div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-paper"><div className="h-full rounded-full bg-teal" style={{ width: `${(s.answered / Math.max(1, s.total)) * 100}%` }} /></div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-paper"><div className="h-full rounded-full bg-brand" style={{ width: `${(s.answered / Math.max(1, s.total)) * 100}%` }} /></div>
             {s.issues.length > 0 && (
               <div className="mt-4">
                 <div className="mb-1.5 text-xs font-medium text-muted">Needs work</div>

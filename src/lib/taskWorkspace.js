@@ -29,3 +29,26 @@ export function outline(tasks, collapsed) {
   }
   return rows;
 }
+
+/** The colours a task's status has on every screen. */
+export const statusTone = {
+  todo: 'bg-slate-100 text-slate-600', active: 'bg-sky-100 text-sky-800',
+  waiting: 'bg-amber-100 text-amber-900', done: 'bg-emerald-50 text-emerald-700',
+};
+
+/** What to save when someone picks a person in the assignee column: 'me', a contact id or '' for nobody. */
+export function assigneePatch(task, value, me) {
+  const patch = { owner_contact_id: value && value !== 'me' ? value : null };
+  const data = task.data || {};
+  if (value === 'me') patch.data = { ...data, ownerUserId: me.id, owner: me.name || me.email || 'Me' };
+  else if (data.ownerUserId || data.owner) patch.data = { ...data, ownerUserId: null, owner: '' };
+  return patch;
+}
+
+/** A new start or due date. The other date moves with it when they would otherwise be the wrong way round. */
+export function datePatch(task, field, value) {
+  const patch = { [field]: value || null };
+  const other = field === 'due_on' ? 'start_on' : 'due_on';
+  if (value && task[other] && (field === 'due_on' ? value < task[other] : value > task[other])) patch[other] = value;
+  return patch;
+}

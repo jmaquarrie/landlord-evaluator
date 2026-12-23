@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../components/dealMap.css';
-import { Button, Card, Chip, EmptyState, Modal, Notice, Segmented, Select, Tag, cx } from '../components/ui.jsx';
+import { Button, Card, Chip, EmptyState, Modal, Notice, Segmented, Select, Tag, cx, IconButton, TextButton, Heading } from '../components/ui.jsx';
 import { gbp } from '../lib/format.js';
 import { filterName, marketAge, pointValid, postcodeOf, summariseRules } from '../lib/research.js';
 import { api, useLoad } from '../os/api.js';
@@ -23,7 +23,7 @@ const tabs = [
   ['dismissed', 'Dismissed'],
   ['converted', 'Converted'],
 ];
-const link = 'font-medium text-teal underline';
+const link = 'font-medium text-brand underline';
 const miles = (m) =>
   m == null ? 'Unknown distance' : m === 0 ? 'Same postcode' : (m < 0.1 ? '<0.1' : m.toFixed(1)) + ' mi';
 const postcodePrefix = (pc) => String(pc || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
@@ -139,9 +139,9 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
           .join(' · ');
         return (
           <div key={item.id} className="space-y-1.5 py-2 first:pt-0 last:pb-0">
-            <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+            <div className="flex items-center justify-between gap-2 text-2xs text-muted">
               <span className="truncate">{l.website || 'Listing'}{m ? ` · ${miles(m.distance)}` : ''}</span>
-              <Tag tone={item.status === 'shortlisted' ? 'success' : 'neutral'} className="px-1.5 py-0 text-[10px]">
+              <Tag tone={item.status === 'shortlisted' ? 'success' : 'neutral'}>
                 {item.status}
               </Tag>
             </div>
@@ -150,9 +150,9 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
               <strong className="text-sm font-semibold tabular-nums text-ink">
                 {l.askingPrice ? gbp(l.askingPrice) : 'Price unknown'}
               </strong>
-              {scoreText && <Tag tone="accent" className="px-1.5 py-0 text-[10px]">{scoreText}</Tag>}
+              {scoreText && <Tag tone="accent">{scoreText}</Tag>}
             </div>
-            {facts && <div className="text-[11px] text-muted">{facts}</div>}
+            {facts && <div className="text-2xs text-muted">{facts}</div>}
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <Button
                 size="sm"
@@ -162,7 +162,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
               </Button>
               {item.deal_id ? (
                 <a className={cx(link, 'text-xs')} href={'#/deal/' + item.deal_id}>
-                  Open deal →
+                  Open deal
                 </a>
               ) : item.status !== 'dismissed' ? (
                 <>
@@ -185,7 +185,7 @@ function InboxMapPopup({ rows, search, buyBox, onConvert, onDismiss, busyId }) {
                 </>
               ) : null}
               {l.url && (
-                <a href={l.url} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-teal underline">
+                <a href={l.url} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-brand underline">
                   Listing ↗
                 </a>
               )}
@@ -356,11 +356,11 @@ function DealInboxMap({ items, search, reload }) {
     <Card padded={false} className="overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
         <div>
-          <h2 className="text-sm font-semibold text-ink">
+          <Heading as="h2">
             {loading
               ? 'Locating listings…'
               : `${items.length - missing.length} of ${items.length} listings on the map`}
-          </h2>
+          </Heading>
         </div>
       </div>
       {actionError && (
@@ -371,24 +371,22 @@ function DealInboxMap({ items, search, reload }) {
       {!loading && locations?.failed && (
         <Notice tone="warning">
           Some postcode lookups failed (offline or rate-limited).{' '}
-          <button type="button" className="underline" onClick={() => setRetryLookup((n) => n + 1)}>
+          <TextButton tone="inherit" onClick={() => setRetryLookup((n) => n + 1)}>
             Try again
-          </button>
+          </TextButton>
         </Notice>
       )}
       {tileError && (
         <div role="status" className="border-b border-line bg-amber-50 px-3 py-2 text-xs text-ink">
           Some map tiles are unavailable.{' '}
-          <button
-            type="button"
-            className="text-teal underline"
+          <TextButton
             onClick={() => {
               setTileError(false);
               setRetryTiles((n) => n + 1);
             }}
           >
             Retry map
-          </button>
+          </TextButton>
         </div>
       )}
       {loading ? (
@@ -439,7 +437,7 @@ function DealInboxMap({ items, search, reload }) {
                 const l = item.listing || {};
                 const scoreText = candidateScoreLabel(item, buyBox);
                 return (
-                  <div key={item.id} className={cx('p-3', preview === g ? 'bg-teal-soft' : 'bg-white')}>
+                  <div key={item.id} className={cx('p-3', preview === g ? 'bg-brand-soft' : 'bg-white')}>
                     <button
                       type="button"
                       className="flex w-full items-center justify-between gap-2 text-left text-xs text-muted hover:underline"
@@ -449,12 +447,12 @@ function DealInboxMap({ items, search, reload }) {
                       }}
                     >
                       <span className="truncate">{l.postcode || 'Located'} · {l.website || 'Listing'}</span>
-                      <span className="shrink-0 text-teal">Locate</span>
+                      <span className="shrink-0 text-brand">Locate</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => navigate('/deal-inbox?item=' + encodeURIComponent(item.id))}
-                      className="mt-1 block text-left text-sm font-semibold text-ink hover:text-teal hover:underline"
+                      className="mt-1 block text-left text-sm font-semibold text-ink hover:text-brand hover:underline"
                     >
                       {l.address}
                     </button>
@@ -473,19 +471,17 @@ function DealInboxMap({ items, search, reload }) {
       )}
       {!loading && missing.length > 0 && (
         <details className="border-t border-line p-3 text-sm" open={!groups.length}>
-          <summary className="cursor-pointer font-medium text-teal">
+          <summary>
             Missing or unrecognised postcodes ({missing.length})
           </summary>
           <div className="mt-2 flex flex-wrap gap-3">
             {missing.map((item) => (
-              <button
+              <TextButton
                 key={item.id}
-                type="button"
-                onClick={() => navigate('/deal-inbox?item=' + encodeURIComponent(item.id))}
-                className="text-left text-teal underline"
+                onClick={() => navigate('/deal-inbox?item=' + encodeURIComponent(item.id))} className="text-left"
               >
                 {item.listing?.address || 'Listing'} ({item.listing?.postcode || 'no postcode'})
-              </button>
+              </TextButton>
             ))}
           </div>
         </details>
@@ -529,7 +525,7 @@ function CandidatePhoto({ candidateId, photo, className, onClick }) {
   }
   if (onClick) {
     return (
-      <button type="button" onClick={() => onClick(url)} className="shrink-0 overflow-hidden rounded-md ring-1 ring-line transition hover:ring-teal">
+      <button type="button" onClick={() => onClick(url)} className="shrink-0 overflow-hidden rounded-md ring-1 ring-line transition hover:ring-brand">
         <img src={url} alt="" className={cx('object-cover', className)} />
       </button>
     );
@@ -605,7 +601,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
           <div className="text-xs text-muted">
             {l.website} · Found {whenResearch(item.first_seen_at)}
           </div>
-          <h3 className="mt-1 font-display text-lg font-semibold">{l.address}</h3>
+          <Heading size="title" className="mt-1">{l.address}</Heading>
           <p className="text-sm text-muted">
             {[
               l.postcode,
@@ -648,7 +644,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
         ))}
       </div>
       <details className="mt-3 text-sm">
-        <summary className="cursor-pointer font-medium text-teal">Why this matched · {m.name}</summary>
+        <summary>Why this matched · {m.name}</summary>
         <div className="mt-2 space-y-2 rounded-lg bg-paper p-3">
           {matches.map((x) => (
             <div key={x.searchId} className="text-xs">
@@ -672,7 +668,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
             </div>
           ))}
           <p className="text-xs text-muted">Reported excerpt · check against the original listing</p>
-          <blockquote className="border-l-2 border-teal pl-3">“{l.quote}”</blockquote>
+          <blockquote className="border-l-2 border-brand pl-3">“{l.quote}”</blockquote>
           {l.agent && <p>{l.agent}</p>}
           {item.price_history.map((p, i) => (
             <p key={i} className="text-xs">
@@ -684,7 +680,7 @@ function Candidate({ item, search, reload, onBlacklisted }) {
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-sm">
         {converted ? (
           <a className={link} href={'#/deal/' + converted}>
-            Open deal →
+            Open deal
           </a>
         ) : item.status === 'converted' ? (
           <span className="text-muted">Deal no longer available</span>
@@ -892,15 +888,7 @@ function Inbox({ item }) {
             {blacklisted.map((prefix) => (
               <span key={prefix} className="inline-flex items-center gap-1 rounded-md border border-line bg-paper px-2 py-0.5 font-medium text-ink">
                 {prefix}
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  aria-label={`Remove blacklisted postcode ${prefix}`}
-                  onClick={() => removeBlacklist(prefix)}
-                  className="ml-0.5 text-muted hover:text-rose-700"
-                >
-                  ×
-                </button>
+                <IconButton icon="close" label={`Remove blacklisted postcode ${prefix}`} tone="danger" disabled={busyAction} onClick={() => removeBlacklist(prefix)} className="ml-0.5" />
               </span>
             ))}
           </div>

@@ -72,6 +72,8 @@ async function fakeFetch(url, init = {}) {
   }
   if (u.pathname === '/v2/bank_transaction_explanations') return json({ bank_transaction_explanations: (acct.explanations || []).filter(() => u.searchParams.get('bank_account')) });
   if (u.pathname === '/v2/properties') return json({ properties: acct.properties || [] });
+  if (u.pathname === '/v2/accounting/transactions' && acct.ledger) return json({ transactions: acct.ledger.filter((t) => t.dated_on >= u.searchParams.get('from_date') && t.dated_on <= u.searchParams.get('to_date')) });
+  if (u.pathname === '/v2/bills') return json({ bills: acct.bills || [] });
   if (u.pathname === '/v2/projects') return json({ projects: [] });
   if (u.pathname === '/v2/bank_accounts') return json({ bank_accounts: acct.bank_accounts });
   if (u.pathname === '/v2/bank_transactions') return json({ bank_transactions: acct.tx.filter(() => u.searchParams.get('bank_account')) });
@@ -194,6 +196,41 @@ describe('FreeAgent', () => {
     await call('POST', `/api/freeagent/${joint.id}/sync`, { from_date: '2026-11-01' });
     expect((await lines()).map((l) => l.category)).toEqual(['Rental Income']);
     ACCOUNTS['tok-joint'].explanations = saved;
+  });
+
+  it('agrees with FreeAgent on bills, refunds, VAT and invoices', async () => {
+    const acct = ACCOUNTS['tok-joint'];
+    const saved = { ...acct };
+    const tx = (n, day, code, debit, source) => ({ url: `${BASE}/v2/accounting/transactions/${n}`, dated_on: day, category: `${BASE}/v2/categories/${code}`, nominal_code: code, debit_value: String(debit), source_item_url: `${BASE}/v2/${source}` });
+    acct.explanations = [
+      ...saved.explanations,
+      { url: `${BASE}/v2/bank_transaction_explanations/E5`, dated_on: '2026-12-08', gross_value: '162.0', category: `${BASE}/v2/categories/285`, description: 'Refund', property: `${BASE}/v2/properties/9` },
+      { url: `${BASE}/v2/bank_transaction_explanations/E6`, dated_on: '2026-12-09', gross_value: '500.0', paid_invoice: `${BASE}/v2/invoices/1` },
+    ];
+    acct.bills = [{ url: `${BASE}/v2/bills/3`, reference: 'Roof', property: `${BASE}/v2/properties/9` }];
+    acct.ledger = [
+      tx(1, '2026-12-06', '285', 33.33, 'bank_transaction_explanations/E1'), tx(2, '2026-12-05', '001', -193.2, 'bank_transaction_explanations/E2'),
+      tx(3, '2026-12-08', '285', -162, 'bank_transaction_explanations/E5'), tx(4, '2026-11-20', '285', 3000, 'bills/3'),
+      tx(5, '2026-12-01', '001', -500, 'invoices/1'), tx(6, '2026-12-07', '750', 50, 'bank_transaction_explanations/E4'),
+    ];
+    const before = (await db.query("SELECT id FROM ledger_lines WHERE external_ref LIKE '%/E1'")).rows[0]?.id;
+    // The first sync that can read the ledger goes back to the start, not just 60 days.
+    const r = (await call('POST', `/api/freeagent/${joint.id}/sync`, {})).body;
+    expect(r).toMatchObject({ from: expect.stringMatching(/-04-06$/), books_note: null });
+    const pnl = (await call('GET', `/api/reports/pnl?tax_year=2026&entity_id=${joint.id}`)).body;
+    expect(pnl.entities[0].totals).toMatchObject({ income: 693.2, expenses: 2871.33, profit: -2178.13 });
+    const books = (await call('GET', `/api/reports/books?tax_year=2026&entity_id=${joint.id}`)).body;
+    expect(books.totals).toMatchObject({ income: 693.2, costs: 2871.33 });
+    // The bill lands on its property, and a line already known keeps its identity.
+    expect(books.properties.find((p) => p.property_id === oak.id)).toMatchObject({ income: 193.2, costs: 2871.33 });
+    if (before) expect((await db.query("SELECT id FROM ledger_lines WHERE external_ref LIKE '%/E1'")).rows[0].id).toBe(before);
+    const v = (await call('GET', `/api/reports/vacancies?tax_year=2026&entity_id=${joint.id}`)).body;
+    expect(v.properties.find((p) => p.property_id === oak.id).rentCollected).toBe(193.2);
+    expect(v.untied).toBe(500);
+    for (const k of ['ledger', 'bills']) delete acct[k];
+    acct.explanations = saved.explanations;
+    const back = (await call('POST', `/api/freeagent/${joint.id}/sync`, { from_date: '2026-04-06' })).body;
+    expect(back.books_note).toMatch(/Bank lines only/);
   });
 
   it('refreshes an expired access token', async () => {

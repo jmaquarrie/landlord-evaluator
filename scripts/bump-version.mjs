@@ -11,7 +11,7 @@ export function nextVersion(current, labels) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const pkg = JSON.parse(readFileSync('package.json'));
   const lock = JSON.parse(readFileSync('package-lock.json'));
-  const labels = process.env.GITHUB_EVENT_PATH
+  const labels = process.argv[2] ? JSON.parse(readFileSync(process.argv[2])).labels.map(x=>x.name) : process.env.GITHUB_EVENT_PATH
     ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH)).pull_request.labels.map(x=>x.name) : [];
   const version = nextVersion(pkg.version,labels);
   lock.version = lock.packages[''].version = pkg.version = version;

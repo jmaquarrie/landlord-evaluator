@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Modal, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, TextArea, TextInput, cx, Heading, Picker, Glyph } from '../../components/ui.jsx';
 import {
   findOpening,
   locationName,
@@ -60,8 +60,8 @@ export default function PropertyPlan({ property, canWrite, historyOnly }) {
       <Card
         title="Property maintenance"
         actions={
-          <a className="text-sm font-semibold text-teal" href={'#/property/' + property.id + '/floor-plan'}>
-            Floor plan →
+          <a className="text-sm font-semibold text-brand" href={'#/property/' + property.id + '/floor-plan'}>
+            Floor plan
           </a>
         }
       >
@@ -280,16 +280,16 @@ function Editor({ property, canWrite, data, refresh, updated }) {
   return (
     <div
       className={cx(
-        'overflow-hidden rounded-xl border border-line bg-white shadow-card',
+        'panel overflow-hidden',
         expanded && 'fixed inset-0 z-[60] overflow-y-auto overscroll-contain',
       )}
     >
       <fieldset disabled={busy} className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2 p-3">
           <div className="flex flex-wrap items-center gap-1">
-            <select
+            <Picker
               aria-label="Floor"
-              className="max-w-[180px] rounded-md border border-line bg-white p-1 text-sm font-semibold"
+              className="max-w-[180px] font-semibold"
               value={floor.id}
               onChange={(e) => switchFloor(e.target.value)}
             >
@@ -298,14 +298,14 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                   {f.name}
                 </option>
               ))}
-            </select>
+            </Picker>
             {canWrite && (
               <>
                 <Button size="sm" variant="ghost" onClick={() => show({ title: 'Rename floor', name: floor.name })}>
                   Rename
                 </Button>
                 <Button size="sm" onClick={() => show({ title: 'Add floor', add: true, name: '' })}>
-                  + Floor
+                  Add floor
                 </Button>
               </>
             )}
@@ -334,7 +334,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                   key={key}
                   aria-pressed={key === tool}
                   onClick={() => choose(key)}
-                  className="flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold hover:bg-white aria-pressed:bg-teal aria-pressed:text-white"
+                  className="flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold hover:bg-white aria-pressed:bg-brand aria-pressed:text-white"
                 >
                   <svg
                     width="17"
@@ -352,18 +352,18 @@ function Editor({ property, canWrite, data, refresh, updated }) {
               ),
           )}
           {tool === 'wall' && (
-            <select
-              className="rounded border border-line bg-white p-1 text-xs"
+            <Picker size="sm"
+              
               aria-label="Snap distance"
               value={step}
               onChange={(e) => setStep(+e.target.value)}
             >
               <option value={1}>Snap 1 m</option>
               <option value={0.25}>Snap 25 cm</option>
-            </select>
+            </Picker>
           )}
           {start && (
-            <Button size="sm" variant="accent" onClick={() => choose('select')}>
+            <Button size="sm" variant="primary" onClick={() => choose('select')}>
               Finish walls
             </Button>
           )}
@@ -388,6 +388,8 @@ function Editor({ property, canWrite, data, refresh, updated }) {
         >
           <div className={cx('min-w-0 lg:h-[var(--plan-height)]', expanded ? 'h-[64vh]' : 'h-[48vh]')}>
             <PlanCanvas
+              below={floors[floors.indexOf(floor) - 1]}
+              onMoveRoom={(index, position) => edit({ rooms: floor.rooms.map((r,i) => i === index ? { ...r, ...position } : r) })}
               key={floor.id}
               {...{ floor, tool, selection, start, setStart, step, markers, waiting, busy, canWrite }}
               focus={query.floor === floor.id ? selection : null}
@@ -408,7 +410,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
               />
             ) : (
               <div className="space-y-3">
-                <h3 className="font-semibold">{floor.name}</h3>
+                <Heading>{floor.name}</Heading>
                 <p className="text-xs text-muted">
                   {floor.walls.length} walls · {floor.rooms.length} rooms
                 </p>
@@ -424,13 +426,13 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                 ))}
                 <p className="text-sm text-muted">Select a wall, door, window or square to see paint colours, notes and repairs.</p>
                 <p className="text-xs">
-                  <span className="text-orange-700">● Open work</span>　<span className="text-teal">✓ Fixed</span>
+                  <span className="mr-3 text-amber-800">● Open work</span><span className="text-emerald-700"><Glyph name="check" className="mr-0.5 inline !h-3 !w-3" />Fixed</span>
                 </p>
               </div>
             )}
             {waiting.length > 0 && (
-              <section className="rounded-lg border border-orange-200 bg-orange-50 p-2 text-xs">
-                <h3 className="font-semibold text-orange-800">Not placed · {waiting.length}</h3>
+              <section className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs">
+                <Heading>Not placed · {waiting.length}</Heading>
                 <p className="mb-1">
                   {canWrite
                     ? 'Drag each ! from the left edge onto a square, wall, door or window.'
@@ -439,10 +441,10 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                 {waiting.map((t) => (
                   <a
                     key={t.id}
-                    className="block break-words py-0.5 font-semibold text-teal hover:underline"
+                    className="block break-words py-0.5 font-semibold text-brand hover:underline"
                     href={'#/tasks/' + t.project_id + '/' + t.id}
                   >
-                    {t.name} →
+                    {t.name}
                   </a>
                 ))}
               </section>
@@ -455,14 +457,14 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                     variant="primary"
                     onClick={() => (dirty || !revision ? save(true) : setTask(true))}
                   >
-                    {dirty || !revision ? 'Save & add maintenance task' : '+ Maintenance task'}
+                    {dirty || !revision ? 'Save & add maintenance task' : 'Maintenance task'}
                   </Button>
                 )}
                 <Maintenance {...{ data, canWrite, refresh, spot }} />
               </>
             )}
-            <a href={'#/property/' + property.id + '/maintenance'} className="block text-sm font-semibold text-teal">
-              Property maintenance →
+            <a href={'#/property/' + property.id + '/maintenance'} className="block text-sm font-semibold text-brand">
+              Property maintenance
             </a>
           </aside>
         </div>
@@ -511,7 +513,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
 function Inspector({ label, note, wall, opening, linked, canWrite, finish, openings, remove, select }) {
   return (
     <>
-      <h3 className="font-semibold">{label}</h3>
+      <Heading>{label}</Heading>
       <fieldset disabled={!canWrite} className="min-w-0 space-y-3">
         <TextArea
           label="Description"

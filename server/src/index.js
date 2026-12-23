@@ -4,6 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { connect, migrate } from './db.js';
 import { buildApp } from './app.js';
 import { purgeArchived } from './domain/records.js';
+import { buildMcpGateway } from './mcp/gateway.js';
+
+// A forgotten error in the background must not take the whole app down with it.
+process.on('unhandledRejection', (err) => console.error('Background error', err));
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const env = process.env;
@@ -27,6 +31,7 @@ const app = await buildApp({
   runEngagement: env.ENGAGEMENT_WORKER !== 'off',
   runScheduled: env.DEAL_RESEARCH_WORKER !== 'off',
   runRecipes: env.RECIPE_WORKER !== 'off',
+  runAlerts: env.ALERT_WORKER !== 'off',
 });
 
 // Contacts archived longer than Settings > archive.contactDays are deleted for good, twice a day.
@@ -39,6 +44,21 @@ setInterval(purge, 12 * 3600 * 1000).unref();
 
 await app.listen({ host: env.HOST || '0.0.0.0', port: Number(env.PORT) || 8787 });
 
+// Outside agents get their own port, so it can be opened to the internet without opening this app.
+// A fault here must not stop the app.
+let gateway = null;
+if (env.MCP_PORT) {
+  try {
+    if (Number(env.MCP_PORT) === (Number(env.PORT) || 8787)) throw new Error('MCP_PORT must be different from PORT');
+    gateway = buildMcpGateway({ db, logs: app.logs, publicUrl: env.MCP_PUBLIC_URL?.trim() || '' });
+    await gateway.listen({ host: env.MCP_HOST || '127.0.0.1', port: Number(env.MCP_PORT) });
+    Object.assign(app.mcp, { running: true, url: env.MCP_PUBLIC_URL?.trim() || null });
+    app.log.info(`Outside agents can connect on port ${env.MCP_PORT}`);
+  } catch (err) {
+    app.log.error(err, 'Outside agent access did not start');
+  }
+}
+
 // A normal service restart should cancel in-flight web requests and release
 // research claims before the next process starts.
 let shuttingDown = false;
@@ -46,6 +66,7 @@ async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
   try {
+    await gateway?.close();
     await app.close();
     await db.close();
   } catch (err) {

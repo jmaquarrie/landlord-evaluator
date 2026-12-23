@@ -4,14 +4,16 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 // Email: mail from the domains in Settings > Email, with AI drafts, chat about an email, and
 // sending through the approval queue (Hermes or n8n sends). Server: server/src/routes/email.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Chip, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, cx, IconButton, TextButton, BackLink, Input, Picker } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
-import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
+import { ActionsMenu, ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import EmailFiles from '../components/EmailFiles.jsx';
 import RemindMenu from '../components/RemindMenu.jsx';
 import { initials } from '../format.js';
-import { navigate } from '../../router.js';
+import { entityFilter, useSession } from '../session.jsx';
+import { CreateTaskModal, PendingApprovalsStrip } from '../components/CallsInbox.jsx';
+import { navigate, hashQuery } from '../../router.js';
 import { remindLabel } from '../../lib/remind.js';
 import { toggleSelection } from '../../lib/selection.js';
 import { Conversation } from './ChatPage.jsx';
@@ -34,9 +36,19 @@ function ConversationTag({email}) {
 function KnownContact({ contact, small }) {
   return (
     <span title={`${contact.name} is in Contacts`}
-      className={cx('flex shrink-0 items-center justify-center rounded-full bg-teal-soft font-bold text-teal', small ? 'h-6 w-6 text-[10px]' : 'h-9 w-9 text-sm')}>
+      className={cx('flex shrink-0 items-center justify-center rounded-full bg-brand-soft font-bold text-brand', small ? 'h-6 w-6 text-2xs' : 'h-9 w-9 text-sm')}>
       <span aria-hidden="true">{initials(contact.name)}</span><span className="sr-only">In Contacts: </span>
     </span>
+  );
+}
+
+/** One labelled line under an email's header. Labels line up on a phone. */
+function EmailFact({ label, children }) {
+  return (
+    <div role="group" aria-label={label} className="flex min-w-0 items-start gap-2">
+      <span className="w-16 shrink-0 text-xs leading-7 text-muted sm:w-auto">{label}</span>
+      <div className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-1.5">{children}</div>
+    </div>
   );
 }
 
@@ -57,7 +69,9 @@ export default function EmailPage({ id }) {
 }
 
 function Email({ id }) {
-  const [status, setStatus] = useState('open');
+  const session = useSession();
+  const [status, setStatus] = useState(() => hashQuery().unread ? 'unread' : 'open');
+  const scope = status === 'unread' ? { ...entityFilter(session), property_id: session.property?.id } : {};
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [type, setType] = useState('');
   const [tag, setTag] = useState('');
@@ -77,6 +91,7 @@ function Email({ id }) {
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t); }, [q]);
   const list = useLoad(
     () => api.get('/api/email', {
+      ...scope,
       status: status === 'all' ? undefined : status,
       needs_attention: attentionOnly ? 'true' : undefined,
       type: type || undefined,
@@ -84,7 +99,7 @@ function Email({ id }) {
       inbox: inbox || undefined,
       q: term || undefined,
     }),
-    `email:${status}:${attentionOnly}:${type}:${tag}:${inbox}:${term}`,
+    `email:${JSON.stringify(scope)}:${status}:${attentionOnly}:${type}:${tag}:${inbox}:${term}`,
   );
   const counts = useLoad(() => api.get('/api/email/counts').catch(() => ({ drafts: 0, attention: 0, later: 0, open: 0 })), 'email-counts');
   const allTags = useLoad(() => api.get('/api/email/tags'), 'email-tags');
@@ -140,7 +155,7 @@ function Email({ id }) {
   const types = useLoad(() => api.get('/api/config/lists'), 'lists');
   const rows = useMemo(() => {
     const items = list.data || [];
-    if (status === 'later') return items;
+    if (status === 'later' || status === 'sent') return items;
     return [...items].sort((a, b) => {
       const aAttn = a.needs_attention && !a.resolved ? 1 : 0;
       const bAttn = b.needs_attention && !b.resolved ? 1 : 0;
@@ -233,6 +248,12 @@ function Email({ id }) {
     }
   };
   const pickedIds = picked.map((e) => e.id);
+  const undoBar = undo && (
+    <div role="status" className="flex items-center justify-between gap-2 border-b border-line bg-brand-soft px-3 py-1.5 text-xs text-ink">
+      <span>{undo.message}</span>
+      <TextButton disabled={bulkBusy} onClick={() => bulk({ action: 'restore', items: undo.items })}>Undo</TextButton>
+    </div>
+  );
   const laterCount = counts.data?.later || 0;
 
   const draftsCount = counts.data?.drafts || 0;
@@ -256,40 +277,42 @@ function Email({ id }) {
           onChange={setStatus}
           options={[
             { value: 'open', label: 'To do' },
+            { value: 'unread', label: 'Unread' },
             { value: 'later', label: laterCount > 0 ? `Later (${laterCount})` : 'Later' },
             { value: 'drafts', label: draftsCount > 0 ? `Drafts (${draftsCount})` : 'Drafts' },
+            { value: 'sent', label: 'Sent' },
             { value: 'done', label: 'Archived' },
             { value: 'all', label: 'All' },
           ]}
         />
         <Chip active={attentionOnly} count={attentionCount || undefined} onClick={() => setAttentionOnly((v) => !v)}>Needs attention</Chip>
         {(prefs.data?.inboxes?.length > 1 || inbox) && (
-          <select aria-label="Inbox" title="Show email sent to one of your inboxes" value={inbox} onChange={(e) => setInbox(e.target.value)}
-            className="h-8 max-w-[240px] rounded-lg border border-line bg-white px-2 text-xs">
+          <Picker size="sm" aria-label="Inbox" title="Show email sent to one of your inboxes" value={inbox} onChange={(e) => setInbox(e.target.value)}
+            className="max-w-[240px]">
             <option value="">All inboxes</option>
             {(prefs.data?.inboxes || []).map((a) => <option key={a.address} value={a.address}>{a.label ? `${a.label} · ${a.address}` : a.address}</option>)}
-          </select>
+          </Picker>
         )}
-        <select aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} className="h-8 rounded-lg border border-line bg-white px-2 text-xs">
+        <Picker size="sm" aria-label="Sender type" value={type} onChange={(e) => setType(e.target.value)} >
           <option value="">Every sender</option>
           {(types.data?.email_domain_types || []).map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
-        <select aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}
-          className="h-8 max-w-full rounded-lg border border-line bg-white px-2 text-xs">
+        </Picker>
+        <Picker size="sm" aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}
+          className="max-w-full">
           <option value="">All tags</option>
           {filterTags.map(t => <option key={t} value={t}>#{t}</option>)}
-        </select>
+        </Picker>
         <div className="relative flex min-w-0 basis-full items-center gap-1.5 lg:min-w-[260px] lg:flex-1">
-          <input type="search" aria-label="Search email" placeholder="Search email" value={q} onChange={(e) => setQ(e.target.value)}
-            className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-white px-2.5 text-xs placeholder:text-muted/70" />
+          <Input size="sm" type="search" aria-label="Search email" placeholder="Search email" value={q} onChange={(e) => setQ(e.target.value)}
+            className="min-w-0 flex-1" />
           <Button size="sm" onClick={() => setBuilderOpen((o) => !o)} aria-expanded={builderOpen}>
             Filters
           </Button>
           {builderOpen && (
-            <div className="absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-white p-3 shadow-lg space-y-2.5">
+            <div className="panel-pop absolute right-0 top-full z-20 mt-1.5 w-80 max-w-[calc(100vw-2rem)] p-3 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-ink">Search query builder</span>
-                <button type="button" onClick={() => setBuilderOpen(false)} className="text-xs text-muted hover:text-ink" aria-label="Close query builder">✕</button>
+                <IconButton icon="close" label="Close query builder" onClick={() => setBuilderOpen(false)} />
               </div>
               <TextInput label="domain:" placeholder="e.g. agent.co.uk" value={qb.domain} onChange={(v) => setQb({ ...qb, domain: v })} />
               <TextInput label="from:" placeholder="Sender name or address" value={qb.from} onChange={(v) => setQb({ ...qb, from: v })} />
@@ -297,7 +320,7 @@ function Email({ id }) {
               <Select label="status:" value={qb.status} onChange={(v) => setQb({ ...qb, status: v })}
                 options={[{ value: '', label: 'Any status' }, { value: 'new', label: 'New' }, { value: 'read', label: 'Read' }, { value: 'later', label: 'Later' }, { value: 'done', label: 'Archived' }, { value: 'ignored', label: 'Ignored' }]} />
               <label className="flex cursor-pointer items-center gap-2 text-xs text-ink pt-1">
-                <input type="checkbox" checked={qb.hasAttachment} onChange={(e) => setQb({ ...qb, hasAttachment: e.target.checked })} className="rounded border-line" />
+                <input type="checkbox" checked={qb.hasAttachment} onChange={(e) => setQb({ ...qb, hasAttachment: e.target.checked })} className="rounded-md border-line" />
                 <span>has:attachment (only emails with files)</span>
               </label>
               <div className="flex items-center justify-end gap-2 pt-1 border-t border-line">
@@ -310,12 +333,14 @@ function Email({ id }) {
         {filtered && <Button size="sm" variant="ghost" onClick={clearQueryBuilder}>Clear filters</Button>}
       </div>
       </div>
+      {/* On a phone the list is hidden behind the open email, so its messages show here. */}
+      {selected && (undo || problem) && <div className="mb-2 overflow-hidden rounded-lg lg:hidden">{undoBar}<ErrorNotice error={problem} /></div>}
       <ErrorNotice error={list.error} onRetry={list.reload} />
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
         <Card padded={false} className={cx('self-start lg:sticky lg:top-14 lg:max-h-[calc(100dvh-4.5rem)] lg:overflow-y-auto', selected && 'hidden lg:block')}>
           {rows.length > 0 && (
             <div className="sticky top-0 z-10 flex min-h-[42px] flex-wrap items-center gap-2 rounded-t-xl border-b border-line bg-white px-3 py-1.5">
-              <input type="checkbox" aria-label="Select every email in the list" className="h-4 w-4 accent-teal"
+              <input type="checkbox" aria-label="Select every email in the list" className="h-4 w-4 accent-brand"
                 checked={picked.length === rows.length} ref={(el) => { if (el) el.indeterminate = picked.length > 0 && picked.length < rows.length; }}
                 onChange={() => setTicked(picked.length === rows.length ? new Set() : new Set(rows.map((e) => e.id)))} />
               {picked.length > 0 ? (
@@ -326,17 +351,15 @@ function Email({ id }) {
                     : <Button size="sm" disabled={bulkBusy} onClick={() => bulk({ ids: pickedIds, action: 'archive' }, 'archived')}>Archive</Button>}
                   <RemindMenu disabled={bulkBusy} remindAt={prefs.data?.remindAt}
                     onPick={(at) => bulk({ ids: pickedIds, action: 'later', remind_at: at }, `put off until ${remindLabel(at)}`)} />
-                  <button type="button" className="ml-auto px-1 text-muted hover:text-ink" aria-label="Clear selection" onClick={() => setTicked(new Set())}>✕</button>
+                  <ActionsMenu icon="more" label="More for selected emails" disabled={bulkBusy} items={[status === 'done'
+                    ? { label: 'Move whole conversations to To do', onClick: () => bulk({ ids: pickedIds, action: 'reopen', conversation: true }, 'moved to To do') }
+                    : { label: 'Archive whole conversations', onClick: () => bulk({ ids: pickedIds, action: 'archive', conversation: true }, 'archived') }]} />
+                  <IconButton icon="close" label="Clear selection" className="ml-auto"  onClick={() => setTicked(new Set())} />
                 </>
               ) : <span className="text-xs text-muted">{rows.length} email{rows.length === 1 ? '' : 's'}</span>}
             </div>
           )}
-          {undo && (
-            <div role="status" className="flex items-center justify-between gap-2 border-b border-line bg-teal-soft px-3 py-1.5 text-xs text-ink">
-              <span>{undo.message}</span>
-              <button type="button" className="font-semibold text-teal hover:underline" disabled={bulkBusy} onClick={() => bulk({ action: 'restore', items: undo.items })}>Undo</button>
-            </div>
-          )}
+          {undoBar}
           {list.loading ? <div className="p-3 sm:p-4"><Loading /></div> : rows.length === 0 ? (
             <p className="p-3 sm:p-4 text-sm text-muted">
               {filtered
@@ -349,6 +372,8 @@ function Email({ id }) {
                       ? 'No reminders set.'
                       : status === 'done'
                         ? 'Nothing archived yet.'
+                        : status === 'sent'
+                          ? 'Nothing sent yet. Replies you send from here, and sent mail from the accounts in Settings › Email, show here.'
                         : 'No emails yet. Add your accounts in Settings › Email.'}
             </p>
           ) : (
@@ -362,12 +387,12 @@ function Email({ id }) {
                     className={cx(
                       'relative border-l-[3px] transition',
                       urgent ? 'border-l-rose-500' : attentionActive ? 'border-l-amber-400' : 'border-l-transparent',
-                      ticked.has(e.id) ? 'bg-teal-soft/60' : selected === e.id && 'bg-paper',
+                      ticked.has(e.id) ? 'bg-brand-soft/60' : selected === e.id && 'bg-paper',
                     )}
                   >
                     <label className="absolute inset-y-0 left-0 z-[1] flex w-9 cursor-pointer justify-center pt-3"
                       onMouseDown={(ev) => { if (ev.shiftKey) ev.preventDefault(); }}>
-                      <input type="checkbox" aria-label={`Select ${e.subject || 'email'}`} checked={ticked.has(e.id)} className="h-4 w-4 accent-teal"
+                      <input type="checkbox" aria-label={`Select ${e.subject || 'email'}`} checked={ticked.has(e.id)} className="h-4 w-4 accent-brand"
                         onChange={(ev) => tick(e.id, ev.nativeEvent.shiftKey)} />
                     </label>
                     <button
@@ -408,7 +433,7 @@ function Email({ id }) {
                       </div>
                     </button>
                     {attentionActive && (
-                      <div className="flex items-center justify-between gap-2 pb-1.5 pl-9 pr-3 text-[11px]">
+                      <div className="flex items-center justify-between gap-2 pb-1.5 pl-9 pr-3 text-2xs">
                         <span className="truncate text-muted" title={e.attention_reason || ''}>{e.attention_reason || 'Flagged for review'}</span>
                         <Button
                           size="sm"
@@ -426,15 +451,16 @@ function Email({ id }) {
             </ul>
           )}
         </Card>
-        {selected ? <EmailDetail accounts={prefs.data?.accounts} accountError={prefs.error} id={selected} version={version} remindAt={prefs.data?.remindAt} onChanged={reloadAll} /> : (
-          <div className="hidden min-h-[240px] items-center justify-center self-start rounded-xl border border-dashed border-line text-sm text-muted lg:flex">Pick an email to read it here</div>
+        {selected ? <EmailDetail accounts={prefs.data?.accounts} accountError={prefs.error} id={selected} version={version} remindAt={prefs.data?.remindAt} onChanged={reloadAll} onBulk={bulk} bulkBusy={bulkBusy} /> : (
+          <div className="hidden min-h-[240px] items-center justify-center self-start rounded-lg border border-dashed border-line text-sm text-muted lg:flex">Pick an email to read it here</div>
         )}
       </div>
     </>
   );
 }
 
-function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged }) {
+function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged, onBulk, bulkBusy }) {
+  const sessionOwner = useSession().isOwner;
   const detail = useLoad(() => api.get(`/api/email/${id}`, { timeline: 1 }), `email/${id}`);
   // Bulk changes, imported messages and delivery receipts refresh the open conversation.
   const { reload: reloadDetail } = detail;
@@ -456,9 +482,11 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
   const muted = useRef([]);
   const [chat, setChat] = useState(false);
   const [addingContact, setAddingContact] = useState(false);
+  const [addingTask, setAddingTask] = useState(false);
   const [convo, setConvo] = useState(() => sessionStorage.getItem(`email-chat:${id}`) || null);
   const [newTag, setNewTag] = useState('');
   const [addingNewTag, setAddingNewTag] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [extractingInvoice, setExtractingInvoice] = useState(false);
   const [proposedInvoice, setProposedInvoice] = useState(null);
   const [confirmingInvoice, setConfirmingInvoice] = useState(false);
@@ -470,6 +498,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
     setConvo(sessionStorage.getItem(`email-chat:${id}`) || null);
     setChat(false);
     setAddingContact(false);
+    setEditing(false);
     setProposedInvoice(null);
     setInvoiceSaved(null);
     setStatementResult(null);
@@ -510,7 +539,10 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
     setExtractingInvoice(true);
     try {
       const res = await api.post(`/api/email/${id}/extract-invoice`, typeof fileId === 'string' ? { attachment_id: fileId } : {});
+      // A rent statement is money to you, so it goes to Finance as a statement, not a bill.
+      if (res.statement) return await extractStatement(res.attachment_id);
       setProposedInvoice({
+        lines: res.proposed?.lines || [],
         supplier: res.proposed?.supplier || '',
         amount: res.proposed?.amount != null ? String(res.proposed.amount) : '',
         date: res.proposed?.date || '',
@@ -535,6 +567,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
     setConfirmingInvoice(true);
     try {
       const res = await api.post(`/api/email/${id}/confirm-invoice`, {
+        lines: proposedInvoice.lines,
         supplier: proposedInvoice.supplier,
         amount: Number(proposedInvoice.amount),
         date: proposedInvoice.date,
@@ -555,11 +588,11 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
     }
   };
 
-  const extractStatement = async () => {
+  const extractStatement = async (fileId) => {
     setError(null);
     setExtractingStatement(true);
     try {
-      const res = await api.post(`/api/email/${id}/extract-statement`, {});
+      const res = await api.post(`/api/email/${id}/extract-statement`, typeof fileId === 'string' ? { attachment_id: fileId } : {});
       setStatementResult(res);
       detail.reload();
       onChanged();
@@ -585,56 +618,104 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
     await patch({ tags: emailTags.filter((x) => x !== t) });
   };
 
+  // Counted from the timeline below, so the whole conversation is what is on screen.
+  const inTodo = (d.timeline || []).filter((m) => ['new', 'read'].includes(m.status)).length;
+  const archived = (d.timeline || []).filter((m) => m.status === 'done').length;
+  const reminder = e.remind_at && ['new', 'read'].includes(e.status)
+    && (new Date(e.remind_at) > new Date() ? `Later · ${remindLabel(e.remind_at)}` : 'Reminder');
+  const place = placeOf(e, targets.data);
+  const archiveAll = () => onBulk({ ids: [id], action: 'archive', conversation: true }, 'archived');
   const active = d.drafts.find((x) => ['proposed', 'draft', 'failed'].includes(x.status));
   return (
     <div className="min-w-0 space-y-3">
-      <button type="button" className="text-sm text-muted hover:text-ink lg:hidden" onClick={() => navigate('/email')}>← Email</button>
+      <BackLink className="lg:hidden" onClick={() => navigate('/email')}>Email</BackLink>
+      {d.records?.length > 0 && <Notice>
+        <span className="flex flex-wrap gap-x-3 gap-y-1"><span>Made from this email:</span>
+          {d.records.map((r) => <a key={r.type + r.id} className="font-medium text-brand underline" href={r.path}>{r.label} <span className="font-normal">({r.kind})</span></a>)}</span>
+      </Notice>}
+      {d.invoices?.map(inv=><Notice key={inv.id} tone="success">
+        Invoice saved · {inv.contact_name} · {inv.reference || inv.dated_on} · £{Number(inv.total_value).toFixed(2)}
+      </Notice>)}
+      {sessionOwner && <PendingApprovalsStrip key={id} recordPath={`/email/${id}`} onChanged={()=>{detail.reload();onChanged();}} />}
       <EmailTimeline key={e.id} email={e} timeline={d.timeline} attachments={
-        <EmailFiles key={id} emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} />
+        <EmailFiles key={id} emailId={id} files={d.attachments} onInvoice={extractInvoice} invoiceBusy={extractingInvoice} onStatement={extractStatement} statementBusy={extractingStatement} />
       }>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-2.5">
-            {e.known_contact && <a href={`#/contact/${e.known_contact.id}`} className="rounded-full hover:ring-2 hover:ring-teal/30"><KnownContact contact={e.known_contact} /></a>}
-            <div className="min-w-0">
-            <p className="mt-1 text-sm text-muted">
-              {e.direction === 'out' && 'To '}
-              {e.known_contact ?
-                <a className="text-teal underline" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
-                : (e.direction === 'out' ? e.to_addresses.join(', ') : e.from_name || e.from_address)}
-              {e.domain_type && <> · {e.domain_type}</>}
-            </p>
-            {e.received_by && <p className="text-sm text-muted">{e.direction === 'out' ? 'From' : 'To'} <span className="font-medium text-ink">{e.received_by}</span></p>}
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {e.known_contact && <a href={`#/contact/${e.known_contact.id}`} className="rounded-full hover:ring-2 hover:ring-brand/30"><KnownContact contact={e.known_contact} /></a>}
+            <div className="min-w-0 break-words text-sm text-muted">
+              <p>
+                {e.direction === 'out' && 'To '}
+                {e.known_contact ?
+                  <a className="text-brand underline" href={`#/contact/${e.known_contact.id}`}>{e.known_contact.name}</a>
+                  : (e.direction === 'out' ? e.to_addresses.join(', ') : e.from_address || e.from_name)}
+                {e.domain_type && <> · {e.domain_type}</>}
+                {!e.known_contact && e.counterpart && <TextButton className="ml-2" onClick={() => setAddingContact(true)}>Add contact</TextButton>}
+              </p>
+              {e.received_by && <p>{e.direction === 'out' ? 'From' : 'To'} <span className="font-medium text-ink">{e.received_by}</span></p>}
             </div>
           </div>
-          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-            {e.remind_at && ['new', 'read'].includes(e.status) && (
-              <Tag tone="accent">
-                {new Date(e.remind_at) > new Date() ? `Later · ${remindLabel(e.remind_at)}` : 'Reminder'}
-                <button type="button" aria-label="Clear reminder" className="ml-1 opacity-70 hover:opacity-100" onClick={() => patch({ remind_at: null })}>×</button>
-              </Tag>
-            )}
-            {!e.known_contact && e.counterpart && <Button size="sm" variant="accent" onClick={() => setAddingContact(true)}>Add Contact</Button>}
+          {/* What you do with the email: always these three, on one line. Everything else is in Actions. */}
+          <div className="flex items-center gap-1.5">
             {e.status === 'done'
               ? <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>
-              : <Button size="sm" onClick={() => patch({ status: 'done' })}>Archive</Button>}
+              : inTodo > 1
+                ? <ActionsMenu size="sm" label="Archive" disabled={bulkBusy} items={[
+                  { label: 'This email', onClick: () => onBulk({ ids: [id], action: 'archive' }, 'archived') },
+                  { label: `Whole conversation (${inTodo})`, onClick: archiveAll }]} />
+                : <Button size="sm" disabled={bulkBusy} onClick={() => onBulk({ ids: [id], action: 'archive' }, 'archived')}>Archive</Button>}
             <RemindMenu remindAt={remindAt} onPick={(at) => patch({ remind_at: at })} />
-            <div className="inline-flex items-center gap-1.5">
-              <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm">
-                <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
-                {e.status !== 'ignored'
-                  ? <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>
-                  : <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>}
-              </RecordRecipe>
-        <div role="group" aria-label="Tags" className="flex flex-wrap items-center gap-1.5">
+            <RecordRecipe type="email" record={e} allowRecipe={e.direction!=='out'} size="sm">
+              <Button size="sm" onClick={() => setChat((c) => !c)}>{chat ? 'Hide chat' : 'Ask AI'}</Button>
+              <Button size="sm" onClick={() => navigate(`/viewings?event=1&email=${encodeURIComponent(id)}`)}>New event or viewing</Button>
+              <Button size="sm" onClick={() => setAddingTask(true)}>New task</Button>
+              {e.status === 'done' && inTodo > 0 && <Button size="sm" onClick={archiveAll}>Archive conversation ({inTodo})</Button>}
+              {archived > 1 && <Button size="sm" onClick={() => onBulk({ ids: [id], action: 'reopen', conversation: true }, 'moved to To do')}>Move conversation to To do</Button>}
+              {e.resolved
+                ? <Button size="sm" onClick={() => patch({ resolved: false, following: true })}>Reopen conversation</Button>
+                : <Button size="sm" onClick={() => patch({ following: !e.following })}>{e.following ? 'Unfollow conversation' : 'Follow conversation'}</Button>}
+              {!e.resolved && e.following && <Button size="sm" onClick={() => patch({ resolved: true })}>Resolve conversation</Button>}
+              {e.status !== 'ignored'
+                ? <Button size="sm" onClick={() => patch({ status: 'ignored' })}>Ignore</Button>
+                : <Button size="sm" onClick={() => patch({ status: 'read' })}>Move to To do</Button>}
+            </RecordRecipe>
+          </div>
+        </div>
 
+        {/* What is known about it. A phone shows it as one short line; Edit opens the same fields a computer always shows. */}
+        {!editing && (
+          <div role="group" aria-label="Details" className="mt-3 flex items-center gap-2 border-t border-line pt-2 sm:hidden">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-xs">
+              <ConversationTag email={e} />
+              {reminder && <Tag tone="accent">{reminder}</Tag>}
+              {place ? <a className="max-w-full truncate font-medium text-brand hover:underline" href={place.href}>{place.name}</a> : <span className="text-muted">No property</span>}
+              {emailTags.map((t) => <Tag key={t} tone={tagTone(t)}>#{t}</Tag>)}
+            </div>
+            <TextButton aria-label="Edit property and tags" onClick={() => setEditing(true)}>Edit</TextButton>
+          </div>
+        )}
+        <div className={cx(editing ? 'flex' : 'hidden sm:flex', 'mt-3 flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5')}>
+          {(e.conversation_status || e.remind_at) && (
+            <EmailFact label="Status">
+              <ConversationTag email={e} />
+              {reminder && (
+                <Tag tone="accent">
+                  {reminder}
+                  <IconButton icon="close" label="Clear reminder" onClick={() => patch({ remind_at: null })} />
+                </Tag>
+              )}
+            </EmailFact>
+          )}
+          <EmailFact label="Property"><PropertySelect email={e} options={targets.data} onChange={patch} /></EmailFact>
+          <EmailFact label="Tags">
           {emailTags.map((t) => (
             <Tag key={t} tone={tagTone(t)}>
               <span>#{t}</span>
-              <button type="button" onClick={() => removeTag(t)} aria-label={`Remove tag ${t}`} className="ml-0.5 opacity-70 hover:opacity-100">×</button>
+              <IconButton icon="close" label={`Remove tag ${t}`} onClick={() => removeTag(t)} className="ml-0.5" />
             </Tag>
           ))}
           {!addingNewTag && (
-            <select
+            <Picker size="sm"
               aria-label="Add email tag"
               value=""
               onChange={(ev) => {
@@ -645,16 +726,16 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                   addTag(v);
                 }
               }}
-              className="h-7 min-h-[30px] w-20 rounded-md sm:min-h-0 border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none"
+              className="w-28 sm:w-24"
             >
-              <option value="">Tags</option>
+              <option value="">Add tag</option>
               {[...new Set([...(Array.isArray(tagChoices.data) ? tagChoices.data : []), ...QUICK_TAGS])]
                 .filter((t) => !emailTags.includes(t))
                 .map((t) => (
                   <option key={t} value={t}>#{t}</option>
                 ))}
-              <option value="__add_new__">+ Add new…</option>
-            </select>
+              <option value="__add_new__">New tag…</option>
+            </Picker>
           )}
           {addingNewTag && (
             <form
@@ -665,61 +746,47 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                 setAddingNewTag(false);
               }}
             >
-              <input
+              <Input size="sm"
                 type="text"
                 autoFocus
                 aria-label="New email tag"
                 placeholder="New tag…"
                 value={newTag}
                 onChange={(ev) => setNewTag(ev.target.value)}
-                className="h-7 w-28 rounded-md border border-line bg-white px-2 text-xs focus:border-teal focus:outline-none"
+                className="w-28"
               />
               <Button size="sm" type="submit" disabled={!newTag.trim()}>Add</Button>
               <Button size="sm" variant="ghost" type="button" onClick={() => { setAddingNewTag(false); setNewTag(''); }}>Cancel</Button>
             </form>
           )}
+          </EmailFact>
+          {editing && <Button size="sm" className="self-start sm:hidden" onClick={() => setEditing(false)}>Done</Button>}
         </div>
-            </div>
+        {e.reply_kind==='bounce' && <p className="mt-2 text-sm text-muted">Check the address and review any scheduled chasers.</p>}
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 empty:hidden">
             {e.direction !== 'out' && (e.always_ignored ? (
               <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-paper px-2.5 text-xs text-muted">
                 Sender always ignored
-                <button type="button" className="font-semibold text-teal hover:underline" onClick={() => alwaysIgnore(false)}>Undo</button>
+                <TextButton onClick={() => alwaysIgnore(false)}>Undo</TextButton>
               </span>
             ) : e.status === 'ignored' && (
-              <span role="status" title={`Mail from ${e.from_address} will never show in To do`} className="inline-flex h-8 items-center gap-2 rounded-lg border border-teal/40 bg-teal-soft pl-2.5 pr-1 text-xs font-medium text-ink">
+              <span role="status" title={`Mail from ${e.from_address} will never show in To do`} className="inline-flex h-8 items-center gap-2 rounded-lg border border-brand/40 bg-brand-soft pl-2.5 pr-1 text-xs font-medium text-ink">
                 Always ignore?
-                <Button size="sm" variant="primary" className="!h-6 !min-h-0 !px-2" onClick={() => alwaysIgnore(true)}>Yes</Button>
+                <Button size="sm" variant="primary" onClick={() => alwaysIgnore(true)}>Yes</Button>
               </span>
             ))}
-          </div>
-        </div>
-
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <ConversationTag email={e}/>
-          {e.resolved ?
-            <Button size="sm" onClick={()=>patch({resolved:false,following:true})}>Reopen conversation</Button> :
-            <>
-              <Button size="sm" onClick={()=>patch({following:!e.following})}>{e.following ? 'Unfollow conversation' : 'Follow conversation'}</Button>
-              {e.following && <Button size="sm" variant="ghost" onClick={()=>patch({resolved:true})}>Resolve conversation</Button>}
-            </>}
-          {e.reply_kind==='bounce' && <span className="text-sm text-muted">Check the address and review any scheduled chasers.</span>}
           {d.maintenance?.suggestions?.map(job=>
             <Button size="sm" key={job.id} onClick={()=>patch({linkProject:job.id})}>Link to {job.name}?</Button>)}
-          <div className="flex flex-wrap gap-1.5 empty:hidden">
-            {emailTags.includes('invoice') && (
-              <Button size="sm" variant="accent" disabled={extractingInvoice} onClick={extractInvoice}>
-                {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
-              </Button>
-            )}
-            {emailTags.includes('statement') && (
-              <Button size="sm" variant="accent" disabled={extractingStatement} onClick={extractStatement}>
-                {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
-              </Button>
-            )}
-          </div>
-          <div className="flex min-w-0 max-w-full flex-1 basis-40 justify-end">
-            <PropertySelect email={e} options={targets.data} onChange={patch} />
-          </div>
+          {emailTags.includes('invoice') && (
+            <Button size="sm" variant="primary" disabled={extractingInvoice} onClick={extractInvoice}>
+              {extractingInvoice ? 'Reading invoice…' : 'Extract invoice'}
+            </Button>
+          )}
+          {emailTags.includes('statement') && (
+            <Button size="sm" variant="primary" disabled={extractingStatement} onClick={extractStatement}>
+              {extractingStatement ? 'Queueing statement…' : 'Extract statement'}
+            </Button>
+          )}
         </div>
         <ErrorNotice error={targets.error} onRetry={targets.reload} />
         {e.needs_attention && !e.resolved && (
@@ -746,16 +813,16 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
             <Notice tone="success">
               Invoice saved for <strong>{invoiceSaved.invoice?.contact_name}</strong> (£{Number(invoiceSaved.invoice?.total_value || 0).toFixed(2)})
               {invoiceSaved.attached?.length > 0 && ` and ${invoiceSaved.attached.length} file${invoiceSaved.attached.length === 1 ? '' : 's'} attached to property`}.{' '}
-              <a className="underline" href="#/finance/invoices">Open Invoices →</a>
+              <a className="underline" href="#/finance/invoices">Open invoices</a>
             </Notice>
           </div>
         )}
         {statementResult && (
           <div className="mt-3">
             <Notice tone="success">
-              {statementResult.alreadyExists ? 'Statement already linked' : `Statement queued (${statementResult.lines?.length || 0} lines read)`}:{' '}
+              {statementResult.alreadyExists ? 'Already read as a rent statement' : `Read as a rent statement (${statementResult.lines?.length || 0} lines). Check it, then post it`}:{' '}
               <strong>{statementResult.statement?.filename || 'Agent statement'}</strong>.{' '}
-              <a className="underline" href={statementResult.url}>Review statement →</a>{' · '}
+              <a className="underline" href={statementResult.url}>Review statement</a>{' · '}
               <a className="underline" href="#/finance/statements">All statements</a>
             </Notice>
           </div>
@@ -792,6 +859,13 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
                 options={[{ value: '', label: 'Select property…' }, ...(targets.data?.properties || []).map((p) => ({ value: p.id, label: p.name }))]} />
             </div>
             <TextInput label="Description" value={proposedInvoice.description} onChange={(v) => setProposedInvoice({ ...proposedInvoice, description: v })} />
+            {proposedInvoice.lines.length>0 && <div className="rounded-lg bg-paper p-3 text-sm">
+              <strong>Invoice breakdown</strong>
+              {proposedInvoice.lines.map((l,i)=><div key={i} className="flex justify-between gap-2 py-1">
+                <span>{l.description}</span><span>£{l.amount.toFixed(2)}</span>
+              </div>)}
+              <Button size="sm" onClick={()=>setProposedInvoice({...proposedInvoice,lines:[]})}>Use total only</Button>
+            </div>}
             <TextArea label="Notes" rows={2} value={proposedInvoice.notes} onChange={(v) => setProposedInvoice({ ...proposedInvoice, notes: v })} />
             {proposedInvoice.attachments?.length > 0 && (
               <p className="text-xs text-muted">
@@ -802,6 +876,7 @@ function EmailDetail({ id, accounts, accountError, version, remindAt, onChanged 
         )}
       </Modal>
 
+      {addingTask && <CreateTaskModal email={e} onClose={() => setAddingTask(false)} onCreated={() => { detail.reload(); onChanged(); }} />}
       {addingContact && (
         <AddContactModal email={e} onClose={() => setAddingContact(false)}
           onSaved={() => { setAddingContact(false); detail.reload(); onChanged(); }} />
@@ -844,7 +919,7 @@ function AddContactModal({ email, onClose, onSaved }) {
   };
   return (
     <Modal open title="Add contact" onClose={onClose}
-      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="add-contact" disabled={busy || !form.name.trim()}>{busy ? 'Adding…' : 'Add Contact'}</Button></>}>
+      footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" type="submit" form="add-contact" disabled={busy || !form.name.trim()}>{busy ? 'Adding…' : 'Add contact'}</Button></>}>
       <form id="add-contact" className="space-y-3" onSubmit={save}>
         <ErrorNotice error={error} />
         <p className="break-words text-sm text-muted">{email.counterpart}</p>
@@ -859,34 +934,46 @@ function AddContactModal({ email, onClose, onSaved }) {
   );
 }
 
+const PLACES = [
+  { label: 'MY PROPERTIES', key: 'property_id', list: 'properties', path: 'property' },
+  { label: 'OPPORTUNITIES', key: 'deal_id', list: 'deals', path: 'deal' },
+  { label: 'PROSPECTS', key: 'candidate_id', list: 'candidates', path: 'deal-inbox' },
+];
+/** The property, deal or prospect an email is linked to: its name and page. */
+function placeOf(email, options) {
+  const group = PLACES.find(g => email[g.key]);
+  if (!group) return null;
+  const id = email[group.key];
+  const row = options?.[group.list]?.find(r => r.id === id);
+  return { id, name: row ? targetName(row) : email.property_name || 'Linked listing',
+    href: '#/' + group.path + '/' + encodeURIComponent(id) + (group.key === 'property_id' ? '/activity' : '') };
+}
+
 function PropertySelect({ email, options, onChange }) {
-  const groups = [
-    { label: 'MY PROPERTIES', key: 'property_id', rows: options?.properties, path: 'property' },
-    { label: 'OPPORTUNITIES', key: 'deal_id', rows: options?.deals, path: 'deal' },
-    { label: 'PROSPECTS', key: 'candidate_id', rows: options?.candidates, path: 'deal-inbox' },
-  ];
+  const groups = PLACES.map(g => ({ ...g, rows: options?.[g.list] }));
   const current = groups.find(g => email[g.key]);
-  const id = current && email[current.key];
+  const place = placeOf(email, options);
+  const id = place?.id;
   const select = value => {
     const group = groups.find(g => value.startsWith(g.key + ':'));
     onChange(group ? { [group.key]: value.slice(group.key.length + 1) } : { property_id: null });
   };
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5">
-      <select aria-label="Property" value={current ? current.key + ':' + id : ''} disabled={!options}
+    <span className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
+      <Picker size="sm" aria-label="Property" value={current ? current.key + ':' + id : ''} disabled={!options}
         onChange={ev => select(ev.target.value)}
-        className="h-7 min-w-0 max-w-[220px] rounded-md border border-line bg-white px-2 text-xs text-ink focus:border-teal focus:outline-none">
+        className="min-w-0 flex-1 sm:max-w-[220px]">
         {groups.map(g => (
           <optgroup key={g.key} label={g.label}>
             {g.rows?.map(row => <option key={row.id} value={g.key + ':' + row.id}>{targetName(row)}</option>)}
             {g === current && !g.rows?.some(row => row.id === id) &&
-              <option value={g.key + ':' + id}>{email.property_name || 'Linked listing'}</option>}
+              <option value={g.key + ':' + id}>{place.name}</option>}
           </optgroup>
         ))}
         <option value="">No property</option>
-      </select>
-      {current && <a className="whitespace-nowrap text-xs font-medium text-teal hover:underline"
-        href={'#/' + current.path + '/' + encodeURIComponent(id) + (current.key === 'property_id' ? '/activity' : '')}>Open</a>}
+      </Picker>
+      {current && <a className="whitespace-nowrap text-xs font-medium text-brand hover:underline"
+        href={place.href}>Open</a>}
     </span>
   );
 }
@@ -900,7 +987,7 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
     return (
       <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-paper px-3 py-2 text-sm">
         <Tag tone="warning">Maintenance</Tag>
-        {projects.map((p) => <a key={p.id} className="text-teal underline" href={`#/project/${p.id}`}>{p.name}</a>)}
+        {projects.map((p) => <a key={p.id} className="text-brand underline" href={`#/project/${p.id}`}>{p.name}</a>)}
       </div>
     );
   }
@@ -919,7 +1006,7 @@ function MaintenanceBar({ email, maintenance, onCreated }) {
     }
   };
   return (
-    <div className="mt-3 rounded-lg bg-lime-soft px-3 py-2 text-sm">
+    <div className="mt-3 rounded-lg bg-brand-soft px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>Looks like maintenance <span className="text-muted">({maintenance.words.slice(0, 3).join(', ')})</span></span>
         <Button size="sm" variant="primary" disabled={busy || !email.property_id} onClick={create}>{busy ? 'Creating…' : 'Create maintenance task'}</Button>
@@ -971,7 +1058,7 @@ function DraftCard({ email, accounts, draft, onChanged }) {
             onChange={v => { setSender(v); setSaved(false); }} disabled={!!busy}
             options={[...(!mailbox ? [{ value:'', label:'Choose a sending inbox…' }] : []),
               ...accounts.map(a => ({ value:a.address, label:a.label ? a.label+' · '+a.address : a.address }))]} />}
-          {accounts?.length === 0 && <a className="text-xs text-teal sm:col-span-2" href="#/settings/email">
+          {accounts?.length === 0 && <a className="text-xs text-brand sm:col-span-2" href="#/settings/email">
             Add sending inboxes in Settings › Email{!draft.from_mailbox && (email.mailbox ? ' · Using '+email.mailbox : ' · Using the default sender')}
           </a>}
           <TextInput label="To" value={form.to} onChange={(v) => { setForm({ ...form, to: v }); setSaved(false); }} />

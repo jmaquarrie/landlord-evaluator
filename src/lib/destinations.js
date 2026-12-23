@@ -1,0 +1,46 @@
+// Where every page lives: five places for the work itself, then people and automations. Ask is a
+// button on every page, so it has no place in the menu.
+// The sidebar, phone menu, bottom bar, section bars and breadcrumbs all follow this one list.
+export const DESTINATIONS = [
+  { label: null, ids: ['today'] },
+  { label: 'Inbox', ids: ['email', 'calls', 'viewings', 'scan'] },
+  { label: 'Portfolio', ids: ['portfolio', 'deals', 'areas', 'rental-rules'] },
+  { label: 'Work', ids: ['projects'] },
+  { label: 'Finance', ids: ['finance', 'finance-transactions', 'finance-reports', 'finance-borrowing', 'finance-suppliers'] },
+  { label: 'Contacts', ids: ['contacts', 'companies', 'owners'], secondary: true },
+  { label: 'Automations', ids: ['recipes', 'workflows', 'workshop'], secondary: true },
+];
+
+/** Pages reached from inside another one count as that page. */
+const PART_OF = {
+  'deal-inbox': 'deals', rents: 'areas', dashboards: 'finance-reports', reports: 'finance-reports', growth: 'finance-borrowing',
+  call: 'recipes', engagement: 'recipes',
+};
+
+/** The page in the menu that this one belongs to. */
+export const menuPage = (id) => PART_OF[id] || id;
+
+/** The destination a page belongs to, or null for Today, Ask, History and Settings. */
+export function destinationOf(id) {
+  return DESTINATIONS.find((d) => d.label && d.ids.includes(menuPage(id))) || null;
+}
+
+/**
+ * Which bottom bar button to light up. A page without its own button lights the first button
+ * from the same destination.
+ */
+export function activeTab(tabIds, active) {
+  if (tabIds.includes(active)) return active;
+  const home = destinationOf(active);
+  return home ? tabIds.find((id) => destinationOf(id) === home) || null : null;
+}
+
+// Menus people arranged before: which pages a group that has gone held.
+export const EARLIER_GROUPS = {
+  Deals: ['deals'],
+  Research: ['areas'],
+  Deliver: ['projects', 'recipes'],
+  Manage: ['portfolio'],
+  Relationships: ['contacts', 'companies'],
+  Assistant: ['workshop', 'workflows'],
+};

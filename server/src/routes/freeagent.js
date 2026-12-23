@@ -43,7 +43,7 @@ export default async function freeagentRoutes(app, { db, cfg = freeagentConfig()
 
   app.get('/api/freeagent/status', async () => {
     const rows = (await db.query(
-      `SELECT c.entity_id, c.environment, c.company_name, c.company_type, c.connected_at, c.last_sync_at, c.last_error,
+      `SELECT c.entity_id, c.environment, c.company_name, c.company_type, c.connected_at, c.last_sync_at, c.last_error, c.books_note,
               (SELECT count(*)::int FROM bank_transactions t WHERE t.entity_id = c.entity_id AND t.match_status = 'unmatched' AND t.amount > 0) AS unmatched_in
          FROM freeagent_connections c`,
     )).rows;

@@ -3,10 +3,14 @@
 @tailwind utilities;
 
 :root {
-  --surface-canvas: #f7f8fa;
-  --surface-card: #ffffff;
-  --surface-sidebar: #11161c;
-  --border-subtle: #e6eaf0;
+  /* The defaults. src/lib/appearance.js sets these from Settings › Appearance. */
+  --brand: 194 65 12;
+  --brand-soft: 255 240 234;
+  --brand-bright: 255 122 89;
+  --menu: 17 22 28;
+  --menu-soft: 26 34 43;
+  --font-body: Geist, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-heading: "Bricolage Grotesque", Geist, ui-sans-serif, system-ui, sans-serif;
 }
 
 html,
@@ -22,7 +26,47 @@ html {
 }
 
 body {
-  @apply bg-paper text-ink font-sans text-[13.5px] leading-snug;
+  @apply bg-paper text-ink font-sans text-sm leading-snug;
+}
+
+@layer components {
+  /* Surfaces. panel: a card. panel-inset: a box or row inside one. panel-pop: floats over the page. */
+  .panel {
+    @apply rounded-xl border border-line bg-white shadow-card;
+  }
+  .panel-inset {
+    @apply rounded-lg border border-line bg-white;
+  }
+  .panel-pop {
+    @apply rounded-xl border border-line bg-white shadow-float;
+  }
+
+  /* DataTable. :where keeps these weak, so a cell can still set its own padding or alignment. */
+  .data-table {
+    @apply w-full text-sm;
+  }
+  :where(.data-table) :where(th, td) {
+    padding: 0.4375rem 0.75rem;
+  }
+  :where(.data-table) :where(th) {
+    text-align: inherit;
+    font-weight: 600;
+  }
+  :where(.data-table:not(.table-flush) > thead > tr) {
+    background: rgb(247 248 250 / 0.7);
+  }
+  :where(.data-table > tbody > tr, .data-table > tfoot > tr) {
+    border-top: 1px solid theme('colors.line');
+  }
+  :where(.table-flush > * > tr) > :where(:first-child) {
+    padding-left: 0;
+  }
+  :where(.table-flush > * > tr) > :where(:last-child) {
+    padding-right: 0;
+  }
+  :where(.table-tight) :where(th, td) {
+    padding: 0.25rem;
+  }
 }
 
 /* Crisp compact scrollbars on desktop */
@@ -124,7 +168,7 @@ body {
 /* Keep focus visible below the sticky navigation. */
 html { scroll-padding-top: 3.5rem; }
 :where(a, button, [tabindex="0"]):focus-visible {
-  outline: 2px solid #0F8A6C;
+  outline: 2px solid rgb(var(--brand));
   outline-offset: -2px;
 }
 @media (max-width: 639px) {
@@ -138,18 +182,80 @@ html { scroll-padding-top: 3.5rem; }
   [role="dialog"] :is(form, fieldset, label, .grid > *) { min-width: 0; }
 }
 
+/* A field in a table keeps a readable width; the table scrolls instead. */
+.data-table td > :is(input:not([type="checkbox"], [type="radio"]), select) {
+  min-width: 6rem;
+}
+.data-table td > input[type="date"] {
+  min-width: 8.5rem;
+}
+
 [data-folded="true"] > :not(:first-child) { display: none; }
 [data-folded="true"] > :first-child { margin-bottom: 0; }
 
-/* Status bubbles beside header buttons are as tall as the buttons (F-253). Phones keep them small. */
-@media (min-width: 640px) {
-  .action-row .chip {
-    height: 2rem;
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
-    font-size: 12px;
-    line-height: 1;
-  }
+/* Every status, tag and count bubble is this one size. Screens choose only its colours. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 1.25rem;
+  padding: 0 0.5rem;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+/* A flex box can't end long text with "…". */
+.chip.truncate {
+  display: inline-block;
+  line-height: 1.25rem;
+}
+/* Buttons inside one never make it taller. Their press area is bigger than they look. */
+.chip > .icon-button {
+  position: relative;
+  height: 1rem;
+  width: 1rem;
+}
+.chip > .icon-button:last-child {
+  margin-right: -0.25rem;
+}
+.chip > .icon-button::after {
+  content: '';
+  position: absolute;
+  inset: -0.5rem -0.25rem;
+}
+
+/* Anything that folds open in text: one arrow, one weight. */
+summary {
+  cursor: pointer;
+  font-weight: 500;
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary:hover {
+  color: rgb(var(--brand));
+}
+summary::before {
+  content: '';
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.375rem;
+  vertical-align: -0.1em;
+  background: currentColor;
+  opacity: 0.7;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 4 4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 4 4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform 0.15s;
+}
+details[open] > summary::before {
+  transform: rotate(90deg);
 }
 
 /* One look for every Actions dropdown (F-248, F-250): borderless rows, the same text size. */
@@ -169,7 +275,7 @@ html { scroll-padding-top: 3.5rem; }
   background: transparent;
   box-shadow: none;
   padding: 0.5rem 0.625rem;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 500;
   line-height: 1.25;
   color: theme('colors.ink.DEFAULT');
@@ -186,13 +292,17 @@ html { scroll-padding-top: 3.5rem; }
 .action-menu > button.text-rose-700 {
   color: theme('colors.rose.700');
 }
+.action-menu > button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
 .action-menu > hr {
   margin: 0.25rem 0;
 }
 
 /* Every table header reads the same, whichever page drew it. */
 table > thead th {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.025em;
   text-transform: uppercase;
@@ -202,4 +312,11 @@ table > thead th button {
   font: inherit;
   letter-spacing: inherit;
   text-transform: inherit;
+}
+
+@media (max-width: 1023px) {
+  html:has([role="dialog"]), body:has([role="dialog"]) { touch-action: pan-y; overflow: hidden; overscroll-behavior: none; }
+  .modal-overlay, [role="dialog"] { touch-action: pan-y; overscroll-behavior: contain; overflow-x: clip; }
+  [role="dialog"] :is(.overflow-auto, .overflow-x-auto) { overflow-x: hidden; }
+  [role="dialog"] :is(input,select,textarea) { font-size: max(16px, 1em); max-width: 100%; }
 }

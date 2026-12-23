@@ -1,6 +1,6 @@
 // One place that turns a saved deal into every number the screens show.
 import { mergeAssumptions } from './defaults.js';
-import { calcBrr, dealScore, holdYear, maxOffer, project } from './finance/deal.js';
+import { PURCHASE_MODES, calcBrr, dealScore, holdYear, maxOffer, project } from './finance/deal.js';
 import { applyStrategy } from './finance/strategy.js';
 import { ceilingCheck } from './evidence.js';
 import { postcodeSector } from './evidence.js';
@@ -18,9 +18,9 @@ export function dealInputs(deal, option) {
     const n = Number(val);
     return Number.isFinite(n) ? Math.max(0, n) : null;
   };
-  const explicitMode = option?.purchaseMode === 'mortgage' || option?.purchaseMode === 'refinance'
+  const explicitMode = PURCHASE_MODES.includes(option?.purchaseMode)
     ? option.purchaseMode
-    : (deal.purchaseMode === 'mortgage' || deal.purchaseMode === 'refinance' ? deal.purchaseMode : null);
+    : (PURCHASE_MODES.includes(deal.purchaseMode) ? deal.purchaseMode : null);
   const srcMonths = parseMonths(src.monthsToRefi);
   const dealMonths = parseMonths(deal.monthsToRefi);
   const resolvedMonths = srcMonths !== null ? srcMonths : (dealMonths !== null ? dealMonths : 6);
@@ -30,8 +30,10 @@ export function dealInputs(deal, option) {
     refurbCost: Number(src.refurbCost) || 0,
     arv: Number(src.arv) || 0,
     rent: Number(src.rent) || 0,
+    mortgageDeposit: deal.mortgageDeposit,
+    ...(purchaseMode === 'remortgage' ? { earlyRepaymentPct: Number(deal.earlyRepaymentPct) || 0 } : {}),
     purchaseMode,
-    monthsToRefi: purchaseMode === 'mortgage' ? 0 : resolvedMonths,
+    monthsToRefi: purchaseMode === 'mortgage' ? 0 : purchaseMode === 'remortgage' ? resolvedMonths || 6 : resolvedMonths,
     serviceCharge: Number(deal.serviceCharge) || 0,
     nation: deal.nation,
   };
@@ -91,7 +93,9 @@ export function analyseDeal(deal, A, buyBox, { option } = {}) {
     y1,
     monthly,
     grossYield,
-    maxOffer: maxOffer(inputs, DA, target),
+    // A target for money left in only gives a price when a refinance hands money back. Without one it would
+    // cap your whole deposit, works and tax, and the answer (say £11,000) looks like a price for the property.
+    maxOffer: brr.directMortgage ? null : maxOffer(inputs, DA, target),
     ceiling,
     score,
     checks,

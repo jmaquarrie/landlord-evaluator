@@ -1,72 +1,62 @@
 // Finance > Profit and loss: per property, per entity, per person (Self Assessment share) and
 // the MTD quarterly figures. Server: server/src/domain/reports.js.
 import { useState } from 'react';
-import { Button, Card, Notice, Tag, cx, Stat } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, cx, Segmented, Stat, DataTable, Input } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityDot, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
 import { todayIso } from '../format.js';
+import { shortDate } from '../../lib/format.js';
 import { FreeAgentPnl } from './Invoices.jsx';
 
 const gbp = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Number(n)).toLocaleString('en-GB', { maximumFractionDigits: 0 })}`);
-const currentStart = () => {
-  const t = todayIso();
-  return t.slice(5) >= '04-06' ? Number(t.slice(0, 4)) : Number(t.slice(0, 4)) - 1;
-};
-const label = (y) => `${y}/${String(y + 1).slice(2)}`;
 
-// Income less every cost, finance included, to compare with FreeAgent's operating profit.
-const appProfitOf = (r, entityId) => {
-  const t = entityId && r?.entities?.find((e) => e.entity_id === entityId)?.totals;
-  return t ? Math.round((t.income - t.expenses - t.financeCosts) * 100) / 100 : null;
-};
-
-export function ProfitAndLoss({ filter }) {
+export function ProfitAndLoss({ filter,period }) {
   const session = useSession();
-  const [year, setYear] = useState(currentStart());
-  const query = { tax_year: year, ...filter };
+  const {from,to,key} = period;
+  const year = key.length===4 ? key : null;
+  const query = { from,to,...filter };
+  const [split,setSplit] = useState('month');
   const pnl = useLoad(() => api.get('/api/reports/pnl', query), JSON.stringify(query));
-  const mtd = useLoad(() => (session.isOwner && !filter.entity_id ? api.get('/api/reports/mtd', { tax_year: year }) : Promise.resolve(null)), `mtd${year}${filter.entity_id || ''}`);
+  const mtd = useLoad(() => (year && session.isOwner && !filter.entity_id ? api.get('/api/reports/mtd', { tax_year: year }) : Promise.resolve(null)), `mtd${year}${filter.entity_id || ''}`);
   const [error, setError] = useState(null);
-  const years = [currentStart() + 1, currentStart(), currentStart() - 1, currentStart() - 2, currentStart() - 3];
-
   const csv = () => openFile(`/api/reports/pnl.csv?${new URLSearchParams(Object.entries(query).filter(([, v]) => v))}`).catch(setError);
 
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Tax year">
-          {years.map((y) => (
-            <button key={y} type="button" aria-pressed={y === year} onClick={() => setYear(y)}
-              className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', y === year ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink')}>
-              {label(y)}
-            </button>
-          ))}
-        </div>
+        <Segmented label="Profit breakdown" value={split} onChange={setSplit}
+          options={[{value:'month',label:'Monthly'},{value:'quarter',label:'Quarterly'}]}/>
         <Button size="sm" onClick={csv}>Download CSV</Button>
       </div>
       <ErrorNotice error={error} />
       {session.isOwner && (
-        <FreeAgentPnl key={filter.entity_id || 'all'} entityId={filter.entity_id || null} from={`${year}-04-06`} to={`${year + 1}-04-05`}
-          appProfit={appProfitOf(pnl.data, filter.entity_id)} />
+        <FreeAgentPnl key={filter.entity_id || 'all'} entityId={filter.entity_id || null} from={from} to={to} report={pnl.data} onSynced={() => { pnl.reload(); mtd.reload(); }} />
       )}
-      {pnl.loading ? <Loading /> : pnl.error ? <ErrorNotice error={pnl.error} onRetry={pnl.reload} /> : <Report r={pnl.data} />}
+      {pnl.loading ? <Loading /> : pnl.error ? <ErrorNotice error={pnl.error} onRetry={pnl.reload} /> : <Report r={pnl.data} split={split} />}
       {mtd.data && <Mtd m={mtd.data} />}
       <p className="text-xs text-muted">Working figures, not tax advice. Tax year 6 April to 5 April.</p>
     </div>
   );
 }
 
-function Report({ r }) {
+function Report({ r, split }) {
   const fin = r.financeCategories.join(', ');
   return (
     <>
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <Big dark label={`Income ${r.label}`} value={gbp(r.household.income)} />
-        <Big label="Running costs" value={gbp(r.household.expenses)} hint="Revenue costs, before finance" />
-        <Big label="Finance costs" value={gbp(r.household.financeCosts)} hint={fin} />
-        <Big label="Profit" value={gbp(r.household.profit)} hint={`Capital spend ${gbp(r.household.capital)} kept out`} />
+        <Big detail={'Revenue received · '+r.entities.map(e=>e.name+' '+gbp(e.totals.income)).join(' + ')} dark label="Income" value={gbp(r.household.income)} />
+        <Big detail={'Revenue spending '+gbp(r.household.expenses+r.household.financeCosts)+' less finance '+gbp(r.household.financeCosts)} label="Running costs" value={gbp(r.household.expenses)} hint="Before finance costs" />
+        <Big detail={'Revenue spending in '+fin} label="Finance costs" value={gbp(r.household.financeCosts)} hint={fin} />
+        <Big detail={`${gbp(r.household.income)} income − ${gbp(r.household.expenses)} running costs − ${gbp(r.household.financeCosts)} finance`} label="Profit" value={gbp(r.household.profit)} hint={`Capital spend ${gbp(r.household.capital)} kept out`} />
       </div>
+      <Card padded={false}>
+        <TableHeader title={split==='month'?'Monthly breakdown':'Tax quarter breakdown'} subtitle="Only dates inside the selected period are included"/>
+        <Table rows={r.breakdown[split]} rowKey={p=>p.label} columns={[
+          {key:'label',label:'Period',render:p=>/^\d{4}-\d{2}$/.test(p.label)?shortDate(p.label+'-01'):p.label},
+          ...Object.entries({income:'Income',expenses:'Running costs',financeCosts:'Finance',profit:'Profit'}).map(([key,label])=>({key,label,align:'right',render:p=>gbp(p[key])}))
+        ]}/>
+      </Card>
       {r.unattributed.length > 0 && <Notice tone="warning">No shares recorded for {r.unattributed.join(', ')}, so their profit isn't split between people yet. Add shares on the entity page.</Notice>}
       {r.entities.filter((e) => e.properties.length).map((e) => (
         <Card key={e.entity_id} padded={false}>
@@ -106,41 +96,52 @@ function Report({ r }) {
 function Mtd({ m }) {
   return (
     <Card padded={false}>
-      <TableHeader title={`Making Tax Digital, ${m.taxYear}`} info="To check FreeAgent's quarterly updates" />
+      <TableHeader title={`Making Tax Digital, ${m.taxYear}`} subtitle="Each person's share, added up from 6 April to the end of each quarter" info="From your FreeAgent figures and each person's share. Use it to check FreeAgent's quarterly updates" />
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <DataTable>
           <thead>
-            <tr className="border-b border-line bg-paper/60 text-left text-xs text-muted">
-              <th className="px-4 py-2.5 font-medium">Person</th>
-              {m.quarters.map((q) => <th key={q.q} className="px-4 py-2.5 text-right font-medium">Q{q.q} to {q.to.slice(8)}/{q.to.slice(5, 7)}</th>)}
-              <th className="px-4 py-2.5 font-medium">MTD from {m.qualifying[0]?.appliesFromTaxYear || ''}</th>
+            <tr>
+              <th>Person</th>
+              {m.quarters.map((q) => <th key={q.q} className="text-right">Q{q.q} to {q.to.slice(8)}/{q.to.slice(5, 7)}</th>)}
+              <th>MTD from {m.qualifying[0]?.appliesFromTaxYear || ''}</th>
             </tr>
           </thead>
           <tbody>
             {m.qualifying.map((p) => (
-              <tr key={p.person_id} className="border-b border-line last:border-b-0">
-                <td className="px-4 py-3 font-medium">{p.name}</td>
+              <tr key={p.person_id}>
+                <td><div className="font-medium">{p.name}</div><div className="text-xs text-muted">{p.shares.map((s) => `${s.name} ${Math.round(s.share * 1000) / 10}%`).join(' · ')}</div></td>
                 {m.quarters.map((q) => {
                   const x = q.persons.find((y) => y.person_id === p.person_id);
-                  return <td key={q.q} className="px-4 py-3 text-right tabular-nums">{gbp(x?.income)}<div className="text-xs text-muted">costs {gbp((x?.expenses || 0) + (x?.financeCosts || 0))}</div></td>;
+                  return <td key={q.q} className="text-right tabular-nums">{!q.started ? <span className="text-muted">Not yet</span> : <>{gbp(x?.income ?? 0)}<div className="text-xs text-muted">costs {gbp((x?.expenses || 0) + (x?.financeCosts || 0))}</div></>}</td>;
                 })}
-                <td className="px-4 py-3">
+                <td>
                   <Tag tone={p.overThreshold ? 'warning' : 'neutral'}>{p.overThreshold ? 'Over' : 'Under'} {gbp(p.threshold)}</Tag>
                   <div className="mt-1 text-xs text-muted">Property income only</div>
                 </td>
               </tr>
             ))}
           </tbody>
-        </table>
-        {!m.qualifying.length && <p className="px-3 sm:px-4 py-5 text-sm text-muted">No personally held property income this year.</p>}
+        </DataTable>
+        {!m.qualifying.length && <p className="px-3 sm:px-4 py-5 text-sm text-muted">Nobody to show: no personally held property has ownership shares.</p>}
       </div>
+      {(m.noShares.length > 0 || m.sharesFrom.length > 0 || m.companies.length > 0) && (
+        <div className="space-y-1 border-t border-line px-3 py-3 text-xs text-muted sm:px-4">
+          {m.noShares.length > 0 && <p>Left out: {m.noShares.join(', ')} has no ownership shares. <a className="text-brand hover:underline" href="#/owners">Add them</a></p>}
+          {m.sharesFrom.map((s) => <p key={s.name}>{s.name}: shares are recorded from {shortDate(s.from)}, so those are used for earlier quarters.</p>)}
+          {m.companies.length > 0 && <p>{m.companies.join(', ')}: taxed as a company, so not part of this.</p>}
+        </div>
+      )}
     </Card>
   );
 }
 
 /** Same look as Stat on every page. */
-function Big(props) {
-  return <Stat {...props} />;
+function Big({detail,...props}) {
+  if (!detail) return <Stat {...props} />;
+  return <div tabIndex={0} className="group relative min-w-0">
+    <Stat {...props} />
+    <div role="tooltip" className="absolute inset-x-0 top-full z-20 hidden rounded-lg bg-ink p-3 text-xs text-white shadow-lg group-hover:block group-focus:block">{detail}</div>
+  </div>;
 }
 
 /** Finance > Net worth: value, borrowing, cash and equity per entity and per person. */
@@ -156,7 +157,7 @@ export function NetWorth({ filter }) {
   return (
     <div className="space-y-3 sm:space-y-4">
       <label className="flex items-center gap-2 text-sm text-muted">As at
-        <input type="date" className="h-9 rounded-lg border border-line bg-white px-2 text-ink" value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
+        <Input type="date"  value={at} onChange={(e) => e.target.value && setAt(e.target.value)} />
       </label>
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <Big dark label="Equity" value={gbp(r.household.equity)} hint="Value − borrowing + cash" />

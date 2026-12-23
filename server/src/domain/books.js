@@ -1,7 +1,7 @@
 // The books, as FreeAgent has them: lines by month, category and property, bank balances and
 // what is still to explain in FreeAgent. Feeds Finance > Overview, Finance > Transactions and
 // Dashboards. For entities not connected to FreeAgent, the app's own ledger lines are used.
-import { booksEntities, booksLines } from './freeagentMirror.js';
+import { booksEntities, booksLines, isIncome } from './freeagentMirror.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
@@ -9,7 +9,7 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
   const ids = entityIds || (await db.query('SELECT id FROM entities')).rows.map((r) => r.id);
   const connected = await booksEntities(db);
   const lines = ids.length ? booksLines((await db.query(
-    `SELECT l.id, l.entity_id, l.property_id, l.date, l.amount, l.category, l.capital_or_revenue, l.source, l.description, p.name AS property_name
+    `SELECT l.id, l.entity_id, l.property_id, l.date, l.amount, l.category, l.capital_or_revenue, l.source, l.description, l.flow, p.name AS property_name
        FROM ledger_lines l LEFT JOIN properties p ON p.id = l.property_id
       WHERE l.date >= $1 AND l.date <= $2 AND l.entity_id = ANY($3) ORDER BY l.date DESC`,
     [from, to, ids],
@@ -36,7 +36,7 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
       if (m) m.capital += -amt;
       continue;
     }
-    if (amt >= 0) {
+    if (isIncome(l)) {
       income += amt;
       p.income += amt;
       if (m) m.income += amt;
@@ -57,7 +57,7 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
       WHERE entity_id = ANY($1) AND coalesce(unexplained_amount, 0) <> 0`, [ids],
   )).rows[0] : { n: 0, total: 0 };
   const sync = ids.length ? (await db.query(
-    'SELECT entity_id, company_name, last_sync_at, last_error, subdomain FROM freeagent_connections WHERE entity_id = ANY($1)', [ids],
+    'SELECT entity_id, company_name, last_sync_at, last_error, books_note, subdomain FROM freeagent_connections WHERE entity_id = ANY($1)', [ids],
   )).rows : [];
   return {
     from,
@@ -73,8 +73,9 @@ export async function booksReport(db, { from, to, entityIds, detail, propertyId 
     bank: bank.map((b) => ({ ...b, current_balance: b.current_balance == null ? null : Number(b.current_balance) })),
     unexplained: { count: unexplained.n, total: round2(Number(unexplained.total)) },
     lineCount: lines.length,
+    ...(detail==='property' && propertyId && {lines:lines.filter(l=>l.property_id===propertyId)}),
     ...(['income','costs'].includes(detail) && {lines:lines.filter(l=>
-      (!propertyId || l.property_id===propertyId) && l.capital_or_revenue!=='capital' && (Number(l.amount)>=0)===(detail==='income'))}),
+      (!propertyId || l.property_id===propertyId) && l.capital_or_revenue!=='capital' && isIncome(l)===(detail==='income'))}),
   };
 }
 

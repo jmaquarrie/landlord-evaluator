@@ -1,6 +1,8 @@
 // Documents and photos on any record: POST multipart to /api/attachments/:recordType/:recordId.
 // Files are stored on local disk (ATTACHMENTS_DIR) and, when switched on, copied to Google Drive
 // (server/src/domain/storage.js).
+//   POST /api/attachments/:recordType/:recordId/link { url, name? }  keep a web address with the files
+//   PATCH /api/attachments/file/:id { filename, tags }  rename (the file itself is untouched)
 //   POST /api/attachments/:recordType/:recordId/drive { files: [{ id }] }  attach files picked in Google Drive (owner)
 import { createReadStream } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
@@ -17,7 +19,9 @@ import { indexAttachment } from '../domain/documents.js';
 // Files follow their record: you can see a file if you can see the record it's on.
 async function checkRecord(db, req, recordType, recordId, mode) {
   // Files from a sender who isn't in Contacts stay on the email, which only the owner can see.
-  if (recordType === 'email') return requireOwner(accessOf(req));
+  // The same goes for a scan nobody has filed yet.
+  // And for files in an Ask chat.
+  if (['email', 'capture', 'chat'].includes(recordType)) return requireOwner(accessOf(req));
   if (!RECORD_TYPES.includes(recordType)) throw badRequest(`record type must be one of: ${RECORD_TYPES.join(', ')}`);
   const access = accessOf(req);
   if (access.isOwner) return;
@@ -26,6 +30,7 @@ async function checkRecord(db, req, recordType, recordId, mode) {
   await assertCan(db, resource(path), access, row, mode);
 }
 
+const READ_WAIT_MS = 5000;
 const safeName = (name) => path.basename(name || 'file').replace(/[^\w.\- ]+/g, '_').slice(0, 200) || 'file';
 
 import { createStorage } from '../domain/storage.js';
@@ -36,7 +41,7 @@ export default async function attachmentRoutes(app, { db, attachmentsDir, storag
   app.get('/api/attachments/:recordType/:recordId', async (req) => {
     await checkRecord(db, req, req.params.recordType, req.params.recordId, 'read');
     return (await db.query(
-      'SELECT id, record_type, record_id, filename, mime, size, storage, storage_key, tags, created_at, text_status, drive_file_id FROM attachments WHERE record_type = $1 AND record_id = $2 ORDER BY created_at DESC',
+      'SELECT id, record_type, record_id, filename, mime, size, storage, storage_key, tags, created_at, text_status, drive_file_id, link_url FROM attachments WHERE record_type = $1 AND record_id = $2 ORDER BY created_at DESC',
       [req.params.recordType, req.params.recordId],
     )).rows;
   });
@@ -44,6 +49,8 @@ export default async function attachmentRoutes(app, { db, attachmentsDir, storag
   app.post('/api/attachments/:recordType/:recordId', async (req, reply) => {
     const { recordType, recordId } = req.params;
     await checkRecord(db, req, recordType, recordId, 'write');
+    // A chat claims its files when the message is sent (domain/assistantFiles.js).
+    if (recordType === 'chat' && recordId !== 'pending') throw badRequest('Send the file with a message');
     const tags = String(req.query.tags || '').split(',').map((t) => t.trim()).filter(Boolean);
     const saved = [];
     for await (const part of req.files()) {
@@ -95,13 +102,39 @@ export default async function attachmentRoutes(app, { db, attachmentsDir, storag
       await audit(db, { actor: actorOf(req), action: 'attach', recordType, recordId, after: { ...rows[0], from: 'google-drive' } });
       const { search: _s, text_content: _t, ...row } = rows[0];
       // Google Docs/Sheets can't be downloaded as-is; they stay as links without searchable text.
-      row.text_status = /^application\/vnd\.google-apps/.test(meta.mimeType || '') ? 'no_text'
-        : await indexAttachment(db, storage, rows[0], { ocrNow: false }).catch(() => 'no_text');
-      if (row.text_status !== 'ocr_pending') await storage.tidy({ ...rows[0], text_status: row.text_status }).catch(() => {});
+      // Reading a big file carries on after the reply: the file is already attached.
+      if (/^application\/vnd\.google-apps/.test(meta.mimeType || '') || !storage.readable(meta)) row.text_status = 'no_text';
+      else {
+        const reading = indexAttachment(db, storage, rows[0], { ocrNow: false })
+          .then(async (status) => { if (status !== 'ocr_pending') await storage.tidy({ ...rows[0], text_status: status }); return status; })
+          .catch((err) => { req.log.error(err); return 'no_text'; });
+        row.text_status = await Promise.race([reading, new Promise((done) => { setTimeout(() => done(null), READ_WAIT_MS).unref(); })]);
+      }
       saved.push(row);
     }
     reply.code(201);
     return saved;
+  });
+
+  app.post('/api/attachments/:recordType/:recordId/link', async (req, reply) => {
+    const { recordType, recordId } = req.params;
+    await checkRecord(db, req, recordType, recordId, 'write');
+    const raw = String(req.body?.url || '').trim();
+    const full = /^[a-z][a-z\d+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+    const url = URL.canParse(full) ? new URL(full) : null;
+    if (!url || !['http:', 'https:'].includes(url.protocol) || !url.hostname.includes('.') || url.href.length > 2000) throw badRequest('Enter a web address, such as https://example.com/file');
+    const name = String(req.body?.name || '').trim().slice(0, 200) || (url.hostname + url.pathname).replace(/\/$/, '').slice(0, 200);
+    const tags = Array.isArray(req.body?.tags) ? req.body.tags.map(String).slice(0, 20) : [];
+    const id = newId();
+    const row = (await db.query(
+      `INSERT INTO attachments (id, record_type, record_id, filename, mime, storage, storage_key, tags, link_url, local_copy, text_status, search)
+       VALUES ($1, $2, $3, $4, 'text/uri-list', 'link', $5, $6, $7, false, 'link', to_tsvector('english', $4)) RETURNING *`,
+      [id, recordType, recordId, name, `link/${id}`, tags, url.href],
+    )).rows[0];
+    await audit(db, { actor: actorOf(req), action: 'attach', recordType, recordId, after: row });
+    const { search: _s, text_content: _t, ...out } = row;
+    reply.code(201);
+    return out;
   });
 
   const load = async (req, mode) => {
@@ -116,6 +149,31 @@ export default async function attachmentRoutes(app, { db, attachmentsDir, storag
     reply.header('content-type', row.mime || 'application/octet-stream');
     reply.header('content-disposition', `inline; filename="${row.filename.replace(/"/g, '')}"`);
     return reply.send(createReadStream(await storage.localFile(row)));
+  });
+
+  app.patch('/api/attachments/file/:id', async (req) => {
+    const row = await load(req, 'write');
+    const link = ['link', 'gdrive-folder'].includes(row.storage);
+    let name = row.filename;
+    if (req.body?.filename !== undefined) {
+      name = String(req.body.filename).trim().slice(0, 200);
+      if (!name) throw badRequest('Enter a name');
+      if (!link) {
+        name = safeName(name);
+        // Without its ending the file would not open.
+        const ext = path.extname(row.filename);
+        if (ext && path.extname(name).toLowerCase() !== ext.toLowerCase()) name += ext;
+      }
+    }
+    const tags = Array.isArray(req.body?.tags) ? [...new Set(req.body.tags.map((t) => String(t).trim()).filter(Boolean))].slice(0, 20) : row.tags;
+    const after = (await db.query(
+      `UPDATE attachments SET filename = $2, tags = $3,
+         search = setweight(to_tsvector('english', $4), 'A') || to_tsvector('english', coalesce(text_content, '')) WHERE id = $1 RETURNING *`,
+      [row.id, name, tags, `${name} ${tags.join(' ')}`],
+    )).rows[0];
+    await audit(db, { actor: actorOf(req), action: 'update', recordType: row.record_type, recordId: row.record_id, before: { filename: row.filename, tags: row.tags }, after: { filename: name, tags } });
+    const { search: _s, text_content: _t, ...out } = after;
+    return out;
   });
 
   app.delete('/api/attachments/file/:id', async (req) => {

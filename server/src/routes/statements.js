@@ -1,5 +1,5 @@
 // Letting agent statements. Owner only: statements cover every entity at once.
-//   POST /api/statements               multipart PDF (field "file"), or JSON {text, filename}
+//   POST /api/statements               multipart PDF, Word, Excel or CSV (field "file"), or JSON {text, filename}
 //        ?agent_contact_id=&parser=rules|ai   (also accepted as multipart fields / JSON keys)
 //   GET  /api/statements[?status=draft]  list
 //   GET  /api/statements/:id             statement, lines, checks, split by entity
@@ -14,15 +14,31 @@ import path from 'node:path';
 import { requireOwner } from '../domain/access.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { newId } from '../domain/ids.js';
+import { officeKind, officeToText } from '../domain/officeText.js';
 import { pdfToText } from '../domain/statementParser.js';
 import {
   aiConfig, createStatement, deleteLine, deleteStatement, getStatement, listStatements, postStatement,
   reparseStatement, statementDetail, updateStatement, upsertLine,
 } from '../domain/statements.js';
+import { scanAgents } from '../domain/agentWatch.js';
 import { createStorage } from '../domain/storage.js';
 import { accessOf, actorOf } from './records.js';
 
 const safeName = (name) => path.basename(name || 'statement.pdf').replace(/[^\w.\- ]+/g, '_').slice(0, 200) || 'statement.pdf';
+
+/** The words in an uploaded statement: PDF, Word, Excel or CSV. */
+async function textOf(f) {
+  const kind = officeKind(f.filename, f.mime);
+  const pdf = f.buf.subarray(0, 5).toString() === '%PDF-';
+  if (/\.(doc|xls)$/i.test(f.filename)) throw badRequest(`${f.filename} is an older Office file. Save it as .docx, .xlsx or PDF and try again.`);
+  if (!pdf && !kind && !/\.csv$/i.test(f.filename)) throw badRequest(`${f.filename} is not a PDF, Word, Excel or CSV file`);
+  try {
+    if (pdf) return await pdfToText(f.buf);
+    return kind ? officeToText(f.buf, kind) : f.buf.toString('utf8');
+  } catch {
+    throw badRequest(`${f.filename} could not be read. It may be damaged or password protected.`);
+  }
+}
 
 export default async function statementRoutes(app, { db, attachmentsDir, ai = aiConfig(), fetchImpl, storage = createStorage({ db, dir: attachmentsDir }) }) {
   app.addHook('preHandler', async (req) => {
@@ -52,13 +68,7 @@ export default async function statementRoutes(app, { db, attachmentsDir, ai = ai
       }
       if (!files.length) throw badRequest('No file in the upload');
       for (const f of files) {
-        if (f.buf.subarray(0, 5).toString() !== '%PDF-') throw badRequest(`${f.filename} is not a PDF`);
-        let text;
-        try {
-          text = await pdfToText(f.buf);
-        } catch {
-          throw badRequest(`${f.filename} could not be read as a PDF`);
-        }
+        const text = await textOf(f);
         const attId = newId();
         const key = path.join('statement', `${attId}-${f.filename}`);
         const where = await storage.save({ id: attId, record_type: 'statement', record_id: 'pending', filename: f.filename, mime: f.mime || 'application/pdf', storage_key: key }, f.buf);
@@ -76,7 +86,7 @@ export default async function statementRoutes(app, { db, attachmentsDir, ai = ai
       }
     } else {
       const body = req.body || {};
-      if (!body.text) throw badRequest('Send a PDF as multipart, or JSON with "text"');
+      if (!body.text) throw badRequest('Send a file as multipart, or JSON with "text"');
       created.push(await createStatement(db, {
         text: String(body.text), filename: body.filename || null, agent_contact_id: body.agent_contact_id || opts.agent_contact_id || null,
         received_on: body.received_on || undefined, parser: parserOf(body.parser || opts.parser), ai, fetchImpl, actor,
@@ -91,7 +101,7 @@ export default async function statementRoutes(app, { db, attachmentsDir, ai = ai
   app.get('/api/statements/:id/file', async (req, reply) => {
     const { statement } = await getStatement(db, req.params.id);
     const att = statement.attachment_id && (await db.query('SELECT * FROM attachments WHERE id = $1', [statement.attachment_id])).rows[0];
-    if (!att) throw notFound('No PDF stored for this statement');
+    if (!att) throw notFound('No file stored for this statement');
     reply.header('content-type', att.mime || 'application/pdf');
     reply.header('content-disposition', `inline; filename="${att.filename.replace(/"/g, '')}"`);
     return reply.send(createReadStream(await storage.localFile(att)));
@@ -108,8 +118,12 @@ export default async function statementRoutes(app, { db, attachmentsDir, ai = ai
     deleteLine(db, req.params.id, req.params.lineId, { actor: actorOf(req) }));
   app.post('/api/statements/:id/reparse', async (req) =>
     reparseStatement(db, req.params.id, { parser: parserOf(req.body?.parser), ai, fetchImpl, actor: actorOf(req) }));
-  app.post('/api/statements/:id/post', async (req) =>
-    postStatement(db, req.params.id, { force: Boolean(req.body?.force), actor: actorOf(req) }));
+  app.post('/api/statements/:id/post', async (req) => {
+    const out = await postStatement(db, req.params.id, { force: Boolean(req.body?.force), actor: actorOf(req) });
+    // Anything worth asking the agent shows on Today at once. The statement is posted either way.
+    await scanAgents(db).catch((err) => req.log.error(err));
+    return out;
+  });
   app.delete('/api/statements/:id', async (req) => {
     const statement = await deleteStatement(db, req.params.id, { actor: actorOf(req) });
     const att = statement.attachment_id && (await db.query('DELETE FROM attachments WHERE id = $1 RETURNING *', [statement.attachment_id])).rows[0];

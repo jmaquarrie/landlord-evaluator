@@ -133,17 +133,26 @@ export function requiredIcr(A) {
 
 // ---------------------------------------------------------------- BRR
 
+/** How a purchase is paid for. 'mortgage' keeps the first mortgage: nothing is ever borrowed against the value after works. */
+export const PURCHASE_MODES = ['mortgage', 'remortgage', 'refinance'];
+
 /**
  * Buy, refurbish, refinance. `deal` needs purchasePrice, refurbCost, arv, rent
- * (monthly), monthsToRefi, and optional purchaseMode ('mortgage' | 'refinance').
- * Returns every line of the cash waterfall.
+ * (monthly), monthsToRefi, and optional purchaseMode:
+ *   'mortgage'    buy with a mortgage and keep it
+ *   'remortgage'  buy with a mortgage, then replace it with one on the value after works
+ *   'refinance'   buy with a bridge or cash, then a mortgage on the value after works
+ * Returns every line of the cash waterfall. `bridge` is whichever first loan the refinance pays off.
  */
 export function calcBrr(deal, A) {
   const price = Math.max(0, Number(deal.purchasePrice) || 0);
-  const explicitMode = deal.purchaseMode === 'mortgage' || deal.purchaseMode === 'refinance' ? deal.purchaseMode : null;
+  const explicitMode = PURCHASE_MODES.includes(deal.purchaseMode) ? deal.purchaseMode : null;
+  const remortgage = explicitMode === 'remortgage';
   const rawMonths = deal.monthsToRefi;
   const hasMonths = rawMonths !== undefined && rawMonths !== null && rawMonths !== '' && Number.isFinite(Number(rawMonths));
-  const months = explicitMode === 'mortgage' ? 0 : (hasMonths ? Math.max(0, Number(rawMonths)) : 6);
+  const givenMonths = hasMonths ? Math.max(0, Number(rawMonths)) : 6;
+  // Buying with a mortgage and replacing it the same day isn't a plan, so no months means the usual six.
+  const months = explicitMode === 'mortgage' ? 0 : remortgage ? givenMonths || 6 : givenMonths;
   const directMortgage = explicitMode === 'mortgage' || (explicitMode === null && months === 0);
   const arv = Math.max(0, Number(deal.arv) || 0);
   const rent = Math.max(0, Number(deal.rent) || 0);
@@ -158,9 +167,16 @@ export function calcBrr(deal, A) {
   const icr = requiredIcr(A);
   const icrLoan = refiRent > 0 ? (refiRent * 12) / (icr * A.refi.icrStressRate) : 0;
 
+  // A mortgage at purchase lends on the price. Model an explicit deposit as entered; lender limits are shown separately.
+  const firstMortgage = () => {
+    const specified = deal.mortgageDeposit != null && deal.mortgageDeposit !== '' && Number.isFinite(Number(deal.mortgageDeposit));
+    const depositRate = specified ? Math.min(1, Math.max(0, Number(deal.mortgageDeposit))) : 1 - A.refi.ltv;
+    const ltvLoan = price * (1 - depositRate);
+    return { depositRate, ltvLoan, loan: specified ? ltvLoan : Math.min(ltvLoan, icrLoan) };
+  };
+
   if (directMortgage) {
-    const ltvLoan = price * A.refi.ltv;
-    const refiLoan = Math.min(ltvLoan, icrLoan);
+    const { depositRate, ltvLoan, loan: refiLoan } = firstMortgage();
     const limitedBy = icrLoan < ltvLoan ? 'rent' : 'ltv';
     const deposit = price - refiLoan;
     const mortgageFee = explicitMode === 'mortgage' ? refiLoan * (A.refi.productFeePct || 0) : 0;
@@ -171,6 +187,7 @@ export function calcBrr(deal, A) {
       months: 0,
       purchaseMode: 'mortgage',
       directMortgage: true,
+      depositRate,
       arv,
       rent,
       bridge: 0,
@@ -199,25 +216,30 @@ export function calcBrr(deal, A) {
     };
   }
 
-  const bridge = A.bridging.use ? price * A.bridging.ltv : 0;
+  const first = remortgage ? firstMortgage() : null;
+  const bridge = first ? first.loan : A.bridging.use ? price * A.bridging.ltv : 0;
   const deposit = price - bridge;
-  const bridgeFees = bridge * (A.bridging.arrangementPct + A.bridging.exitPct);
-  const bridgeInterest = bridge * A.bridging.monthlyRate * months;
+  const bridgeFees = first ? 0 : bridge * (A.bridging.arrangementPct + A.bridging.exitPct);
+  // Rent before the refinance isn't counted, so the first loan's interest is all paid by you.
+  const bridgeInterest = bridge * (first ? A.refi.rate / 12 : A.bridging.monthlyRate) * months;
+  const mortgageFee = first ? bridge * (A.refi.productFeePct || 0) : 0;
+  const exitCharge = first ? bridge * Math.min(1, Math.max(0, Number(deal.earlyRepaymentPct) || 0)) : 0;
   const holding = A.refurb.holdingPerMonth * months;
-  const cashIn = deposit + stampDuty + purchaseFees + bridgeFees + bridgeInterest + works + holding;
+  const cashIn = deposit + stampDuty + purchaseFees + mortgageFee + bridgeFees + bridgeInterest + works + holding;
 
   const ltvLoan = arv * A.refi.ltv;
   const refiLoan = Math.min(ltvLoan, icrLoan);
   const limitedBy = icrLoan < ltvLoan ? 'rent' : 'ltv';
   const refiFees = refiLoan * A.refi.productFeePct + A.refi.brokerFee + A.refi.valuationFee + A.refi.legals;
-  const released = refiLoan - bridge - refiFees;
+  const released = refiLoan - bridge - exitCharge - refiFees;
   const moneyLeftIn = cashIn - released;
 
   return {
     price,
     months,
-    purchaseMode: 'refinance',
+    purchaseMode: remortgage ? 'remortgage' : 'refinance',
     directMortgage: false,
+    ...(first ? { depositRate: first.depositRate } : {}),
     arv,
     rent,
     bridge,
@@ -228,7 +250,8 @@ export function calcBrr(deal, A) {
     bridgeInterest,
     works,
     holding,
-    mortgageFee: 0,
+    mortgageFee,
+    exitCharge,
     cashIn,
     refiLoan,
     ltvLoan,
@@ -485,7 +508,7 @@ export function maxOffer(deal, A, target) {
 export function stressTests(deal, A, target) {
   const isDirect =
     deal.purchaseMode === 'mortgage' ||
-    (deal.purchaseMode !== 'refinance' &&
+    (!PURCHASE_MODES.includes(deal.purchaseMode) &&
       deal.monthsToRefi !== undefined &&
       deal.monthsToRefi !== null &&
       deal.monthsToRefi !== '' &&
@@ -501,7 +524,7 @@ export function stressTests(deal, A, target) {
     { id: 'arv', label: 'ARV down-valued 10%', deal: { ...deal, arv: deal.arv * 0.9 }, A },
     { id: 'refurb', label: 'Refurb overrun 20%', deal: { ...deal, refurbCost: deal.refurbCost * 1.2 }, A },
     ...(!isDirect ? [{ id: 'time', label: 'Works take 3 months longer', deal: { ...deal, monthsToRefi: baseMonths + 3 }, A }] : []),
-    { id: 'rate', label: 'Refinance rate 2% higher', deal, A: { ...A, refi: { ...A.refi, rate: A.refi.rate + 0.02, icrStressRate: A.refi.icrStressRate + 0.02 } } },
+    { id: 'rate', label: 'Mortgage rate 2% higher', deal, A: { ...A, refi: { ...A.refi, rate: A.refi.rate + 0.02, icrStressRate: A.refi.icrStressRate + 0.02 } } },
     { id: 'rent', label: 'Rent 10% lower', deal: { ...deal, rent: deal.rent * 0.9, ...(deal.refiRent ? { refiRent: deal.refiRent * 0.9 } : {}) }, A },
     { id: 'combo', label: 'ARV −10% and refurb +20%', deal: { ...deal, arv: deal.arv * 0.9, refurbCost: deal.refurbCost * 1.2 }, A },
   ];

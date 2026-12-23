@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, openAttachment, openFile, useLoad } from '../api.js';
-import { Button, Card, Notice } from '../../components/ui.jsx';
+import { Button, Card, Notice, TextButton, BackLink, Heading, Input } from '../../components/ui.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { dayMonth } from '../format.js';
 
@@ -9,6 +9,8 @@ const sections = {
   property: 'Properties',
   contact: 'Contacts',
   email: 'Emails',
+  capture: 'Scans to check',
+  chat: 'Ask chats',
   project: 'Projects',
   deal: 'Deals',
   task: 'Tasks',
@@ -29,9 +31,11 @@ function parent(a) {
     project: '/project/' + id,
     contact: '/contact/' + id,
     email: '/email/' + id,
+    capture: '/scan/' + id,
+    chat: '/chat/' + id,
     deal: '/deal/' + id + '/viewing',
     entity: '/entity/' + id,
-    person: '/portfolio/people',
+    person: '/owners/people',
     task: a.project_id ? '/project/' + encodeURIComponent(a.project_id) + '?task=' + id : '/tasks',
     loan: '/finance/loans',
     insurance: '/finance/insurance',
@@ -47,7 +51,7 @@ function Files({ files, onError }) {
         <li key={a.id} className="py-2">
           {a.google_id ? (
             <a
-              className="block break-words text-sm font-medium text-teal underline"
+              className="block break-words text-sm font-medium text-brand underline"
               target="_blank"
               rel="noreferrer"
               href={'https://drive.google.com/open?id=' + encodeURIComponent(a.google_id)}
@@ -55,8 +59,7 @@ function Files({ files, onError }) {
               {a.filename} ↗
             </a>
           ) : (
-            <button
-              className="block w-full break-words text-left text-sm font-medium text-teal hover:underline"
+            <TextButton className="block w-full break-words text-left"
               onClick={() =>
                 (a.record_type === 'statement'
                   ? openFile('/api/statements/' + encodeURIComponent(a.record_id) + '/file')
@@ -65,7 +68,7 @@ function Files({ files, onError }) {
               }
             >
               {a.filename}
-            </button>
+            </TextButton>
           )}
           <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted">
             {parent(a) ? (
@@ -115,20 +118,20 @@ export function Library() {
     <section className="mt-6">
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="font-display text-xl font-semibold">Document library</h2>
+          <Heading as="h2" size="title">Document library</Heading>
           <p className="text-sm text-muted">
             {type ? sections[type] : 'Five most recent files in each section, including files without searchable text.'}
           </p>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          {type && <Button onClick={() => change('')}>← All sections</Button>}
-          <input
+          {type && <BackLink onClick={() => change('')}>All sections</BackLink>}
+          <Input
             type="search"
             value={text}
             aria-label="Filter the document library"
             placeholder="Filter by file, record or tag"
             onChange={(e) => setText(e.target.value)}
-            className="h-9 min-w-0 flex-1 rounded-md border border-line bg-white px-3 text-sm sm:w-64"
+            className="min-w-0 flex-1 sm:w-64"
           />
         </div>
       </div>

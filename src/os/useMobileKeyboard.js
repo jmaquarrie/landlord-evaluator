@@ -31,17 +31,18 @@ export function useMobileKeyboardOpen() {
       const focused = isTextEntryElement(document.activeElement);
       setOpen(shrunk || focused);
     };
-    const onFocusIn = () => {
-      if (blurTimer) {
-        clearTimeout(blurTimer);
-        blurTimer = null;
-      }
-      evaluate();
+    // Tapping a button while typing moves the focus before the tap has finished. Bringing the bottom
+    // bar back at that moment puts it under the finger, and the bar gets the tap instead.
+    const settle = () => {
+      clearTimeout(blurTimer);
+      blurTimer = setTimeout(evaluate, 350);
     };
-    const onFocusOut = () => {
-      if (blurTimer) clearTimeout(blurTimer);
-      blurTimer = setTimeout(evaluate, 80);
+    const onFocusIn = (e) => {
+      if (!isTextEntryElement(e.target)) return settle();
+      clearTimeout(blurTimer);
+      return evaluate();
     };
+    const onFocusOut = settle;
 
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);

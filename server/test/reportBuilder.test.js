@@ -141,6 +141,21 @@ describe('Custom Report Builder', () => {
     ]);
   });
 
+  it('counts FreeAgent lines only for a connected entity, like every other finance report', async () => {
+    const total = async () => {
+      const res = await inject('POST', '/api/report-builder/run', { object_type: 'ledger', config: { chartType: 'kpi', metrics: [{ agg: 'sum', field: 'amount' }] } });
+      expect(res.statusCode).toBe(200);
+      return Number(res.json().totals.metric_0);
+    };
+    const before = await total();
+    await db.query("INSERT INTO freeagent_connections (entity_id, access_token, refresh_token, expires_at) VALUES ('e1', 'x', 'x', now())");
+    await db.query("INSERT INTO ledger_lines (id, entity_id, property_id, date, amount, category, capital_or_revenue, source, description) VALUES ('fa1', 'e1', 'p1', '2026-06-02', 1200, 'Rent', 'revenue', 'freeagent', 'June rent')");
+    expect(before).toBe(1850);
+    expect(await total()).toBe(2150);
+    await db.query("DELETE FROM ledger_lines WHERE id = 'fa1'");
+    await db.query('DELETE FROM freeagent_connections');
+  });
+
   it('supports CRUD, duplicate, dashboard pinning, CSV export, and member scoping', async () => {
     const createRes = await inject('POST', '/api/report-builder/reports', {
       name: 'Pipeline by stage',

@@ -2,6 +2,7 @@
 // (Settings > Server, saved in this browser).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiBase, getServerConfig } from '../state/sync.js';
+import { logEvent } from './appLog.js';
 
 export class ApiError extends Error {
   constructor(status, message, details) {
@@ -14,6 +15,11 @@ export class ApiError extends Error {
 export function serverConfigured() {
   return apiBase(getServerConfig().url) !== null;
 }
+
+// No reason came back, so the reply is from whatever sits in front of NectarOS, or it was cut off.
+const plainStatus = (status) => ([502, 503, 504].includes(status)
+  ? `NectarOS stopped answering part way (${status}). It may be restarting. Wait a minute, refresh, and check whether it worked before trying again.`
+  : `Server replied ${status}`);
 
 /** request('GET', '/api/properties', undefined, { query: { entity_id } }) */
 export async function request(method, path, body, { query, cfg = getServerConfig(), signal } = {}) {
@@ -34,9 +40,14 @@ export async function request(method, path, body, { query, cfg = getServerConfig
   } catch {
     data = reply.text;
   }
-  if (!reply.ok) throw new ApiError(reply.status, data?.error || `Server replied ${reply.status}`, data?.details);
+  if (!reply.ok) logEvent(`${method} ${path.split('?')[0]} refused: ${data?.error || reply.status}`, { level: reply.status >= 500 ? 'error' : 'warning', details: { status: reply.status } });
+  if (!reply.ok) throw new ApiError(reply.status, data?.error || plainStatus(reply.status), data?.details);
   if (method !== 'GET' && /^\/api\/(?:properties|property-ownership|investor\/complete|import)(?:\/|$)/.test(path)) {
     window.dispatchEvent(new Event('nectar:properties'));
+  }
+  // A change here may have started a recipe action that can still be paused (Countdowns.jsx).
+  if (method !== 'GET' && /^\/api\/(?:runs|recipes|approvals|email|calls|tasks|deals)(?:\/|$)/.test(path)) {
+    window.dispatchEvent(new Event('nectar:actions'));
   }
   return data;
 }
@@ -54,7 +65,8 @@ async function send(url, method, body, cfg, signal) {
       },
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
-  } catch {
+  } catch (e) {
+    if (e?.name !== 'AbortError') logEvent(`Couldn't reach the server: ${method} ${url.split('?')[0]}`, { level: 'error', details: { reason: e?.message } });
     throw new ApiError(0, "Can't reach the server. Check the address and that it's running.");
   }
   return { ok: res.ok, status: res.status, text: await res.text() };
@@ -85,27 +97,76 @@ export const api = {
 
 /** Builds a download/view URL for an attachment (token in header isn't possible for <a>, so fetch). */
 export function openAttachment(att) {
+  const elsewhere = att.link_url || (/^application\/vnd\.google-apps/.test(att.mime || '') && att.drive_file_id && `https://drive.google.com/open?id=${encodeURIComponent(att.drive_file_id)}`);
+  if (elsewhere) { window.open(elsewhere, '_blank', 'noopener'); return Promise.resolve(); }
   return openFile(`/api/attachments/file/${att.id}`);
 }
 
-/** Opens a file the server serves (PDF, photo) in a new tab, sending the sign-in token. */
-export async function openFile(path) {
+/** The contents of an attachment, for showing a photo on the page. */
+export const fileBlob = (id) => blobAt(`/api/attachments/file/${id}`);
+async function blobAt(path) {
   const cfg = getServerConfig();
   const res = await fetch(`${apiBase(cfg.url)}${path}`, {
     headers: cfg.token ? { authorization: `Bearer ${cfg.token}` } : {},
   });
   if (!res.ok) throw new ApiError(res.status, 'Could not open the file');
+  return res.blob();
+}
+
+/** Asks the server to make a file, then saves it under the name the server gives it. */
+export async function saveFile(path, body, fallback) {
+  const cfg = getServerConfig();
+  let res;
+  try {
+    res = await fetch(`${apiBase(cfg.url)}${path}`, {
+      method: 'POST', body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json', ...(cfg.token ? { authorization: `Bearer ${cfg.token}` } : {}) },
+    });
+  } catch { throw new ApiError(0, 'Could not reach the server. Try again.'); }
+  if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => null))?.error || 'Could not make the file');
+  const name = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get('content-disposition') || '')?.[1];
   const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name ? decodeURIComponent(name) : fallback;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+/** Opens a file the server serves (PDF, photo) in a new tab, sending the sign-in token. */
+export async function openFile(path) {
+  const url = URL.createObjectURL(await blobAt(path));
   window.open(url, '_blank', 'noopener');
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
+// The last reply for screens that ask to be remembered, so going back to one shows it at once
+// while a fresh copy loads. Held in memory only, and separately for each sign-in.
+const remembered = new Map();
+const REMEMBER = 30;
+const memoryKey = (key) => `${getServerConfig().token || ''}|${key}`;
+function remember(key, data) {
+  remembered.delete(memoryKey(key));
+  remembered.set(memoryKey(key), data);
+  if (remembered.size > REMEMBER) remembered.delete(remembered.keys().next().value);
+}
+/** A dropped connection or server fault says nothing about the data already on screen. */
+const temporary = (error) => error instanceof ApiError && (error.status === 0 || error.status >= 500);
+
 /**
  * Loads data and reloads when `key` changes. `loader` returns a promise.
+ * With `{ remember: true }` the last reply for that key is shown straight away while it reloads;
+ * the key must then be unique across the app.
  * Returns { data, error, loading, refreshing, reload, setData }.
  */
-export function useLoad(loader, key) {
-  const [state, setState] = useState({ data: null, error: null, loading: true });
+export function useLoad(loader, key, { remember: keep = false } = {}) {
+  const recall = () => (keep ? remembered.get(memoryKey(key)) ?? null : null);
+  const [state, setState] = useState(() => {
+    const data = recall();
+    return { key, data, error: null, loading: data === null, refreshing: data !== null };
+  });
   const loaderRef = useRef(loader);
   loaderRef.current = loader;
   const requestId = useRef(0);
@@ -113,22 +174,36 @@ export function useLoad(loader, key) {
     const id = ++requestId.current;
     // Loading means "nothing to show yet": a reload keeps the old data on screen, without a flash.
     setState((s) => {
-      const kept = Object.is(s.key, key) ? s.data : null;
+      const kept = Object.is(s.key, key) && s.data !== null ? s.data : recall();
       return { key, data: kept, loading: kept === null, refreshing: kept !== null, error: null };
     });
     try {
       const data = await loaderRef.current();
-      if (id === requestId.current) setState({ key, data, error: null, loading: false });
+      if (id !== requestId.current) return;
+      if (keep) remember(key, data);
+      setState({ key, data, error: null, loading: false });
     } catch (error) {
-      if (id === requestId.current) setState({ key, data: null, error, loading: false });
+      if (id !== requestId.current) return;
+      if (keep && !temporary(error)) remembered.delete(memoryKey(key));
+      setState((s) => ({ key, data: keep && temporary(error) ? s.data : null, error, loading: false }));
     }
-  }, [key]);
+  }, [key, keep]);
   useEffect(() => {
     run();
     return () => { requestId.current += 1; };
   }, [run]);
-  const setData = useCallback((fn) => setState((s) => ({ ...s, data: typeof fn === 'function' ? fn(s.data) : fn })), []);
-  const visible = Object.is(key, state.key) ? state : { data: null, loading: true, error: null };
+  // The assistant changed something behind this page (AssistantCards.jsx).
+  useEffect(() => {
+    window.addEventListener('nectar:refresh', run);
+    return () => window.removeEventListener('nectar:refresh', run);
+  }, [run]);
+  const setData = useCallback((fn) => setState((s) => {
+    const data = typeof fn === 'function' ? fn(s.data) : fn;
+    if (keep) remember(key, data);
+    return { ...s, data };
+  }), [key, keep]);
+  const recalled = Object.is(key, state.key) ? null : recall();
+  const visible = Object.is(key, state.key) ? state : { data: recalled, loading: recalled === null, error: null };
   return { ...visible, reload: run, setData };
 }
 

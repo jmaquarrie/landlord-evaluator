@@ -1,3 +1,4 @@
+import {parseTranscriptMessages} from './transcript.js';
 import {badRequest} from '../errors.js';
 // Telephony (Mock / Vapi), SMS (Mock / Twilio), Email (Mock / Hermes),
 // Notifications (Mock / Telegram / ntfy / webhook), LLM (chatJson with heuristic fallback),
@@ -486,9 +487,8 @@ export class VapiCallProvider {
         nectaros: true,
       },
     };
-    const callback = this.callbackUrl || req.webhookUrl;
-    if (!callback || !this.webhookSecret) throw new Error('Set an HTTPS PUBLIC_URL and Vapi webhook secret before calling.');
-    assistantOverrides.server = { url:callback, secret:this.webhookSecret };
+    // With a public address Vapi reports back when the call ends. Without one, collectFinishedCalls asks Vapi.
+    if (this.reportsBack) assistantOverrides.server = { url: this.callbackUrl, secret: this.webhookSecret };
 
     const body = {
       phoneNumberId: this.phoneNumberId,
@@ -515,10 +515,12 @@ export class VapiCallProvider {
     });
   }
 
+  get reportsBack() { return Boolean(this.callbackUrl && this.webhookSecret); }
+
   async getCall(providerCallId) {
     if (!this.apiKey) throw new Error('Vapi API key is not configured');
     const res = await this.fetchImpl(`https://api.vapi.ai/call/${encodeURIComponent(providerCallId)}`, {
-      headers: { authorization: `Bearer ${this.apiKey}` },
+      headers: { authorization: `Bearer ${this.apiKey}` }, signal: AbortSignal.timeout(15000),
     });
     if (!res.ok) throw new Error(`Vapi getCall failed (${res.status})`);
     return res.json();
@@ -573,19 +575,7 @@ export class VapiCallProvider {
     if (type === 'end-of-call-report') {
       const call = msg.call || body?.call || {};
       const artifact = msg.artifact || {};
-      const rawMessages = artifact.messages || msg.messages || [];
-      const transcript = Array.isArray(rawMessages) && rawMessages.length
-        ? rawMessages
-          .filter((m) => m && m.role !== 'system')
-          .map((m) => ({
-            speaker: m.role === 'assistant' || m.role === 'bot' ? 'assistant' : 'caller',
-            text: m.message || m.content || m.text || '',
-            atSec: m.secondsFromStart ?? m.time ?? 0,
-          }))
-        : (typeof (msg.transcript || artifact.transcript) === 'string'
-          ? [{ speaker: 'transcript', text: msg.transcript || artifact.transcript, atSec: 0 }]
-          : []);
-
+      const transcript = parseTranscriptMessages(msg);
       const endedReason = msg.endedReason || call.endedReason || '';
       let status = 'completed';
       if (/voicemail/i.test(endedReason)) status = 'voicemail';
@@ -1388,7 +1378,7 @@ export function createLlmProvider({ db = null, askAi = null, fetchImpl = fetch, 
     },
 
     async draftRecipe({ prompt }) {
-      if(!askAi?.url || !askAi?.model) throw badRequest('Choose a Recipe AI Builder agent in Settings › Assistant and AI.');
+      if(!askAi?.url || !askAi?.model) throw badRequest('Choose a Recipe AI Builder agent in Settings › AI and Hermes.');
       const text=String(prompt||'').trim();
       if(!text || text.length>4000) throw badRequest('Describe your sequence in up to 4,000 characters.');
       const draft=await chatJson({db,ai:askAi,fetchImpl,actor,job:'recipe_draft',maxTokens:4000,

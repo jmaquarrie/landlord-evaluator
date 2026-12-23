@@ -48,8 +48,8 @@ export function parseEmailSearchQuery(raw) {
   return result;
 }
 
-/** Plain text of the email, without quoted replies and signatures, cut to `chars`. */
-export function summaryOf(subject, text, chars = 400) {
+/** What the sender wrote: the text without quoted replies and signatures, line by line. */
+export function cleanBody(text) {
   const body = [];
   for (const line of String(text || '').split(/\r?\n/)) {
     if (/^\s*>/.test(line)) continue;
@@ -57,7 +57,12 @@ export function summaryOf(subject, text, chars = 400) {
     if (/^\s*--\s*$/.test(line)) break;
     body.push(line.trim());
   }
-  const text2 = body.join(' ').replace(/\s+/g, ' ').trim();
+  return body.join('\n');
+}
+
+/** Plain text of the email, without quoted replies and signatures, cut to `chars`. */
+export function summaryOf(subject, text, chars = 400) {
+  const text2 = cleanBody(text).replace(/\s+/g, ' ').trim();
   const s = [subject ? String(subject).trim() : null, text2].filter(Boolean).join(': ');
   return s.length > chars ? `${s.slice(0, chars - 1)}…` : s || '(no subject)';
 }

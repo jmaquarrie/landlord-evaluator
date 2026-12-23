@@ -1,14 +1,17 @@
 // Everything configurable lives here: custom fields, lists, templates (versioned), rules and
 // thresholds (effective-dated), automations, users and access, and the server connection.
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards } from '../../components/ui.jsx';
+import { ChaserSettings } from './AssistantPage.jsx';
+import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
+import { navigate } from '../../router.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
-import { confirmDialog } from '../ConfirmDialog.jsx';
+import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 import { ConnectPanel, ErrorNotice, Loading, PageHeader, Table, TableHeader } from '../components.jsx';
 import { NATIONS, STRATEGIES, todayIso } from '../format.js';
+import { LenderPackRules } from './LenderPackPage.jsx';
 import { AreaRulesEditor, CalendarSettings, DealStagesEditor } from './PlanningPage.jsx';
 import { ViewingChecklistEditor } from './ReviewPage.jsx';
 import { ImportSection, LearnedWording, ListSettingCard } from './ImportPage.jsx';
@@ -32,13 +35,15 @@ const OnsRentsImport = named(() => import('./AreaPage.jsx'), 'OnsRentsImport');
 const StorageSettings = named(() => import('./StorageSettings.jsx'), 'StorageSettings');
 const WorkflowSettings = named(() => import('./WorkflowsPage.jsx'), 'WorkflowSettings');
 const RecipesSettings = lazy(() => import('./RecipesSettings.jsx'));
+const AppearanceSettings = lazy(() => import('./AppearanceSettings.jsx'));
+const McpSettings = lazy(() => import('./McpSettings.jsx'));
 const NotificationSettings = lazy(() => import('./NotificationSettings.jsx'));
 const EnhancementsSettings = named(() => import('../Feedback.jsx'), 'EnhancementsSettings');
 const EmailSettingsSection = lazy(() => import('./EmailSettings.jsx'));
 
 // Settings menu, grouped. Old links (#/settings/ai, /assistant, /import) open the merged page.
 const GROUPS = [
-  { label: 'You', items: [{ id: 'account', label: 'My account' }, { id: 'notifications', label: 'Notifications' }] },
+  { label: 'You', items: [{ id: 'account', label: 'My account' }, { id: 'appearance', label: 'Appearance' }, { id: 'notifications', label: 'Notifications' }] },
   { label: 'Connections', items: [
     { id: 'email', label: 'Email' },
     { id: 'ai', label: 'AI and Hermes' },
@@ -61,12 +66,13 @@ const GROUPS = [
   { label: 'Admin', items: [
     { id: 'server', label: 'Server, data and import' },
     { id: 'users', label: 'People and access' },
+    { id: 'mcp', label: 'Outside agents' },
     { id: 'enhancements', label: 'Enhancements' },
   ] },
 ];
 const SECTIONS = GROUPS.flatMap((g) => g.items);
 const ALIASES = { hermes: 'ai', assistant: 'ai', import: 'server' };
-const MEMBER_SECTIONS = ['account', 'notifications'];
+const MEMBER_SECTIONS = ['account', 'appearance', 'notifications'];
 
 export default function SettingsPage({ section = 'server' }) {
   const session = useSession();
@@ -74,8 +80,8 @@ export default function SettingsPage({ section = 'server' }) {
   const active = SECTIONS.some((s) => s.id === wanted) ? wanted : 'server';
   const link = (s) => (
     <a key={s.id} href={`#/settings/${s.id}`} aria-current={active === s.id ? 'page' : undefined}
-      className={cx('-mb-px whitespace-nowrap border-b-2 px-2.5 py-2 text-sm font-medium lg:mb-0 lg:rounded-md lg:border-b-0 lg:py-1.5',
-        active === s.id ? 'border-teal text-ink lg:bg-white lg:shadow-sm lg:ring-1 lg:ring-line' : 'border-transparent text-muted hover:text-ink')}>
+      className={cx('whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm font-medium',
+        active === s.id ? 'bg-white text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink')}>
       {s.label}
     </a>
   );
@@ -83,17 +89,20 @@ export default function SettingsPage({ section = 'server' }) {
     <>
       <PageHeader title="Settings" switcher={false} />
       <div className="grid gap-3 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-5">
-        <nav aria-label="Settings" className="no-scrollbar -mx-3.5 flex flex-row gap-0.5 overflow-x-auto border-b border-line px-3.5 sm:mx-0 sm:px-0 lg:flex-col lg:border-b-0">
+        <Picker aria-label="Settings page" className="w-full lg:hidden" value={active} onChange={(e) => navigate(`/settings/${e.target.value}`)}>
+          {GROUPS.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>)}
+        </Picker>
+        <nav aria-label="Settings" className="hidden lg:block">
           {GROUPS.map((g) => (
-            <div key={g.label} className="contents lg:mb-3 lg:flex lg:flex-col lg:gap-0.5">
-              <div className="hidden px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted lg:block">{g.label}</div>
+            <div key={g.label} className="mb-3 flex flex-col gap-0.5">
+              <div className="px-2.5 pb-1 text-2xs font-semibold uppercase tracking-wide text-muted">{g.label}</div>
               {g.items.map(link)}
             </div>
           ))}
         </nav>
         <Suspense fallback={<Loading />}>
         <div className="min-w-0 space-y-3 sm:space-y-4">
-          {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isOwner && <><ImportSection /><OnsRentsImport /></>}</> : session.status !== 'ready' ? <ConnectPanel /> : (
+          {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isOwner && <><ImportSection /><OnsRentsImport /></>}</> : active === 'appearance' ? <AppearanceSettings>{session.status === 'ready' && <MobileBottomNavSettingsCard />}</AppearanceSettings> : session.status !== 'ready' ? <ConnectPanel /> : (
             <>
               {!session.isOwner && !MEMBER_SECTIONS.includes(active) && <Notice>Only an owner can change settings. You can see them here.</Notice>}
               {active === 'account' && <AccountSection />}
@@ -102,13 +111,14 @@ export default function SettingsPage({ section = 'server' }) {
               {active === 'fields' && <FieldsSection />}
               {active === 'lists' && <ListsSection />}
               {active === 'templates' && <TemplatesSection />}
-              {active === 'rules' && <FoldingCards><RulesSection /></FoldingCards>}
+              {active === 'rules' && <FoldingCards><RulesSection />{session.isOwner && <ChaserSettings />}</FoldingCards>}
               {active === 'workflows' && session.isOwner && <><WorkflowSettings /><N8nHermesFrameworkCard /></>}
               {active === 'recipes' && (
                 <RecipesSettings />
               )}
               {active === 'automations' && <AutomationsSection />}
               {active === 'users' && <UsersSection />}
+              {active === 'mcp' && session.isOwner && <McpSettings />}
               {active === 'freeagent' && <FreeAgentSettings />}
               {active === 'email' && <EmailSettingsSection />}
               {active === 'research' && <ResearchSettings />}
@@ -156,7 +166,6 @@ function AccountSection() {
           </p>
         )}
       </Card>
-      <MobileBottomNavSettingsCard />
     </div>
   );
 }
@@ -261,7 +270,7 @@ function MobileBottomNavSettingsCard() {
   return (
     <Card
       title="Mobile bottom menu bar"
-      info="The menus in the bar at the bottom of your phone. More is always there, so every page stays in reach. Three or four fit best."
+      info="The menus in the bar at the bottom of your phone. Portfolio stays in reach. Swipe up for all pages. Three or four fit best."
       actions={<Tag tone="neutral">{selected.length} / {MAX_MOBILE_NAV_ITEMS} selected</Tag>}
     >
       <div className="space-y-4">
@@ -270,8 +279,8 @@ function MobileBottomNavSettingsCard() {
 
         {/* Live miniature preview */}
         <div>
-          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">Preview</div>
-          <div className="flex items-stretch overflow-hidden rounded-xl border border-line bg-white px-1 shadow-card">
+          <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">Preview</div>
+          <div className="panel flex items-stretch overflow-hidden px-1">
             {selected.map((id, idx) => {
               const meta = MOBILE_NAV_BY_ID[id];
               const isFirst = idx === 0;
@@ -279,28 +288,28 @@ function MobileBottomNavSettingsCard() {
                 <div
                   key={id}
                   className={cx(
-                    'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[10.5px] font-medium',
-                    isFirst ? 'text-teal' : 'text-muted',
+                    'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-2xs font-medium',
+                    isFirst ? 'text-brand' : 'text-muted',
                   )}
                 >
-                  <span className={cx('flex h-5 w-8 items-center justify-center rounded-full text-[9px] font-bold', isFirst ? 'bg-teal-soft text-teal' : 'bg-paper text-muted')}>
+                  <span className={cx('flex h-5 w-8 items-center justify-center rounded-full text-2xs font-bold', isFirst ? 'bg-brand-soft text-brand' : 'bg-paper text-muted')}>
                     {idx + 1}
                   </span>
                   <span className="max-w-full truncate leading-tight">{meta?.mobileLabel || id}</span>
                 </div>
               );
             })}
-            <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[10.5px] font-medium text-muted">
-              <span className="flex h-5 w-8 items-center justify-center rounded-full bg-paper text-[10px] font-bold">•••</span>
-              <span className="max-w-full truncate leading-tight">More</span>
-            </div>
+            {!selected.includes('portfolio') && <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-2 text-2xs font-medium text-muted">
+              <span className="flex h-5 w-8 items-center justify-center rounded-full bg-paper"><Glyph name="home" /></span>
+              <span className="max-w-full truncate leading-tight">Portfolio</span>
+            </div>}
           </div>
         </div>
 
         {/* Ordered list of selected menus */}
         <div>
-          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">Order on mobile</div>
-          <ul className="divide-y divide-line rounded-xl border border-line bg-paper/40">
+          <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">Order on mobile</div>
+          <ul className="divide-y divide-line rounded-lg border border-line bg-paper/40">
             {selected.map((id, idx) => {
               const meta = MOBILE_NAV_BY_ID[id];
               const renamed = meta && meta.mobileLabel !== meta.label;
@@ -313,33 +322,9 @@ function MobileBottomNavSettingsCard() {
                     )}
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={idx === 0}
-                      onClick={() => move(idx, -1)}
-                      aria-label={`Move ${meta?.label || id} up`}
-                    >
-                      ↑
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={idx === selected.length - 1}
-                      onClick={() => move(idx, 1)}
-                      aria-label={`Move ${meta?.label || id} down`}
-                    >
-                      ↓
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={selected.length <= MIN_MOBILE_NAV_ITEMS}
-                      onClick={() => toggleItem(id)}
-                      aria-label={`Remove ${meta?.label || id} from mobile bar`}
-                    >
-                      ✕
-                    </Button>
+                    <IconButton icon="up" label={`Move ${meta?.label || id} up`} disabled={idx === 0} onClick={() => move(idx, -1)} />
+                    <IconButton icon="down" label={`Move ${meta?.label || id} down`} disabled={idx === selected.length - 1} onClick={() => move(idx, 1)} />
+                    <IconButton icon="close" label={`Remove ${meta?.label || id} from mobile bar`} disabled={selected.length <= MIN_MOBILE_NAV_ITEMS} onClick={() => toggleItem(id)} tone="danger" />
                   </div>
                 </li>
               );
@@ -349,7 +334,7 @@ function MobileBottomNavSettingsCard() {
 
         {/* Available menu chips */}
         <div>
-          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
+          <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-muted">
             Available menus ({selected.length >= MAX_MOBILE_NAV_ITEMS ? 'remove one to add another' : `tap to add up to ${MAX_MOBILE_NAV_ITEMS}`})
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -358,23 +343,17 @@ function MobileBottomNavSettingsCard() {
               const disabled = !active && selected.length >= MAX_MOBILE_NAV_ITEMS;
               const onlyOneLeft = active && selected.length <= MIN_MOBILE_NAV_ITEMS;
               return (
-                <button
+                <Chip active={active}
                   key={item.id}
-                  type="button"
-                  aria-pressed={active}
                   disabled={disabled || onlyOneLeft}
                   onClick={() => toggleItem(item.id)}
-                  className={cx(
-                    'inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-0',
-                    active ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-ink hover:border-teal/50 hover:bg-paper',
-                  )}
                 >
-                  <span>{active ? '✓' : '+'}</span>
+                  {active && <Glyph name="check" />}
                   <span>{item.label}</span>
                   {item.mobileLabel !== item.label && (
-                    <span className="text-[10.5px] opacity-75">({item.mobileLabel})</span>
+                    <span className="text-2xs opacity-75">({item.mobileLabel})</span>
                   )}
-                </button>
+                </Chip>
               );
             })}
           </div>
@@ -427,9 +406,9 @@ function ServerSection() {
             <div className="flex flex-wrap gap-2 pt-2">
               {session.me?.user && <Button onClick={session.signOut}>Sign out</Button>}
               <PasswordButton />
-              <a href="#/settings/account" className="inline-flex h-8 min-h-[34px] items-center rounded-lg border border-line bg-white px-2.5 text-[13px] font-medium text-teal shadow-card hover:bg-paper sm:min-h-0">
-                Account &amp; mobile nav →
-              </a>
+              <Button href="#/settings/account">
+                Account and mobile menu
+              </Button>
             </div>
           </div>
         </Card>
@@ -447,8 +426,8 @@ function ServerSection() {
       )}
       <Card title="Backups">
         <p className="text-sm text-muted">
-          <code className="rounded bg-paper px-1">scripts/backup.sh</code> backs up nightly, encrypted, off-site.
-          Restore: <code className="rounded bg-paper px-1">scripts/restore.sh</code>.
+          <code className="rounded-md bg-paper px-1">scripts/backup.sh</code> backs up nightly, encrypted, off-site.
+          Restore: <code className="rounded-md bg-paper px-1">scripts/restore.sh</code>.
         </p>
       </Card>
     </>
@@ -516,8 +495,7 @@ function FieldsSection() {
         actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>Add field</Button>} />
       <div className="flex flex-wrap gap-1.5 px-3 sm:px-4 pb-4">
         {Object.entries(RECORD_TYPE_LABELS).map(([k, label]) => (
-          <button key={k} type="button" onClick={() => setType(k)} aria-pressed={type === k}
-            className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', type === k ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white')}>{label}</button>
+          <Chip active={type === k} key={k} onClick={() => setType(k)}>{label}</Chip>
         ))}
       </div>
       <div className="px-3 sm:px-4"><ErrorNotice error={error || defs.error} /></div>
@@ -530,13 +508,13 @@ function FieldsSection() {
             { key: 'options', label: 'Options', render: (d) => (d.options?.length ? d.options.map((o) => (typeof o === 'string' ? o : o.label)).join(', ') : '—') },
             { key: 'required', label: 'Required', render: (d) => (d.required ? 'Yes' : '') },
             { key: 'starred', label: 'Starred', render: (d) => (session.isOwner
-              ? <button type="button" aria-label={d.starred ? 'Unstar' : 'Star'} aria-pressed={!!d.starred} onClick={() => toggleStar(d)} className={d.starred ? 'text-lg text-ink' : 'text-lg text-line hover:text-muted'}>★</button>
-              : (d.starred ? '★' : '')) },
+              ? <StarButton on={!!d.starred} label={d.starred ? 'Unstar' : 'Star'} onClick={() => toggleStar(d)} />
+              : (d.starred ? <Glyph name="star" filled /> : '')) },
             ...(session.isOwner ? [{
               key: 'act', label: '', align: 'right', render: (d) => (
                 <span className="flex justify-end gap-1 whitespace-nowrap">
-                  <Button size="sm" variant="ghost" aria-label="Move up" onClick={() => move(d, -1)}>↑</Button>
-                  <Button size="sm" variant="ghost" aria-label="Move down" onClick={() => move(d, 1)}>↓</Button>
+                  <IconButton icon="up" label="Move up" onClick={() => move(d, -1)} />
+                  <IconButton icon="down" label="Move down" onClick={() => move(d, 1)} />
                   <Button size="sm" variant="ghost" onClick={() => setEditing(d)}>Edit</Button>
                   <Button size="sm" variant="ghost" onClick={() => toggleArchive(d)}>{d.archived ? 'Restore' : 'Archive'}</Button>
                 </span>
@@ -601,24 +579,13 @@ function ListEditor({ name, items, canEdit, onSave }) {
     <Card title={label} info={hint || undefined}>
       <div className="flex flex-wrap gap-1.5">
         {items.map((it, i) => (
-          <span key={it} className="inline-flex items-center gap-1 rounded-full border border-line bg-paper/60 py-0.5 pl-2.5 pr-1 text-xs">
+          <span key={it} className="chip border border-line bg-paper/60">
             {name === 'entity_colors' && <span className="h-3 w-3 rounded-full" style={{ background: it }} />}
             {it}
             {canEdit && (
               <>
-                <button type="button" aria-label={`Move ${it} left`} disabled={i === 0} className="px-1 text-muted disabled:opacity-30"
-                  onClick={() => { const n = [...items]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; onSave(n); }}>‹</button>
-                <button type="button" aria-label={`Remove ${it}`} className="rounded-full px-1.5 text-muted hover:bg-white hover:text-rose-700"
-                  onClick={async () => {
-                    if (!(await confirmDialog({
-                      title: 'Remove item',
-                      message: `Remove "${it}"? Records that use it keep their value.`,
-                      confirmLabel: 'Remove',
-                      cancelLabel: 'Cancel',
-                      danger: true,
-                    }))) return;
-                    onSave(items.filter((x) => x !== it));
-                  }}>×</button>
+                <IconButton icon="left" label={`Move ${it} left`}  disabled={i === 0} onClick={() => { const n = [...items]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; onSave(n); }} />
+                <IconButton icon="close" label={`Remove ${it}`} tone="danger" onClick={async () => { if (!(await confirmDialog({ title: 'Remove item', message: `Remove "${it}"? Records that use it keep their value.`, confirmLabel: 'Remove', cancelLabel: 'Cancel', danger: true, }))) return; onSave(items.filter((x) => x !== it)); }} />
               </>
             )}
           </span>
@@ -626,8 +593,8 @@ function ListEditor({ name, items, canEdit, onSave }) {
       </div>
       {canEdit && (
         <form className="mt-2.5 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); add(); }}>
-          <input aria-label={`Add to ${label}`} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Add…"
-            className="h-8 w-48 min-w-0 rounded-lg border border-line px-2.5 text-xs focus:border-teal focus:outline-none" />
+          <Input size="sm" aria-label={`Add to ${label}`} value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Add…"
+            className="w-48 min-w-0" />
           <Button size="sm" type="submit">Add</Button>
         </form>
       )}
@@ -645,7 +612,7 @@ function TemplatesSection() {
   const latest = Object.values(list.reduce((m, t) => ({ ...m, [t.name]: !m[t.name] || m[t.name].version < t.version ? t : m[t.name] }), {}));
   const current = selected ? list.find((t) => t.id === selected) : latest[0];
   const newTemplate = async () => {
-    const name = window.prompt('Name of the new template');
+    const name = await promptDialog({ title: 'New template', label: 'Template name', confirmLabel: 'Create template' });
     if (!name) return;
     const t = await api.post('/api/config/templates', { kind: 'project', name, body: { stages: current?.body?.stages || [] } });
     await all.reload();
@@ -656,12 +623,11 @@ function TemplatesSection() {
       <ErrorNotice error={all.error} />
       <div className="flex flex-wrap items-center gap-2">
         {latest.map((t) => (
-          <button key={t.name} type="button" onClick={() => setSelected(t.id)} aria-pressed={current?.name === t.name}
-            className={cx('inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition', current?.name === t.name ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white')}>
+          <Chip active={current?.name === t.name} key={t.name} onClick={() => setSelected(t.id)}>
             {t.name}
-          </button>
+          </Chip>
         ))}
-        {session.isOwner && <Button size="sm" onClick={newTemplate}>+ New template (copy of this one)</Button>}
+        {session.isOwner && <Button size="sm" onClick={newTemplate}>Duplicate template</Button>}
       </div>
       {current && (
         <TemplateEditor key={current.id} template={current} versions={list.filter((t) => t.name === current.name)} canEdit={session.isOwner}
@@ -695,16 +661,15 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
       setError(e);
     }
   };
-  const inputCls = 'h-8 w-full rounded-md border border-transparent bg-transparent px-2 text-sm hover:border-line focus:border-teal focus:bg-white focus:outline-none disabled:hover:border-transparent';
   return (
     <Card
       title={`${template.name}`}
       subtitle={`Version ${template.version}${template.version === latest ? ' (latest)' : ''}`}
       actions={
         <span className="flex items-center gap-2">
-          <select aria-label="Version" value={template.id} onChange={(e) => onPick(e.target.value)} className="h-8 rounded-lg border border-line px-2 text-xs">
+          <Picker size="sm" aria-label="Version" value={template.id} onChange={(e) => onPick(e.target.value)} >
             {versions.sort((a, b) => b.version - a.version).map((v) => <option key={v.id} value={v.id}>v{v.version}</option>)}
-          </select>
+          </Picker>
           {editable && <Button variant="primary" disabled={!dirty} onClick={save}>Save as v{latest + 1}</Button>}
         </span>
       }
@@ -716,9 +681,9 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
           <div key={si} className="rounded-lg border border-line">
             <div className="flex flex-wrap items-center gap-2 border-b border-line bg-paper/50 px-3 py-2">
               <span className="text-xs font-semibold text-muted">{si + 1}.</span>
-              <input aria-label="Stage name" disabled={!editable} className={cx(inputCls, 'max-w-xs font-semibold')} value={s.name} onChange={(e) => update((n) => { n[si].name = e.target.value; })} />
+              <Input aria-label="Stage name" disabled={!editable} className="w-full min-w-0 max-w-xs font-semibold" value={s.name} onChange={(e) => update((n) => { n[si].name = e.target.value; })} />
               <label className="flex items-center gap-1 text-xs text-muted">Expected days
-                <input aria-label="Expected days" disabled={!editable} type="number" className="h-8 w-16 rounded-md border border-line px-2 text-sm" value={s.expectedDays ?? ''} onChange={(e) => update((n) => { n[si].expectedDays = Number(e.target.value) || 0; })} />
+                <Input aria-label="Expected days" disabled={!editable} type="number" className="w-16" value={s.expectedDays ?? ''} onChange={(e) => update((n) => { n[si].expectedDays = Number(e.target.value) || 0; })} />
               </label>
               {editable && <Button size="sm" variant="ghost" className="ml-auto" onClick={async () => {
                 if (!(await confirmDialog({
@@ -731,38 +696,38 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
                 update((n) => { n.splice(si, 1); });
               }}>Remove stage</Button>}
             </div>
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs text-muted"><th className="px-3 py-1.5 font-medium">Task</th><th className="px-1 font-medium">Who</th><th className="w-20 px-1 font-medium">Days after</th><th className="px-1 font-medium">After tasks</th><th className="px-1 font-medium">Evidence</th><th /></tr></thead>
+            <DataTable tight>
+              <thead><tr><th>Task</th><th>Who</th><th className="w-20">Days after</th><th>After tasks</th><th>Evidence</th><th /></tr></thead>
               <tbody>
                 {s.tasks.map((t, ti) => (
-                  <tr key={ti} className="border-t border-line">
-                    <td className="px-1"><input aria-label="Task name" disabled={!editable} className={inputCls} value={t.name} onChange={(e) => update((n) => { n[si].tasks[ti].name = e.target.value; })} /></td>
-                    <td className="px-1"><input aria-label="Who" disabled={!editable} className={inputCls} value={t.owner || ''} onChange={(e) => update((n) => { n[si].tasks[ti].owner = e.target.value; })} /></td>
-                    <td className="px-1"><input aria-label="Days after" disabled={!editable} type="number" className={inputCls} value={t.offsetDays ?? 0} onChange={(e) => update((n) => { n[si].tasks[ti].offsetDays = Number(e.target.value) || 0; })} /></td>
-                    <td className="px-1">
-                      <input aria-label="After tasks" disabled={!editable} list="task-keys" className={inputCls} value={(t.dependsOn || []).join(', ')}
+                  <tr key={ti}>
+                    <td><Input aria-label="Task name" disabled={!editable} className="w-full min-w-0" value={t.name} onChange={(e) => update((n) => { n[si].tasks[ti].name = e.target.value; })} /></td>
+                    <td><Input aria-label="Who" disabled={!editable} className="w-full min-w-0" value={t.owner || ''} onChange={(e) => update((n) => { n[si].tasks[ti].owner = e.target.value; })} /></td>
+                    <td><Input aria-label="Days after" disabled={!editable} type="number" className="w-full min-w-0" value={t.offsetDays ?? 0} onChange={(e) => update((n) => { n[si].tasks[ti].offsetDays = Number(e.target.value) || 0; })} /></td>
+                    <td>
+                      <Input aria-label="After tasks" disabled={!editable} list="task-keys" className="w-full min-w-0" value={(t.dependsOn || []).join(', ')}
                         onChange={(e) => update((n) => { n[si].tasks[ti].dependsOn = e.target.value.split(',').map((x) => x.trim()).filter(Boolean); })} />
                     </td>
-                    <td className="px-1"><input aria-label="Evidence" disabled={!editable} className={inputCls} value={(t.evidence || []).join(', ')} onChange={(e) => update((n) => { n[si].tasks[ti].evidence = e.target.value.split(',').map((x) => x.trim()).filter(Boolean); })} /></td>
-                    <td className="px-1 text-right">{editable && <button type="button" aria-label={`Remove ${t.name}`} className="px-2 text-muted hover:text-rose-700" onClick={() => update((n) => { n[si].tasks.splice(ti, 1); })}>×</button>}</td>
+                    <td><Input aria-label="Evidence" disabled={!editable} className="w-full min-w-0" value={(t.evidence || []).join(', ')} onChange={(e) => update((n) => { n[si].tasks[ti].evidence = e.target.value.split(',').map((x) => x.trim()).filter(Boolean); })} /></td>
+                    <td className="text-right">{editable && <IconButton icon="close" label={`Remove ${t.name}`} tone="danger" onClick={() => update((n) => { n[si].tasks.splice(ti, 1); })} />}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
             {editable && (
               <div className="border-t border-line px-3 py-2">
-                <button type="button" className="text-sm font-medium text-teal" onClick={() => update((n) => {
+                <TextButton onClick={() => update((n) => {
                   const base = 'task';
                   let k = 1;
                   while (allKeys.includes(`${base}-${k}`)) k++;
                   n[si].tasks.push({ key: `${base}-${k}`, name: 'New task', offsetDays: 0, owner: 'You' });
-                })}>+ Add task</button>
+                })}>Add task</TextButton>
               </div>
             )}
           </div>
         ))}
         <datalist id="task-keys">{allKeys.map((k) => <option key={k} value={k} />)}</datalist>
-        {editable && <Button onClick={() => update((n) => { n.push({ name: 'New stage', expectedDays: 7, tasks: [] }); })}>+ Add stage</Button>}
+        {editable && <Button onClick={() => update((n) => { n.push({ name: 'New stage', expectedDays: 7, tasks: [] }); })}>Add stage</Button>}
         <p className="text-xs text-muted">"After tasks" uses task keys ({allKeys.slice(0, 4).join(', ')}…). A task is due its "days after" once all of those are due.</p>
       </div>
     </Card>
@@ -771,6 +736,11 @@ function TemplateEditor({ template, versions, canEdit, onPick, onSaved }) {
 
 // ---------------------------------------------------------------- Rules and thresholds
 const THRESHOLDS = {
+  attention_windows: { label: 'What needs attention, and when', info: 'Used by Today, the bell and the weekly review', fields: {
+    complianceDays: 'Show certificates due within (days)', complianceAlertDays: 'Alert on certificates due within (days)', taskDays: 'Show tasks due within (days)',
+    loanDays: 'Show loan dates within (days)', loanAlertDays: 'Alert on loan dates within (days)', insuranceDays: 'Show insurance renewals within (days)', insuranceAlertDays: 'Alert on insurance renewals within (days)',
+    tenancyAlertDays: 'Alert when a fixed term ends within (days)', followUpDays: 'Show contact follow-ups due within (days)' } },
+  daily_brief: { label: 'Daily brief', info: 'What Today shows first. Times and phones are in Settings › Notifications', fields: { items: 'Most things in the brief', urgentDays: 'Urgent when a legal or money deadline is within (days)', laterDays: '“Not now” brings it back after (days)', notUsefulDays: '“Not useful” lasts (days)', minGainGbp: 'Suggest a change to a property when it gains at least (£)' } },
   approval_limits: { label: 'Approval limits', fields: { repairGbp: 'Repairs above this need your yes (£)' } },
   letting_agent_fee: { label: 'Letting agent fee', fields: { percentOfRent: 'Fee as % of rent' } },
   reserves: { label: 'Reserves', fields: { perEntityGbp: 'Cash to keep in each entity (£)' } },
@@ -781,9 +751,14 @@ const THRESHOLDS = {
   digest: { label: 'Morning digest', fields: { minScore: 'Hide listings scoring under', maxItems: 'Most listings shown', hours: 'Look back (hours)' } },
   follow_up_cadences: { label: 'Follow-up cadence by contact type (days)', dynamic: true },
   chasers: { label: 'Chasers', fields: { complianceLeadDays: 'Chase certificates due within (days)', repeatAfterDays: 'Chase again after (days)', repairLookbackDays: 'Check repairs on statements from the last (days)' } },
+  agent_watch: { label: 'Letting agent watchdog', info: 'What Finance › Agents and invoices asks about', fields: { toleranceGbp: 'Ignore differences up to (£)', statementGraceDays: 'A statement is late this many days after it was due', slowRepairDays: 'A repair is slow after (days)', lowRentPercent: 'A rent is low when this far under local adverts (%)', askAgainDays: 'Remind me if there is no answer after (days)', replyDays: 'Ask for a reply within (days)', newWithinDays: 'Raise problems up to this many days old' } },
+  rental_law: { label: 'Rental rules (England)', info: 'Change these only if the law changes', fields: { registerFeeGbp: 'Landlord register fee a year (£)', registerRemindDays: 'Show register deadlines this many days ahead', registerDetailsDays: 'Days to finish a register entry', renewalRemindDays: 'Show the register renewal this many days ahead', rentNoticeMonths: 'Notice for a rent increase (months)', petReplyDays: 'Days to answer a pet request', petExtraDays: 'Extra days after more information' } },
+  capture: { label: 'Scans', toggles: ['photosToAi', 'fromEmail'], info: 'Photos and files you add in Inbox › Scans, and certificates that arrive by email', fields: { reminderDaysBefore: 'Suggest a reminder this many days before a deadline', photosToAi: 'Send photos to your AI model (off: only the text the server reads from them)', fromEmail: 'Turn emailed certificates into a scan to check' } },
+  maintenance: { label: 'Following repairs', info: 'Quote, go-ahead, chasers, invoice and payment for maintenance projects', fields: { chaseAfterDays: 'Chase the agent after no news for (days, 0: never)', photosNeeded: 'Photos needed before work counts as finished (0: none)', toleranceGbp: 'Invoice and payment may differ by (£)', vatPercent: 'VAT added when a quote is plus VAT (%)' } },
   ai_budget: { label: 'AI spending cap', fields: { monthlyCapGbp: 'Monthly cap (£)', warnAtPercent: 'Warn at (% of cap)' } },
   approvals: { label: 'Approvals', fields: { expireAfterDays: 'Unanswered proposals expire after (days)' } },
   sell_vs_hold: { label: 'Sell or hold', fields: { years: 'Compare over (years)', sellingCostPercent: 'Selling costs (% of price)', houseGrowthPercent: 'House price growth (% a year)', rentGrowthPercent: 'Rent growth (% a year)', alternativeReturnPercent: 'Return on cash if sold (% a year)', cgtBasicPercent: 'CGT basic rate (%)', cgtHigherPercent: 'CGT higher rate (%)', cgtAllowanceGbp: 'CGT allowance per person (£)' } },
+  property_advice: { label: 'What to do with a property', info: 'When keep, raise rent, refinance, sell or a company is worth suggesting', fields: { newRatePercent: 'Mortgage rate you could get now (%, 0: use the lender stress rate)', minYearlyGainGbp: 'Ignore gains smaller than this a year (£)', closeCallPercent: 'Selling must be ahead by this much (% of the total)', refinanceWindowDays: 'Consider a new mortgage this many days before a fix ends', minMonthsOfBooks: 'Use real costs once the books cover (months)' } },
   incorporation: { label: 'Incorporation check', fields: { companyRatePremiumPercent: 'Company mortgage rate above personal (%)', companyRunningCostGbp: 'Company running costs a year (£)', legalCostGbp: 'Legal costs to move each property (£)', extractPercent: 'Take out as dividends (% of profit)', dividendAllowanceGbp: 'Dividend allowance (£)', dividendBasicPercent: 'Dividend tax, basic (%)', dividendHigherPercent: 'Dividend tax, higher (%)', dividendAdditionalPercent: 'Dividend tax, additional (%)' } },
   outreach: { label: 'Outreach letters', text: ['senderName', 'senderPhone', 'senderEmail', 'senderAddress'], fields: { senderName: 'Your name on letters', senderPhone: 'Phone', senderEmail: 'Email', senderAddress: 'Return address', followUpDays: 'Send the next letter after (days)', maxSends: 'Most letters to one address' } },
   statement_learning: { label: 'Statement learning', fields: { autoAcceptAfter: 'Use learned wording after the same fix this many times (0: only when accepted)' } },
@@ -810,12 +785,13 @@ function RulesSection() {
       setError(e);
     }
   };
-  const extra = Object.keys(settings.data || {}).filter((k) => !['compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns'].includes(k) && !THRESHOLDS[k]);
+  const extra = Object.keys(settings.data || {}).filter((k) => !['lender_pack', 'rental_register', 'possession_grounds', 'compliance_rules', 'statement_rules', 'chaser_templates', 'area_rules', 'refurb_history', 'email_logging', 'capital_revenue', 'contact_capture', 'brr_targets', 'deal_stage_meta', 'project_kanban_columns'].includes(k) && !THRESHOLDS[k]);
   return (
     <>
       <ErrorNotice error={error || settings.error} />
       <ComplianceRules rules={settings.data?.compliance_rules || []} canEdit={session.isOwner} onSave={(v) => save('compliance_rules', v)} />
       <DealStagesEditor />
+      <LenderPackRules key={`pack-${JSON.stringify(settings.data?.lender_pack || {})}`} value={settings.data?.lender_pack || {}} rules={settings.data?.compliance_rules || []} canEdit={session.isOwner} onSave={(v) => save('lender_pack', v)} />
       <BrrTargetsRule key={JSON.stringify(settings.data?.brr_targets || {})} value={settings.data?.brr_targets || {}} canEdit={session.isOwner} onSave={(v) => save('brr_targets', v)} />
       <ViewingChecklistEditor />
       <RefurbHistoryRule key={JSON.stringify(settings.data?.refurb_history || {})} value={settings.data?.refurb_history || {}} canEdit={session.isOwner} onSave={(v) => save('refurb_history', v)} />
@@ -893,7 +869,9 @@ function ThresholdCard({ name, meta, value, canEdit, history, onSave }) {
     <Card title={meta.label} subtitle={history.length > 1 ? `${history.length} dated values` : undefined}>
       <div className="grid gap-3 sm:grid-cols-3">
         {Object.entries(meta.dynamic ? Object.fromEntries(Object.keys(value).map((k) => [k, k])) : meta.fields).map(([k, label]) => (
-          meta.text?.includes(k)
+          meta.toggles?.includes(k)
+            ? <Toggle key={k} label={label} checked={form[k] !== false} onChange={(v) => canEdit && setForm({ ...form, [k]: v })} />
+            : meta.text?.includes(k)
             ? <TextInput key={k} label={label} disabled={!canEdit} value={form[k] ?? ''} onChange={(v) => setForm({ ...form, [k]: v })} />
             : <TextInput key={k} label={label} inputMode="decimal" disabled={!canEdit} value={form[k] ?? ''} onChange={(v) => setForm({ ...form, [k]: v === '' ? null : Number(v.replace(/[^0-9.]/g, '')) })} />
         ))}
@@ -912,44 +890,42 @@ function ComplianceRules({ rules, canEdit, onSave }) {
     <Card title="Compliance rules" info="Checks per nation and strategy"
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave(rows)}>Save rules</Button>}>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead><tr className="text-left text-xs text-muted"><th className="py-1.5 font-medium">Check</th><th className="font-medium">Every (months)</th><th className="font-medium">Or</th><th className="font-medium">Nations</th><th className="font-medium">Only for</th><th className="font-medium">Remind (days before)</th><th /></tr></thead>
+        <DataTable flush>
+          <thead><tr><th>Check</th><th>Every (months)</th><th>Or</th><th>Nations</th><th>Only for</th><th>Remind (days before)</th><th /></tr></thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={r.key} className="border-t border-line">
-                <td className="py-2 pr-2"><input aria-label="Check name" disabled={!canEdit} value={r.label} onChange={(e) => set(i, { label: e.target.value })} className="h-8 w-full rounded-md border border-transparent px-1 hover:border-line focus:border-teal focus:outline-none" /></td>
-                <td className="pr-2"><input aria-label="Interval months" disabled={!canEdit} type="number" value={r.intervalMonths ?? ''} onChange={(e) => set(i, { intervalMonths: e.target.value ? Number(e.target.value) : undefined })} className="h-8 w-20 rounded-md border border-line px-2" /></td>
-                <td className="pr-2 text-xs text-muted">{r.trigger ? r.trigger.replace(/_/g, ' ') : ''}</td>
-                <td className="pr-2">
+              <tr key={r.key}>
+                <td><Input look="quiet" aria-label="Check name" disabled={!canEdit} value={r.label} onChange={(e) => set(i, { label: e.target.value })} className="w-full" /></td>
+                <td><Input aria-label="Interval months" disabled={!canEdit} type="number" value={r.intervalMonths ?? ''} onChange={(e) => set(i, { intervalMonths: e.target.value ? Number(e.target.value) : undefined })} className="w-20" /></td>
+                <td className="text-xs text-muted">{r.trigger ? r.trigger.replace(/_/g, ' ') : ''}</td>
+                <td>
                   <span className="flex flex-wrap gap-1">
                     {NATIONS.map((n) => {
                       const on = (r.nations || []).includes(n.value);
-                      return <button key={n.value} type="button" disabled={!canEdit} aria-pressed={on} onClick={() => set(i, { nations: on ? r.nations.filter((x) => x !== n.value) : [...(r.nations || []), n.value] })}
-                        className={cx('inline-flex h-6 items-center rounded-md border px-1.5 text-[11px] font-medium', on ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line')}>{n.label.split(' ')[0]}</button>;
+                      return <Chip active={on} key={n.value} disabled={!canEdit} onClick={() => set(i, { nations: on ? r.nations.filter((x) => x !== n.value) : [...(r.nations || []), n.value] })}>{n.label.split(' ')[0]}</Chip>;
                     })}
                   </span>
                 </td>
-                <td className="pr-2">
+                <td>
                   <span className="flex flex-wrap gap-1" title="Blank: every property">
                     {STRATEGIES.filter((s) => s.value !== 'other').map((s) => {
                       const on = (r.strategies || []).includes(s.value);
-                      return <button key={s.value} type="button" disabled={!canEdit} aria-pressed={on} onClick={() => set(i, { strategies: on ? r.strategies.filter((x) => x !== s.value) : [...(r.strategies || []), s.value] })}
-                        className={cx('inline-flex h-6 items-center rounded-md border px-1.5 text-[11px] font-medium', on ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line')}>{s.value === 'sa' ? 'SA' : s.label.split(' ')[0]}</button>;
+                      return <Chip active={on} key={s.value} disabled={!canEdit} onClick={() => set(i, { strategies: on ? r.strategies.filter((x) => x !== s.value) : [...(r.strategies || []), s.value] })}>{s.value === 'sa' ? 'SA' : s.label.split(' ')[0]}</Chip>;
                     })}
                   </span>
                 </td>
-                <td className="pr-2"><input aria-label="Remind days" disabled={!canEdit} value={(r.remindDays || []).join(', ')} onChange={(e) => set(i, { remindDays: e.target.value.split(',').map((x) => Number(x.trim())).filter((x) => x > 0) })} className="h-8 w-28 rounded-md border border-line px-2" /></td>
-                <td className="text-right">{canEdit && <button type="button" aria-label={`Remove ${r.label}`} className="px-2 text-muted hover:text-rose-700" onClick={() => setRows(rows.filter((_, j) => j !== i))}>×</button>}</td>
+                <td><Input aria-label="Remind days" disabled={!canEdit} value={(r.remindDays || []).join(', ')} onChange={(e) => set(i, { remindDays: e.target.value.split(',').map((x) => Number(x.trim())).filter((x) => x > 0) })} className="w-28" /></td>
+                <td className="text-right">{canEdit && <IconButton icon="close" label={`Remove ${r.label}`} tone="danger" onClick={() => setRows(rows.filter((_, j) => j !== i))} />}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       </div>
       {canEdit && (
-        <button type="button" className="mt-2 text-sm font-medium text-teal" onClick={() => {
-          const label = window.prompt('Name of the check (for example Legionella risk assessment)');
-          if (label) setRows([...rows, { key: slugKey(label), label, intervalMonths: 12, nations: ['england'], remindDays: [30] }]);
-        }}>+ Add check</button>
+        <TextButton className="mt-2" onClick={async () => {
+          const label = await promptDialog({ title: 'Add a check', label: 'Name of the check', hint: 'For example Legionella risk assessment.', confirmLabel: 'Add check' });
+          if (label) setRows((now) => [...now, { key: slugKey(label), label, intervalMonths: 12, nations: ['england'], remindDays: [30] }]);
+        }}>Add check</TextButton>
       )}
     </Card>
   );
@@ -972,43 +948,42 @@ function StatementRules({ value, canEdit, onSave }) {
   const merged = { ...form, payoutWords: toList(text.payoutWords), skipWords: toList(text.skipWords) };
   const dirty = JSON.stringify(merged) !== JSON.stringify(value);
   const categories = lists.data?.cost_categories || [];
-  const input = 'h-8 w-full rounded-md border border-line px-2 text-sm';
   return (
     <Card title="Agent statement wording" info="First match wins"
       actions={canEdit && dirty && <Button variant="primary" onClick={() => onSave({ ...merged, keywords: rows.filter((r) => r.match.trim()) })}>Save wording</Button>}>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead><tr className="text-left text-xs text-muted"><th className="py-1.5 font-medium">If the line contains</th><th className="font-medium">Category</th><th className="font-medium">Money</th><th /></tr></thead>
+        <DataTable flush>
+          <thead><tr><th>If the line contains</th><th>Category</th><th>Money</th><th /></tr></thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={i} className="border-t border-line">
-                <td className="py-1.5 pr-2"><input aria-label="Phrase" disabled={!canEdit} className={input} value={r.match} onChange={(e) => setRow(i, { match: e.target.value.toLowerCase() })} /></td>
-                <td className="pr-2">
-                  <select aria-label="Category" disabled={!canEdit} className={input} value={r.category} onChange={(e) => setRow(i, { category: e.target.value })}>
+              <tr key={i}>
+                <td><Input aria-label="Phrase" disabled={!canEdit} className="w-full" value={r.match} onChange={(e) => setRow(i, { match: e.target.value.toLowerCase() })} /></td>
+                <td>
+                  <Picker aria-label="Category" disabled={!canEdit} className="w-full" value={r.category} onChange={(e) => setRow(i, { category: e.target.value })}>
                     {(categories.includes(r.category) ? categories : [r.category, ...categories]).map((c) => <option key={c}>{c}</option>)}
-                  </select>
+                  </Picker>
                 </td>
-                <td className="pr-2">
-                  <select aria-label="Money in or out" disabled={!canEdit} className={input} value={r.sign} onChange={(e) => setRow(i, { sign: e.target.value })}>
+                <td>
+                  <Picker aria-label="Money in or out" disabled={!canEdit} className="w-full" value={r.sign} onChange={(e) => setRow(i, { sign: e.target.value })}>
                     <option value="in">In (to you)</option>
                     <option value="out">Out (taken)</option>
-                  </select>
+                  </Picker>
                 </td>
                 <td className="whitespace-nowrap text-right">
                   {canEdit && (
                     <>
-                      <button type="button" aria-label="Move up" className="px-1 text-muted hover:text-ink" onClick={() => move(i, -1)}>↑</button>
-                      <button type="button" aria-label="Move down" className="px-1 text-muted hover:text-ink" onClick={() => move(i, 1)}>↓</button>
-                      <button type="button" aria-label={`Remove ${r.match}`} className="px-2 text-muted hover:text-rose-700" onClick={() => setForm({ ...form, keywords: rows.filter((_, j) => j !== i) })}>×</button>
+                      <IconButton icon="up" label="Move up" onClick={() => move(i, -1)} />
+                      <IconButton icon="down" label="Move down" onClick={() => move(i, 1)} />
+                      <IconButton icon="close" label={`Remove ${r.match}`} tone="danger" onClick={() => setForm({ ...form, keywords: rows.filter((_, j) => j !== i) })} />
                     </>
                   )}
                 </td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       </div>
-      {canEdit && <button type="button" className="mt-2 text-sm font-medium text-teal" onClick={() => setForm({ ...form, keywords: [{ match: '', category: categories[0] || 'Other', sign: 'out' }, ...rows] })}>+ Add phrase</button>}
+      {canEdit && <TextButton className="mt-2" onClick={() => setForm({ ...form, keywords: [{ match: '', category: categories[0] || 'Other', sign: 'out' }, ...rows] })}>Add phrase</TextButton>}
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <TextInput label="Lines that give the amount paid to you" hint="Comma separated" disabled={!canEdit} value={text.payoutWords} onChange={(v) => setText({ ...text, payoutWords: v })} />
         <TextInput label="Lines to ignore (totals, balances)" hint="Comma separated" disabled={!canEdit} value={text.skipWords} onChange={(v) => setText({ ...text, skipWords: v })} />
@@ -1083,7 +1058,7 @@ function UsersSection() {
     <SignInLinksCard />
     <Card padded={false}>
       <TableHeader title="People and access"
-        actions={<Button variant="primary" onClick={() => setEditing({})}>Add person</Button>} />
+        actions={<Button variant="primary" onClick={() => setEditing({})}>New person</Button>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={users.error} /></div>
       {!session.me?.usersExist && <div className="px-3 sm:px-4 pb-4"><Notice tone="warning">Create the owner account first (sign-in screen) before adding others.</Notice></div>}
       {users.loading ? <Loading /> : (
@@ -1138,7 +1113,7 @@ function UserModal({ user, onClose, onSaved }) {
     }
   };
   return (
-    <Modal open wide title={user ? `Edit ${user.name}` : 'Add person'} onClose={onClose}
+    <Modal open wide title={user ? `Edit ${user.name}` : 'New person'} onClose={onClose}
       footer={<>{user && <Button variant="danger" className="mr-auto" onClick={remove}>Delete</Button>}<Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name || (!user && (!form.email || !form.password))}>Save</Button></>}>
       <div className="space-y-4">
         <ErrorNotice error={error} />
@@ -1155,11 +1130,11 @@ function UserModal({ user, onClose, onSaved }) {
               {session.entities.map((e) => (
                 <div key={e.id} className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2">
                   <span className="text-sm font-medium">{e.name}</span>
-                  <select aria-label={`Access to ${e.name}`} value={form.access[e.id] || ''} onChange={(ev) => set({ access: { ...form.access, [e.id]: ev.target.value } })} className="h-8 rounded-lg border border-line px-2 text-sm">
+                  <Picker aria-label={`Access to ${e.name}`} value={form.access[e.id] || ''} onChange={(ev) => set({ access: { ...form.access, [e.id]: ev.target.value } })} >
                     <option value="">No access</option>
                     <option value="read">Can view</option>
                     <option value="write">Can edit</option>
-                  </select>
+                  </Picker>
                 </div>
               ))}
             </div>
@@ -1175,7 +1150,7 @@ function UserModal({ user, onClose, onSaved }) {
 // ---------------------------------------------------------------- Default agent by function (F-37 & F-41)
 
 const AGENT_FUNCTIONS = [
-  { key: 'chat', label: 'Assistant Chat', hint: 'Chat conversations and the Ask Hermes drawer' },
+  { key: 'chat', label: 'Assistant Chat', hint: 'Chat conversations and the Ask button' },
   { key: 'contact_scan', label: 'Contact photo scan', hint: 'Choose an agent that supports images' },
   { key: 'listing_contact', label: 'Listing contact lookup', hint: 'Find agent details from an existing listing' },
   { key: 'project_description', label: 'Project description', hint: 'Write project descriptions' },
@@ -1263,9 +1238,9 @@ function AgentDefaultsCard() {
       info="Assign an Agent Workshop or Hermes agent to every part of NectarOS individually. Leave blank to fall back to the global default."
       actions={
         <div className="flex flex-wrap items-center gap-1.5">
-          <a href="#/workshop" className="inline-flex h-7 items-center rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-teal shadow-card hover:bg-paper">
-            Agent Workshop ({workshopCount}) →
-          </a>
+          <Button size="sm" href="#/workshop">
+            Agent workshop ({workshopCount})
+          </Button>
           <Button size="sm" onClick={agentsLoad.reload} disabled={agentsLoad.loading}>
             {agentsLoad.loading ? 'Refreshing…' : 'Refresh agents'}
           </Button>
@@ -1277,7 +1252,7 @@ function AgentDefaultsCard() {
       {!agentsLoad.loading && agents.length === 0 && (
         <div className="mb-3">
           <Notice tone="warning">
-            No agents loaded yet. Connect a Hermes server above or build custom agents in <a href="#/workshop" className="font-semibold underline">Agent Workshop</a>.
+            No agents loaded yet. Connect a Hermes server above or build custom agents in <a href="#/workshop" className="font-semibold underline">Agent workshop</a>.
           </Notice>
         </div>
       )}
@@ -1411,7 +1386,7 @@ function AssistantSettingsSection() {
           {b.cap > 0 && (
             <div className="mt-4">
               <div className="h-2 overflow-hidden rounded-full bg-paper" role="progressbar" aria-valuenow={b.usedPercent} aria-valuemin={0} aria-valuemax={100} aria-label="Share of the monthly cap used">
-                <div className={cx('h-full rounded-full', b.over ? 'bg-rose-600' : b.warn ? 'bg-amber-500' : 'bg-teal')} style={{ width: `${Math.min(100, b.usedPercent)}%` }} />
+                <div className={cx('h-full rounded-full', b.over ? 'bg-rose-600' : b.warn ? 'bg-amber-500' : 'bg-emerald-600')} style={{ width: `${Math.min(100, b.usedPercent)}%` }} />
               </div>
               <p className="mt-1 text-xs text-muted">
                 {b.usedPercent}% used{b.over ? ': paid models are paused until next month or a higher cap' : b.warn ? ': nearly at the cap' : ''}.
@@ -1446,28 +1421,28 @@ function AssistantSettingsSection() {
 
           {b.byJob.length > 0 && (
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[420px] text-sm">
+              <DataTable flush className="min-w-[420px]">
                 <thead>
-                  <tr className="text-left text-xs text-muted">
-                    <th className="py-1 pr-2 font-medium">Job</th>
-                    <th className="pr-2 font-medium">Model</th>
-                    <th className="pr-2 text-right font-medium">Calls</th>
-                    <th className="pr-2 text-right font-medium">Tokens</th>
-                    <th className="text-right font-medium">Cost</th>
+                  <tr>
+                    <th>Job</th>
+                    <th>Model</th>
+                    <th className="text-right">Calls</th>
+                    <th className="text-right">Tokens</th>
+                    <th className="text-right">Cost</th>
                   </tr>
                 </thead>
                 <tbody>
                   {b.byJob.map((r) => (
-                    <tr key={`${r.job}${r.model}`} className="border-t border-line">
-                      <td className="py-1.5 pr-2">{r.job}</td>
-                      <td className="pr-2">{r.model || '—'}</td>
-                      <td className="pr-2 text-right tabular-nums">{r.calls}</td>
-                      <td className="pr-2 text-right tabular-nums">{(r.prompt_tokens + r.completion_tokens).toLocaleString('en-GB')}</td>
+                    <tr key={`${r.job}${r.model}`}>
+                      <td>{r.job}</td>
+                      <td>{r.model || '—'}</td>
+                      <td className="text-right tabular-nums">{r.calls}</td>
+                      <td className="text-right tabular-nums">{(r.prompt_tokens + r.completion_tokens).toLocaleString('en-GB')}</td>
                       <td className="text-right tabular-nums">{gbp2(r.cost)}</td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </DataTable>
             </div>
           )}
         </Card>
@@ -1595,7 +1570,6 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
     }
   };
 
-  const inputCls = 'h-8 w-full min-w-0 rounded-md border border-line bg-white px-2 text-sm';
 
   return (
     <Card
@@ -1619,53 +1593,53 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
         {rows.map((r, i) => (
           <div key={i} className="space-y-2 rounded-lg border border-line bg-paper/40 p-3">
             <div className="flex items-center justify-between gap-2">
-              <input
+              <Input
                 aria-label="Model"
-                className={cx(inputCls, 'font-medium')}
+                className="w-full min-w-0"
                 disabled={!canEdit}
                 value={r.model}
                 placeholder="Model name"
                 onChange={(e) => setRow(i, { model: e.target.value })}
               />
               {canEdit && (
-                <button type="button" className="shrink-0 text-xs text-muted underline" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>
+                <TextButton tone="muted" className="shrink-0" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>
                   Remove
-                </button>
+                </TextButton>
               )}
             </div>
-            {r.source && <div className="text-[11px] text-muted">Source: {r.source}</div>}
+            {r.source && <div className="text-2xs text-muted">Source: {r.source}</div>}
             <div className="grid grid-cols-3 gap-2">
               <label className="text-xs text-muted">
                 Currency
-                <select
+                <Picker
                   aria-label="Currency"
                   disabled={!canEdit}
-                  className={cx(inputCls, 'mt-1')}
+                  className="w-full min-w-0 mt-1"
                   value={r.currency}
                   onChange={(e) => setRow(i, { currency: e.target.value })}
                 >
                   <option value="GBP">£ GBP</option>
                   <option value="USD">$ USD</option>
-                </select>
+                </Picker>
               </label>
               <label className="text-xs text-muted">
                 In (/1M)
-                <input
+                <Input
                   aria-label="Input cost per 1M tokens"
                   inputMode="decimal"
                   disabled={!canEdit}
-                  className={cx(inputCls, 'mt-1 tabular-nums')}
+                  className="w-full min-w-0 mt-1 tabular-nums"
                   value={r.in}
                   onChange={(e) => setRow(i, { in: e.target.value })}
                 />
               </label>
               <label className="text-xs text-muted">
                 Out (/1M)
-                <input
+                <Input
                   aria-label="Output cost per 1M tokens"
                   inputMode="decimal"
                   disabled={!canEdit}
-                  className={cx(inputCls, 'mt-1 tabular-nums')}
+                  className="w-full min-w-0 mt-1 tabular-nums"
                   value={r.out}
                   onChange={(e) => setRow(i, { out: e.target.value })}
                 />
@@ -1676,57 +1650,55 @@ function ModelCostsCard({ savedCosts, budgetData, canEdit, onSaved }) {
       </div>
 
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full text-sm">
+        <DataTable flush>
           <thead>
-            <tr className="text-left text-xs text-muted">
-              <th className="py-1.5 pr-2 font-medium">Model</th>
-              <th className="pr-2 font-medium">Source</th>
-              <th className="w-24 pr-2 font-medium">Currency</th>
-              <th className="w-28 pr-2 font-medium">Input (/1M)</th>
-              <th className="w-28 pr-2 font-medium">Output (/1M)</th>
+            <tr>
+              <th>Model</th>
+              <th>Source</th>
+              <th className="w-24">Currency</th>
+              <th className="w-28">Input (/1M)</th>
+              <th className="w-28">Output (/1M)</th>
               <th />
             </tr>
           </thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={i} className="border-t border-line">
-                <td className="py-1.5 pr-2">
-                  <input aria-label="Model" disabled={!canEdit} className={inputCls} value={r.model} onChange={(e) => setRow(i, { model: e.target.value })} />
+              <tr key={i}>
+                <td>
+                  <Input aria-label="Model" disabled={!canEdit} className="w-full min-w-0" value={r.model} onChange={(e) => setRow(i, { model: e.target.value })} />
                 </td>
-                <td className="pr-2 text-xs text-muted whitespace-nowrap">{r.source || 'Custom'}</td>
-                <td className="pr-2">
-                  <select aria-label="Currency" disabled={!canEdit} className={inputCls} value={r.currency} onChange={(e) => setRow(i, { currency: e.target.value })}>
+                <td className="text-xs text-muted whitespace-nowrap">{r.source || 'Custom'}</td>
+                <td>
+                  <Picker aria-label="Currency" disabled={!canEdit} className="w-full min-w-0" value={r.currency} onChange={(e) => setRow(i, { currency: e.target.value })}>
                     <option value="GBP">£ GBP</option>
                     <option value="USD">$ USD</option>
-                  </select>
+                  </Picker>
                 </td>
-                <td className="pr-2">
-                  <input aria-label="Input cost per 1M tokens" inputMode="decimal" disabled={!canEdit} className={cx(inputCls, 'tabular-nums')} value={r.in} onChange={(e) => setRow(i, { in: e.target.value })} />
+                <td>
+                  <Input aria-label="Input cost per 1M tokens" inputMode="decimal" disabled={!canEdit} className="w-full min-w-0 tabular-nums" value={r.in} onChange={(e) => setRow(i, { in: e.target.value })} />
                 </td>
-                <td className="pr-2">
-                  <input aria-label="Output cost per 1M tokens" inputMode="decimal" disabled={!canEdit} className={cx(inputCls, 'tabular-nums')} value={r.out} onChange={(e) => setRow(i, { out: e.target.value })} />
+                <td>
+                  <Input aria-label="Output cost per 1M tokens" inputMode="decimal" disabled={!canEdit} className="w-full min-w-0 tabular-nums" value={r.out} onChange={(e) => setRow(i, { out: e.target.value })} />
                 </td>
                 <td className="text-right">
                   {canEdit && (
-                    <button type="button" className="text-xs text-muted underline" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>
+                    <TextButton tone="muted" onClick={() => setRows((x) => x.filter((_, j) => j !== i))}>
                       Remove
-                    </button>
+                    </TextButton>
                   )}
                 </td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       </div>
 
       {canEdit && (
-        <button
-          type="button"
-          className="mt-3 text-sm font-medium text-teal underline"
+        <TextButton className="mt-3"
           onClick={() => setRows((r) => [...r, { model: '', in: '0', out: '0', currency: 'GBP', source: 'Custom' }])}
         >
-          + Add model
-        </button>
+          Add model
+        </TextButton>
       )}
     </Card>
   );
@@ -1852,14 +1824,14 @@ function CalendarN8nSyncCard() {
         />
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           <Toggle
-            label="Sync Viewings"
+            label="Sync viewings"
             checked={form.syncViewings}
             onChange={(syncViewings) => { if (canEdit) { setForm({ ...form, syncViewings }); setMsg(null); } }}
           />
           <Toggle label="Sync owner-approved recipe bookings" checked={form.syncBookings}
             onChange={syncBookings => {if (canEdit) setForm({...form,syncBookings});}} />
           <Toggle
-            label="Sync Tasks"
+            label="Sync tasks"
             checked={form.syncTasks}
             onChange={(syncTasks) => { if (canEdit) { setForm({ ...form, syncTasks }); setMsg(null); } }}
           />
@@ -1867,7 +1839,7 @@ function CalendarN8nSyncCard() {
         <div className="space-y-2 rounded-lg border border-line bg-paper/60 p-3 text-xs">
           <div className="font-semibold text-ink">n8n pull endpoint &amp; recipe</div>
           <div className="flex flex-wrap items-center gap-2">
-            <code className="min-w-0 flex-1 break-all rounded border border-line bg-white px-2.5 py-1.5 font-mono text-xs">
+            <code className="panel-inset min-w-0 flex-1 break-all px-2.5 py-1.5 font-mono text-xs">
               GET {syncPayloadUrl}
             </code>
             <Button
@@ -1881,9 +1853,9 @@ function CalendarN8nSyncCard() {
             </Button>
           </div>
           <p className="text-muted">
-            Import <code className="rounded bg-white px-1 py-0.5 text-ink">connectors/hermes-workshop/n8n-calendar-sync.json</code> into n8n to pull from{' '}
-            <code className="rounded bg-white px-1 py-0.5 text-ink">GET /api/calendar/sync-payload</code> on a schedule or receive pushes from{' '}
-            <code className="rounded bg-white px-1 py-0.5 text-ink">POST /api/calendar/n8n-sync</code>.
+            Import <code className="rounded-md bg-white px-1 py-0.5 text-ink">connectors/hermes-workshop/n8n-calendar-sync.json</code> into n8n to pull from{' '}
+            <code className="rounded-md bg-white px-1 py-0.5 text-ink">GET /api/calendar/sync-payload</code> on a schedule or receive pushes from{' '}
+            <code className="rounded-md bg-white px-1 py-0.5 text-ink">POST /api/calendar/n8n-sync</code>.
           </p>
         </div>
       </div>
@@ -1996,7 +1968,7 @@ function N8nHermesFrameworkCard() {
               {copiedKey === 'headers' ? 'Copied' : 'Copy headers'}
             </Button>
           </div>
-          <pre className="mt-2 overflow-x-auto rounded border border-line bg-white px-2.5 py-2 font-mono text-xs">{headersSnippet}</pre>
+          <pre className="panel-inset mt-2 overflow-x-auto px-2.5 py-2 font-mono text-xs">{headersSnippet}</pre>
         </div>
 
         <div>
@@ -2026,9 +1998,9 @@ function N8nHermesFrameworkCard() {
             )}
           </div>
           {selected.payload ? (
-            <pre className="max-h-56 overflow-auto rounded border border-line bg-white p-2.5 font-mono text-xs">{payloadText}</pre>
+            <pre className="panel-inset max-h-56 overflow-auto p-2.5 font-mono text-xs">{payloadText}</pre>
           ) : (
-            <pre className="overflow-auto rounded border border-line bg-white p-2.5 font-mono text-xs">GET /api/hermes/webhook/query?resource=properties&amp;q=Sample</pre>
+            <pre className="panel-inset overflow-auto p-2.5 font-mono text-xs">GET /api/hermes/webhook/query?resource=properties&amp;q=Sample</pre>
           )}
         </div>
 
@@ -2052,7 +2024,7 @@ function N8nHermesFrameworkCard() {
           <ErrorNotice error={testError} />
           {testResult && (
             <div className="rounded-lg border border-line bg-paper p-2.5">
-              <div className="mb-1 text-xs font-medium text-teal">
+              <div className="mb-1 text-xs font-medium text-brand">
                 200 OK · resource={testResult.resource} · count={testResult.count}
               </div>
               <pre className="max-h-40 overflow-auto font-mono text-xs">

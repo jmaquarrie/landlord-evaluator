@@ -4,6 +4,8 @@
 // Top-level keys are either an item id (for ungrouped items like 'today', 'email')
 // or `group:<label>` (for parent menu groups like 'group:Deals').
 
+import { EARLIER_GROUPS } from './destinations.js';
+
 export const SIDEBAR_NAV_STORAGE_KEY = 'nectaros:sidebarNav';
 export const groupKey = (label) => `group:${label}`;
 
@@ -39,6 +41,18 @@ export function sanitizeSidebarNav(raw) {
   return { order, hidden, itemOrder };
 }
 
+/**
+ * A menu arranged when the groups were different keeps what it hid, but takes the current order:
+ * its old positions mean nothing once pages have moved to another group.
+ */
+export function currentLayout(prefs, groups) {
+  const labels = new Set(groups.map((g) => g.label).filter(Boolean));
+  const gone = (key) => key.startsWith('group:') && !labels.has(key.slice(6));
+  if (!prefs || ![...prefs.order, ...prefs.hidden].some(gone)) return prefs;
+  const hidden = prefs.hidden.flatMap((key) => (gone(key) ? EARLIER_GROUPS[key.slice(6)] || [] : [key]));
+  return { order: [], hidden: [...new Set(hidden)], itemOrder: {} };
+}
+
 /** Turn GROUPS + NAV lookup into canonical editable top-level entries. */
 export function buildDefaultEntries(groups, byId, canNavigate = () => true) {
   const entries = [];
@@ -56,6 +70,7 @@ export function buildDefaultEntries(groups, byId, canNavigate = () => true) {
         groupLabel: g.label,
         label: g.label,
         itemIds: allowedIds,
+        ...(g.secondary && { secondary: true }),
       });
     }
   }
@@ -77,13 +92,10 @@ function sortByOrder(list, getKey, order) {
  * preserving any newly added default items not yet in saved `order`.
  */
 export function resolveEditableSidebarEntries(groups, byId, sidebarNav, canNavigate = () => true) {
-  const prefs = sanitizeSidebarNav(sidebarNav);
+  const prefs = currentLayout(sanitizeSidebarNav(sidebarNav), groups);
   const hiddenSet = new Set(prefs?.hidden || []);
   const base = buildDefaultEntries(groups, byId, canNavigate);
-  const order=[...(prefs?.order || [])];
-  // Existing custom menus stored Calendar inside Deals.
-  if(order.includes('group:Deals') && !order.includes('viewings')) order.splice(order.indexOf('group:Deals'),0,'viewings');
-  const ordered = sortByOrder(base, (e) => e.key, order);
+  const ordered = sortByOrder(base, (e) => e.key, prefs?.order);
   return ordered.map((entry) => {
     if (entry.kind === 'item') {
       return { ...entry, hidden: hiddenSet.has(entry.id) };

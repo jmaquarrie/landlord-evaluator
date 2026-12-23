@@ -51,7 +51,7 @@ export async function calendarEvents(db, { baseUrl = '' } = {}) {
     if (e.accounts_due) ev.push({ uid: `accounts-${e.id}`, date: e.accounts_due, title: `Company accounts due · ${e.name}`, url: link(`/entity/${e.id}`), event_type: 'event', calendar_target: null });
     if (e.confirmation_due) ev.push({ uid: `confirmation-${e.id}`, date: e.confirmation_due, title: `Confirmation statement due · ${e.name}`, url: link(`/entity/${e.id}`), event_type: 'event', calendar_target: null });
   }
-  for (const t of await q("SELECT t.*, p.name AS pname, p.calendar_target FROM tenancies t JOIN properties p ON p.id = t.property_id WHERE t.fixed_term_end IS NOT NULL AND t.status <> 'ended'")) {
+  for (const t of await q("SELECT t.*, p.name AS pname, p.calendar_target FROM tenancies t JOIN properties p ON p.id = t.property_id WHERE t.fixed_term_end IS NOT NULL AND t.status <> 'ended' AND (p.nation <> 'england' OR t.fixed_term_end < '2026-05-01')")) {
     ev.push({ uid: `term-${t.id}`, date: t.fixed_term_end, title: `Fixed term ends · ${t.pname}`, url: link(`/property/${t.property_id}/tenancy`), event_type: 'event', calendar_target: t.calendar_target || null });
   }
   for (const t of await q('SELECT t.*, pr.name AS project, p.calendar_target FROM tasks t JOIN projects pr ON pr.id = t.project_id AND pr.deleted_at IS NULL LEFT JOIN properties p ON p.id = pr.property_id WHERE t.due_on IS NOT NULL AND t.done_at IS NULL')) {

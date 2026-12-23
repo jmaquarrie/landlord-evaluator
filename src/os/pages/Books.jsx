@@ -4,15 +4,15 @@
 // Server: /api/reports/books, /api/reports/bank-lines, /api/freeagent/* (server/src/domain/books.js).
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, Card, Notice, Select, Tag, cx, Stat } from '../../components/ui.jsx';
+import { Button, Card, Notice, Select, Tag, cx, Stat, IconButton, Input, Picker } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityChip, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
 import { hashQuery } from '../../router.js';
 import { dayMonth, todayIso } from '../format.js';
 
-export const INCOME = '#0B7A5E'; // teal: money in
-export const COSTS = '#C2410C'; // burnt orange: money out (validated pair, see docs/ui/README.md)
+export const INCOME = '#0B7A5E'; // green: money in
+export const COSTS = '#C2410C'; // burnt orange: money out (validated pair, see docs/ui/STYLE-GUIDE.md)
 const AXIS = { fontSize: 12, fill: '#5B6660' };
 
 export const gbp = (n, dp = 0) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Number(n)).toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`);
@@ -27,14 +27,6 @@ export function taxYears(n = 4) {
   return Array.from({ length: n }, (_, i) => ({ value: String(y - i), label: `${y - i}/${String(y - i + 1).slice(2)}` }));
 }
 
-function CogIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
-    </svg>
-  );
-}
 
 /** Condensed 1-line FreeAgent sync bar: updated date/time, sync button, settings cog. */
 export function SyncBar({ books, onSynced }) {
@@ -65,9 +57,9 @@ export function SyncBar({ books, onSynced }) {
   const errors = connected.filter((c) => c.last_error);
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-3 py-1.5 text-xs">
+      <div className="panel-inset flex items-center justify-between gap-2 px-3 py-1.5 text-xs">
         <span className="flex min-w-0 items-center gap-2 truncate">
-          <span className={cx('h-2 w-2 shrink-0 rounded-full', connected.length ? 'bg-teal' : 'bg-muted/40')} aria-hidden="true" />
+          <span className={cx('h-2 w-2 shrink-0 rounded-full', connected.length ? 'bg-brand' : 'bg-muted/40')} aria-hidden="true" />
           <span className="truncate text-muted">
             {connected.length
               ? `FreeAgent · Updated ${when(last)}`
@@ -81,19 +73,13 @@ export function SyncBar({ books, onSynced }) {
             </Button>
           )}
           {session.isOwner && (
-            <a
-              href="#/settings/freeagent"
-              aria-label={connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'}
-              title={connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-white text-muted transition hover:border-teal/40 hover:bg-paper hover:text-ink"
-            >
-              <CogIcon />
-            </a>
+            <IconButton boxed icon="settings" href="#/settings/freeagent" label={connected.length ? 'FreeAgent settings' : 'Connect FreeAgent'} />
           )}
         </span>
       </div>
       <ErrorNotice error={error} />
       {note && <Notice tone="success">{note}</Notice>}
+      {connected.filter((c) => c.books_note).map((c) => <Notice key={`note-${c.entity_id}`} tone="warning">{c.company_name || 'FreeAgent'}: {c.books_note}</Notice>)}
       {errors.map((c) => <Notice key={c.entity_id} tone="danger">{c.company_name || 'FreeAgent'}: {c.last_error}</Notice>)}
       {connected.length > 0 && notConnected.length > 0 && (
         <Notice>Not in FreeAgent yet: {notConnected.map((id) => session.entityById[id]?.name).join(', ')}. Their figures come from posted agent statements until connected.</Notice>
@@ -104,8 +90,8 @@ export function SyncBar({ books, onSynced }) {
 
 /** Hook: books for one tax year and the selected entity. */
 export function useBooks(filter, year) {
-  const key = `${JSON.stringify(filter)}-${year}`;
-  return useLoad(() => api.get('/api/reports/books', { ...filter, tax_year: year }), `books-${key}`);
+  const key = JSON.stringify([filter,year]);
+  return useLoad(() => api.get('/api/reports/books', { ...filter, ...(typeof year === "object" ? {from:year.from,to:year.to} : {tax_year:year}) }), `books-${key}`);
 }
 
 export function MonthsChart({ months, height }) {
@@ -175,9 +161,9 @@ export function KpiTile(props) {
 }
 
 /** Finance > Transactions: every bank line FreeAgent has, with its category. Read-only. */
-export function Transactions({ filter }) {
+export function Transactions({ filter, period }) {
   const initialQuery = hashQuery();
-  const [year, setYear] = useState(taxYears()[0].value);
+  const {from,to,key:year} = period;
   const [status, setStatus] = useState('');
   const [dir, setDir] = useState(() => (initialQuery.dir === 'out' || initialQuery.dir === 'in' ? initialQuery.dir : ''));
   const [category, setCategory] = useState(() => initialQuery.category || '');
@@ -193,11 +179,10 @@ export function Transactions({ filter }) {
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);
-  const from = `${year}-04-06`;
-  const to = `${Number(year) + 1}-04-05`;
+
   const key = `${JSON.stringify(filter)}-${year}-${status}-${term}`;
   const lines = useLoad(() => api.get('/api/reports/bank-lines', { ...filter, from, to, status: status || undefined, q: term || undefined, limit: 5000 }), `bank-${key}`);
-  const books = useBooks(filter, year);
+  const books = useBooks(filter, period);
   const rawRows = lines.data || [];
   const rows = rawRows.filter((r) => {
     if (dir === 'out' && !(Number(r.amount) < 0)) return false;
@@ -212,11 +197,11 @@ export function Transactions({ filter }) {
       {books.data && <SyncBar books={books.data} onSynced={() => { books.reload(); lines.reload(); }} />}
       <Card padded={false}>
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description or category" aria-label="Search transactions"
-            className="h-9 min-w-0 w-full rounded-lg border border-line bg-white px-3 text-sm focus:border-teal focus:outline-none sm:min-w-[220px] sm:flex-1" />
+          <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description or category" aria-label="Search transactions"
+            className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" />
           <Select value={dir} onChange={setDir} aria-label="Direction" options={[{ value: '', label: 'All flows' }, { value: 'out', label: 'Costs (out)' }, { value: 'in', label: 'Income (in)' }]} />
           <Select value={status} onChange={setStatus} aria-label="Status" options={[{ value: '', label: 'All lines' }, { value: 'explained', label: 'Explained' }, { value: 'unexplained', label: 'To explain in FreeAgent' }]} />
-          <Select value={year} onChange={setYear} aria-label="Tax year" options={taxYears()} />
+
         </div>
         {(dir || category) && (
           <div className="flex flex-wrap items-center gap-2 border-b border-line bg-paper/50 px-4 py-2 text-xs">
@@ -229,7 +214,7 @@ export function Transactions({ filter }) {
         <ErrorNotice error={lines.error} onRetry={lines.reload} />
         {lines.loading ? <Loading /> : (
           <Table rows={rows}
-            empty={<p className="p-6 text-center text-sm text-muted">{books.data?.connected?.length ? 'No bank lines in FreeAgent for this year and filter.' : 'Connect FreeAgent in Settings › FreeAgent, then Fetch now.'}</p>}
+            empty={<p className="p-6 text-center text-sm text-muted">{books.data?.connected?.length ? 'No bank lines in FreeAgent for this period and filter.' : 'Connect FreeAgent in Settings › FreeAgent, then Fetch now.'}</p>}
             columns={[
               { key: 'dated_on', label: 'Date', render: (t) => <span className="whitespace-nowrap">{dayMonth(t.dated_on)}</span> },
               { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div className="min-w-[180px]"><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
@@ -238,7 +223,7 @@ export function Transactions({ filter }) {
               { key: 'status', label: 'In FreeAgent', render: (t) => (Number(t.unexplained_amount) ? (
                 <a href={t.subdomain ? `https://${t.subdomain}.freeagent.com/bank_accounts` : 'https://login.freeagent.com'} target="_blank" rel="noreferrer"><Tag tone="warning">To explain ↗</Tag></a>
               ) : <Tag tone="success">Explained</Tag>) },
-              { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', t.amount < 0 ? 'text-ink' : 'text-teal')}>{gbp2(t.amount)}</span> },
+              { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', t.amount < 0 ? 'text-ink' : 'text-brand')}>{gbp2(t.amount)}</span> },
             ]} />
         )}
         <div className="flex flex-wrap justify-between gap-2 border-t border-line px-4 py-3 text-xs text-muted">
@@ -274,11 +259,11 @@ export function PropertyLinks({ entityId, name }) {
         columns={[
           { key: 'name', label: 'In NectarOS' },
           { key: 'fa', label: 'In FreeAgent', render: (p) => (
-            <select aria-label={`FreeAgent ${kind} for ${p.name}`} className="h-8 w-full max-w-[320px] rounded-md border border-line bg-white px-2 text-sm" disabled={busy}
+            <Picker aria-label={`FreeAgent ${kind} for ${p.name}`} className="w-full max-w-[320px]" disabled={busy}
               value={p.freeagent_ref || ''} onChange={(e) => link(p.id, e.target.value)}>
               <option value="">Not linked</option>
               {targets.map((t) => <option key={t.url} value={t.url}>{t.name}</option>)}
-            </select>
+            </Picker>
           ) },
           { key: 'hint', label: '', render: (p) => (p.freeagent_ref ? <Tag tone="success">Linked</Tag> : p.suggestion ? <span className="text-xs text-muted">Suggest {p.suggestion.name}</span> : null) },
         ]} />

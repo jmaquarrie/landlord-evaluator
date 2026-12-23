@@ -92,12 +92,12 @@ export async function emailTimeline(db, id) {
         AND lower(member.mailbox) IS NOT DISTINCT FROM lower(root.mailbox))
     )
     SELECT e.id, e.direction, e.from_name, e.from_address, e.to_addresses, e.mailbox,
-      e.received_at, e.subject, e.body_text, NULL::text AS draft_status, d.id AS draft_id
+      e.received_at, e.subject, e.body_text, e.status, NULL::text AS draft_status, d.id AS draft_id
     FROM members m JOIN emails e ON e.id=m.id
     LEFT JOIN LATERAL (SELECT id FROM email_drafts WHERE sent_email_id=e.id ORDER BY id LIMIT 1) d ON true
     UNION ALL
     SELECT NULL, 'out', NULL, coalesce(d.from_mailbox,e.mailbox), d.to_addresses, d.from_mailbox,
-      d.updated_at, d.subject, d.body, d.status, d.id
+      d.updated_at, d.subject, d.body, NULL, d.status, d.id
     FROM members m JOIN emails e ON e.id=m.id JOIN email_drafts d ON d.email_id=m.id
     WHERE d.status IN ('queued','sent') AND d.sent_email_id IS NULL
     ORDER BY received_at DESC, id, draft_id`, [id]);

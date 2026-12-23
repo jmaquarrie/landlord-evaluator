@@ -2,7 +2,7 @@
 // Server: server/src/routes/agent.js.
 import { useState } from 'react';
 import { Library } from './DocumentLibrary.jsx';
-import { Button, Card, Notice, Tag } from '../../components/ui.jsx';
+import { Button, Card, Notice, Tag, TextButton, Input, TextBox } from '../../components/ui.jsx';
 import { api, openFile, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
@@ -10,7 +10,7 @@ import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.j
 /** Ask: search your documents, or ask a question and get an answer with its sources. */
 export default function AskPage() {
   return (
-    <RequireServer title="Ask Docs">
+    <RequireServer title="Ask docs">
       <Ask />
     </RequireServer>
   );
@@ -39,10 +39,10 @@ function Ask() {
   const ai = cfg.data?.aiAvailable;
   return (
     <>
-      <PageHeader title="Ask Docs" info="Searches your uploaded documents" switcher={false} />
+      <PageHeader title="Ask docs" info="Searches your uploaded documents" switcher={false} />
       <Card>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(true); }}>
-          <input aria-label="Question" className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-white px-4 text-base" placeholder="When does the gas certificate at 12 Sample Street run out?" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input aria-label="Question" className="min-w-0 flex-1" placeholder="When does the gas certificate at 12 Sample Street run out?" value={q} onChange={(e) => setQ(e.target.value)} />
           <Button variant="primary" type="submit" disabled={!q.trim() || state?.loading}>{ai ? 'Ask' : 'Search'}</Button>
           {ai && <Button type="button" onClick={() => run(false)} disabled={!q.trim() || state?.loading}>Search only</Button>}
         </form>
@@ -57,8 +57,8 @@ function Ask() {
         {state?.r && (
           <>
             {state.r.answer && (
-              <div className="rounded-xl border border-line bg-white p-3 sm:p-4 text-ink shadow-card">
-                <div className="text-xs font-semibold uppercase tracking-wide text-teal">Answer</div>
+              <div className="panel p-3 sm:p-4 text-ink">
+                <div className="text-xs font-semibold uppercase tracking-wide text-brand">Answer</div>
                 <p className="mt-1 whitespace-pre-wrap text-base leading-relaxed text-ink">{state.r.answer}</p>
               </div>
             )}
@@ -66,7 +66,7 @@ function Ask() {
             {state.r.sources.map((s) => (
               <Card key={s.id}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <button type="button" className="font-medium text-teal underline" onClick={() => openFile(`/api/attachments/file/${s.id}`)}>{s.filename}</button>
+                  <TextButton onClick={() => openFile(`/api/attachments/file/${s.id}`)}>{s.filename}</TextButton>
                   <span className="flex items-center gap-2 text-xs text-muted">
                     {s.used && <Tag tone="success">Used in the answer</Tag>}
                     {RECORD_HREF[s.record_type] ? <a className="underline" href={RECORD_HREF[s.record_type](s.record_id)}>Open the {s.record_type}</a> : s.record_type}
@@ -88,6 +88,22 @@ const TEMPLATE_FIELDS = [
   ['complianceBody', 'Certificates email: body. {{agent}} first name, {{items}} the list, {{properties}}, {{signoff}}', 8],
   ['repairSubject', 'Repair query: subject', 1],
   ['repairBody', 'Repair query: body. {{agent}}, {{property}}, {{description}}, {{amount}}, {{limit}}, {{period}}, {{signoff}}', 8],
+  ['quoteSubject', 'Ask for a quote: subject', 1],
+  ['quoteBody', 'Ask for a quote: body. {{agent}}, {{job}}, {{property}}, {{signoff}}', 6],
+  ['acceptSubject', 'Accept a quote: subject', 1],
+  ['acceptBody', 'Accept a quote: body. {{agent}}, {{job}}, {{property}}, {{amount}}, {{signoff}}', 8],
+  ['jobChaseSubject', 'Chase a repair: subject', 1],
+  ['jobChaseBody', 'Chase a repair: body. {{agent}}, {{job}}, {{property}}, {{waiting}}, {{signoff}}', 6],
+  ['photosSubject', 'Ask for photos: subject', 1],
+  ['photosBody', 'Ask for photos: body. {{agent}}, {{job}}, {{property}}, {{signoff}}', 6],
+  ['invoiceQuerySubject', 'Query an invoice: subject', 1],
+  ['invoiceQueryBody', 'Query an invoice: body. {{agent}}, {{job}}, {{property}}, {{invoice}}, {{amount}}, {{signoff}}', 6],
+  ['rentSubject', 'Raise the rent: subject', 1],
+  ['rentBody', 'Raise the rent: body. {{agent}}, {{property}}, {{from}}, {{to}}, {{starts}}, {{giveBy}}, {{signoff}}', 8],
+  ['petSubject', 'Answer a pet request: subject', 1],
+  ['petBody', 'Answer a pet request: body. {{agent}}, {{property}}, {{asked}}, {{pet}}, {{answer}}, {{reason}}, {{due}}, {{signoff}}', 6],
+  ['watchSubject', 'Questions for the agent: subject', 1],
+  ['watchBody', 'Questions for the agent: body. {{agent}}, {{items}} the questions, {{replyBy}}, {{signoff}}', 8],
   ['signoff', 'Sign-off (your name)', 1],
 ];
 
@@ -122,7 +138,7 @@ export function ChaserSettings() {
     }
   };
   return (
-    <Card title="Chasers to the letting agent" info="Drafts to the letting agent, sent after approval"
+    <Card title="Message wording" info="Chasers and repair messages. Drafts only, sent after you approve"
       actions={<><Button size="sm" onClick={() => run(true)}>Preview</Button><Button size="sm" variant="primary" onClick={() => run(false)}>Draft now</Button></>}>
       <ErrorNotice error={error} />
       {msg && <Notice>{msg}</Notice>}
@@ -130,8 +146,8 @@ export function ChaserSettings() {
         {TEMPLATE_FIELDS.map(([k, label, rows]) => (
           <label key={k} className="block text-xs font-medium text-muted">{label}
             {rows > 1
-              ? <textarea rows={rows} className="mt-1 block w-full rounded-lg border border-line bg-white p-2 font-mono text-xs text-ink" value={f[k] || ''} onChange={(e) => setForm({ ...f, [k]: e.target.value })} />
-              : <input className="mt-1 block h-9 w-full rounded-lg border border-line bg-white px-2 text-sm text-ink" value={f[k] || ''} onChange={(e) => setForm({ ...f, [k]: e.target.value })} />}
+              ? <TextBox rows={rows} className="mt-1 block w-full font-mono" value={f[k] || ''} onChange={(e) => setForm({ ...f, [k]: e.target.value })} />
+              : <Input className="mt-1 block w-full" value={f[k] || ''} onChange={(e) => setForm({ ...f, [k]: e.target.value })} />}
           </label>
         ))}
       </div>

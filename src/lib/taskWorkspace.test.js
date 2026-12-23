@@ -1,5 +1,5 @@
 import { it,expect } from 'vitest';
-import { outline,statusOf,statusPatch } from './taskWorkspace.js';
+import { assigneePatch,datePatch,outline,statusOf,statusPatch } from './taskWorkspace.js';
 
 it('keeps nested tasks together through sorting, collapse and filters', () => {
   const tasks = [{id:'c',parent_id:'b'},{id:'a'},{id:'d'},{id:'b',parent_id:'a'}];
@@ -12,4 +12,18 @@ it('uses legacy completion timestamps and supports reopening', () => {
   expect(statusOf(task)).toBe('done');
   expect(statusPatch(task,'done').done_at).toBe(task.done_at);
   expect(statusPatch(task,'waiting')).toEqual({done_at:null,work_state:'waiting'});
+});
+it('hands a task to a contact, to you or to nobody without losing its other details', () => {
+  const me = {id:'u1',name:'Sample Owner'};
+  const mine = {data:{ownerUserId:'u1',owner:'Sample Owner',emails:['e1']}};
+  expect(assigneePatch({},'c1',me)).toEqual({owner_contact_id:'c1'});
+  expect(assigneePatch({data:{emails:['e1']}},'me',me)).toEqual({owner_contact_id:null,data:{emails:['e1'],ownerUserId:'u1',owner:'Sample Owner'}});
+  expect(assigneePatch(mine,'',me)).toEqual({owner_contact_id:null,data:{emails:['e1'],ownerUserId:null,owner:''}});
+});
+it('never leaves a task due before it starts', () => {
+  const task = {start_on:'2027-01-10',due_on:'2027-01-20'};
+  expect(datePatch(task,'due_on','2027-01-15')).toEqual({due_on:'2027-01-15'});
+  expect(datePatch(task,'due_on','2027-01-05')).toEqual({due_on:'2027-01-05',start_on:'2027-01-05'});
+  expect(datePatch(task,'start_on','2027-02-01')).toEqual({start_on:'2027-02-01',due_on:'2027-02-01'});
+  expect(datePatch(task,'due_on','')).toEqual({due_on:null});
 });

@@ -5,6 +5,7 @@ import { explainApproved } from './freeagentBooks.js';
 import { fileDocument, maintenanceFromEmail } from './email.js';
 import { postStatement } from './statements.js';
 import { createRecord } from './records.js';
+import { placeApprovedCall } from './callRequests.js';
 
 const ownerAs = (actor) => ({ actor, isOwner: true, read: new Set(), write: new Set() });
 
@@ -23,6 +24,7 @@ async function addLines(db, a, { actor }) {
 }
 
 const HANDLERS = {
+  'call:place_call': (db, a, ctx) => placeApprovedCall(db, a, ctx),
   'task:start_maintenance': (db,a,{actor}) => db.transaction(async tx => {
     const {rows} = await tx.query(`SELECT e.id FROM emails e JOIN properties p ON p.id=e.property_id
       WHERE e.id=$1 AND e.direction='in' AND e.property_id=$2 AND e.contact_id=$3 AND e.status<>'ignored'
@@ -39,12 +41,12 @@ const HANDLERS = {
   'ledger:post_statement': async (db, a, ctx) => ({ ok: true, result: await postStatement(db, a.payload.statementId, { actor: ctx.actor }).then((r) => ({ posted: r?.posted ?? true })) }),
 };
 
-export async function runAppExecutor(db, approval, { freeagent = null, fetchImpl = fetch, env=process.env, actor = 'app' } = {}) {
+export async function runAppExecutor(db, approval, { freeagent = null, fetchImpl = fetch, env=process.env, actor = 'app', askAi = null } = {}) {
   const handler = HANDLERS[`${approval.kind}:${approval.payload?.action}`];
   if (!handler) return complete(db, approval.id, { ok: false, result: { error: 'The app has no way to carry out this kind of item' } }, { actor: 'app' });
   let out;
   try {
-    out = await handler(db, approval, { freeagent, fetchImpl, env, actor });
+    out = await handler(db, approval, { freeagent, fetchImpl, env, actor, askAi });
   } catch (err) {
     out = { ok: false, result: { error: err.message } };
   }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Modal, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Modal, Select, Tag, TextArea, TextInput, cx, TextButton, Heading, Segmented, Input } from '../../components/ui.jsx';
 import { calendarDay } from '../../lib/calendar.js';
 import { locationName } from '../../lib/floorPlan.js';
 import { api } from '../api.js';
@@ -102,9 +102,9 @@ export function TaskDialog({ property, projects, location, revision, close, refr
             ...projects.map((p) => ({ value: p.id, label: p.name + (p.property_id ? '' : ' · General') })),
           ]}
         />
-        <button type="button" className="text-sm font-semibold text-teal" onClick={() => setNewProject(true)}>
-          + New project
-        </button>
+        <TextButton onClick={() => setNewProject(true)}>
+          New project
+        </TextButton>
         <TextArea style={{minHeight:80}} label="Instructions" rows={3} value={description} onChange={setDescription} />
         <TextInput label="Due date (optional)" type="date" value={due} onChange={setDue} />
       </div>
@@ -147,7 +147,7 @@ function FixDialog({ item, close, refresh }) {
     >
       <div className="space-y-3">
         <ErrorNotice error={error} />
-        <h3 className="font-semibold">{item.title || item.name}</h3>
+        <Heading>{item.title || item.name}</Heading>
         <TextInput label="Date fixed" type="date" value={date} max={calendarDay(Date.now())} onChange={setDate} />
         <TextArea
           style={{minHeight:88}}
@@ -171,10 +171,17 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
   const [filter, setFilter] = useState('All');
   const [query, setQuery] = useState('');
   const matches = (loc) => !spot || (loc?.floorId === spot.floorId && loc.key === spot.key);
-  const pending = data.tasks.filter((t) => !t.done_at && matches(t.plan_location));
+  // On its own page each job is one line, and a task's subtasks stay inside it (F-335). A place on the plan lists its own tasks.
+  const jobs = spot ? [] : data.jobs || [];
+  const inJob = new Set(jobs.map((j) => j.id));
+  const listed = new Set(data.tasks.map((t) => t.id));
+  const tasks = spot ? data.tasks : data.tasks.filter((t) => !inJob.has(t.project_id) && !listed.has(t.parent_id));
+  const isFixed = (j) => j.total > 0 && j.done === j.total;
+  const pending = [...jobs.filter((j) => !isFixed(j) && !j.archived_at), ...tasks.filter((t) => !t.done_at && matches(t.plan_location))];
   const completed = [
-    ...data.repairs.filter((r) => matches(r.location)),
-    ...data.tasks.filter((t) => !t.plan_location && t.done_at && !spot),
+    ...jobs.filter(isFixed),
+    ...data.repairs.filter((r) => matches(r.location) && !inJob.has(r.project_id)),
+    ...tasks.filter((t) => !t.plan_location && t.done_at && !spot),
   ].sort((a, b) => Date.parse(b.fixed_on || b.done_at) - Date.parse(a.fixed_on || a.done_at));
   const groups = [
     ['Open', pending],
@@ -184,21 +191,10 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
     <div className="min-w-0 space-y-3">
       {!spot && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1 rounded-lg bg-paper p-1">
-            {['All', 'Open', 'Fixed'].map((key) => (
-              <button
-                key={key}
-                aria-pressed={filter === key}
-                onClick={() => setFilter(key)}
-                className="rounded-md px-3 py-1 text-sm font-medium aria-pressed:bg-white aria-pressed:text-teal aria-pressed:shadow-sm"
-              >
-                {key}
-              </button>
-            ))}
-          </div>
-          <input
+          <Segmented size="sm" label="Show" value={filter} onChange={setFilter} options={['All', 'Open', 'Fixed'].map((value) => ({ value, label: value }))} />
+          <Input
             type="search"
-            className="min-w-0 rounded-lg border border-line px-3 py-2 text-sm"
+            className="min-w-0"
             placeholder="Search repairs and notes"
             aria-label="Search repairs and notes"
             value={query}
@@ -216,9 +212,9 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
         );
         return (
           <section key={group}>
-            <h3 className="mb-1 text-xs font-semibold text-muted">
+            <Heading size="label" className="mb-1">
               {group} · {items.length}
-            </h3>
+            </Heading>
             {!items.length && !spot && (
               <p className="py-4 text-sm text-muted">
                 {query
@@ -230,6 +226,7 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
             )}
             {items.map((item) => {
               const loc = item.location || item.plan_location;
+              const job = item.total !== undefined;
               const taskId = item.fixed_on ? item.task_id : item.id;
               const title = item.title || item.name;
               const created = item.fixed_on ? item.task_created_at : item.created_at;
@@ -242,28 +239,32 @@ export function Maintenance({ data, canWrite, refresh, spot }) {
                   )}
                 >
                   <div className="min-w-0 flex-1 basis-44 break-words">
-                    {taskId && item.project_id && !item.archived_at ? (
+                    {job ? (
+                      <a className="font-semibold hover:text-brand hover:underline" href={'#/project/' + item.id}>
+                        {title}
+                      </a>
+                    ) : taskId && item.project_id && !item.archived_at ? (
                       <a
-                        className="font-semibold hover:text-teal hover:underline"
+                        className="font-semibold hover:text-brand hover:underline"
                         href={'#/tasks/' + item.project_id + '/' + taskId}
                       >
-                        {title} →
+                        {title}
                       </a>
                     ) : (
                       <strong>{title}</strong>
                     )}
                     <p className="text-xs text-muted">
-                      {item.project_name}
-                      {item.archived_at ? ' · Archived' : ''}
-                      {created && (item.project_name ? ' · ' : '') + 'Created ' + dateLabel(created)}
+                      {job ? (item.total ? `${item.done} of ${item.total} tasks done · ` : 'No tasks yet · ') : item.project_name}
+                      {item.archived_at ? (job ? 'Archived' : ' · Archived') : ''}
+                      {created && (item.project_name || (job && item.archived_at) ? ' · ' : '') + 'Created ' + dateLabel(created)}
                     </p>
                     {!spot && loc && (
-                      <a className="text-xs font-semibold text-teal hover:underline" href={planUrl(loc)}>
-                        {loc.label} →
+                      <a className="text-xs font-medium text-brand hover:underline" href={planUrl(loc)}>
+                        {loc.label}
                       </a>
                     )}
                     {!spot && loc && !placed(loc) && (
-                      <p className="text-xs text-orange-800">
+                      <p className="text-xs text-amber-800">
                         {group === 'Open' ? 'Not placed: removed from the plan' : 'Since removed from the plan'}
                       </p>
                     )}

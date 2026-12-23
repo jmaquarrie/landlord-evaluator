@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Button, Card, NumberInput, Notice, Select, Stat, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, NumberInput, Notice, Select, Stat, TextInput, cx, TextButton, Heading, DataTable, Input, Picker } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { canModel, earliestStart, projectReleases, scenario, simulate } from '../../lib/investor.js';
 import { uid } from '../../lib/format.js';
@@ -18,13 +18,12 @@ import { money } from '../fields.js';
 import { milestoneStage } from '../../lib/defaults.js';
 import { hashQuery } from '../../router.js';
 
-const link = 'font-medium text-teal hover:underline';
+const link = 'font-medium text-brand hover:underline';
 const cash = (n) => (n == null ? 'Unknown' : money(Math.round(n)));
 const period = (iso) =>
   iso === 'now'
     ? 'Now'
     : new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
-const heading = 'text-xs font-semibold uppercase tracking-wider text-muted';
 const labelFor = { rent: 'rent', arv: 'end value', purchasePrice: 'price', refurbCost: 'works', monthsToRefi: 'refinance timing' };
 const toggle = (ids, id) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
 
@@ -43,7 +42,7 @@ function BalanceChart({ plan, baseline, changed }) {
   return (
     <div className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <h3 className="font-semibold">Cash above reserve</h3>
+        <Heading>Cash above reserve</Heading>
         <span className="text-xs text-muted">12 months · before tax</span>
       </div>
       <div
@@ -55,8 +54,8 @@ function BalanceChart({ plan, baseline, changed }) {
           <ComposedChart data={rows} margin={{ left: 0, right: 15, top: 12, bottom: 0 }}>
             <defs>
               <linearGradient id="planCashFill" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor="#0B7A5E" stopOpacity={0.17} />
-                <stop offset="100%" stopColor="#0B7A5E" stopOpacity={0.015} />
+                <stop offset="0%" stopColor="#C2410C" stopOpacity={0.17} />
+                <stop offset="100%" stopColor="#C2410C" stopOpacity={0.015} />
               </linearGradient>
             </defs>
             <CartesianGrid vertical={false} stroke="#e5e2d9" strokeDasharray="3 3" />
@@ -74,7 +73,7 @@ function BalanceChart({ plan, baseline, changed }) {
               domain={['auto', 'auto']}
               tickFormatter={(v) => (Math.abs(v) >= 1000 ? money(Math.round(v / 100) / 10) + 'k' : cash(v))}
             />
-            <ReferenceLine y={0} stroke="#b45309" strokeDasharray="4 4" ifOverflow="extendDomain" />
+            <ReferenceLine y={0} stroke="#11161C" strokeDasharray="4 4" ifOverflow="extendDomain" />
             <Tooltip
               formatter={(value) => cash(value)}
               contentStyle={{ borderRadius: 8, border: '1px solid #e5e2d9' }}
@@ -107,7 +106,7 @@ function BalanceChart({ plan, baseline, changed }) {
       <div
         className={cx(
           'rounded-md px-3 py-2 text-sm',
-          plan.low < 0 ? 'bg-rose-50 text-rose-800' : 'bg-teal-soft text-teal',
+          plan.low < 0 ? 'bg-rose-50 text-rose-800' : 'bg-emerald-50 text-emerald-700',
         )}
       >
         {plan.firstShort ? (
@@ -134,16 +133,16 @@ function MonthTable({ plan }) {
   const labels = ['Period', 'Committed to new deals', 'Portfolio net', 'New rental net', 'Refinance', 'Above reserve'];
   return (
     <details className="mt-3 text-sm">
-      <summary className="cursor-pointer font-medium text-teal">View monthly figures</summary>
+      <summary>View monthly figures</summary>
       <div className="mt-2 overflow-x-auto">
-        <table className="w-full text-right text-xs tabular-nums">
+        <DataTable size="sm" className="text-right tabular-nums">
           <caption className="pb-2 text-left text-muted">
             Cumulative figures at each month end, before tax. Negative refinance means cash needed to repay borrowing.
           </caption>
           <thead>
             <tr>
               {labels.map((l) => (
-                <th key={l} className="px-2 py-1 font-medium first:text-left">
+                <th key={l} className="first:text-left">
                   {l}
                 </th>
               ))}
@@ -151,22 +150,22 @@ function MonthTable({ plan }) {
           </thead>
           <tbody>
             {plan.months.map((r) => (
-              <tr key={r.month} className="border-t border-line">
-                <th scope="row" className="whitespace-nowrap px-2 py-2 text-left font-normal">
+              <tr key={r.month}>
+                <th scope="row" className="whitespace-nowrap text-left font-normal">
                   {period(r.month)}
                 </th>
                 {[r.reserved, r.existing, r.income, r.returned + r.planned].map((v, i) => (
-                  <td key={i} className="px-2">
+                  <td key={i}>
                     {money(v)}
                   </td>
                 ))}
-                <td className={cx('px-2 font-semibold', r.headroom < 0 && 'text-rose-700')}>
+                <td className={cx('font-semibold', r.headroom < 0 && 'text-rose-700')}>
                   {r.headroom == null ? 'Unknown' : money(r.headroom)}
                 </td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       </div>
     </details>
   );
@@ -176,8 +175,8 @@ function Funds({ f, projects, releaseIds, pickRelease }) {
   const releases = projectReleases(projects, f);
   const own = projects.filter((p) => p.entity_id === f.entity_id && p.active);
   return (
-    <details className="rounded-lg border border-line bg-white text-sm">
-      <summary className="cursor-pointer p-3 font-medium sm:px-4">
+    <details className="panel-inset text-sm">
+      <summary className="p-3 sm:px-4">
         Funding details · {cash(f.committed)} committed · {f.opportunities.length} refinance{' '}
         {f.opportunities.length === 1 ? 'option' : 'options'}
       </summary>
@@ -188,7 +187,7 @@ function Funds({ f, projects, releaseIds, pickRelease }) {
         </p>
         {own.map((p) => (
           <a key={p.id} href={'#/project/' + p.id} className="flex flex-wrap items-center justify-between gap-2">
-            <span className={link}>{p.name} ↗</span>
+            <span className={link}>{p.name}</span>
             <span>
               {p.unpriced
                 ? 'Check the budget'
@@ -208,7 +207,7 @@ function Funds({ f, projects, releaseIds, pickRelease }) {
         </p>
         {releases.length > 0 && (
           <>
-            <h3 className={heading}>Include scheduled project refinancing</h3>
+            <Heading size="label">Include scheduled project refinancing</Heading>
             {releases.map((r) => (
               <label key={r.id} className="flex items-center gap-2">
                 <input type="checkbox" checked={releaseIds.includes(r.id)} onChange={() => pickRelease(r.id)} />
@@ -221,21 +220,21 @@ function Funds({ f, projects, releaseIds, pickRelease }) {
             </p>
           </>
         )}
-        {f.opportunities.length > 0 && <h3 className={heading}>Potential releases outside this forecast</h3>}
+        {f.opportunities.length > 0 && <Heading size="label">Potential releases outside this forecast</Heading>}
         {f.opportunities.map((o) => (
           <a key={o.property_id} href={'#/property/' + o.property_id + '/loans'} className="block">
             <span className={link}>
-              {o.name} · {money(o.release)} ↗
+              {o.name} · {money(o.release)}
             </span>
             <span className="ml-2 text-xs text-muted">{o.notes.join(' · ')}</span>
           </a>
         ))}
         <div className="flex flex-wrap gap-4">
           <a className={link} href="#/finance/capital">
-            Compare refinance options →
+            Compare refinance options
           </a>
           <a className={link} href={'#/lender-pack?entity=' + encodeURIComponent(f.entity_id)}>
-            Prepare lender pack →
+            Prepare lender pack
           </a>
         </div>
       </div>
@@ -274,9 +273,9 @@ function PlanLibrary({ f, plan, options, restore, ids, stress }) {
     <div className="space-y-2 text-sm">
       <div className="flex flex-wrap gap-2">
         {mine.length > 0 && (
-          <select
+          <Picker
             aria-label="Open saved plan"
-            className="min-w-0 max-w-full rounded-md border border-line bg-white px-2 py-1 text-sm"
+            className="min-w-0 max-w-full"
             value=""
             onChange={(e) => {
               const p = mine.find((x) => x.id === e.target.value);
@@ -289,7 +288,7 @@ function PlanLibrary({ f, plan, options, restore, ids, stress }) {
                 {p.name} · {p.saved}
               </option>
             ))}
-          </select>
+          </Picker>
         )}
         <Button size="sm" disabled={!ids.length} onClick={() => setOpen(!open)}>
           {open ? 'Cancel' : 'Save plan'}
@@ -326,7 +325,7 @@ function GoalPace({ goal, selected, total }) {
     <div className="border-t border-line pt-3 text-sm">
       <div className="flex flex-wrap justify-between gap-2">
         <a className={link} href="#/finance/goals">
-          {goal.label} ↗
+          {goal.label}
         </a>
         <span>
           {cash(goal.current)} of {cash(goal.target)}/mo · {goal.target_on}
@@ -334,7 +333,7 @@ function GoalPace({ goal, selected, total }) {
       </div>
       <div className="my-2 h-2 overflow-hidden rounded-full bg-paper">
         <div
-          className="h-full rounded-full bg-teal"
+          className="h-full rounded-full bg-brand"
           style={{ width: Math.max(0, Math.min(100, (100 * (goal.current + contribution)) / goal.target)) + '%' }}
         />
       </div>
@@ -374,7 +373,7 @@ export default function PurchasePlanner({ forecasts, projects, goals, preferred,
     return (
       <Card title="Choose a buyer">
         <a className={link} href="#/portfolio">
-          Add an owning entity in Portfolio →
+          Add an owning entity in Portfolio
         </a>
       </Card>
     );
@@ -399,11 +398,11 @@ export default function PurchasePlanner({ forecasts, projects, goals, preferred,
               aria-pressed={f.entity_id === b.entity_id}
               className={cx(
                 'rounded-lg border p-3 text-left transition',
-                f.entity_id === b.entity_id ? 'border-teal bg-teal-soft' : 'border-line bg-white hover:border-teal',
+                f.entity_id === b.entity_id ? 'border-brand bg-brand-soft' : 'border-line bg-white hover:border-brand',
               )}
             >
               <span className="flex items-center gap-2 text-sm font-semibold">
-                <span className={cx('h-2 w-2 rounded-full', f.entity_id === b.entity_id ? 'bg-teal' : 'bg-line')} />
+                <span className={cx('h-2 w-2 rounded-full', f.entity_id === b.entity_id ? 'bg-brand' : 'bg-line')} />
                 {b.name}
               </span>
               <span className="mt-1 block text-xs text-muted">
@@ -511,7 +510,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
         )}
         {warnings.length > 0 && (
           <details className="mb-3 rounded-md bg-amber-50 p-2 text-sm text-amber-900" open={f.available == null}>
-            <summary className="cursor-pointer font-medium">
+            <summary>
               Check {warnings.length} forecast {warnings.length === 1 ? 'input' : 'inputs'}
             </summary>
             {warnings.map((m, i) => (
@@ -520,18 +519,18 @@ function BuyerPlan({ f, projects, goals, suggested }) {
               </p>
             ))}
             <a className={link} href="#/finance/cashflow">
-              Review existing cashflow →
+              Review existing cashflow
             </a>
           </details>
         )}
         <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
           <section className="min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">Purchase order · {selected.length} selected</h3>
+              <Heading>Purchase order · {selected.length} selected</Heading>
               {!!ids.length && (
-                <button className="text-xs text-teal underline" onClick={() => restoreEmpty()}>
+                <TextButton onClick={() => restoreEmpty()}>
                   Clear plan
-                </button>
+                </TextButton>
               )}
             </div>
             {selected.map((d) => {
@@ -545,14 +544,14 @@ function BuyerPlan({ f, projects, goals, suggested }) {
                     : 'No fully funded start within this forecast';
               const change = (n) => schedule({ ...starts, [d.id]: Number(n) });
               return (
-                <div key={d.id} className="mt-2 rounded-lg border border-teal/30 bg-teal-soft/50 p-3">
+                <div key={d.id} className="mt-2 rounded-lg border border-brand/30 bg-brand-soft/50 p-3">
                   <div className="flex items-center justify-between gap-2">
                     <label className="flex items-center gap-2 text-sm font-semibold">
                       <input type="checkbox" checked onChange={() => pick(toggle(ids, d.id))} />
                       {d.address || 'Untitled deal'}
                     </label>
                     <a className={cx(link, 'text-xs')} href={'#/deal/' + encodeURIComponent(d.id)}>
-                      Open ↗
+                      Open
                     </a>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -572,9 +571,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                     <span>{timing}</span>
                     {first.month && first.offset !== (starts[d.id] || 0) && (
-                      <button className={link} onClick={() => change(first.offset)}>
-                        Use date
-                      </button>
+                      <TextButton onClick={() => change(first.offset)}>Use date</TextButton>
                     )}
                     {d.stage === milestoneStage(settings, 'accepted') && (
                       <a
@@ -583,7 +580,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
                           '#/deal/' + encodeURIComponent(d.id) + '?purchase=1&buyer=' + encodeURIComponent(f.entity_id)
                         }
                       >
-                        Start purchase →
+                        Start purchase
                       </a>
                     )}
                   </div>
@@ -591,11 +588,11 @@ function BuyerPlan({ f, projects, goals, suggested }) {
               );
             })}
             {base.length > 5 && (
-              <input
+              <Input
                 type="search"
                 aria-label="Find a deal"
                 placeholder="Find a deal"
-                className="my-2 w-full rounded-md border border-line px-2 py-1 text-sm"
+                className="my-2 w-full"
                 value={search}
                 onChange={(e) => filter(e.target.value)}
               />
@@ -618,7 +615,6 @@ function BuyerPlan({ f, projects, goals, suggested }) {
                   {d.missing.length
                     ? 'Complete ' + d.missing.map((k) => labelFor[k]).join(', ')
                     : cash(d.brr.cashIn) + ' upfront · ' + cash(d.monthly) + '/mo'}{' '}
-                  ↗
                 </a>
               </div>
             ))}
@@ -629,7 +625,7 @@ function BuyerPlan({ f, projects, goals, suggested }) {
             )}
             {!base.length && (
               <a className={cx(link, 'mt-3 block text-sm')} href="#/deals">
-                Add a deal to model a purchase →
+                Add a deal to model a purchase
               </a>
             )}
             <p className="mt-3 text-xs text-muted">

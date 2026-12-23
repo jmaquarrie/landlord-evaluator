@@ -17,8 +17,12 @@ import authRoutes from './routes/auth.js';
 import statementRoutes from './routes/statements.js';
 import freeagentRoutes from './routes/freeagent.js';
 import reportRoutes from './routes/reports.js';
+import lenderPackRoutes from './routes/lenderPack.js';
 import reportBuilderRoutes from './routes/reportBuilder.js';
 import historyRoutes from './routes/history.js';
+import logRoutes from './routes/logs.js';
+import mcpRoutes from './routes/mcp.js';
+import { createLogs, jobLogger, watchServer } from './domain/logs.js';
 import prospectingRoutes from './routes/prospecting.js';
 import agentRoutes, { askAiConfig } from './routes/agent.js';
 import planningRoutes from './routes/planning.js';
@@ -32,6 +36,7 @@ import { createStorage } from './domain/storage.js';
 import importRoutes from './routes/imports.js';
 import recipeRoutes from './routes/recipes.js';
 import notificationRoutes from './routes/notifications.js';
+import briefRoutes from './routes/brief.js';
 import { sessionFromToken, usersExist } from './domain/auth.js';
 
 /**
@@ -47,9 +52,13 @@ import { sessionFromToken, usersExist } from './domain/auth.js';
  * @param {string} [opts.companiesHouseKey]  defaults to COMPANIES_HOUSE_API_KEY env
  * @param {object} [opts.agent]              { notify, askAi, approvalToken } overrides for tests
  * @param {boolean} [opts.runRecipes]        run the 60s recipe scheduler worker
+ * @param {boolean} [opts.runAlerts]         send the daily brief and urgent alerts to people's phones
  */
-export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey, freeagent, agent = {}, runScheduled = false, runEngagement = false, runRecipes = false }) {
-  const app = Fastify({ logger, bodyLimit: 20 * 1024 * 1024 });
+export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUploadMb = 50, logger = false, statementAi, fetchImpl, companiesHouseKey, freeagent, agent = {}, runScheduled = false, runEngagement = false, runRecipes = false, runAlerts = false }) {
+  const logs = createLogs(db);
+  const app = Fastify({ logger: logger === true ? jobLogger(logs) : logger, bodyLimit: 20 * 1024 * 1024 });
+  watchServer(app, logs);
+  app.decorate('logs', logs);
 
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
     req.rawBody = body;
@@ -138,6 +147,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
       return reply.code(400).send({ error: err.message, code: err.code });
     }
     if (err.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.message });
+    req.crash = err;
     req.log.error(err);
     return reply.code(500).send({ error: 'Server error' });
   });
@@ -156,8 +166,11 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(attachmentRoutes, { db, attachmentsDir, storage });
   await app.register(statementRoutes, { db, attachmentsDir, storage, ...(statementAi !== undefined ? { ai: statementAi } : {}), fetchImpl });
   await app.register(reportRoutes, { db });
+  await app.register(lenderPackRoutes, { db, storage });
   await app.register(reportBuilderRoutes, { db });
   await app.register(historyRoutes, { db });
+  await app.register(logRoutes, { db, logs });
+  await mcpRoutes(app, { db });
   await app.register(prospectingRoutes, { db, fetchImpl, askAi: agent.askAi !== undefined ? agent.askAi : askAiConfig() });
   await app.register(planningRoutes, { db });
   await app.register(feedbackRoutes, { db });
@@ -165,7 +178,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   await app.register(importRoutes, { db });
   await app.register(areaRoutes, { db, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
   await app.register(researchRoutes, { db, fetchImpl, runScheduled, env: agent.env || process.env });
-  await app.register(hermesRoutes, { db, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
+  await app.register(hermesRoutes, { db, storage, ...(fetchImpl ? { fetchImpl } : {}), ...(agent.env ? { env: agent.env } : {}) });
   await app.register(agentRoutes, { db, runEngagement, attachmentsDir, storage, fetchImpl, ...(freeagent !== undefined ? { freeagent } : {}), ...(statementAi !== undefined ? { statementAi } : {}), ...agent });
   await app.register(freeagentRoutes, { db, fetchImpl, ...(freeagent !== undefined ? { cfg: freeagent } : {}) });
   await app.register(recipeRoutes, {
@@ -177,6 +190,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
     runRecipes,
   });
   await app.register(notificationRoutes, { db });
+  await app.register(briefRoutes, { db, runAlerts, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
 
   if (staticDir && existsSync(staticDir)) {

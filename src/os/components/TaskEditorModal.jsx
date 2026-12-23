@@ -5,7 +5,7 @@ import { projectStages, stageMatches } from '../../lib/projectStages.js';
 // Shared popup modal for creating and editing tasks across TasksPage, ProjectPage,
 // ProjectsPage, Calendar, Kanban, and Gantt chart.
 import { useEffect, useState } from 'react';
-import { Button, Modal, Select, TextArea, TextInput } from '../../components/ui.jsx';
+import { Button, Modal, Select, TextArea, TextInput, IconButton, Heading, Input, Glyph } from '../../components/ui.jsx';
 import { priorities, states, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
 import { useSession } from '../session.jsx';
 import { api, useLoad } from '../api.js';
@@ -14,7 +14,6 @@ import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ActivityButton } from './Activity.jsx';
 
 const options = (obj) => Object.entries(obj).map(([value, label]) => ({ value, label }));
-const box = 'h-9 min-w-0 rounded-md border border-line bg-white px-2.5 text-sm focus:border-teal';
 
 export default function TaskEditorModal({
   task,
@@ -173,7 +172,7 @@ export default function TaskEditorModal({
               disabled={busy}
               onClick={() => window.dispatchEvent(new CustomEvent('nectar:ask-task', { detail: task.id }))}
             >
-              Ask Hermes
+              Ask AI
             </Button>
           )}
           {task.id && isOwner && onOneShot && (
@@ -184,7 +183,7 @@ export default function TaskEditorModal({
                 onOneShot();
               }}
             >
-              + 1-shot recipe
+              New one-shot
             </Button>
           )}
           <EventLink/></ObjectActions>}
@@ -242,7 +241,7 @@ export default function TaskEditorModal({
             <TextInput label="Due date" type="date" {...field('due_on')} />
           </div>
           {loc && <div className="space-y-2 text-sm">
-            <a className="font-semibold text-teal" onClick={close} href={'#/property/'+loc.propertyId+'/floor-plan?floor='+encodeURIComponent(loc.floorId)+'&spot='+encodeURIComponent(loc.key)}>{loc.label} →</a>
+            <a className="font-semibold text-brand" onClick={close} href={'#/property/'+loc.propertyId+'/floor-plan?floor='+encodeURIComponent(loc.floorId)+'&spot='+encodeURIComponent(loc.key)}>{loc.label}</a>
             {form.state === 'done' && !task.done_at && <TextArea rows={3} label="Repair notes (optional)" value={fixNotes} onChange={setFixNotes}/>}
           </div>}
           <TextArea rows={2} label="Description" placeholder="Add notes or instructions…" {...field('description')} />
@@ -255,7 +254,7 @@ export default function TaskEditorModal({
               Checklist · {form.checklist.filter((i) => i.done).length}/{form.checklist.length}
               {canWrite && (
                 <Button size="sm" onClick={() => set({ checklist: [...form.checklist, { text: '', done: false }] })}>
-                  + Add item
+                  Add item
                 </Button>
               )}
             </div>
@@ -270,26 +269,20 @@ export default function TaskEditorModal({
                     checked={item.done}
                     onChange={(e) => change({ done: e.target.checked })}
                   />
-                  <input
-                    className={`${box} flex-1`}
+                  <Input
+                    className="min-w-0 flex-1"
                     aria-label={`Checklist item ${i + 1}`}
                     value={item.text}
                     onChange={(e) => change({ text: e.target.value })}
                   />
-                  <Button
-                    variant="ghost"
-                    aria-label="Remove item"
-                    onClick={() => set({ checklist: form.checklist.filter((_, j) => i !== j) })}
-                  >
-                    ×
-                  </Button>
+                  <IconButton icon="close" label="Remove item" onClick={() => set({ checklist: form.checklist.filter((_, j) => i !== j) })} tone="danger" />
                 </div>
               );
             })}
           </div>
           {same.length > 0 && (
             <details open={form.depends_on.length > 0}>
-              <summary className="cursor-pointer text-sm font-semibold">
+              <summary className="text-sm">
                 Dependencies · {form.depends_on.length}
               </summary>
               <div className="mt-1 max-h-44 overflow-auto">
@@ -306,7 +299,7 @@ export default function TaskEditorModal({
                         })
                       }
                     />
-                    {t.name} {t.done_at ? '✓' : ''}
+                    {t.name} {t.done_at && <Glyph name="check" className="inline" />}
                   </label>
                 ))}
               </div>
@@ -316,7 +309,7 @@ export default function TaskEditorModal({
         {task.id && (
           <>
             <section className="space-y-2 border-t border-line pt-3 text-sm">
-              <h3 className="font-semibold">Comments</h3>
+              <Heading>Comments</Heading>
               {comments.map((c, i) => (
                 <div key={i} className="rounded-md bg-paper p-2">
                   <p className="text-xs text-muted">
@@ -327,8 +320,8 @@ export default function TaskEditorModal({
               ))}
               {canWrite && (
                 <div className="flex gap-2">
-                  <input
-                    className={`${box} flex-1`}
+                  <Input
+                    className="min-w-0 flex-1"
                     aria-label="Comment"
                     placeholder="Write a comment…"
                     value={comment}
@@ -352,7 +345,7 @@ export default function TaskEditorModal({
               )}
             </section>
             <details open={Boolean(taskData.emails?.length)}>
-              <summary className="cursor-pointer text-sm font-semibold">Attachments</summary>
+              <summary className="text-sm">Attachments</summary>
               <AttachmentsPanel recordType="task" recordId={task.id} canWrite={canWrite} />
               {isOwner && (
                 <TaskEmails task={task} data={taskData} canWrite={canWrite}
@@ -409,25 +402,25 @@ function TaskEmails({ data, canWrite, onChange }) {
   return (
     <section className="mt-3 border-t border-line pt-3">
       <div className="mb-1.5 flex items-center justify-between">
-        <h4 className="text-xs font-semibold text-ink">Emails</h4>
-        {canWrite && <Button size="sm" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : '+ Attach email'}</Button>}
+        <Heading as="h4">Emails</Heading>
+        {canWrite && <Button size="sm" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : 'Attach email'}</Button>}
       </div>
       <ErrorNotice error={error} />
       {linked.length === 0 && !open && <p className="text-xs text-muted">No emails attached.</p>}
       <ul className="space-y-1">
         {linked.map((e) => (
           <li key={e.id} className="flex items-center gap-2 text-sm">
-            <a className="min-w-0 flex-1 truncate font-medium text-teal hover:underline" href={'#/email/' + e.id}>{e.subject}</a>
+            <a className="min-w-0 flex-1 truncate font-medium text-brand hover:underline" href={'#/email/' + e.id}>{e.subject}</a>
             <span className="shrink-0 text-xs text-muted">{e.from}{e.at ? ' · ' + when(e.at) : ''}</span>
-            {canWrite && <button type="button" aria-label={'Remove ' + e.subject} className="shrink-0 text-xs text-muted hover:text-rose-700" onClick={() => save(linked.filter((x) => x.id !== e.id))}>×</button>}
+            {canWrite && <IconButton icon="close" label={'Remove ' + e.subject} tone="danger" onClick={() => save(linked.filter((x) => x.id !== e.id))} />}
           </li>
         ))}
       </ul>
       {open && (
         <div className="mt-2 rounded-lg border border-line p-2">
-          <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search email by subject, sender or text"
-            aria-label="Search email" className="mb-1.5 h-8 w-full rounded-md border border-line px-2.5 text-sm" />
-          <p className="px-2 pb-1 text-[10.5px] font-semibold uppercase tracking-wide text-muted">{q.trim() ? 'Results' : 'Recent'}</p>
+          <Input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search email by subject, sender or text"
+            aria-label="Search email" className="mb-1.5 w-full" />
+          <p className="px-2 pb-1 text-2xs font-semibold uppercase tracking-wide text-muted">{q.trim() ? 'Results' : 'Recent'}</p>
           {hits.loading ? <p className="px-2 py-1 text-xs text-muted">Loading…</p> : (hits.data || []).length === 0 ? (
             <p className="px-2 py-1 text-xs text-muted">No emails found.</p>
           ) : (hits.data || []).map((e) => (
@@ -461,8 +454,8 @@ function TaskContacts({ taskId, canWrite }) {
   return (
     <section className="mt-3 border-t border-line pt-3">
       <div className="mb-1.5 flex items-center justify-between">
-        <h4 className="text-xs font-semibold text-ink">Contacts</h4>
-        {canWrite && <Button size="sm" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : '+ Attach contact'}</Button>}
+        <Heading as="h4">Contacts</Heading>
+        {canWrite && <Button size="sm" onClick={() => setOpen((v) => !v)}>{open ? 'Close' : 'Attach contact'}</Button>}
       </div>
       <ErrorNotice error={error || links.error} />
       {!links.loading && ids.length === 0 && !open && <p className="text-xs text-muted">No contacts attached.</p>}
@@ -471,18 +464,17 @@ function TaskContacts({ taskId, canWrite }) {
           const c = contactOf(l.contact_id);
           return (
             <li key={l.id} className="flex items-center gap-2 text-sm">
-              <a className="min-w-0 flex-1 truncate font-medium text-teal hover:underline" href={'#/contact/' + l.contact_id}>{c?.name || '…'}</a>
+              <a className="min-w-0 flex-1 truncate font-medium text-brand hover:underline" href={'#/contact/' + l.contact_id}>{c?.name || '…'}</a>
               <span className="shrink-0 text-xs text-muted">{[c?.kind, c?.phone || c?.email].filter(Boolean).join(' · ')}</span>
-              {canWrite && <button type="button" aria-label={'Remove ' + (c?.name || 'contact')} className="shrink-0 text-xs text-muted hover:text-rose-700"
-                onClick={() => act(() => api.del('/api/record-links/' + l.id))}>×</button>}
+              {canWrite && <IconButton icon="close" label={'Remove ' + (c?.name || 'contact')} tone="danger" onClick={() => act(() => api.del('/api/record-links/' + l.id))} />}
             </li>
           );
         })}
       </ul>
       {open && (
         <div className="mt-2 rounded-lg border border-line p-2">
-          <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search contacts"
-            aria-label="Search contacts" className="mb-1.5 h-8 w-full rounded-md border border-line px-2.5 text-sm" />
+          <Input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search contacts"
+            aria-label="Search contacts" className="mb-1.5 w-full" />
           {hits.loading ? <p className="px-2 py-1 text-xs text-muted">Loading…</p> : (hits.data || []).filter((c) => !ids.includes(c.id)).length === 0 ? (
             <p className="px-2 py-1 text-xs text-muted">No contacts found.</p>
           ) : (hits.data || []).filter((c) => !ids.includes(c.id)).map((c) => (

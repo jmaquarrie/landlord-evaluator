@@ -5,6 +5,7 @@
 import { badRequest, notFound } from './errors.js';
 import { newId, today } from './ids.js';
 import { FULL_ACCESS, forbidden, requireOwner } from './access.js';
+import { booksWhere } from './freeagentMirror.js';
 import { audit } from './audit.js';
 
 const IDENT = /^[a-z_][a-z0-9_]*$/;
@@ -686,6 +687,8 @@ export const REPORT_OBJECTS = {
     table: 'ledger_lines',
     scope: { col: 'entity_id' },
     entityCol: 'base.entity_id',
+    // FreeAgent is the record once connected, or money on a statement and in the bank counts twice.
+    baseWhere: booksWhere('base'),
     customType: 'ledger',
     defaultDate: 'date',
     recordHref: '#/finance/transactions',
@@ -1507,6 +1510,7 @@ export async function runCustomReport(db, { objectType, config = {}, access = FU
 
   const where = [];
   if (obj.softDelete) where.push('base.deleted_at IS NULL');
+  if (obj.baseWhere) where.push(obj.baseWhere);
   const scoped = scopedClauseFor(obj, access, add, 'base');
   if (scoped) where.push(scoped);
   if (entityId && obj.entityCol) where.push(`${obj.entityCol} = ${add(String(entityId))}`);

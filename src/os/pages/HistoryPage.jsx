@@ -3,7 +3,7 @@
 // filterable by category, AI usage, status, date range, and search query, with
 // expandable verbose descriptions, field diffs, AI token/cost stats, and record links.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Segmented, Select, Stat, Tag, cx } from '../../components/ui.jsx';
+import { Button, Card, Notice, Segmented, Select, Stat, Tag, cx, Chip, Heading, DataTable, Input } from '../../components/ui.jsx';
 import { api } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
@@ -56,7 +56,7 @@ function formatTime(iso) {
   }
 }
 
-function formatFullTime(iso) {
+export function formatFullTime(iso) {
   try {
     return new Date(iso).toLocaleString('en-GB', {
       day: '2-digit',
@@ -291,15 +291,15 @@ function HistoryView() {
       </div>
 
       {/* Filter Bar */}
-      <div className="space-y-2 rounded-xl border border-line bg-white p-2.5 shadow-card">
+      <div className="panel space-y-2 p-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <input
+          <Input
             type="search"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search actions, records, actors, AI models…"
             aria-label="Search history"
-            className="h-8 min-w-[200px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] text-ink placeholder:text-muted/70 focus:border-teal focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-soft"
+            className="min-w-[200px] flex-1"
           />
           <Segmented
             size="sm"
@@ -312,34 +312,20 @@ function HistoryView() {
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 basis-full flex-wrap items-center gap-1 sm:basis-auto">
-            <button
-              type="button"
+            <Chip active={category === 'all'}
               onClick={() => setCategory('all')}
-              className={cx(
-                'inline-flex h-7 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium transition',
-                category === 'all'
-                  ? 'border-teal/40 bg-teal-soft text-teal'
-                  : 'border-line bg-white text-muted hover:text-ink',
-              )}
             >
               All types
-            </button>
+            </Chip>
             {categories.map((cat) => {
               const active = category === cat.id;
               return (
-                <button
+                <Chip active={active}
                   key={cat.id}
-                  type="button"
                   onClick={() => setCategory(cat.id)}
-                  className={cx(
-                    'inline-flex h-7 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium transition',
-                    active
-                      ? 'border-teal/40 bg-teal-soft text-teal'
-                      : 'border-line bg-white text-muted hover:text-ink',
-                  )}
                 >
                   {cat.label}
-                </button>
+                </Chip>
               );
             })}
           </div>
@@ -353,19 +339,7 @@ function HistoryView() {
                 options={DAYS_OPTIONS}
               />
             </div>
-            <button
-              type="button"
-              aria-pressed={status === 'failed'}
-              onClick={() => setStatus((s) => (s === 'failed' ? 'all' : 'failed'))}
-              className={cx(
-                'inline-flex h-8 shrink-0 items-center rounded-lg border px-2.5 text-xs font-medium transition',
-                status === 'failed'
-                  ? 'border-rose-300 bg-rose-50 text-rose-700'
-                  : 'border-line bg-white text-muted hover:text-ink',
-              )}
-            >
-              Errors only
-            </button>
+            <Chip active={status === 'failed'} onClick={() => setStatus((s) => (s === 'failed' ? 'all' : 'failed'))}>Errors only</Chip>
             {hasActiveFilters && (
               <Button size="sm" variant="ghost" onClick={resetFilters}>Reset</Button>
             )}
@@ -398,14 +372,14 @@ function HistoryView() {
           {grouped.map(([dk, rows]) => (
             <section key={dk} className="space-y-1">
               <div className="flex items-center justify-between px-1">
-                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <Heading as="h2" size="label">
                   {dayHeading(dk)}
-                </h2>
-                <span className="text-[11px] tabular-nums text-muted">
+                </Heading>
+                <span className="text-2xs tabular-nums text-muted">
                   {rows.length} {rows.length === 1 ? 'event' : 'events'}
                 </span>
               </div>
-              <div className="overflow-hidden rounded-xl border border-line bg-white shadow-card">
+              <div className="panel overflow-hidden">
                 {rows.map((item) => {
                   const isOpen = expandedIds.has(item.id);
                   const meta = CATEGORY_META[item.category] || CATEGORY_META.records;
@@ -433,27 +407,27 @@ function HistoryView() {
                           <path d="m9 6 6 6-6 6" />
                         </svg>
                         <span
-                          className="w-11 shrink-0 font-mono text-[11px] tabular-nums text-muted"
+                          className="w-11 shrink-0 font-mono text-2xs tabular-nums text-muted"
                           title={formatFullTime(item.at)}
                         >
                           {formatTime(item.at)}
                         </span>
-                        <span className={cx('hidden shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold sm:inline-flex', meta.cls)}>
+                        <span className={cx('hidden shrink-0 rounded-md border px-1.5 py-0.5 text-2xs font-semibold sm:inline-flex', meta.cls)}>
                           {meta.short}
                         </span>
                         {item.usesAi && (
-                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-2xs font-semibold text-violet-700">
                             <span aria-hidden="true">✦</span> AI
                           </span>
                         )}
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
                           {item.summary}
                         </span>
                         {!item.ok && (
-                          <Tag tone="danger" className="shrink-0 py-0 text-[10px]">Failed</Tag>
+                          <Tag tone="danger" className="shrink-0">Failed</Tag>
                         )}
                         {item.ai?.model && (
-                          <span className="hidden max-w-[140px] truncate rounded bg-paper px-1.5 py-0.5 font-mono text-[10px] text-muted md:inline">
+                          <span className="hidden max-w-[140px] truncate rounded-md bg-paper px-1.5 py-0.5 font-mono text-2xs text-muted md:inline">
                             {item.ai.model}
                           </span>
                         )}
@@ -465,80 +439,80 @@ function HistoryView() {
                       {isOpen && (
                         <div className="space-y-3 border-t border-line/60 bg-paper/55 px-4 py-3 text-xs">
                           <div className="flex flex-wrap items-start justify-between gap-2">
-                            <p className="max-w-3xl text-[13px] leading-relaxed text-ink">
+                            <p className="max-w-3xl text-sm leading-relaxed text-ink">
                               {item.verbose?.description || item.summary}
                             </p>
                             {item.recordHref && (
                               <a
                                 href={item.recordHref}
-                                className="shrink-0 rounded-lg border border-teal/30 bg-white px-2.5 py-1 text-xs font-medium text-teal hover:bg-teal-soft"
+                                className="shrink-0 rounded-lg border border-brand/30 bg-white px-2.5 py-1 text-xs font-medium text-brand hover:bg-brand-soft"
                               >
-                                Open record →
+                                Open record
                               </a>
                             )}
                           </div>
 
                           {item.ai && (
-                            <div className="grid grid-cols-2 gap-2 rounded-xl border border-violet-200/70 bg-violet-50/40 p-2.5 sm:grid-cols-4 lg:grid-cols-7">
+                            <div className="grid grid-cols-2 gap-2 rounded-lg border border-violet-200/70 bg-violet-50/40 p-2.5 sm:grid-cols-4 lg:grid-cols-7">
                               <div>
-                                <div className="text-[10px] font-medium uppercase tracking-wide text-muted">Job</div>
+                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Job</div>
                                 <div className="truncate font-medium text-ink">{item.ai.jobLabel}</div>
                               </div>
                               <div>
-                                <div className="text-[10px] font-medium uppercase tracking-wide text-muted">Model</div>
+                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Model</div>
                                 <div className="truncate font-mono text-ink">{item.ai.model || '—'}</div>
                               </div>
                               <div>
-                                <div className="text-[10px] font-medium uppercase tracking-wide text-muted">Provider</div>
+                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Provider</div>
                                 <div className="truncate text-ink">{item.ai.provider || '—'}</div>
                               </div>
                               <div>
-                                <div className="text-[10px] font-medium uppercase tracking-wide text-muted">Prompt</div>
+                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Prompt</div>
                                 <div className="tabular-nums text-ink">{item.ai.promptTokens.toLocaleString('en-GB')}</div>
                               </div>
                               <div>
-                                <div className="text-[10px] font-medium uppercase tracking-wide text-muted">Completion</div>
+                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Completion</div>
                                 <div className="tabular-nums text-ink">{item.ai.completionTokens.toLocaleString('en-GB')}</div>
                               </div>
                               <div>
-                                <div className="text-[10px] font-medium uppercase tracking-wide text-muted">Total tokens</div>
+                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Total tokens</div>
                                 <div className="font-semibold tabular-nums text-ink">{item.ai.totalTokens.toLocaleString('en-GB')}</div>
                               </div>
                               <div>
-                                <div className="text-[10px] font-medium uppercase tracking-wide text-muted">Cost (£)</div>
+                                <div className="text-2xs font-medium uppercase tracking-wide text-muted">Cost (£)</div>
                                 <div className="font-semibold tabular-nums text-ink">£{item.ai.costGbp.toFixed(4)}</div>
                               </div>
                             </div>
                           )}
 
                           {item.verbose?.changes?.length > 0 && (
-                            <div className="overflow-x-auto rounded-xl border border-line bg-white">
-                              <table className="w-full text-left text-xs">
+                            <div className="panel-inset overflow-x-auto">
+                              <DataTable size="sm">
                                 <thead>
-                                  <tr className="border-b border-line bg-paper/70 text-[10.5px] font-semibold uppercase tracking-wide text-muted">
-                                    <th className="px-3 py-1.5">Field</th>
-                                    <th className="px-3 py-1.5">Before</th>
-                                    <th className="px-3 py-1.5">After</th>
+                                  <tr>
+                                    <th>Field</th>
+                                    <th>Before</th>
+                                    <th>After</th>
                                   </tr>
                                 </thead>
-                                <tbody className="divide-y divide-line/60">
+                                <tbody>
                                   {item.verbose.changes.map((c) => (
                                     <tr key={c.field}>
-                                      <td className="whitespace-nowrap px-3 py-1.5 font-mono text-[11px] font-medium text-ink">{c.field}</td>
-                                      <td className="max-w-[260px] break-words bg-rose-50/40 px-3 py-1.5 text-rose-800">{c.before}</td>
-                                      <td className="max-w-[260px] break-words bg-emerald-50/40 px-3 py-1.5 text-emerald-800">{c.after}</td>
+                                      <td className="whitespace-nowrap font-mono text-2xs font-medium text-ink">{c.field}</td>
+                                      <td className="max-w-[260px] break-words bg-rose-50/40 text-rose-800">{c.before}</td>
+                                      <td className="max-w-[260px] break-words bg-emerald-50/40 text-emerald-800">{c.after}</td>
                                     </tr>
                                   ))}
                                 </tbody>
-                              </table>
+                              </DataTable>
                             </div>
                           )}
 
                           {item.verbose?.metadata?.length > 0 && (
-                            <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-xl border border-line/70 bg-white/80 px-3 py-2 sm:grid-cols-3 lg:grid-cols-4">
+                            <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 panel-inset px-3 py-2 sm:grid-cols-3 lg:grid-cols-4">
                               {item.verbose.metadata.map((m) => (
                                 <div key={m.label} className="min-w-0">
-                                  <dt className="text-[10px] font-medium uppercase tracking-wide text-muted">{m.label}</dt>
+                                  <dt className="text-2xs font-medium uppercase tracking-wide text-muted">{m.label}</dt>
                                   <dd className="truncate font-medium text-ink" title={String(m.value)}>{String(m.value)}</dd>
                                 </div>
                               ))}
@@ -546,11 +520,11 @@ function HistoryView() {
                           )}
 
                           {item.verbose?.payload && (
-                            <details className="rounded-xl border border-line/70 bg-white/80">
-                              <summary className="cursor-pointer px-3 py-1.5 text-[11px] font-medium text-muted hover:text-ink">
+                            <details className="panel-inset">
+                              <summary className="px-3 py-1.5 text-2xs">
                                 Show raw details (JSON)
                               </summary>
-                              <pre className="max-h-72 overflow-auto border-t border-line/60 p-3 font-mono text-[11px] leading-relaxed text-ink">
+                              <pre className="max-h-72 overflow-auto border-t border-line/60 p-3 font-mono text-2xs leading-relaxed text-ink">
                                 {JSON.stringify(item.verbose.payload, null, 2)}
                               </pre>
                             </details>

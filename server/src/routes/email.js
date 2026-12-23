@@ -1,3 +1,4 @@
+import { emailsOfRecord } from '../domain/recordEmails.js';
 import { emailTimeline } from '../domain/emailThreads.js';
 import { createApproval, decide } from '../domain/approvals.js';
 import { addressesIn } from '../domain/emails.js';
@@ -43,7 +44,7 @@ import { createTaskFromEmail, planEmailNextStep } from '../domain/nextStepAi.js'
 import { emailFileDetails, emailFileText } from '../domain/emailFiles.js';
 import { skippedByAi } from '../domain/emailTriage.js';
 
-export default async function emailRoutes(app, { db, listeners = new Set(), storage, notify = null, fetchImpl = fetch, env = process.env, statementAi = aiConfig() }) {
+export default async function emailRoutes(app, { db, readScan = () => {}, listeners = new Set(), followJobs = async () => {}, storage, notify = null, fetchImpl = fetch, env = process.env, statementAi = aiConfig() }) {
   app.addHook('preHandler', async (req) => {
     if (req.url.startsWith('/api/email')) requireOwner(accessOf(req));
   });
@@ -109,19 +110,22 @@ export default async function emailRoutes(app, { db, listeners = new Set(), stor
 
   app.post('/api/email/intake', { bodyLimit: 60 * 1024 * 1024 }, async (req, reply) => {
     const out = await ingestEmail(db, req.body || {}, { storage, actor: actorOf(req), notify, ask, ai: statementAi, fetchImpl });
-    if (out.id && !out.duplicate) {reply.code(201); for (const wake of listeners) wake();}
+    for (const scan of out.captures || []) readScan(scan);
+    if (out.id && !out.duplicate) {reply.code(201); await followJobs(); for (const wake of listeners) wake();}
     return out;
   });
   app.post('/api/email/n8n-ingest', { bodyLimit: 60 * 1024 * 1024 }, async (req, reply) => {
     const access = accessOf(req);
     const actor = access.automation && !req.headers['x-actor'] ? 'n8n' : actorOf(req);
     const out = await ingestN8nEmail(db, req.body || {}, { storage, actor, notify, ai: statementAi, env, fetchImpl });
-    if (out.id && !out.duplicate) {reply.code(201); for (const wake of listeners) wake();}
+    for (const scan of out.captures || []) readScan(scan);
+    if (out.id && !out.duplicate) {reply.code(201); await followJobs(); for (const wake of listeners) wake();}
     return out;
   });
   app.post('/api/email/clip', async (req, reply) => {
     const out = await clipEmail(db, req.body || {}, { actor: actorOf(req) });
-    if (out.id && !out.duplicate) {reply.code(201); for (const wake of listeners) wake();}
+    for (const scan of out.captures || []) readScan(scan);
+    if (out.id && !out.duplicate) {reply.code(201); await followJobs(); for (const wake of listeners) wake();}
     return out;
   });
   app.get('/api/email/capture-contact', async (req) => lookupCapture(db, { email: req.query.email }));
@@ -138,11 +142,11 @@ export default async function emailRoutes(app, { db, listeners = new Set(), stor
     status: req.query.status || null, type: req.query.type || null, q: req.query.q || null, limit: req.query.limit,
     contactId: req.query.contact_id || null, domain: req.query.domain || null, propertyId: req.query.property_id || null,
     tag: req.query.tag || null, hasAttachment: req.query.hasAttachment ?? req.query.has_attachment ?? null, from: req.query.from || null,
-    inbox: req.query.inbox || null,
+    entityId: req.query.entity_id, inbox: req.query.inbox || null,
     needsAttention: req.query.needs_attention ?? req.query.needsAttention ?? null,
   }));
   app.get('/api/email/property-options', async () => emailTargets(db));
-  app.get('/api/email/counts', async () => emailCounts(db));
+  app.get('/api/email/counts', async (req) => emailCounts(db, req.query));
   app.get('/api/email/tags', async () => listEmailTags(db));
   app.get('/api/email/settings', async () => {
     const s = await emailSettings(db);
@@ -184,6 +188,8 @@ export default async function emailRoutes(app, { db, listeners = new Set(), stor
     if (req.query.timeline === '1') detail.timeline = await emailTimeline(db, req.params.id);
     return detail;
   });
+  // The emails a deal, event, task, project or contact was made from.
+  app.get('/api/email/from/:type/:recordId', async (req) => ({ emails: await emailsOfRecord(db, req.params.type, req.params.recordId) }));
   app.post('/api/email/:id/classify-attention', async (req) => {
     const classification = await classifyEmailAttention(db, req.params.id, { ai: statementAi, env, fetchImpl, persist: true, actor: actorOf(req), resolveAi: true });
     return { ...(await getEmail(db, req.params.id)), classification };
@@ -195,8 +201,10 @@ export default async function emailRoutes(app, { db, listeners = new Set(), stor
     return out;
   });
   app.post('/api/email/:id/maintenance', async (req, reply) => {
+    const out = await db.transaction(tx => maintenanceFromEmail(tx, req.params.id, req.body || {}, { access: accessOf(req) }));
+    await followJobs();
     reply.code(201);
-    return db.transaction(tx => maintenanceFromEmail(tx, req.params.id, req.body || {}, { access: accessOf(req) }));
+    return out;
   });
   app.post('/api/email/:id/ai-next-step', async (req) => {
     return planEmailNextStep(db, req.params.id, {
@@ -235,7 +243,10 @@ export default async function emailRoutes(app, { db, listeners = new Set(), stor
     storage, ai: statementAi, env, fetchImpl, actor: actorOf(req), refresh: req.body?.refresh === true,
   }));
   app.post('/api/email/:id/extract-statement', async (req, reply) => {
-    const out = await extractStatementFromEmail(db, req.params.id, { storage, ai: statementAi, fetchImpl, actor: actorOf(req) });
+    const out = await extractStatementFromEmail(db, req.params.id, { 
+      storage, ai: statementAi, env, fetchImpl, actor: actorOf(req),
+      attachmentId: req.body?.attachment_id ? String(req.body.attachment_id) : null, replaceInvoice: req.body?.replace_invoice === true && !accessOf(req).automation,
+    });
     if (!out.alreadyExists) reply.code(201);
     return out;
   });

@@ -136,6 +136,9 @@ Types (`<type>`): `people`, `entities`, `entity-shares`, `properties`, `property
 | GET | `/api/reports/cashflow?entity_id=&months=12&rateRisePoints=&voidMonthsPerProperty=&rentDropPercent=&bigRepairGbp=&stressFixed=` | Per entity: base and stressed monthly rows, totals, lowest cash, first month below reserve / negative, missing inputs |
 | GET | `/api/reports/net-worth?at=&entity_id=` | Per property value (latest valuation or purchase price), debt, equity, LTV, base cost, gain; per entity incl. cash; per person look-through (owner only) |
 | GET | `/api/reports/lender-pack?at=&entity_id=` | Portfolio schedule per entity: property, purchase, value and source, loans, rent, payment, rental cover; assets and liabilities; personal guarantees. Printable page `#/lender-pack?entity=` |
+| GET | `/api/lender-pack?entity_id=&property_id=&at=` | Owner only. Lender pack checklist for one owner: figures, documents asked for (setting `lender_pack`) with the files found, and gaps (`lenderPack.js`) |
+| POST | `/api/lender-pack/files` | Owner only. Use a saved file for a document on the list, or stop using it (`remove`). Stored as a tag, audited |
+| POST | `/api/lender-pack/download` | Owner only. One zip: schedule as PDF and CSV, ticked documents, gap list. Audited |
 | GET | `/api/reports/capital-plan?at=&entity_id=&targetLtvPercent=&stressRatePercent=&refinanceCostGbp=&dealCashNeededGbp=…` | Owner only. Cash above reserve + equity release per property (target LTV, capped by rental cover at the stress rate), what-if overrides of setting `capital_planner` |
 | GET | `/api/reports/mtd?tax_year=2026` | Owner. Cumulative quarters per person and qualifying-income check |
 | GET | `/api/freeagent/status` | Owner. `{ configured, environment, connections }` |
@@ -229,6 +232,8 @@ tokens. Use it for any new AI feature.
 | GET | `/api/goals/progress` | Owner. Each goal with current, expected (straight line), progress %, onPace, projected date. Goals are a generic resource (`/api/goals`) |
 | GET | `/api/metrics?entity_id=` | Owner. Properties, equity, portfolio value, rent, cashflow, debt, LTV, cash |
 | GET | `/api/properties/:id/sell-vs-hold?years=` | Owner. Sell now (costs, ERC, CGT per owner by share and other income, or corporation tax) vs hold N years then sell |
+| GET | `/api/properties/:id/advice?years=&newRate=` | Owner. One recommendation (keep, rent, refinance, sell, company), each option's gain after tax, what would change it, and what to check (`advice.js`, settings `property_advice`) |
+| GET | `/api/advice?entity_id=` | Owner. The same in a line for each property, most to gain first |
 | GET | `/api/area-flags?postcode=` | Any user. Licensing and Article 4 rules matching a postcode (`src/lib/areaRules.js`, setting `area_rules`) |
 | GET | `/api/calendar/link`, POST `/api/calendar/rotate` | Owner. The secret feed address (token in `app_state.calendar_token`); rotate replaces it |
 | GET | `/api/calendar/feed/:token.ics` | Public; the token is the secret. All-day events: certificates, fixed rates ending, insurance renewals, company filings, fixed terms ending, open tasks, follow-ups |
@@ -273,7 +278,11 @@ MCP server for assistants: `connectors/hermes-mcp/`.
 | GET | `/api/hermes/agents` | Each connection's `/v1/models`; agent id is `connection::model` |
 | GET | `/api/hermes/setup` | `.env` and `config.yaml` lines for Hermes |
 | GET/PATCH/DELETE | `/api/hermes/conversations[/:id]` | Saved chats (`chat_conversations`, `chat_messages`) |
-| POST | `/api/hermes/chat` | `{ conversationId?, message, context?, agent? }`, answers as Server-Sent Events: `start`, `delta`, `done`, `error` |
+| POST | `/api/hermes/chat` | `{ conversationId?, message, context?, agent? }`, answers as Server-Sent Events: `start`, `delta`, `step`, `card`, `done`, `error`. A signed-in owner's message can change records over several rounds (`domain/assistant.js`) |
+| POST | `/api/attachments/chat/pending` | Upload files for the next message, then send their IDs as `files` in `/api/hermes/chat` |
+| POST | `/api/hermes/conversations/:id/stop` | Stop working on an answer (a person only) |
+| POST | `/api/hermes/actions/:id/undo` | Put back one change the assistant made; 409 if the record has moved on (a person only) |
+| PUT | `/api/hermes/emails/:id` | `{ to, subject, body, mailbox }` edit a drafted email; sending is `/api/approvals/:id/decide` (a person only) |
 
 ### FreeAgent books (`domain/freeagentBooks.js`, `domain/executors.js`)
 
@@ -372,6 +381,36 @@ Google's picker, loaded in `AttachmentsPanel`), `POST /api/attachments/:type/:id
 
 `people.other_income` is an owner-only column (`ownerOnlyColumns` in `resources.js`): members never see or filter on it.
 
+## Attention (0.2.0)
+
+`domain/attention.js` decides what needs someone, once. `GET /api/today` (one summary request), the
+notification bell and the weekly review all read it, so their counts agree. Windows such as "renewal
+due within" are the `attention_windows` setting.
+
+## Maintenance jobs (0.2.0)
+
+`domain/maintenance.js` follows a repair. The project's tasks are the plan; `maintenance_jobs.state`
+holds the evidence read so far (quote, go-ahead, completion, invoice, payment).
+
+| Evidence | What happens |
+| --- | --- |
+| Project started from an email or call | Drafts a quote request |
+| A price in the agent's reply | Ticks Quote and drafts the go-ahead, saying if it is over `approval_limits.repairGbp` |
+| The go-ahead is sent | Ticks Approved. The price is the one on the approved message |
+| "Booked", then "completed" with photos | Ticks Booked and Finished. No photos: drafts a request |
+| An invoice attached | Compares it with the agreed price. Higher: drafts a query |
+| One matching cost in the books at that property | Links it, ticks Paid, closes the job, writes the property log |
+| Nothing heard for `maintenance.chaseAfterDays` | Drafts a chaser, once per silence |
+
+Every message is an approval. Reading uses word lists (Settings › Lists), not AI. If a price is
+unclear or an invoice differs, the job asks the owner, on Today and the bell. It runs when mail
+arrives, when an approval is decided or sent, and hourly.
+
+- `GET /api/maintenance/:projectId` where it is. Members don't see the emails behind it.
+- `POST /api/maintenance/:projectId` follow a project started by hand (owner).
+- `PATCH /api/maintenance/:projectId` `{ quote, plusVat, invoice, acceptInvoice, paused }` (owner, signed in; not automation).
+- `POST /api/maintenance/run` check every open job now.
+
 ## Environment
 
 See `.env.example`: `DATABASE_URL`, `API_TOKEN`, `PORT`, `HOST`, `ATTACHMENTS_DIR`,
@@ -391,3 +430,58 @@ See `.env.example`: `DATABASE_URL`, `API_TOKEN`, `PORT`, `HOST`, `ATTACHMENTS_DI
   switch to per-deal PATCH when the deal screens move to the API.
 - Live data sources (Land Registry, postcodes.io, planning.data.gov.uk) are called from the
   browser; they're not reachable from some sandboxes, so test them on a normal network.
+
+## Scans
+
+`domain/captures.js` turns a photo or file into a suggested record change. `captures.reading` is what was read;
+`planFor()` works out the change with fixed rules, never AI. Kinds and their fields are in `src/lib/captures.js`, shared by
+the reader and the form.
+
+| Kind | Changes |
+| --- | --- |
+| Certificate | That check on the property: last done, next due, OK |
+| Insurance, mortgage, tenancy, valuation | The matching record, or a new one under the property's owner |
+| Meter reading | A line in the property log |
+| Bill, letter, anything else | Files the document only. Any scan can add a calendar reminder |
+
+- `POST /api/captures` multipart `files` + `note`; `POST /api/captures/email` `{ emailId, fileId }`. Reading runs after the reply.
+- `GET /api/captures?status=open|done`, `GET /api/captures/:id` (with its plan), `POST /api/captures/:id/plan` `{ reading }`, `POST /api/captures/:id/read`.
+- `POST /api/captures/:id/apply` `{ reading, key, fileOnly, reminder: { text, on } }` and `POST /api/captures/:id/dismiss` (owner, signed in; not automation). `key` is the plan that was shown: 409 if the record has changed since.
+
+## Letting agent watchdog
+
+`domain/agentWatch.js` works out questions for each letting agent (`findQuestions`) and keeps them in `agent_findings`. `key` says what a
+question is about, so your decision on it is remembered. A question whose cause is put right becomes `gone`, and opens again if it returns.
+It runs every three hours, when a statement is posted and when the page opens. Whether one was asked comes from its approval, not a copy.
+Over-limit repairs share a key with `domain/chasers.js`, so only one of them asks. `agent_terms` holds the fee agreed with an agent, else
+`letting_agent_fee`. Other limits are in the `agent_watch` setting. Owner only, because statements cover every entity.
+
+## Rental rules (England)
+
+`src/lib/rentalLaw.js` has the date and fee rules, shared by server and pages. `domain/rentalLaw.js` reads and saves the records.
+The numbers are settings, so a change in the law needs no code: `rental_law` (days, months, fee), `rental_register` (each region's
+dates, the sources and `checkedOn`) and `possession_grounds`. When you change one, read the source again and update `checkedOn`.
+
+- **Register:** `property_registrations`, and `landlord_registrations` for the number and shared renewal date of each owner. The region
+  comes from the postcode (postcodes.io, cached a year), or is picked by hand. Serviced accommodation, commercial lets and sold properties are left out.
+- **Rent and pets:** `tenancy_requests`. A rent increase changes `tenancies.rent` only after it has started and someone presses Update the rent.
+- **Papers:** `tenancies.terms_given_on`.
+- **Today and the bell:** type `rental_rule`, from `rentalAttention()`. Properties with the same owner and deadline are one item.
+- **Fixed terms** are ignored for England from 1 May 2026 (`fixedTermsApply`).
+
+Routes are listed at the top of `routes/rentalLaw.js`. Members see and change only their own entities; drafting an email is for owners.
+
+## Daily brief and phone alerts
+
+`domain/brief.js` takes everything that needs attention (`attention.js`, urgent calls, the best gain from `advice.js`, details not recorded),
+gives each a score from `daily_brief.points` and returns the top few. Certificates at one property are one item. At most two of a kind show while
+something else is waiting, except legal ones. `brief_feedback` holds each person's “Not now” and “Not useful”, with the date it ends.
+
+`domain/push.js` sends to `push_devices`. `runAlerts()` runs every minute (`ALERT_WORKER=off` stops it): the brief from `briefAt` for four hours,
+then urgent things and decisions outside quiet hours, all in UK time. `push_sent` records each thing before it is sent, so two servers or a restart
+can't send it twice; if every device fails it is released and tried again. A device that answers 404 or 410 is marked stopped. The device's address
+and this server's key pair (`app_secrets`, `push:vapid`) are encrypted with `APP_SECRET`: if it changes, people switch alerts on again.
+Only the push services of Apple, Google, Mozilla and Microsoft are allowed as addresses, as the server posts to what a browser gives it.
+
+`public/sw.js` shows the alert and opens the page. It caches nothing. Signing out switches alerts off on that device.
+Routes are listed at the top of `routes/brief.js`. Members get only their own entities. Automations can read the brief but can't answer it or touch devices.

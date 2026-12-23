@@ -34,7 +34,7 @@ async function plan(db, id) {
 async function entries(db, p) {
   const args = [p.id, p.entity_id];
   const tasks = await db.query(
-    `SELECT t.id,t.name,t.description,t.fix_notes,t.due_on,t.done_at,t.created_at,t.plan_location,
+    `SELECT t.id,t.name,t.description,t.fix_notes,t.due_on,t.done_at,t.created_at,t.plan_location,t.parent_id,
     t.project_id,j.name AS project_name,j.deleted_at AS archived_at
     FROM tasks t JOIN projects j ON j.id=t.project_id
     WHERE j.entity_id=$2 AND (t.plan_location->>'propertyId'=$1
@@ -48,7 +48,16 @@ async function entries(db, p) {
     WHERE r.property_id=$1 AND r.entity_id=$2 ORDER BY r.fixed_on DESC,r.created_at DESC`,
     args,
   );
-  return { tasks: tasks.rows, repairs: repairs.rows };
+  // One line per maintenance job: its tasks are on the job's own page (F-335).
+  const jobs = await db.query(
+    `SELECT j.id,j.name,j.created_at,j.deleted_at AS archived_at,count(t.id)::int AS total,
+    count(t.done_at)::int AS done,min(t.due_on) FILTER (WHERE t.done_at IS NULL) AS due_on,max(t.done_at) AS done_at
+    FROM projects j LEFT JOIN tasks t ON t.project_id=j.id
+    WHERE j.property_id=$1 AND j.entity_id=$2 AND j.data->>'type'='maintenance'
+    GROUP BY j.id ORDER BY j.created_at DESC`,
+    args,
+  );
+  return { tasks: tasks.rows, repairs: repairs.rows, jobs: jobs.rows };
 }
 
 export function floorPlanRoutes(app, db) {

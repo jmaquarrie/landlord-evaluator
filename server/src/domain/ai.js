@@ -113,9 +113,9 @@ export async function checkBudget(db, model) {
 
 /**
  * One chat call that must answer in JSON. With `db`, refuses when the month's cap is spent and the
- * model is not free, and logs the tokens used.
+ * model is not free, and logs the tokens used. `images` ([{ mime, data: base64 }]) go with the question.
  */
-export async function chatJson({ runSupport, ai, system, user, fetchImpl = fetch, db = null, job = 'other', actor = 'app', maxTokens = null, signal, idempotencyKey }) {
+export async function chatJson({ runSupport, ai, system, user, images = null, fetchImpl = fetch, db = null, job = 'other', actor = 'app', maxTokens = null, signal, idempotencyKey }) {
   if (!ai?.url || !ai?.model) throw new Error('No AI model set up');
   await checkBudget(db, ai.model);
   const fullSystem = ai.context && String(ai.context).trim()
@@ -131,7 +131,8 @@ export async function chatJson({ runSupport, ai, system, user, fetchImpl = fetch
       body: JSON.stringify({
         model: ai.model, ...(ai.provider ? { provider:ai.provider } : {}), temperature: 0, ...(idempotencyKey ? { stream: false } : {}), response_format: { type: 'json_object' },
         ...(maxTokens ? { max_tokens: maxTokens } : {}),
-        messages: [{ role: 'system', content: fullSystem }, { role: 'user', content: user }],
+        messages: [{ role: 'system', content: fullSystem }, { role: 'user',
+          content: images?.length ? [{ type: 'text', text: user }, ...images.map((i) => ({ type: 'image_url', image_url: { url: `data:${i.mime};base64,${i.data}` } }))] : user }],
       }),
     });
   } catch (err) {

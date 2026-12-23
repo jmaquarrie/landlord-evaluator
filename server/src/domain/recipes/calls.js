@@ -10,6 +10,7 @@ import { sourceTask } from '../sourceTask.js';
 import { ownerOn } from '../records.js';
 import { templateOfType, projectFromTemplate } from '../projects.js';
 import { setting } from '../settings.js';
+import { optOutIn, parseTranscriptMessages } from './transcript.js';
 import { buildDisclosure, checkSafetyGate, resolveOwnerName, writeRecipeAudit } from './safety.js';
 
 export function normalizePhone(phone) {
@@ -22,6 +23,8 @@ export function normalizePhone(phone) {
 }
 
 const DNC_TRANSCRIPT_REGEX = /\b(do not call|don't call me|stop calling|remove me from your list|take me off your list|never call)\b/i;
+
+const REVIEW_OPT_OUT = 'Review possible opt-out before calling again.';
 
 function transcriptToText(transcript) {
   if (!transcript) return '';
@@ -55,6 +58,30 @@ async function resolvePropertyForCall(db, { contactId, runId, explicitPropertyId
     UNION SELECT record_id FROM record_links WHERE contact_id = $1 AND record_type = 'property'
     LIMIT 2`, [contactId]);
   return rows.length === 1 ? rows[0].id : null;
+}
+
+/** resolvePropertyForCall for many calls at once: two queries, however many calls. */
+async function propertyResolver(db, { contactIds, runIds }) {
+  const runs = runIds.length
+    ? (await db.query('SELECT id, property_id FROM recipe_runs WHERE id = ANY($1) AND property_id IS NOT NULL', [runIds])).rows : [];
+  const linked = contactIds.length ? (await db.query(`
+    SELECT contact_id, min(property_id) AS property_id FROM (
+      SELECT letting_agent_id AS contact_id, id AS property_id FROM properties WHERE letting_agent_id = ANY($1)
+      UNION SELECT agent_contact_id, property_id FROM tenancies WHERE agent_contact_id = ANY($1)
+      UNION SELECT contact_id, record_id FROM record_links WHERE contact_id = ANY($1) AND record_type = 'property'
+    ) links GROUP BY contact_id HAVING count(*) = 1`, [contactIds])).rows : [];
+  const byRun = new Map(runs.map((r) => [r.id, r.property_id]));
+  const byContact = new Map(linked.map((r) => [r.contact_id, r.property_id]));
+  return (call, contact) => call.propertyId || byRun.get(call.runId) || byContact.get(contact?.id) || null;
+}
+
+/** A person asked not to be called: block the contact and say so in the audit trail. */
+async function markDoNotCall(db, contactId) {
+  const changed = await db.query('UPDATE contacts SET do_not_call = true, updated_at = now() WHERE id = $1 AND NOT do_not_call RETURNING id', [contactId]);
+  if (changed.rows.length) {
+    await audit(db, { actor: 'calls', action: 'update', recordType: 'contacts', recordId: contactId,
+      before: { do_not_call: false }, after: { do_not_call: true } });
+  }
 }
 
 function ruleMatches(rule, { triage, inPropertyFile }) {
@@ -94,6 +121,15 @@ export async function processCallEvent(
   if (provider === 'vapi') {
     const seen = await db.query('SELECT * FROM call_records WHERE provider=$1 AND provider_call_id=$2',[provider,providerCallId]);
     queued = seen.rows[0];
+    if (queued?.history_only) {
+      event = {...event, direction:queued.direction, fromNumber:event.fromNumber || queued.from_number,
+        toNumber:event.toNumber || queued.to_number, contactId:queued.contact_id || event.contactId,
+        propertyId:queued.property_id || event.propertyId, runId:queued.run_id || event.runId,
+        stepRunId:queued.step_run_id || event.stepRunId, startedAt:event.startedAt || queued.started_at,
+        transcript:event.transcript?.length ? event.transcript : queued.transcript,
+        recordingUrl:event.recordingUrl || queued.recording_url};
+      queued = null;
+    }
     if (queued && queued.status!=='queued') return {...queued,duplicate:true};
     if (queued) event = {...event,direction:'outbound',toNumber:queued.to_number || event.toNumber,
       contactId:queued.contact_id || event.contactId,propertyId:queued.property_id || event.propertyId,
@@ -159,14 +195,20 @@ export async function processCallEvent(
   if (!summary) summary = `${direction === 'inbound' ? 'Inbound' : 'Outbound'} call (${event.status || 'completed'}).`;
 
   // Do-not-call enforcement
-  const transcriptText = transcriptToText(transcript);
-  const requestedDnc = Boolean(extracted?.doNotCall) || DNC_TRANSCRIPT_REGEX.test(transcriptText);
+  // Vapi labels who spoke, so only the caller's own words opt them out. Other providers may not.
+  const optOut = provider === 'vapi' ? optOutIn(transcript, extracted) : null;
+  const requestedDnc = provider === 'vapi'
+    ? optOut === 'certain'
+    : Boolean(extracted?.doNotCall) || DNC_TRANSCRIPT_REGEX.test(transcriptToText(transcript));
+  if (provider === 'vapi' && !requestedDnc) {
+    if (extracted?.doNotCall) extracted = { ...extracted, doNotCall: false };
+    actionItems = actionItems.filter((x) => x !== 'Contact marked do_not_call.');
+    if (optOut === 'possible') actionItems.push(REVIEW_OPT_OUT);
+  }
   if (requestedDnc) {
     extracted = { ...(extracted || {}), doNotCall: true };
     if (contact?.id) {
-      const changed = await db.query('UPDATE contacts SET do_not_call = true, updated_at = now() WHERE id = $1 AND NOT do_not_call RETURNING id', [contact.id]);
-      if (changed.rows.length) await audit(db,{actor:'calls',action:'update',recordType:'contacts',recordId:contact.id,
-        before:{do_not_call:false},after:{do_not_call:true}});
+      await markDoNotCall(db, contact.id);
       await writeRecipeAudit(db, {
         runId,
         stepRunId,
@@ -246,20 +288,21 @@ export async function processCallEvent(
        contact_id, property_id, deal_id, company_id, initiated_by, assistant_name,
        run_id, step_run_id, started_at, duration_sec,
        status, recording_url, recording_expires_at, transcript, summary,
-       action_items, extracted, triage, inbox_state, forwarded_to, retain_until
+       action_items, extracted, triage, inbox_state, forwarded_to, retain_until, verified_report_at
      ) VALUES (
        $1, $2, $3, $4, $5, $6,
        $7, $8, $9, $10, $11, $12,
        $13, $14, $15, $16,
        $17, $18, $19, $20, $21,
-       $22, $23, $24, $25, $26, $27
+       $22, $23, $24, $25, $26, $27, $28
      )
      ON CONFLICT (provider, provider_call_id) DO UPDATE SET
+       history_only=false,verified_report_at=excluded.verified_report_at,
        status=excluded.status,duration_sec=excluded.duration_sec,started_at=excluded.started_at,
        from_number=excluded.from_number,to_number=coalesce(excluded.to_number,call_records.to_number),
        recording_url=excluded.recording_url,recording_expires_at=excluded.recording_expires_at,
        transcript=excluded.transcript,summary=excluded.summary,action_items=excluded.action_items,
-       extracted=excluded.extracted,triage=excluded.triage,inbox_state=excluded.inbox_state,
+       extracted=excluded.extracted,triage=excluded.triage,inbox_state=CASE WHEN call_records.history_only AND call_records.inbox_state='archived' THEN 'archived' ELSE excluded.inbox_state END,
        forwarded_to=excluded.forwarded_to,retain_until=excluded.retain_until,updated_at=now(),
        contact_id=coalesce(call_records.contact_id,excluded.contact_id),
        property_id=coalesce(call_records.property_id,excluded.property_id),
@@ -267,7 +310,7 @@ export async function processCallEvent(
        company_id=coalesce(call_records.company_id,excluded.company_id),
        initiated_by=coalesce(call_records.initiated_by,excluded.initiated_by),
        assistant_name=coalesce(call_records.assistant_name,excluded.assistant_name)
-     WHERE call_records.status='queued'
+     WHERE call_records.status='queued' OR call_records.history_only
      RETURNING *`,
     [
       callId, direction, provider, providerCallId, fromNumber, toNumber,
@@ -275,7 +318,7 @@ export async function processCallEvent(
       runId, stepRunId, startedAt, durationSec,
       status, recordingUrl, recordingExpiresAt, JSON.stringify(transcript), summary,
       JSON.stringify(actionItems), extracted ? JSON.stringify(extracted) : null,
-      JSON.stringify(triage), inboxState, forwardedTo, retainUntil,
+      JSON.stringify(triage), inboxState, forwardedTo, retainUntil, event.verifiedReport ? now.toISOString() : null,
     ],
   );
   const savedCall = rows[0];
@@ -393,7 +436,7 @@ const CALL_JOINS = `
 export async function listCalls(
   db,
   {
-    inbox = null,
+    entityId = null, propertyId = null, inbox = null,
     urgency = null,
     category = null,
     direction = null,
@@ -412,6 +455,8 @@ export async function listCalls(
     return `$${params.length}`;
   };
 
+  if (propertyId) where.push(`c.property_id = ${add(propertyId)}`);
+  if (entityId) where.push(`p.entity_id = ${add(entityId)}`);
   if (inbox) {
     const list = String(inbox).split(',').map((s) => s.trim()).filter(Boolean);
     if (list.length === 1) where.push(`c.inbox_state = ${add(list[0])}`);
@@ -592,7 +637,7 @@ export async function callbackFromCall(db, id, { providers, actor = 'owner', now
     ? (await db.query('SELECT * FROM contacts WHERE id = $1', [call.contact_id])).rows[0] || null
     : null;
   const gate = await checkSafetyGate(db, {
-    run: { id: call.run_id, inputs: { to }, limits: {} },
+    run: { id: call.run_id, one_shot: true, inputs: { to }, limits: {} }, // someone pressed Call back
     action: 'call.place',
     recipient: to,
     contact,
@@ -716,7 +761,7 @@ export async function refineCallBrief(db, { brief = '' } = {}, { askAi = null, f
   const text = String(brief || '').trim();
   if (!text) throw badRequest('Write what the call is for first.');
   if (text.length > 6000) throw badRequest('Keep the brief under 6,000 characters.');
-  if (!askAi?.url || !askAi?.model) throw badRequest('Choose an AI agent for calls in Settings › Assistant and AI.');
+  if (!askAi?.url || !askAi?.model) throw badRequest('Choose an AI agent for calls in Settings › AI and Hermes.');
   const res = await chatJson({ db, ai: askAi, fetchImpl, job: 'call_refine_brief', actor, system: BRIEF_SYSTEM, user: JSON.stringify({ brief: text }) });
   const refined = typeof res?.brief === 'string' ? res.brief.trim() : '';
   if (!refined) throw badRequest('AI returned an empty brief. Try again.');
@@ -1107,27 +1152,6 @@ export async function logManualCall(db, body = {}, actor = 'owner') {
   return getCall(db, id);
 }
 
-function parseTranscriptMessages(call) {
-  const artifact = call?.artifact || {};
-  const rawMessages = artifact.messages || call?.messages || [];
-  if (Array.isArray(rawMessages) && rawMessages.length) {
-    const turns = rawMessages
-      .filter((m) => m && m.role !== 'system')
-      .map((m) => ({
-        speaker: m.role === 'assistant' || m.role === 'bot' ? 'assistant' : 'caller',
-        text: String(m.message || m.content || m.text || '').trim(),
-        atSec: Math.max(0, Math.round(Number(m.secondsFromStart ?? m.time ?? 0) || 0)),
-      }))
-      .filter((t) => t.text);
-    if (turns.length) return turns;
-  }
-  const plain = call?.transcript || artifact.transcript;
-  if (typeof plain === 'string' && plain.trim()) {
-    return [{ speaker: 'transcript', text: plain.trim(), atSec: 0 }];
-  }
-  return [];
-}
-
 function mapVapiStatus(call) {
   const endedReason = String(call?.endedReason || '');
   const rawStatus = String(call?.status || '');
@@ -1185,6 +1209,30 @@ export function parseVapiCallPayload(call = {}, { assistantMap = new Map(), phon
   };
 }
 
+/**
+ * Asks Vapi for the result of calls we placed, so nothing at home has to be reachable from the internet.
+ * Also picks up a result whose webhook was lost. `onReport` handles it exactly as a webhook report.
+ */
+export async function collectFinishedCalls(db, { vapi, onReport, onError = () => {}, now = new Date() }) {
+  if (vapi?.name !== 'vapi' || !vapi.apiKey) return 0;
+  const { rows } = await db.query(`SELECT provider_call_id FROM call_records
+    WHERE provider = 'vapi' AND status = 'queued' AND started_at > $1 ORDER BY started_at LIMIT 20`, [new Date(now.getTime() - 86400000).toISOString()]);
+  // The summary is written shortly after the call ends. A webhook, if there is one, gets to go first.
+  const grace = vapi.reportsBack ? 180000 : 60000;
+  let done = 0;
+  for (const row of rows) {
+    try {
+      const call = await vapi.getCall(row.provider_call_id);
+      if (call.status !== 'ended') continue;
+      const since = now.getTime() - (Date.parse(call.endedAt || call.updatedAt) || 0);
+      if (since < grace && (vapi.reportsBack || !call.analysis?.summary)) continue;
+      await onReport({ ...parseVapiCallPayload({ ...call, id: row.provider_call_id }), verifiedReport: true });
+      done += 1;
+    } catch (err) { onError(err); }
+  }
+  return done;
+}
+
 export async function syncVapiCalls(
   db,
   { apiKey, fetchImpl = fetch, limit = 100, actor = 'owner', now = new Date() } = {},
@@ -1228,25 +1276,44 @@ export async function syncVapiCalls(
   const syncedAt = now.toISOString();
   const recentCutoffMs = now.getTime() - 24 * 3600 * 1000;
 
+  const known = await db.query("SELECT * FROM call_records WHERE provider='vapi' AND provider_call_id=ANY($1)", [callList.map(c=>c?.id).filter(Boolean)]);
+  const byId = new Map(known.rows.map(row=>[row.provider_call_id,row]));
+  const contacts = new Map();
+  if (callList.some(c=>c?.id && !byId.has(c.id))) {
+    const {rows} = await db.query('SELECT id,phone,company_id FROM contacts WHERE deleted_at IS NULL AND phone IS NOT NULL');
+    for (const row of rows) {
+      const key = normalizePhone(row.phone);
+      if (key) contacts.set(key, contacts.has(key) ? null : row);
+    }
+  }
+  // A call that only ever arrives here (its webhook was lost) must still honour an opt-out.
+  const optedOut = new Set();
+  const contactFor = (call) => contacts.get(normalizePhone(call.direction === 'inbound' ? call.fromNumber : call.toNumber)) || null;
+  const parsedCalls = callList.map((raw) => (raw?.id ? parseVapiCallPayload(raw, { assistantMap, phoneMap }) : null));
+  const fresh = parsedCalls.filter((c) => c && !c.rawQueued && !byId.has(c.providerCallId));
+  const propertyFor = await propertyResolver(db, {
+    contactIds: [...new Set(fresh.map((c) => contactFor(c)?.id).filter(Boolean))],
+    runIds: [...new Set(fresh.map((c) => c.runId).filter(Boolean))],
+  });
+  const inserts = [];
+  const unchanged = [];
   let added = 0;
   let updated = 0;
   let skipped = 0;
 
-  for (const raw of callList) {
-    if (!raw?.id) {
-      skipped += 1;
-      continue;
-    }
-    const parsed = parseVapiCallPayload(raw, { assistantMap, phoneMap });
-    if (parsed.rawQueued) {
+  for (const parsed of parsedCalls) {
+    if (!parsed || parsed.rawQueued) {
       skipped += 1;
       continue;
     }
 
-    const existing = (await db.query(
-      'SELECT * FROM call_records WHERE provider = $1 AND provider_call_id = $2',
-      ['vapi', parsed.providerCallId],
-    )).rows[0];
+    const existing = byId.get(parsed.providerCallId);
+
+    // One we just placed: collectFinishedCalls takes it, with its follow-up steps.
+    if (existing?.status === 'queued' && now.getTime() - Date.parse(existing.started_at) < 3600000) {
+      skipped += 1;
+      continue;
+    }
 
     const recordingExpiresAt = parsed.recordingUrl
       ? new Date(now.getTime() + retentionDays * 86400000).toISOString()
@@ -1263,6 +1330,7 @@ export async function syncVapiCalls(
       if (shouldUpdateBody) {
         await db.query(
           `UPDATE call_records SET
+             history_only = history_only OR status = 'queued',
              status = CASE WHEN status = 'queued' THEN $2 ELSE status END,
              duration_sec = CASE WHEN duration_sec = 0 AND $3 > 0 THEN $3 ELSE duration_sec END,
              from_number = COALESCE(from_number, $4),
@@ -1293,21 +1361,19 @@ export async function syncVapiCalls(
             syncedAt,
           ],
         );
+        if (existing.contact_id && optOutIn(parsed.transcript, parsed.extracted) === 'certain') optedOut.add(existing.contact_id);
         updated += 1;
       } else {
-        await db.query('UPDATE call_records SET synced_at = $2 WHERE id = $1', [existing.id, syncedAt]);
+        unchanged.push(existing.id);
         skipped += 1;
       }
       continue;
     }
 
-    const targetPhone = parsed.direction === 'inbound' ? parsed.fromNumber : parsed.toNumber;
-    const contact = await findContactByPhone(db, targetPhone);
-    const propertyId = await resolvePropertyForCall(db, {
-      contactId: contact?.id || null,
-      runId: parsed.runId,
-      explicitPropertyId: parsed.propertyId,
-    });
+    const contact = contactFor(parsed);
+    const propertyId = propertyFor(parsed, contact);
+    const optOut = optOutIn(parsed.transcript, parsed.extracted);
+    if (contact && optOut === 'certain') optedOut.add(contact.id);
     const companyId = contact?.company_id || null;
     const startedMs = Date.parse(parsed.startedAt);
     const isRecent = Number.isFinite(startedMs) && startedMs >= recentCutoffMs;
@@ -1315,51 +1381,31 @@ export async function syncVapiCalls(
     const category = parsed.extracted?.category || 'other';
     const inboxState = urgency === 'urgent' || isRecent ? 'new' : 'read';
 
-    await db.query(
-      `INSERT INTO call_records (
-         id, direction, provider, provider_call_id, from_number, to_number,
-         contact_id, property_id, deal_id, company_id, initiated_by, assistant_name,
-         run_id, step_run_id, started_at, duration_sec, status,
-         recording_url, recording_expires_at, transcript, summary, action_items,
-         extracted, triage, inbox_state, synced_at
-       ) VALUES (
-         $1, $2, 'vapi', $3, $4, $5,
-         $6, $7, $8, $9, $10, $11,
-         $12, $13, $14, $15, $16,
-         $17, $18, $19::jsonb, $20, '[]'::jsonb,
-         $21::jsonb, $22::jsonb, $23, $24
-       )
-       ON CONFLICT (provider, provider_call_id) DO NOTHING`,
-      [
-        newId(),
-        parsed.direction,
-        parsed.providerCallId,
-        parsed.fromNumber,
-        parsed.toNumber,
-        contact?.id || null,
-        propertyId,
-        parsed.dealId,
-        companyId,
-        parsed.initiatedBy,
-        parsed.assistantName,
-        parsed.runId,
-        parsed.stepRunId,
-        parsed.startedAt,
-        parsed.durationSec,
-        parsed.status,
-        parsed.recordingUrl,
-        recordingExpiresAt,
-        JSON.stringify(parsed.transcript),
-        parsed.summary || `${parsed.direction === 'inbound' ? 'Inbound' : 'Outbound'} Vapi call (${parsed.status.replace('_', ' ')}).`,
-        parsed.extracted ? JSON.stringify(parsed.extracted) : null,
-        JSON.stringify({ urgency, category, reasons: [] }),
-        inboxState,
-        syncedAt,
-      ],
-    );
+    inserts.push({
+      id: newId(), direction: parsed.direction, provider_call_id: parsed.providerCallId,
+      from_number: parsed.fromNumber, to_number: parsed.toNumber, contact_id: contact?.id || null,
+      property_id: propertyId, deal_id: parsed.dealId, company_id: companyId, initiated_by: parsed.initiatedBy,
+      assistant_name: parsed.assistantName, run_id: parsed.runId, step_run_id: parsed.stepRunId,
+      started_at: parsed.startedAt, duration_sec: parsed.durationSec, status: parsed.status,
+      recording_url: parsed.recordingUrl, recording_expires_at: recordingExpiresAt, transcript: parsed.transcript,
+      summary: parsed.summary || `${parsed.direction === 'inbound' ? 'Inbound' : 'Outbound'} Vapi call (${parsed.status.replace('_', ' ')}).`,
+      action_items: optOut === 'possible' ? [REVIEW_OPT_OUT] : [],
+      extracted: parsed.extracted, triage: { urgency, category, reasons: [] }, inbox_state: inboxState, synced_at: syncedAt,
+    });
     added += 1;
   }
 
+  if (inserts.length) {
+    const cols = Object.keys(inserts[0]).join(', ');
+    await db.query(
+      `INSERT INTO call_records (provider, history_only, ${cols})
+       SELECT 'vapi', true, ${cols} FROM jsonb_populate_recordset(NULL::call_records, $1::jsonb)
+       ON CONFLICT (provider, provider_call_id) DO NOTHING`,
+      [JSON.stringify(inserts)],
+    );
+  }
+  for (const id of optedOut) await markDoNotCall(db, id);
+  if (unchanged.length) await db.query('UPDATE call_records SET synced_at=$2 WHERE id=ANY($1)', [unchanged,syncedAt]);
   await audit(db, {
     actor: actor || 'owner',
     action: 'sync_vapi',

@@ -1,37 +1,33 @@
 import { PropertyEdit } from './PropertyPage.jsx';
 import { useState } from 'react';
-import { Button, Card, Modal, Select, Tabs, Tag, TextInput, Toggle } from '../../components/ui.jsx';
+import { Button, Card, Modal, Sections, Select, Tag, TextInput, Toggle, Heading } from '../../components/ui.jsx';
+import { OWNERS_SECTIONS } from '../../lib/pageSections.js';
+import { AdviceTag } from './AdvicePage.jsx';
 import { navigate } from '../../router.js';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
 import { CustomFieldInputs, EntityChip, EntityDot, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, Table, TableHeader, useFieldDefs } from '../components.jsx';
 import { ENTITY_KINDS, NATIONS, dayMonth, kindLabel, sharePct, todayIso, STRATEGIES } from '../format.js';
 
-const TABS = [
-  { id: 'properties', label: 'Properties' },
-  { id: 'entities', label: 'Owning entities' },
-  { id: 'people', label: 'People' },
-];
-
-export default function PortfolioPage({ tab = 'properties' }) {
+export default function PortfolioPage({ tab }) {
+  if (OWNERS_SECTIONS.some((s) => s.id === tab)) return <OwnersPage section={tab} />;
   return (
     <RequireServer title="Portfolio">
-      <Portfolio tab={TABS.some((t) => t.id === tab) ? tab : 'properties'} />
+      <PageHeader title="Portfolio" />
+      <PropertiesTab />
     </RequireServer>
   );
 }
 
-function Portfolio({ tab }) {
+/** Contacts > Owners: who owns the properties, and the people behind them. */
+export function OwnersPage({ section }) {
   return (
-    <>
-      <PageHeader title="Portfolio"  />
-      <div className="mb-5">
-        <Tabs tabs={TABS} active={tab} onChange={(t) => navigate(`/portfolio/${t}`)} />
-      </div>
-      {tab === 'properties' && <PropertiesTab />}
-      {tab === 'entities' && <EntitiesTab />}
-      {tab === 'people' && <PeopleTab />}
-    </>
+    <RequireServer title="Owners">
+      <PageHeader title="Owners" />
+      <Sections name="owners" sections={OWNERS_SECTIONS} wanted={section === 'people' ? 'people' : null}>
+        {(id) => (id === 'people' ? <PeopleTab /> : <EntitiesTab />)}
+      </Sections>
+    </RequireServer>
   );
 }
 
@@ -43,19 +39,21 @@ function PropertiesTab() {
     return session.property ? rows.filter((p) => p.id === session.property.id) : rows;
   }, JSON.stringify([filter, session.property?.id]));
   const [adding, setAdding] = useState(false);
+  const advice = useLoad(async () => (session.isOwner ? Object.fromEntries((await api.get('/api/advice', filter)).map((x) => [x.property_id, x])) : {}), `advice-${JSON.stringify(filter)}`);
   const writable = session.entities.filter((e) => session.canWrite(e.id));
   return (
     <Card padded={false}>
       <TableHeader title="Properties" subtitle={`${list.data?.length ?? 0} ${session.entity ? `in ${session.entity.name}` : 'across all entities'}`}
-        actions={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>Add property</Button>} />
+        actions={writable.length > 0 && <Button variant="primary" onClick={() => setAdding(true)}>New property</Button>} />
       <div className="px-3 sm:px-4"><ErrorNotice error={list.error} onRetry={list.reload} /></div>
       {list.loading ? <Loading /> : (
         <Table
           rows={list.data}
           onRowClick={(p) => navigate(`/property/${p.id}`)}
-          empty={<div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Owning entities tab), then add properties to it.'} /></div>}
+          empty={<div className="p-3 sm:p-4"><SectionEmpty title="No properties yet" body={session.entities.length ? 'Add your first property, or switch to Household to see all of them.' : 'Create an owning entity first (Contacts › Owners), then add properties to it.'} /></div>}
           columns={[
             { key: 'name', label: 'Property', render: (p) => <div><div className="font-medium text-ink">{p.name}</div>{p.postcode && <div className="text-xs text-muted">{p.postcode}</div>}</div> },
+            ...(session.isOwner ? [{ key: 'advice', label: 'What to do', render: (p) => <AdviceTag advice={advice.data?.[p.id]} loading={advice.loading} /> }] : []),
             { key: 'entity_id', label: 'Owner', render: (p) => <EntityChip id={p.entity_id} /> },
             { key: 'nation', label: 'Nation', render: (p) => NATIONS.find((n) => n.value === p.nation)?.label ?? p.nation },
             { key: 'status', label: 'Status', render: (p) => <Tag>{p.status}</Tag> },
@@ -84,7 +82,7 @@ export function AddPropertyModal({ entities, defaultEntity, onClose, onSaved }) 
     }
   };
   return (
-    <Modal open title="Add property" onClose={onClose} wide footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name || !form.entity_id}>Add property</Button></>}>
+    <Modal open title="New property" onClose={onClose} wide footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name || !form.entity_id}>New property</Button></>}>
       <div className="space-y-4">
         <ErrorNotice error={error} />
         <div className="grid gap-3 sm:grid-cols-2">
@@ -115,7 +113,7 @@ function EntitiesTab() {
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        {session.isOwner && <Button variant="primary" onClick={() => setAdding(true)}>Add entity</Button>}
+        {session.isOwner && <Button variant="primary" onClick={() => setAdding(true)}>New entity</Button>}
       </div>
       <ErrorNotice error={ownership.error} />
       {session.entities.length === 0 && (
@@ -125,10 +123,10 @@ function EntitiesTab() {
         {session.entities.map((e, i) => {
           const o = ownership.data?.[i];
           return (
-            <button key={e.id} type="button" onClick={() => navigate(`/entity/${e.id}`)} className="rounded-lg border border-line bg-white p-3 sm:p-4 text-left transition hover:border-ink/30">
+            <button key={e.id} type="button" onClick={() => navigate(`/entity/${e.id}`)} className="panel-inset p-3 sm:p-4 text-left transition hover:border-ink/30">
               <div className="flex items-center gap-2">
                 <EntityDot entity={e} className="h-3 w-3" />
-                <h3 className="font-display text-xl font-bold text-ink">{e.name}</h3>
+                <Heading size="title">{e.name}</Heading>
               </div>
               <p className="mt-0.5 text-sm text-muted">{kindLabel(e.kind)}{e.company_number ? ` · ${e.company_number}` : ''}</p>
               <div className="mt-4 space-y-1.5">
@@ -171,7 +169,7 @@ export function EntityModal({ entity, onClose, onSaved }) {
     }
   };
   return (
-    <Modal open title={entity ? 'Edit entity' : 'Add owning entity'} onClose={onClose} wide footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name}>Save</Button></>}>
+    <Modal open title={entity ? 'Edit entity' : 'New owning entity'} onClose={onClose} wide footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name}>Save</Button></>}>
       <div className="space-y-4">
         <ErrorNotice error={error} />
         <div className="grid gap-3 sm:grid-cols-2">
@@ -204,7 +202,7 @@ function PeopleTab() {
   const people = useLoad(() => api.get('/api/people', { sort: 'name' }), 'people');
   const [editing, setEditing] = useState(null);
   return (
-    <Card title="People" actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>Add person</Button>}>
+    <Card title="People" actions={session.isOwner && <Button variant="primary" onClick={() => setEditing({})}>New person</Button>}>
       <ErrorNotice error={people.error} />
       {people.loading ? <Loading /> : (
         <Table rows={people.data} onRowClick={session.isOwner ? setEditing : undefined}
@@ -228,7 +226,7 @@ export function PersonModal({ person, onClose, onSaved }) {
     }
   };
   return (
-    <Modal open title={person ? 'Edit person' : 'Add person'} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name}>Save</Button></>}>
+    <Modal open title={person ? 'Edit person' : 'New person'} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save} disabled={!form.name}>Save</Button></>}>
       <div className="space-y-3">
         <ErrorNotice error={error} />
         <TextInput label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} />

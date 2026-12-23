@@ -62,7 +62,7 @@ A code rollback alone does not undo migrations or recover later changes.
 Use a supported Node.js release with npm (tested on Node 22) and PostgreSQL (tested
 on version 16). Use matching PostgreSQL client tools for backups. Install Git, curl and
 the distribution's PostgreSQL packages if needed. For OCR of photos and scanned PDFs
-install `tesseract-ocr` and `poppler-utils`. **Settings › Assistant and AI** shows
+install `tesseract-ocr` and `poppler-utils`. **Settings › AI and Hermes** shows
 availability. `OCR_COMMAND` and `PDFTOPPM_COMMAND` override executable paths.
 
 Use a dedicated unprivileged service account and a separate account to build releases.
@@ -99,6 +99,7 @@ database login, connector keys and encryption keys. The backup archive excludes 
 | `ATTACHMENTS_DIR` | `/var/lib/nectaros/files` |
 | `BACKUP_DIR` | `/var/backups/nectaros` |
 | `DEAL_RESEARCH_WORKER` | `off` to suspend automatic searches during a restore, otherwise `on`. |
+| `ALERT_WORKER` | `off` on a restored or test copy, so it does not send alerts to real phones. Otherwise `on`. |
 | `HERMES_URL`, `HERMES_KEY` | Optional server connection. Additional profiles can be configured under Settings › Hermes chat. |
 
 The service loads the file with [systemd EnvironmentFile](https://manpages.debian.org/trixie/systemd/systemd.exec.5.en.html).
@@ -131,6 +132,7 @@ is `same-origin` when the API serves the app. Sign in on other devices afterward
 
 Use a private network or authenticated tunnel for access away from home. Keep
 PostgreSQL and the app port off the public internet.
+Outside AI agents have [their own port](MCP.md), the only one that may face the internet.
 
 ## Chrome extension: save listings as deals
 
@@ -283,3 +285,14 @@ n8n with that environment. Open http://localhost:5678 on the same machine.
 This allows session cookies over HTTP and Safari may still block embedded
 cookies. Remove the override and restart or recreate n8n before enabling
 network access. NectarOS itself never disables n8n's cookie protections.
+
+## Phone alerts
+
+Each person switches alerts on for their own phone or computer in **Settings › Notifications**, then presses **Send a test**.
+
+- NectarOS must be opened at an `https://` address. Alerts can't be switched on over plain `http://`.
+- **iPhone and iPad** (iOS 16.4 or later): in Safari press Share, then Add to Home Screen. Open NectarOS from the new icon and switch alerts on there.
+- **Android and computers:** switch them on in the browser.
+- The server needs to reach `web.push.apple.com`, `fcm.googleapis.com`, `updates.push.services.mozilla.com` or `*.notify.windows.com` on port 443, depending on the device. Nothing needs to reach the server.
+- Keep `APP_SECRET` the same. If it changes, delete the row `push:vapid` from `app_secrets` and switch alerts on again on each device.
+- `ALERT_WORKER=off` stops all alerts, for example on a test copy of the server. A restored copy would otherwise send them too.

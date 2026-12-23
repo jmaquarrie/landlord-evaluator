@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Modal, Notice, Spinner, Tag, TextInput, cx } from '../components/ui.jsx';
+import { Button, Modal, Notice, Spinner, TextInput, cx, TextButton, Segmented, Heading, Caret, Input, Glyph } from '../components/ui.jsx';
 import { apiBase, getServerConfig } from '../state/sync.js';
 import { api, openAttachment, useLoad } from './api.js';
+import { ActionsMenu, Insights } from './components.jsx';
 import { confirmDialog } from './ConfirmDialog.jsx';
 import { dayMonth } from './format.js';
 import { useSession } from './session.jsx';
@@ -33,7 +34,7 @@ function loadPicker() {
     s.onload = () => {
       const fail = () => {
         pickerReady = null;
-        reject(new Error('Google Picker failed to load. Use shared Drive items or paste a folder link instead.'));
+        reject(new Error('Google Drive could not open. Use Add link instead.'));
       };
       if (!window.gapi?.load) return fail();
       window.gapi.load('picker', { callback: resolve, onerror: fail, timeout: 12000, ontimeout: fail });
@@ -47,45 +48,34 @@ function loadPicker() {
   return pickerReady;
 }
 
-async function pickFromDrive({ foldersOnly = false } = {}) {
+import { presentPicker } from './presentPicker.js';
+/** Google's own file picker. Files and folders can both be chosen. */
+async function pickFromDrive() {
   const cfg = await api.get('/api/storage/gdrive/picker');
   await loadPicker();
   const g = window.google.picker;
   return new Promise((resolve, reject) => {
-    const view = foldersOnly
-      ? new g.DocsView(g.ViewId.FOLDERS)
-          .setIncludeFolders(true)
-          .setSelectFolderEnabled(true)
-          .setMimeTypes(FOLDER_MIME)
-      : new g.DocsView(g.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(false);
     const builder = new g.PickerBuilder()
-      .addView(view)
+      .addView(new g.DocsView(g.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(true))
+      .addView(new g.DocsUploadView())
+      .enableFeature(g.Feature.MULTISELECT_ENABLED)
       .setOAuthToken(cfg.token)
       .setDeveloperKey(cfg.apiKey.trim())
       .setAppId(cfg.appId.trim())
       .setOrigin(window.location.origin)
-      .setTitle(foldersOnly ? 'Link a Google Drive folder' : 'Attach from Google Drive')
+      .setTitle('Attach from Google Drive')
       .setCallback((data) => {
-        if (data.action === g.Action.PICKED) {
-          resolve(data.docs.map((d) => ({ id: d.id, name: d.name, mimeType: d.mimeType })));
-        } else if (data.action === g.Action.CANCEL) {
-          resolve([]);
-        } else if (data.action === 'error' || data.error) {
-          reject(
-            new Error(
-              'Google Picker could not open. Check Settings › Google Drive, or paste a folder URL/ID directly.',
-            ),
-          );
-        }
+        const failed = data.action === 'error' || data.error;
+        if (failed || [g.Action.PICKED, g.Action.CANCEL].includes(data.action)) removeClose();
+        if (failed) reject(new Error('Google Drive could not open. Check Settings › Google Drive, or use Add link.'));
+        else if (data.action === g.Action.PICKED) resolve(data.docs.map((d) => ({ id: d.id, name: d.name, mimeType: d.mimeType })));
+        else if (data.action === g.Action.CANCEL) resolve([]);
       });
-    if (!foldersOnly) {
-      builder.addView(new g.DocsUploadView()).enableFeature(g.Feature.MULTISELECT_ENABLED);
-    }
-    builder.build().setVisible(true);
+    const removeClose = presentPicker(builder.build(), resolve);
   });
 }
 
-function FolderIcon({ className = 'h-4 w-4 text-teal' }) {
+function FolderIcon({ className = 'h-4 w-4 text-brand' }) {
   return (
     <svg className={cx('shrink-0', className)} viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
       <path d="M2 5a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5Z" />
@@ -128,9 +118,9 @@ function CompactThumb({ att }) {
   }, [att.id, isImage]);
   if (!isImage) return <FileIcon />;
   return url ? (
-    <img src={url} alt="" className="h-7 w-7 shrink-0 rounded object-cover ring-1 ring-line" />
+    <img src={url} alt="" className="h-7 w-7 shrink-0 rounded-md object-cover ring-1 ring-line" />
   ) : (
-    <span className="h-7 w-7 shrink-0 rounded bg-line/60" aria-hidden="true" />
+    <span className="h-7 w-7 shrink-0 rounded-md bg-line/60" aria-hidden="true" />
   );
 }
 
@@ -142,7 +132,7 @@ function formatSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function FolderRow({ att, canWrite, isOwner, onRemove }) {
+function FolderRow({ att, isOwner, menu }) {
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -177,44 +167,30 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
           type="button"
           onClick={toggle}
           aria-expanded={expanded}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-1 py-0.5 text-left hover:bg-paper"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left hover:bg-paper"
           title={att.filename}
         >
-          <span className="w-3 shrink-0 text-[10px] text-muted">{expanded ? '▾' : '▸'}</span>
+          <Caret open={expanded} />
           <FolderIcon />
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink">{att.filename}</span>
         </button>
-        <Tag tone="accent" className="px-1.5 py-0 text-[10px]">Drive folder</Tag>
-        {att.tags?.map((t) => (
-          <Tag key={t} className="px-1.5 py-0 text-[10px]">{t}</Tag>
-        ))}
         <a
           href={driveUrl}
           target="_blank"
           rel="noreferrer"
-          className="shrink-0 text-[11px] font-medium text-teal hover:underline"
+          className="shrink-0 text-2xs font-medium text-brand hover:underline"
         >
           Open in Drive ↗
         </a>
-        {canWrite && (
-          <button
-            type="button"
-            onClick={() => onRemove(att)}
-            aria-label={`Unlink folder ${att.filename}`}
-            title="Unlink folder"
-            className="ml-0.5 rounded px-1.5 py-0.5 text-xs text-muted hover:bg-rose-50 hover:text-rose-700"
-          >
-            ×
-          </button>
-        )}
+        {menu}
       </div>
 
       {expanded && (
-        <div className="ml-5 mt-1.5 rounded border border-line bg-paper/50 px-2.5 py-2">
+        <div className="ml-5 mt-1.5 rounded-md border border-line bg-paper/50 px-2.5 py-2">
           {!isOwner ? (
             <p className="text-xs text-muted">
               Only the owner can browse Drive folder contents here.{' '}
-              <a href={driveUrl} target="_blank" rel="noreferrer" className="text-teal underline">
+              <a href={driveUrl} target="_blank" rel="noreferrer" className="text-brand underline">
                 Open in Drive ↗
               </a>
             </p>
@@ -223,24 +199,24 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
           ) : error ? (
             <div className="space-y-1 text-xs text-rose-700">
               <p>{error}</p>
-              <button type="button" onClick={loadFolder} className="font-medium text-teal underline">
+              <TextButton onClick={loadFolder}>
                 Try again
-              </button>
+              </TextButton>
             </div>
           ) : !contents?.length ? (
             <div className="flex items-center justify-between text-xs text-muted">
               <span>No files found in this folder.</span>
-              <button type="button" onClick={loadFolder} className="text-teal hover:underline">
+              <TextButton onClick={loadFolder}>
                 Refresh
-              </button>
+              </TextButton>
             </div>
           ) : (
             <div>
-              <div className="mb-1 flex items-center justify-between text-[11px] text-muted">
+              <div className="mb-1 flex items-center justify-between text-2xs text-muted">
                 <span>{contents.length} item{contents.length === 1 ? '' : 's'}</span>
-                <button type="button" onClick={loadFolder} className="text-teal hover:underline">
+                <TextButton onClick={loadFolder}>
                   Refresh
-                </button>
+                </TextButton>
               </div>
               <ul className="max-h-48 divide-y divide-line/70 overflow-y-auto">
                 {contents.map((item) => {
@@ -252,17 +228,17 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
                       : `https://drive.google.com/file/d/${encodeURIComponent(item.id)}/view`);
                   return (
                     <li key={item.id} className="flex items-center gap-2 py-1 text-xs">
-                      {subFolder ? <FolderIcon className="h-3.5 w-3.5 text-teal" /> : <FileIcon className="h-3.5 w-3.5 text-muted" />}
+                      {subFolder ? <FolderIcon className="h-3.5 w-3.5 text-brand" /> : <FileIcon className="h-3.5 w-3.5 text-muted" />}
                       <a
                         href={href}
                         target="_blank"
                         rel="noreferrer"
                         title={item.name}
-                        className="min-w-0 flex-1 truncate font-medium text-teal hover:underline"
+                        className="min-w-0 flex-1 truncate font-medium text-brand hover:underline"
                       >
                         {item.name}
                       </a>
-                      <span className="shrink-0 text-[11px] tabular-nums text-muted">
+                      <span className="shrink-0 text-2xs tabular-nums text-muted">
                         {[subFolder ? 'Folder' : formatSize(item.size), item.modifiedTime ? dayMonth(item.modifiedTime.slice(0, 10)) : null]
                           .filter(Boolean)
                           .join(' · ')}
@@ -279,472 +255,234 @@ function FolderRow({ att, canWrite, isOwner, onRemove }) {
   );
 }
 
+/** A Google Drive folder address, as opposed to any other link. */
+const isFolderLink = (url) => /drive\.google\.com\/.*folders\//.test(url);
+
 /**
- * Compact file and Google Drive folder box for Projects, Compliance and Properties.
+ * The files on any record, the same everywhere: upload, Google Drive, add link, take photo.
+ * Drop files anywhere on the box. Each file's menu renames, tags or removes it.
  */
 export function RecordFiles({
   recordType,
   recordId,
   canWrite = true,
-  title = 'Documents and photos',
-  compact = false,
+  title = 'Files',
+  compact = false, // inside another box, so no outer card of its own
   tag = null, // only show files with this tag, and add it to new ones
-  empty = 'No files or Drive folders attached yet.',
+  empty = 'No files yet.',
 }) {
   const session = useSession();
   const files = useLoad(() => api.get(`/api/attachments/${recordType}/${recordId}`), `${recordType}/${recordId}`);
-  const drive = useLoad(
-    () => (session.isOwner ? api.get('/api/storage/status').catch(() => null) : Promise.resolve(null)),
-    'storage-status',
-  );
-  const inputRef = useRef(null);
-  const [tags, setTags] = useState('');
-  const [showTags, setShowTags] = useState(false);
-  const [showFolderInput, setShowFolderInput] = useState(false);
-  const [folderUrl, setFolderUrl] = useState('');
-  const [sharedMode, setSharedMode] = useState(null); // null | 'file' | 'folder'
+  const drive = useLoad(() => (session.isOwner && canWrite ? api.get('/api/storage/status').catch(() => null) : Promise.resolve(null)), 'storage-status');
+  const readable = session.isOwner && files.data?.some((a) => READ.includes(a.text_status));
+  const ai = useLoad(() => (readable ? api.get('/api/documents/config').catch(() => null) : Promise.resolve(null)), `files-ai${readable}`);
+  const uploadRef = useRef(null);
+  const photoRef = useRef(null);
+  const [busy, setBusy] = useState(null); // what is being added
+  const [error, setError] = useState(null);
+  const [dragging, setDragging] = useState(false);
+  const [dialog, setDialog] = useState(null); // 'link' | 'shared' | { edit: file }
+  const [reviewing, setReviewing] = useState(null);
   const [q, setQ] = useState('');
   const [hits, setHits] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
     const term = q.trim();
-    if (term.length < 2) {
-      setHits(null);
-      return undefined;
-    }
-    let live = true;
     setHits(null);
+    if (term.length < 2) return undefined;
+    let live = true;
     const t = setTimeout(() => {
-      api
-        .get('/api/documents/search', { q: term, record_type: recordType, record_id: recordId, limit: 20 })
-        .then((rows) => {
-          if (live) setHits(rows);
-        })
-        .catch((e) => {
-          if (live) {
-            setHits([]);
-            setError(e.message || 'Search failed');
-          }
-        });
+      api.get('/api/documents/search', { q: term, record_type: recordType, record_id: recordId, limit: 20 })
+        .then((found) => { if (live) setHits(found); })
+        .catch((e) => { if (live) { setHits([]); setError(e); } });
     }, 300);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
+    return () => { live = false; clearTimeout(t); };
   }, [q, recordType, recordId]);
 
-  const parsedTags = () => [...new Set([tag, ...tags.split(',').map((x) => x.trim())].filter(Boolean))];
   const rows = (files.data || []).filter((a) => !tag || a.tags?.includes(tag));
   const found = tag ? hits?.filter((h) => rows.some((a) => a.id === h.id)) : hits;
+  const tags = tag ? [tag] : [];
+  const base = `/api/attachments/${recordType}/${recordId}`;
 
-  const upload = async (list) => {
-    if (!list?.length) return;
-    setBusy(true);
-    setError('');
-    try {
-      const form = new FormData();
-      for (const f of list) form.append('file', f, f.name);
-      const qs = parsedTags().length ? `?tags=${encodeURIComponent(parsedTags().join(','))}` : '';
-      await api.post(`/api/attachments/${recordType}/${recordId}${qs}`, form);
-      files.reload();
-    } catch (e) {
-      setError(e.message || 'Upload failed');
-    } finally {
-      setBusy(false);
-      if (inputRef.current) inputRef.current.value = '';
-    }
+  const run = async (what, fn) => {
+    setBusy(what);
+    setError(null);
+    try { await fn(); files.reload(); } catch (e) { setError(e); files.reload(); } finally { setBusy(null); }
   };
-
-  const attachPickedFiles = async (picked) => {
-    if (!picked?.length) return;
-    await api.post(`/api/attachments/${recordType}/${recordId}/drive`, { files: picked, tags: parsedTags() });
+  const upload = (list) => list?.length && run('upload', async () => {
+    const form = new FormData();
+    for (const f of list) form.append('file', f, f.name);
+    await api.post(`${base}${tag ? `?tags=${encodeURIComponent(tag)}` : ''}`, form);
+  });
+  const linkFolder = (folderId) => api.post('/api/storage/gdrive/folder', { record_type: recordType, record_id: recordId, folder_id: folderId, tags });
+  const attachPicked = async (picked) => {
+    for (const f of picked.filter((x) => x.mimeType === FOLDER_MIME)) await linkFolder(f.id);
+    const docs = picked.filter((x) => x.mimeType !== FOLDER_MIME);
+    if (docs.length) await api.post(`${base}/drive`, { files: docs, tags });
+  };
+  const fromDrive = () => {
+    if (!drive.data?.connected) { window.location.hash = '#/settings/drive'; return; }
+    if (!drive.data.picker) { setDialog('shared'); return; }
+    run('drive', async () => attachPicked(await pickFromDrive()));
+  };
+  const addLink = async ({ url, name }) => {
+    if (isFolderLink(url) && drive.data?.connected) await linkFolder(extractDriveId(url));
+    else await api.post(`${base}/link`, { url, name, tags });
     files.reload();
   };
-
-  const linkFolderId = async (rawInput) => {
-    const id = extractDriveId(rawInput);
-    if (!id) {
-      setError('Enter a valid Google Drive folder URL or folder ID.');
-      return;
-    }
-    setBusy(true);
-    setError('');
-    try {
-      await api.post('/api/storage/gdrive/folder', {
-        record_type: recordType,
-        record_id: recordId,
-        folder_id: id,
-        tags: parsedTags(),
-      });
-      setFolderUrl('');
-      setShowFolderInput(false);
-      files.reload();
-    } catch (e) {
-      setError(e.message || 'Could not link Drive folder.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const canPicker = drive.data?.connected && drive.data?.picker;
-  const driveConnected = !!drive.data?.connected;
-
-  const onDriveFile = async () => {
-    setError('');
-    if (!canPicker) {
-      setSharedMode('file');
-      return;
-    }
-    setBusy(true);
-    try {
-      const picked = await pickFromDrive({ foldersOnly: false });
-      if (picked.length) await attachPickedFiles(picked);
-    } catch (e) {
-      setError(e.message || 'Google Picker failed');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const onDriveFolder = async () => {
-    setError('');
-    if (!canPicker) {
-      setShowFolderInput((v) => !v);
-      return;
-    }
-    setBusy(true);
-    try {
-      const picked = await pickFromDrive({ foldersOnly: true });
-      if (picked.length) {
-        await api.post('/api/storage/gdrive/folder', {
-          record_type: recordType,
-          record_id: recordId,
-          folder_id: picked[0].id,
-          tags: parsedTags(),
-        });
-        files.reload();
-      }
-    } catch (e) {
-      setError(e.message || 'Google Picker failed');
-      setShowFolderInput(true);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const openFileItem = (a) => {
-    if (a.storage === 'gdrive-link' && /^application\/vnd\.google-apps/.test(a.mime || '')) {
-      window.open(`https://drive.google.com/file/d/${encodeURIComponent(a.drive_file_id)}/view`, '_blank', 'noopener');
-      return Promise.resolve();
-    }
-    return openAttachment(a);
-  };
-
   const remove = async (att) => {
-    const folder = isDriveFolder(att);
-    const isDrive = att.storage === 'gdrive-link';
-    const msg = folder
-      ? `Unlink folder "${att.filename}" from this record? The folder and its files stay in your Google Drive.`
-      : isDrive
-        ? `Remove "${att.filename}" from this record? It stays in your Google Drive.`
-        : `Delete "${att.filename}"?`;
+    const elsewhere = ['gdrive-link', 'gdrive-folder'].includes(att.storage);
     if (!(await confirmDialog({
-      title: folder ? 'Unlink folder' : isDrive ? 'Remove file from record' : 'Delete file',
-      message: msg,
-      confirmLabel: folder ? 'Unlink' : isDrive ? 'Remove' : 'Delete',
-      cancelLabel: 'Cancel',
-      danger: true,
+      title: elsewhere || att.storage === 'link' ? 'Remove from this record' : 'Delete file',
+      message: elsewhere ? `Remove "${att.filename}" from this record? It stays in your Google Drive.` : att.storage === 'link' ? `Remove the link "${att.filename}"?` : `Delete "${att.filename}"?`,
+      confirmLabel: elsewhere || att.storage === 'link' ? 'Remove' : 'Delete', cancelLabel: 'Cancel', danger: true,
     }))) return;
-    setError('');
-    try {
-      await api.del(`/api/attachments/file/${att.id}`);
-      files.reload();
-    } catch (e) {
-      setError(e.message || 'Delete failed');
-    }
+    run('remove', () => api.del(`/api/attachments/file/${att.id}`));
   };
-
-  const count = rows.length;
-  const wrapperClass = compact
-    ? 'rounded-lg border border-line bg-white p-2.5'
-    : 'rounded-lg border border-line bg-white p-2.5 sm:p-3';
+  const menu = (a) => (
+    <ActionsMenu icon="more" label={`Actions for ${a.filename}`} items={[
+      a.storage !== 'gdrive-folder' && { label: 'Open', onClick: () => openAttachment(a).catch(setError) },
+      canWrite && { label: 'Rename', onClick: () => setDialog({ edit: a }) },
+      ai.data?.aiAvailable && READ.includes(a.text_status) && { label: 'Review with AI', onClick: () => setReviewing(a.id) },
+      canWrite && 'divider',
+      canWrite && { label: ['local', 'gdrive'].includes(a.storage) ? 'Delete' : 'Remove', danger: true, onClick: () => remove(a) },
+    ]} />
+  );
+  const add = (id, icon, label, onClick) => (
+    <Button size="sm" className="w-full" disabled={!!busy} onClick={onClick}><Glyph name={icon} />{busy === id ? 'Adding…' : label}</Button>
+  );
 
   return (
     <section
-      className={cx(wrapperClass, dragging && 'border-teal bg-teal-soft/20')}
-      onDragOver={(e) => {
-        if (!canWrite) return;
-        e.preventDefault();
-        setDragging(true);
-      }}
+      aria-label={title}
+      className={cx(compact ? 'panel-inset p-2.5 sm:p-3' : 'panel p-3 sm:p-4', dragging && 'border-brand bg-brand-soft/20')}
+      onDragOver={(e) => { if (canWrite) { e.preventDefault(); setDragging(true); } }}
       onDragLeave={() => setDragging(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragging(false);
-        if (canWrite) upload(e.dataTransfer.files);
-      }}
+      onDrop={(e) => { e.preventDefault(); setDragging(false); if (canWrite) upload(e.dataTransfer.files); }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <h3 className="truncate text-xs font-semibold uppercase tracking-wide text-ink">{title}</h3>
-          {count > 0 && (
-            <span className="rounded-full bg-paper px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted">
-              {count}
-            </span>
-          )}
-        </div>
-        {canWrite && (
-          <div className="flex flex-wrap items-center gap-1">
-            <Button size="sm" disabled={busy} onClick={() => inputRef.current?.click()}>
-              {busy ? 'Working…' : 'Upload'}
-            </Button>
-            {session.isOwner && driveConnected && (
-              <>
-                <Button size="sm" disabled={busy} onClick={onDriveFile}>
-                  Drive file
-                </Button>
-                <Button size="sm" disabled={busy} onClick={onDriveFolder}>
-                  Drive folder
-                </Button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => setShowTags((v) => !v)}
-              className={cx(
-                'rounded px-1.5 py-1 text-[11px] font-medium transition',
-                showTags || tags.trim() ? 'bg-teal-soft text-teal' : 'text-muted hover:bg-paper hover:text-ink',
-              )}
-              title="Add tags to uploaded or linked items"
-            >
-              + Tag
-            </button>
-            <input ref={inputRef} type="file" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
-          </div>
-        )}
-      </div>
-
-      {canWrite && recordType === 'deal' && (
-        <div className="mt-1.5 flex items-center gap-3 text-xs text-teal">
-          <label className="cursor-pointer hover:underline">
-            Take photo
-            <input className="hidden" type="file" accept="image/*" capture="environment" onChange={(e) => upload(e.target.files)} />
-          </label>
-          <label className="cursor-pointer hover:underline">
+      <div className="flex items-center gap-1.5">
+        <Heading as="h2" size={compact ? 'label' : undefined} className="truncate">{title}</Heading>
+        {rows.length > 0 && <span className="chip bg-paper tabular-nums text-muted">{rows.length}</span>}
+        {canWrite && recordType === 'deal' && (
+          <label className="ml-auto cursor-pointer text-xs font-medium text-brand hover:underline">
             Voice note
-            <input className="hidden" type="file" accept="audio/*" capture="user" onChange={(e) => upload(e.target.files)} />
+            <input className="hidden" type="file" accept="audio/*" capture="user" onChange={(e) => { upload([...e.target.files]); e.target.value = ''; }} />
           </label>
-        </div>
-      )}
-
-      {canWrite && showTags && (
-        <div className="mt-2 flex items-center gap-2">
-          <input
-            type="text"
-            aria-label="Tags for new files"
-            placeholder="Tags (comma-separated, e.g. certificate, gas)"
-            value={tags}
-            onChange={(e) => setTags(e.target.value)}
-            className="h-7 min-w-0 flex-1 rounded-md border border-line bg-paper/60 px-2 text-xs text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none"
-          />
-        </div>
-      )}
-
-      {canWrite && session.isOwner && driveConnected && (showFolderInput || (!canPicker && sharedMode === 'folder')) && (
-        <form
-          className="mt-2 flex flex-wrap items-center gap-1.5 rounded-md border border-line bg-paper/50 p-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            linkFolderId(folderUrl);
-          }}
-        >
-          <input
-            type="text"
-            aria-label="Google Drive folder URL or ID"
-            placeholder="Paste Google Drive folder URL or ID…"
-            value={folderUrl}
-            onChange={(e) => setFolderUrl(e.target.value)}
-            className="h-7 min-w-0 flex-1 rounded border border-line bg-white px-2 text-xs text-ink placeholder:text-muted/70 focus:border-teal focus:outline-none"
-          />
-          <Button type="submit" size="sm" variant="primary" disabled={busy || !folderUrl.trim()}>
-            Link folder
-          </Button>
-          <Button size="sm" onClick={() => setSharedMode('folder')}>
-            Browse shared
-          </Button>
-          <button
-            type="button"
-            onClick={() => setShowFolderInput(false)}
-            className="px-1 text-xs text-muted hover:text-ink"
-            aria-label="Close folder input"
-          >
-            ✕
-          </button>
-        </form>
-      )}
-
-      {canWrite && session.isOwner && drive.data && !driveConnected && (
-        <p className="mt-1.5 text-[11px] text-muted">
-          Drop files here to upload, or{' '}
-          <a className="text-teal underline" href="#/settings/drive">
-            connect Google Drive
-          </a>
-          .
-        </p>
-      )}
-
-      {canWrite && session.isOwner && driveConnected && !showFolderInput && (
-        <div className="mt-1 flex items-center justify-between text-[11px] text-muted">
-          <span>Drop files anywhere on this box</span>
-          <button
-            type="button"
-            onClick={() => setShowFolderInput(true)}
-            className="text-teal hover:underline"
-          >
-            Paste folder URL/ID
-          </button>
-        </div>
-      )}
-
-      {(error || files.error) && (
-        <div className="mt-2">
-          <Notice tone="danger">{error || files.error.message}</Notice>
-        </div>
-      )}
-
-      {(count > 2 || q) && (
-        <input
-          type="search"
-          aria-label="Search inside documents"
-          placeholder="Search inside documents…"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          className="mt-2 h-8 w-full rounded-md border border-line bg-paper/70 px-2.5 text-xs placeholder:text-muted/70 focus:border-teal focus:bg-white focus:outline-none"
-        />
-      )}
-
-      <div className="mt-2">
-        {found ? (
-          found.length ? (
-            <ul className="divide-y divide-line">
-              {found.map((h) => (
-                <li key={h.id} className="py-1.5">
-                  <button
-                    type="button"
-                    className="text-left text-xs font-medium text-teal hover:underline"
-                    onClick={() => openAttachment(h).catch((e) => setError(e.message))}
-                  >
-                    {h.filename}
-                  </button>
-                  {h.record_type !== recordType && (
-                    <span className="ml-1.5 text-[11px] text-muted">from {h.record_type}</span>
-                  )}
-                  {h.passages?.slice(0, 2).map((p, i) => (
-                    <p key={i} className="mt-0.5 line-clamp-2 text-[11px] text-muted">
-                      …{p}…
-                    </p>
-                  ))}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-muted">Nothing matches “{q.trim()}”.</p>
-          )
-        ) : files.loading ? (
-          <div className="py-2"><Spinner label="Loading…" /></div>
-        ) : count > 0 ? (
-          <ul className="divide-y divide-line">
-            {rows.map((a) =>
-              isDriveFolder(a) ? (
-                <FolderRow
-                  key={a.id}
-                  att={a}
-                  canWrite={canWrite}
-                  isOwner={session.isOwner}
-                  onRemove={remove}
-                />
-              ) : (
-                <li key={a.id} className="flex items-center gap-2 py-1.5">
-                  <CompactThumb att={a} />
-                  <button
-                    type="button"
-                    title={a.filename}
-                    className="min-w-0 flex-1 truncate text-left text-xs font-medium text-teal hover:underline"
-                    onClick={() => openFileItem(a).catch((e) => setError(e.message))}
-                  >
-                    {a.filename}
-                  </button>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {a.tags?.filter((t) => t !== tag).map((t) => (
-                      <Tag key={t} className="px-1.5 py-0 text-[10px]">{t}</Tag>
-                    ))}
-                    {a.storage === 'gdrive-link' ? (
-                      <Tag tone="accent" className="px-1.5 py-0 text-[10px]" title="Linked from your Google Drive">
-                        From Drive
-                      </Tag>
-                    ) : (
-                      a.drive_file_id && (
-                        <Tag tone="success" className="px-1.5 py-0 text-[10px]" title="A copy is in Google Drive">
-                          Drive
-                        </Tag>
-                      )
-                    )}
-                    {a.text_status === 'ocr_pending' && (
-                      <Tag className="px-1.5 py-0 text-[10px]">Reading…</Tag>
-                    )}
-                    {a.text_status === 'no_text' && (
-                      <Tag className="px-1.5 py-0 text-[10px]">No text</Tag>
-                    )}
-                  </div>
-                  <span className="hidden shrink-0 text-[11px] tabular-nums text-muted sm:inline">
-                    {formatSize(a.size) ? `${formatSize(a.size)} · ` : ''}
-                    {a.created_at ? dayMonth(a.created_at.slice(0, 10)) : ''}
-                  </span>
-                  {canWrite && (
-                    <button
-                      type="button"
-                      onClick={() => remove(a)}
-                      aria-label={`Delete ${a.filename}`}
-                      title="Delete"
-                      className="rounded px-1.5 py-0.5 text-xs text-muted hover:bg-rose-50 hover:text-rose-700"
-                    >
-                      ×
-                    </button>
-                  )}
-                </li>
-              ),
-            )}
-          </ul>
-        ) : (
-          <p className="text-xs text-muted">{empty}</p>
         )}
       </div>
-
-      {sharedMode && (
-        <SharedDriveModal
-          initialKind={sharedMode}
-          onClose={() => setSharedMode(null)}
-          onPick={attachPickedFiles}
-          onPickFolder={async (id) => {
-            await api.post('/api/storage/gdrive/folder', {
-              record_type: recordType,
-              record_id: recordId,
-              folder_id: id,
-              tags: parsedTags(),
-            });
-            files.reload();
-          }}
-        />
+      {canWrite && (
+        <div className={cx('mt-2 grid grid-cols-2 gap-1.5', session.isOwner ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
+          {add('upload', 'clip', 'Upload', () => uploadRef.current?.click())}
+          {session.isOwner && add('drive', 'external', 'Google Drive', fromDrive)}
+          {add('link', 'link', 'Add link', () => setDialog('link'))}
+          {add('photo', 'camera', 'Take photo', () => photoRef.current?.click())}
+          <input ref={uploadRef} type="file" multiple className="hidden" onChange={(e) => { upload([...e.target.files]); e.target.value = ''; }} />
+          <input ref={photoRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { upload([...e.target.files]); e.target.value = ''; }} />
+        </div>
       )}
+      {(error || files.error) && <div className="mt-2"><Notice tone="danger">{(error || files.error).message}</Notice></div>}
+      {(rows.length > 4 || q) && (
+        <Input size="sm" type="search" aria-label="Search inside documents" placeholder="Search inside documents" value={q} onChange={(e) => setQ(e.target.value)} className="mt-2 w-full" />
+      )}
+      <div className="mt-2">
+        {found ? (found.length ? (
+          <ul className="divide-y divide-line">
+            {found.map((h) => (
+              <li key={h.id} className="py-1.5">
+                <TextButton className="text-left" onClick={() => openAttachment(h).catch(setError)}>{h.filename}</TextButton>
+                {h.record_type !== recordType && <span className="ml-1.5 text-2xs text-muted">from {h.record_type}</span>}
+                {h.passages?.slice(0, 2).map((p, i) => <p key={i} className="mt-0.5 line-clamp-2 text-2xs text-muted">…{p}…</p>)}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-xs text-muted">Nothing matches “{q.trim()}”.</p>)
+          : files.loading && !files.data ? <Spinner label="Loading…" />
+          : rows.length ? (
+            <ul className="divide-y divide-line">
+              {rows.map((a) => (isDriveFolder(a)
+                ? <FolderRow key={a.id} att={a} isOwner={session.isOwner} menu={menu(a)} />
+                : (
+                  <li key={a.id} className="py-1.5">
+                    <div className="flex items-center gap-2">
+                      <FileThumb att={a} />
+                      <button type="button" title={a.filename} onClick={() => openAttachment(a).catch(setError)} className="min-w-0 flex-1 text-left">
+                        <span className="block truncate text-sm font-medium text-ink hover:text-brand">{a.filename}</span>
+                        <span className="block truncate text-2xs text-muted">{fileNote(a, tag)}</span>
+                      </button>
+                      {menu(a)}
+                    </div>
+                    {reviewing === a.id && <Insights config={ai.data} attachment={a.id} projectId={recordType === 'project' ? recordId : null} />}
+                  </li>
+                )))}
+            </ul>
+          ) : <p className="text-xs text-muted">{empty}</p>}
+      </div>
+      {dialog === 'link' && <LinkModal onClose={() => setDialog(null)} onSave={addLink} />}
+      {dialog?.edit && <RenameModal file={dialog.edit} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); files.reload(); }} />}
+      {dialog === 'shared' && <SharedDriveModal onClose={() => setDialog(null)} onPick={async (picked) => { await attachPicked(picked); files.reload(); }} />}
     </section>
   );
 }
 
-function SharedDriveModal({ onClose, onPick, onPickFolder, initialKind = 'file' }) {
-  const [kind, setKind] = useState(initialKind === 'folder' ? 'folder' : 'file');
+const READ = ['ok', 'ocr'];
+const FROM = { 'gdrive-link': 'Google Drive', gdrive: 'Copied to Drive' };
+function fileNote(a, hideTag) {
+  return [
+    a.storage === 'link' ? hostOf(a.link_url) : formatSize(a.size),
+    a.created_at && dayMonth(a.created_at.slice(0, 10)),
+    FROM[a.storage],
+    a.text_status === 'ocr_pending' && 'Reading the scan…',
+    ...(a.tags || []).filter((t) => t !== hideTag),
+  ].filter(Boolean).join(' · ');
+}
+const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return 'Link'; } };
+
+function FileThumb({ att }) {
+  return att.storage === 'link' ? <Glyph name="link" className="text-muted" /> : <CompactThumb att={att} />;
+}
+
+/** Save, with the reason shown if it fails and the box left open. */
+function useSave(fn) {
+  const [state, set] = useState({ busy: false, error: null });
+  return { ...state, save: async () => {
+    set({ busy: true, error: null });
+    try { await fn(); } catch (error) { set({ busy: false, error }); }
+  } };
+}
+
+function LinkModal({ onClose, onSave }) {
+  const [url, setUrl] = useState('');
+  const [name, setName] = useState('');
+  const { busy, error, save } = useSave(async () => { await onSave({ url: url.trim(), name: name.trim() }); onClose(); });
+  return (
+    <Modal open title="Add link" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !url.trim()} onClick={save}>{busy ? 'Adding…' : 'Add'}</Button></>}>
+      <div className="space-y-3">
+        <TextInput label="Web address" type="url" inputMode="url" placeholder="https://" value={url} onChange={setUrl} autoFocus />
+        <TextInput label="Name (optional)" value={name} onChange={setName} />
+        {error && <Notice tone="danger">{error.message}</Notice>}
+      </div>
+    </Modal>
+  );
+}
+
+function RenameModal({ file, onClose, onSaved }) {
+  const [name, setName] = useState(file.filename);
+  const [tags, setTags] = useState((file.tags || []).join(', '));
+  const { busy, error, save } = useSave(async () => { await api.patch(`/api/attachments/file/${file.id}`, { filename: name, tags: tags.split(',') }); onSaved(); });
+  return (
+    <Modal open title="Rename" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy || !name.trim()} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button></>}>
+      <div className="space-y-3">
+        <TextInput label="Name" value={name} onChange={setName} autoFocus />
+        <TextInput label="Tags (optional, with commas between)" placeholder="certificate, gas" value={tags} onChange={setTags} />
+        {error && <Notice tone="danger">{error.message}</Notice>}
+      </div>
+    </Modal>
+  );
+}
+
+/** Used until the Google picker is set up: files already open to NectarOS, or a folder by its link. */
+function SharedDriveModal({ onClose, onPick }) {
+  const [kind, setKind] = useState('file');
   const [input, setInput] = useState('');
   const [folderInput, setFolderInput] = useState('');
   const [query, search] = useState({});
@@ -759,11 +497,7 @@ function SharedDriveModal({ onClose, onPick, onPickFolder, initialKind = 'file' 
     setBusy(true);
     setError('');
     try {
-      if (itemKind === 'folder' && onPickFolder) {
-        await onPickFolder(id);
-      } else {
-        await onPick([{ id }]);
-      }
+      await onPick([{ id, ...(itemKind === 'folder' ? { mimeType: FOLDER_MIME } : {}) }]);
       onClose();
     } catch (e) {
       setError(e.message || 'Could not attach from Google Drive.');
@@ -785,29 +519,8 @@ function SharedDriveModal({ onClose, onPick, onPickFolder, initialKind = 'file' 
     <Modal open title="Google Drive files & folders" onClose={onClose}>
       <div className="space-y-3 text-left">
         <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex rounded-md border border-line bg-paper p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => {
-                setKind('file');
-                search({});
-              }}
-              className={cx('rounded px-2.5 py-1 font-medium', kind === 'file' ? 'bg-ink text-white' : 'text-muted')}
-            >
-              Files
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setKind('folder');
-                search({});
-              }}
-              className={cx('rounded px-2.5 py-1 font-medium', kind === 'folder' ? 'bg-ink text-white' : 'text-muted')}
-            >
-              Folders
-            </button>
-          </div>
-          <a className="text-xs text-teal underline" href="#/settings/drive">
+          <Segmented size="sm" label="Show" value={kind} onChange={(k) => { setKind(k); search({}); }} options={[{ value: 'file', label: 'Files' }, { value: 'folder', label: 'Folders' }]} />
+          <a className="text-xs text-brand underline" href="#/settings/drive">
             Drive settings
           </a>
         </div>
@@ -892,14 +605,4 @@ function SharedDriveModal({ onClose, onPick, onPickFolder, initialKind = 'file' 
   );
 }
 
-/**
- * Dual-mode component:
- * - When `recordType` and `recordId` are passed, renders the compact RecordFiles panel.
- * - When `onClose` and `onPick` are passed (from components.jsx), renders the Drive picker modal.
- */
-export default function DriveFiles(props) {
-  if (props.recordType && props.recordId) {
-    return <RecordFiles {...props} />;
-  }
-  return <SharedDriveModal {...props} />;
-}
+export default RecordFiles;

@@ -7,10 +7,10 @@ import { createApproval } from './approvals.js';
 import { latestSettings } from './settings.js';
 import { today } from './ids.js';
 
-const fill = (tpl, vars) => String(tpl || '').replace(/\{\{(\w+)\}\}/g, (_, k) => (vars[k] ?? ''));
+export const fill = (tpl, vars) => String(tpl || '').replace(/\{\{(\w+)\}\}/g, (_, k) => (vars[k] ?? ''));
 const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const ukDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-const firstName = (name) => String(name || '').split(/\s+/)[0] || 'there';
+export const firstName = (name) => String(name || '').split(/\s+/)[0] || 'there';
 
 /** Is there a live or recent chaser with this key? (pending, approved, or done within N days) */
 async function alreadyChased(db, key, repeatAfterDays) {
@@ -91,7 +91,10 @@ export async function runChasers(db, { on = today(), dryRun = false, actor = 'ch
       WHERE s.status = 'posted' AND NOT l.skip AND l.category = 'Repairs' AND COALESCE(s.period_end, s.received_on) >= $1`,
     [since],
   )).rows;
+  // Anything the watchdog list has asked about, or you have closed there, isn't chased twice.
+  const handled = new Set((await db.query("SELECT key FROM agent_findings WHERE kind = 'repair_limit' AND (approval_id IS NOT NULL OR status IN ('dismissed', 'sorted'))")).rows.map((f) => f.key));
   for (const r of repairs) {
+    if (handled.has(`repair:${r.id}`)) continue;
     const limit = Number((await latestSettings(db, r.period_end || on)).approval_limits?.repairGbp) || 0;
     if (!limit || Math.abs(Number(r.amount)) <= limit) continue;
     if (!r.agent_email) { out.skipped.push({ title: `Repair "${r.description}"`, reason: 'no letting agent email' }); continue; }

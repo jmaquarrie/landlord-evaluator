@@ -13,12 +13,12 @@ import {
   wallKey,
   wallLength,
 } from '../../lib/floorPlan.js';
-import { Button } from '../../components/ui.jsx';
+import { Button, IconButton } from '../../components/ui.jsx';
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
 const line = (a, b) => ({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
 const ink = '#213b40',
-  accent = '#008368',
+  accent = '#C2410C',
   danger = '#be123c',
   open = '#b55218';
 // Keep dimensions away from T-junctions, even if the crossing wall is drawn later.
@@ -37,7 +37,7 @@ function Wall({ wall, colour, selected, scale, dimension }) {
   const labelPosition = length * dimension;
   return (
     <g transform={`translate(${a.x} ${a.y}) rotate(${angle})`}>
-      {selected && <line x2={length} stroke="#57d7b0" strokeWidth=".34" strokeLinecap="round" />}
+      {selected && <line x2={length} stroke="#FF7A59" strokeWidth=".34" strokeLinecap="round" />}
       <line x2={length} stroke={ink} strokeWidth=".17" strokeLinecap="round" />
       {colour && <line x2={length} stroke={colour} strokeWidth=".115" />}
       {wall.openings.map(({ type, t, width, flip, reverse }, i) => (
@@ -110,6 +110,7 @@ export default function PlanCanvas({
   start,
   setStart,
   step,
+  below, onMoveRoom,
   onDraw,
   onPick,
   onFlip,
@@ -122,6 +123,7 @@ export default function PlanCanvas({
 }) {
   const positions = useMemo(() => floor.walls.map(w => dimensionPosition(w, floor.walls)), [floor.walls]);
   const svg = useRef(null);
+  const [moving, setMoving] = useState(null);
   const gesture = useRef(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [camera, setCamera] = useState(null);
@@ -137,7 +139,7 @@ export default function PlanCanvas({
   const { width, height } = size;
   function fit() {
     const points = [
-      ...floor.walls.flatMap((w) => [w.a, w.b]),
+      ...(floor.walls.length ? floor.walls : below?.walls || []).flatMap((w) => [w.a, w.b]),
       ...floor.rooms,
       ...[...Object.keys(floor.notes), ...Object.keys(markers)].map((key) => locationPoint(floor, key)).filter(Boolean),
     ];
@@ -211,11 +213,21 @@ export default function PlanCanvas({
     const id = canWrite && !busy && e.target.closest?.('[data-task]')?.dataset.task;
     const task = id && waiting.find((t) => t.id === id);
     if (task) setDrop(null);
-    gesture.current = { task, p: point(e), x, y, sx: e.clientX, sy: e.clientY };
+    const room = canWrite && !busy && ['select','room'].includes(tool) ? e.target.dataset.room : undefined;
+    gesture.current = { room, task, p: point(e), x, y, sx: e.clientX, sy: e.clientY };
   }
   function move(e) {
     if (!e.isPrimary) return;
     const g = gesture.current;
+    if (g?.room != null) {
+      if (g.position || Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 4) {
+        const r = floor.rooms[g.room];
+        const shift = axis => clamp(r[axis] + point(e)[axis] - g.p[axis], 0, extent);
+        g.position = { x: shift('x'), y: shift('y') };
+        setMoving({ index: Number(g.room), ...g.position });
+      }
+      return;
+    }
     if (g?.task) {
       if (g.moved || Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 4) {
         g.moved = true;
@@ -238,6 +250,10 @@ export default function PlanCanvas({
     if (!e.isPrimary) return;
     const g = gesture.current;
     gesture.current = null;
+    if (g?.position) {
+      setMoving(null);
+      return onMoveRoom(Number(g.room), g.position);
+    }
     if (g?.task) {
       const hit = g.moved && targetAt(floor, point(e), reach);
       setDrag(null);
@@ -296,6 +312,7 @@ export default function PlanCanvas({
         onPointerUp={up}
         onPointerCancel={() => {
           gesture.current = null;
+          setMoving(null);
           setHover(null);
           setDrag(null);
         }}
@@ -326,6 +343,9 @@ export default function PlanCanvas({
             />
           );
         })}
+        {below && <g opacity="0.22" stroke={ink} strokeWidth={0.12} strokeDasharray="0.28 0.12" pointerEvents="none" aria-label="Walls below">
+          {below.walls.map(w => <line key={w.id} {...line(w.a,w.b)} />)}
+        </g>}
         {floor.walls.map((w, index) => (
           <Wall
             dimension={positions[index]}
@@ -336,14 +356,16 @@ export default function PlanCanvas({
             colour={floor.notes[wallKey(w.id)]?.colour}
           />
         ))}
-        {selection?.startsWith('opening-') && <Outline floor={floor} itemKey={selection} colour="#57d7b0" />}
+        {selection?.startsWith('opening-') && <Outline floor={floor} itemKey={selection} colour="#FF7A59" />}
         {target && <Outline floor={floor} itemKey={target} colour={open} />}
         {doomed?.key && <Outline floor={floor} itemKey={doomed.key} colour={danger} />}
         {floor.rooms.map((r, i) => (
           <text
             key={i}
-            x={r.x}
-            y={r.y}
+            data-room={i}
+            style={{cursor: canWrite && ['select','room'].includes(tool) ? 'move' : undefined}}
+            x={moving?.index === i ? moving.x : r.x}
+            y={moving?.index === i ? moving.y : r.y}
             textAnchor="middle"
             dominantBaseline="middle"
             fontWeight="700"
@@ -396,7 +418,7 @@ export default function PlanCanvas({
         <div
           role="dialog"
           aria-label={'Place ' + drop.task.name}
-          className="absolute z-10 w-56 rounded-xl border border-line bg-white p-3 text-sm shadow-float"
+          className="panel-pop absolute z-10 w-56 p-3 text-sm"
           style={{
             left: clamp((dropped.x - left) * scale - 112, 8, Math.max(8, width - 232)),
             top: clamp((dropped.y - top) * scale + 20, 8, Math.max(8, height - 130)),
@@ -415,7 +437,7 @@ export default function PlanCanvas({
           </div>
         </div>
       )}
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-line bg-white/95 px-3 py-2 text-xs font-semibold">
+      <div className="pointer-events-none absolute bottom-3 left-3 panel-pop px-3 py-2 text-xs font-semibold">
         {preview && hover ? distance(preview, hover).toFixed(2) + ' m' : '1 m × 1 m'}
       </div>
       <div className="absolute bottom-3 right-3 flex gap-1">
@@ -425,9 +447,7 @@ export default function PlanCanvas({
         <Button size="sm" onClick={() => setCamera(fit())}>
           Fit
         </Button>
-        <Button size="sm" aria-label="Zoom in" onClick={() => zoom(1.25)}>
-          +
-        </Button>
+        <IconButton icon="add" label="Zoom in" onClick={() => zoom(1.25)} />
       </div>
     </div>
   );

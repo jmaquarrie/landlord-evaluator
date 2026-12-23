@@ -1,9 +1,10 @@
+import SourceEmails from '../components/SourceEmails.jsx';
 import EventLink from '../components/EventLink.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, Picker, TextBox, Toggle, Glyph } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -12,10 +13,13 @@ import DriveFiles from '../DriveFiles.jsx';
 import { RecordSection } from '../records.jsx';
 import { money } from '../fields.js';
 import { dayMonth, daysUntil } from '../format.js';
-import { states, statusOf, statusPatch } from '../../lib/taskWorkspace.js';
+import { states, statusOf, statusPatch, statusTone } from '../../lib/taskWorkspace.js';
 import { ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
 import { ProjectReview } from './ReviewPage.jsx';
 import GanttChart from '../components/GanttChart.jsx';
+import { RepairNeeds, repairActions, useRepair } from '../components/MaintenanceJob.jsx';
+import TaskField from '../components/TaskField.jsx';
+import { useUndo } from '../components/UndoBar.jsx';
 import TaskBoard from '../components/TaskBoard.jsx';
 import TaskEditorModal from '../components/TaskEditorModal.jsx';
 import { measure, useDragSort } from '../useDragSort.js';
@@ -40,8 +44,9 @@ function initials(name) {
 function Project({ id }) {
   const session = useSession();
   const { syncNow } = useStore();
-  const budget = useLoad(() => api.get(`/api/projects/${id}/budget`), id);
   const project = useLoad(() => api.get(`/api/projects/${id}`), id);
+  const budgetId = project.data && !project.data.deleted_at && !project.data.data?.hideBudget ? id : null;
+  const budget = useLoad(() => budgetId ? api.get(`/api/projects/${budgetId}/budget`) : null, budgetId);
   const tasks = useLoad(() => api.get('/api/tasks', { project_id: id, sort: 'created_at', dir:'asc' }), id);
   const template = useLoad(() => (project.data?.template_id ? api.get(`/api/config/templates/${project.data.template_id}`) : Promise.resolve(null)), project.data?.template_id);
   const contacts = useLoad(() => api.get('/api/contacts', { sort: 'name', limit: 2000 }), 'contacts');
@@ -92,6 +97,11 @@ function Project({ id }) {
   const onStageDrop = (from, to, shown) => stageDrop.current?.(from, to, shown);
   const strip = useDragSort({ axis: 'x', onDrop: onStageDrop });
   const sections = useDragSort({ axis: 'y', onDrop: onStageDrop });
+  const [undoBar, offerUndo] = useUndo();
+  const repair = useRepair(id, {
+    on: project.data?.data?.type === 'maintenance' && !!project.data.property_id,
+    revision: (tasks.data || []).filter((t) => t.done_at).length, onChange: tasks.reload,
+  });
 
   if (project.loading) return <Loading />;
   if (project.error) return <ErrorNotice error={project.error} />;
@@ -169,25 +179,33 @@ function Project({ id }) {
     return saved;
   };
 
-  const toggle = async (t) => {
-    setError(null);
-    try {
-      await saveTask(t, { done_at: t.done_at ? null : new Date().toISOString() });
-    } catch (e) {
-      setError(e);
-    }
-  };
-
-  const changeTaskStatus = async (t, nextState) => {
-    if (!t || busy || !canWrite || statusOf(t) === nextState) return;
+  const saveField = async (t, patch) => {
+    if (!t || busy || !canWrite) return;
     setBusy(true);
     setError(null);
     try {
-      await saveTask(t, statusPatch(t, nextState));
+      await saveTask(t, patch);
+      if (patch.done_at) offerUndo(`“${t.name}” is done.`, () => saveField(t, statusPatch(t, t.work_state || 'todo')));
     } catch (e) {
       setError(e);
     } finally {
       setBusy(false);
+    }
+  };
+  const toggle = (t) => saveField(t, statusPatch(t, t.done_at ? 'todo' : 'done'));
+  const changeTaskStatus = (t, next) => t && statusOf(t) !== next && saveField(t, statusPatch(t, next));
+
+  // Budget and review show or hide for this project, whichever view its tasks are in (F-333, F-337).
+  const showPart = async (key, show) => {
+    setError(null);
+    const data = { ...(p.data || {}), [key]: !show };
+    project.setData((now) => ({ ...now, data }));
+    try {
+      const saved = await api.patch(`/api/projects/${p.id}`, { data });
+      project.setData((now) => ({ ...now, data: saved.data }));
+    } catch (e) {
+      setError(e);
+      project.setData((now) => ({ ...now, data: { ...now.data, [key]: show } }));
     }
   };
 
@@ -196,38 +214,41 @@ function Project({ id }) {
 
   return (
     <>
+      {undoBar}
       {editingProject && <EditProjectModal project={p} onClose={() => setEditingProject(false)} onSaved={(saved) => { project.setData(saved); setEditingProject(false); }} />}
-      <a href="#/projects" className="mb-1 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-ink lg:hidden">← Projects</a>
+      <BackLink className="lg:hidden" href="#/projects">Projects</BackLink>
       <PageHeader
         title={p.name}
         subtitle={`Started ${dayMonth(p.data?.startOn)}${template.data ? ` · template "${template.data.name}" v${template.data.version}` : ''}`}
         switcher={false}
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
-            <RecordRecipe type="project" record={p}>
-              {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
-            </RecordRecipe>
-            {canWrite && <Button onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>+ Add task</Button>}
-            {canWrite && <EventLink size="md" label="+ Add event" />}
-            <Tag tone={overallPct === 100 && prog.total > 0 ? 'solidSuccess' : overallPct > 0 ? 'accent' : 'neutral'} className="tabular-nums">
+            <Tag tone={overallPct === 100 && prog.total> 0 ? 'solidSuccess' : overallPct > 0 ? 'accent' : 'neutral'} className="tabular-nums">
               {overallPct}% complete · {prog.done}/{prog.total}
             </Tag>
             {p.entity_id && <EntityChip id={p.entity_id} />}
+            {canWrite && <EventLink size="md" />}
+            <RecordRecipe type="project" record={p}>
+              {canWrite && <Button onClick={() => setEditingProject(true)}>Edit project</Button>}
+              {session.isOwner && repairActions(repair)}
+            </RecordRecipe>
+            {canWrite && <Button variant="primary" onClick={() => setEditingTask({ project_id: p.id, stage: prog.next?.stage || stageNames[0] || 'Tasks', work_state: 'todo' })}>Add task</Button>}
           </div>
         }
       />
-      <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-teal">
-        <a className="font-semibold" href={'#/tasks/'+id}>Manage tasks and subtasks →</a>
-        {p.deal_id && <a className="font-medium hover:underline" href={'#/deal/'+p.deal_id}>Original deal ↗</a>}
-        {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion →</a>}
-        {p.property_id && <a className="font-medium hover:underline" href={'#/property/'+p.property_id}>Property ↗</a>}
-        {p.data?.emailId && <a className="font-medium hover:underline" href={'#/email/'+p.data.emailId}>Source email ↗</a>}
+      <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-brand">
+        <a className="font-semibold" href={'#/tasks/'+id}>Manage tasks and subtasks</a>
+        {p.deal_id && <a className="font-medium hover:underline" href={'#/deal/'+p.deal_id}>Original deal</a>}
+        {p.deal_id && !p.property_id && <a href={'#/deal/'+p.deal_id+'?complete=1'} className="font-semibold underline">Record completion</a>}
+        {p.property_id && <a className="font-medium hover:underline" href={'#/property/'+p.property_id}>Property</a>}
+        <SourceEmails type="projects" id={p.id} />
         {p.data?.baseline && <span className="text-muted">Appraisal saved {dayMonth(p.data.baseline.on)} · {money(p.data.baseline.brr.cashIn)} required · {p.data.baseline.monthly == null ? 'Rent or valuation missing' : money(p.data.baseline.monthly)+'/mo estimated'}</span>}
       </div>
+      {session.isOwner && <RepairNeeds {...repair} />}
       {prog.next && (
         <Card className="mb-2.5" title={'Next · '+prog.next.name} subtitle={[prog.next.stage,prog.next.due_on && dayMonth(prog.next.due_on),contactName(prog.next.owner_contact_id)||prog.next.data?.owner].filter(Boolean).join(' · ')}>
           {p.property_id && (
-            <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs font-medium text-teal">
+            <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs font-medium text-brand">
               <a className="hover:underline" href={'#/property/'+p.property_id+'/compliance'}>Check certificates</a>
               <a className="hover:underline" href={'#/property/'+p.property_id+'/tenancy'}>Record tenancy</a>
               <a className="hover:underline" href={'#/lender-pack?entity='+p.entity_id}>Lender pack</a>
@@ -237,7 +258,7 @@ function Project({ id }) {
         </Card>
       )}
       {stageNames.length > 0 && (
-        <section className="mb-2.5 rounded-xl border border-line bg-white p-2.5 shadow-card">
+        <section className="panel mb-2.5 p-2.5">
           <ol ref={stripRef} className={cx('no-scrollbar -m-1 grid gap-2 overflow-x-auto p-1', strip.drag && 'select-none')} style={{ gridTemplateColumns: `repeat(${Math.max(stageNames.length, 1)}, minmax(92px, 1fr))` }}>
             {stageNames.map((s) => {
               const place = (strip.drag ? moveItem(stageNames, strip.drag.from, strip.drag.to) : stageNames).indexOf(s) + 1;
@@ -249,18 +270,18 @@ function Project({ id }) {
                   onPointerDown={movable ? (e) => { if (e.pointerType === 'mouse') startStageDrag(e, strip, stripRef, 'x', stageNames, s); } : undefined}
                   style={{ transform: strip.drag ? `translateX(${strip.shift(s)}px)` : undefined }}
                   className={cx('min-w-0 rounded-md bg-white', movable && (dragged ? 'cursor-grabbing' : 'cursor-grab'),
-                    dragged ? 'relative z-10 shadow-float ring-2 ring-teal' : strip.drag && 'transition-transform duration-150')}>
-                  <div className={cx('h-1.5 rounded-full', st === 'Done' ? 'bg-emerald-600' : st === 'In progress' ? 'bg-teal' : 'bg-line')} />
+                    dragged ? 'relative z-10 shadow-float ring-2 ring-brand' : strip.drag && 'transition-transform duration-150')}>
+                  <div className={cx('h-1.5 rounded-full', st === 'Done' ? 'bg-emerald-600' : st === 'In progress' ? 'bg-brand' : 'bg-line')} />
                   <div className="mt-1.5 flex items-start gap-1">
                     <div className="min-w-0 flex-1">
-                      <div title={s} className="truncate text-[11.5px] font-semibold leading-tight text-ink">{place}. {s}</div>
-                      <div className={cx('text-[10.5px] font-medium', st === 'Done' ? 'text-emerald-700' : st === 'In progress' ? 'text-teal' : 'text-muted')}>{st}</div>
+                      <div title={s} className="truncate text-2xs font-semibold leading-tight text-ink">{place}. {s}</div>
+                      <div className={cx('text-2xs font-medium', st === 'Done' ? 'text-emerald-700' : st === 'In progress' ? 'text-brand' : 'text-muted')}>{st}</div>
                     </div>
                     {movable && (
                       <button type="button" aria-label={`Move stage ${s}`} title="Drag to move this stage (or use the left and right keys)"
-                        className="shrink-0 cursor-[inherit] touch-none rounded px-1 text-xs leading-none text-muted/70 hover:text-ink"
+                        className="shrink-0 cursor-[inherit] touch-none rounded-md px-1 text-xs leading-none text-muted/70 hover:text-ink"
                         onKeyDown={(e) => nudgeStage(e, stageNames, s, 'ArrowLeft', 'ArrowRight')}
-                        onPointerDown={(e) => { if (e.pointerType !== 'mouse') startStageDrag(e, strip, stripRef, 'x', stageNames, s); }}>⠿</button>
+                        onPointerDown={(e) => { if (e.pointerType !== 'mouse') startStageDrag(e, strip, stripRef, 'x', stageNames, s); }}><Glyph name="grip" /></button>
                     )}
                   </div>
                 </li>
@@ -283,11 +304,17 @@ function Project({ id }) {
           onChange={setTaskView}
           options={[
             { value: 'list', label: 'List' },
-            { value: 'kanban', label: 'Kanban' },
+            { value: 'kanban', label: 'Board' },
             { value: 'calendar', label: 'Calendar' },
             { value: 'gantt', label: 'Gantt' },
           ]}
         />
+        {canWrite && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <Toggle label="Show budget" checked={!p.data?.hideBudget} onChange={(on) => showPart('hideBudget', on)} />
+            <Toggle label="Show review" checked={!p.data?.hideReview} onChange={(on) => showPart('hideReview', on)} />
+          </div>
+        )}
       </div>
 
       {taskView !== 'list' && (
@@ -349,15 +376,15 @@ function Project({ id }) {
             return (
               <section key={s} data-stage={s}
                 style={{ transform: sections.drag ? `translateY(${sections.shift(s)}px)` : undefined }}
-                className={cx('overflow-hidden rounded-xl border bg-white',
-                  sections.drag?.id === s ? 'relative z-20 border-teal shadow-float ring-2 ring-teal/60' : 'border-line shadow-card',
+                className={cx('overflow-hidden rounded-lg border bg-white',
+                  sections.drag?.id === s ? 'relative z-20 border-brand shadow-float ring-2 ring-brand/60' : 'border-line shadow-card',
                   sections.drag && 'select-none', sections.drag && sections.drag.id !== s && 'transition-transform duration-150')}>
                 <div className={cx('flex items-stretch', !isCollapsed && 'border-b border-line bg-paper/35')}>
                 {canWrite && listedStages.length > 1 && (
                   <button type="button" aria-label={`Move stage ${s} in the list`} title="Drag to move this stage (or use the up and down keys)"
                     className={cx('shrink-0 touch-none pl-2 pr-0.5 text-muted hover:text-ink', sections.drag?.id === s ? 'cursor-grabbing' : 'cursor-grab')}
                     onKeyDown={(e) => nudgeStage(e, listedStages, s, 'ArrowUp', 'ArrowDown')}
-                    onPointerDown={(e) => startStageDrag(e, sections, sectionsRef, 'y', listedStages, s)}>⠿</button>
+                    onPointerDown={(e) => startStageDrag(e, sections, sectionsRef, 'y', listedStages, s)}><Glyph name="grip" /></button>
                 )}
                 <button
                   type="button"
@@ -366,22 +393,22 @@ function Project({ id }) {
                   className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2 text-left transition hover:bg-paper/60"
                 >
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="w-3 shrink-0 text-[11px] text-muted" aria-hidden="true">
-                      {isCollapsed ? '▸' : '▾'}
+                    <span className="w-3 shrink-0 text-2xs text-muted" aria-hidden="true">
+                      <Caret open={!isCollapsed} />
                     </span>
-                    <h2 className="truncate text-[13px] font-semibold tracking-tight text-ink">{s}</h2>
-                    <span className="shrink-0 rounded-full bg-paper px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums text-muted ring-1 ring-inset ring-line">
+                    <Heading as="h2" className="truncate">{s}</Heading>
+                    <span className="chip shrink-0 bg-paper tabular-nums text-muted ring-1 ring-inset ring-line">
                       {doneCount}/{ts.length}
                     </span>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <div className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-paper ring-1 ring-inset ring-line/70 sm:block">
-                      <div className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-teal')} style={{ width: `${pct}%` }} />
+                      <div className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-brand')} style={{ width: `${pct}%` }} />
                     </div>
                     {pct === 100 ? (
-                      <Tag tone="solidSuccess" className="text-[10px] tracking-wide">100% COMPLETE</Tag>
+                      <Tag tone="solidSuccess">100% COMPLETE</Tag>
                     ) : (
-                      <Tag tone={pct > 0 ? 'accent' : 'neutral'} className="tabular-nums">{pct}%</Tag>
+                      <Tag tone={pct> 0 ? 'accent' : 'neutral'} className="tabular-nums">{pct}%</Tag>
                     )}
                   </div>
                 </button>
@@ -399,7 +426,7 @@ function Project({ id }) {
                           ref={el=>{if(el && hashQuery().task===t.id)el.scrollIntoView({block:'center'});}}
                           className={cx(
                             'flex items-center gap-2 px-3 py-1.5 transition hover:bg-paper/45',
-                            hashQuery().task===t.id && 'bg-teal-soft/50',
+                            hashQuery().task===t.id && 'bg-brand-soft/50',
                           )}
                         >
                           <label className="flex h-7 w-6 shrink-0 cursor-pointer items-center justify-center sm:h-5 sm:w-5">
@@ -409,41 +436,31 @@ function Project({ id }) {
                               disabled={!canWrite}
                               onChange={() => toggle(t)}
                               aria-label={`Done: ${t.name}`}
-                              className="h-4 w-4 cursor-pointer rounded accent-teal"
+                              className="h-4 w-4 cursor-pointer rounded-md accent-brand"
                             />
                           </label>
                           <button type="button" onClick={() => setEditingTask(t)} className="min-w-0 flex-1 py-0.5 text-left">
-                            <div className={cx('truncate text-[13px] font-medium leading-snug', t.done_at ? 'text-muted line-through' : 'text-ink')}>{t.name}</div>
-                            {t.data?.evidence?.length > 0 && <div className="truncate text-[11px] text-muted">Needs: {t.data.evidence.join(', ')}</div>}
+                            <div className={cx('truncate text-sm font-medium leading-snug', t.done_at ? 'text-muted line-through' : 'text-ink')}>{t.name}</div>
+                            {t.data?.evidence?.length > 0 && <div className="truncate text-2xs text-muted">Needs: {t.data.evidence.join(', ')}</div>}
                           </button>
-                          <select className="w-[104px] shrink-0 rounded-full bg-teal-soft px-2 py-1 text-xs text-teal" disabled={!canWrite||busy}
+                          <Picker look="bare" className={cx('w-[104px] shrink-0 rounded-md px-1.5 py-1 text-xs font-semibold', statusTone[statusOf(t)])} disabled={!canWrite||busy}
                             aria-label={'Status of '+t.name} value={statusOf(t)} onChange={e=>changeTaskStatus(t,e.target.value)}>
-                            {Object.entries(states).map(([key,label])=><option key={key} value={key}>{label}</option>)}
-                          </select>
-                          {!assignee ? <span className="hidden w-[130px] shrink-0 md:inline" /> : (
-                            t.owner_contact_id ? (
-                              <a
-                                href={'#/contact/'+t.owner_contact_id}
-                                title={assignee}
-                                className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] font-medium text-muted hover:text-teal md:w-[130px]"
-                              >
-                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-soft text-[10px] font-bold text-teal ring-1 ring-teal/15">
-                                  {initials(assignee)}
+                            {Object.entries(states).map(([key,label])=><option className="bg-white text-ink" key={key} value={key}>{label}</option>)}
+                          </Picker>
+                          <span className="hidden w-[130px] shrink-0 md:block">
+                            <TaskField field="assignee" task={t} people={people} canWrite={canWrite} onSave={saveField}>
+                              <span title={assignee || 'Unassigned'} className="inline-flex min-w-0 items-center gap-1.5 text-2xs font-medium text-muted">
+                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-soft text-2xs font-bold text-brand ring-1 ring-brand/15">
+                                  {assignee ? initials(assignee) : '–'}
                                 </span>
-                                <span className="hidden max-w-[110px] truncate md:inline">{assignee}</span>
-                              </a>
-                            ) : (
-                              <span title={assignee} className="inline-flex shrink-0 items-center gap-1.5 text-[11.5px] text-muted md:w-[130px]">
-                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-paper text-[10px] font-bold text-muted ring-1 ring-line">
-                                  {initials(assignee)}
-                                </span>
-                                <span className="hidden max-w-[110px] truncate md:inline">{assignee}</span>
+                                <span className="max-w-[96px] truncate">{assignee || 'Unassigned'}</span>
                               </span>
-                            )
-                          )}
+                            </TaskField>
+                          </span>
+                          <span className="w-[92px] shrink-0"><TaskField field="due_on" task={t} canWrite={canWrite} onSave={saveField}>
                           <span
                             className={cx(
-                              'inline-flex w-[78px] shrink-0 whitespace-nowrap items-center justify-center rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums',
+                              'inline-flex w-[78px] shrink-0 whitespace-nowrap items-center justify-center rounded-md px-1.5 py-0.5 text-2xs font-medium tabular-nums',
                               late
                                 ? 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20'
                                 : dueSoon
@@ -453,8 +470,8 @@ function Project({ id }) {
                                     : 'bg-paper text-ink ring-1 ring-inset ring-line',
                             )}
                           >
-                            {dayMonth(t.due_on)}
-                          </span>
+                            {t.due_on ? dayMonth(t.due_on) : 'No date'}
+                          </span></TaskField></span>
                         </li>
                       );
                     })}
@@ -521,7 +538,7 @@ function ProjectBudgetDonut({ budget }) {
   const r = 36;
   const circ = 2 * Math.PI * r;
   const offset = circ * (1 - clamped / 100);
-  const stroke = pct > 100 ? '#E11D48' : pct > 85 ? '#F59E0B' : '#0F8A6C';
+  const stroke = pct > 100 ? '#E11D48' : pct > 85 ? '#F59E0B' : '#059669';
 
   return (
     <Card title="Budget vs actual">
@@ -531,17 +548,17 @@ function ProjectBudgetDonut({ budget }) {
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-2">
             <div>
-              <div className="text-[10.5px] font-medium uppercase tracking-wide text-muted">Total budget</div>
+              <div className="text-2xs font-medium uppercase tracking-wide text-muted">Total budget</div>
               <div className="font-display text-base font-bold leading-tight tabular-nums text-ink">{money(totalBudget)}</div>
             </div>
             <div>
-              <div className="text-[10.5px] font-medium uppercase tracking-wide text-muted">Spent to date</div>
+              <div className="text-2xs font-medium uppercase tracking-wide text-muted">Spent to date</div>
               <div className={cx('font-display text-base font-bold leading-tight tabular-nums', pct > 100 ? 'text-rose-700' : 'text-ink')}>
                 {money(totalActual)}
               </div>
             </div>
             {rows.slice(0, 2).map((row) => (
-              <div key={row.category} className="flex items-center justify-between gap-1 text-[11px]">
+              <div key={row.category} className="flex items-center justify-between gap-1 text-2xs">
                 <span className="truncate text-muted">{row.category}</span>
                 <span className="shrink-0 font-medium tabular-nums text-ink">
                   {money(row.actual)} / {money(row.budget)}
@@ -568,7 +585,7 @@ function ProjectBudgetDonut({ budget }) {
               <span className={cx('font-display text-base font-bold leading-none tabular-nums', pct > 100 ? 'text-rose-700' : 'text-ink')}>
                 {pct}%
               </span>
-              <span className="mt-0.5 text-[9.5px] font-medium leading-none tabular-nums text-muted">
+              <span className="mt-0.5 text-2xs font-medium leading-none tabular-nums text-muted">
                 {pct > 100 ? 'over' : 'spent'}
               </span>
             </div>
@@ -641,21 +658,21 @@ function Budget({ budget, p, canWrite, changed, onLinked }) {
           <ul className="space-y-2.5">
             {rows.map((r) => (
               <li key={r.category}>
-                <div className="flex items-baseline justify-between gap-2 text-[13px]">
-                  <span className="font-medium text-ink">{r.category}{r.unbudgeted && <span className="ml-2 text-[11px] font-normal text-amber-700">not in budget</span>}</span>
+                <div className="flex items-baseline justify-between gap-2 text-sm">
+                  <span className="font-medium text-ink">{r.category}{r.unbudgeted && <span className="ml-2 text-2xs font-normal text-amber-700">not in budget</span>}</span>
                   <span className="tabular-nums"><span className={r.over ? 'font-semibold text-rose-700' : ''}>{money(r.actual)}</span><span className="text-muted"> / {money(r.budget)}</span></span>
                 </div>
                 <div className="mt-1 h-1.5 rounded-full bg-paper ring-1 ring-inset ring-line/60">
-                  <div className={cx('h-1.5 rounded-full', r.over ? 'bg-rose-600' : pct(r) > 85 ? 'bg-amber-500' : 'bg-teal')} style={{ width: `${pct(r)}%` }} />
+                  <div className={cx('h-1.5 rounded-full', r.over ? 'bg-rose-600' : pct(r) > 85 ? 'bg-amber-500' : 'bg-emerald-600')} style={{ width: `${pct(r)}%` }} />
                 </div>
-                <div className="mt-0.5 text-[11px] text-muted">{r.over ? `${money(-r.remaining)} over` : `${money(r.remaining)} left`}{r.lines ? ` · ${r.lines} payment${r.lines === 1 ? '' : 's'}` : ''}</div>
+                <div className="mt-0.5 text-2xs text-muted">{r.over ? `${money(-r.remaining)} over` : `${money(r.remaining)} left`}{r.lines ? ` · ${r.lines} payment${r.lines === 1 ? '' : 's'}` : ''}</div>
               </li>
             ))}
           </ul>
         )}
         {ledger.length > 0 && (
           <details className="mt-2.5 text-xs">
-            <summary className="cursor-pointer font-medium text-muted hover:text-ink">Payments ({ledger.length})</summary>
+            <summary>Payments ({ledger.length})</summary>
             <ul className="mt-1.5 divide-y divide-line/80">
               {ledger.map((l) => (
                 <li key={l.id} className="flex justify-between gap-2 py-1">
@@ -686,8 +703,8 @@ function Budget({ budget, p, canWrite, changed, onLinked }) {
           p.data?.baseline && p.deal_id ? (
             <p className="text-xs text-muted">
               This purchase project isn&apos;t linked to a portfolio property yet.{' '}
-              <a href={`#/deal/${p.deal_id}?complete=1`} className="font-medium text-teal underline">
-                Record completion &amp; link a property →
+              <a href={`#/deal/${p.deal_id}?complete=1`} className="font-medium text-brand underline">
+                Record completion &amp; link a property
               </a>
             </p>
           ) : (
@@ -711,7 +728,7 @@ function Budget({ budget, p, canWrite, changed, onLinked }) {
               {!entityProps.loading && (entityProps.data || []).length === 0 && (
                 <p className="text-xs text-muted">
                   No properties found in this buyer yet.{' '}
-                  <a href="#/portfolio/properties" className="text-teal underline">Add a property →</a>
+                  <a href="#/portfolio/properties" className="text-brand underline">Add a property</a>
                 </p>
               )}
             </div>
@@ -720,19 +737,19 @@ function Budget({ budget, p, canWrite, changed, onLinked }) {
         {effectivePropertyId && !freeagentConnected && (
           <p className="text-xs text-muted">
             FreeAgent is not connected for this buyer yet.{' '}
-            <a href="#/settings/freeagent" className="text-teal underline">Connect FreeAgent in settings →</a>
+            <a href="#/settings/freeagent" className="text-brand underline">Connect FreeAgent in settings</a>
           </p>
         )}
         {effectivePropertyId && freeagentConnected && linkedProperty && !linkedProperty.freeagent_ref && (
           <p className="text-xs text-muted">
             Property <strong>{linkedProperty.name}</strong> is linked to this project, but needs a FreeAgent property/project reference.{' '}
-            <a href="#/settings/freeagent" className="text-teal underline">Map it in FreeAgent settings →</a>
+            <a href="#/settings/freeagent" className="text-brand underline">Map it in FreeAgent settings</a>
           </p>
         )}
         {effectivePropertyId && freeagentConnected && (!linkedProperty || linkedProperty.freeagent_ref) && !payments.length && (
           <p className="text-xs text-muted">
             No unallocated FreeAgent payments found for {linkedProperty?.name || 'this property'}. Explain transactions to it in FreeAgent and sync in{' '}
-            <a href="#/settings/freeagent" className="text-teal underline">FreeAgent settings</a>.
+            <a href="#/settings/freeagent" className="text-brand underline">FreeAgent settings</a>.
           </p>
         )}
         {payments.map(l=><div key={l.id} className="flex items-center gap-2 border-b border-line/80 py-1.5 text-xs last:border-b-0">
@@ -748,22 +765,20 @@ function Budget({ budget, p, canWrite, changed, onLinked }) {
 function ProjectNotes({project,canWrite,reload}) {
   const {isOwner} = useSession();
   const [description,setDescription]=useState(project.data?.description || '');
-  const [hidden,setHidden]=useState({hideBudget:!!project.data?.hideBudget,hideReview:!!project.data?.hideReview});
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(null);
   async function submit(ai) {
     setBusy(true);setError(null);
     try {
       if(ai) setDescription((await api.post('/api/recipes/project-description',{name:project.name,description})).description);
-      else {await api.patch('/api/projects/'+project.id,{data:{...project.data,...hidden,description}});reload();}
+      else {await api.patch('/api/projects/'+project.id,{data:{...project.data,description}});reload();}
     } catch(e){setError(e);} finally{setBusy(false);}
   }
   if(!canWrite && !description) return null;
   return <Card title="Project description">
     <ErrorNotice error={error}/>
-    <textarea disabled={!canWrite || busy} aria-label="Project description" rows={5} className="w-full rounded border border-line p-2 text-sm" value={description} onChange={e=>setDescription(e.target.value)}/>
+    <TextBox disabled={!canWrite || busy} aria-label="Project description" rows={5} className="w-full" value={description} onChange={e=>setDescription(e.target.value)}/>
     {canWrite && <>
-      {Object.keys(hidden).map(k=><label className="mr-3 text-sm" key={k}><input type="checkbox" checked={!hidden[k]} onChange={()=>setHidden({...hidden,[k]:!hidden[k]})}/> Show {k.slice(4)}</label>)}
       <div className="mt-2 flex gap-2">{isOwner && <Button size="sm" disabled={busy} onClick={()=>submit(true)}>Help me draft</Button>}<Button size="sm" disabled={busy} onClick={()=>submit(false)}>Save</Button></div>
     </>}
   </Card>;

@@ -12,7 +12,7 @@ choose to create from the inbox.
    tools in Hermes and leave out shell, private files, messaging and write-capable tools.
    A prompt alone cannot restrict an agent's permissions. See the
    [Hermes API server guide](https://hermesagent.com/docs/user-guide/features/api-server).
-2. In **Settings › Assistant and AI**, check the monthly cap and prices for the chosen
+2. In **Settings › AI and Hermes**, check the monthly cap and prices for the chosen
    model. Each website uses a separate call. Usage is recorded as `deal-research`.
    The cap checks recorded spend before each paid call. A call can take you past the
    cap and providers may omit usage or charge separately for search tools.

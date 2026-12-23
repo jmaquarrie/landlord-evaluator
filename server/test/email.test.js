@@ -25,7 +25,7 @@ const fakeFetch = async (url, init = {}) => {
     }
     const file = body.messages[0].content.includes('You read one document') ? { type: 'Invoice', is_invoice: true, summary: 'Damp works.',
       fields: [{ label: 'Total', value: '£1,245.00' }, { label: 'VAT', value: '£207.50' }, { label: 'Empty', value: '' }], actions: ['Pay by 1 January'] }
-      : body.messages[0].content.includes('You extract supplier invoice details') ? { supplier: 'Sample Damp Co Ltd', amount: 1245, date: '2026-12-18' } : null;
+      : body.messages[0].content.includes('You extract supplier invoice details') ? { supplier: 'Sample Damp Co Ltd', amount: 1245, lines:[{description:'Labour',amount:1000},{description:'Materials',amount:245}], date: '2026-12-18' } : null;
     if (file) return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(file) } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }), { headers: { 'content-type': 'application/json' } });
     return new Response(JSON.stringify({ choices: [{ message: { content: 'Thanks, please send the gas certificate.' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }), { headers: { 'content-type': 'application/json' } });
   }
@@ -78,6 +78,13 @@ describe('Email intake', () => {
     expect(email.property_id).toBe(property.id);
     expect(email.contact_id).toBe(null);
     expect(email.proposed).toHaveLength(2);
+    const decisions = (await call('GET','/api/approvals?status=pending&record_id='+email.id)).body;
+    expect(decisions.some(a=>a.payload.action==='add_lines')).toBe(true);
+    expect((await call('GET','/api/approvals?record_id=nonexistent')).body).toEqual([]);
+    const waiting = async filter=>(await call('GET','/api/email/counts?waiting=true&'+filter)).body;
+    expect(await waiting('property_id='+property.id)).toEqual({emails:1,calls:0});
+    expect(await waiting('entity_id=unrelated')).toEqual({emails:0,calls:0});
+    expect((await call('GET','/api/email?status=unread&property_id='+property.id)).body.map(e=>e.id)).toEqual([email.id]);
     expect(email.draft_id).toBeTruthy();
     // Nobody joins Contacts by themselves: not the sender, not people in copy.
     expect((await call('GET', '/api/contacts')).body).toEqual([]);
@@ -477,6 +484,27 @@ describe('inbox housekeeping',()=>{
     expect(await ids('status=new')).toEqual(expect.arrayContaining([a,b]));
   });
 
+  it('archives a whole conversation, leaves ignored mail alone and undoes exactly that',async()=>{
+    const add=async(message_id,thread_ref,mailbox='me@home.example')=>(await call('POST','/api/email/intake',{message_id,from,subject:'Boiler',text:'Hello',mailbox,to:[mailbox],thread_ref})).body.id;
+    const a=await add('conv-1','conv-a'),b=await add('conv-2','conv-a'),c=await add('conv-3','conv-a');
+    const other=await add('conv-4','conv-b'),elsewhere=await add('conv-5','conv-a','other@home.example');
+    await call('PATCH','/api/email/'+c,{status:'ignored'});
+    const out=await call('POST','/api/email/bulk',{ids:[a],action:'archive',conversation:true});
+    expect(out.body.updated).toBe(2);
+    const done=await ids('status=done');
+    expect(done).toEqual(expect.arrayContaining([a,b]));
+    for (const id of [c,other,elsewhere]) expect(done).not.toContain(id);
+    expect((await call('GET','/api/email/'+c)).body.email.status).toBe('ignored');
+    expect((await call('GET','/api/email/'+a+'?timeline=1')).body.timeline.filter(m=>m.status==='done').length).toBe(2);
+    await call('POST','/api/email/bulk',{action:'restore',items:out.body.previous});
+    expect(await ids('status=done')).not.toContain(a);
+    await call('POST','/api/email/bulk',{ids:[a],action:'archive',conversation:true});
+    expect((await call('POST','/api/email/bulk',{ids:[b],action:'reopen',conversation:true})).body.updated).toBe(2);
+    // One email on its own still archives alone.
+    expect((await call('POST','/api/email/bulk',{ids:[a],action:'archive'})).body.updated).toBe(1);
+    expect(await ids('status=done')).not.toContain(b);
+  });
+
   it('hides an email until its reminder, then brings it back to To do and the bell',async()=>{
     const {id}=await receive('later-1');
     const before=(await call('GET','/api/email/counts')).body;
@@ -653,6 +681,27 @@ describe('Inboxes and files on an email (F-289, F-290)', () => {
     expect(asked.length).toBe(before + 1);
     expect((await call('GET', `/api/email/${mail.id}`)).body.attachments[0].details.type).toBe('Invoice');
     const invoice = (await call('POST', `/api/email/${mail.id}/extract-invoice`, { attachment_id: att.id })).body;
+    const saved = (await call('POST',`/api/email/${mail.id}/confirm-invoice`,invoice.proposed)).body;
+    expect(saved.invoice.items.map(i=>i.price)).toEqual([1000,245]);
+    expect(saved.invoice).toMatchObject({source_attachment_id:att.id,source_email_id:mail.id});
+    const invoices = (await call('GET','/api/freeagent/invoices')).body;
+    expect(invoices.find(i=>i.id===saved.invoice.id).files).toEqual([{filename:att.filename,id:att.id}]);
+    expect((await call('GET',`/api/email/${mail.id}`)).body.invoices[0].id).toBe(saved.invoice.id);
     expect(invoice).toMatchObject({ unread: [], proposed: { supplier: 'Sample Damp Co Ltd', amount: 1245, property_id: property.id, attachment_id: att.id } });
+  });
+
+  it('reads an agent rent statement sent as an invoice as money in, and takes back a bill saved by mistake', async () => {
+    const mail = await intake('files-4', { mailbox: 'me@owner.test', attachments: [{ filename: 'invoice.docx', data_base64: await file('sample-invoice.docx') }] });
+    const [att] = (await call('GET', `/api/email/${mail.id}`)).body.attachments;
+    const invoice = (await call('POST', `/api/email/${mail.id}/extract-invoice`, { attachment_id: att.id })).body;
+    const saved = (await call('POST', `/api/email/${mail.id}/confirm-invoice`, invoice.proposed)).body.invoice;
+    const out = await call('POST', `/api/email/${mail.id}/extract-statement`, { attachment_id: att.id, replace_invoice: true });
+    expect(out.status).toBe(201);
+    expect(out.body).toMatchObject({ invoicesRemoved: 1, statement: { attachment_id: att.id, status: 'draft' } });
+    expect((await db.query('SELECT 1 FROM invoices WHERE id = $1', [saved.id])).rows).toHaveLength(0);
+    expect((await db.query("SELECT before FROM audit_log WHERE record_id = $1 AND action = 'delete'", [saved.id])).rows[0].before.id).toBe(saved.id);
+    // Asking again opens the same statement.
+    expect((await call('POST', `/api/email/${mail.id}/extract-statement`, { attachment_id: att.id })).body.alreadyExists).toBe(true);
+    expect((await call('POST', `/api/email/${mail.id}/extract-statement`, { attachment_id: 'nope' })).status).toBe(404);
   });
 });

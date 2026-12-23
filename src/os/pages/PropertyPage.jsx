@@ -1,11 +1,12 @@
 import { emailText } from '../../lib/emailView.js';
+import { fixedTermsApply } from '../../lib/rentalLaw.js';
 import { tenancyFlags } from '../summaries.js';
 import PropertyPlan from '../plan/PropertyPlan.jsx';
 import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Button, Card, Modal, Notice, Row, Segmented, Select, Stat, Tabs, Tag, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Sections, Segmented, Select, Stat, Tabs, Tag, TextInput, cx, IconButton, TextButton, BackLink, Heading, Caret, Input } from '../../components/ui.jsx';
 import { lookupPostcode } from '../../lib/data/postcodes.js';
 import { navigate } from '../../router.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
@@ -16,69 +17,48 @@ import { CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, Requir
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
 import { INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
-import { AreaFlags, SellOrHold } from './PlanningPage.jsx';
+import { AreaFlags } from './PlanningPage.jsx';
+import { WhatToDo } from './AdvicePage.jsx';
+import { PROPERTY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { PropertyArea } from './AreaPage.jsx';
+import { useBooks } from './Books.jsx';
+import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { STRATEGIES, rulesFor, NATIONS, dayMonth, daysUntil, dueLabel, dueTone, todayIso } from '../format.js';
 
+import { PropertyRentalRules } from './RentalRulesPage.jsx';
 import { Journey } from './Investor.jsx';
 import { TranscriptModal, formatLondonDateTime } from '../components/CallsInbox.jsx';
-const TABS = [
-  { id:'activity', label:'Activity' },
-  { id: 'overview', label: 'Overview' },
-  { id: 'floor-plan', label: 'Floor plan' },
-  { id: 'maintenance', label: 'Maintenance' },
-  { id: 'tenancy', label: 'Tenancy' },
-  { id: 'compliance', label: 'Compliance' },
-  { id: 'value', label: 'Value' },
-  { id: 'loans', label: 'Loans' },
-  { id: 'insurance', label: 'Insurance' },
-  { id: 'money', label: 'Money' },
-  { id: 'invoices', label: 'Invoices' },
-  { id: 'emails', label: 'Emails' },
-  { id: 'area', label: 'Area' },
-  { id: 'sell', label: 'Sell or hold' },
-  { id: 'documents', label: 'Documents' },
-];
 
 export { tenancyFlags };
 export default function PropertyPage({ id, tab }) {
   return (
     <RequireServer title="Property">
-      <Property id={id} tab={TABS.some((t) => t.id === tab) ? tab : 'overview'} />
+      <Property id={id} address={tab} />
     </RequireServer>
   );
 }
 
-function Property({ id, tab }) {
+function Property({ id, address }) {
   const session = useSession();
   const prop = useLoad(() => api.get(`/api/properties/${id}`), id);
   if (prop.loading) return <Loading />;
   if (prop.error) return <ErrorNotice error={prop.error} />;
   const p = prop.data;
   const canWrite = session.canWrite(p.entity_id);
-  const planning = tab === 'floor-plan' || tab === 'maintenance';
-  return (
-    <>
-      <a href="#/portfolio/properties" className="text-sm text-muted hover:text-ink lg:hidden">← Portfolio</a>
-      <PageHeader
-        title={p.name}
-        subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label, p.strategy && p.strategy !== 'single_let' ? STRATEGIES.find((s) => s.value === p.strategy)?.label : null].filter(Boolean).join(' · ')}
-        switcher={false}
-        actions={<><RecordRecipe type="property" record={p}/>{<EntityChip id={p.entity_id} />}</>}
-      />
-      {!planning && p.postcode && <div className="-mt-1.5 mb-3"><AreaFlags postcode={p.postcode} /></div>}
-      <div className="mb-3">
-        <Tabs tabs={session.isOwner ? TABS : TABS.filter((t) => t.id !== 'activity' && t.id !== 'emails')} active={tab} onChange={(t) => navigate(`/property/${id}/${t}`)} />
-      </div>
-      {planning && <PropertyPlan key={id+tab} property={p} canWrite={canWrite} historyOnly={tab==='maintenance'} />}
-      {session.isOwner && tab === 'activity' && <Journey p={p} />}
-      {tab === 'activity' && <PropertyLogCard propertyId={p.id} />}
-      {tab === 'overview' && <Overview p={p} canWrite={canWrite} reload={prop.reload} />}
-      {tab === 'tenancy' && <Tenancy p={p} canWrite={canWrite} />}
-      {tab === 'value' && <Value p={p} canWrite={canWrite} />}
-      {tab === 'compliance' && <Compliance p={p} canWrite={canWrite} />}
-      {tab === 'loans' && (
+  const tabs = tabsFor(PROPERTY_TABS, session.isOwner);
+  const { tab, section } = findSection(tabs, address);
+  const parts = {
+    overview: () => <Overview p={p} canWrite={canWrite} reload={prop.reload} />,
+    'floor-plan': () => <PropertyPlan property={p} canWrite={canWrite} />,
+    area: () => <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />,
+    tenancy: () => <><Tenancy p={p} canWrite={canWrite} />{p.nation === 'england' && <PropertyRentalRules propertyId={p.id} />}</>,
+    compliance: () => <Compliance p={p} canWrite={canWrite} />,
+    maintenance: () => <PropertyPlan property={p} canWrite={canWrite} historyOnly />,
+    money: () => <Money p={p} />,
+    sell: () => <WhatToDo p={p} />,
+    value: () => <Value p={p} canWrite={canWrite} />,
+    loans: () => (
         <RecordSection title="Loans" path="loans" query={{ property_id: id }}
           fields={LOAN_FIELDS} defaults={{ property_id: id, entity_id: p.entity_id }} customType="loan" canWrite={canWrite} addLabel="Add loan" showCustom
           columns={[
@@ -88,8 +68,8 @@ function Property({ id, tab }) {
             { key: 'fixed_until', label: 'Fixed until', render: (l) => (l.fixed_until ? <Tag tone={dueTone(l.fixed_until, 183)}>{dayMonth(l.fixed_until)}</Tag> : '—') },
             { key: 'pg', label: 'Guaranteed by', render: (l) => l.personal_guarantee_by?.join(', ') || '—' },
           ]} />
-      )}
-      {tab === 'insurance' && (
+    ),
+    insurance: () => (
         <RecordSection title="Insurance" path="insurance" query={{ property_id: id }} fields={INSURANCE_FIELDS}
           defaults={{ property_id: id, entity_id: p.entity_id }} customType="insurance" canWrite={canWrite} addLabel="Add policy" showCustom
           columns={[
@@ -101,18 +81,31 @@ function Property({ id, tab }) {
             ) },
             { key: 'rebuild_cost', label: 'Rebuild cost', align: 'right', render: (x) => money(x.rebuild_cost) },
           ]} />
-      )}
-      {tab === 'money' && <Money p={p} />}
-      {tab === 'invoices' && (
+    ),
+    invoices: () => (
         <div className="space-y-3 sm:space-y-4">
           <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />
           <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} title="Service charges" tag="service-charge" empty="No service charge reports yet. Upload or drop them here." />
         </div>
-      )}
-      {tab === 'emails' && (session.isOwner ? <PropertyEmails p={p} /> : <Notice>Only owners can view linked emails.</Notice>)}
-      {tab === 'area' && <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />}
-      {tab === 'sell' && (session.isOwner ? <SellOrHold p={p} /> : <Notice>Only owners can see sell or hold figures.</Notice>)}
-      {tab === 'documents' && <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />}
+    ),
+    documents: () => <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />,
+    emails: () => <PropertyEmails p={p} />,
+    activity: () => <><Journey p={p} /><PropertyLogCard propertyId={p.id} /></>,
+  };
+  return (
+    <>
+      <BackLink className="lg:hidden" href="#/portfolio/properties">Portfolio</BackLink>
+      <PageHeader
+        title={p.name}
+        subtitle={[p.address, p.postcode, NATIONS.find((n) => n.value === p.nation)?.label, p.strategy && p.strategy !== 'single_let' ? STRATEGIES.find((s) => s.value === p.strategy)?.label : null].filter(Boolean).join(' · ')}
+        switcher={false}
+        actions={<><EntityChip id={p.entity_id} /><RecordRecipe type="property" record={p}/></>}
+      />
+      {tab.id !== 'maintenance' && p.postcode && <div className="-mt-1.5 mb-3"><AreaFlags postcode={p.postcode} /></div>}
+      <div className="mb-3">
+        <Tabs tabs={tabs} active={tab.id} onChange={(t) => navigate(`/property/${id}/${t}`)} />
+      </div>
+      <Sections key={tab.id} name={`property:${tab.id}`} sections={tab.sections} wanted={section}>{(part) => parts[part]()}</Sections>
     </>
   );
 }
@@ -132,11 +125,11 @@ function Tenancy({ p, canWrite }) {
         { key: 'tenants', label: 'Tenants', render: (t) => (
           <div>
             <div className="font-medium">{t.tenants?.join(', ') || 'Not named'}</div>
-            <div className="mt-1 flex flex-wrap gap-1">{tenancyFlags(t, alerts).map((f) => <Tag key={f.text} tone={f.tone}>{f.text}</Tag>)}</div>
+            <div className="mt-1 flex flex-wrap gap-1">{tenancyFlags(t, alerts, p.nation).map((f) => <Tag key={f.text} tone={f.tone}>{f.text}</Tag>)}</div>
           </div>
         ) },
         { key: 'status', label: 'Status', render: (t) => <Tag tone={t.status === 'ended' ? 'neutral' : 'success'}>{t.status}</Tag> },
-        { key: 'term', label: 'Term', render: (t) => `${t.start_on ? dayMonth(t.start_on) : '?'} to ${t.ended_on ? dayMonth(t.ended_on) : t.fixed_term_end ? dayMonth(t.fixed_term_end) : 'rolling'}` },
+        { key: 'term', label: 'Term', render: (t) => `${t.start_on ? dayMonth(t.start_on) : '?'} to ${t.ended_on ? dayMonth(t.ended_on) : t.fixed_term_end && fixedTermsApply(p.nation, todayIso()) ? dayMonth(t.fixed_term_end) : 'rolling'}` },
         { key: 'rent', label: 'Rent', align: 'right', render: (t) => (t.rent == null ? '—' : <div>{money(t.rent)} <span className="text-xs text-muted">{freq(t.rent_frequency)}</span>{t.rent_frequency !== 'monthly' && <div className="text-xs text-muted">{money(monthlyRent(t))} a month</div>}</div>) },
         { key: 'deposit', label: 'Deposit', align: 'right', render: (t) => (t.deposit == null ? '—' : <div>{money(t.deposit)}<div className="text-xs text-muted">{t.deposit_scheme || ''}</div></div>) },
       ]} />
@@ -206,7 +199,7 @@ function Overview({ p, canWrite, reload }) {
           <Row label="Bought" value={dayMonth(p.acquired_on)} />
           <Row label="Purchase price" value={money(p.purchase_price)} />
           <Row label="UPRN" value={p.uprn || '—'} />
-          <Row label="Letting agent" value={agent.data ? <a className="text-teal underline" href={`#/contact/${agent.data.id}`}>{agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
+          <Row label="Letting agent" value={agent.data ? <a className="text-brand underline" href={`#/contact/${agent.data.id}`}>{agent.data.company || agent.data.name}</a> : p.letting_agent_id ? '…' : 'Not set'} />
           <Row label="Calendar" value={p.calendar_target === 'personal' ? 'Personal' : p.calendar_target === 'work' ? 'Work' : 'Default'} />
           {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
         </Card>
@@ -278,26 +271,19 @@ function PropertyEmails({ p }) {
   return (
     <Card
       padded={false}
+      className="[&>header]:px-4 [&>header]:pt-3"
       title="Emails"
       subtitle={`Linked to ${p.name}`}
+      actions={<a href="#/email" className="text-xs font-medium text-brand hover:underline">Open Email</a>}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-ink">Linked emails</h2>
-          <p className="text-xs text-muted">Mail associated with {p.name}</p>
-        </div>
-        <a href="#/email" className="text-xs font-medium text-teal hover:underline">
-          Open Email →
-        </a>
-      </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
-        <input
+        <Input
           type="search"
           value={q}
           onChange={(ev) => setQ(ev.target.value)}
           placeholder="Search property emails"
           aria-label="Search property emails"
-          className="h-8 min-w-[180px] flex-1 rounded-lg border border-line bg-paper/60 px-2.5 text-[13px] focus:border-teal focus:bg-white focus:outline-none"
+          className="min-w-[180px] flex-1"
         />
         <Segmented
           size="sm"
@@ -349,8 +335,8 @@ function PropertyEmails({ p }) {
                     <Button size="sm" variant="ghost" onClick={() => toggleExpand(e)}>
                       {isOpen ? 'Hide' : 'Preview'}
                     </Button>
-                    <a href={`#/email/${e.id}`} className="text-xs font-medium text-teal hover:underline">
-                      Open →
+                    <a href={`#/email/${e.id}`} className="text-xs font-medium text-brand hover:underline">
+                      Open
                     </a>
                   </div>
                 </div>
@@ -426,19 +412,17 @@ function PropertyLogCard({ propertyId }) {
                     {entry.run_id && (
                       <a
                         href={`#/recipes/runs/${encodeURIComponent(entry.run_id)}`}
-                        className="font-medium text-teal hover:underline"
+                        className="font-medium text-brand hover:underline"
                       >
-                        View recipe run →
+                        View recipe run
                       </a>
                     )}
                     {entry.call_id && (
-                      <button
-                        type="button"
+                      <TextButton
                         onClick={() => setOpenCallId(entry.call_id)}
-                        className="font-medium text-teal hover:underline"
                       >
-                        Open call transcript →
-                      </button>
+                        Open call transcript
+                      </TextButton>
                     )}
                   </div>
                 )}
@@ -507,8 +491,8 @@ function PropertyMapCard({ p }) {
     tiles.on('tileerror', () => setTileError(true)).addTo(map);
     const pinHtml =
       '<svg width="26" height="34" viewBox="0 0 26 34" xmlns="http://www.w3.org/2000/svg">' +
-      '<path d="M13 0C5.8 0 0 5.8 0 13c0 9.6 13 21 13 21s13-11.4 13-21C26 5.8 20.2 0 13 0z" fill="#0b705c" stroke="#ffffff" stroke-width="2"/>' +
-      '<circle cx="13" cy="13" r="4.5" fill="#d9f99d"/>' +
+      '<path d="M13 0C5.8 0 0 5.8 0 13c0 9.6 13 21 13 21s13-11.4 13-21C26 5.8 20.2 0 13 0z" fill="#C2410C" stroke="#ffffff" stroke-width="2"/>' +
+      '<circle cx="13" cy="13" r="4.5" fill="#FFF0EA"/>' +
       '</svg>';
     const marker = L.marker([lat, lon], {
       icon: L.divIcon({
@@ -546,7 +530,7 @@ function PropertyMapCard({ p }) {
               href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(p.postcode)}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-block text-xs font-medium text-teal underline"
+              className="inline-block text-xs font-medium text-brand underline"
             >
               Search OpenStreetMap ↗
             </a>
@@ -555,7 +539,7 @@ function PropertyMapCard({ p }) {
       )}
       {state.status === 'ready' && (
         <div className="space-y-2">
-          <div ref={elRef} className="h-52 w-full overflow-hidden rounded-md border border-line bg-paper" />
+          <div ref={elRef} className="relative isolate h-52 w-full overflow-hidden rounded-md border border-line bg-paper" />
           {tileError && (
             <p className="text-xs text-muted">
               Map tiles could not load (offline or blocked). Coordinates: {state.loc.lat.toFixed(4)}, {state.loc.lon.toFixed(4)}.
@@ -601,7 +585,7 @@ function PhotoTile({ photo, onOpen, onDelete, canWrite }) {
       <button
         type="button"
         onClick={() => onOpen(photo)}
-        className="block aspect-[4/3] w-full overflow-hidden text-left focus:outline-none focus:ring-2 focus:ring-teal"
+        className="block aspect-[4/3] w-full overflow-hidden text-left focus:outline-none focus:ring-2 focus:ring-brand"
         title={photo.filename}
       >
         {url ? (
@@ -613,18 +597,7 @@ function PhotoTile({ photo, onOpen, onDelete, canWrite }) {
         )}
       </button>
       {canWrite && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete(photo);
-          }}
-          aria-label={`Delete photo ${photo.filename}`}
-          title="Delete photo"
-          className="absolute right-1.5 top-1.5 rounded bg-ink/75 px-1.5 py-0.5 text-xs text-white opacity-0 transition hover:bg-rose-700 group-hover:opacity-100 focus:opacity-100"
-        >
-          ×
-        </button>
+        <IconButton icon="close" label={`Delete photo ${photo.filename}`} tone="danger" onClick={(e) => { e.stopPropagation(); onDelete(photo); }} className="absolute right-1.5 top-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100" />
       )}
     </div>
   );
@@ -715,9 +688,9 @@ function MainPhotoCard({ p, canWrite, reload }) {
           onClick={() => input.current?.click()}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); upload(e.dataTransfer.files[0]); }}
-          className="flex h-32 w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line bg-paper text-sm text-muted hover:border-teal hover:text-ink"
+          className="flex h-32 w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line bg-paper text-sm text-muted hover:border-brand hover:text-ink"
         >
-          <strong className="text-teal">{busy ? 'Uploading…' : '+ Add photo'}</strong>
+          <strong className="text-brand">{busy ? 'Uploading…' : 'Add photo'}</strong>
           <span className="text-xs">Choose or drop an image</span>
         </button>
       )}
@@ -790,7 +763,7 @@ function PropertyPhotos({ p, canWrite, reload }) {
 
   return (
     <section
-      className={cx('rounded-lg border border-line bg-white p-3 sm:p-4', dragging && 'border-teal bg-teal-soft/20')}
+      className={cx('panel-inset p-3 sm:p-4', dragging && 'border-brand bg-brand-soft/20')}
       onDragOver={(e) => {
         if (!canWrite) return;
         e.preventDefault();
@@ -805,7 +778,7 @@ function PropertyPhotos({ p, canWrite, reload }) {
     >
       <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-ink">Photos</h2>
+          <Heading as="h2">Photos</Heading>
           <p className="text-xs text-muted">Visual identification and condition</p>
         </div>
         {canWrite && (
@@ -870,12 +843,12 @@ function AgentCard({ p, agent, canWrite, onSet }) {
   if (!agent) return <Card title="Letting agent"><Loading /></Card>;
   return (
     <Card title="Letting agent" actions={canWrite && <Button size="sm" variant="ghost" onClick={onSet}>Change</Button>}>
-      <a href={`#/contact/${agent.id}`} className="font-medium text-teal hover:underline">{agent.company || agent.name}</a>
+      <a href={`#/contact/${agent.id}`} className="font-medium text-brand hover:underline">{agent.company || agent.name}</a>
       <div className="mt-1 text-sm text-muted">{[agent.company ? agent.name : null, agent.email, agent.phone].filter(Boolean).join(' · ')}</div>
       {session.isOwner && (
         <div className="mt-4">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">Emails</h3>
+            <Heading>Emails</Heading>
             <label className="flex items-center gap-1.5 text-xs text-muted">
               <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> This property only
             </label>
@@ -920,13 +893,13 @@ function PropertyEditor({property,close,reload}) {
 }
 
 function EditPropertyModal({ p, defs, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', custom: p.custom || {} });
+  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', beds: p.beds ?? '', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', custom: p.custom || {} });
   const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name', limit: 500 }), 'agents');
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const save = async () => {
     try {
-      await api.patch(`/api/properties/${p.id}`, { ...form, letting_agent_id: form.letting_agent_id || null, calendar_target: form.calendar_target || null, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
+      await api.patch(`/api/properties/${p.id}`, { ...form, beds: form.beds === '' ? null : Number(form.beds), letting_agent_id: form.letting_agent_id || null, calendar_target: form.calendar_target || null, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
       onSaved();
     } catch (e) {
       setError(e);
@@ -943,6 +916,7 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
           <Select label="Nation" value={form.nation} onChange={(v) => set({ nation: v })} options={NATIONS} />
           <TextInput label="Tenure" value={form.tenure} onChange={(v) => set({ tenure: v })} />
           <Select label="Strategy" info="Decides which compliance checks apply" value={form.strategy} onChange={(v) => set({ strategy: v })} options={STRATEGIES} />
+          <TextInput label="Bedrooms" inputMode="numeric" value={form.beds} onChange={(v) => set({ beds: v.replace(/\D/g, '') })} hint="Used to compare the rent with homes nearby" />
           <Select label="Status" value={form.status} onChange={(v) => set({ status: v })} options={['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((s) => ({ value: s, label: s.replace('_', ' ') }))} />
           <TextInput label="Bought on" type="date" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
           <TextInput label="UPRN" value={form.uprn} onChange={(v) => set({ uprn: v })} />
@@ -1025,7 +999,7 @@ function Compliance({ p, canWrite }) {
       {canWrite && missing.length > 0 && items.data && (
         <Notice tone="warning">
           {missing.length} standard check{missing.length > 1 ? 's' : ''} for {NATIONS.find((n) => n.value === p.nation)?.label} not recorded yet: {missing.map((m) => m.label).join(', ')}.{' '}
-          <button type="button" className="font-semibold underline" onClick={addStandard}>Add them</button>
+          <TextButton tone="inherit" onClick={addStandard}>Add them</TextButton>
         </Notice>
       )}
       <Card padded={false}>
@@ -1040,7 +1014,7 @@ function Compliance({ p, canWrite }) {
           <p className="px-3 pb-5 text-sm text-muted sm:px-4">Nothing yet.</p>
         ) : (
           <div className="divide-y divide-line border-t border-line">
-            <div className="hidden grid-cols-[minmax(0,1.6fr)_110px_130px_110px_140px] gap-3 bg-paper/60 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted sm:grid sm:px-4">
+            <div className="hidden grid-cols-[minmax(0,1.6fr)_110px_130px_110px_140px] gap-3 bg-paper/60 px-3 py-2 text-2xs font-semibold uppercase tracking-wide text-muted sm:grid sm:px-4">
               <span>Check</span>
               <span>Last done</span>
               <span>Next due</span>
@@ -1058,7 +1032,7 @@ function Compliance({ p, canWrite }) {
                       aria-expanded={isOpen}
                       className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-ink"
                     >
-                      <span className="w-3 shrink-0 text-xs text-muted" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+                      <Caret open={isOpen} />
                       <span className="truncate">{label(c.rule_key)}</span>
                     </button>
                     <span className="text-xs text-muted sm:text-sm sm:text-ink">{dayMonth(c.last_done)}</span>
@@ -1118,30 +1092,32 @@ function Compliance({ p, canWrite }) {
 // Money for one property comes from the books (FreeAgent for connected entities). Read-only:
 // change it in FreeAgent. Link the property to its FreeAgent property/project in Settings > FreeAgent.
 function Money({ p }) {
-  const year = taxYear(todayIso());
-  const books = useLoad(() => api.get('/api/reports/books', { entity_id: p.entity_id, tax_year: year.start.slice(0, 4) }), `books-${p.id}`);
-  const lines = useLoad(() => api.get('/api/ledger', { property_id: p.id, sort: 'date', dir: 'desc', limit: 2000 }), p.id);
-  const fromFa = (books.data?.connected || []).some((c) => c.entity_id === p.entity_id);
-  const rows = (lines.data || []).filter((l) => !fromFa || l.source === 'freeagent' || l.entity_id !== p.entity_id);
+  const {period,picker} = useFinancePeriod();
+  const books = useBooks({property_id:p.id,detail:'property'},period);
+  if(books.loading) return <Loading/>;
+  if(books.error) return <ErrorNotice error={books.error} onRetry={books.reload}/>;
+  const rows = books.data.lines || [];
+  const fromFa = books.data.connected.some(c=>c.entity_id===p.entity_id);
   const mine = books.data?.properties?.find((x) => x.property_id === p.id) || { income: 0, costs: 0 };
   const capital = rows.filter((l) => l.capital_or_revenue === 'capital').reduce((t, l) => t - l.amount, 0);
   return (
     <div className="space-y-3 sm:space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">{picker} {period.from} to {period.to}</div>
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label={`Income ${year.label}`} value={money(mine.income)} />
-        <Stat label={`Running costs ${year.label}`} value={money(mine.costs)} />
-        <Stat label="Capital spent (all time)" value={money(capital)} hint="Adds to the base cost for capital gains" />
+        <Stat label={`Income ${period.label}`} value={money(mine.income)} />
+        <Stat label={`Running costs ${period.label}`} value={money(mine.costs)} />
+        <Stat label="Capital spent this period" value={money(capital)} hint="Adds to the base cost for capital gains" />
       </div>
       <Card padded={false}>
         <TableHeader title="Money in and out" subtitle={fromFa ? 'From FreeAgent. Change lines there.' : 'From posted agent statements. Connect FreeAgent in Settings to use your books.'} />
-        <Table rows={rows} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">{fromFa ? 'No FreeAgent lines on this property. Link it to its FreeAgent property or project in Settings › FreeAgent.' : 'Nothing recorded yet.'}</p>}
+        <Table rows={rows} empty={<p className="px-3 sm:px-4 pb-5 text-sm text-muted">{fromFa ? 'No FreeAgent lines in this period. Try another period. Link it to its FreeAgent property or project in Settings › FreeAgent.' : 'No entries for this period.'}</p>}
           columns={[
             { key: 'date', label: 'Date', render: (l) => dayMonth(l.date) },
             { key: 'category', label: 'Category' },
             { key: 'description', label: 'Description' },
             { key: 'capital_or_revenue', label: 'Type', render: (l) => (l.capital_or_revenue === 'capital' ? <Tag>capital</Tag> : '—') },
             { key: 'entity_id', label: 'Booked to', render: (l) => <EntityChip id={l.entity_id} /> },
-            { key: 'amount', label: 'Amount', align: 'right', render: (l) => <span className={l.amount < 0 ? 'text-ink' : 'text-teal'}>{money(l.amount)}</span> },
+            { key: 'amount', label: 'Amount', align: 'right', render: (l) => <span className={l.amount < 0 ? 'text-ink' : 'text-brand'}>{money(l.amount)}</span> },
           ]} />
       </Card>
     </div>

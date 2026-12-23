@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../state/store.jsx';
 import { money } from '../fields.js';
-import { Button, Modal, Segmented, Select, Tag, TextInput, cx } from '../../components/ui.jsx';
+import { Button, Modal, Segmented, Select, Tag, TextInput, cx, Chip, IconButton, Heading, Picker } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
 import { api, serverConfigured, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { entityFilter, useSession } from '../session.jsx';
 import { RefurbHistoryCard } from './ReviewPage.jsx';
-import { EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty } from '../components.jsx';
+import { EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, SectionEmpty, ActionsMenu } from '../components.jsx';
 import { dayMonth, daysUntil, todayIso } from '../format.js';
 import GanttChart from '../components/GanttChart.jsx';
 import TaskEditorModal from '../components/TaskEditorModal.jsx';
@@ -26,7 +26,7 @@ const COLUMN_TINTS = [
   'bg-amber-50/50 border-amber-200/70',
   'bg-emerald-50/50 border-emerald-200/70',
   'bg-sky-50/50 border-sky-200/70',
-  'bg-teal-50/50 border-teal-200/70',
+  'bg-brand-50/50 border-brand-200/70',
   'bg-rose-50/50 border-rose-200/70',
 ];
 
@@ -119,7 +119,6 @@ function Projects() {
     }
   };
   const [columns, setColumns] = useState(() => readLocalColumns());
-  const [colMenu, setColMenu] = useState(null);
   const [colModal, setColModal] = useState(null); // { mode: 'add' | 'rename', col?: {id,label}, label: '' }
   const [dragProjectId, setDragProjectId] = useState(null);
   const [overColId, setOverColId] = useState(null);
@@ -265,7 +264,7 @@ function Projects() {
     });
 
   return (
-    <div className="w-full" onClick={() => setColMenu(null)}>
+    <div className="w-full">
       <PageHeader
         title="Projects"
         actions={
@@ -277,17 +276,17 @@ function Projects() {
               onChange={setView}
               options={[
                 { value: 'list', label: 'List' },
-                { value: 'kanban', label: 'Kanban' },
+                { value: 'kanban', label: 'Board' },
                 { value: 'calendar', label: 'Calendar' },
                 { value: 'gantt', label: 'Gantt' },
               ]}
             />
             {view === 'kanban' && session.isOwner && (
               <Button size="sm" onClick={() => setColModal({ mode: 'add', label: '' })}>
-                + Column
+                Add column
               </Button>
             )}
-            {writable.length > 0 && <Button size="sm" variant="primary" onClick={() => setAdding(true)}>+ New project</Button>}
+            {writable.length > 0 && <Button size="sm" variant="primary" onClick={() => setAdding(true)}>New project</Button>}
           </>
         }
       />
@@ -295,18 +294,12 @@ function Projects() {
       {types.length > 1 && (
         <div className="no-scrollbar mb-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Project type">
           {['', ...types].map((t) => (
-            <button
+            <Chip active={type === t}
               key={t || 'all'}
-              type="button"
-              aria-pressed={type === t}
               onClick={() => setType(t)}
-              className={cx(
-                'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition',
-                type === t ? 'border-teal/40 bg-teal-soft text-teal' : 'border-line bg-white text-muted hover:text-ink',
-              )}
             >
               {t || 'All'}
-            </button>
+            </Chip>
           ))}
         </div>
       )}
@@ -331,15 +324,15 @@ function Projects() {
               <div
                 key={p.id}
                 onClick={() => navigate(`/project/${p.id}`)}
-                className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5 shadow-card transition hover:border-teal/40 hover:shadow-card-hover"
+                className="panel flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 transition hover:border-brand/40 hover:shadow-card-hover"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="truncate text-sm font-semibold text-ink">{p.name}</h3>
-                    {colLabel && <Tag tone={pct === 100 ? 'success' : 'neutral'} className="px-1.5 py-0 text-[10.5px]">{colLabel}</Tag>}
+                    <Heading className="truncate">{p.name}</Heading>
+                    {colLabel && <Tag tone={pct === 100 ? 'success' : 'neutral'}>{colLabel}</Tag>}
                     {p.entity_id && <EntityChip id={p.entity_id} />}
                     {prog.behind > 0 && (
-                      <Tag tone="warning" className="px-1.5 py-0 text-[10px] tabular-nums">{prog.behind}d behind</Tag>
+                      <Tag tone="warning" className="tabular-nums">{prog.behind}d behind</Tag>
                     )}
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
@@ -356,7 +349,7 @@ function Projects() {
                   <div className="flex items-center gap-2">
                     <div className="h-1.5 w-24 overflow-hidden rounded-full bg-paper ring-1 ring-inset ring-line/60">
                       <div
-                        className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-teal')}
+                        className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-brand')}
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -367,9 +360,9 @@ function Projects() {
                   <a
                     href={`#/tasks/${p.id}`}
                     onClick={(e) => e.stopPropagation()}
-                    className="text-xs font-medium text-teal hover:underline"
+                    className="text-xs font-medium text-brand hover:underline"
                   >
-                    Tasks →
+                    Tasks
                   </a>
                 </div>
               </div>
@@ -400,84 +393,25 @@ function Projects() {
                   if (proj) moveProjectToColumn(proj, col);
                 }}
                 className={cx(
-                  'relative flex min-w-[240px] flex-1 flex-col rounded-xl border p-2.5 transition-colors',
-                  isOver ? 'border-teal bg-teal-soft/50 ring-1 ring-teal/30' : tint,
+                  'relative flex min-w-[240px] flex-1 flex-col rounded-lg border p-2.5 transition-colors',
+                  isOver ? 'border-brand bg-brand-soft/50 ring-1 ring-brand/30' : tint,
                 )}
               >
                 <header className="mb-2 flex items-center justify-between gap-1.5 px-0.5">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <h2 className="truncate text-xs font-semibold uppercase tracking-wide text-ink">{col.label}</h2>
-                    <Tag tone={col.id === 'done' ? 'success' : 'neutral'} className="px-1.5 py-0 text-[10.5px] tabular-nums">
+                    <Heading as="h2" size="label" className="truncate">{col.label}</Heading>
+                    <Tag tone={col.id === 'done' ? 'success' : 'neutral'} className="tabular-nums">
                       {colCards.length}
                     </Tag>
                   </div>
                   {session.isOwner && (
-                    <button
-                      type="button"
-                      aria-label={`Column options for ${col.label}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setColMenu(colMenu === col.id ? null : col.id);
-                      }}
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-white/80 hover:text-ink"
-                    >
-                      ⋯
-                    </button>
-                  )}
-                  {colMenu === col.id && (
-                    <div
-                      role="menu"
-                      onClick={(e) => e.stopPropagation()}
-                      className="absolute right-2 top-8 z-20 w-40 rounded-xl border border-line bg-white py-1 text-[13px] shadow-float"
-                    >
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setColMenu(null);
-                          setColModal({ mode: 'rename', col, label: col.label });
-                        }}
-                        className="block w-full px-3 py-1.5 text-left text-ink hover:bg-paper"
-                      >
-                        Rename
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={idx === 0}
-                        onClick={() => {
-                          setColMenu(null);
-                          shiftColumn(idx, -1);
-                        }}
-                        className="block w-full px-3 py-1.5 text-left text-ink hover:bg-paper disabled:opacity-40"
-                      >
-                        Move left
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={idx === columns.length - 1}
-                        onClick={() => {
-                          setColMenu(null);
-                          shiftColumn(idx, 1);
-                        }}
-                        className="block w-full px-3 py-1.5 text-left text-ink hover:bg-paper disabled:opacity-40"
-                      >
-                        Move right
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={columns.length <= 1}
-                        onClick={() => {
-                          setColMenu(null);
-                          removeColumn(col);
-                        }}
-                        className="block w-full px-3 py-1.5 text-left text-rose-700 hover:bg-paper disabled:opacity-40"
-                      >
-                        Remove
-                      </button>
-                    </div>
+                    <ActionsMenu icon="more" label={`Column options for ${col.label}`} items={[
+                      { label: 'Rename', onClick: () => setColModal({ mode: 'rename', col, label: col.label }) },
+                      { label: 'Move left', disabled: idx === 0, onClick: () => shiftColumn(idx, -1) },
+                      { label: 'Move right', disabled: idx === columns.length - 1, onClick: () => shiftColumn(idx, 1) },
+                      'divider',
+                      { label: 'Remove column', danger: true, disabled: columns.length <= 1, onClick: () => removeColumn(col) },
+                    ]} />
                   )}
                 </header>
                 <div className="flex flex-1 flex-col gap-2">
@@ -499,39 +433,39 @@ function Projects() {
                         }}
                         onClick={() => navigate(`/project/${p.id}`)}
                         className={cx(
-                          'w-full rounded-xl border border-line bg-white p-2.5 text-left shadow-card transition hover:border-teal/40 hover:shadow-card-hover',
+                          'panel w-full p-2.5 text-left transition hover:border-brand/40 hover:shadow-card-hover',
                           canWrite ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
                         )}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="min-w-0 text-[13px] font-semibold leading-snug text-ink">{p.name}</h3>
+                          <Heading>{p.name}</Heading>
                           {p.entity_id && <EntityChip id={p.entity_id} />}
                         </div>
                         <div className="mt-2 flex items-center gap-2">
                           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-paper ring-1 ring-inset ring-line/60">
                             <div
-                              className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-teal')}
+                              className={cx('h-full rounded-full transition-all', pct === 100 ? 'bg-emerald-600' : 'bg-brand')}
                               style={{ width: `${pct}%` }}
                             />
                           </div>
-                          <span className="shrink-0 text-[11px] font-semibold tabular-nums text-muted">
+                          <span className="shrink-0 text-2xs font-semibold tabular-nums text-muted">
                             {prog.done}/{prog.total}
                           </span>
                         </div>
                         {prog.next && (
-                          <div className="mt-1.5 flex items-center justify-between gap-2 text-[11.5px] text-muted">
+                          <div className="mt-1.5 flex items-center justify-between gap-2 text-2xs text-muted">
                             <span className="min-w-0 truncate">Next: <span className="font-medium text-ink">{prog.next.name}</span></span>
                             {prog.next.due_on && <span className="shrink-0 tabular-nums">{dayMonth(prog.next.due_on)}</span>}
                           </div>
                         )}
                         <div className="mt-2 flex items-center justify-between gap-2 border-t border-line/70 pt-1.5">
                           {prog.behind > 0 ? (
-                            <Tag tone="warning" className="px-1.5 py-0 text-[10px] tabular-nums">{prog.behind}d behind</Tag>
+                            <Tag tone="warning" className="tabular-nums">{prog.behind}d behind</Tag>
                           ) : (
-                            <span className="text-[10.5px] text-muted">{typeOf(p)}</span>
+                            <span className="text-2xs text-muted">{typeOf(p)}</span>
                           )}
                           {canWrite && (
-                            <select
+                            <Picker size="sm"
                               aria-label={`Move ${p.name} to column`}
                               value={col.id}
                               onClick={(e) => e.stopPropagation()}
@@ -539,12 +473,11 @@ function Projects() {
                                 const targetCol = columns.find((c) => c.id === e.target.value);
                                 if (targetCol) moveProjectToColumn(p, targetCol);
                               }}
-                              className="h-6 rounded border border-line bg-paper px-1 text-[11px] text-ink"
                             >
                               {columns.map((c) => (
                                 <option key={c.id} value={c.id}>{c.label}</option>
                               ))}
-                            </select>
+                            </Picker>
                           )}
                         </div>
                       </article>
@@ -702,12 +635,12 @@ export function ProjectsCalendar({ cards, onTask }) {
   }
 
   return (
-    <div className="rounded-xl border border-line bg-white p-2.5 shadow-card sm:p-3">
+    <div className="panel p-2.5 sm:p-3">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button size="sm" onClick={() => shiftMonth(-1)} aria-label="Previous month">←</Button>
-          <h2 className="min-w-[136px] text-center font-display text-sm font-semibold text-ink sm:text-[15px]">{monthLabel}</h2>
-          <Button size="sm" onClick={() => shiftMonth(1)} aria-label="Next month">→</Button>
+          <IconButton icon="left" label="Previous month" onClick={() => shiftMonth(-1)} />
+          <Heading as="h2" className="min-w-[136px] text-center">{monthLabel}</Heading>
+          <IconButton icon="right" label="Next month" onClick={() => shiftMonth(1)} />
           <Button size="sm" variant="ghost" onClick={() => setCalMonth({ year: now.getFullYear(), month: now.getMonth() })}>Today</Button>
         </div>
 
@@ -717,9 +650,9 @@ export function ProjectsCalendar({ cards, onTask }) {
               type="checkbox"
               checked={showProjects}
               onChange={(e) => setShowProjects(e.target.checked)}
-              className="h-4 w-4 accent-teal"
+              className="h-4 w-4 accent-brand"
             />
-            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-teal" aria-hidden="true" />
+            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-brand" aria-hidden="true" />
             Projects
           </label>
           <label className="flex cursor-pointer items-center gap-1.5 font-medium text-ink">
@@ -727,9 +660,9 @@ export function ProjectsCalendar({ cards, onTask }) {
               type="checkbox"
               checked={showTasks}
               onChange={(e) => setShowTasks(e.target.checked)}
-              className="h-4 w-4 accent-teal"
+              className="h-4 w-4 accent-brand"
             />
-            <span className="inline-block h-2.5 w-2.5 rounded-sm border border-amber-400 bg-lime" aria-hidden="true" />
+            <span className="inline-block h-2.5 w-2.5 rounded-sm border border-brand-bright bg-brand-bright/45" aria-hidden="true" />
             Tasks
           </label>
         </div>
@@ -742,7 +675,7 @@ export function ProjectsCalendar({ cards, onTask }) {
       ) : (
         <div className="overflow-x-auto rounded-lg border border-line">
           <div className="min-w-[640px]">
-            <div className="grid grid-cols-7 border-b border-line bg-paper/70 text-center text-[10.5px] font-semibold uppercase tracking-wide text-muted">
+            <div className="grid grid-cols-7 border-b border-line bg-paper/70 text-center text-2xs font-semibold uppercase tracking-wide text-muted">
               {WEEKDAYS.map((w) => (
                 <div key={w} className="py-1">{w}</div>
               ))}
@@ -756,20 +689,20 @@ export function ProjectsCalendar({ cards, onTask }) {
                     className={cx(
                       'min-h-[76px] border-b border-r border-line p-1 align-top sm:min-h-[88px] [&:nth-child(7n)]:border-r-0',
                       !cell.inMonth && 'bg-paper/45 text-muted/70',
-                      isToday && 'bg-teal-soft/25',
+                      isToday && 'bg-brand-soft/25',
                     )}
                   >
                     <div className="mb-0.5 flex items-center justify-between">
                       <span
                         className={cx(
-                          'inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[10.5px] font-semibold tabular-nums',
-                          isToday ? 'bg-teal text-white' : cell.inMonth ? 'text-ink' : 'text-muted',
+                          'inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-2xs font-semibold tabular-nums',
+                          isToday ? 'bg-brand text-white' : cell.inMonth ? 'text-ink' : 'text-muted',
                         )}
                       >
                         {cell.day}
                       </span>
                       {cell.items.length > 0 && (
-                        <span className="text-[10px] font-medium tabular-nums text-muted">{cell.items.length}</span>
+                        <span className="text-2xs font-medium tabular-nums text-muted">{cell.items.length}</span>
                       )}
                     </div>
                     <div className="space-y-0.5">
@@ -780,14 +713,14 @@ export function ProjectsCalendar({ cards, onTask }) {
                           title={item.title}
                           onClick={() => item.task && onTask ? onTask(item.task) : navigate(item.href)}
                           className={cx(
-                            'block w-full truncate rounded border px-1 py-0.5 text-left text-[10.5px] leading-tight transition',
+                            'block w-full truncate rounded-md border px-1 py-0.5 text-left text-2xs leading-tight transition',
                             item.kind === 'project'
-                              ? 'border-teal/30 bg-teal-soft font-medium text-teal hover:bg-teal/15'
+                              ? 'border-brand/30 bg-brand-soft font-medium text-brand hover:bg-brand/15'
                               : item.done
                                 ? 'border-line bg-paper text-muted line-through hover:bg-line/40'
                                 : item.overdue
                                   ? 'border-amber-400 bg-amber-100 font-medium text-amber-950 hover:bg-amber-200'
-                                  : 'border-lime bg-lime/45 font-medium text-ink hover:bg-lime/70',
+                                  : 'border-brand-bright bg-brand-bright/45 font-medium text-ink hover:bg-brand-bright/70',
                           )}
                         >
                           {item.label}
@@ -853,7 +786,7 @@ export function NewProjectModal({ entities, defaultEntity, onClose, onSaved, def
         <Select label="Owning entity" disabled={!!(deal?.buyerId || defaults.property_id)} value={form.entity_id} onChange={(v) => set({ entity_id: v, property_id: '' })} options={entities.map((e) => ({ value: e.id, label: e.name }))} />
         <Select label="Template" value={tplId} onChange={(v) => set({ template_id: v, team:{} })} options={[{value:'',label:defaults.investment ? 'Select template' : 'Blank project'},...(templates.data||[]).map(t=>({value:t.id,label:t.name+' (v'+t.version+')'}))]} />
         <TextInput label="Name" placeholder="12 Sample Street refurb" value={form.name} onChange={(v) => set({ name: v })} />
-        {defaults.investment && <details><summary className="cursor-pointer text-sm font-medium">Assign the purchase team</summary>
+        {defaults.investment && <details><summary className="text-sm">Assign the purchase team</summary>
           <ErrorNotice error={team.error}/>
           {roles.map(role=><Select key={role} label={role} value={form.team?.[role]||''} onChange={v=>set({team:{...form.team,[role]:v}})}
             options={[{value:'',label:'Choose later'},...(team.data||[]).map(c=>({value:c.id,label:c.name}))]}/>)}

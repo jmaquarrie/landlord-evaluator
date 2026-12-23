@@ -9,10 +9,10 @@ import { gbpK } from '../lib/format.js';
 import { navigate } from '../router.js';
 import { api, serverConfigured } from '../os/api.js';
 import { useSession } from '../os/session.jsx';
-import { confirmDialog } from '../os/ConfirmDialog.jsx';
-import { ErrorNotice } from '../os/components.jsx';
+import { confirmDialog, promptDialog } from '../os/ConfirmDialog.jsx';
+import { ErrorNotice, ActionsMenu } from '../os/components.jsx';
 import SignalTags from './SignalTags.jsx';
-import { Button, Modal, Tag, TextInput, cx } from './ui.jsx';
+import { Button, Modal, Tag, TextInput, cx, IconButton, Glyph } from './ui.jsx';
 
 const FIXED = ['Lead', 'Dropped'];
 const META_STORAGE_KEY = 'nectaros:deal_stage_meta';
@@ -23,7 +23,7 @@ const COLUMN_TINTS = [
   'bg-sky-50/50 border-sky-200/70',
   'bg-amber-50/50 border-amber-200/70',
   'bg-emerald-50/50 border-emerald-200/70',
-  'bg-teal-50/50 border-teal-200/70',
+  'bg-brand-50/50 border-brand-200/70',
   'bg-rose-50/50 border-rose-200/70',
 ];
 
@@ -54,7 +54,7 @@ function stageBadgeClass(stage) {
     return 'bg-emerald-600 text-white';
   }
   if (s.includes('refurb') || s.includes('refinanc') || s.includes('complet')) {
-    return 'bg-teal text-white';
+    return 'bg-brand text-white';
   }
   if (s.includes('view')) {
     return 'bg-amber-500 text-white';
@@ -91,14 +91,14 @@ function ScoreRing({ score, needsAppraisal, overlaid = false }) {
     : numeric >= 70
       ? '#059669'
       : numeric >= 50
-        ? '#0F8A6C'
+        ? 'rgb(var(--brand))'
         : '#E11D48';
   const textColor = needsAppraisal
     ? 'text-muted'
     : numeric >= 70
       ? 'text-emerald-700'
       : numeric >= 50
-        ? 'text-teal'
+        ? 'text-brand'
         : 'text-rose-700';
 
   return (
@@ -123,7 +123,7 @@ function ScoreRing({ score, needsAppraisal, overlaid = false }) {
           strokeDashoffset={offset}
         />
       </svg>
-      <span className={cx('absolute text-[10.5px] font-bold leading-none tabular-nums', textColor)}>
+      <span className={cx('absolute text-2xs font-bold leading-none tabular-nums', textColor)}>
         {needsAppraisal ? '—' : Math.round(numeric)}
       </span>
     </span>
@@ -141,7 +141,7 @@ function DealCard({ deal, a }) {
       draggable
       onDragStart={(e) => { e.dataTransfer.setData('text/deal', deal.id); e.dataTransfer.effectAllowed = 'move'; }}
       onClick={() => navigate(`/deal/${deal.id}`)}
-      className="group cursor-grab rounded-xl border border-line bg-white p-2.5 shadow-card transition hover:border-teal/40 hover:shadow-card-hover active:cursor-grabbing"
+      className="panel group cursor-grab p-2.5 transition hover:border-brand/40 hover:shadow-card-hover active:cursor-grabbing"
     >
       {thumb && (
         <div className="relative mb-2 h-28 w-full overflow-hidden rounded-lg bg-paper">
@@ -161,28 +161,28 @@ function DealCard({ deal, a }) {
         <a
           href={`#/deal/${deal.id}`}
           onClick={(e) => e.stopPropagation()}
-          className="line-clamp-2 text-[13px] font-semibold leading-snug text-ink group-hover:text-teal hover:underline"
+          className="line-clamp-2 text-sm font-semibold leading-snug text-ink group-hover:text-brand hover:underline"
         >
           {deal.address}
         </a>
         {!thumb && <ScoreRing score={a.score} needsAppraisal={a.needsAppraisal} />}
       </div>
-      <div className="mt-0.5 truncate text-[11px] text-muted">
+      <div className="mt-0.5 truncate text-2xs text-muted">
         {[deal.postcode, deal.beds != null && `${deal.beds} bed`, deal.baths != null && `${deal.baths} bath`, deal.propertyType].filter(Boolean).join(' · ')}
       </div>
-      <dl className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-paper/70 px-2 py-1 text-[11px]">
+      <dl className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-paper/70 px-2 py-1 text-2xs">
         <div className="min-w-0">
-          <dt className="text-[10px] font-medium text-muted">Asking</dt>
+          <dt className="text-2xs font-medium text-muted">Asking</dt>
           <dd className="truncate font-semibold tabular-nums text-ink">{gbpK(deal.askingPrice)}</dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[10px] font-medium text-muted">Left in</dt>
-          <dd className={cx('truncate font-semibold tabular-nums', !a.needsAppraisal && a.brr.moneyLeftIn <= 0 ? 'text-teal' : 'text-ink')}>
+          <dt className="text-2xs font-medium text-muted">Left in</dt>
+          <dd className={cx('truncate font-semibold tabular-nums', !a.needsAppraisal && a.brr.moneyLeftIn <= 0 ? 'text-brand' : 'text-ink')}>
             {a.needsAppraisal ? '—' : gbpK(a.brr.moneyLeftIn)}
           </dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[10px] font-medium text-muted">Cashflow</dt>
+          <dt className="text-2xs font-medium text-muted">Cashflow</dt>
           <dd className={cx('truncate font-semibold tabular-nums', !a.needsAppraisal && a.monthly < 0 ? 'text-rose-700' : 'text-ink')}>
             {a.needsAppraisal ? '—' : gbpK(a.monthly)}
           </dd>
@@ -190,10 +190,10 @@ function DealCard({ deal, a }) {
       </dl>
       {(!a.passes || deal.sample || hasSignals || directMortgage) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
-          {directMortgage && <Tag tone="info" className="px-1.5 py-0.5 text-[10px]">Direct Mortgage</Tag>}
-          {deal.sample && <Tag className="px-1.5 py-0.5 text-[10px]">Sample</Tag>}
+          {directMortgage && <Tag tone="info">Direct Mortgage</Tag>}
+          {deal.sample && <Tag>Sample</Tag>}
           {!a.passes && (
-            <Tag tone={a.needsAppraisal ? 'info' : 'warning'} className="px-1.5 py-0.5 text-[10px]">
+            <Tag tone={a.needsAppraisal ? 'info' : 'warning'}>
               {a.needsAppraisal ? 'Needs appraisal' : 'Misses buy box'}
             </Tag>
           )}
@@ -210,7 +210,6 @@ export default function DealBoard({ rows }) {
   const hasServer = serverConfigured();
   const stages = dealStages(settings);
   const [over, setOver] = useState(null);
-  const [menu, setMenu] = useState(null);
   const [folded,setFolded]=useState(()=>{
     try {return new Set(JSON.parse(localStorage.getItem('nectaros:folded-stages') || '[]'));} catch {return new Set();}
   });
@@ -303,17 +302,14 @@ export default function DealBoard({ rows }) {
   };
 
   const saveMiddle = (next) => setSettings({ stages: next.map((s) => s.trim()).filter(Boolean) });
-  const addStage = () => {
-    const name = window.prompt('Name the new stage (it goes before Dropped)');
-    if (!name?.trim()) return;
-    if (stages.includes(name.trim())) return window.alert('There is already a stage with that name.');
-    saveMiddle([...middle, name.trim()]);
+  const taken = (name) => stages.includes(name) && 'There is already a stage with that name.';
+  const addStage = async () => {
+    const name = await promptDialog({ title: 'New stage', label: 'Stage name', hint: 'It goes before Dropped.', confirmLabel: 'Add stage', validate: taken });
+    if (name) saveMiddle([...middle, name]);
   };
-  const rename = (s) => {
-    const name = window.prompt(`Rename "${s}" to`, s);
-    if (!name?.trim() || name.trim() === s) return;
-    const nextName = name.trim();
-    if (stages.includes(nextName)) return window.alert('There is already a stage with that name.');
+  const rename = async (s) => {
+    const nextName = await promptDialog({ title: `Rename ${s}`, label: 'Stage name', value: s, confirmLabel: 'Rename', validate: (name) => name !== s && taken(name) });
+    if (!nextName || nextName === s) return;
     saveMiddle(middle.map((x) => (x === s ? nextName : x)));
     for (const d of deals.filter((x) => x.stage === s)) updateDeal(d.id, { stage: nextName });
     if (stageMeta[s]) {
@@ -358,7 +354,7 @@ export default function DealBoard({ rows }) {
   };
 
   return (
-    <div className="-mx-1 snap-x snap-mandatory overflow-x-auto pb-2" onClick={() => setMenu(null)}>
+    <div className="-mx-1 snap-x snap-mandatory overflow-x-auto pb-2">
       <div className="flex min-w-max gap-2.5 px-1">
         {stages.map((stage, idx) => {
           const meta = {closed:closedByDefault(stage), won:stage==='Refinanced', ...stageMeta?.[stage]};
@@ -368,8 +364,8 @@ export default function DealBoard({ rows }) {
             return !meta.closed || !(Date.parse(entered)<Date.now()-14*86400000);
           });
           if(folded.has(stage)) return <button key={stage} aria-expanded="false" onClick={()=>fold(stage)}
-            className="flex w-10 shrink-0 flex-col items-center gap-3 rounded-xl border border-line bg-white py-3 text-xs font-semibold">
-            <span>›</span><span className="[writing-mode:vertical-rl]">{stage} · {cards.length}</span>
+            className="panel-inset flex w-10 shrink-0 flex-col items-center gap-3 py-3 text-xs font-semibold">
+            <Glyph name="right" /><span className="[writing-mode:vertical-rl]">{stage} · {cards.length}</span>
           </button>;
           const asking = cards.reduce((t, r) => t + (Number(r.deal.askingPrice) || 0), 0);
           const editable = !FIXED.includes(stage);
@@ -383,60 +379,49 @@ export default function DealBoard({ rows }) {
               onDragLeave={() => setOver((o) => (o === stage ? null : o))}
               onDrop={(e) => drop(e, stage)}
               className={cx(
-                'flex w-[252px] shrink-0 snap-start flex-col rounded-xl border transition-colors',
-                over === stage ? 'border-teal bg-teal-soft/50 ring-1 ring-teal/30' : tint,
+                'flex w-[252px] shrink-0 snap-start flex-col rounded-lg border transition-colors',
+                over === stage ? 'border-brand bg-brand-soft/50 ring-1 ring-brand/30' : tint,
               )}
             >
               <header className="relative flex items-start justify-between gap-1.5 border-b border-line/70 px-2.5 py-2">
-                <button aria-label={'Collapse '+stage} aria-expanded="true" onClick={()=>fold(stage)} className="px-1 text-lg leading-5">‹</button>
+                <IconButton icon="left" label={'Collapse '+stage}  aria-expanded="true" onClick={()=>fold(stage)} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1">
-                    <h3 className={cx('inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
+                    <h3 className={cx('inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-2xs font-bold uppercase tracking-wider leading-tight', stageBadgeClass(stage))}>
                       <span className="truncate">{stage}</span>
                       <span className="tabular-nums opacity-90">({cards.length})</span>
                     </h3>
                     {hasPct && (
                       <span
                         title={`${meta.completionPct}% completion`}
-                        className="inline-flex h-5 shrink-0 items-center rounded-full border border-line bg-white/90 px-1.5 text-[10px] font-semibold tabular-nums text-ink"
+                        className="chip shrink-0 border border-line bg-white/90 tabular-nums text-ink"
                       >
                         {meta.completionPct}%
                       </span>
                     )}
                     {meta?.won && (
-                      <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-emerald-100 px-1.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-500/25">
+                      <span className="chip shrink-0 bg-emerald-100 text-emerald-800 ring-1 ring-inset ring-emerald-500/25">
                         Won
                       </span>
                     )}
                     {meta?.closed && (
-                      <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-slate-200/80 px-1.5 text-[10px] font-semibold text-slate-700">
+                      <span className="chip shrink-0 bg-slate-200/80 text-slate-700">
                         Closed
                       </span>
                     )}
                   </div>
-                  <div className="mt-1 text-[11px] font-medium tabular-nums text-muted">{asking ? `${gbpK(asking)} asking` : '\u00a0'}</div>
+                  <div className="mt-1 text-2xs font-medium tabular-nums text-muted">{asking ? `${gbpK(asking)} asking` : '\u00a0'}</div>
                 </div>
-                <button
-                  type="button"
-                  aria-label={`Stage options for ${stage}`}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-white/80 hover:text-ink"
-                  onClick={(e) => { e.stopPropagation(); setMenu(menu === stage ? null : stage); }}
-                >
-                  ⋯
-                </button>
-                {menu === stage && (
-                  <div role="menu" className="absolute right-2 top-8 z-20 w-44 rounded-xl border border-line bg-white py-1 text-[13px] shadow-float" onClick={(e) => e.stopPropagation()}>
-                    <MenuItem onClick={() => { setMenu(null); openColumnSettings(stage); }}>Column settings</MenuItem>
-                    {editable && (
-                      <>
-                        <MenuItem onClick={() => { setMenu(null); rename(stage); }}>Rename</MenuItem>
-                        <MenuItem disabled={middle.indexOf(stage) === 0} onClick={() => { setMenu(null); move(stage, -1); }}>Move left</MenuItem>
-                        <MenuItem disabled={middle.indexOf(stage) === middle.length - 1} onClick={() => { setMenu(null); move(stage, 1); }}>Move right</MenuItem>
-                        <MenuItem danger onClick={() => { setMenu(null); remove(stage); }}>Remove stage</MenuItem>
-                      </>
-                    )}
-                  </div>
-                )}
+                <ActionsMenu icon="more" label={`Stage options for ${stage}`} items={[
+                  { label: 'Column settings', onClick: () => openColumnSettings(stage) },
+                  ...(editable ? [
+                    { label: 'Rename', onClick: () => rename(stage) },
+                    { label: 'Move left', disabled: middle.indexOf(stage) === 0, onClick: () => move(stage, -1) },
+                    { label: 'Move right', disabled: middle.indexOf(stage) === middle.length - 1, onClick: () => move(stage, 1) },
+                    'divider',
+                    { label: 'Remove stage', danger: true, onClick: () => remove(stage) },
+                  ] : []),
+                ]} />
               </header>
               <div className="flex min-h-[110px] flex-1 flex-col gap-1.5 p-2">
                 {cards.map(({ deal, a }) => (
@@ -447,13 +432,7 @@ export default function DealBoard({ rows }) {
             </section>
           );
         })}
-        <button
-          type="button"
-          onClick={addStage}
-          className="flex w-[164px] shrink-0 snap-start items-start justify-center rounded-xl border border-dashed border-line bg-white/40 px-3 py-3 text-xs font-semibold text-muted transition hover:border-teal/50 hover:bg-white hover:text-ink"
-        >
-          + Add stage
-        </button>
+        <Button variant="ghost" onClick={addStage}>Add stage</Button>
       </div>
 
       {editingCol && (
@@ -486,7 +465,7 @@ export default function DealBoard({ rows }) {
             <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
               <input
                 type="checkbox"
-                className="h-4 w-4 accent-teal"
+                className="h-4 w-4 accent-brand"
                 checked={colForm.closed}
                 onChange={(e) => setColForm((f) => ({ ...f, closed: e.target.checked }))}
               />
@@ -500,7 +479,7 @@ export default function DealBoard({ rows }) {
             <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
               <input
                 type="checkbox"
-                className="h-4 w-4 accent-teal"
+                className="h-4 w-4 accent-brand"
                 checked={colForm.won}
                 onChange={(e) => setColForm((f) => ({ ...f, won: e.target.checked }))}
               />
@@ -513,19 +492,5 @@ export default function DealBoard({ rows }) {
         </Modal>
       )}
     </div>
-  );
-}
-
-function MenuItem({ children, onClick, disabled, danger }) {
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      disabled={disabled}
-      onClick={onClick}
-      className={cx('block w-full px-3 py-1.5 text-left transition hover:bg-paper disabled:opacity-40', danger ? 'text-rose-700' : 'text-ink')}
-    >
-      {children}
-    </button>
   );
 }

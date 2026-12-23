@@ -1,8 +1,8 @@
 // Task rows of one project that can be dragged up or down, the same way as rows on the Gantt chart:
-// a task moves among those under the same parent, takes its subtasks with it, and a teal slot marks
+// a task moves among those under the same parent, takes its subtasks with it, and an orange slot marks
 // where it will land. The order is shared with the Gantt chart (task.data.ganttOrder).
 import { useRef, useState } from 'react';
-import { cx } from '../../components/ui.jsx';
+import { cx, Glyph } from '../../components/ui.jsx';
 import { rankOf, reorderRanks } from '../../lib/reorder.js';
 import { measure, useDragSort } from '../useDragSort.js';
 
@@ -79,7 +79,7 @@ export default function SortableTaskRows({ rows, canMove, onUpdateTask, onError,
 
   return (
     <div ref={box} className={cx('relative', drag && 'select-none')}>
-      {slot && <div aria-hidden="true" data-drop-slot className="pointer-events-none absolute inset-x-0 border-y-2 border-teal bg-teal-soft" style={slot} />}
+      {slot && <div aria-hidden="true" data-drop-slot className="pointer-events-none absolute inset-x-0 border-y-2 border-brand bg-brand-soft" style={slot} />}
       {rows.map((row) => {
         const { task } = row;
         const mine = held.has(task.id);
@@ -89,7 +89,7 @@ export default function SortableTaskRows({ rows, canMove, onUpdateTask, onError,
             data-task-row={task.id}
             style={drag ? { transform: `translateY(${moved.get(task.id) || 0}px)` } : undefined}
             className={cx(rowClass, drag
-              ? mine ? 'relative z-10 bg-white/95 shadow-float ring-1 ring-teal' : 'relative bg-white transition-transform duration-150'
+              ? mine ? 'relative z-10 bg-white/95 shadow-float ring-1 ring-brand' : 'relative bg-white transition-transform duration-150'
               : 'hover:bg-paper/40')}
           >
             {renderRow(row, canMove ? (
@@ -98,10 +98,10 @@ export default function SortableTaskRows({ rows, canMove, onUpdateTask, onError,
                 aria-label={`Move ${task.name}`}
                 title="Drag to move this task (or use the up and down keys)"
                 disabled={saving}
-                className={cx('-ml-1.5 shrink-0 touch-none rounded px-1 text-muted hover:text-ink', mine ? 'cursor-grabbing text-teal' : 'cursor-grab')}
+                className={cx('-ml-1.5 shrink-0 touch-none rounded-md px-1 text-muted hover:text-ink', mine ? 'cursor-grabbing text-brand' : 'cursor-grab')}
                 onKeyDown={(e) => nudge(e, task)}
                 onPointerDown={(e) => start(e, task)}
-              >⠿</button>
+              ><Glyph name="grip" /></button>
             ) : null)}
           </div>
         );

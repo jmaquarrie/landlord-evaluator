@@ -1,7 +1,7 @@
 // Deals > Rents: asking rents from to-let alert emails (or typed in), and the estimate the
 // digest uses for each postcode sector and bed count. Server: server/src/domain/listings.js.
 import { useState } from 'react';
-import { Button, Card, Tag } from '../../components/ui.jsx';
+import { Button, Card, Tag, Input, Picker } from '../../components/ui.jsx';
 import { api } from '../api.js';
 import { RequireServer } from '../components.jsx';
 import { RecordSection } from '../records.jsx';
@@ -152,8 +152,8 @@ function Rents() {
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs text-muted">
             Postcode or prefix
-            <input
-              className="mt-1 block h-9 w-48 rounded-lg border border-line bg-white px-2 text-sm text-ink uppercase"
+            <Input
+              className="mt-1 block w-48 uppercase"
               placeholder="FY3, FY3 7, or FY3 7AA"
               value={q.postcode}
               onChange={(e) => setQ({ ...q, postcode: e.target.value })}
@@ -161,18 +161,18 @@ function Rents() {
           </label>
           <label className="text-xs text-muted">
             Bedrooms
-            <input
+            <Input
               inputMode="numeric"
               placeholder="Any"
-              className="mt-1 block h-9 w-24 rounded-lg border border-line bg-white px-2 text-sm text-ink"
+              className="mt-1 block w-24"
               value={q.beds}
               onChange={(e) => setQ({ ...q, beds: e.target.value.replace(/[^0-9]/g, '') })}
             />
           </label>
           <label className="text-xs text-muted">
             Property type
-            <select
-              className="mt-1 block h-9 rounded-lg border border-line bg-white px-2 text-sm text-ink"
+            <Picker
+              className="mt-1 block"
               value={q.propertyType}
               onChange={(e) => setQ({ ...q, propertyType: e.target.value })}
             >
@@ -182,7 +182,7 @@ function Rents() {
               <option value="detached">Detached</option>
               <option value="flat">Flat</option>
               <option value="bungalow">Bungalow</option>
-            </select>
+            </Picker>
           </label>
           <Button onClick={look} disabled={!q.postcode.trim()}>
             Check saved rents
@@ -229,7 +229,7 @@ function Rents() {
             <p className="mt-1 text-xs text-muted">
               Area: {[pub.location?.district, pub.location?.region, pub.location?.country].filter(Boolean).join(', ') || pub.postcode} ·{' '}
               {pub.benchmarkSource} ({pub.period}).{' '}
-              <a className="text-teal underline" href={pub.referenceUrl} target="_blank" rel="noreferrer">
+              <a className="text-brand underline" href={pub.referenceUrl} target="_blank" rel="noreferrer">
                 ONS bulletin ↗
               </a>
             </p>
@@ -259,7 +259,7 @@ function Rents() {
             render: (r) =>
               r.url ? (
                 <a
-                  className="text-teal underline"
+                  className="text-brand underline"
                   href={r.url}
                   target="_blank"
                   rel="noreferrer noopener"

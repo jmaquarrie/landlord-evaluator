@@ -6,6 +6,7 @@ import { parseAst } from 'rollup/parseAst';
 import { describe, expect, it } from 'vitest';
 
 const GLOBALS = new Set([
+  'createImageBitmap',
   'Array', 'Object', 'String', 'Number', 'Boolean', 'Symbol', 'BigInt', 'Math', 'Date', 'RegExp', 'Error',
   'TypeError', 'RangeError', 'SyntaxError', 'JSON', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Promise', 'Proxy',
   'Reflect', 'Intl', 'URL', 'URLSearchParams', 'Blob', 'File', 'FileReader', 'FormData', 'Headers', 'Request',

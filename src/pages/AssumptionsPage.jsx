@@ -4,8 +4,8 @@ import { requiredIcr } from '../lib/finance/deal.js';
 import { marginalRate } from '../lib/finance/tax.js';
 import { pct } from '../lib/format.js';
 import { PageHeader } from '../os/components.jsx';
-import { confirmDialog } from '../os/ConfirmDialog.jsx';
-import { Button, Card, NumberInput, Segmented, Select, Tag, TextInput, Toggle } from '../components/ui.jsx';
+import { confirmDialog, noticeDialog } from '../os/ConfirmDialog.jsx';
+import { Button, Card, NumberInput, Segmented, Select, Tag, TextInput, Toggle, IconButton } from '../components/ui.jsx';
 
 function Section({ title, info, children }) {
   return (
@@ -29,21 +29,19 @@ export function BuyBoxPage() {
           <div className="flex flex-wrap items-center gap-1.5">
             {buyBox.areas.length ? (
               buyBox.areas.map((s) => (
-                <button key={s} type="button" onClick={() => setBuyBox({ areas: buyBox.areas.filter((x) => x !== s) })} className="rounded-md bg-teal-soft px-2 py-1 text-xs font-medium text-teal hover:bg-teal-soft">
-                  {s} ✕
-                </button>
+                <Tag key={s} tone="accent">{s}<IconButton label={`Remove ${s}`} onClick={() => setBuyBox({ areas: buyBox.areas.filter((x) => x !== s) })} /></Tag>
               ))
             ) : (
               <span className="text-sm text-muted">Any area.</span>
             )}
-            <a href="#/areas" className="ml-1 text-xs font-medium text-teal hover:underline">
+            <a href="#/areas" className="ml-1 text-xs font-medium text-brand hover:underline">
               Add from Area finder
             </a>
           </div>
         </div>
       </Section>
 
-      <a className="inline-block text-sm text-teal underline" href="#/deals">Review the pipeline →</a>
+      <a className="inline-block text-sm text-brand underline" href="#/deals">Review the pipeline</a>
     </div>
   );
 }
@@ -78,7 +76,7 @@ export default function AssumptionsPage() {
         danger: true,
       })) store.replaceAll(data);
     } catch (e) {
-      window.alert(`That file couldn't be read: ${e.message}`);
+      noticeDialog({ title: "That file couldn't be read", message: e.message });
     }
   };
 
@@ -140,7 +138,7 @@ export default function AssumptionsPage() {
                 ))}
                 {owners.length < 4 && (
                   <Button size="sm" onClick={() => set('buyer', { owners: [...owners, { name: `Owner ${owners.length + 1}`, income: 30000, share: 0.5 }] })}>
-                    + Add owner
+                    Add owner
                   </Button>
                 )}
               </div>
@@ -240,7 +238,7 @@ function ServerSync() {
     <Card title="Server sync" info="Keep deals on your own server and use them on any device.">
       <p className="text-sm text-muted">
         {server.url ? `Connected: ${server.status === 'synced' ? 'synced' : server.status}.` : 'Not connected: deals are saved in this browser only.'}{' '}
-        <a href="#/settings/server" className="font-medium text-teal underline">Server settings</a>
+        <a href="#/settings/server" className="font-medium text-brand underline">Server settings</a>
       </p>
     </Card>
   );

@@ -3,12 +3,13 @@
 // with hide-only dismissal and relevant per-item actions.
 import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Tag, cx } from '../../components/ui.jsx';
+import { Button, Tag, cx, TextButton, Segmented, IconButton, Heading } from '../../components/ui.jsx';
 import { formatNotificationTime } from '../../lib/notifications.js';
 import { navigate } from '../../router.js';
 import { api } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
 import { addDays, todayIso } from '../format.js';
+import { listenForAlerts } from '../push.js';
 import { entityFilter, useSession } from '../session.jsx';
 
 const CreateTaskModal = lazy(() => import('./CallsInbox.jsx').then((m) => ({ default: m.CreateTaskModal })));
@@ -24,7 +25,7 @@ function TypeIcon({ type, tone }) {
       : tone === 'warning'
         ? 'bg-amber-100 text-amber-800'
         : tone === 'accent'
-          ? 'bg-teal-soft text-teal'
+          ? 'bg-brand-soft text-brand'
           : 'bg-paper text-muted';
 
   let path;
@@ -117,6 +118,7 @@ export function NotificationCenterProvider({ children }) {
   const [error, setError] = useState(null);
   const entityId = entityFilter(session).entity_id || null;
   const reqIdRef = useRef(0);
+  useEffect(listenForAlerts, []);
 
   const load = useCallback(async ({ includeDismissed = showDismissed, silent = false } = {}) => {
     if (session.status !== 'ready') {
@@ -237,12 +239,12 @@ export function NotificationBellButton({ mobile = false }) {
       className={cx(
         'relative flex items-center justify-center rounded-lg transition',
         mobile
-          ? cx('h-9 w-9 text-white hover:bg-white/10', nc.open && 'bg-white/10 text-lime')
+          ? cx('h-9 w-9 text-white hover:bg-white/10', nc.open && 'bg-white/10 text-brand-bright')
           : cx(
               'h-8 w-8 border shadow-card',
               nc.open
-                ? 'border-teal/40 bg-teal-soft text-teal'
-                : 'border-line bg-white text-muted hover:border-teal/40 hover:bg-paper hover:text-ink',
+                ? 'border-brand/40 bg-brand-soft text-brand'
+                : 'border-line bg-white text-muted hover:border-brand/40 hover:bg-paper hover:text-ink',
             ),
       )}
     >
@@ -263,7 +265,7 @@ export function NotificationBellButton({ mobile = false }) {
         <span
           aria-hidden="true"
           className={cx(
-            'absolute -right-1 -top-1 flex min-w-[17px] items-center justify-center rounded-full px-1 text-[10px] font-bold leading-[17px] text-white tabular-nums ring-2',
+            'absolute -right-1 -top-1 flex min-w-[17px] items-center justify-center rounded-full px-1 text-2xs font-bold leading-[17px] text-white tabular-nums ring-2',
             mobile ? 'ring-ink' : 'ring-white',
             urgent > 0 ? 'bg-rose-600' : 'bg-amber-500',
           )}
@@ -424,6 +426,8 @@ export function NotificationCenterPanel() {
         });
         if (res?.status === 'failed') {
           setActionError(new Error(res.result?.error || 'The approved action failed. Check approval history.'));
+        } else if (res?.payload?.action === 'place_call' && res.result?.simulated) {
+          setActionError(new Error('Nobody was rung. Calls are set to simulated in Settings › Recipes.'));
         }
         window.dispatchEvent(new Event('nectar:approvals'));
       } else if (action.id === 'email_done') {
@@ -475,111 +479,44 @@ export function NotificationCenterPanel() {
           <div className="flex items-center justify-between gap-2 border-b border-line bg-white px-4 py-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="font-display text-base font-bold tracking-tight text-ink">
+                <Heading as="h2" size="title">
                   Notifications
-                </h2>
+                </Heading>
                 {total > 0 && (
-                  <Tag tone={nc.data?.urgentCount > 0 ? 'danger' : 'warning'} className="tabular-nums">
+                  <Tag tone={nc.data?.urgentCount> 0 ? 'danger' : 'warning'} className="tabular-nums">
                     {total}
                   </Tag>
                 )}
               </div>
-              <p className="mt-0.5 truncate text-[11.5px] text-muted">
+              <p className="mt-0.5 truncate text-2xs text-muted">
                 Most recent first{session.entity ? ` · ${session.entity.name}` : ''}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1">
               {session.status === 'ready' && (
-                <button
-                  type="button"
-                  onClick={() => nc.reload()}
-                  disabled={nc.loading}
-                  aria-label="Refresh notifications"
-                  title="Refresh"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-muted transition hover:bg-paper hover:text-ink disabled:opacity-50"
-                >
-                  <svg viewBox="0 0 24 24" className={cx('h-4 w-4', nc.loading && 'animate-spin')} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M21 12a9 9 0 1 1-2.6-6.4L21 8" />
-                    <path d="M21 3v5h-5" />
-                  </svg>
-                </button>
+                <IconButton boxed icon="refresh" label="Refresh notifications" busy={nc.loading} disabled={nc.loading} onClick={() => nc.reload()} />
               )}
-              <button
-                type="button"
-                onClick={() => go('/settings/notifications')}
-                aria-label="Notification settings"
-                title="Notification settings"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-muted transition hover:bg-paper hover:text-ink"
-              >
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
-                  <circle cx="16" cy="6" r="2" />
-                  <circle cx="10" cy="12" r="2" />
-                  <circle cx="18" cy="18" r="2" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                onClick={nc.close}
-                aria-label="Close notifications"
-                title="Close (Esc)"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-muted transition hover:bg-paper hover:text-ink"
-              >
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                  <path d="M6 6l12 12M18 6 6 18" />
-                </svg>
-              </button>
+              <IconButton boxed icon="settings" label="Notification settings" onClick={() => go('/settings/notifications')} />
+              <IconButton label="Close notifications" onClick={nc.close} />
             </div>
           </div>
 
           {/* Filter & bulk bar */}
           {session.status === 'ready' && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white/80 px-4 py-2 text-xs">
-              <div className="inline-flex rounded-lg border border-line bg-paper p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setFilterMode('all')}
-                  className={cx(
-                    'rounded-md px-2.5 py-1 font-medium transition',
-                    filterMode === 'all' ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink',
-                  )}
-                >
-                  All ({total})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterMode('urgent')}
-                  className={cx(
-                    'rounded-md px-2.5 py-1 font-medium transition',
-                    filterMode === 'urgent' ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink',
-                  )}
-                >
-                  Urgent
-                </button>
-              </div>
+              <Segmented size="sm" label="Show" value={filterMode} onChange={setFilterMode} options={[{ value: 'all', label: `All (${total})` }, { value: 'urgent', label: 'Urgent' }]} />
               <div className="flex items-center gap-2">
                 {dismissedCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => nc.setShowDismissed((v) => !v)}
-                    className={cx(
-                      'font-medium transition hover:underline',
-                      nc.showDismissed ? 'text-teal' : 'text-muted hover:text-ink',
-                    )}
-                  >
-                    {nc.showDismissed ? 'Hide dismissed' : `Show dismissed (${dismissedCount})`}
-                  </button>
+                  <TextButton tone="muted" onClick={() => nc.setShowDismissed((v) => !v)}>{nc.showDismissed ? 'Hide dismissed' : `Show dismissed (${dismissedCount})`}</TextButton>
                 )}
                 {visibleItems.some((i) => !i.dismissed) && (
-                  <button
-                    type="button"
+                  <TextButton tone="muted"
                     onClick={dismissAllVisible}
                     disabled={busyKey === 'dismiss-all'}
                     title="Hide all currently shown notifications without changing underlying records"
-                    className="font-medium text-muted transition hover:text-ink hover:underline disabled:opacity-50"
                   >
                     {busyKey === 'dismiss-all' ? 'Hiding…' : 'Dismiss all'}
-                  </button>
+                  </TextButton>
                 )}
               </div>
             </div>
@@ -600,23 +537,21 @@ export function NotificationCenterPanel() {
             {undoItem && (
               <div
                 role="status"
-                className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-teal/25 bg-teal-soft px-3 py-2 text-xs text-ink"
+                className="mb-2.5 flex items-center justify-between gap-2 rounded-lg border border-brand/25 bg-brand-soft px-3 py-2 text-xs text-ink"
               >
                 <span className="min-w-0 truncate">
                   Dismissed from notifications (record unchanged).
                 </span>
-                <button
-                  type="button"
-                  onClick={() => restoreOne(undoItem.id)}
-                  className="shrink-0 font-semibold text-teal hover:underline"
+                <TextButton
+                  onClick={() => restoreOne(undoItem.id)} className="shrink-0"
                 >
                   Undo
-                </button>
+                </TextButton>
               </div>
             )}
 
             {session.status !== 'ready' ? (
-              <div className="rounded-xl border border-line bg-white p-4 text-sm shadow-card">
+              <div className="panel p-4 text-sm">
                 <p className="font-semibold text-ink">Connect a server to use notifications</p>
                 <p className="mt-1 text-xs text-muted">
                   Tasks, calls, transcripts, urgent emails and approvals appear here once connected.
@@ -630,12 +565,12 @@ export function NotificationCenterPanel() {
             ) : nc.loading && !nc.data ? (
               <div className="space-y-2">
                 {[0, 1, 2].map((n) => (
-                  <div key={n} className="h-24 animate-pulse rounded-xl border border-line bg-white" />
+                  <div key={n} className="panel-inset h-24 animate-pulse" />
                 ))}
               </div>
             ) : visibleItems.length === 0 ? (
-              <div className="rounded-xl border border-line bg-white px-4 py-8 text-center shadow-card">
-                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-teal-soft text-teal">
+              <div className="panel px-4 py-8 text-center">
+                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-brand-soft text-brand">
                   <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="m5 13 4 4L19 7" />
                   </svg>
@@ -649,13 +584,11 @@ export function NotificationCenterPanel() {
                     : 'Nothing needs your attention right now.'}
                 </p>
                 {dismissedCount > 0 && !nc.showDismissed && (
-                  <button
-                    type="button"
-                    onClick={() => nc.setShowDismissed(true)}
-                    className="mt-3 text-xs font-medium text-teal hover:underline"
+                  <TextButton
+                    onClick={() => nc.setShowDismissed(true)} className="mt-3"
                   >
                     Show {dismissedCount} dismissed item{dismissedCount === 1 ? '' : 's'}
-                  </button>
+                  </TextButton>
                 )}
               </div>
             ) : (
@@ -692,32 +625,19 @@ export function NotificationCenterPanel() {
                               <time
                                 dateTime={item.occurred_at}
                                 title={item.occurred_at ? new Date(item.occurred_at).toLocaleString('en-GB') : ''}
-                                className="text-[11px] tabular-nums text-muted"
+                                className="text-2xs tabular-nums text-muted"
                               >
                                 {formatNotificationTime(item.occurred_at)}
                               </time>
                               {!item.dismissed ? (
-                                <button
-                                  type="button"
-                                  disabled={Boolean(busyKey)}
-                                  onClick={() => dismissOne(item)}
-                                  aria-label={`Dismiss ${item.title}`}
-                                  title="Dismiss (hides from notifications only)"
-                                  className="ml-0.5 flex h-6 w-6 items-center justify-center rounded-md text-muted transition hover:bg-paper hover:text-ink disabled:opacity-40"
-                                >
-                                  <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
-                                    <path d="M5.5 5.5 14.5 14.5M14.5 5.5l-9 9" />
-                                  </svg>
-                                </button>
+                                <IconButton label={`Dismiss ${item.title}`} disabled={Boolean(busyKey)} onClick={() => dismissOne(item)} />
                               ) : (
-                                <button
-                                  type="button"
+                                <TextButton
                                   disabled={Boolean(busyKey)}
-                                  onClick={() => restoreOne(item.id)}
-                                  className="ml-1 text-[11px] font-semibold text-teal hover:underline disabled:opacity-40"
+                                  onClick={() => restoreOne(item.id)} className="ml-1"
                                 >
                                   Restore
-                                </button>
+                                </TextButton>
                               )}
                             </div>
                           </div>
@@ -725,7 +645,7 @@ export function NotificationCenterPanel() {
                           <button
                             type="button"
                             onClick={() => go(item.href)}
-                            className="mt-1 block w-full text-left text-[13px] font-semibold leading-snug text-ink hover:text-teal"
+                            className="mt-1 block w-full text-left text-sm font-semibold leading-snug text-ink hover:text-brand"
                           >
                             {item.title}
                           </button>
@@ -749,7 +669,6 @@ export function NotificationCenterPanel() {
                                     variant={act.variant || 'secondary'}
                                     disabled={Boolean(busyKey) && isItemBusy}
                                     onClick={() => runAction(item, act)}
-                                    className="h-7 px-2.5 text-xs"
                                   >
                                     {actBusy ? 'Working…' : act.label}
                                   </Button>
@@ -768,23 +687,19 @@ export function NotificationCenterPanel() {
 
           {/* Footer */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-white px-4 py-2.5 text-xs">
-            <button
-              type="button"
+            <TextButton
               onClick={() => go('/settings/notifications')}
-              className="font-medium text-teal hover:underline"
             >
               Notification settings
               {disabledCount > 0 ? ` (${disabledCount} hidden)` : ''}
-            </button>
+            </TextButton>
             {dismissedCount > 0 && (
-              <button
-                type="button"
+              <TextButton tone="muted"
                 disabled={busyKey === 'restore-all'}
                 onClick={restoreAll}
-                className="font-medium text-muted hover:text-ink hover:underline disabled:opacity-50"
               >
                 {busyKey === 'restore-all' ? 'Restoring…' : `Restore all dismissed (${dismissedCount})`}
-              </button>
+              </TextButton>
             )}
           </div>
         </aside>

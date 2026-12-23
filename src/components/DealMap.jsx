@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './dealMap.css';
-import { Button, Card, Notice, Toggle, cx } from './ui.jsx';
+import { Button, Card, Notice, Toggle, cx, Chip, TextButton, Heading } from './ui.jsx';
 import { gbp } from '../lib/format.js';
 import { groupLocations, mapLocations, stageIcon } from '../lib/dealMap.js';
 import { dealStages } from '../lib/defaults.js';
@@ -60,7 +60,7 @@ function Preview({ rows }) {
             {label(d)} · {d.postcode}
           </div>
           <a className="block break-words text-sm font-semibold underline" href={href(d)}>
-            {d.address} ↗
+            {d.address}
           </a>
           <div className="text-sm font-semibold tabular-nums">
             {d.askingPrice ? gbp(d.askingPrice) : 'Price unknown'}
@@ -169,15 +169,14 @@ function MapCanvas({ groups }) {
       {tileError && (
         <div role="status" className="border-b border-line bg-amber-50 px-3 py-2 text-xs text-ink">
           Some map tiles are unavailable.{' '}
-          <button
-            className="text-teal underline"
+          <TextButton
             onClick={() => {
               setTileError(false);
               setRetry((n) => n + 1);
             }}
           >
             Retry map
-          </button>
+          </TextButton>
         </div>
       )}
       <div className="grid min-w-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_288px]">
@@ -206,7 +205,7 @@ function MapCanvas({ groups }) {
         <div className="max-h-[340px] min-w-0 divide-y divide-line overflow-y-auto border-t border-line lg:max-h-[545px] lg:border-l lg:border-t-0">
           {groups.map((g) =>
             g.rows.map(({ deal: d }) => (
-              <div key={d.id} className={cx('p-3', preview === g ? 'bg-teal-soft' : 'bg-white')}>
+              <div key={d.id} className={cx('p-3', preview === g ? 'bg-brand-soft' : 'bg-white')}>
                 <button
                   type="button"
                   className="flex w-full items-center gap-2 text-left text-xs text-muted hover:underline"
@@ -223,13 +222,13 @@ function MapCanvas({ groups }) {
                   <span>
                     {label(d)} · {d.postcode}
                   </span>
-                  <span className="ml-auto text-teal">Locate</span>
+                  <span className="ml-auto text-brand">Locate</span>
                 </button>
                 <a
                   href={href(d)}
-                  className="mt-1 block break-words text-sm font-semibold hover:text-teal hover:underline"
+                  className="mt-1 block break-words text-sm font-semibold hover:text-brand hover:underline"
                 >
-                  {d.address} ↗
+                  {d.address}
                 </a>
                 <div className="mt-1 text-xs text-muted">
                   {d.askingPrice ? gbp(d.askingPrice) : 'Price unknown'} · {facts(d) || 'Details missing'}
@@ -273,33 +272,27 @@ export default function DealMap({ rows, settings, onlyPassing, setOnlyPassing, s
       <div className="space-y-3 border-b border-line p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-semibold text-ink">
+            <Heading as="h2">
               {loading
                 ? 'Locating deals…'
                 : selected.length - missing.length + ' of ' + selected.length + ' deals on the map'}
-            </h2>
+            </Heading>
             <p className="text-xs text-muted">Approximate postcode centres. Hover or tap a marker for details.</p>
           </div>
           <Toggle checked={onlyPassing} onChange={setOnlyPassing} label="Only deals that pass" />
         </div>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Map stages">
           {['', ...stages].map((s) => (
-            <button
-              type="button"
+            <Chip active={stage === s}
               key={s}
-              aria-pressed={stage === s}
               onClick={() => setStage(s === stage ? '' : s)}
-              className={cx(
-                'flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium',
-                stage === s ? 'border-ink bg-ink text-white' : 'border-line bg-white hover:bg-paper',
-              )}
             >
               {!!s && <Symbol stage={s} size={18} />}
               {s || 'All stages'}
               <span className="tabular-nums opacity-80">
                 {s ? rows.filter((r) => label(r.deal) === s).length : rows.length}
               </span>
-            </button>
+            </Chip>
           ))}
         </div>
       </div>
@@ -308,9 +301,9 @@ export default function DealMap({ rows, settings, onlyPassing, setOnlyPassing, s
           {locations.failed && (
             <Notice tone="warning">
               Some postcode lookups failed.{' '}
-              <button type="button" className="underline" onClick={() => refresh((n) => n + 1)}>
+              <TextButton tone="inherit" onClick={() => refresh((n) => n + 1)}>
                 Try again
-              </button>
+              </TextButton>
             </Notice>
           )}
           {groups.length ? (
@@ -322,12 +315,12 @@ export default function DealMap({ rows, settings, onlyPassing, setOnlyPassing, s
           )}
           {missing.length > 0 && (
             <details className="border-t border-line p-3 text-sm" open={!groups.length}>
-              <summary className="cursor-pointer font-medium text-teal">
+              <summary>
                 Missing or unrecognised postcodes ({missing.length})
               </summary>
               <div className="mt-2 flex flex-wrap gap-3">
                 {missing.map(({ deal: d }) => (
-                  <a key={d.id} href={href(d) + '/notes'} className="text-teal underline">
+                  <a key={d.id} href={href(d) + '/notes'} className="text-brand underline">
                     {d.address} · Edit postcode
                   </a>
                 ))}

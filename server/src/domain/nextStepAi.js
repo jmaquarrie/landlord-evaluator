@@ -2,6 +2,7 @@
 // Resolves the user's configured Workshop AI agent via resolveAiForFunction
 // ('calls' / 'email') and falls back to a deterministic smart suggestion when AI
 // is unconfigured or unavailable.
+import { linkEmail } from './recordEmails.js';
 import { chatJson } from './ai.js';
 import { resolveAiForFunction } from './hermes.js';
 import { FULL_ACCESS } from './access.js';
@@ -428,8 +429,11 @@ export async function createTaskFromEmail(
     return created;
   }
 
-  const {task} = await sourceTask(db,{source:'email',record:email,projectId:project_id,
-    name:cleanName,dueOn:due_on,access});
+  const {task} = await sourceTask(db,{
+    source:'email', record:email, projectId:project_id, name:cleanName, dueOn:due_on, access,
+    data:{emails:[{id:emailId,subject:email.subject || '(no subject)',from:email.from_name || email.from_address || '',at:email.received_at}]},
+  });
+  await linkEmail(db, { type: 'tasks', id: task.id, emailId });
 
   if (mark_done) {
     await updateEmail(db, emailId, { status: 'done', resolved: true, needs_attention: false }, { actor: access?.actor || 'owner' });

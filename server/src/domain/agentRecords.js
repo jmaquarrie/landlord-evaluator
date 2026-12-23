@@ -1,5 +1,6 @@
 // The owner's Hermes connector can inspect this catalogue and propose changes.
 // SQL names come only from the registry. Never expose arbitrary routes or raw JSON writes.
+import { linkEmail } from './recordEmails.js';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {FULL_ACCESS} from './access.js';
@@ -73,6 +74,12 @@ function describe(def,row) {
   return {id:row.id,label:String(label).slice(0,160),path:pathFor(def.type,row),revision:revision(row),fields};
 }
 
+/** A record's name and page: { id, label, path }. */
+export function describeRecord(type,row) {
+  const {id,label,path} = describe(definition(type),row);
+  return {id,label,path,kind:definition(type).label};
+}
+
 async function active(db,def,id,lock=false) {
   if (typeof id!=='string' || !id.trim() || id.length>80) throw badRequest('Provide an exact record ID.');
   if (lock) await db.query('SELECT id FROM '+def.r.table+' WHERE id=$1 FOR UPDATE',[id]);
@@ -115,6 +122,41 @@ export async function inspectRecords(db,{type,id,query,filters={},limit=8,offset
   });
   if (rows.length>limit) result.nextOffset = offset+limit;
   return result;
+}
+
+/** Record types and the word for one of them, such as contacts: 'contact'. */
+export const recordLabel = type => definition(type).label;
+export const recordRevision = async (db,type,id) => describe(definition(type),await getRecord(db,type,id)).revision;
+
+/** Active records with the same name, email or phone, so asking twice doesn't add someone twice. */
+export async function similarRecords(db,type,fields) {
+  const {r,create,label} = definition(type);
+  const where = [], args = [];
+  const same = (key,sql) => { if (create.includes(key) && typeof fields[key]==='string' && fields[key].trim()) where.push(sql('$'+args.push(fields[key].trim()))); };
+  const exact = key => same(key,p=>'lower(trim('+key+'))=lower('+p+')');
+  exact('name'); exact('title');
+  if (type==='contacts' || type==='companies') {
+    exact('email');
+    same('phone',p=>"length(regexp_replace("+p+",'\\D','','g'))>6 AND right(regexp_replace(phone,'\\D','','g'),10)=right(regexp_replace("+p+",'\\D','','g'),10)");
+  }
+  if (type==='properties') exact('address');
+  if (!where.length) return [];
+  const parent = ['project_id','deal_id'].find(k=>create.includes(k) && fields[k]);
+  const scope = [r.softDelete ? 'deleted_at IS NULL' : '', parent ? parent+'=$'+args.push(fields[parent]) : '',
+    type==='projects' && fields.entity_id ? 'entity_id=$'+args.push(fields.entity_id) : ''].filter(Boolean);
+  const {rows} = await db.query('SELECT * FROM '+r.table+' WHERE ('+where.join(' OR ')+')'+(scope.length?' AND '+scope.join(' AND '):'')+' ORDER BY id LIMIT 5',args);
+  return rows.map(row=>{ const d=describe(definition(type),row); return {type:label,id:d.id,label:d.label,path:d.path,email:row.email,phone:row.phone}; });
+}
+
+/** Make a change the owner asked for, through the same checks a reviewed proposal gets. */
+export async function changeRecord(tx,{type,id,fields,expected,emailId},actor) {
+  const a = {kind:'other',executor:'app',record_id:id,payload:{operation:id?'update':'create',type,fields,...(!id && emailId ? {emailId} : {}),
+    expected:id ? expected || describe(definition(type),await active(tx,definition(type),id,true)).revision : undefined}};
+  const proposal = await prepareRecordChange(tx,a);
+  const payload = JSON.parse(JSON.stringify(proposal.payload));
+  const saved = await prepareRecordChange(tx,{...a,payload},true,actor);
+  const record = describe(definition(type),await getRecord(tx,type,saved.id));
+  return {type,id:saved.id,label:record.label,path:record.path,revision:record.revision,changes:payload.changes,references:payload.references};
 }
 
 async function write(tx,def,prior,fields,actor) {
@@ -177,6 +219,8 @@ export async function prepareRecordChange(tx,a,apply=false,actor='preview') {
   // Roll back the preview, including its audit entries, before queuing the proposal.
   if (!apply) await tx.query('SAVEPOINT agent_preview');
   const saved = await write(tx,def,prior,fields,actor);
+  const emailId = editing ? null : a.payload.emailId || null;
+  if (emailId) await linkEmail(tx,{type,id:saved.id,emailId});
   if (!apply) {
     await tx.query('ROLLBACK TO SAVEPOINT agent_preview');
     await tx.query('RELEASE SAVEPOINT agent_preview');
@@ -199,5 +243,5 @@ export async function prepareRecordChange(tx,a,apply=false,actor='preview') {
   if (summary.length>3000) throw badRequest('Split this into smaller changes for review.');
   return {kind:'other',executor:'app',title,summary,record_type:def.label,record_id:prior?.id,
     entity_id:saved.entity_id || references.project_id?.entity || references.property_id?.entity || null,
-    payload:{action:'record_change',operation,type,fields,expected,changes,references,path:previous?.path}};
+    payload:{action:'record_change',operation,type,fields,expected,changes,references,path:previous?.path,...(emailId ? {emailId} : {})}};
 }

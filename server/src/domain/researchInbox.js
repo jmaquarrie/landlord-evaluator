@@ -1,3 +1,4 @@
+import { linkEmail } from './recordEmails.js';
 import {agentFields} from './researchRules.js';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -278,6 +279,8 @@ async function promote(tx, c, access) {
   };
   await createRecord(tx, 'deals', { id, stage: d.stage, data: d }, { access });
   await tx.query('UPDATE deals SET listing_key=$2 WHERE id=$1', [id, d.listingKey]);
+  // Emails about the listing follow it to the deal.
+  for (const mail of (await tx.query('SELECT id FROM emails WHERE candidate_id = $1', [c.id])).rows) await linkEmail(tx, { type: 'deals', id, emailId: mail.id });
   return { deal_id: id, alreadyExists: false };
 }
 

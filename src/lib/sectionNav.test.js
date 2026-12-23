@@ -1,20 +1,61 @@
 import { describe, expect, it } from 'vitest';
-import { sectionBarFor } from './sectionNav.js';
+import { DESTINATIONS } from './destinations.js';
+import { FINANCE_TABS, MAX_TABS } from './pageSections.js';
+import { SECTION_BARS, sectionBarFor } from './sectionNav.js';
 import { addAreaSearch, readAreaSearches, removeAreaSearch } from './areaSearches.js';
 
 describe('section bar (F-259)', () => {
   it('shows the section title with every page in it and marks the current one', () => {
     const bar = sectionBarFor('deal-inbox');
-    expect(bar.title).toBe('Deals');
-    expect(bar.tabs.map((t) => t.label)).toEqual(['Pipeline', 'Opportunities', 'Buy box & assumptions', 'Outreach']);
-    expect(bar.tabs.find((t) => t.active).label).toBe('Opportunities');
+    expect(bar.title).toBe('Portfolio');
+    expect(bar.tabs.map((t) => t.label)).toEqual(['Properties', 'Deals', 'Research', 'Rental rules']);
+    expect(bar.page).toBe('Opportunities');
+    const deals = bar.tabs.find((t) => t.active);
+    expect(deals.label).toBe('Deals');
+    expect(deals.pages.map((p) => p.label)).toEqual(['Pipeline', 'Opportunities', 'Buy box & assumptions', 'Outreach']);
+    expect(deals.pages.find((p) => p.active).label).toBe('Opportunities');
+    expect(bar.tabs.filter((t) => t.pages)).toEqual([deals]); // only the tab you are on opens a menu
     expect(bar.extras[0].href).toBe('#/settings/research');
   });
 
-  it('puts recipes in Deliver and workflows in Assistant', () => {
-    expect(sectionBarFor('recipes').title).toBe('Deliver');
+  it('puts recipes, workflows and agents together', () => {
+    expect(sectionBarFor('recipes').title).toBe('Automations');
     expect(sectionBarFor('recipes', 'runs').tabs.find((t) => t.active).label).toBe('Recipes');
-    expect(sectionBarFor('workflows').title).toBe('Assistant');
+    expect([['recipes'], ['recipes', 'some-id'], ['recipes', 'runs'], ['call'], ['engagement']].map((r) => sectionBarFor(...r).page)).toEqual(['Recipes', 'Recipes', 'Runs', 'One-shots', 'Recipes']);
+    expect(sectionBarFor('workflows').title).toBe('Automations');
+  });
+
+  it('never has more than six tabs', () => {
+    for (const bar of SECTION_BARS) expect([bar.key, bar.tabs.length <= MAX_TABS]).toEqual([bar.key, true]);
+  });
+
+  it('lights the Finance tab an address belongs to, old addresses included', () => {
+    const tab = (section, id) => sectionBarFor(section, id).tabs.find((t) => t.active).label;
+    expect(tab('finance')).toBe('Overview');
+    expect(tab('finance', 'goals')).toBe('Overview');
+    expect(tab('finance', 'insurance')).toBe('Borrowing and insurance');
+    expect(tab('finance', 'balance-sheet')).toBe('Reports');
+    expect(tab('dashboards')).toBe('Reports');
+    expect(sectionBarFor('growth')).toMatchObject({ page: 'Capital and growth' });
+  });
+
+  it('keeps old links to owners and people working, under Contacts', () => {
+    for (const [s, id] of [['owners'], ['owners', 'people'], ['portfolio', 'entities'], ['portfolio', 'people']]) {
+      expect(sectionBarFor(s, id)).toMatchObject({ title: 'Contacts', page: 'Owners' });
+    }
+    expect(sectionBarFor('portfolio', 'properties').title).toBe('Portfolio');
+  });
+
+  it('gives every menu page a bar named after its destination, with one settings link at most', () => {
+    const sections = { projects: 'tasks' };
+    const barFor = (id) => { const [s, sub] = id.startsWith('finance-') ? ['finance', FINANCE_TABS.find((t) => t.nav === id).id] : [sections[id] || id]; return sectionBarFor(s, sub); };
+    for (const d of DESTINATIONS.filter((x) => x.label)) {
+      for (const id of d.ids) {
+        const bar = barFor(id);
+        expect([id, bar?.title]).toEqual([id, d.label]);
+        expect(bar.extras.length).toBeLessThanOrEqual(1);
+      }
+    }
   });
 
   it('leaves record pages, Today and Settings to their own headers', () => {
@@ -23,8 +64,8 @@ describe('section bar (F-259)', () => {
   });
 
   it('hides pages and settings links a member cannot open', () => {
-    const member = sectionBarFor('chat', undefined, { canNavigate: (id) => id !== 'workshop' && id !== 'workflows', isOwner: false });
-    expect(member.tabs.map((t) => t.label)).toEqual(['Chat', 'Ask Docs']);
+    const member = sectionBarFor('chat', undefined, { isOwner: false });
+    expect(member.tabs.map((t) => t.label)).toEqual(['Chat', 'Search documents']);
     expect(member.extras).toEqual([]);
     expect(sectionBarFor('workflows', undefined, { canNavigate: (id) => id !== 'workflows' })).toBeNull();
   });

@@ -23,6 +23,7 @@ import { insights } from '../domain/insights.js';
 import { allowance, budgetStatus, logUsage } from '../domain/ai.js';
 import { askDocuments, reindexAll, searchDocuments } from '../domain/documents.js';
 import { ocrAvailable } from '../domain/ocr.js';
+import { checkCall } from '../domain/callRequests.js';
 import { afterDone, runChasers } from '../domain/chasers.js';
 import { getRecord } from '../domain/records.js';
 import { RECORD_TYPE_PATHS } from '../domain/resources.js';
@@ -34,6 +35,11 @@ import { createProviders } from '../domain/recipes/providers.js';
 import { resolveAiForFunction } from '../domain/hermes.js';
 import engagementRoutes from './engagement.js';
 import emailRoutes from './email.js';
+import agentWatchRoutes from './agentWatch.js';
+import rentalLawRoutes from './rentalLaw.js';
+import maintenanceRoutes from './maintenance.js';
+import captureRoutes, { scanReader } from './captures.js';
+import { advanceJobs, jobApprovalChanged } from '../domain/maintenance.js';
 
 const sameSecret = (a, b) => {
   const x = Buffer.from(String(a || ''));
@@ -55,8 +61,16 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     homeAssistantNotifier({ url: process.env.HA_URL, token: process.env.HA_TOKEN, service: process.env.HA_NOTIFY_SERVICE, fetchImpl }),
   );
   await app.register(engagementRoutes,{db,runEngagement,notify:notifier,fetchImpl,env:env||process.env});
+  await app.register(agentWatchRoutes, { db, notify: notifier, timer: runEngagement });
+  await app.register(rentalLawRoutes, { db, fetchImpl, notify: notifier, timer: runEngagement });
+  await app.register(maintenanceRoutes, { db, notify: notifier, timer: runEngagement });
+  // New evidence or a decision may move a repair on. The request that brought it never fails for it.
+  const followJobs = () => advanceJobs(db, { notify: notifier })
+    .then((r) => { for (const e of r.errors) app.log.warn(e, 'maintenance job'); }, (err) => app.log.error(err));
   const emailListeners = new Set();
-  await app.register(emailRoutes, { db, listeners: emailListeners, storage, notify: notifier, fetchImpl, ...(env ? { env } : {}), ...(statementAi !== undefined ? { statementAi } : {}) });
+  const readScan = scanReader({ db, storage, ai: statementAi !== undefined ? statementAi : askAi, env: env || process.env, fetchImpl, log: app.log });
+  await app.register(captureRoutes, { db, storage, read: readScan });
+  await app.register(emailRoutes, { db, readScan, followJobs, listeners: emailListeners, storage, notify: notifier, fetchImpl, ...(env ? { env } : {}), ...(statementAi !== undefined ? { statementAi } : {}) });
 
   app.post('/api/agent/activity', async req => {
     requireOwner(accessOf(req));
@@ -83,7 +97,11 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
   app.post('/api/approvals', async (req, reply) => {
     requireOwner(accessOf(req));
     if (['engagement','workshop_agent'].includes(req.body?.record_type)) throw forbidden('Use the relevant owner workflow to request this approval.');
-    const a = await createApproval(db, req.body || {}, { actor: actorOf(req), notify: notifier });
+    // Nothing carries out a loosely worded call or text once approved, so say how to ask for one that works.
+    const b = req.body || {};
+    if (['other', 'message'].includes(b.kind) && b.record_type !== 'recipe_run' && (/^(place |make |a )?(phone |telephone )?(call|ring|phone)\b/i.test(String(b.title || '').trim()) || /(^|_)call(_|$)/i.test(String(b.payload?.action || ''))))
+      throw badRequest('Ask for a phone call with kind "call" and payload {contactId, brief} (the propose_call tool). NectarOS rings as soon as the owner approves.');
+    const a = await createApproval(db, b, { actor: actorOf(req), notify: notifier });
     reply.code(201);
     return a;
   });
@@ -99,7 +117,7 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
 
   app.get('/api/approvals', async (req) => {
     requireOwner(accessOf(req));
-    return listApprovals(db, { status: req.query.status || null, executor: req.query.executor || null, limit: req.query.limit,
+    return listApprovals(db, { recordId: req.query.record_id, status: req.query.status || null, executor: req.query.executor || null, limit: req.query.limit,
       todayAccount: req.query.view === 'today' && !accessOf(req).automation ? todayAccount(req) : null });
   });
 
@@ -111,10 +129,16 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     const viaHa = sameSecret(req.headers['x-approval-token'], approvalToken);
     if (access.automation && !viaHa) throw forbidden('Approvals need a person: sign in, or use the phone callback (X-Approval-Token)');
     const actor = viaHa && access.automation ? `${access.actor} (phone)` : actorOf(req);
+    await checkCall(db, req.params.id, req.body || {}, { env: env || process.env });
     const a = await decide(db, req.params.id, req.body || {}, { actor });
     // Items the app carries out itself (e.g. explaining a bank line in FreeAgent) run straight away.
-    if (a.status === 'approved' && a.executor === 'app') return runAppExecutor(db, a, { freeagent, fetchImpl, env:env||process.env, actor });
+    if (a.status === 'approved' && a.executor === 'app') {
+      const out = await runAppExecutor(db, a, { freeagent, fetchImpl, env:env||process.env, actor, askAi });
+      if (a.payload?.action === 'start_maintenance') await followJobs();
+      return out;
+    }
     if (a.status === 'rejected') await afterRejected(db, a);
+    if (await jobApprovalChanged(db, a)) await followJobs();
     await syncDraftWithApproval(db, a);
     if (a.payload?.action === 'send_email') for (const wake of emailListeners) wake();
     if (a.record_type === 'recipe_run') {
@@ -142,7 +166,8 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     requireOwner(accessOf(req));
     const a = await complete(db, req.params.id, { ok: req.body?.ok !== false, result: req.body?.result ?? null }, { actor: actorOf(req) });
     if (a.status === 'done') await afterDone(db, a);
-    await syncDraftWithApproval(db, a);
+    const sentId = await syncDraftWithApproval(db, a);
+    if (await jobApprovalChanged(db, a, { sentId })) await followJobs();
     if (a.payload?.action === 'send_email') for (const wake of emailListeners) wake();
     return a;
   });

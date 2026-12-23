@@ -135,7 +135,11 @@ full BRR score instead. Tune in Settings > Rules (`digest`, `listing_intake`) an
 
 The rule: an assistant may read anything and draft anything, but whatever leaves the system
 (an email, a message) or changes money (posting to the books, FreeAgent) goes through the
-approval queue first. The app never carries out an approved item itself; the executor does.
+approval queue first. The executor carries out an approved item. Items with executor
+`app`, such as a phone call, are done by NectarOS the moment you approve.
+
+A phone call is `{ "kind": "call", "payload": { "contactId": "<id>", "brief": "..." } }`. The number comes
+from the saved contact. If it can't be made yet (call hours, daily limit, paused), it stays waiting and says why.
 
 1. **Propose**: `POST /api/approvals` with the automation token and `X-Actor: hermes`:
    ```json
@@ -254,7 +258,7 @@ Two links, both set up once:
 1. **Hermes reads the app** through the MCP server in `connectors/hermes-mcp/` (today's work,
    properties, deals, contacts, documents, cashflow; it proposes emails and tasks into the approval
    queue and can't approve). Setup: `connectors/hermes-mcp/README.md`.
-2. **You chat with Hermes from the app** (Chat page, or "Ask Hermes" on any page). The app talks
+2. **You chat with Hermes from the app** (Chat page, or **Ask** on any page). The app talks
    to Hermes's OpenAI-compatible API server. Settings › Hermes chat lists each Hermes server (one
    per profile), finds the agents with "Find my agents", and picks the one to use. The panel tells
    Hermes which page you're on, so "is this one compliant?" works from a property.
@@ -406,13 +410,21 @@ Multi-step automations (3-quotes, compliance renewal, agent chasing, viewing boo
 
 ### Connected operations
 
-Apply migration 033 with the normal server update. Set `PUBLIC_URL` to the HTTPS public origin. In **Settings → Recipes & calls**, save the provider details and use **Check saved integrations**. The check lists available resources, configuration and last Vapi reports. It does not test public reachability or send anything. The inbound assistant selection applies to assistant requests. If using a saved inbound assistant, configure the disclosure, recording policy and restrictions there. For an authorised test number verify the call, transcript, property assignment and next step in the run. A shared agent without a specific property stays unassigned. Review failed dispatches against provider history before starting a replacement run.
+Apply migration 033 with the normal server update. Outgoing calls need no public address: NectarOS asks Vapi for the result of each call it placed, every 15 seconds for up to a day. Only recipes that start from an incoming call need `PUBLIC_URL` (an HTTPS public origin) and the webhook secret. In **Settings → Recipes & calls**, save the provider details and use **Check saved integrations**. The check lists available resources, configuration and last Vapi reports. It does not test public reachability or send anything. The inbound assistant selection applies to assistant requests. If using a saved inbound assistant, configure the disclosure, recording policy and restrictions there. For an authorised test number verify the call, transcript, property assignment and next step in the run. A shared agent without a specific property stays unassigned. Review failed dispatches against provider history before starting a replacement run.
 
 For a direct Hermes mail webhook set `MAIL_WEBHOOK_URL`. Return JSON with `mailbox`, `threadId` and `rfcMessageId` after sending. For IMAP reply matching, `rfcMessageId` (or legacy `messageId`) must be the actual RFC Message-ID including angle brackets. Gmail's internal ID is different. When using the approvals executor return these same fields inside `result` on completion. A wait after an email can stop a sequence on a matching reply. The recipe worker checks imported replies on its next tick. Without a usable receipt, check the sent conversation manually.
 
 In Recipes create a sequence, insert register fields, choose an automatic start and lead time. The trigger runs on the matching London date across the portfolio. Select a specific recipient for loans and insurance. Compliance and tenancy sequences can use the linked agent. Each communication in the sequence needs approval. Resolve missing inputs from Today and start manually if the trigger date has passed. Built-in examples are excluded from automatic live starts. Duplicate and review an example before enabling its trigger, replacing all sample recipients.
 
+### Following repairs
+No workflow needed: the server checks open repairs hourly and whenever mail arrives. It relies on email
+being fetched and on the approved-email sender reporting back to `/api/approvals/:id/complete`, because
+a job moves on when a message is sent, not when it is approved. Days, photos and tolerance are in
+Settings › Rules and thresholds; wording is there too, under Message wording.
+
 ### Reverse proxy (Nginx Proxy Manager)
+Skip this if you only make outgoing calls. It is for incoming calls and texts.
+
 Expose **ONLY** `/webhooks/*` over public HTTPS so Vapi and Twilio can reach NectarOS. Keep `/api/*` private on your LAN or VPN:
 - `POST /webhooks/calls/vapi` — verified via `X-Vapi-Secret` (`VAPI_WEBHOOK_SECRET`; unsigned requests return `401`).
 - `POST /webhooks/sms/twilio` — verified via `X-Twilio-Signature` (`TWILIO_AUTH_TOKEN`; unsigned requests return `401`), returns TwiML `<Response></Response>`.
@@ -439,3 +451,29 @@ Expose **ONLY** `/webhooks/*` over public HTTPS so Vapi and Twilio can reach Nec
 10. **Untrusted external inputs** — inbound transcripts, emails, and search results cannot override guardrails.
 11. **Complete audit trail & idempotency** — every action, decision, and safety block is written to `recipe_audit_events` and `audit_log`.
 
+
+## Scans
+
+**Inbox › Scans** (the camera at the top of a phone) reads a photo, PDF, Word or Excel file. It works out what it is and which
+property it is about, then shows the exact fields that would change. Nothing on a record changes until the owner presses
+**Save and update**. **Save file only** keeps the document without touching anything else.
+
+- **Reads with** the agent chosen for Invoice extraction in Settings › AI and Hermes, or `STATEMENT_AI_*` / `ASK_AI_*`. Photos go to that
+  model as pictures, so it must accept images. If it can't, the text the server reads from the photo is used. With no model, the type and
+  property are worked out from the words and the rest is typed in. Use counts towards the monthly AI cap.
+- **Emailed certificates** become a scan instead of a "file this" approval. The words come from the names of the compliance rules that repeat.
+- **Saving a certificate** withdraws an unsent email asking the agent for it.
+- **Bills** are filed only. Pay and book them in FreeAgent.
+- Settings › Rules › Scans: whether photos go to the AI model, whether emailed certificates become scans, and how early reminders are suggested.
+
+n8n or Hermes may add a scan with the automation token (`POST /api/captures`, multipart `files` and an optional `note`). Only a person can save or remove one.
+
+## Letting agent watchdog
+
+**Finance › Letting agents** lists questions for each agent. **Draft email** puts the ticked ones in one email under Approvals, and nothing is
+sent until you approve it. With no answer after 10 days (Settings) it comes back to Today. The wording is in Settings with the other emails.
+
+## Rental rules
+
+**Portfolio › Rental rules** can draft two emails to the letting agent: serve Form 4A for a rent increase, and pass on an answer to a pet
+request. Both wait in Approvals and are sent like any other. The wording is in Settings › Assistant (`rentSubject`, `rentBody`, `petSubject`, `petBody`).

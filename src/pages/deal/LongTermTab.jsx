@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { dealIrr, project } from '../../lib/finance/deal.js';
 import { gbp, gbpK, pct } from '../../lib/format.js';
-import { Card, Metric, Segmented, Slider, Toggle } from '../../components/ui.jsx';
+import { Card, Metric, Segmented, Slider, Toggle, TextButton, Caret, DataTable } from '../../components/ui.jsx';
 
-const COLORS = { property: '#0B7A5E', index: '#7c3aed', equity: '#94a3b8' };
+const COLORS = { property: '#C2410C', index: '#7c3aed', equity: '#94a3b8' };
 
 export default function LongTermTab({ deal, a, update }) {
   const [mode, setMode] = useState('tied');
@@ -62,9 +62,9 @@ export default function LongTermTab({ deal, a, update }) {
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <Toggle checked={reinvest} onChange={setReinvest} label="Reinvest cashflow in the index fund" info="Property's monthly profit is invested each year instead of spent" />
           {overrides.growth && (
-            <button type="button" className="text-xs font-medium text-teal hover:underline" onClick={() => update({ overrides: { ...overrides, growth: undefined } })}>
+            <TextButton onClick={() => update({ overrides: { ...overrides, growth: undefined } })}>
               Reset growth to my defaults
-            </button>
+            </TextButton>
           )}
         </div>
 
@@ -111,15 +111,15 @@ export default function LongTermTab({ deal, a, update }) {
       <Card padded={false}>
         <button type="button" onClick={() => setShowTable((s) => !s)} className="flex w-full items-center justify-between px-3 sm:px-4 py-3 text-sm font-semibold text-ink">
           Year-by-year table
-          <span className="text-muted/70">{showTable ? '−' : '+'}</span>
+          <Caret open={showTable} />
         </button>
         {showTable && (
           <div className="overflow-x-auto border-t border-line">
-            <table className="w-full min-w-[720px] text-sm tabular-nums">
+            <DataTable className="min-w-[720px] tabular-nums">
               <thead>
-                <tr className="text-right text-xs text-muted">
+                <tr className="text-right">
                   {['Year', 'Rent/mo', 'Rate', 'Value', 'Mortgage', 'Cashflow', 'Cumulative', 'Property wealth', 'Index fund'].map((h, i) => (
-                    <th key={h} className={i === 0 ? 'px-3 sm:px-4 py-2 text-left font-medium' : 'px-3 py-2 font-medium'}>
+                    <th key={h} className={i === 0 ? 'text-left' : ''}>
                       {h}
                     </th>
                   ))}
@@ -127,20 +127,20 @@ export default function LongTermTab({ deal, a, update }) {
               </thead>
               <tbody>
                 {rows.slice(1).map((r) => (
-                  <tr key={r.year} className={r.year === exitYear ? 'bg-teal-soft' : 'border-t border-line'}>
-                    <td className="px-3 sm:px-4 py-1.5">{r.year}</td>
-                    <td className="px-3 py-1.5 text-right">{gbp(r.rent)}</td>
-                    <td className="px-3 py-1.5 text-right">{pct(r.rate, 1)}</td>
-                    <td className="px-3 py-1.5 text-right">{gbpK(r.value)}</td>
-                    <td className="px-3 py-1.5 text-right">{gbpK(r.balance)}</td>
-                    <td className="px-3 py-1.5 text-right">{gbpK(r.cashflow)}</td>
-                    <td className="px-3 py-1.5 text-right">{gbpK(r.cumCash)}</td>
-                    <td className="px-3 py-1.5 text-right font-semibold text-teal">{gbpK(r.propertyWealth)}</td>
-                    <td className="px-3 py-1.5 text-right text-violet-700">{gbpK(r.indexFund)}</td>
+                  <tr key={r.year} className={r.year === exitYear ? 'bg-brand-soft' : ''}>
+                    <td>{r.year}</td>
+                    <td className="text-right">{gbp(r.rent)}</td>
+                    <td className="text-right">{pct(r.rate, 1)}</td>
+                    <td className="text-right">{gbpK(r.value)}</td>
+                    <td className="text-right">{gbpK(r.balance)}</td>
+                    <td className="text-right">{gbpK(r.cashflow)}</td>
+                    <td className="text-right">{gbpK(r.cumCash)}</td>
+                    <td className="text-right font-semibold text-brand">{gbpK(r.propertyWealth)}</td>
+                    <td className="text-right text-violet-700">{gbpK(r.indexFund)}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         )}
       </Card>
