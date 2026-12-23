@@ -315,7 +315,7 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] F-377–F-388, F-391–F-393. Ask keeps one conversation on every page and loads older messages 20 at a time. Approved emails can be collected by n8n (`outbox.js`, migration 071, workflow in `connectors/hermes-workshop/n8n-email-send.json`) and one nobody collects is flagged. Bank lines are edited in place and saved in FreeAgent (`freeagentEdit.js`), with a date range; the ledger is read from the company's first accounting period. Today lists the last five recipe runs. Properties show tenancy status, home details, projects and service charges (migration 072). Page backgrounds in Settings › Appearance.
 - [x] Recipe emails and their replies. Only the sender chosen in Settings › Email is offered an approved email, a recipe's account is matched by its name in Settings, and a reply to an email sent by n8n continues the recipe. The step says whether it waits for approval or for sending.
 - [ ] Try the n8n sending workflow and a FreeAgent bank line change with the real accounts.
-- [x] Dark mode: Settings › Appearance, Light, Dark or Match device (`themeColours.js`).
+- [x] Dark mode: Settings › Appearance, Light, Dark or Match device (`themeColours.js`), and a button beside Settings in the side menu.
 - [x] New logo (a honeycomb building on plum) for the app, phone, browser tab and extension, and a Plum colour scheme in Settings › Appearance (`appearance.js`).
 - [x] Outside agents (MCP) can read what needs attention and recipe logs, and a key's access can be changed.
 - [x] An outside agent can add and change the kinds of record chosen for its key (`server/src/mcp/edit.js`, migration 070).
