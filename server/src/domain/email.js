@@ -798,6 +798,13 @@ export function sendingAddresses(settings) {
   return accounts.map((a) => a.address);
 }
 
+/** The account an email goes from: the first name that is an address, or an account's name in Settings › Email, else the first account. */
+export function senderFor(settings, ...names) {
+  const accounts = settings.accounts || emailAccounts(settings);
+  const named = new Map(accounts.filter((a) => a.label).map((a) => [lower(a.label), lower(a.address)]));
+  return names.map(lower).map((n) => named.get(n) || n).find((n) => n?.includes('@')) || lower(accounts[0]?.address) || null;
+}
+
 /** Every address the owner receives mail at: email accounts plus older timeline-only addresses. */
 export async function ownAddresses(db) {
   const logging = (await setting(db, 'email_logging')) || {};

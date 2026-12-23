@@ -13,7 +13,7 @@ import { changeFields } from './agentRecords.js';
 import { chatJson } from './ai.js';
 import { captureEmailFile } from './captures.js';
 import { emailFileDetails } from './emailFiles.js';
-import { extractInvoiceFromEmail, extractStatementFromEmail } from './email.js';
+import { emailSettings, extractInvoiceFromEmail, extractStatementFromEmail, senderFor } from './email.js';
 import { addressesIn } from './emails.js';
 import { badRequest, conflict, notFound } from './errors.js';
 import { categoryMapping } from './freeagentBooks.js';
@@ -179,9 +179,15 @@ const emailForm = async (db, a) => {
   const p = a.payload;
   const to = addressesIn(p.to);
   const planned = a.record_type === 'engagement';
+  const settings = await emailSettings(db);
+  const from = senderFor(settings, p.mailbox, p.account);
+  const accounts = settings.accounts.map((x) => ({ value: x.address, label: x.label ? `${x.label} · ${x.address}` : x.address }));
+  if (from && !accounts.some((x) => x.value === from)) accounts.push({ value: from, label: from });
+  const choose = !planned && accounts.length > 1;
   return {
-    facts: facts([['From', p.mailbox || p.account], ['Copied to', addressesIn(p.cc).join(', ')], ['To', planned ? to.join(', ') : null]]),
+    facts: facts([['From', choose ? null : from || p.account], ['Copied to', addressesIn(p.cc).join(', ')], ['To', planned ? to.join(', ') : null]]),
     outcomes: [{ value: 'send', label: 'Send', button: 'Send', hint: 'Sends this email as soon as you press Send.', fields: [
+      ...(choose ? [{ key: 'from', label: 'From', type: 'select', required: true, value: from, options: accounts }] : []),
       ...(planned ? [] : [{ key: 'to', label: 'To', type: 'text', required: true, value: to.join(', ') }]),
       { key: 'subject', label: 'Subject', type: 'text', required: true, value: p.subject || '' },
       { key: 'body', label: 'Message', type: 'long', required: true, value: p.body || '' },
@@ -380,7 +386,8 @@ export async function answeredDecision(db, id, { outcome: picked, values = {} } 
       const to = addressesIn(v.to);
       if (!to.length || v.to.split(/[,;]+/).filter((x) => x.trim()).length !== to.length) throw badRequest('Check the email addresses in To');
       const same = to.join() === addressesIn(p.to).join();
-      return { payload: { ...p, to: same ? p.to : Array.isArray(p.to) ? to : to.join(', '), subject: v.subject, body: v.body } };
+      const shown = outcome.fields.find((f) => f.key === 'from')?.value;
+      return { payload: { ...p, ...(v.from && v.from !== shown ? { mailbox: v.from, account: v.from } : {}), to: same ? p.to : Array.isArray(p.to) ? to : to.join(', '), subject: v.subject, body: v.body } };
     }
     case callForm: return { payload: { ...p, brief: v.brief } };
     case recordForm: {

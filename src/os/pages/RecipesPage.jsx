@@ -2,6 +2,7 @@ import {activityTypes} from '../../lib/activityTypes.js';
 import LinkedText from '../components/LinkedText.jsx';
 import {ActivityButton} from '../components/Activity.jsx';
 import { hashQuery } from '../../router.js';
+import SendFrom from '../components/SendFrom.jsx';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { describeStepRun } from '../../lib/stepSummary.js';
@@ -133,7 +134,7 @@ export const STEP_TYPES = [
     pill: 'email.send',
     description: 'Send an email via Hermes or mock mail.',
     icon: stepSvg(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>),
-    defaultConfig: { account: 'personal', to: '{{contact.email}}', subject: '', body: '', commits: false },
+    defaultConfig: { to: '{{contact.email}}', subject: '', body: '', commits: false },
   },
   {
     type: 'sms.send',
@@ -1595,12 +1596,7 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, onSave, onMov
         {canon === 'email.send' && (
           <div className="space-y-3 rounded-lg border border-line p-3">
             <div className="grid gap-3 sm:grid-cols-3">
-              <Select
-                label="Mail account"
-                value={cfg.account || 'personal'}
-                onChange={(v) => setCfg('account', v)}
-                options={[{ value: 'personal', label: 'Personal' }, { value: 'work', label: 'Work' }]}
-              />
+              <SendFrom value={cfg.account} onChange={(v) => setCfg('account', v)} />
               <Select
                 label="Channel"
                 value={cfg.channel || 'email'}

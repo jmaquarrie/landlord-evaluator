@@ -118,6 +118,7 @@ describe('outbox', () => {
     expect(await step('ask')).toMatchObject({ status: 'pending', error: 'Waiting for you to approve this email.' });
     const { rows: [a] } = await db.query("SELECT id FROM approvals WHERE record_id = $1 AND kind = 'email'", [run.id]);
     await call('POST', `/api/approvals/${a.id}/decide`, { decision: 'approve' });
+    expect((await db.query('SELECT payload FROM approvals WHERE id = $1', [a.id])).rows[0].payload.mailbox).toBe(SECOND);
     expect(await claim('')).toMatchObject([{ approval_id: a.id, from: SECOND }]);
     await call('POST', `/api/approvals/${a.id}/complete`, { ok: true, result: { sent: true, mailbox: SECOND, rfcMessageId: '<real@example.test>' } });
     await tick();
@@ -136,6 +137,19 @@ describe('outbox', () => {
     const id = await approved('Tagged');
     expect((await claim(SECOND)).filter((m) => m.approval_id === id)).toHaveLength(0);
     expect((await claim(FIRST)).filter((m) => m.approval_id === id)).toHaveLength(1);
+  });
+
+  it('lets the owner pick the account while approving', async () => {
+    await call('PUT', '/api/config/settings/email', { value: { sendVia: 'n8n', accounts: [{ address: FIRST }, { address: SECOND, label: 'Lets' }] } });
+    const ask = async () => (await call('POST', '/api/approvals', { kind: 'email', title: 'x', executor: 'hermes', payload: { action: 'send_email', account: 'personal', to: ['jane@example.test'], subject: 'Hi', body: 'Hello' } })).body.id;
+    const id = await ask();
+    const { body: form } = await call('GET', `/api/approvals/${id}/form`);
+    expect(form.outcomes[0].fields[0]).toMatchObject({ key: 'from', value: FIRST, options: [{ value: FIRST }, { value: SECOND, label: `Lets · ${SECOND}` }] });
+    const act = (values) => call('POST', `/api/approvals/${id}/decide`, { decision: 'approve', form: { outcome: 'send', values } });
+    expect((await act({ from: 'stranger@example.test' })).status).toBe(400);
+    expect((await act({ from: SECOND })).body).toMatchObject({ status: 'approved', payload: { mailbox: SECOND } });
+    expect((await claim(FIRST)).map((m) => m.approval_id)).not.toContain(id);
+    expect((await claim(SECOND)).find((m) => m.approval_id === id)).toMatchObject({ from: SECOND });
   });
 
   it('writes a Gmail reply into its conversation, with accents intact', () => {

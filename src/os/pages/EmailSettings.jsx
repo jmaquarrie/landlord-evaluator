@@ -131,13 +131,16 @@ function AccountsCard({ form, set, saveAccounts, canEdit, lastEmail, properties 
       ) : (
         <ul className="divide-y divide-line">
           {form.accounts.map((a, i) => (
-            <li key={a.address} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5 lg:grid lg:grid-cols-[minmax(0,1fr)_7.5rem_11rem_auto_auto_4.5rem]">
-              <div className="min-w-[180px] flex-1">
+            <li key={a.address} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_7.5rem_11rem_auto_auto_4.5rem]">
+              <div className="min-w-0 basis-full break-words">
                 <div className="text-sm font-medium text-ink">{a.address}</div>
                 <div className="text-xs text-muted">{ago(lastEmail[a.address])}</div>
+                {form.accounts.length > 1 && (i === 0
+                  ? <div className="text-xs font-medium text-muted">Sends by default</div>
+                  : canEdit && <TextButton onClick={() => saveAccounts([a, ...form.accounts.filter((_, j) => j !== i)])}>Send from this by default</TextButton>)}
               </div>
-              <TextInput className="w-36 lg:w-auto" aria-label={`Name for ${a.address}`} placeholder="Name, e.g. Ltd" disabled={!canEdit} value={a.label || ''} onChange={(label) => setRow(i, { label })} />
-              <Select className="w-44 lg:w-auto" aria-label={`Default property for ${a.address}`} disabled={!canEdit || !properties.data} value={a.propertyId || ''}
+              <TextInput className="w-36 2xl:w-auto" aria-label={`Name for ${a.address}`} placeholder="Name, e.g. Ltd" disabled={!canEdit} value={a.label || ''} onChange={(label) => setRow(i, { label })} />
+              <Select className="w-44 2xl:w-auto" aria-label={`Default property for ${a.address}`} disabled={!canEdit || !properties.data} value={a.propertyId || ''}
                 onChange={(propertyId) => setRow(i, { propertyId: propertyId || undefined })}
                 options={[{ value: '', label: 'No default property' }, ...(properties.data || []).map((p) => ({ value: p.id, label: p.name })),
                   ...(a.propertyId && !(properties.data || []).some((p) => p.id === a.propertyId) ? [{ value: a.propertyId, label: properties.data ? 'Deleted property' : 'Loading…' }] : [])]} />
