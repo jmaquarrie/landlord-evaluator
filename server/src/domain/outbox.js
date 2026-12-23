@@ -25,6 +25,8 @@ export async function claimOutbox(db, { mailbox = null, by = 'n8n' } = {}) {
   const labelled = new Map(emailAccounts(settings).filter((a) => a.label).map((a) => [lower(a.label), lower(a.address)]));
   const fallback = accounts[0] || null;
   const wanted = lower(mailbox) || null;
+  // Gmail sends name+tag@ from the name@ account, so that account's workflow collects those too.
+  const untagged = (address) => address.replace(/\+[^@]*@/, '@');
   const rows = await db.transaction(async (tx) => {
     const waiting = (await tx.query(
       `SELECT * FROM approvals WHERE ${EMAIL} AND status = 'approved' AND claimed_at IS NULL AND ${SINCE} > now() - make_interval(hours => $1)
@@ -32,7 +34,7 @@ export async function claimOutbox(db, { mailbox = null, by = 'n8n' } = {}) {
     )).rows.map((a) => {
       const from = [a.payload.mailbox, a.payload.account].map(lower).map((x) => labelled.get(x) || x).find((x) => x.includes('@')) || fallback;
       return { ...a, from };
-    }).filter((a) => a.from && (!wanted || a.from === wanted) && [].concat(a.payload.to || []).length).slice(0, 10);
+    }).filter((a) => a.from && (!wanted || a.from === wanted || untagged(a.from) === wanted) && [].concat(a.payload.to || []).length).slice(0, 10);
     // The executor changes with it, so Hermes no longer sees an email n8n has taken.
     if (waiting.length) await tx.query('UPDATE approvals SET claimed_at = now(), claimed_by = $2, executor = $2, updated_at = now() WHERE id = ANY($1)', [waiting.map((a) => a.id), by]);
     return waiting;

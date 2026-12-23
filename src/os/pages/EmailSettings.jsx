@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import inboxWorkflow from '../../../connectors/hermes-workshop/n8n-email-ingest.json?url';
 import sendWorkflow from '../../../connectors/hermes-workshop/n8n-email-send.json?url';
-import { Button, Card, Notice, Info, Select, TextArea, TextInput, Toggle, IconButton, TextButton, Heading } from '../../components/ui.jsx';
+import gmailWorkflow from '../../../connectors/hermes-workshop/n8n-gmail-send.json?url';
+import { Button, Card, Notice, Info, Segmented, Select, TextArea, TextInput, Toggle, IconButton, TextButton, Heading } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -320,6 +321,7 @@ function RepliesCard({ form, set, canEdit }) {
 function SendingCard({ form, set, saved }) {
   const box = useLoad(() => api.get('/api/email/outbox'), 'email-outbox');
   const [guide, setGuide] = useState(false);
+  const [gmail, setGmail] = useState(true);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const via = form.sendVia || 'hermes';
@@ -340,15 +342,20 @@ function SendingCard({ form, set, saved }) {
       </div>
       {via === 'hermes' && <p className="mt-2 text-xs text-muted">Hermes sends only when its scheduled email job runs (below). If you use n8n for incoming mail, choose n8n here too.</p>}
       {(guide || (via === 'n8n' && box.data && !box.data.last_sent_at)) && via === 'n8n' && (
-        <ol className="mt-3 list-decimal space-y-1.5 rounded-lg border border-line bg-paper/60 p-3 pl-8 text-sm text-ink/90">
+        <div className="mt-3 rounded-lg border border-line bg-paper/60 p-3 text-sm text-ink/90">
+        <Segmented value={gmail ? 'gmail' : 'smtp'} onChange={(v) => setGmail(v === 'gmail')} options={[{ value: 'gmail', label: 'Gmail account in n8n' }, { value: 'smtp', label: 'Other mailbox (SMTP)' }]} />
+        <ol className="mt-3 list-decimal space-y-1.5 pl-5">
           <li>{(saved.sendVia || 'hermes') === 'n8n' ? 'n8n is chosen above.' : 'Save this page with n8n chosen.'}</li>
-          <li><a className="font-medium text-brand underline" download="nectaros-send.json" href={sendWorkflow}>Download the sending workflow</a> and import it into your n8n.</li>
-          <li>On <b>Send email</b>, add an SMTP credential (Gmail: smtp.gmail.com, port 465, SSL, app password).</li>
+          <li><a className="font-medium text-brand underline" download={gmail ? 'nectaros-send-gmail.json' : 'nectaros-send.json'} href={gmail ? gmailWorkflow : sendWorkflow}>Download the sending workflow</a> and import it into your n8n.</li>
+          {gmail ? <li>On <b>Which Gmail account</b>, <b>Find the conversation</b>, <b>Send email</b> and <b>Read its message ID</b>, choose the same Gmail sign-in (Gmail OAuth2).</li>
+            : <li>On <b>Send email</b>, add an SMTP credential (Gmail: smtp.gmail.com, port 465, SSL, app password).</li>}
           <li>On the three NectarOS nodes, use the same header credential and address as your incoming workflow.</li>
-          <li>With several mailboxes, make one copy for each and put its address in <b>Collect approved emails</b>, between the quotes after <code>mailbox</code>.</li>
+          {gmail ? <li>With several Gmail accounts, make one copy for each and choose that account’s sign-in. The account must be listed above.</li>
+            : <li>With several mailboxes, make one copy for each and put its address in <b>Collect approved emails</b>, between the quotes after <code>mailbox</code>.</li>}
           <li>If a Hermes job sends approved emails, pause it, so only n8n does.</li>
           <li>Switch the workflow on. It looks for approved emails every minute.</li>
         </ol>
+        </div>
       )}
       {waiting.length > 0 && (
         <ul className="mt-3 divide-y divide-line border-t border-line">
