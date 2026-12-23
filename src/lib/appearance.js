@@ -12,15 +12,23 @@ export const ACCENTS = [
   { id: 'teal', label: 'Teal', main: '#0F766E', soft: '#E6F6F4', bright: '#2DD4BF', dark: '#12332F' },
   { id: 'violet', label: 'Violet', main: '#6D28D9', soft: '#F3EEFF', bright: '#B79CFF', dark: '#2C2346' },
   { id: 'pink', label: 'Pink', main: '#BE185D', soft: '#FDECF4', bright: '#F985B8', dark: '#3D1D2E' },
+  { id: 'plum', label: 'Plum', main: '#7B2A8C', soft: '#F8EDFB', bright: '#DB93EA', dark: '#351C3E' },
 ];
 
 export const MENUS = [
   { id: 'ink', label: 'Ink', main: '#11161C', soft: '#1A222B' },
   { id: 'navy', label: 'Navy', main: '#0F1E3D', soft: '#1A2C52' },
   { id: 'forest', label: 'Forest', main: '#10261F', soft: '#1B372E' },
-  { id: 'plum', label: 'Plum', main: '#2A1530', soft: '#3B2143' },
+  { id: 'plum', label: 'Plum', main: '#3A1549', soft: '#4D2460' }, // the logo's background
   { id: 'slate', label: 'Slate', main: '#334155', soft: '#41506A' },
 ];
+
+/** Ready-made pairs of key and menu colour. Nothing extra is saved: a scheme is on when both its colours are. */
+export const SCHEMES = [
+  { id: 'classic', label: 'Classic', accent: 'orange', menu: 'ink' },
+  { id: 'plum', label: 'Plum', accent: 'plum', menu: 'plum' },
+];
+export const schemeOf = (look) => SCHEMES.find((s) => s.accent === look.accent && s.menu === look.menu)?.id ?? null;
 
 const FALLBACK = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 /** `web` is what to ask Google Fonts for; the standard pair is already in index.html. */

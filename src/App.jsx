@@ -251,11 +251,13 @@ function PageLoading() {
   return <div className="h-32 animate-pulse rounded-lg bg-surface/60" aria-busy="true" aria-label="Loading" />;
 }
 
-function NectarMark() {
+/** The logo: a honeycomb cell that is also a building. Its colours are fixed, whatever the key colour. */
+function NectarMark({ className }) {
   return (
-    <svg viewBox="0 0 64 64" className="h-6 w-6" aria-hidden="true">
-      <path d="M32 9.5 51.5 20.75v22.5L32 54.5 12.5 43.25v-22.5z" fill="none" stroke="currentColor" strokeWidth="6" strokeLinejoin="round" />
-      <path d="M32 20.5c-5.2 6.4-8.5 11.3-8.5 15.4a8.5 8.5 0 0 0 17 0c0-4.1-3.3-9-8.5-15.4z" fill="currentColor" />
+    <svg viewBox="4 2 56 60" className={className} aria-hidden="true">
+      <path d="M32 3L57.11 17.5L32 32L6.89 17.5z" fill="#FFE08A" />
+      <path d="M6.89 46.5L6.89 17.5L32 32L32 61L25.22 57.09L25.22 37.95L13.67 31.27L13.67 50.41z" fill="#FFB51F" />
+      <path d="M32 32L57.11 17.5L57.11 46.5L32 61z" fill="#D97F00" />
     </svg>
   );
 }
@@ -263,9 +265,7 @@ function NectarMark() {
 function Logo({ small }) {
   return (
     <a href="#/" className="flex items-center gap-2">
-      <span className={cx('flex items-center justify-center bg-brand-bright text-onbright', small ? 'h-7 w-7 rounded-md' : 'h-8 w-8 rounded-lg')}>
-        <NectarMark />
-      </span>
+      <NectarMark className={small ? 'h-7 w-7' : 'h-8 w-8'} />
       <span className={cx('font-display font-bold tracking-tight text-white', small ? 'text-lg max-[360px]:hidden' : 'text-xl')}>
         Nectar<span className="text-brand-bright">OS</span>
       </span>

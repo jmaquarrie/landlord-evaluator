@@ -313,6 +313,7 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 
 - [x] F-363–F-376. An Action window for every waiting decision (`decisionForms.js`, migration 069), names in AI summaries become links, Work › Maintenance, one Projects & tasks page, folds and views remembered, and phone fixes for tasks, projects and the top bar.
 - [x] Dark mode: Settings › Appearance, Light, Dark or Match device (`themeColours.js`).
+- [x] New logo (a honeycomb building on plum) for the app, phone, browser tab and extension, and a Plum colour scheme in Settings › Appearance (`appearance.js`).
 - [x] Outside agents (MCP) can read what needs attention and recipe logs, and a key's access can be changed.
 - [x] An outside agent can add and change the kinds of record chosen for its key (`server/src/mcp/edit.js`, migration 070).
 - [x] Second security check: every route tried as a person with one owner's records (`server/test/securityAccess.test.js`).

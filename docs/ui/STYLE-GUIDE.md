@@ -18,7 +18,7 @@ something, copy the nearest existing screen, then add the rule here.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `brand-bright` | `#FF7A59` | same | Main buttons, logo, active item on the dark sidebar. Text on it is always `onbright` `#11161C`: white is 2.6:1 |
+| `brand-bright` | `#FF7A59` | same | Main buttons, active item on the dark sidebar. Text on it is always `onbright` `#11161C`: white is 2.6:1 |
 | `brand` | `#C2410C` | `#FF7A59` | Text on a `brand` fill is `text-surface`. Links, selected tab, focus ring, progress. 5.2:1 on white |
 | `brand-soft` | `#FFF0EA` | `#3A2019` | Behind a selected chip or row |
 | `ink` | `#11161C` | `#E8ECF0` | Text |
@@ -41,6 +41,10 @@ Those are the defaults. Settings › Appearance can change light or dark, the ke
 text size, so use the tokens, never a hex value, and add choices only in `src/lib/appearance.js`, where a
 test checks each one is readable. In CSS that cannot use a class, write `rgb(var(--brand))`. Chart colours
 stay fixed: there orange means money out.
+
+Colour schemes (`SCHEMES` in the same file) set the key and menu colours together: Classic (orange, ink) and
+Plum (plum, plum). The logo is a honey-coloured honeycomb building on plum `#3A1549`, and keeps its own colours in
+every scheme. Honey is for the logo only: in the app, amber means "look at this".
 
 Never show a state by colour alone; say it in words too. Entity colours come from the `entity_colors` list.
 
