@@ -389,6 +389,20 @@ export async function latestWeeklySummary(db, { now = new Date(), scopeType = 'a
   };
 }
 
+/** What the summary may mention by name. Exact names turn into links on Today (F-363). */
+async function namedWork(db, scope, on) {
+  const due = await dueItems(db, {
+    access: FULL_ACCESS, entityId: scope.scopeType === 'entity' ? scope.scopeId : null, propertyId: scope.scopeType === 'property' ? scope.scopeId : null, now: new Date(`${on}T12:00:00Z`),
+  });
+  const recipes = scope.scopeType !== 'all' ? [] : (await db.query(`SELECT r.name, x.status, count(*)::int AS runs FROM recipe_runs x JOIN recipes r ON r.id = x.recipe_id
+      WHERE x.started_at > $1::date - 7 AND NOT x.dry_run AND NOT coalesce(r.is_one_shot, false) GROUP BY r.name, x.status ORDER BY runs DESC LIMIT 6`, [on])).rows;
+  return {
+    due: due.filter((i) => i.due_on).sort((a, b) => String(a.due_on).localeCompare(String(b.due_on))).slice(0, 8)
+      .map((i) => ({ what: i.title, about: i.project_name || i.property_name || null, due: i.due_on, overdue: i.due_on < on })),
+    recipesThisWeek: recipes,
+  };
+}
+
 export async function generateWeeklySummary(db, { now = new Date(), force = false, scopeType = 'all', scopeId = '', env = process.env, fetchImpl = fetch, actor = 'owner' } = {}) {
   const scope = normalizeScope(scopeType, scopeId);
   const weekKey = weekKeyOf(now);
@@ -416,8 +430,8 @@ export async function generateWeeklySummary(db, { now = new Date(), force = fals
     job: 'weekly-summary',
     maxTokens: 450,
     system:
-      `You are a concise UK property portfolio analyst. Summarise the current monthly performance ${scopeNote} in 2 to 4 plain-English sentences using UK English and £ figures. Mention income, costs, net cashflow, cash available/equity, and any notable upcoming loan renewals or compliance/task issues if relevant. Use ONLY the supplied metrics; never invent numbers. Return JSON {"summary":"..."}.`,
-    user: JSON.stringify(metrics),
+      `You are a concise UK property portfolio analyst. Summarise the current monthly performance ${scopeNote} in 2 to 4 plain-English sentences using UK English and £ figures. Mention income, costs, net cashflow, cash available/equity, and any notable upcoming loan renewals or compliance/task issues if relevant. Use ONLY the supplied metrics; never invent numbers. When you mention a property, project, company or recipe, write its name exactly as given in "named". Return JSON {"summary":"..."}.`,
+    user: JSON.stringify({ ...metrics, named: await namedWork(db, scope, londonDay) }),
   });
   const text = typeof result?.summary === 'string' ? result.summary.trim() : '';
   if (!text) throw badRequest('The AI did not return a summary.');

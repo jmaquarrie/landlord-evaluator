@@ -7,18 +7,22 @@ import { incomeTaxSplit, lookThrough, validateShares } from '../domain/ownership
 import { investorRoutes } from './investor.js';
 import { updateProjectTask } from '../domain/purchases.js';
 import { projectFromTemplate } from '../domain/projects.js';
-import { badRequest, notFound } from '../domain/errors.js';
+import { HttpError, badRequest, notFound } from '../domain/errors.js';
 import { audit } from '../domain/audit.js';
 import { today } from '../domain/ids.js';
 import { refreshEntity } from '../domain/companiesHouse.js';
 import { budgetVsActual } from '../domain/budgets.js';
 import { setting } from '../domain/settings.js';
 
-import { FULL_ACCESS, assertCan, requireOwner } from '../domain/access.js';
+import { assertCan, requireOwner } from '../domain/access.js';
 import { moveTask } from '../domain/taskMove.js';
 import { linkContactEmails } from '../domain/email.js';
 
-export const accessOf = (req) => req.access || FULL_ACCESS;
+/** Who is asking. The sign-in check in app.js sets it; without it nobody is let in. */
+export const accessOf = (req) => {
+  if (!req.access) throw new HttpError(401, 'Sign in first');
+  return req.access;
+};
 export const actorOf = (req) => accessOf(req).actor;
 
 export default async function recordRoutes(app, { db, companiesHouseKey = process.env.COMPANIES_HOUSE_API_KEY, fetchImpl }) {

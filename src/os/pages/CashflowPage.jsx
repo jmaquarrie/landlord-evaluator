@@ -7,9 +7,10 @@ import { api, useLoad } from '../api.js';
 import { EntityDot, ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { todayIso } from '../format.js';
+import { CHART } from '../../lib/chartColours.js';
 
-const BASE = '#0B7A5E';
-const STRESS = '#C2410C';
+const BASE = CHART.in;
+const STRESS = CHART.out;
 const gbp = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Math.round(Number(n))).toLocaleString('en-GB')}`);
 const mon = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
 
@@ -113,13 +114,13 @@ function EntityForecast({ f, onCash }) {
       <div className="mt-3 h-48 sm:h-64" role="img" aria-label={`Cash balance forecast for ${f.name}, base case and stress case`}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={rows} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
-            <CartesianGrid stroke="#E7E5DD" vertical={false} />
-            <XAxis dataKey="month" tickFormatter={mon} tick={{ fontSize: 12, fill: '#5B6660' }} axisLine={{ stroke: '#E7E5DD' }} tickLine={false} />
-            <YAxis tickFormatter={(v) => gbp(v)} tick={{ fontSize: 12, fill: '#5B6660' }} axisLine={false} tickLine={false} width={72} />
-            <Tooltip formatter={(v, n) => [gbp(v), n === 'base' ? 'Base case' : 'Stress case']} labelFormatter={mon} cursor={{ stroke: '#5B6660', strokeDasharray: '3 3' }} />
+            <CartesianGrid stroke={CHART.grid} vertical={false} />
+            <XAxis dataKey="month" tickFormatter={mon} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
+            <YAxis tickFormatter={(v) => gbp(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
+            <Tooltip formatter={(v, n) => [gbp(v), n === 'base' ? 'Base case' : 'Stress case']} labelFormatter={mon} cursor={{ stroke: CHART.axis, strokeDasharray: '3 3' }} />
             <Legend formatter={(v) => <span className="text-xs text-ink">{v === 'base' ? 'Base case' : 'Stress case'}</span>} />
-            {f.reserveTarget > 0 && <ReferenceLine y={f.reserveTarget} ifOverflow="extendDomain" stroke="#5B6660" strokeDasharray="4 4" label={{ value: 'Reserve', position: 'insideTopLeft', fontSize: 11, fill: '#5B6660' }} />}
-            <ReferenceLine y={0} stroke="#0F1A16" strokeWidth={1} />
+            {f.reserveTarget > 0 && <ReferenceLine y={f.reserveTarget} ifOverflow="extendDomain" stroke={CHART.axis} strokeDasharray="4 4" label={{ value: 'Reserve', position: 'insideTopLeft', fontSize: 11, fill: CHART.axis }} />}
+            <ReferenceLine y={0} stroke={CHART.ink} strokeWidth={1} />
             <Line isAnimationActive={false} type="monotone" dataKey="base" stroke={BASE} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
             <Line isAnimationActive={false} type="monotone" dataKey="stressed" stroke={STRESS} strokeWidth={2} strokeDasharray="6 3" dot={false} activeDot={{ r: 4 }} />
           </LineChart>

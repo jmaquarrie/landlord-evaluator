@@ -30,7 +30,7 @@ function LenderPack() {
   const pack = r.data;
   const many = pack.entities.length > 1;
   return (
-    <div className="min-h-screen bg-paper py-6 print:bg-white print:py-0">
+    <div className="min-h-screen bg-paper py-6 print:bg-surface print:py-0">
       <div className="mx-auto mb-4 flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 no-print">
         <BackLink href={`#/lender-pack${q.entity ? `?entity=${encodeURIComponent(q.entity)}` : ''}`}>Lender pack</BackLink>
         <div className="flex items-center gap-3">
@@ -40,7 +40,7 @@ function LenderPack() {
           <Button variant="primary" onClick={() => window.print()}>Print or save as PDF</Button>
         </div>
       </div>
-      <article className="mx-auto max-w-5xl space-y-4 bg-white p-8 text-sm text-ink shadow-sm print:max-w-none print:p-0 print:shadow-none">
+      <article className="mx-auto max-w-5xl space-y-4 bg-surface p-8 text-sm text-ink shadow-sm print:max-w-none print:p-0 print:shadow-none">
         <header className="border-b border-line pb-4">
           <p className="text-xs uppercase tracking-wide text-muted">Portfolio schedule · as at {ukDate(pack.at)}</p>
           <h1 className="mt-1 font-display text-2xl font-bold">{many ? 'Property portfolio' : pack.entities[0]?.name || 'Property portfolio'}</h1>

@@ -1,8 +1,10 @@
 // Everything configurable lives here: custom fields, lists, templates (versioned), rules and
 // thresholds (effective-dated), automations, users and access, and the server connection.
+import ViewingCosts from '../components/ViewingCosts.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ChaserSettings } from './AssistantPage.jsx';
 import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton } from '../../components/ui.jsx';
+import { SETTINGS_GROUPS, settingsSection } from '../../lib/settingsMenu.js';
 import { useStore } from '../../state/store.jsx';
 import { navigate } from '../../router.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
@@ -41,65 +43,22 @@ const NotificationSettings = lazy(() => import('./NotificationSettings.jsx'));
 const EnhancementsSettings = named(() => import('../Feedback.jsx'), 'EnhancementsSettings');
 const EmailSettingsSection = lazy(() => import('./EmailSettings.jsx'));
 
-// Settings menu, grouped. Old links (#/settings/ai, /assistant, /import) open the merged page.
-const GROUPS = [
-  { label: 'You', items: [{ id: 'account', label: 'My account' }, { id: 'appearance', label: 'Appearance' }, { id: 'notifications', label: 'Notifications' }] },
-  { label: 'Connections', items: [
-    { id: 'email', label: 'Email' },
-    { id: 'ai', label: 'AI and Hermes' },
-    { id: 'freeagent', label: 'FreeAgent' },
-    { id: 'drive', label: 'Google Drive' },
-    { id: 'calendar', label: 'Calendar' },
-    { id: 'research', label: 'Deal research' },
-  ] },
-  { label: 'Workspace', items: [
-    { id: 'fields', label: 'Custom fields' },
-    { id: 'lists', label: 'Lists' },
-    { id: 'templates', label: 'Project templates' },
-    { id: 'rules', label: 'Rules and thresholds' },
-  ] },
-  { label: 'Automation', items: [
-    { id: 'automations', label: 'Automations' },
-    { id: 'workflows', label: 'Workflows' },
-    { id: 'recipes', label: 'Recipes & calls' },
-  ] },
-  { label: 'Admin', items: [
-    { id: 'server', label: 'Server, data and import' },
-    { id: 'users', label: 'People and access' },
-    { id: 'mcp', label: 'Outside agents' },
-    { id: 'enhancements', label: 'Enhancements' },
-  ] },
-];
-const SECTIONS = GROUPS.flatMap((g) => g.items);
-const ALIASES = { hermes: 'ai', assistant: 'ai', import: 'server' };
 const MEMBER_SECTIONS = ['account', 'appearance', 'notifications'];
 
 export default function SettingsPage({ section = 'server' }) {
   const session = useSession();
-  const wanted = ALIASES[section] || section;
-  const active = SECTIONS.some((s) => s.id === wanted) ? wanted : 'server';
-  const link = (s) => (
-    <a key={s.id} href={`#/settings/${s.id}`} aria-current={active === s.id ? 'page' : undefined}
-      className={cx('whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm font-medium',
-        active === s.id ? 'bg-white text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink')}>
-      {s.label}
-    </a>
-  );
+  const active = settingsSection(section);
   return (
     <>
       <PageHeader title="Settings" switcher={false} />
-      <div className="grid gap-3 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-5">
-        <Picker aria-label="Settings page" className="w-full lg:hidden" value={active} onChange={(e) => navigate(`/settings/${e.target.value}`)}>
-          {GROUPS.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>)}
-        </Picker>
-        <nav aria-label="Settings" className="hidden lg:block">
-          {GROUPS.map((g) => (
-            <div key={g.label} className="mb-3 flex flex-col gap-0.5">
-              <div className="px-2.5 pb-1 text-2xs font-semibold uppercase tracking-wide text-muted">{g.label}</div>
-              {g.items.map(link)}
-            </div>
-          ))}
-        </nav>
+      <div className="space-y-3">
+        {/* On a computer the side menu lists these pages instead (App.jsx). */}
+        <div className="flex items-center gap-2 lg:hidden">
+          <IconButton icon="left" label="Back to Today" onClick={() => navigate('/')} />
+          <Picker aria-label="Settings page" className="w-full" value={active} onChange={(e) => navigate(`/settings/${e.target.value}`)}>
+            {SETTINGS_GROUPS.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>)}
+          </Picker>
+        </div>
         <Suspense fallback={<Loading />}>
         <div className="min-w-0 space-y-3 sm:space-y-4">
           {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isOwner && <><ImportSection /><OnsRentsImport /></>}</> : active === 'appearance' ? <AppearanceSettings>{session.status === 'ready' && <MobileBottomNavSettingsCard />}</AppearanceSettings> : session.status !== 'ready' ? <ConnectPanel /> : (
@@ -739,7 +698,7 @@ const THRESHOLDS = {
   attention_windows: { label: 'What needs attention, and when', info: 'Used by Today, the bell and the weekly review', fields: {
     complianceDays: 'Show certificates due within (days)', complianceAlertDays: 'Alert on certificates due within (days)', taskDays: 'Show tasks due within (days)',
     loanDays: 'Show loan dates within (days)', loanAlertDays: 'Alert on loan dates within (days)', insuranceDays: 'Show insurance renewals within (days)', insuranceAlertDays: 'Alert on insurance renewals within (days)',
-    tenancyAlertDays: 'Alert when a fixed term ends within (days)', followUpDays: 'Show contact follow-ups due within (days)' } },
+    tenancyAlertDays: 'Alert when a fixed term ends within (days)', followUpDays: 'Show contact follow-ups due within (days)', emptyVisitDays: 'Visit an empty property every (days, 0: never)' } },
   daily_brief: { label: 'Daily brief', info: 'What Today shows first. Times and phones are in Settings › Notifications', fields: { items: 'Most things in the brief', urgentDays: 'Urgent when a legal or money deadline is within (days)', laterDays: '“Not now” brings it back after (days)', notUsefulDays: '“Not useful” lasts (days)', minGainGbp: 'Suggest a change to a property when it gains at least (£)' } },
   approval_limits: { label: 'Approval limits', fields: { repairGbp: 'Repairs above this need your yes (£)' } },
   letting_agent_fee: { label: 'Letting agent fee', fields: { percentOfRent: 'Fee as % of rent' } },
@@ -794,6 +753,7 @@ function RulesSection() {
       <LenderPackRules key={`pack-${JSON.stringify(settings.data?.lender_pack || {})}`} value={settings.data?.lender_pack || {}} rules={settings.data?.compliance_rules || []} canEdit={session.isOwner} onSave={(v) => save('lender_pack', v)} />
       <BrrTargetsRule key={JSON.stringify(settings.data?.brr_targets || {})} value={settings.data?.brr_targets || {}} canEdit={session.isOwner} onSave={(v) => save('brr_targets', v)} />
       <ViewingChecklistEditor />
+      <ViewingCosts />
       <RefurbHistoryRule key={JSON.stringify(settings.data?.refurb_history || {})} value={settings.data?.refurb_history || {}} canEdit={session.isOwner} onSave={(v) => save('refurb_history', v)} />
       <AreaRulesEditor key={JSON.stringify(settings.data?.area_rules || [])} rules={settings.data?.area_rules || []} canEdit={session.isOwner} onSave={(v) => save('area_rules', v)} />
       {Object.entries(THRESHOLDS).map(([key, meta]) => (
@@ -1853,9 +1813,9 @@ function CalendarN8nSyncCard() {
             </Button>
           </div>
           <p className="text-muted">
-            Import <code className="rounded-md bg-white px-1 py-0.5 text-ink">connectors/hermes-workshop/n8n-calendar-sync.json</code> into n8n to pull from{' '}
-            <code className="rounded-md bg-white px-1 py-0.5 text-ink">GET /api/calendar/sync-payload</code> on a schedule or receive pushes from{' '}
-            <code className="rounded-md bg-white px-1 py-0.5 text-ink">POST /api/calendar/n8n-sync</code>.
+            Import <code className="rounded-md bg-surface px-1 py-0.5 text-ink">connectors/hermes-workshop/n8n-calendar-sync.json</code> into n8n to pull from{' '}
+            <code className="rounded-md bg-surface px-1 py-0.5 text-ink">GET /api/calendar/sync-payload</code> on a schedule or receive pushes from{' '}
+            <code className="rounded-md bg-surface px-1 py-0.5 text-ink">POST /api/calendar/n8n-sync</code>.
           </p>
         </div>
       </div>

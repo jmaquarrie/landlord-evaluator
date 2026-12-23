@@ -186,7 +186,7 @@ export function EntityModal({ entity, onClose, onSaved }) {
           <div className="flex flex-wrap gap-2">
             {palette.map((c) => (
               <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={form.color === c} onClick={() => set({ color: c })}
-                className={`h-7 w-7 rounded-full border-2 ${form.color === c ? 'border-ink' : 'border-white'}`} style={{ background: c }} />
+                className={`h-7 w-7 rounded-full border-2 ${form.color === c ? 'border-ink' : 'border-surface'}`} style={{ background: c }} />
             ))}
           </div>
         </div>

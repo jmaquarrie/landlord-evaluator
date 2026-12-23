@@ -8,6 +8,7 @@ import { entityFilter, useSession } from '../session.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, ActionsMenu } from '../components.jsx';
 import { dayMonth, daysUntil, initials } from '../format.js';
 import { NewProjectModal, ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
+import { useKept, useKeptSet } from '../../lib/remembered.js';
 import { rankOf } from '../../lib/reorder.js';
 import { states, priorities, groupBy, outline, statusOf, statusPatch, statusTone } from '../../lib/taskWorkspace.js';
 import GanttChart from '../components/GanttChart.jsx';
@@ -17,9 +18,9 @@ import TaskEditorModal from '../components/TaskEditorModal.jsx';
 import TaskField from '../components/TaskField.jsx';
 import { useUndo } from '../components/UndoBar.jsx';
 
-const flags = {urgent:'text-rose-600',high:'text-amber-700',normal:'text-sky-700',low:'text-muted'};
+const flags = {urgent:'text-rose-700',high:'text-amber-700',normal:'text-sky-700',low:'text-muted'};
 const path = id => id ? '/tasks/'+encodeURIComponent(id) : '/tasks';
-const grid = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 md:grid-cols-[minmax(0,1fr)_115px_110px_88px_85px_auto]';
+const grid = 'grid grid-cols-[minmax(0,1fr)_3rem_2rem] items-center gap-2 px-3 md:grid-cols-[minmax(0,1fr)_115px_110px_88px_85px_auto]';
 const shapes = {
   List:'M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1',
   Board:'M3 4h5v16H3zM11 4h4v10h-4zM18 4h4v13h-4z',
@@ -47,26 +48,27 @@ const OFFSCREEN = { contentVisibility: 'auto', containIntrinsicSize: 'auto 640px
 
 export default function TasksPage(props) {
   const session = useSession();
-  return <RequireServer title="Tasks"><Workspace key={JSON.stringify([session.me?.user?.id,session.entityId,session.property?.id,props.projectId])} {...props}/></RequireServer>;
+  return <RequireServer title="Tasks"><Workspace key={JSON.stringify([session.me?.user?.id,session.entityId,session.property?.id,props.projectId,props.only])} {...props}/></RequireServer>;
 }
 
-function Workspace({projectId,taskId}) {
+function Workspace({projectId,taskId,only}) {
   const session = useSession();
   const {syncNow} = useStore();
   const filter = {...entityFilter(session),property_id:session.property?.id};
   const projects = useLoad(()=>loadAll('projects',filter),'projects');
+  const templates = useLoad(()=>only ? api.get('/api/config/templates',{kind:'project'}) : Promise.resolve([]),'project-templates');
   const propertiesLoad = useLoad(()=>loadAll('properties',{...entityFilter(session),sort:'name'}),'properties');
   const tasks = useLoad(()=>loadAll('tasks',projectId ? {project_id:projectId} : {}),'tasks');
   const contacts = useLoad(()=>loadAll('contacts',{sort:'name'}),'contacts');
-  const [view,setView] = useState(()=>sessionStorage.getItem('nectar:taskView') || 'List');
+  const [view,setView] = useKept('tasks:view','List');
   const [search,setSearch] = useState('');
-  const [hideDone,setHideDone] = useState(true);
+  const [hideDone,setHideDone] = useKept('tasks:hideDone',true);
   const [status,setStatus] = useState('');
   const [owner,setOwner] = useState('');
   const archive = useLoad(()=>loadAll('projects',{...filter,archived:'true'}),'archived-projects');
-  const [sort,setSort] = useState('mine');
-  const [collapsed,setCollapsed] = useState(new Set());
-  const [collapsedProjects,setCollapsedProjects] = useState(new Set());
+  const [sort,setSort] = useKept('tasks:sort','mine');
+  const [collapsed,setCollapsed] = useKeptSet('tasks:closedTasks');
+  const [collapsedProjects,setCollapsedProjects] = useKeptSet('tasks:closedProjects');
   const [editor,setEditor] = useState(null);
   const [creating,setCreating] = useState(null); // null or { property_id, entity_id }
   const setOneShotTask=task=>navigate('/recipes/new?once=task&target='+encodeURIComponent(task.id));
@@ -75,7 +77,7 @@ function Workspace({projectId,taskId}) {
   const [undoBar,offerUndo] = useUndo();
   const people = useMemo(()=>new Map((contacts.data || []).map(c=>[c.id,c.name])),[contacts.data]);
   const propById = useMemo(()=>new Map((propertiesLoad.data || []).map(pr=>[pr.id,pr])),[propertiesLoad.data]);
-  const all = projects.data || [];
+  const all = (projects.data || []).filter(p=>!only || p.data?.type===only);
   const current = all.find(p=>p.id===projectId);
   const scope = projectId ? all.filter(p=>p.id===projectId) : all;
   const byProject = new Map(scope.map(p=>[p.id,p]));
@@ -167,12 +169,14 @@ function Workspace({projectId,taskId}) {
   const badge = t => <Picker look="bare" aria-label={'Status of '+t.name} disabled={busy || !session.canWrite(byProject.get(t.project_id).entity_id)}
     className={cx('max-w-full rounded-md px-1.5 py-1 text-xs font-semibold',statusTone[statusOf(t)])}
     value={statusOf(t)} onChange={e=>change(t,e.target.value)}>
-    {Object.entries(states).map(([key,name])=><option className="bg-white text-ink" key={key} value={key}>{name}</option>)}
+    {Object.entries(states).map(([key,name])=><option className="bg-surface text-ink" key={key} value={key}>{name}</option>)}
   </Picker>;
   const avatar = t => <span title={person(t) || 'Unassigned'} className="flex min-w-0 items-center gap-1.5 text-xs">
     <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-2xs font-bold text-brand">{person(t)?initials(person(t)):'–'}</span>
     <span className="truncate">{person(t)?.split(' ')[0] || 'Unassigned'}</span></span>;
   const date = t => <span className={cx('text-xs',due(t)?'font-semibold text-rose-700':'text-muted')}>{!t.due_on?'—':daysUntil(t.due_on)===0?'Today':dayMonth(t.due_on)}</span>;
+  // On a phone the date is a narrow column of its own, so always dd/mm (F-370).
+  const shortDate = t => <span className={cx('text-xs tabular-nums',due(t)?'font-semibold text-rose-700':'text-muted')}>{t.due_on ? t.due_on.slice(8,10)+'/'+t.due_on.slice(5,7) : '—'}</span>;
   const flag = t => <span className={cx('flex items-center gap-1 text-xs font-medium',flags[t.priority])}><Icon name="Flag"/>{priorities[t.priority]}</span>;
   const cell = (field,t,shown) => <TaskField field={field} task={t} people={people} onSave={saveField}
     canWrite={session.canWrite(byProject.get(t.project_id).entity_id)}>{shown}</TaskField>;
@@ -184,14 +188,14 @@ function Workspace({projectId,taskId}) {
 
   return <div className="space-y-2 md:space-y-3">
     {undoBar}
-    <PageHeader title="Projects & tasks" actions={<>
+    <PageHeader title={only ? 'Maintenance' : 'Projects & tasks'} actions={<>
       <span className="hidden text-xs tabular-nums text-muted lg:inline">{rows.filter(t=>!t.done_at).length} open · {rows.filter(due).length} overdue · {rows.filter(t=>t.done_at).length} done</span>
-      <Segmented size="sm" label="View" value={view} onChange={v=>{setView(v);sessionStorage.setItem('nectar:taskView',v);}}
+      <Segmented size="sm" label="View" value={view} onChange={setView}
         options={['List','Board','Calendar','Gantt'].map(v=>({value:v,label:<span className="inline-flex items-center gap-1"><Icon name={v}/><span className="sr-only sm:not-sr-only">{v}</span></span>}))}/>
       {!!entities.length && <Button size="sm" variant="primary" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>New project</Button>}
     </>}/>
     {current && <div className="flex items-center justify-between gap-3 text-xs font-medium text-brand">
-      <BackLink href="#/tasks">All projects</BackLink>
+      <BackLink href="#/tasks">Projects & tasks</BackLink>
       <a href={'#/project/'+current.id} className="hover:underline">Project details</a>
     </div>}
     <ErrorNotice error={error || contacts.error || propertiesLoad.error}/>
@@ -211,7 +215,7 @@ function Workspace({projectId,taskId}) {
       </Picker>
       {filtered && <Button onClick={()=>{setSearch('');setOwner('');setStatus('');}}>Clear</Button>}
     </div>}
-    {!scope.length ? <EmptyState title="Start your first project" body={entities.length?'Create a blank project or use a template to schedule your tasks.':'A project needs an owning entity with write access.'}
+    {!scope.length ? <EmptyState title={only ? 'No maintenance projects' : 'Start your first project'} body={entities.length?'Create a blank project or use a template to schedule your tasks.':'A project needs an owning entity with write access.'}
       action={entities.length ? <Button variant="primary" onClick={()=>setCreating({ property_id: session.property?.id || '', entity_id: session.entity?.id || '' })}>New project</Button> : session.isOwner && <a href="#/settings/entities" className="text-brand underline">Manage entities</a>}/> :
     filtered && !matches.length ? <EmptyState title="No matching tasks" body="Try another search or clear the filters."/> :
     view==='Gantt' ? <GanttChart
@@ -226,6 +230,7 @@ function Workspace({projectId,taskId}) {
     view==='Calendar' ? <ProjectsCalendar cards={cards} onTask={setEditor}/> :
     view==='Board' ? <TaskBoard
       tasks={matches}
+      propertyById={propById}
       allTasks={rows}
       projectById={byProject}
       people={people}
@@ -251,7 +256,7 @@ function Workspace({projectId,taskId}) {
           <section key={pid} className="rounded-lg border border-line bg-paper/45 p-2.5 sm:p-3" style={OFFSCREEN}>
             <header className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-1">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-ink text-xs font-bold text-white" aria-hidden="true">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-solid text-xs font-bold text-white" aria-hidden="true">
                   {property ? 'P' : 'G'}
                 </span>
                 <div className="min-w-0">
@@ -308,20 +313,20 @@ function Workspace({projectId,taskId}) {
                     {!isProjectCollapsed && (
                       <>
                         {group.length>0 && <div className={cx(grid,'border-b border-line bg-paper/50 py-1.5 text-xs font-medium text-muted')}>
-                          <span className="pl-7">Task</span><span className="hidden md:block">Status</span><span className="hidden md:block">Assignee</span>
+                          <span className="pl-6">Task</span><span className="md:hidden">Due</span><span className="hidden md:block">Status</span><span className="hidden md:block">Assignee</span>
                           <span className="hidden md:block">Due date</span><span className="hidden md:block">Priority</span><span className="hidden md:block" />
                         </div>}
                         <SortableTaskRows rows={outline(group,filtered?new Set():collapsed)} canMove={canWrite && sort==='mine'}
                           onUpdateTask={save} onError={setError} rowClass={cx(grid,'border-b border-line py-2 text-sm last:border-0')}
                           renderRow={({task:t,depth,count},handle)=><>
                             <div className="min-w-0" style={{paddingLeft:Math.min(depth,4)*18}}>
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-1.5">
                                 {handle}
-                                {count && !filtered ? <button aria-expanded={!collapsed.has(t.id)} aria-label={'Toggle subtasks of '+t.name} className="w-5 shrink-0 text-muted"
-                                  onClick={()=>{const next=new Set(collapsed);next.has(t.id)?next.delete(t.id):next.add(t.id);setCollapsed(next);}}><Caret open={!collapsed.has(t.id)} /></button> :
-                                  <span className="w-5 shrink-0 text-center text-muted">{t.parent_id && <Icon name="Child"/>}</span>}
                                 <input type="checkbox" aria-label={'Complete '+t.name} checked={!!t.done_at} disabled={!canWrite || busy} className="h-4 w-4 shrink-0 accent-brand"
                                   onChange={()=>change(t,t.done_at?'todo':'done')}/>
+                                {count && !filtered ? <button aria-expanded={!collapsed.has(t.id)} aria-label={'Toggle subtasks of '+t.name} className="w-5 shrink-0 text-muted"
+                                  onClick={()=>{const next=new Set(collapsed);next.has(t.id)?next.delete(t.id):next.add(t.id);setCollapsed(next);}}><Caret open={!collapsed.has(t.id)} /></button> :
+                                  t.parent_id && <span className="shrink-0 text-muted"><Icon name="Child"/></span>}
                                 <button className="min-w-0 flex-1 truncate text-left md:whitespace-normal" onClick={()=>setEditor(t)}>
                                   <span className={cx('break-words font-medium',t.done_at && 'text-muted line-through')}>{t.name}</span>
                                   {count>0 && <span className="ml-2 rounded-md bg-paper px-1.5 py-0.5 text-xs text-muted">{count} {count===1?'subtask':'subtasks'}</span>}
@@ -330,6 +335,7 @@ function Workspace({projectId,taskId}) {
                               </div>
 
                             </div>
+                            <div className="min-w-0 md:hidden"><button type="button" aria-label={'Open '+t.name+' to change its date'} onClick={()=>setEditor(t)}>{shortDate(t)}</button></div>
                             <div className="hidden md:block">{badge(t)}</div><div className="hidden min-w-0 md:block">{cell('assignee',t,avatar(t))}</div>
                             <div className="hidden min-w-0 md:block">{cell('due_on',t,date(t))}</div><div className="hidden min-w-0 md:block">{cell('priority',t,flag(t))}</div>
                             <div className="flex items-center justify-end gap-1">
@@ -368,10 +374,10 @@ function Workspace({projectId,taskId}) {
         );
       })}
     </div>}
-    {!!archive.data?.length && <details className="text-sm"><summary>Archived projects ({archive.data.length})</summary>
+    {!!archive.data?.length && !only && <details className="text-sm"><summary>Archived projects ({archive.data.length})</summary>
       {archive.data.map(p=><a key={p.id} className="block p-2 text-brand" href={'#/project/'+p.id}>{p.name}</a>)}</details>}
     {creating && <NewProjectModal entities={entities} defaultEntity={creating.entity_id || entities.find(e=>e.id===session.entity?.id)?.id}
-      defaults={creating.property_id ? { property_id: creating.property_id } : {}} onClose={()=>setCreating(null)}
+      defaults={{...(creating.property_id && { property_id: creating.property_id }), ...(only && { template_id: templates.data?.find(t=>t.body?.type===only)?.id || '' })}} onClose={()=>setCreating(null)}
       onSaved={()=>{setCreating(null); projects.reload();}}/>}
     {edit && <TaskEditorModal key={edit.id||'new'} task={edit} projects={edit.id?scope:writable} rows={rows} people={people}
       canWrite={session.canWrite(byProject.get(edit.project_id).entity_id)} isOwner={session.isOwner}

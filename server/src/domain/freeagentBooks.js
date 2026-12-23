@@ -113,7 +113,7 @@ async function categoryUrl(db, entityId, appCategory, map) {
  * (rent in, fees and repairs out) from the statement's posted lines for that entity; any other line
  * takes one category given by the owner.
  */
-export async function draftExplanation(db, bankTransactionId, { category = null, description = null } = {}) {
+export async function draftExplanation(db, bankTransactionId, { category = null, description = null, categoryUrl: chosen = null } = {}) {
   const t = (await db.query('SELECT * FROM bank_transactions WHERE id = $1', [bankTransactionId])).rows[0];
   if (!t) throw notFound('Bank line not found');
   if (!t.external_url) throw badRequest('This bank line did not come from FreeAgent');
@@ -121,7 +121,12 @@ export async function draftExplanation(db, bankTransactionId, { category = null,
   const cfg = (await setting(db, 'freeagent_categories')) || {};
   const parts = [];
   const missing = [];
-  if (t.statement_id && !category) {
+  if (chosen) {
+    // Picked from this company's own FreeAgent categories, so no mapping is needed.
+    const cat = (await db.query('SELECT url, description FROM freeagent_categories WHERE entity_id = $1 AND url = $2', [t.entity_id, chosen])).rows[0];
+    if (!cat) throw badRequest("Pick one of this company's FreeAgent categories");
+    parts.push({ appCategory: cat.description, category: cat.url, gross_value: Number(t.amount), description: description || t.description || cat.description });
+  } else if (t.statement_id && !category) {
     const lines = (await db.query(
       `SELECT l.category, l.amount, l.date FROM ledger_lines l
         WHERE l.source = 'agent-statement' AND l.external_ref LIKE $1 AND l.entity_id = $2`,

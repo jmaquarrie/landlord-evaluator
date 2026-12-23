@@ -12,6 +12,7 @@ import { addDays, todayIso } from '../format.js';
 import { listenForAlerts } from '../push.js';
 import { entityFilter, useSession } from '../session.jsx';
 
+const DecisionModal = lazy(() => import('./DecisionModal.jsx'));
 const CreateTaskModal = lazy(() => import('./CallsInbox.jsx').then((m) => ({ default: m.CreateTaskModal })));
 
 const NotificationCenterContext = createContext(null);
@@ -244,7 +245,7 @@ export function NotificationBellButton({ mobile = false }) {
               'h-8 w-8 border shadow-card',
               nc.open
                 ? 'border-brand/40 bg-brand-soft text-brand'
-                : 'border-line bg-white text-muted hover:border-brand/40 hover:bg-paper hover:text-ink',
+                : 'border-line bg-surface text-muted hover:border-brand/40 hover:bg-paper hover:text-ink',
             ),
       )}
     >
@@ -266,7 +267,7 @@ export function NotificationBellButton({ mobile = false }) {
           aria-hidden="true"
           className={cx(
             'absolute -right-1 -top-1 flex min-w-[17px] items-center justify-center rounded-full px-1 text-2xs font-bold leading-[17px] text-white tabular-nums ring-2',
-            mobile ? 'ring-ink' : 'ring-white',
+            mobile ? 'ring-menu' : 'ring-surface',
             urgent > 0 ? 'bg-rose-600' : 'bg-amber-500',
           )}
         >
@@ -285,20 +286,21 @@ export function NotificationCenterPanel() {
   const [busyKey, setBusyKey] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [undoItem, setUndoItem] = useState(null); // { id, title }
+  const [decision, setDecision] = useState(null);
   const [taskModal, setTaskModal] = useState(null); // { kind: 'call' | 'email', item }
   const panelRef = useRef(null);
 
   useEffect(() => {
     if (!nc?.open) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape' && !taskModal) {
+      if (e.key === 'Escape' && !taskModal && !decision) {
         e.stopPropagation();
         nc.close();
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [nc, taskModal]);
+  }, [nc, taskModal, decision]);
 
   // Clear stale undo banner when panel closes.
   useEffect(() => {
@@ -390,7 +392,8 @@ export function NotificationCenterPanel() {
       return;
     }
     if (action.kind === 'modal') {
-      if (action.id === 'email_task') {
+      if (action.id === 'act') setDecision(item.record_id);
+      else if (action.id === 'email_task') {
         setTaskModal({
           kind: 'email',
           item: {
@@ -420,15 +423,10 @@ export function NotificationCenterPanel() {
     setBusyKey(key);
     setActionError(null);
     try {
-      if (action.id === 'approve' || action.id === 'reject') {
-        const res = await api.post(`/api/approvals/${encodeURIComponent(item.record_id)}/decide`, {
-          decision: action.id,
+      if (action.id === 'reject') {
+        await api.post(`/api/approvals/${encodeURIComponent(item.record_id)}/decide`, {
+          decision: 'reject',
         });
-        if (res?.status === 'failed') {
-          setActionError(new Error(res.result?.error || 'The approved action failed. Check approval history.'));
-        } else if (res?.payload?.action === 'place_call' && res.result?.simulated) {
-          setActionError(new Error('Nobody was rung. Calls are set to simulated in Settings › Recipes.'));
-        }
         window.dispatchEvent(new Event('nectar:approvals'));
       } else if (action.id === 'email_done') {
         await api.patch(`/api/email/${encodeURIComponent(item.record_id)}`, { status: 'done' });
@@ -464,7 +462,7 @@ export function NotificationCenterPanel() {
   return createPortal(
     <>
       <div
-        className="fixed inset-0 z-50 flex justify-end bg-ink/30 backdrop-blur-[1px] no-print"
+        className="fixed inset-0 z-50 flex justify-end bg-scrim/30 backdrop-blur-[1px] no-print"
         onClick={nc.close}
       >
         <aside
@@ -476,7 +474,7 @@ export function NotificationCenterPanel() {
           className="flex h-full w-full max-w-[440px] flex-col border-l border-line bg-paper shadow-float"
         >
           {/* Header */}
-          <div className="flex items-center justify-between gap-2 border-b border-line bg-white px-4 py-3">
+          <div className="flex items-center justify-between gap-2 border-b border-line bg-surface px-4 py-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <Heading as="h2" size="title">
@@ -503,7 +501,7 @@ export function NotificationCenterPanel() {
 
           {/* Filter & bulk bar */}
           {session.status === 'ready' && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white/80 px-4 py-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface/80 px-4 py-2 text-xs">
               <Segmented size="sm" label="Show" value={filterMode} onChange={setFilterMode} options={[{ value: 'all', label: `All (${total})` }, { value: 'urgent', label: 'Urgent' }]} />
               <div className="flex items-center gap-2">
                 {dismissedCount > 0 && (
@@ -599,7 +597,7 @@ export function NotificationCenterPanel() {
                     <li
                       key={item.id}
                       className={cx(
-                        'rounded-xl border bg-white p-3 shadow-card transition',
+                        'rounded-xl border bg-surface p-3 shadow-card transition',
                         item.dismissed
                           ? 'border-line/70 opacity-65'
                           : item.tone === 'danger'
@@ -686,7 +684,7 @@ export function NotificationCenterPanel() {
           </div>
 
           {/* Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-white px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface px-4 py-2.5 text-xs">
             <TextButton
               onClick={() => go('/settings/notifications')}
             >
@@ -705,6 +703,17 @@ export function NotificationCenterPanel() {
         </aside>
       </div>
 
+      {decision && (
+        <Suspense fallback={null}>
+          <DecisionModal id={decision} onClose={() => setDecision(null)} onDone={(res) => {
+            const problem = res?.status === 'failed' ? res.result?.error || 'It was approved but could not be carried out. Check approval history.'
+              : res?.payload?.action === 'place_call' && res.result?.simulated ? 'Nobody was rung. Calls are set to simulated in Settings › Recipes.' : res?.result?.warning;
+            if (problem) setActionError(new Error(problem));
+            window.dispatchEvent(new Event('nectar:approvals'));
+            nc.reload({ silent: true });
+          }} />
+        </Suspense>
+      )}
       {taskModal && (
         <Suspense fallback={null}>
           <CreateTaskModal

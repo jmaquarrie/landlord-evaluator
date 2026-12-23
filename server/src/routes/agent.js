@@ -2,7 +2,9 @@ import {activityTarget,appendActivity,recordActivity,recordCalls} from '../domai
 // Agent operations: approval queue, AI usage and cap, document search and questions.
 //   POST /api/approvals                    propose (Hermes, n8n): { kind, title, summary, payload, record_type, record_id, entity_id, executor, expiresInDays }
 //   GET  /api/approvals?status=&executor=  list (the executor polls ?status=approved&executor=n8n)
-//   POST /api/approvals/:id/decide         { decision: approve|reject, note, payload } people only (or X-Approval-Token)
+//   GET  /api/approvals/:id/form           the Action window: details, choices and settings for this item (domain/decisionForms.js)
+//   POST /api/approvals/:id/form/suggest   AI reads the file and fills the form in. Nothing is decided
+//   POST /api/approvals/:id/decide         { decision: approve|reject, note, form: { outcome, values } | payload } people only (or X-Approval-Token)
 //   POST /api/approvals/:id/complete       { ok, result } the executor reports back
 //   POST /api/chasers/run                  { dryRun? } draft certificate and repair chasers for approval
 //   GET  /api/ai/budget                    month's spend vs cap
@@ -16,6 +18,7 @@ import { inspectRecords } from '../domain/agentRecords.js';
 import { forbidden, requireOwner } from '../domain/access.js';
 import { badRequest } from '../domain/errors.js';
 import { combineNotifiers, complete, createApproval, decide, homeAssistantNotifier, listApprovals, snoozeDecision, webhookNotifier } from '../domain/approvals.js';
+import { answeredDecision, decisionForm, suggestDecision } from '../domain/decisionForms.js';
 import { runAppExecutor } from '../domain/executors.js';
 import { afterRejected } from '../domain/freeagentBooks.js';
 import { freeagentConfig } from '../domain/freeagent.js';
@@ -121,6 +124,17 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
       todayAccount: req.query.view === 'today' && !accessOf(req).automation ? todayAccount(req) : null });
   });
 
+  // The Action window: what this item is, what can be done with it, and the settings for each choice.
+  const ownerOnly = (req) => {
+    requireOwner(accessOf(req));
+    if (accessOf(req).automation) throw forbidden('Only a person can act on a decision.');
+  };
+  app.get('/api/approvals/:id/form', async (req) => { ownerOnly(req); return decisionForm(db, req.params.id); });
+  app.post('/api/approvals/:id/form/suggest', async (req) => {
+    ownerOnly(req);
+    return suggestDecision(db, req.params.id, { storage, ai: statementAi, env: env || process.env, fetchImpl, actor: actorOf(req) });
+  });
+
   // A person decides. The automation token alone may not (so an assistant can't approve itself);
   // Home Assistant's callback sends X-Approval-Token (APPROVAL_TOKEN) as well.
   app.post('/api/approvals/:id/decide', async (req) => {
@@ -129,8 +143,17 @@ export default async function agentRoutes(app, { db, runEngagement=false, attach
     const viaHa = sameSecret(req.headers['x-approval-token'], approvalToken);
     if (access.automation && !viaHa) throw forbidden('Approvals need a person: sign in, or use the phone callback (X-Approval-Token)');
     const actor = viaHa && access.automation ? `${access.actor} (phone)` : actorOf(req);
-    await checkCall(db, req.params.id, req.body || {}, { env: env || process.env });
-    const a = await decide(db, req.params.id, req.body || {}, { actor });
+    const { form, ...given } = req.body || {};
+    let body = given;
+    let edits = null;
+    if (form && given.decision === 'approve') {
+      ownerOnly(req);
+      const answer = await answeredDecision(db, req.params.id, form, { storage, ai: statementAi, env: env || process.env, fetchImpl, actor, readScan });
+      edits = answer.edits || null;
+      body = { decision: 'approve', note: given.note, ...(answer.payload ? { payload: answer.payload } : {}), ...(answer.choice !== undefined ? { choice: answer.choice } : {}) };
+    }
+    await checkCall(db, req.params.id, body, { env: env || process.env });
+    const a = await decide(db, req.params.id, body, { actor, edits });
     // Items the app carries out itself (e.g. explaining a bank line in FreeAgent) run straight away.
     if (a.status === 'approved' && a.executor === 'app') {
       const out = await runAppExecutor(db, a, { freeagent, fetchImpl, env:env||process.env, actor, askAi });

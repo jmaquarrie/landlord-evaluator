@@ -1,6 +1,8 @@
 import {activityTypes} from '../../lib/activityTypes.js';
+import LinkedText from '../components/LinkedText.jsx';
 import {ActivityButton} from '../components/Activity.jsx';
 import { hashQuery } from '../../router.js';
+import SendFrom from '../components/SendFrom.jsx';
 import SequenceBuilder, { TimelineStep } from '../components/SequenceBuilder.jsx';
 import { registerDates, isSequence, sequenceFields, sequenceProblem } from '../../lib/sequence.js';
 import { describeStepRun } from '../../lib/stepSummary.js';
@@ -8,8 +10,9 @@ import { recordTags, withRecordTags } from '../../lib/recipeTags.js';
 import { callHoursText, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
 import { RefineBrief, SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, EmptyState, Info, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass, Input, Glyph } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Info, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass, Input, Glyph, Caret } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
+import { useKept } from '../../lib/remembered.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, Table, ActionsMenu } from '../components.jsx';
@@ -132,7 +135,7 @@ export const STEP_TYPES = [
     pill: 'email.send',
     description: 'Send an email via Hermes or mock mail.',
     icon: stepSvg(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>),
-    defaultConfig: { account: 'personal', to: '{{contact.email}}', subject: '', body: '', commits: false },
+    defaultConfig: { to: '{{contact.email}}', subject: '', body: '', commits: false },
   },
   {
     type: 'sms.send',
@@ -280,43 +283,43 @@ function stepTheme(type) {
   const t = canonicalType(String(type || ''));
   if (t.startsWith('research')) {
     return {
-      iconBox: 'bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-500/20',
-      badge: 'bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-500/20',
+      iconBox: 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-500/20',
+      badge: 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-500/20',
       tagTone: 'purple',
     };
   }
   if (t === 'email.send' || t === 'sms.send' || t === 'notify') {
     return {
-      iconBox: 'bg-sky-50 text-sky-600 ring-1 ring-inset ring-sky-500/20',
-      badge: 'bg-sky-50 text-sky-600 ring-1 ring-inset ring-sky-500/20',
+      iconBox: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-500/20',
+      badge: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-500/20',
       tagTone: 'info',
     };
   }
   if (t.startsWith('wait') || t === 'branch' || t === 'if') {
     return {
-      iconBox: 'bg-amber-50 text-amber-600 ring-1 ring-inset ring-amber-500/20',
+      iconBox: 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-500/20',
       badge: 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-500/20',
       tagTone: 'warning',
     };
   }
   if (t === 'call.place') {
     return {
-      iconBox: 'bg-emerald-50 text-emerald-600 ring-1 ring-inset ring-emerald-600/20',
+      iconBox: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20',
       badge: 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20',
       tagTone: 'success',
     };
   }
   if (t === 'ai.decide') {
     return {
-      iconBox: 'bg-violet-50 text-violet-600 ring-1 ring-inset ring-violet-500/20',
+      iconBox: 'bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-500/20',
       badge: 'bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-500/20',
       tagTone: 'purple',
     };
   }
   if (t === 'approval.ask') {
     return {
-      iconBox: 'bg-rose-50 text-rose-600 ring-1 ring-inset ring-rose-500/20',
-      badge: 'bg-rose-50 text-rose-600 ring-1 ring-inset ring-rose-500/20',
+      iconBox: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20',
+      badge: 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-500/20',
       tagTone: 'danger',
     };
   }
@@ -330,7 +333,7 @@ function stepTheme(type) {
 function SafetyGatePill({ className, label = 'Safety gate active' }) {
   return (
     <span className={cx('chip bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20', className)}>
-      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-emerald-700" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M10 2.5 4 5v4.5c0 3.7 2.5 6.8 6 8 3.5-1.2 6-4.3 6-8V5l-6-2.5Z" />
         <path d="m7.5 10 1.7 1.7 3.3-3.4" />
       </svg>
@@ -1211,6 +1214,9 @@ function DraftWithAiModal({ onClose, onDrafted }) {
     'Email 3 roofers for a quote on 12 Sample Street, wait 2 days for replies, call anyone who has not replied, then ask me to approve the best quote.',
     '14 days before a gas safety certificate expires, email the tenant and gas engineer with proposed timeslots, hold a tentative slot, and ask me to confirm.',
     'When a guest calls the cottage number asking about check-in or Wi-Fi, reply with property notes and log the call on the property file.',
+    '60 days before a fixed term ends, ask the letting agent for the current market rent and the tenant’s plans, wait 7 days, then ask me whether to renew, raise the rent or give notice.',
+    'When a tenant reports a repair by email, create a maintenance task, ask 2 contractors for a price, chase after 2 days, and ask me to approve one.',
+    '30 days before landlord insurance renews, email the broker for 3 quotes, wait 5 days for replies, compare them, and put the cheapest matching cover on Today for me to approve.',
   ];
 
   const submit = async (e) => {
@@ -1258,13 +1264,13 @@ function DraftWithAiModal({ onClose, onDrafted }) {
         />
         <div className="space-y-1.5">
           <div className="text-xs font-medium text-muted">Example prompts</div>
-          <div className="flex flex-col gap-1.5">
+          <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
             {examples.map((ex, i) => (
               <button
                 key={i}
                 type="button"
                 onClick={() => setPrompt(ex)}
-                className="rounded-md border border-line bg-paper/60 px-2.5 py-1.5 text-left text-xs text-ink hover:border-brand hover:bg-white"
+                className="rounded-md border border-line bg-paper/60 px-2.5 py-1.5 text-left text-xs text-ink hover:border-brand hover:bg-surface"
               >
                 {ex}
               </button>
@@ -1296,7 +1302,7 @@ function StepPickerModal({ onPick, onClose }) {
                 <div className="truncate text-xs text-muted">Branch on replies using AI — book viewings, file invoices, notify, or draft replies</div>
               </div>
             </div>
-            <span className="chip shrink-0 bg-white text-amber-800 ring-1 ring-amber-300">
+            <span className="chip shrink-0 bg-surface text-amber-800 ring-1 ring-amber-300">
               + Insert
             </span>
           </button>
@@ -1591,12 +1597,7 @@ function StepConfigModal({ step, allSteps, inputsList, recordType, onSave, onMov
         {canon === 'email.send' && (
           <div className="space-y-3 rounded-lg border border-line p-3">
             <div className="grid gap-3 sm:grid-cols-3">
-              <Select
-                label="Mail account"
-                value={cfg.account || 'personal'}
-                onChange={(v) => setCfg('account', v)}
-                options={[{ value: 'personal', label: 'Personal' }, { value: 'work', label: 'Work' }]}
-              />
+              <SendFrom value={cfg.account} onChange={(v) => setCfg('account', v)} />
               <Select
                 label="Channel"
                 value={cfg.channel || 'email'}
@@ -1942,7 +1943,7 @@ function LockedRulesModal({ onClose }) {
       <ul className="space-y-1.5 text-xs">
         {LOCKED_SAFETY_RULES.map((rule, i) => (
           <li key={rule.id} className="flex items-start gap-2 rounded-lg border border-line bg-paper/60 px-3 py-2">
-            <Glyph name="check" className="mt-0.5 text-emerald-600" />
+            <Glyph name="check" className="mt-0.5 text-emerald-700" />
             <div className="min-w-0">
               <div className="font-semibold text-ink">{i + 1}. {rule.title}</div>
               <div className="text-muted">{rule.detail}</div>
@@ -2312,7 +2313,7 @@ function RecipeQuickSearch({ currentId }) {
 
   return (
     <div ref={wrapRef} className="relative hidden md:block">
-      <div className="flex h-8 w-full items-center gap-1.5 rounded-lg border border-line bg-paper/70 px-2.5 text-xs focus-within:border-brand focus-within:bg-white focus-within:ring-2 focus-within:ring-brand-soft sm:w-52">
+      <div className="flex h-8 w-full items-center gap-1.5 rounded-lg border border-line bg-paper/70 px-2.5 text-xs focus-within:border-brand focus-within:bg-surface focus-within:ring-2 focus-within:ring-brand-soft sm:w-52">
         <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-3.5-3.5" />
@@ -2820,7 +2821,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
           <div className="space-y-2.5 rounded-lg border border-line bg-paper/30 p-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <Glyph name="shield" className="text-emerald-600" />
+                <Glyph name="shield" className="text-emerald-700" />
                 Locked safety rules
               </div>
               <TextButton onClick={() => setRulesOpen(true)}>
@@ -2836,7 +2837,7 @@ function RecipeEditorView({ recipeId, initialDraft, onSaved, onOpenRun }) {
                 'Full Audio & Text Audit',
               ].map((pill) => (
                 <Tag key={pill}>
-                  <Glyph name="check" className="!h-3 !w-3 text-emerald-600" />
+                  <Glyph name="check" className="!h-3 !w-3 text-emerald-700" />
                   {pill}
                 </Tag>
               ))}
@@ -3215,7 +3216,7 @@ function RunTimelineView({ runId }) {
           }
         >
           <div className="space-y-1 text-xs sm:text-sm">
-            {run.ai_review.summary && <p className="text-ink">{run.ai_review.summary}</p>}
+            {run.ai_review.summary && <p className="text-ink"><LinkedText>{run.ai_review.summary}</LinkedText></p>}
             {run.ai_review.recommendedAction && (
               <p className="text-muted"><span className="font-semibold text-ink">Recommended next:</span> {run.ai_review.recommendedAction}</p>
             )}
@@ -3236,7 +3237,7 @@ function RunTimelineView({ runId }) {
                     <div className="text-sm font-semibold text-ink">{a.title}</div>
                     <Tag tone={a.status === 'pending' ? 'warning' : a.status === 'rejected' ? 'danger' : 'success'}>{a.status}</Tag>
                   </div>
-                  {a.summary && <p className="text-xs leading-snug text-ink/90 sm:text-sm">{a.summary}</p>}
+                  {a.summary && <p className="text-xs leading-snug text-ink/90 sm:text-sm"><LinkedText>{a.summary}</LinkedText></p>}
                   {pending && Array.isArray(options) && options.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {options.map((opt, idx) => {
@@ -3335,9 +3336,9 @@ function RunTimelineView({ runId }) {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span>
                           {sr.error && <>{sr.error} </>}
-                          <strong className="whitespace-nowrap">{run?.status === 'paused' ? 'Due' : 'Runs by itself'} {formatLondonTime(sr.wake_at)}</strong>
+                          <strong className="whitespace-nowrap">{run?.status === 'paused' ? 'Due' : sr.defer_reason === 'delivery' ? 'Checks again' : 'Runs by itself'} {formatLondonTime(sr.wake_at)}</strong>
                         </span>
-                        {!run?.dry_run && run?.status !== 'paused' && <Button size="sm" disabled={busy} onClick={() => runNow(sr)}>Run now</Button>}
+                        {!run?.dry_run && run?.status !== 'paused' && sr.defer_reason !== 'delivery' && <Button size="sm" disabled={busy} onClick={() => runNow(sr)}>Run now</Button>}
                       </div>
                     </Notice>
                   ) : sr.error && (
@@ -3360,7 +3361,7 @@ function RunTimelineView({ runId }) {
                     return (
                       <div className="rounded-lg border border-line/80 bg-paper/70 px-3 py-2 text-xs">
                         <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Simplified Output</div>
-                        <p className="mt-0.5 leading-snug text-ink">{summary}</p>
+                        <p className="mt-0.5 leading-snug text-ink"><LinkedText>{summary}</LinkedText></p>
                       </div>
                     );
                   })()}
@@ -3408,7 +3409,7 @@ function RunTimelineView({ runId }) {
                       </div>
                       <p className="whitespace-pre-wrap text-ink">{em.body}</p>
                       {replyTarget?.id === em.id && (
-                        <form onSubmit={sendMockReply} className="mt-2 space-y-2 rounded-lg border border-brand/30 bg-white p-2.5">
+                        <form onSubmit={sendMockReply} className="mt-2 space-y-2 rounded-lg border border-brand/30 bg-surface p-2.5">
                           <div className="font-semibold text-brand">Simulate inbound email reply</div>
                           <div className="grid gap-2 sm:grid-cols-2">
                             <TextInput label="From" value={replyForm.from} onChange={(v) => setReplyForm({ ...replyForm, from: v })} />
@@ -3443,19 +3444,19 @@ function RunTimelineView({ runId }) {
                             <Button size="sm" variant="ghost" onClick={() => inspectCall(c.id)}>Full call record</Button>
                           </div>
                         </div>
-                        {c.summary && <p className="text-ink">{c.summary}</p>}
+                        {c.summary && <p className="text-ink"><LinkedText>{c.summary}</LinkedText></p>}
                         {isOpen && (
                           <div className="space-y-2 border-t border-line pt-2">
                             {c.extracted && (
                               <div>
                                 <div className="font-semibold text-muted">Extracted fields</div>
-                                <pre className="mt-1 overflow-auto rounded-lg bg-white p-2 font-mono text-2xs">{JSON.stringify(c.extracted, null, 2)}</pre>
+                                <pre className="mt-1 overflow-auto rounded-lg bg-surface p-2 font-mono text-2xs">{JSON.stringify(c.extracted, null, 2)}</pre>
                               </div>
                             )}
                             <div>
                               <div className="font-semibold text-muted">Transcript</div>
                               {Array.isArray(c.transcript) && c.transcript.length > 0 ? (
-                                <ul className="mt-1 space-y-1 rounded-lg bg-white p-2">
+                                <ul className="mt-1 space-y-1 rounded-lg bg-surface p-2">
                                   {c.transcript.map((turn, ti) => (
                                     <li key={ti}>
                                       <strong className="text-ink">{turn.role || turn.speaker || 'Speaker'}:</strong>{' '}
@@ -3908,6 +3909,8 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
   }, [allRecipes, search]);
 
   const myRecipes = useMemo(() => filteredRecipes.filter((r) => !r.is_example), [filteredRecipes]);
+  const [samplesOpen, setSamplesOpen] = useKept('recipes:samples', false); // closed until you open it (F-404)
+  const showSamples = samplesOpen || !!search.trim(); // a search shows what it found
   const sampleRecipes = useMemo(() => filteredRecipes.filter((r) => r.is_example), [filteredRecipes]);
 
   const killEnabled = Boolean(killSwitchLoad.data?.enabled);
@@ -4028,12 +4031,12 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                 {/* F-119: Sample recipes (disabled by default) */}
                 {sampleRecipes.length > 0 && (
                   <section className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <Heading as="h2" info="Off until you enable one. Copy a sample to My recipes to change it.">Sample recipes ({sampleRecipes.length})</Heading>
-                      </div>
-                    </div>
-                    <div className="grid gap-2">
+                    <Heading as="h2" info="Off until you enable one. Copy a sample to My recipes to change it.">
+                      <button type="button" aria-expanded={showSamples} onClick={() => setSamplesOpen(!samplesOpen)} className="flex items-center gap-1.5 text-left">
+                        <Caret open={showSamples} />Sample recipes ({sampleRecipes.length})
+                      </button>
+                    </Heading>
+                    {showSamples && <div className="grid gap-2">
                       {sampleRecipes.map((r) => (
                         <RecipeListCard
                           key={r.id}
@@ -4046,7 +4049,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                           onDelete={deleteRecipe}
                         />
                       ))}
-                    </div>
+                    </div>}
                   </section>
                 )}
               </div>

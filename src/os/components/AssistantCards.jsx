@@ -6,7 +6,7 @@ import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
 
 const ICON = { email: 'mail', call: 'phone', recipe: 'refresh', report: 'note', note: 'note', file: 'clip', statement: 'clip' };
-const STATE = { queued: 'Sent for delivery', sent: 'Sent', failed: 'Not delivered', discarded: 'Discarded', expired: 'Expired', gone: 'No longer available' };
+const STATE = { queued: 'Approved, waiting to be sent', sent: 'Sent', failed: 'Not delivered', discarded: 'Discarded', expired: 'Expired', gone: 'No longer available' };
 const CALL_STATE = { placing: 'Placing the call', placed: 'Call placed', failed: 'Call not confirmed', discarded: 'Call cancelled', expired: 'Expired, so nobody was rung', gone: 'No longer available' };
 const show = (v) => (v === null || v === undefined || v === '' ? '—' : Array.isArray(v) ? v.map((x) => (typeof x === 'object' ? x?.text || x?.name || '' : x)).join(', ') : v === true ? 'Yes' : v === false ? 'No' : typeof v === 'object' ? JSON.stringify(v)
   : /^\d{4}-\d\d-\d\d(T|$)/.test(v) ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : String(v));
@@ -41,7 +41,7 @@ function Card({ card, onChange }) {
   const d = now.detail || {};
   const off = now.undone || ['discarded', 'expired', 'gone'].includes(now.state);
   return (
-    <section aria-label={now.title} className="rounded-lg bg-white p-3 text-sm text-ink ring-1 ring-line">
+    <section aria-label={now.title} className="rounded-lg bg-surface p-3 text-sm text-ink ring-1 ring-line">
       <div className="flex items-start gap-2">
         <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brand-soft text-brand" aria-hidden="true"><Glyph name={ICON[now.kind] || 'check'} /></span>
         <div className="min-w-0 flex-1">
@@ -63,6 +63,10 @@ function Card({ card, onChange }) {
           ))}
         </dl>
       )}
+      {now.kind === 'email' && now.state === 'queued' && (now.late
+        ? <Notice tone="danger">{now.why} <a className="font-medium underline" href="#/settings/email">Fix sending</a></Notice>
+        : <p className="mt-2 text-xs text-muted">{now.sender || 'n8n or Hermes'} sends it from your mailbox. This changes to Sent when that is confirmed.</p>)}
+      {now.kind === 'email' && now.state === 'failed' && <Notice tone="danger">{now.error || 'The sender reported a problem.'}</Notice>}
       <ErrorNotice error={error} />
       {now.kind === 'email' && now.state === 'draft' && now.email && (
         <>

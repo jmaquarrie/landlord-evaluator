@@ -14,6 +14,8 @@
 //   PUT  /api/freeagent/categories/map             { entity_id, appCategory, nominal_code } (empty clears)
 //   GET  /api/freeagent/transactions/:id/explanation?category=   preview what would be written
 //   POST /api/freeagent/transactions/:id/explain   { category?, description? } -> approval queue
+//   GET  /api/freeagent/bank-lines/:id             the line and how it is explained, read from FreeAgent now
+//   PATCH /api/freeagent/bank-lines/:id            { explanation?, add?, category?, description?, target?, gross_value?, sales_tax_rate?, receipt_reference? } -> saved in FreeAgent
 //   GET  /api/freeagent/contacts?entity_id=        active FreeAgent contacts (who to invoice)
 //   GET  /api/freeagent/invoices?entity_id=&property_id=&contact_id=
 //   POST /api/freeagent/invoices                   { entity_id|property_id, contact_id|freeagent_contact, dated_on?, payment_terms_in_days?, reference?, comments?, items[] } -> Draft in FreeAgent
@@ -30,6 +32,7 @@ import {
   authorizeUrl, completeAuthorization, disconnect, freeagentConfig, reconciliation, syncEntity,
 } from '../domain/freeagent.js';
 import { categoryMapping, draftExplanation, proposeExplanation, proposeMatched, saveMapping, syncCategories } from '../domain/freeagentBooks.js';
+import { openBankLine, saveBankLine } from '../domain/freeagentEdit.js';
 import { createInvoice, freeagentContacts, freeagentPnl, linkInvoice, listInvoices, markInvoiceSent, syncInvoices } from '../domain/invoices.js';
 import { accessOf, actorOf } from './records.js';
 import { freeagentTargets, retagProperties } from '../domain/freeagentMirror.js';
@@ -38,7 +41,7 @@ import { updateRecord } from '../domain/records.js';
 
 export default async function freeagentRoutes(app, { db, cfg = freeagentConfig(), fetchImpl, notify = null }) {
   app.addHook('preHandler', async (req) => {
-    if (req.url.startsWith('/api/freeagent/') && !req.url.startsWith('/api/freeagent/callback')) requireOwner(accessOf(req));
+    if (req.routeOptions.url?.startsWith('/api/freeagent/') && req.routeOptions.url !== '/api/freeagent/callback') requireOwner(accessOf(req));
   });
 
   app.get('/api/freeagent/status', async () => {
@@ -143,8 +146,13 @@ export default async function freeagentRoutes(app, { db, cfg = freeagentConfig()
     return a;
   });
 
-  // Invoices. Creating one or marking it sent is the owner's own action, so the automation token can't.
-  const person = (req) => { if (accessOf(req).automation) throw forbidden('Invoices need a person'); };
+  // Invoices and explaining a line by hand are the owner's own action, so the automation token can't.
+  const person = (req, what = 'Invoices') => { if (accessOf(req).automation) throw forbidden(`${what} need a person`); };
+  app.get('/api/freeagent/bank-lines/:id', async (req) => openBankLine(db, cfg, req.params.id, { fetchImpl }));
+  app.patch('/api/freeagent/bank-lines/:id', async (req) => {
+    person(req, 'Changes to the books');
+    return saveBankLine(db, cfg, req.params.id, req.body || {}, { fetchImpl, actor: actorOf(req) });
+  });
   app.get('/api/freeagent/contacts', async (req) => {
     if (!req.query.entity_id) throw badRequest('entity_id is required');
     return freeagentContacts(db, cfg, req.query.entity_id, { fetchImpl });

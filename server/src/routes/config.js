@@ -8,7 +8,7 @@ import { badRequest, notFound } from '../domain/errors.js';
 import { today } from '../domain/ids.js';
 import { latestSettings } from '../domain/settings.js';
 import { accessOf, actorOf } from './records.js';
-import { requireOwner } from '../domain/access.js';
+import { forbidden, requireOwner } from '../domain/access.js';
 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -38,6 +38,11 @@ const KEYS = {
   settings: ['key', 'effective_from'],
   automation_rules: ['id'],
 };
+
+// Addresses that let anyone holding them read a calendar, and how the owner is reached. Only for owners.
+const OWNER_SETTINGS = ['calendar_inbound_sync', 'calendar_sync', 'owner_account_preferences', 'recipe_limits', 'recipe_providers', 'hermes_chat', 'workflows'];
+// Where keys and approvals are sent, and whose pages open inside the app. An automation can't redirect them.
+const PERSON_SETTINGS = ['workflows', 'hermes_chat', 'recipe_providers', 'recipe_limits', 'recipe_kill_switch', 'recipe_triage', 'sign_in'];
 
 export default async function configRoutes(app, { db }) {
   // ----- Templates: every save is a new version; running projects keep theirs -----
@@ -99,13 +104,16 @@ export default async function configRoutes(app, { db }) {
   // ----- Settings with effective dates (rates and thresholds change over time) -----
   app.get('/api/config/settings', async (req) => {
     if (req.query.history === 'true') {
-      return (await db.query('SELECT * FROM settings ORDER BY key, effective_from')).rows;
+      const rows = (await db.query('SELECT * FROM settings ORDER BY key, effective_from')).rows;
+      return accessOf(req).isOwner ? rows : rows.filter((r) => !OWNER_SETTINGS.includes(r.key));
     }
-    return latestSettings(db, req.query.at || today());
+    const all = await latestSettings(db, req.query.at || today());
+    return accessOf(req).isOwner ? all : Object.fromEntries(Object.entries(all).filter(([k]) => !OWNER_SETTINGS.includes(k)));
   });
 
   app.put('/api/config/settings/:key', async (req) => {
     requireOwner(accessOf(req));
+    if (accessOf(req).automation && PERSON_SETTINGS.includes(req.params.key)) throw forbidden('Sign in as an owner to change this setting.');
     const { value, effective_from = '1900-01-01' } = req.body || {};
     if (value === undefined) throw badRequest('value is required');
     if (req.params.key === 'workflows' && !workflowUrl(value?.url)) throw badRequest('Enter a valid n8n editor address without credentials.');
@@ -133,6 +141,7 @@ export default async function configRoutes(app, { db }) {
     requireOwner(accessOf(req));
     const body = req.body || {};
     if (!['nectaros-config', 'property-os-config'].includes(body.format)) throw badRequest('Not a NectarOS settings file');
+    if (accessOf(req).automation && (Array.isArray(body.settings) ? body.settings : []).some((r) => PERSON_SETTINGS.includes(r?.key))) throw forbidden('Sign in as an owner to import these settings.');
     const counts = {};
     for (const [name, table] of Object.entries(CONFIG_TABLES)) {
       const rows = Array.isArray(body[name]) ? body[name] : [];

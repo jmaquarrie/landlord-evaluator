@@ -29,16 +29,24 @@ body {
   @apply bg-paper text-ink font-sans text-sm leading-snug;
 }
 
+/* Settings › Appearance › Page background. Behind everything, and not printed. */
+.page-background {
+  background-image: var(--page, none);
+}
+[data-theme='dark'] .page-background {
+  background-image: var(--dark-page, none);
+}
+
 @layer components {
   /* Surfaces. panel: a card. panel-inset: a box or row inside one. panel-pop: floats over the page. */
   .panel {
-    @apply rounded-xl border border-line bg-white shadow-card;
+    @apply rounded-xl border border-line bg-surface shadow-card;
   }
   .panel-inset {
-    @apply rounded-lg border border-line bg-white;
+    @apply rounded-lg border border-line bg-surface;
   }
   .panel-pop {
-    @apply rounded-xl border border-line bg-white shadow-float;
+    @apply rounded-xl border border-line bg-surface shadow-float;
   }
 
   /* DataTable. :where keeps these weak, so a cell can still set its own padding or alignment. */
@@ -53,7 +61,7 @@ body {
     font-weight: 600;
   }
   :where(.data-table:not(.table-flush) > thead > tr) {
-    background: rgb(247 248 250 / 0.7);
+    background: rgb(var(--paper) / 0.7);
   }
   :where(.data-table > tbody > tr, .data-table > tfoot > tr) {
     border-top: 1px solid theme('colors.line');
@@ -112,6 +120,13 @@ body {
 @media (min-width: 1024px) {
   .main-mobile-pad {
     padding-bottom: 1.5rem;
+  }
+}
+
+/* A recipe countdown sits over the top of a phone page, so the page starts below it (F-394). */
+@media (max-width: 1023px) {
+  body:has(> .countdowns) .main-mobile-pad {
+    padding-top: 7.75rem;
   }
 }
 
@@ -278,7 +293,7 @@ details[open] > summary::before {
   font-size: 13.5px;
   font-weight: 500;
   line-height: 1.25;
-  color: theme('colors.ink.DEFAULT');
+  color: theme('colors.ink');
   text-align: left;
   white-space: normal;
   text-decoration: none;
@@ -317,6 +332,22 @@ table > thead th button {
 @media (max-width: 1023px) {
   html:has([role="dialog"]), body:has([role="dialog"]) { touch-action: pan-y; overflow: hidden; overscroll-behavior: none; }
   .modal-overlay, [role="dialog"] { touch-action: pan-y; overscroll-behavior: contain; overflow-x: clip; }
-  [role="dialog"] :is(.overflow-auto, .overflow-x-auto) { overflow-x: hidden; }
-  [role="dialog"] :is(input,select,textarea) { font-size: max(16px, 1em); max-width: 100%; }
+  /* A scrolling box starts its own touch rules, so each one inside a dialog needs the lock as well. */
+  [role="dialog"] :is(.overflow-auto, .overflow-x-auto, .overflow-y-auto) { overflow-x: hidden; touch-action: pan-y; overscroll-behavior-x: none; }
+  [role="dialog"] :is(input,select,textarea) { font-size: max(16px, 1em); min-width: 0; max-width: 100%; }
+}
+
+/* Charts and maps bring their own white boxes, so these put them on the app's colours. */
+.recharts-default-tooltip {
+  background-color: rgb(var(--surface)) !important;
+  border-color: rgb(var(--line)) !important;
+}
+.leaflet-container :is(.leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-bar a, .leaflet-control-attribution) {
+  background-color: rgb(var(--surface));
+  color: rgb(var(--ink));
+}
+@media screen {
+  /* A dark series can't be read as text on a dark box; its name is next to the figure. */
+  [data-theme="dark"] .recharts-tooltip-item { color: rgb(var(--ink)) !important; }
+  [data-theme="dark"] .leaflet-tile-pane { filter: brightness(0.75); }
 }

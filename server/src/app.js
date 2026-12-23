@@ -1,5 +1,6 @@
 import { cleanClosedFiles } from './domain/dealFiles.js';
 // Builds the HTTP app. index.js starts it; tests call buildApp with an in-memory database.
+import recordNameRoutes from './routes/recordNames.js';
 import Fastify from 'fastify';
 import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
@@ -37,7 +38,9 @@ import importRoutes from './routes/imports.js';
 import recipeRoutes from './routes/recipes.js';
 import notificationRoutes from './routes/notifications.js';
 import briefRoutes from './routes/brief.js';
-import { sessionFromToken, usersExist } from './domain/auth.js';
+import viewingReplyRoutes from './routes/viewingReply.js';
+import { sameSecret, sessionFromToken, usersExist } from './domain/auth.js';
+import { pagePolicy } from './domain/webSafety.js';
 
 /**
  * @param {object} opts
@@ -94,7 +97,7 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
 
   // Who is calling. Order: automation token, then a user's session token. With no users and no
   // automation token set, the server is open (first run / local use) and acts as the owner.
-  const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/auth/link', '/api/auth/link/redeem', '/api/freeagent/callback', '/api/storage/gdrive/callback', '/api/recipes/webhooks/telegram']);
+  const PUBLIC = new Set(['/api/health', '/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/auth/link', '/api/auth/link/redeem', '/api/freeagent/callback', '/api/storage/gdrive/callback', '/api/recipes/webhooks/telegram', '/api/calendar/feed/:file', '/api/approvals/signed/:token']);
   const readCookie = (header, name) => {
     if (!header) return null;
     for (const part of String(header).split(';')) {
@@ -111,14 +114,17 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
     return null;
   };
   app.addHook('onRequest', async (req, reply) => {
-    const url = req.url.split('?')[0];
-    if (!url.startsWith('/api/')) return;
+    // Go by the route that will run, not by the address as typed: /%61pi/users is also /api/users.
+    const url = req.routeOptions?.url || req.url.split('?')[0];
+    if (!url.startsWith('/api/') && !req.url.startsWith('/api/')) return;
     const bearer = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null;
-    const isN8nProxy = (url === '/api/hermes/n8n-proxy' || url.startsWith('/api/hermes/n8n-proxy/')) && url !== '/api/hermes/n8n-proxy/session';
+    const isN8nProxy = ['/api/hermes/n8n-proxy', '/api/hermes/n8n-proxy/*'].includes(url);
     const cookieToken = !bearer && isN8nProxy ? readCookie(req.headers.cookie, 'nectar_n8n_session') : null;
     const token = bearer || cookieToken;
-    const xActor = String(req.headers['x-actor'] || '').slice(0, 60);
-    if (apiToken && bearer === apiToken) {
+    // The name an automation gives itself for History. It can't be a person's, or an outside agent's.
+    const named = String(req.headers['x-actor'] || '').slice(0, 60);
+    const xActor = /@|^agent:/i.test(named) ? '' : named;
+    if (apiToken && bearer && sameSecret(bearer, apiToken)) {
       req.access = { actor: xActor || 'automation', isOwner: true, automation: true, read: new Set(), write: new Set() };
       return;
     }
@@ -130,12 +136,22 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
         return;
       }
     }
-    if (PUBLIC.has(url) || url.startsWith('/api/calendar/feed/') || url.startsWith('/api/approvals/signed/')) return;
+    if (PUBLIC.has(url)) return;
     if (!apiToken && !(await usersExist(db))) {
       req.access = { actor: xActor || 'owner', isOwner: true, read: new Set(), write: new Set() };
       return;
     }
     return reply.code(401).send({ error: token ? 'Session expired: sign in again' : 'Sign in first' });
+  });
+
+  // Other sites can't show the app inside their own page, and browsers don't guess at file types.
+  // The n8n editor is passed through as it is.
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (req.routeOptions?.url?.startsWith('/api/hermes/n8n-proxy')) return payload;
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('x-frame-options', 'SAMEORIGIN');
+    reply.header('referrer-policy', 'strict-origin-when-cross-origin');
+    return payload;
   });
 
   app.setErrorHandler((err, req, reply) => {
@@ -191,18 +207,23 @@ export async function buildApp({ db, attachmentsDir, apiToken, staticDir, maxUpl
   });
   await app.register(notificationRoutes, { db });
   await app.register(briefRoutes, { db, runAlerts, ...(fetchImpl ? { fetchImpl } : {}) });
+  await app.register(recordNameRoutes, { db });
+  await app.register(viewingReplyRoutes, { db, env: agent.env || process.env, ...(fetchImpl ? { fetchImpl } : {}) });
   await app.register(recordRoutes, { db, fetchImpl, ...(companiesHouseKey !== undefined ? { companiesHouseKey } : {}) });
 
   if (staticDir && existsSync(staticDir)) {
     // Files under assets/ have a content hash in their name, so browsers can keep them for a
     // year. Everything else (index.html, icons, manifest) is checked on each visit so a new
     // release shows up straight away. preCompressed serves the .br/.gz copies the build made.
+    const index = `${staticDir}/index.html`;
+    const policy = existsSync(index) ? pagePolicy(readFileSync(index, 'utf8')) : null;
     await app.register(fastifyStatic, {
       root: staticDir,
       preCompressed: true,
       cacheControl: false,
       setHeaders(reply, filePath) {
         const immutable = /[\\/]assets[\\/]/.test(filePath);
+        if (policy && /\.html(\.(br|gz))?$/.test(filePath)) reply.header('content-security-policy', policy);
         reply.header('cache-control', immutable ? 'public, max-age=31536000, immutable' : 'no-cache');
       },
     });

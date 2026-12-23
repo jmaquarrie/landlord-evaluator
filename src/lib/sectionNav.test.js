@@ -35,7 +35,8 @@ describe('section bar (F-259)', () => {
     expect(tab('finance', 'goals')).toBe('Overview');
     expect(tab('finance', 'insurance')).toBe('Borrowing and insurance');
     expect(tab('finance', 'balance-sheet')).toBe('Reports');
-    expect(tab('dashboards')).toBe('Reports');
+    expect(tab('dashboards')).toBe('Dashboards');
+    expect(sectionBarFor('reports')).toMatchObject({ page: 'Custom reports' });
     expect(sectionBarFor('growth')).toMatchObject({ page: 'Capital and growth' });
   });
 

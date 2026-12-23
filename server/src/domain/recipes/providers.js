@@ -7,9 +7,12 @@ import {badRequest} from '../errors.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { chatJson } from '../ai.js';
 import { createApproval } from '../approvals.js';
+import { emailSettings, senderFor } from '../email.js';
 import { newId } from '../ids.js';
+import { normalizePhone } from '../phone.js';
 import { open, seal } from '../secrets.js';
 import { setting } from '../settings.js';
+import { recordingOf } from './recordings.js';
 import { buildCallGuardrails, buildDisclosure, resolveOwnerName, writeRecipeAudit } from './safety.js';
 import { STEP_TYPES } from './validation.js';
 
@@ -416,12 +419,22 @@ export class MockCallProvider {
   }
 }
 
+// For calls with no saved assistant. Vapi refuses a model without a provider and a name.
+export const DEFAULT_VAPI_MODEL = 'vapi/sapien';
+
+/** "provider/model" as Vapi wants it, or null when it isn't in that form. */
+export function vapiModel(text) {
+  const m = /^\s*([\w-]+)\/(\S+)\s*$/.exec(String(text || ''));
+  return m ? { provider: m[1], model: m[2] } : null;
+}
+
 export async function recipeProviderSettings(db,env=process.env) {
   const cfg = (db ? await setting(db,'recipe_providers') : null) || {};
   return {...cfg,
     vapiPhoneNumberId:cfg.vapiPhoneNumberId || env.VAPI_PHONE_NUMBER_ID || '',
     vapiAssistantId:cfg.vapiAssistantId || env.VAPI_ASSISTANT_ID || '',
     vapiInboundAssistantId:cfg.vapiInboundAssistantId || env.VAPI_INBOUND_ASSISTANT_ID || '',
+    vapiModel:cfg.vapiModel || DEFAULT_VAPI_MODEL,
     telegramChatId: cfg.telegramChatId || env.TELEGRAM_CHAT_ID || '',
   };
 }
@@ -443,6 +456,7 @@ export class VapiCallProvider {
     phoneNumberId,
     assistantId = null,
     inboundAssistantId = null,
+    model = DEFAULT_VAPI_MODEL,
     callbackUrl = null,
     ownerName = 'the property owner',
     fetchImpl = fetch,
@@ -454,6 +468,7 @@ export class VapiCallProvider {
     this.phoneNumberId = phoneNumberId;
     this.assistantId = assistantId;
     this.inboundAssistantId = inboundAssistantId;
+    this.model = vapiModel(model) || vapiModel(DEFAULT_VAPI_MODEL);
     this.callbackUrl = callbackUrl;
     this.ownerName = ownerName;
     this.fetchImpl = fetchImpl;
@@ -477,7 +492,11 @@ export class VapiCallProvider {
       firstMessage: disclosure,
       voicemailMessage: req.voicemailMessage || `${disclosure} Please call back when convenient.`,
       maxDurationSeconds,
+      // Vapi treats assistantOverrides.model as a whole model: it rejects an override that only
+      // carries messages with "assistantOverrides.model.provider must be one of ...". Send the
+      // assistant's own provider and model alongside the prompt.
       model: {
+        ...(await this.assistantModel()),
         messages: [{ role: 'system', content: systemPrompt }],
       },
       metadata: {
@@ -493,7 +512,7 @@ export class VapiCallProvider {
     const body = {
       phoneNumberId: this.phoneNumberId,
       customer: {
-        number: req.to,
+        number: normalizePhone(req.to),
         ...(req.contactName ? { name: req.contactName } : {}),
       },
       ...(this.assistantId
@@ -516,6 +535,33 @@ export class VapiCallProvider {
   }
 
   get reportsBack() { return Boolean(this.callbackUrl && this.webhookSecret); }
+
+  /**
+   * The assistant's own model, so an override can carry provider and model: Vapi validates
+   * assistantOverrides.model as a whole model and refuses one that only has messages.
+   * Cached per assistant id: the model does not change between calls in a run.
+   * With no saved assistant, the model chosen in Settings.
+   */
+  async assistantModel() {
+    if (!this.assistantId) return this.model;
+    if (!this.apiKey) return {};
+    if (this.modelFor === this.assistantId) return this.modelCache;
+    try {
+      const res = await this.fetchImpl(`https://api.vapi.ai/assistant/${encodeURIComponent(this.assistantId)}`, {
+        headers: { authorization: `Bearer ${this.apiKey}` },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) return {};
+      const assistant = await res.json();
+      const llm = assistant.llm || assistant.model || {};
+      const modelCache = llm.provider && llm.model ? { provider: llm.provider, model: llm.model } : {};
+      this.modelFor = this.assistantId;
+      this.modelCache = modelCache;
+      return modelCache;
+    } catch {
+      return {};
+    }
+  }
 
   async getCall(providerCallId) {
     if (!this.apiKey) throw new Error('Vapi API key is not configured');
@@ -543,6 +589,7 @@ export class VapiCallProvider {
             firstMessage: disclosure,
             maxDurationSeconds: 300,
             model: {
+              ...this.model,
               messages: [
                 {
                   role: 'system',
@@ -597,7 +644,7 @@ export class VapiCallProvider {
         fromNumber: direction === 'inbound' ? customer : line,
         toNumber: direction === 'inbound' ? line : customer,
         durationSec,
-        recordingUrl: msg.recordingUrl || artifact.recordingUrl || call.recordingUrl || null,
+        recordingUrl: recordingOf(msg, call),
         transcript,
         summary: msg.summary || msg.analysis?.summary || '',
         extracted: msg.analysis?.structuredData || null,
@@ -688,7 +735,7 @@ export class TwilioSmsProvider {
     if (!fromNum) throw new Error('Twilio fromNumber is not configured');
 
     const form = new URLSearchParams({
-      To: String(to),
+      To: normalizePhone(to),
       From: String(fromNum),
       Body: String(body || ''),
       ...(statusCallback ? { StatusCallback: statusCallback } : {}),
@@ -804,7 +851,7 @@ export class HermesEmailProvider {
     this.fetchImpl = fetchImpl;
   }
 
-  async send({ runId = null, stepRunId = null, account = 'personal', to, subject, body, threadId = null, idempotencyKey = null }) {
+  async send({ runId = null, stepRunId = null, account = null, to, subject, body, threadId = null, idempotencyKey = null }) {
     if (idempotencyKey) {
       const cached = await getCachedIdempotency(this.db, idempotencyKey);
       if (cached) return cached;
@@ -818,7 +865,7 @@ export class HermesEmailProvider {
         const res = await this.fetchImpl(this.webhookUrl, {
           method: 'POST', signal:AbortSignal.timeout(15000),
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ event: 'email.send', account, to: recipients, subject, body, threadId: resolvedThreadId, idempotencyKey }),
+          body: JSON.stringify({ event: 'email.send', account: account || 'personal', to: recipients, subject, body, threadId: resolvedThreadId, idempotencyKey }),
         });
         if (!res.ok) throw new Error(`Hermes mail webhook failed (${res.status})`);
         const receipt = await res.json?.().catch(() => null);
@@ -830,11 +877,13 @@ export class HermesEmailProvider {
     }
 
     if (this.db) {
+      // The address is fixed now, so what you approve is what sends it.
+      const mailbox = senderFor(await emailSettings(this.db), account);
       const approval = await createApproval(this.db, {
         kind: 'email',
         title: `Send email: ${subject || '(no subject)'}`,
         summary: `To: ${recipients.join(', ')}`,
-        payload: { action: 'send_email', account, to: recipients, subject, body, threadId: resolvedThreadId, runId, stepRunId },
+        payload: { action: 'send_email', account: account || 'personal', ...(mailbox ? { mailbox } : {}), to: recipients, subject, body, threadId: resolvedThreadId, runId, stepRunId },
         record_type: runId ? 'recipe_run' : null,
         record_id: runId || null,
         executor: 'hermes',
@@ -988,7 +1037,8 @@ export class MockNotifyProvider {
         stepRunId,
         actor: 'notify',
         type: 'notify.sent',
-        detail: { provider: 'mock', title, message, priority, actions, approvalId, url },
+        // The links can approve, so they are never written to a log.
+        detail: { provider: 'mock', title, message, priority, actions: (actions || []).map((a) => ({ label: a.label, decision: a.decision, choiceKey: a.choiceKey ?? null })), approvalId, url },
       });
     }
     return { delivered: true, provider: 'mock' };
@@ -1416,6 +1466,7 @@ export async function createProviders({
         phoneNumberId: cfg.vapiPhoneNumberId,
         assistantId: cfg.vapiAssistantId || null,
         inboundAssistantId: cfg.vapiInboundAssistantId || null,
+        model: cfg.vapiModel,
         callbackUrl: vapiCallback(env.PUBLIC_URL),
         ownerName,
         fetchImpl,

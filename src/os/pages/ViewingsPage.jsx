@@ -1,11 +1,14 @@
 import SourceEmails from '../components/SourceEmails.jsx';
 import { calendarDay, calendarRows } from '../../lib/calendar.js';
-import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Chip, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton, Heading, Input } from '../../components/ui.jsx';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Card, Chip, Info, Modal, Notice, Segmented, Select, Tag, TextArea, TextInput, Toggle, cx, IconButton, TextButton, Heading, Input, Caret } from '../../components/ui.jsx';
 import { uid } from '../../lib/format.js';
-import { VIEWING_ANSWERS, viewingChecklist } from '../../lib/viewing.js';
-import { api, loadAll, openAttachment, useLoad } from '../api.js';
+import { useKept } from '../../lib/remembered.js';
+import { viewingChecklist } from '../../lib/viewing.js';
+import { api, loadAll, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
+import AgentReply from '../components/AgentReply.jsx';
+import ViewingChecklist, { RepairEstimate } from '../components/ViewingChecklist.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { hashQuery } from '../../router.js';
@@ -13,7 +16,6 @@ import { useStore } from '../../state/store.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const ANSWER_TONE = { ok: 'success', issue: 'warning', unknown: 'neutral' };
 const STATUS_TONE = {
   scheduled: 'accent',
   completed: 'success',
@@ -57,51 +59,6 @@ function formatMonthTitle(ym) {
     year: 'numeric',
     timeZone: 'UTC',
   });
-}
-
-function ChecklistPhotoThumb({ att, onDelete }) {
-  const [url, setUrl] = useState(null);
-  useEffect(() => {
-    if (!/^image\//.test(att.mime || '')) return undefined;
-    let live = true;
-    let obj = null;
-    const cfg = getServerConfig();
-    fetch(`${apiBase(cfg.url)}/api/attachments/file/${att.id}`, {
-      headers: cfg.token ? { authorization: `Bearer ${cfg.token}` } : {},
-    })
-      .then((r) => (r.ok ? r.blob() : null))
-      .then((b) => {
-        if (b && live) {
-          obj = URL.createObjectURL(b);
-          setUrl(obj);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-      if (obj) URL.revokeObjectURL(obj);
-    };
-  }, [att.id, att.mime]);
-
-  return (
-    <div className="group relative inline-flex items-center gap-1 rounded-md border border-line bg-paper p-1">
-      <button
-        type="button"
-        onClick={() => openAttachment(att)}
-        className="flex items-center gap-1.5 text-left text-xs text-brand hover:underline"
-      >
-        {url ? (
-          <img src={url} alt="" className="h-9 w-9 rounded-md object-cover" />
-        ) : (
-          <span className="h-9 w-9 rounded-md bg-line/60" aria-hidden="true" />
-        )}
-        <span className="max-w-[110px] truncate">{att.filename}</span>
-      </button>
-      {onDelete && (
-        <IconButton icon="close" label={`Delete ${att.filename}`} tone="danger" onClick={() => onDelete(att)} />
-      )}
-    </div>
-  );
 }
 
 function ScheduleModal({ initialType, emailId, dateIso, contacts, companies, properties, outboundEnabled, onClose, onCreated }) {
@@ -385,8 +342,8 @@ function ScheduleModal({ initialType, emailId, dateIso, contacts, companies, pro
 
 function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEnabled, onClose, onUpdated, onDeleted }) {
   const { deals, settings, updateDeal } = useStore();
+  const session = useSession();
   const list = viewingChecklist(settings);
-  const sections = [...new Set(list.map((q) => q.section || 'Checks'))];
   const linkedDeal = deals.find((d) => d.id === viewing.deal_id);
   const isEvent = viewing.event_type === 'event';
   const isIcal = String(viewing.source || '').startsWith('ical:');
@@ -394,7 +351,8 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
   const initialAnswers = useMemo(() => {
     const vAns = viewing.checklist?.answers || (viewing.checklist && !viewing.checklist.answers ? viewing.checklist : {}) || {};
     const dAns = linkedDeal?.viewing?.answers || {};
-    return { ...dAns, ...vAns };
+    // Edits on the deal's own Viewing tab only reach the deal, and edits here reach both.
+    return { ...vAns, ...dAns };
   }, [viewing.checklist, linkedDeal?.viewing?.answers]);
 
   const [answers, setAnswers] = useState(initialAnswers);
@@ -404,7 +362,6 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
   const [contactId, setContactId] = useState(viewing.contact_id || '');
   const [companyId, setCompanyId] = useState(viewing.company_id || '');
   const [saving, setSaving] = useState(false);
-  const [uploadingKey, setUploadingKey] = useState(null);
   const [error, setError] = useState(null);
 
   // Follow-up tasks state
@@ -413,22 +370,30 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
   const [taskProjectId, setTaskProjectId] = useState(linkedDeal?.projectId || '');
   const [taskBusy, setTaskBusy] = useState(false);
 
-  const attachments = useLoad(() => api.get(`/api/attachments/viewing/${viewing.id}`), `viewing-att-${viewing.id}`);
   const projectTasks = useLoad(
     () => (taskProjectId ? api.get('/api/tasks', { project_id: taskProjectId, limit: 100 }) : Promise.resolve([])),
     `viewing-tasks-${taskProjectId}`,
   );
 
-  const syncToServerAndDeal = async (patch, nextAnswers = answers, nextNotes = notes) => {
+  // One save at a time, in order: quick taps down the checklist must not finish out of turn.
+  const queue = useRef(Promise.resolve());
+  const latest = useRef({});
+  latest.current = { answers, notes, linkedDeal, custom: viewing.custom || {} };
+  const syncToServerAndDeal = (patch, nextAnswers = latest.current.answers, nextNotes = latest.current.notes) => {
+    queue.current = queue.current.then(() => saveNow(patch, nextAnswers, nextNotes));
+    return queue.current;
+  };
+  const saveNow = async (patch, nextAnswers, nextNotes) => {
+    const deal = latest.current.linkedDeal;
     setSaving(true);
     setError(null);
     try {
       const updated = await api.patch(`/api/viewings/${viewing.id}`, patch);
-      if (viewing.deal_id && linkedDeal) {
+      if (viewing.deal_id && deal) {
         updateDeal(viewing.deal_id, {
           viewing: {
-            ...(linkedDeal.viewing || {}),
-            on: viewing.scheduled_for?.slice(0, 10) || linkedDeal.viewing?.on,
+            ...(deal.viewing || {}),
+            on: viewing.scheduled_for?.slice(0, 10) || deal.viewing?.on,
             answers: nextAnswers,
             notes: nextNotes,
           },
@@ -448,44 +413,8 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
   const setAnswer = (key, patch) => {
     const next = { ...answers, [key]: { ...(answers[key] || {}), ...patch } };
     setAnswers(next);
-    if (patch.value !== undefined) {
+    if (patch.value !== undefined || patch.size !== undefined || patch.cost !== undefined) {
       syncToServerAndDeal({ checklist: { answers: next } }, next, notes);
-    }
-  };
-
-  const uploadChecklistPhoto = async (itemKey, files) => {
-    if (!files?.length) return;
-    setUploadingKey(itemKey);
-    setError(null);
-    try {
-      const form = new FormData();
-      for (const f of files) form.append('file', f, f.name);
-      const tag = `checklist:${itemKey}`;
-      await api.post(
-        `/api/attachments/viewing/${viewing.id}?tags=${encodeURIComponent(tag)}&category=${encodeURIComponent(tag)}`,
-        form,
-      );
-      attachments.reload();
-    } catch (e) {
-      setError(e);
-    } finally {
-      setUploadingKey(null);
-    }
-  };
-
-  const deletePhoto = async (att) => {
-    if (!(await confirmDialog({
-      title: 'Delete file',
-      message: `Delete ${att.filename}?`,
-      confirmLabel: 'Delete',
-      cancelLabel: 'Cancel',
-      danger: true,
-    }))) return;
-    try {
-      await api.del(`/api/attachments/file/${att.id}`);
-      attachments.reload();
-    } catch (e) {
-      setError(e);
     }
   };
 
@@ -557,76 +486,24 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
   const viewingTasks = (projectTasks.data || []).filter(
     (t) => t.data?.viewing_id === viewing.id || (viewing.deal_id && t.data?.deal_id === viewing.deal_id),
   );
-  const allAtts = attachments.data || [];
-
+  // The deal's own address first: the calendar entry may only have a short name.
+  const mapAddress = [linkedDeal?.address || viewing.address, linkedDeal?.address ? linkedDeal.postcode : viewing.postcode].filter(Boolean).join(', ');
   const checklistBody = (
     <div className="space-y-3">
-      {sections.map((section) => (
-        <div key={section} className="rounded-lg border border-line p-3">
-          <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{section}</div>
-          <ul className="divide-y divide-line">
-            {list
-              .filter((q) => (q.section || 'Checks') === section)
-              .map((q) => {
-                const a = answers[q.key] || {};
-                const itemPhotos = allAtts.filter((att) => att.tags?.includes(`checklist:${q.key}`));
-                return (
-                  <li key={q.key} className="py-2.5 first:pt-0 last:pb-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-medium text-ink">{q.label}</span>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <div role="group" aria-label={q.label} className="flex gap-1">
-                          {VIEWING_ANSWERS.map((o) => (
-                            <Chip key={o.value} tone={ANSWER_TONE[o.value]} active={a.value === o.value} onClick={() => setAnswer(q.key, { value: a.value === o.value ? null : o.value })}>{o.label}</Chip>
-                          ))}
-                        </div>
-                        <label className="cursor-pointer rounded-md border border-line bg-paper px-2 py-1 text-xs font-medium text-brand hover:bg-brand-soft">
-                          {uploadingKey === q.key ? 'Uploading…' : '+ Photo'}
-                          <input
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            className="hidden"
-                            disabled={uploadingKey === q.key}
-                            onChange={(e) => {
-                              uploadChecklistPhoto(q.key, e.target.files);
-                              e.target.value = '';
-                            }}
-                          />
-                        </label>
-                      </div>
-                    </div>
-                    {(a.value === 'issue' || a.value === 'unknown' || a.note) && (
-                      <div className="mt-2 flex gap-2">
-                        <Input size="sm"
-                          aria-label={`Note on ${q.label}`}
-                          placeholder="What did you see?"
-                          value={a.note || ''}
-                          onChange={(e) => setAnswer(q.key, { note: e.target.value })}
-                          onBlur={() => syncToServerAndDeal({ checklist: { answers } }, answers, notes)}
-                          className="flex-1"
-                        />
-                      </div>
-                    )}
-                    {itemPhotos.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {itemPhotos.map((att) => (
-                          <ChecklistPhotoThumb key={att.id} att={att} onDelete={deletePhoto} />
-                        ))}
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-          </ul>
-        </div>
-      ))}
+      <ViewingChecklist
+        list={list} answers={answers} onAnswer={setAnswer} floorArea={linkedDeal?.floorArea}
+        onNoteDone={() => syncToServerAndDeal({ checklist: { answers } }, answers, notes)}
+        photosOn={{ type: 'viewing', id: viewing.id }}
+        alsoFrom={viewing.deal_id ? [{ type: 'deal', id: viewing.deal_id }] : []}
+      />
+      <RepairEstimate list={list} answers={answers} deal={linkedDeal}
+        onUse={linkedDeal ? (refurbCost) => updateDeal(linkedDeal.id, { refurbCost }) : null} />
     </div>
   );
 
   return (
     <Modal open wide title={viewing.title} onClose={onClose}>
-      <div className="max-h-[80vh] space-y-4 overflow-y-auto pr-1">
+      <div className="space-y-4">
         <SourceEmails type="viewings" id={viewing.id} />
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-paper p-3 text-sm">
           <div>
@@ -653,44 +530,37 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {viewing.deal_id && (
-              <a href={`#/deal/${viewing.deal_id}`} className="text-xs font-medium text-brand underline">
-                Open deal
-              </a>
-            )}
-            {viewing.property_id && (
-              <a href={`#/property/${viewing.property_id}`} className="text-xs font-medium text-brand underline">
-                Open property
-              </a>
-            )}
-            <Select
-              aria-label="Calendar target"
-              value={calendarTarget}
-              onChange={(nextTarget) => {
-                setCalendarTarget(nextTarget);
-                syncToServerAndDeal({ calendar_target: nextTarget });
-              }}
-              options={CALENDAR_OPTIONS}
-            />
-            <Select
-              aria-label="Item status"
-              value={status}
-              onChange={(nextStatus) => {
-                setStatus(nextStatus);
-                syncToServerAndDeal({ status: nextStatus });
-              }}
-              options={[
-                { value: 'scheduled', label: 'Scheduled' },
-                { value: 'completed', label: 'Completed' },
-                { value: 'cancelled', label: 'Cancelled' },
-              ]}
-            />
+            {viewing.deal_id && <Button size="sm" href={`#/deal/${viewing.deal_id}`}>Open deal</Button>}
+            {viewing.property_id && <Button size="sm" href={`#/property/${viewing.property_id}`}>Open property</Button>}
+            {mapAddress && <Button size="sm" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapAddress)}`} target="_blank" rel="noreferrer">Maps</Button>}
           </div>
         </div>
 
         <ErrorNotice error={error} />
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-3">
+          <Select
+            label="Status"
+            value={status}
+            onChange={(nextStatus) => {
+              setStatus(nextStatus);
+              syncToServerAndDeal({ status: nextStatus });
+            }}
+            options={[
+              { value: 'scheduled', label: 'Scheduled' },
+              { value: 'completed', label: 'Completed' },
+              { value: 'cancelled', label: 'Cancelled' },
+            ]}
+          />
+          <Select
+            label="Calendar"
+            value={calendarTarget}
+            onChange={(nextTarget) => {
+              setCalendarTarget(nextTarget);
+              syncToServerAndDeal({ calendar_target: nextTarget });
+            }}
+            options={CALENDAR_OPTIONS}
+          />
           <Select
             label="Contact"
             value={contactId}
@@ -747,6 +617,13 @@ function ViewingDetailModal({ viewing, contacts, companies, projects, outboundEn
             </>
           )}
         </div>
+
+        {!isEvent && session.isOwner && (
+          <div className="border-t border-line pt-3">
+            <AgentReply viewing={viewing} contact={contacts.find((c) => c.id === contactId)} deal={linkedDeal} answers={answers} list={list}
+              onSave={(agentReply) => syncToServerAndDeal({ custom: { ...latest.current.custom, agentReply } })} />
+          </div>
+        )}
 
         <div className="space-y-3 border-t border-line pt-3">
           <Heading>Follow-up tasks</Heading>
@@ -961,6 +838,7 @@ function CalendarView({ initialId = null }) {
   const [emailId, setEmailId] = useState(() => (eventShortcut && hashQuery().email) || null);
   const [scheduleDate, setScheduleDate] = useState(eventShortcut ? calendarDay(Date.now()) : null);
   const [hidden,setHidden] = useState({});
+  const [upcoming, setUpcoming] = useKept('calendar:upcoming', true);
   const [selectedDay,setSelectedDay]=useState(null);
   useEffect(() => {
     if (eventShortcut) history.replaceState(null, '', '#/viewings');
@@ -988,7 +866,7 @@ function CalendarView({ initialId = null }) {
     return { viewings, contacts, companies, projects, properties, settings, tasks };
   }, 'calendar-page');
 
-  const viewings = useMemo(() => calendarRows(data.data?.viewings, data.data?.tasks)
+  const viewings = useMemo(() => calendarRows(data.data?.viewings, data.data?.tasks, data.data?.projects)
     .filter(row => !hidden[row.category]), [data.data, hidden]);
   const openEntry = v => v.category === 'Tasks' ? location.hash = v.href : setActiveId(v.id);
   const contacts = data.data?.contacts || [];
@@ -1090,7 +968,7 @@ function CalendarView({ initialId = null }) {
                       <span
                         className={cx(
                           'inline-flex h-5 w-5 items-center justify-center rounded-full text-2xs font-medium sm:h-6 sm:w-6 sm:text-xs',
-                          isToday ? 'bg-ink text-brand-bright font-semibold' : cell.inMonth ? 'text-ink' : 'text-muted',
+                          isToday ? 'bg-solid text-white font-semibold' : cell.inMonth ? 'text-ink' : 'text-muted',
                         )}
                       >
                         {cell.day}
@@ -1130,9 +1008,10 @@ function CalendarView({ initialId = null }) {
                                   ? 'border-brand/30 bg-brand-soft text-brand'
                                   : isEvent
                                     ? 'border-sky-200 bg-sky-50/70 text-ink hover:border-brand'
-                                    : 'border-line bg-white text-ink hover:border-brand',
+                                    : 'border-line bg-surface text-ink hover:border-brand',
                             )}
                           >
+                            {v.project && <span className="block truncate text-2xs text-muted">{v.project}</span>}
                             <span className="font-semibold tabular-nums">
                               {v.category==='Tasks' ? 'Due' : new Date(v.scheduled_for).toLocaleTimeString('en-GB', { timeZone:'Europe/London',hour: '2-digit', minute: '2-digit' })}
                             </span>{' '}
@@ -1151,8 +1030,9 @@ function CalendarView({ initialId = null }) {
       </Card>
 
       {viewings.length > 0 && (
-        <Card title="Upcoming calendar items">
-          <div className="divide-y divide-line">
+        <Card collapsed={!upcoming} onHeaderClick={(e) => { if (!e.target.closest('button')) setUpcoming((v) => !v); }}
+          title={<button type="button" aria-expanded={upcoming} className="flex w-full items-center gap-2 text-left" onClick={() => setUpcoming((v) => !v)}><Caret open={upcoming} />Upcoming calendar items</button>}>
+          {upcoming && <div className="divide-y divide-line">
             {viewings.filter(v=>calendarDay(v.scheduled_for)>=todayIso).slice(0, 15).map((v) => {
               const isEvent = v.event_type === 'event';
               return (
@@ -1161,11 +1041,10 @@ function CalendarView({ initialId = null }) {
                   className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0"
                 >
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <TextButton
-                      onClick={() => openEntry(v)} className="text-left"
-                    >
-                      {v.title}
-                    </TextButton>
+                    <span className="min-w-0">
+                      {v.project && <span className="block truncate text-xs text-muted">{v.project}</span>}
+                      <TextButton onClick={() => openEntry(v)} className="text-left">{v.title}</TextButton>
+                    </span>
                     <Tag tone={isEvent ? 'info' : 'accent'}>{v.category === 'Tasks' ? 'Task' : isEvent ? 'Event' : 'Viewing'}</Tag>
                     {v.calendar_target && (
                       <Tag tone="neutral" className="capitalize">{v.calendar_target}</Tag>
@@ -1183,7 +1062,7 @@ function CalendarView({ initialId = null }) {
                 </div>
               );
             })}
-          </div>
+          </div>}
         </Card>
       )}
 
@@ -1191,6 +1070,7 @@ function CalendarView({ initialId = null }) {
         <div className="grid gap-2">
           {byDate[selectedDay]?.map(entry=><button key={entry.id} className="border-b border-line py-2 text-left text-sm"
             onClick={()=>{setSelectedDay(null);openEntry(entry);}}>
+            {entry.project && <span className="block truncate text-xs text-muted">{entry.project}</span>}
             <span className="mr-2 text-brand">{entry.category}</span>{entry.title}</button>)}
           <Button onClick={()=>{setScheduleDate(selectedDay);setSelectedDay(null);}}>New event</Button>
         </div>

@@ -159,13 +159,13 @@ describe('Calls Inbox & Vapi Sync', () => {
       duration_sec: 185,
       summary: 'Confirmed plumber visit window',
       notes: 'Plumber attending at 10am Tuesday.',
-    }, { 'x-actor': 'owner@example.test' });
+    }, { 'x-actor': 'phone-logger' });
     expect(logRes.statusCode).toBe(201);
     const deviceCall = JSON.parse(logRes.body);
     expect(deviceCall.provider).toBe('device');
     expect(deviceCall.contact_name).toBe('Jordan Ellis');
     expect(deviceCall.deal_title).toBe('14 Elm Avenue');
-    expect(deviceCall.resolved_initiated_by).toBe('owner@example.test');
+    expect(deviceCall.resolved_initiated_by).toBe('phone-logger');
     expect(deviceCall.note_count).toBe(1);
 
     // Create linked follow-up task

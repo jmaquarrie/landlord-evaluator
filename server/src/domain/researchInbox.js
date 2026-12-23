@@ -1,5 +1,5 @@
 import { linkEmail } from './recordEmails.js';
-import {agentFields} from './researchRules.js';
+import {agentFields, website} from './researchRules.js';
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -49,7 +49,16 @@ export async function fetchPhotoBuffers(photoUrls, { fetchImpl = fetch, signal }
     try {
       const timeout = AbortSignal.timeout(8000);
       const reqSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-      const res = await fetchImpl(url, { signal: reqSignal, redirect: 'follow' });
+      // Listing photos are named by a web page, so each step must be a public site, never something on this network.
+      let at = website(url)?.href;
+      let res = null;
+      for (let hop = 0; at && hop < 4; hop++) {
+        res = await fetchImpl(at, { signal: reqSignal, redirect: 'manual' });
+        const next = [301, 302, 303, 307, 308].includes(res?.status) && res.headers?.get?.('location');
+        if (!next) break;
+        at = URL.canParse(next, at) ? website(new URL(next, at).href)?.href : null;
+        res = null;
+      }
       if (!res?.ok) continue;
       const ct = String(res.headers?.get?.('content-type') || '').toLowerCase();
       if (ct && !ct.startsWith('image/')) continue;

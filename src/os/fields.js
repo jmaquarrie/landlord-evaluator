@@ -68,3 +68,32 @@ export function tenancyFields(schemes = [], agents = []) {
     { key: 'notes', label: 'Notes', type: 'textarea' },
   ];
 }
+
+/** What a home is like, on the property Overview and in Edit (F-382). */
+export const HOME_FIELDS = [
+  { key: 'property_type', label: 'Type', type: 'select', options: ['', 'Terraced', 'End of terrace', 'Semi-detached', 'Detached', 'Flat', 'Maisonette', 'Bungalow', 'Commercial', 'Other'] },
+  { key: 'beds', label: 'Bedrooms', type: 'whole', hint: 'Used to compare the rent with homes nearby' },
+  { key: 'bathrooms', label: 'Bathrooms', type: 'whole' },
+  { key: 'receptions', label: 'Living rooms', type: 'whole' },
+  { key: 'floor_area', label: 'Floor area (m²)', type: 'number' },
+  { key: 'furnishing', label: 'Furnishing', type: 'select', options: ['', 'Unfurnished', 'Part furnished', 'Furnished'] },
+  { key: 'parking', label: 'Parking', type: 'text' },
+  { key: 'outside_space', label: 'Outside space', type: 'text' },
+  { key: 'council_tax_band', label: 'Council tax band', type: 'select', options: ['', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'] },
+];
+
+export const SERVICE_CHARGE_KINDS = [
+  { value: 'service_charge', label: 'Service charge' }, { value: 'ground_rent', label: 'Ground rent' }, { value: 'reserve_fund', label: 'Reserve fund' },
+  { value: 'major_works', label: 'Major works' }, { value: 'other', label: 'Other' },
+];
+export const SERVICE_CHARGE_FIELDS = [
+  { key: 'charged_by', label: 'Charged by', required: true, hint: 'The managing agent or freeholder' },
+  { key: 'amount', label: 'Amount (£)', type: 'money', required: true },
+  { key: 'kind', label: 'Type', type: 'select', options: SERVICE_CHARGE_KINDS },
+  { key: 'reference', label: 'Reference' },
+  { key: 'period_from', label: 'Period from', type: 'date' },
+  { key: 'period_to', label: 'Period to', type: 'date' },
+  { key: 'due_on', label: 'Due', type: 'date' },
+  { key: 'paid_on', label: 'Paid on', type: 'date' },
+  { key: 'notes', label: 'Notes', type: 'textarea' },
+];

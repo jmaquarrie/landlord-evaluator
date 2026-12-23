@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Puts the read-only MCP port online at https://mcp.YOUR-DOMAIN/mcp through a Cloudflare Tunnel, and
+# Puts the MCP port online at https://mcp.YOUR-DOMAIN/mcp through a Cloudflare Tunnel, and
 # nothing else. Run it as root on the Debian machine or container that runs NectarOS:
 #
 #   bash setup-mcp-tunnel.sh your-domain.com      set up, repair, or update cloudflared
@@ -73,7 +73,7 @@ grep -q 'ns\.cloudflare\.com' "$TMP/ns" || stop "$domain isn't on Cloudflare yet
 
 say "This will put $url online"
 cat <<T
-  - Only the read-only MCP port ($PORT) is reachable. The app, its API and the database are not.
+  - Only the MCP port ($PORT) is reachable. The app, its API and the database are not.
   - NectarOS ($service) restarts once.
   - A separate service, $UNIT, keeps the tunnel open and starts with the machine.
 T

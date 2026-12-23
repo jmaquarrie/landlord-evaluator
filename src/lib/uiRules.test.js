@@ -109,14 +109,20 @@ describe('buttons and menus follow docs/ui/STYLE-GUIDE.md', () => {
     }));
     expect(wrong).toEqual([]);
   });
+  it('works in dark mode: no fixed white boxes, dark boxes or white on the key colour', () => {
+    const wrong = files.flatMap(({ f, s }) => s.split('\n').flatMap((line, i) =>
+      (/(?<![\w-])(bg|ring|border)-white(?![/\w-])|(?<![\w-])bg-ink(?![/\w-])|bg-brand text-white|(bg|text|border)-\[#|bg-brand-bright(?![/\w])[^'"`]*\btext-(ink|white)\b/.test(line) ? [`${f}:${i + 1}`] : [])));
+    expect(wrong.filter((w) => !w.includes('PlanCanvas'))).toEqual([]);
+  });
   it('the style guide lists the colours the app uses', async () => {
     const guide = readFileSync(path.join(root, '../docs/ui/STYLE-GUIDE.md'), 'utf8');
     const { colors } = (await import('../../tailwind.config.js')).default.theme.extend;
     const { ACCENTS, MENUS, appearanceVars } = await import('./appearance.js');
+    const { DARK, LIGHT } = await import('./themeColours.js');
     const [accent, menu] = [ACCENTS[0], MENUS[0]];
     // The stylesheet's defaults and the choices in Settings › Appearance start from the same colours.
     const css = readFileSync(path.join(root, 'index.css'), 'utf8');
-    for (const [name, value] of Object.entries(appearanceVars(null)).filter(([, v]) => /^\d/.test(v))) expect(css).toContain(`${name}: ${value};`);
-    for (const hex of [accent.main, accent.soft, accent.bright, menu.main, colors.ink.DEFAULT, colors.muted, colors.line, colors.paper]) expect(guide).toContain(hex);
+    for (const [name, value] of Object.entries(appearanceVars(null)).filter(([k, v]) => /^\d/.test(v) && !k.startsWith('--dark'))) expect(css).toContain(`${name}: ${value};`);
+    for (const hex of [accent.main, accent.soft, accent.bright, menu.main, colors.onbright, ...['ink', 'muted', 'line', 'paper', 'surface', 'solid'].flatMap((k) => [LIGHT[k], DARK[k]])]) expect(guide).toContain(hex);
   });
 });

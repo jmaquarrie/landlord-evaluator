@@ -1,10 +1,28 @@
 // One value of a task, shown as text that turns into its control when clicked (F-336).
 import { useEffect, useRef, useState } from 'react';
-import { Input, Picker, cx } from '../../components/ui.jsx';
-import { assigneePatch, datePatch, priorities, statusOf, statusPatch, states } from '../../lib/taskWorkspace.js';
+import { Glyph, Input, Picker, cx } from '../../components/ui.jsx';
+import { assigneePatch, datePatch, priorities, statusOf, statusPatch, states, statusTone } from '../../lib/taskWorkspace.js';
 import { useSession } from '../session.jsx';
 
 const NAMES = { status: 'Status', assignee: 'Assignee', priority: 'Priority', due_on: 'Due date', start_on: 'Start date' };
+
+/**
+ * A task's status as a small coloured box. The list itself is invisible on top of it, because phones
+ * zoom the page for any list with small text (F-374).
+ */
+export function StatusBox({ task, disabled, onChange, className }) {
+  const value = statusOf(task);
+  return (
+    <span className={cx('relative inline-flex items-center justify-between gap-0.5 rounded-md px-1.5 py-0.5 text-2xs font-semibold focus-within:ring-2 focus-within:ring-brand sm:py-1 sm:text-xs', statusTone[value], disabled && 'opacity-60', className)}>
+      <span className="truncate" aria-hidden="true">{states[value]}</span>
+      <Glyph name="down" className="!h-3 !w-3 shrink-0" />
+      <Picker look="bare" aria-label={`Status of ${task.name}`} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default">
+        {Object.entries(states).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+      </Picker>
+    </span>
+  );
+}
 
 /**
  * @param {object} props

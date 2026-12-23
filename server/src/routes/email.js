@@ -36,17 +36,18 @@ import {
   addContactFromEmail, linkContactEmails,
   classifyEmailAttention, classifyPendingAttention, contactInbox, clipEmail, confirmInvoiceFromEmail, createDraft, discardDraft, emailCounts,
   emailSettings, extractInvoiceFromEmail, extractStatementFromEmail, getEmail, ingestEmail, ingestN8nEmail, listEmails, listEmailTags,
-  bulkUpdateEmails, maintenanceFromEmail, sendingAddresses, setFollowedSender, setIgnoredSender, rejectDraft, editReply, emailTargets, sendDraft, sendersByDomain, updateEmail, writeDraft,
+  bulkUpdateEmails, maintenanceFromEmail, sendingAddresses, setFollowedSender, setIgnoredSender, rejectDraft, editReply, emailTargets, sendDraft, sendersByDomain, syncDraftWithApproval, updateEmail, writeDraft,
 } from '../domain/email.js';
 import { accessOf, actorOf } from './records.js';
 import { captureContact, lookupCapture } from '../domain/contactCapture.js';
 import { createTaskFromEmail, planEmailNextStep } from '../domain/nextStepAi.js';
 import { emailFileDetails, emailFileText } from '../domain/emailFiles.js';
+import { claimOutbox, outbox, requeue } from '../domain/outbox.js';
 import { skippedByAi } from '../domain/emailTriage.js';
 
 export default async function emailRoutes(app, { db, readScan = () => {}, listeners = new Set(), followJobs = async () => {}, storage, notify = null, fetchImpl = fetch, env = process.env, statementAi = aiConfig() }) {
   app.addHook('preHandler', async (req) => {
-    if (req.url.startsWith('/api/email')) requireOwner(accessOf(req));
+    if (req.routeOptions.url?.startsWith('/api/email')) requireOwner(accessOf(req));
   });
   const ask = async ({ system, user, job }) => askAgent(db, { system, user, job,agent:await defaultAgentFor(db,'email_drafts') }, { fetchImpl, env });
 
@@ -59,18 +60,31 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
   app.post('/api/email/compose', async req=>{
     human(req);
     const actor=actorOf(req);
-    const {contactId,mailbox,subject,body,to}=req.body || {};
+    const {contactId,mailbox,subject,body,to,emailId}=req.body || {};
     const settings=await emailSettings(db);
     const c=(await db.query('SELECT email FROM contacts WHERE id=$1 AND deleted_at IS NULL',[contactId])).rows[0];
     if(!c || !addressesIn(c.email).includes(to) || !sendingAddresses(settings).includes(mailbox)) throw badRequest('Check the contact address and sending mailbox.');
     if(!subject?.trim() || !body?.trim() || /[\r\n]/.test(subject)) throw badRequest('Enter a subject and message.');
-    const payload={action:'send_email',contactId,mailbox,account:mailbox,to:[to],subject,body,via:settings.sendVia};
+    // Answering an email keeps the conversation together, but only when it is from the person being written to.
+    const answering=emailId ? (await db.query('SELECT id,message_id FROM emails WHERE id=$1 AND lower(from_address)=$2',[String(emailId),to])).rows[0] : null;
+    if(emailId && !answering) throw badRequest('That email is from someone else. Reply from the email instead.');
+    const payload={action:'send_email',...(answering && {emailId:answering.id,inReplyTo:answering.message_id}),contactId,mailbox,account:mailbox,to:[to],subject,body,via:settings.sendVia};
     return db.transaction(async tx=>{
       const approval=await createApproval(tx,{kind:'email',executor:settings.sendVia || 'hermes',
         record_type:'contact',record_id:contactId,title:'Email '+to+' · '+subject,summary:body.slice(0,4000),payload},{actor});
       await decide(tx,approval.id,{decision:'approve',payload},{actor});
       return {id:approval.id,status:'queued'};
     });
+  });
+
+  // Approved emails on their way out. n8n collects them; the owner can see, resend or drop a stuck one.
+  app.post('/api/email/outbox/claim', async (req) => claimOutbox(db, { mailbox: req.body?.mailbox || null, by: 'n8n' }));
+  app.get('/api/email/outbox', async (req) => { human(req); return outbox(db); });
+  app.post('/api/email/outbox/:id/send-again', async (req) => {
+    human(req);
+    const a = await requeue(db, req.params.id, { actor: actorOf(req) });
+    await syncDraftWithApproval(db, a);
+    return outbox(db);
   });
 
   app.get('/api/email/sync',async req=>{human(req);return latestSync(db)});

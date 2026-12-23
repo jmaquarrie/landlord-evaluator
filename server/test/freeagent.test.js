@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { connectMemory, connectPostgres, migrate } from '../src/db.js';
 import { buildApp } from '../src/app.js';
+import { ledgerWindows } from '../src/domain/freeagentMirror.js';
 import { open, seal } from '../src/domain/secrets.js';
 
 let db;
@@ -72,6 +73,19 @@ async function fakeFetch(url, init = {}) {
   }
   if (u.pathname === '/v2/bank_transaction_explanations') return json({ bank_transaction_explanations: (acct.explanations || []).filter(() => u.searchParams.get('bank_account')) });
   if (u.pathname === '/v2/properties') return json({ properties: acct.properties || [] });
+  if (u.pathname === '/v2/accounting/transactions' && acct.startsOn && u.searchParams.get('from_date') < acct.startsOn) return new Response(JSON.stringify({ errors: { error: { message: 'No accounting period includes the specified dates' } } }), { status: 400 });
+  const one = u.pathname.match(/^\/v2\/bank_transactions\/(\w+)$/);
+  if (one) {
+    const line = acct.tx.find((t) => t.url.endsWith(`/${one[1]}`));
+    const parts = (acct.explanations || []).filter((x) => x.bank_transaction === line.url);
+    const left = Number(line.amount) - parts.reduce((sum, x) => sum + Number(x.gross_value), 0);
+    return json({ bank_transaction: { ...line, unexplained_amount: String(left), bank_transaction_explanations: parts } });
+  }
+  if (init.method === 'PUT' && u.pathname.startsWith('/v2/bank_transaction_explanations/')) {
+    const x = acct.explanations.find((e) => e.url === url);
+    Object.assign(x, JSON.parse(init.body).bank_transaction_explanation);
+    return json({ bank_transaction_explanation: x });
+  }
   if (u.pathname === '/v2/accounting/transactions' && acct.ledger) return json({ transactions: acct.ledger.filter((t) => t.dated_on >= u.searchParams.get('from_date') && t.dated_on <= u.searchParams.get('to_date')) });
   if (u.pathname === '/v2/bills') return json({ bills: acct.bills || [] });
   if (u.pathname === '/v2/projects') return json({ projects: [] });
@@ -231,6 +245,63 @@ describe('FreeAgent', () => {
     acct.explanations = saved.explanations;
     const back = (await call('POST', `/api/freeagent/${joint.id}/sync`, { from_date: '2026-04-06' })).body;
     expect(back.books_note).toMatch(/Bank lines only/);
+  });
+
+  it('reads the ledger of a company whose books started after last tax year (F-387)', async () => {
+    const acct = ACCOUNTS['tok-joint'];
+    const saved = { ...acct };
+    acct.startsOn = '2026-11-14';
+    acct.ledger = [{ url: `${BASE}/v2/accounting/transactions/1`, dated_on: '2026-12-06', category: `${BASE}/v2/categories/285`, nominal_code: '285', debit_value: '40', source_item_url: `${BASE}/v2/bank_transaction_explanations/E1` }];
+    const sync = async () => (await call('POST', `/api/freeagent/${joint.id}/sync`, { from_date: '2025-04-06' })).body.books_note;
+    // Without a start date to go by, the note carries FreeAgent's own reason.
+    expect(await sync()).toMatch(/FreeAgent replied 400: No accounting period includes the specified dates \(ledger, 6 Apr 2025 to /);
+    acct.company = { ...acct.company, annual_accounting_periods: [{ starts_on: '2026-11-14', ends_on: '2027-11-30' }] };
+    expect(await sync()).toBeNull();
+    for (const k of ['ledger', 'startsOn']) delete acct[k];
+    acct.company = saved.company;
+    await sync();
+  });
+
+  it('asks for the ledger one accounting period at a time', () => {
+    const young = { annual_accounting_periods: [{ starts_on: '2025-06-10', ends_on: '2026-06-30' }, { starts_on: '2026-07-01', ends_on: '2027-06-30' }] };
+    expect(ledgerWindows(young, '2025-04-06', '2026-12-23')).toEqual([['2025-06-10', '2026-06-30'], ['2026-07-01', '2026-12-23']]);
+    expect(ledgerWindows(young, '2026-10-24', '2026-12-23')).toEqual([['2026-10-24', '2026-12-23']]);
+    // After the last period, and with no periods listed.
+    expect(ledgerWindows(young, '2027-06-01', '2027-08-01')).toEqual([['2027-06-01', '2027-06-30'], ['2027-07-01', '2027-08-01']]);
+    expect(ledgerWindows({ company_start_date: '2025-06-10' }, '2025-04-06', '2026-12-23')).toEqual([['2025-06-10', '2026-06-09'], ['2026-06-10', '2026-12-23']]);
+    expect(ledgerWindows({}, '2026-04-06', '2026-12-23')).toEqual([['2026-04-06', '2026-12-23']]);
+  });
+
+  it("saves the owner's change to a bank line in FreeAgent and reads it back (F-385, F-386)", async () => {
+    await call('POST', `/api/freeagent/${joint.id}/categories`);
+    const { id } = (await db.query("SELECT id FROM bank_transactions WHERE description = 'Phone'")).rows[0];
+    const line = (await call('GET', `/api/freeagent/bank-lines/${id}`)).body;
+    expect(line).toMatchObject({ amount: -40, unexplained_amount: 0, vat: false, targets: [{ kind: 'property' }] });
+    expect(line.explanations).toMatchObject([{ gross_value: -40, description: 'Phone repair', fixed: null }]);
+    const fees = `${BASE}/v2/categories/366`;
+    const r = await call('PATCH', `/api/freeagent/bank-lines/${id}`, { category: fees });
+    expect(r.body).toMatchObject({ saved: true, line: { category: 'Letting Agent Fees' } });
+    expect(r.body.warning).toBeUndefined();
+    const mirrored = () => db.query("SELECT category, amount::float FROM ledger_lines WHERE external_ref LIKE '%/E1'").then((x) => x.rows[0]);
+    expect(await mirrored()).toEqual({ category: 'Letting Agent Fees', amount: -40 });
+
+    // Lowering the amount leaves the rest to explain. Nothing beyond the line itself is accepted.
+    const part = line.explanations[0].url;
+    expect((await call('PATCH', `/api/freeagent/bank-lines/${id}`, { explanation: part, gross_value: -41 })).status).toBe(400);
+    expect((await call('PATCH', `/api/freeagent/bank-lines/${id}`, { explanation: part, gross_value: 10 })).status).toBe(400);
+    expect((await call('PATCH', `/api/freeagent/bank-lines/${id}`, { category: 'https://example.test/x' })).status).toBe(400);
+    await call('PATCH', `/api/freeagent/bank-lines/${id}`, { explanation: part, gross_value: -30, description: 'Part' });
+    expect((await call('GET', `/api/freeagent/bank-lines/${id}`)).body).toMatchObject({ unexplained_amount: -10, explanations: [{ gross_value: -30, description: 'Part' }] });
+    expect(await mirrored()).toMatchObject({ amount: -30 });
+    await call('PATCH', `/api/freeagent/bank-lines/${id}`, { explanation: part, gross_value: -40, category: `${BASE}/v2/categories/285`, description: 'Phone repair' });
+    expect(await mirrored()).toEqual({ category: 'Repairs and Renewals', amount: -40 });
+
+    // What pays an invoice, or is locked, stays FreeAgent's to change.
+    const x = ACCOUNTS['tok-joint'].explanations.find((e) => e.url === part);
+    x.is_locked = true;
+    expect((await call('PATCH', `/api/freeagent/bank-lines/${id}`, { description: 'No' })).body.error).toMatch(/locked/);
+    delete x.is_locked;
+    await db.query("UPDATE bank_transactions SET explanation_status = 'none' WHERE id = $1", [id]);
   });
 
   it('refreshes an expired access token', async () => {

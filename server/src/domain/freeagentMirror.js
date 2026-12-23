@@ -81,26 +81,51 @@ export function ledgerToLines(entries, categories, sources) {
   return out;
 }
 
-/** FreeAgent's ledger for the dates given. It answers for up to a year at a time. */
-async function readLedger(client, from, to) {
-  const out = [];
-  for (let start = from; start <= to;) {
-    const d = new Date(`${start}T00:00:00Z`);
-    d.setUTCFullYear(d.getUTCFullYear() + 1);
-    const next = d.toISOString().slice(0, 10);
-    d.setUTCDate(d.getUTCDate() - 1);
-    const end = d.toISOString().slice(0, 10);
-    out.push(...await client.all('/v2/accounting/transactions', 'transactions', { from_date: start, to_date: end < to ? end : to }));
-    start = next;
+/**
+ * The date ranges to ask FreeAgent's ledger for. It refuses (400) dates before the first accounting
+ * period, which is every sync of a company younger than last tax year, and ranges over 12 months
+ * unless they sit inside one accounting year. So it is asked one accounting period at a time.
+ */
+export function ledgerWindows(company, from, to) {
+  const shift = (iso, { years = 0, days = 0 }) => {
+    const d = new Date(`${iso}T00:00:00Z`);
+    d.setUTCFullYear(d.getUTCFullYear() + years);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+  const periods = (company.annual_accounting_periods || []).filter((p) => p?.starts_on && p.ends_on).sort((a, b) => a.starts_on.localeCompare(b.starts_on));
+  const out = periods.map((p) => [p.starts_on > from ? p.starts_on : from, p.ends_on < to ? p.ends_on : to]).filter(([a, b]) => a <= b);
+  // Dates after the last period, or all of them when FreeAgent lists none, go a year at a time.
+  const first = periods.length ? shift(periods.at(-1).ends_on, { days: 1 }) : company.freeagent_start_date || company.company_start_date || from;
+  for (let start = first > from ? first : from; start <= to; start = shift(start, { years: 1 })) {
+    const end = shift(start, { years: 1, days: -1 });
+    out.push([start, end < to ? end : to]);
   }
   return out;
 }
 
+async function readLedger(client, from, to) {
+  const { company = {} } = await client.get('/v2/company').catch(() => ({}));
+  const out = [];
+  for (const [start, end] of ledgerWindows(company, from, to)) {
+    try {
+      out.push(...await client.all('/v2/accounting/transactions', 'transactions', { from_date: start, to_date: end }));
+    } catch (err) {
+      throw new Error(`${err.message} (ledger, ${ukDate(start)} to ${ukDate(end)})`);
+    }
+  }
+  return out;
+}
+
+const ukDate = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
 /**
  * Mirror one entity's explanations from `from` to `to` (inclusive) into the ledger.
  * `accounts` are FreeAgent bank account objects (with url). Returns counts.
+ * `oneDay` re-reads a day just after a change (freeagentEdit.js): if the ledger can't be read then,
+ * the fuller lines already here are kept instead of being cut down to bank lines.
  */
-export async function mirrorExplanations(db, client, entityId, { accounts, from, to, fetchImpl, cfg, actor = 'owner' }) {
+export async function mirrorExplanations(db, client, entityId, { accounts, from, to, fetchImpl, cfg, actor = 'owner', oneDay = false }) {
   let cats = (await db.query('SELECT url, description, kind FROM freeagent_categories WHERE entity_id = $1', [entityId])).rows;
   if (!cats.length && cfg) {
     try {
@@ -138,6 +163,7 @@ export async function mirrorExplanations(db, client, entityId, { accounts, from,
     }
     lines = [...ledgerToLines(entries, categories, sources), ...fromBank.filter((l) => l.capital_or_revenue === 'capital')];
   } catch (err) {
+    if (oneDay && !(await db.query('SELECT books_note FROM freeagent_connections WHERE entity_id = $1', [entityId])).rows[0]?.books_note) throw err;
     note = `Bank lines only, so bills and out-of-pocket costs are missing: ${err.message}`;
   }
   for (const line of lines) {

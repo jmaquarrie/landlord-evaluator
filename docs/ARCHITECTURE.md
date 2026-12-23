@@ -16,7 +16,7 @@ Browser (React PWA, src/)  ──HTTP JSON──▶  API server (Fastify, server
 | `src/` | The browser app (BRR Deal Finder today). `src/lib/finance` is the pure BRR/tax engine |
 | `src/state/store.jsx` | App state; saves to localStorage and, if a server is set, syncs to `/api/state` |
 | `src/state/sync.js` | Server address and session token (Settings > Server, or `VITE_API_URL`) and the Deal Finder sync helper |
-| `src/App.jsx` | Shell: dark sidebar, routes (`#/`, `#/deals`, `#/projects`, `#/portfolio`, `#/property/:id/:tab`, `#/entity/:id`, `#/contacts`, `#/contact/:id`, `#/finance/:tab`, `#/statement/:id`, `#/settings/:section`) |
+| `src/App.jsx` | Shell: dark sidebar, routes (`#/`, `#/deals`, `#/tasks`, `#/maintenance`, `#/portfolio`, `#/property/:id/:tab`, `#/entity/:id`, `#/contacts`, `#/contact/:id`, `#/finance/:tab`, `#/statement/:id`, `#/settings/:section`) |
 | `src/os/` | NectarOS screens that talk to the server: `api.js` (fetch + `useLoad`), `session.jsx` (sign-in, entities, entity switcher state), `components.jsx` (page header, switcher, tables, custom-field inputs, attachments, connect/sign-in panel), `records.jsx` (generic list + form for any record type), `fields.js` (form field lists), `format.js`, `pages/*` |
 | `scripts/` | `backup.sh`, `restore.sh` (see docs/OPERATIONS.md) |
 | `server/migrations/` | SQL migrations, applied in order once each (`schema_migrations` table) |

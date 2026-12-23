@@ -8,12 +8,14 @@ import { Button, Card, Notice, Select, Tag, cx, Stat, IconButton, Input, Picker 
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { EntityChip, ErrorNotice, Loading, Table, TableHeader } from '../components.jsx';
-import { hashQuery } from '../../router.js';
+import { BankLineModal, CategoryCell, DateRange } from '../components/BankLine.jsx';
+import { hashQuery, navigate } from '../../router.js';
 import { dayMonth, todayIso } from '../format.js';
+import { CHART, TOOLTIP } from '../../lib/chartColours.js';
 
-export const INCOME = '#0B7A5E'; // green: money in
-export const COSTS = '#C2410C'; // burnt orange: money out (validated pair, see docs/ui/STYLE-GUIDE.md)
-const AXIS = { fontSize: 12, fill: '#5B6660' };
+export const INCOME = CHART.in; // green: money in
+export const COSTS = CHART.out; // burnt orange: money out (validated pair, see docs/ui/STYLE-GUIDE.md)
+const AXIS = { fontSize: 12, fill: CHART.axis };
 
 export const gbp = (n, dp = 0) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Number(n)).toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp })}`);
 const gbp2 = (n) => gbp(n, 2);
@@ -79,7 +81,7 @@ export function SyncBar({ books, onSynced }) {
       </div>
       <ErrorNotice error={error} />
       {note && <Notice tone="success">{note}</Notice>}
-      {connected.filter((c) => c.books_note).map((c) => <Notice key={`note-${c.entity_id}`} tone="warning">{c.company_name || 'FreeAgent'}: {c.books_note}</Notice>)}
+      {connected.filter((c) => c.books_note).map((c) => <Notice key={`note-${c.entity_id}`} tone="warning">{c.company_name || 'FreeAgent'}: {c.books_note}{c.last_sync_at && `. From the sync on ${new Date(c.last_sync_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. Sync again to check it.`}</Notice>)}
       {errors.map((c) => <Notice key={c.entity_id} tone="danger">{c.company_name || 'FreeAgent'}: {c.last_error}</Notice>)}
       {connected.length > 0 && notConnected.length > 0 && (
         <Notice>Not in FreeAgent yet: {notConnected.map((id) => session.entityById[id]?.name).join(', ')}. Their figures come from posted agent statements until connected.</Notice>
@@ -100,11 +102,11 @@ export function MonthsChart({ months, height }) {
     <div style={height ? { height } : undefined} className={height ? undefined : 'h-48 sm:h-[260px]'} role="img" aria-label="Money in and out by month">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} barGap={2} barCategoryGap="18%" margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          <CartesianGrid stroke="#E7E5DD" vertical={false} />
-          <XAxis dataKey="label" tick={AXIS} axisLine={{ stroke: '#E7E5DD' }} tickLine={false} />
+          <CartesianGrid stroke={CHART.grid} vertical={false} />
+          <XAxis dataKey="label" tick={AXIS} axisLine={{ stroke: CHART.grid }} tickLine={false} />
           <YAxis tickFormatter={(v) => gbp(v)} tick={AXIS} axisLine={false} tickLine={false} width={72} />
-          <Tooltip formatter={(v, n) => [gbp2(v), n]} cursor={{ fill: '#F3F2EC' }} contentStyle={{ borderRadius: 8, borderColor: '#E7E5DD', fontSize: 12 }} />
-          <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: '#0F1A16' }} />
+          <Tooltip formatter={(v, n) => [gbp2(v), n]} cursor={{ fill: CHART.hover }} contentStyle={TOOLTIP} />
+          <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
           <Bar dataKey="income" name="Money in" fill={INCOME} radius={[4, 4, 0, 0]} isAnimationActive={false} />
           <Bar dataKey="costs" name="Costs" fill={COSTS} radius={[4, 4, 0, 0]} isAnimationActive={false} />
         </BarChart>
@@ -160,10 +162,21 @@ export function KpiTile(props) {
   return <Stat {...props} />;
 }
 
-/** Finance > Transactions: every bank line FreeAgent has, with its category. Read-only. */
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const datesIn = (query) => ({ from: DAY.test(query.from || '') ? query.from : '', to: DAY.test(query.to || '') ? query.to : '' });
+
+/** Finance > Transactions: every bank line FreeAgent has. An owner can change how each is explained; it is saved in FreeAgent. */
 export function Transactions({ filter, period }) {
   const initialQuery = hashQuery();
-  const {from,to,key:year} = period;
+  const session = useSession();
+  // Dates typed here, or a month picked on the Overview chart, win over the page's own period (F-388).
+  const [dates, setDates] = useState(() => datesIn(initialQuery));
+  const from = dates.from || (dates.to && dates.to < period.from ? undefined : period.from);
+  const to = dates.to || (dates.from && dates.from > period.to ? undefined : period.to);
+  const [open, setOpen] = useState(null);
+  const [problem, setProblem] = useState(null);
+  const chart = useLoad(() => (session.isOwner ? api.get('/api/freeagent/categories') : []), `fa-cats-${session.isOwner}`);
+  const categoriesOf = (id) => chart.data?.find((e) => e.id === id)?.categories;
   const [status, setStatus] = useState('');
   const [dir, setDir] = useState(() => (initialQuery.dir === 'out' || initialQuery.dir === 'in' ? initialQuery.dir : ''));
   const [category, setCategory] = useState(() => initialQuery.category || '');
@@ -175,12 +188,13 @@ export function Transactions({ filter, period }) {
       const next = hashQuery();
       setDir(next.dir === 'out' || next.dir === 'in' ? next.dir : '');
       setCategory(next.category || '');
+      setDates(datesIn(next));
     };
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);
 
-  const key = `${JSON.stringify(filter)}-${year}-${status}-${term}`;
+  const key = `${JSON.stringify(filter)}-${from}-${to}-${status}-${term}`;
   const lines = useLoad(() => api.get('/api/reports/bank-lines', { ...filter, from, to, status: status || undefined, q: term || undefined, limit: 5000 }), `bank-${key}`);
   const books = useBooks(filter, period);
   const rawRows = lines.data || [];
@@ -192,6 +206,13 @@ export function Transactions({ filter, period }) {
   });
   const inSum = rows.filter((r) => r.amount > 0).reduce((t, r) => t + Number(r.amount), 0);
   const outSum = rows.filter((r) => r.amount < 0).reduce((t, r) => t - Number(r.amount), 0);
+  const filtered = dir || category || dates.from || dates.to;
+  const recategorised = (line, result, error) => {
+    setProblem(error || (result?.warning ? { message: result.warning } : null));
+    if (result?.line) lines.setData((all) => all.map((r) => (r.id === line.id ? { ...r, ...result.line } : r)));
+    else lines.reload();
+    books.reload();
+  };
   return (
     <div className="space-y-4">
       {books.data && <SyncBar books={books.data} onSynced={() => { books.reload(); lines.reload(); }} />}
@@ -201,36 +222,38 @@ export function Transactions({ filter, period }) {
             className="min-w-0 w-full sm:min-w-[220px] sm:flex-1" />
           <Select value={dir} onChange={setDir} aria-label="Direction" options={[{ value: '', label: 'All flows' }, { value: 'out', label: 'Costs (out)' }, { value: 'in', label: 'Income (in)' }]} />
           <Select value={status} onChange={setStatus} aria-label="Status" options={[{ value: '', label: 'All lines' }, { value: 'explained', label: 'Explained' }, { value: 'unexplained', label: 'To explain in FreeAgent' }]} />
-
+          <DateRange from={dates.from} to={dates.to} onChange={setDates} />
         </div>
-        {(dir || category) && (
+        {filtered && (
           <div className="flex flex-wrap items-center gap-2 border-b border-line bg-paper/50 px-4 py-2 text-xs">
             <span className="font-medium text-muted">Filtered:</span>
             {dir && <Tag tone="accent">{dir === 'out' ? 'Costs only' : 'Income only'}</Tag>}
             {category && <Tag tone="accent">Category: {category}</Tag>}
-            <Button size="sm" variant="ghost" onClick={() => { setDir(''); setCategory(''); }}>Clear</Button>
+            {(dates.from || dates.to) && <Tag tone="accent">{dates.from && dates.to ? `${dayMonth(dates.from)} to ${dayMonth(dates.to)}` : dates.from ? `From ${dayMonth(dates.from)}` : `Up to ${dayMonth(dates.to)}`}</Tag>}
+            <Button size="sm" variant="ghost" onClick={() => { setDir(''); setCategory(''); setDates({ from: '', to: '' }); if (window.location.hash.includes('?')) navigate('/finance/transactions'); }}>Clear</Button>
           </div>
         )}
-        <ErrorNotice error={lines.error} onRetry={lines.reload} />
-        {lines.loading ? <Loading /> : (
-          <Table rows={rows}
+        <ErrorNotice error={problem || lines.error} onRetry={problem ? undefined : lines.reload} />
+        {lines.loading && !lines.data ? <Loading /> : (
+          <Table rows={rows} onRowClick={session.isOwner ? (t) => setOpen(t.id) : undefined}
             empty={<p className="p-6 text-center text-sm text-muted">{books.data?.connected?.length ? 'No bank lines in FreeAgent for this period and filter.' : 'Connect FreeAgent in Settings › FreeAgent, then Fetch now.'}</p>}
             columns={[
               { key: 'dated_on', label: 'Date', render: (t) => <span className="whitespace-nowrap">{dayMonth(t.dated_on)}</span> },
               { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div className="min-w-[180px]"><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
-              { key: 'category', label: 'Category', render: (t) => t.category || <span className="text-muted">—</span> },
+              { key: 'category', label: 'Category', render: (t) => <CategoryCell line={t} categories={categoriesOf(t.entity_id)} onSaved={recategorised} onOpen={(l) => setOpen(l.id)} /> },
               { key: 'entity', label: 'Entity', render: (t) => <EntityChip id={t.entity_id} /> },
               { key: 'status', label: 'In FreeAgent', render: (t) => (Number(t.unexplained_amount) ? (
-                <a href={t.subdomain ? `https://${t.subdomain}.freeagent.com/bank_accounts` : 'https://login.freeagent.com'} target="_blank" rel="noreferrer"><Tag tone="warning">To explain ↗</Tag></a>
+                <a href={t.subdomain ? `https://${t.subdomain}.freeagent.com/bank_accounts` : 'https://login.freeagent.com'} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><Tag tone="warning">To explain ↗</Tag></a>
               ) : <Tag tone="success">Explained</Tag>) },
               { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', t.amount < 0 ? 'text-ink' : 'text-brand')}>{gbp2(t.amount)}</span> },
             ]} />
         )}
         <div className="flex flex-wrap justify-between gap-2 border-t border-line px-4 py-3 text-xs text-muted">
           <span>{rows.length} lines · in {gbp2(inSum)} · out {gbp2(outSum)}</span>
-          <span>Change a line in FreeAgent; it updates here on the next fetch</span>
+          <span>{session.isOwner ? 'Changes made here are saved in FreeAgent' : 'From FreeAgent'}</span>
         </div>
       </Card>
+      {open && <BankLineModal id={open} onClose={() => setOpen(null)} onSaved={() => { lines.reload(); books.reload(); }} />}
     </div>
   );
 }

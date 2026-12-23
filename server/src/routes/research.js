@@ -1,4 +1,5 @@
 import { createReadStream } from 'node:fs';
+import { fileHeaders } from '../domain/webSafety.js';
 import { forbidden, requireOwner } from '../domain/access.js';
 import { researchWorker, saveSearch, searchOverview } from '../domain/research.js';
 import {
@@ -69,7 +70,7 @@ export default async function researchRoutes(
   app.get('/api/research/inbox/:id/photo/:filename', async (req, reply) => {
     owner(req, 'inbox');
     const { filePath, mime } = await candidatePhotoPath(db, req.params.id, req.params.filename, opts);
-    reply.header('content-type', mime);
+    fileHeaders(reply, mime, req.params.filename);
     reply.header('cache-control', 'private, max-age=3600');
     return reply.send(createReadStream(filePath));
   });

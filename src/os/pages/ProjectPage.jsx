@@ -4,7 +4,7 @@ import RecordRecipe from '../components/RecordRecipe.jsx';
 import { useStore } from '../../state/store.jsx';
 import { hashQuery, navigate } from '../../router.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, Picker, TextBox, Toggle, Glyph } from '../../components/ui.jsx';
+import { Button, Card, Modal, Notice, Row, Segmented, Select, Tag, TextArea, TextInput, cx, BackLink, Heading, Caret, TextBox, Toggle, Glyph } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
@@ -13,18 +13,20 @@ import DriveFiles from '../DriveFiles.jsx';
 import { RecordSection } from '../records.jsx';
 import { money } from '../fields.js';
 import { dayMonth, daysUntil } from '../format.js';
-import { states, statusOf, statusPatch, statusTone } from '../../lib/taskWorkspace.js';
+import { statusOf, statusPatch } from '../../lib/taskWorkspace.js';
+import { useKept } from '../../lib/remembered.js';
 import { ProjectsCalendar, projectProgress } from './ProjectsPage.jsx';
 import { ProjectReview } from './ReviewPage.jsx';
 import GanttChart from '../components/GanttChart.jsx';
 import { RepairNeeds, repairActions, useRepair } from '../components/MaintenanceJob.jsx';
-import TaskField from '../components/TaskField.jsx';
+import TaskField, { StatusBox } from '../components/TaskField.jsx';
 import { useUndo } from '../components/UndoBar.jsx';
 import TaskBoard from '../components/TaskBoard.jsx';
 import TaskEditorModal from '../components/TaskEditorModal.jsx';
 import { measure, useDragSort } from '../useDragSort.js';
 import { moveItem } from '../../lib/reorder.js';
 import { moveStage, projectStages, stageLabel } from '../../lib/projectStages.js';
+import { CHART } from '../../lib/chartColours.js';
 
 export default function ProjectPage({ id }) {
   return (
@@ -56,23 +58,9 @@ function Project({ id }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [collapsed, setCollapsed] = useState({});
+  const [stageFolds, setStageFolds] = useKept(`project:${id}:stages`, {}); // what you opened or closed yourself
   const [autoInitKey, setAutoInitKey] = useState(null);
-  const [taskView, setTaskViewState] = useState(() => {
-    try {
-      const saved = sessionStorage.getItem('nectar:projectTaskView');
-      return ['list', 'kanban', 'calendar', 'gantt'].includes(saved) ? saved : 'list';
-    } catch {
-      return 'list';
-    }
-  });
-  const setTaskView = (next) => {
-    setTaskViewState(next);
-    try {
-      sessionStorage.setItem('nectar:projectTaskView', next);
-    } catch {
-      // Ignore storage errors
-    }
-  };
+  const [taskView, setTaskView] = useKept('project:view', 'list');
   const people = useMemo(() => new Map((contacts.data || []).map((c) => [c.id, c.name])), [contacts.data]);
 
   useEffect(() => {
@@ -84,7 +72,7 @@ function Project({ id }) {
       const ts = tasks.data.filter((t) => stageLabel(t) === s);
       const allDone = ts.length > 0 && ts.every((t) => t.done_at);
       const hasTarget = targetTaskId && ts.some((t) => t.id === targetTaskId);
-      if (allDone && !hasTarget) initial[s] = true;
+      if (!hasTarget && (stageFolds[s] ?? allDone)) initial[s] = true;
     }
     setCollapsed(initial);
     setAutoInitKey(id);
@@ -161,7 +149,10 @@ function Project({ id }) {
     return 'Next';
   };
   const contactName = (cid) => contacts.data?.find((c) => c.id === cid)?.name;
-  const toggleStage = (s) => setCollapsed((prev) => ({ ...prev, [s]: !prev[s] }));
+  const toggleStage = (s) => {
+    setStageFolds((prev) => ({ ...prev, [s]: !collapsed[s] }));
+    setCollapsed((prev) => ({ ...prev, [s]: !prev[s] }));
+  };
 
   const replaceTask = (saved) => {
     if (saved.project_id !== p.id) return tasks.setData((l) => (l || []).filter((x) => x.id !== saved.id));
@@ -216,7 +207,7 @@ function Project({ id }) {
     <>
       {undoBar}
       {editingProject && <EditProjectModal project={p} onClose={() => setEditingProject(false)} onSaved={(saved) => { project.setData(saved); setEditingProject(false); }} />}
-      <BackLink className="lg:hidden" href="#/projects">Projects</BackLink>
+      <BackLink className="lg:hidden" href="#/tasks">Projects & tasks</BackLink>
       <PageHeader
         title={p.name}
         subtitle={`Started ${dayMonth(p.data?.startOn)}${template.data ? ` · template "${template.data.name}" v${template.data.version}` : ''}`}
@@ -269,7 +260,7 @@ function Project({ id }) {
                 <li key={s} data-stage={s}
                   onPointerDown={movable ? (e) => { if (e.pointerType === 'mouse') startStageDrag(e, strip, stripRef, 'x', stageNames, s); } : undefined}
                   style={{ transform: strip.drag ? `translateX(${strip.shift(s)}px)` : undefined }}
-                  className={cx('min-w-0 rounded-md bg-white', movable && (dragged ? 'cursor-grabbing' : 'cursor-grab'),
+                  className={cx('min-w-0 rounded-md bg-surface', movable && (dragged ? 'cursor-grabbing' : 'cursor-grab'),
                     dragged ? 'relative z-10 shadow-float ring-2 ring-brand' : strip.drag && 'transition-transform duration-150')}>
                   <div className={cx('h-1.5 rounded-full', st === 'Done' ? 'bg-emerald-600' : st === 'In progress' ? 'bg-brand' : 'bg-line')} />
                   <div className="mt-1.5 flex items-start gap-1">
@@ -376,7 +367,7 @@ function Project({ id }) {
             return (
               <section key={s} data-stage={s}
                 style={{ transform: sections.drag ? `translateY(${sections.shift(s)}px)` : undefined }}
-                className={cx('overflow-hidden rounded-lg border bg-white',
+                className={cx('overflow-hidden rounded-lg border bg-surface',
                   sections.drag?.id === s ? 'relative z-20 border-brand shadow-float ring-2 ring-brand/60' : 'border-line shadow-card',
                   sections.drag && 'select-none', sections.drag && sections.drag.id !== s && 'transition-transform duration-150')}>
                 <div className={cx('flex items-stretch', !isCollapsed && 'border-b border-line bg-paper/35')}>
@@ -443,10 +434,7 @@ function Project({ id }) {
                             <div className={cx('truncate text-sm font-medium leading-snug', t.done_at ? 'text-muted line-through' : 'text-ink')}>{t.name}</div>
                             {t.data?.evidence?.length > 0 && <div className="truncate text-2xs text-muted">Needs: {t.data.evidence.join(', ')}</div>}
                           </button>
-                          <Picker look="bare" className={cx('w-[104px] shrink-0 rounded-md px-1.5 py-1 text-xs font-semibold', statusTone[statusOf(t)])} disabled={!canWrite||busy}
-                            aria-label={'Status of '+t.name} value={statusOf(t)} onChange={e=>changeTaskStatus(t,e.target.value)}>
-                            {Object.entries(states).map(([key,label])=><option className="bg-white text-ink" key={key} value={key}>{label}</option>)}
-                          </Picker>
+                          <StatusBox task={t} disabled={!canWrite||busy} onChange={(next)=>changeTaskStatus(t,next)} className="w-[76px] shrink-0 sm:w-[104px]" />
                           <span className="hidden w-[130px] shrink-0 md:block">
                             <TaskField field="assignee" task={t} people={people} canWrite={canWrite} onSave={saveField}>
                               <span title={assignee || 'Unassigned'} className="inline-flex min-w-0 items-center gap-1.5 text-2xs font-medium text-muted">
@@ -568,7 +556,7 @@ function ProjectBudgetDonut({ budget }) {
           </div>
           <div className="relative flex h-[92px] w-[92px] shrink-0 items-center justify-center">
             <svg viewBox="0 0 88 88" className="h-[92px] w-[92px] -rotate-90" aria-hidden="true">
-              <circle cx="44" cy="44" r={r} fill="none" stroke="#E6EAF0" strokeWidth="8.5" />
+              <circle cx="44" cy="44" r={r} fill="none" stroke={CHART.grid} strokeWidth="8.5" />
               <circle
                 cx="44"
                 cy="44"

@@ -16,11 +16,12 @@ import { useSession } from '../session.jsx';
 import { CustomFieldInputs, EntityChip, ErrorNotice, Loading, PageHeader, RequireServer, Table, TableHeader, formatCustom, useFieldDefs } from '../components.jsx';
 import DriveFiles from '../DriveFiles.jsx';
 import { RecordModal, RecordSection } from '../records.jsx';
-import { INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
+import { HOME_FIELDS, INSURANCE_FIELDS, LOAN_FIELDS, RENT_FREQUENCIES, complianceFields, money, monthlyRent, tenancyFields } from '../fields.js';
 import { AreaFlags } from './PlanningPage.jsx';
 import { WhatToDo } from './AdvicePage.jsx';
 import { PROPERTY_TABS, findSection, tabsFor } from '../../lib/pageSections.js';
 import { PropertyArea } from './AreaPage.jsx';
+import { HomeDetails, PropertyProjects, ServiceCharges, TenancyStatus } from '../components/PropertyFacts.jsx';
 import { useBooks } from './Books.jsx';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
@@ -49,7 +50,8 @@ function Property({ id, address }) {
   const tabs = tabsFor(PROPERTY_TABS, session.isOwner);
   const { tab, section } = findSection(tabs, address);
   const parts = {
-    overview: () => <Overview p={p} canWrite={canWrite} reload={prop.reload} />,
+    projects: () => <PropertyProjects p={p} />,
+    'service-charges': () => <ServiceCharges p={p} canWrite={canWrite} />,
     'floor-plan': () => <PropertyPlan property={p} canWrite={canWrite} />,
     area: () => <PropertyArea p={p} canWrite={canWrite} reload={prop.reload} />,
     tenancy: () => <><Tenancy p={p} canWrite={canWrite} />{p.nation === 'england' && <PropertyRentalRules propertyId={p.id} />}</>,
@@ -83,15 +85,13 @@ function Property({ id, address }) {
           ]} />
     ),
     invoices: () => (
-        <div className="space-y-3 sm:space-y-4">
-          <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />
-          <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} title="Service charges" tag="service-charge" empty="No service charge reports yet. Upload or drop them here." />
-        </div>
+        <InvoicesPanel entityId={p.entity_id} propertyId={p.id} propertyName={p.name} />
     ),
     documents: () => <DriveFiles recordType="property" recordId={p.id} canWrite={canWrite} />,
     emails: () => <PropertyEmails p={p} />,
     activity: () => <><Journey p={p} /><PropertyLogCard propertyId={p.id} /></>,
   };
+  const sections = (all) => <Sections key={tab.id} name={`property:${tab.id}`} sections={tab.sections} wanted={section}>{(part) => all[part]()}</Sections>;
   return (
     <>
       <BackLink className="lg:hidden" href="#/portfolio/properties">Portfolio</BackLink>
@@ -105,7 +105,7 @@ function Property({ id, address }) {
       <div className="mb-3">
         <Tabs tabs={tabs} active={tab.id} onChange={(t) => navigate(`/property/${id}/${t}`)} />
       </div>
-      <Sections key={tab.id} name={`property:${tab.id}`} sections={tab.sections} wanted={section}>{(part) => parts[part]()}</Sections>
+      {tab.id === 'overview' ? <Overview p={p} canWrite={canWrite} reload={prop.reload}>{(main) => sections({ ...parts, overview: () => main })}</Overview> : sections(parts)}
     </>
   );
 }
@@ -117,6 +117,7 @@ function Tenancy({ p, canWrite }) {
   const alerts = settings.data?.tenancy_alerts || {};
   const freq = (v) => RENT_FREQUENCIES.find((f) => f.value === v)?.label.toLowerCase() || v;
   return (
+    <div className="space-y-3 sm:space-y-4">
     <RecordSection title="Tenancies" info="Checked against agent statements"
       path="tenancies" query={{ property_id: p.id, sort: 'start_on', dir: 'desc' }} fields={tenancyFields(lists.data?.deposit_schemes || [], agents.data || [])}
       defaults={{ property_id: p.id, status: 'current', rent_frequency: 'monthly', agent_contact_id: p.letting_agent_id || '' }} customType="tenancy"
@@ -133,6 +134,18 @@ function Tenancy({ p, canWrite }) {
         { key: 'rent', label: 'Rent', align: 'right', render: (t) => (t.rent == null ? '—' : <div>{money(t.rent)} <span className="text-xs text-muted">{freq(t.rent_frequency)}</span>{t.rent_frequency !== 'monthly' && <div className="text-xs text-muted">{money(monthlyRent(t))} a month</div>}</div>) },
         { key: 'deposit', label: 'Deposit', align: 'right', render: (t) => (t.deposit == null ? '—' : <div>{money(t.deposit)}<div className="text-xs text-muted">{t.deposit_scheme || ''}</div></div>) },
       ]} />
+    <RecordSection title="Condition visits" info="While there is no active tenancy, Today reminds you to visit. Settings › Rules sets how often"
+      path="property-visits" query={{ property_id: p.id, sort: 'visited_on', dir: 'desc' }} defaults={{ property_id: p.id, visited_on: todayIso() }}
+      canWrite={canWrite} addLabel="Record visit" empty="No visits recorded."
+      fields={[
+        { key: 'visited_on', label: 'Date', type: 'date', required: true },
+        { key: 'notes', label: 'What you found', type: 'textarea' },
+      ]}
+      columns={[
+        { key: 'visited_on', label: 'Date', render: (v) => dayMonth(v.visited_on) },
+        { wrap: true, className: 'min-w-[200px]', key: 'notes', label: 'What you found', render: (v) => v.notes || '—' },
+      ]} />
+    </div>
   );
 }
 
@@ -180,7 +193,8 @@ function Value({ p, canWrite }) {
   );
 }
 
-function Overview({ p, canWrite, reload }) {
+/** Two columns. `children` puts the foldable rows (floor plan, area, projects) above the main cards in the left one (F-406). */
+function Overview({ p, canWrite, reload, children }) {
   const session = useSession();
   const defs = useFieldDefs('property');
   const history = useLoad(() => api.get('/api/property-ownership', { property_id: p.id, sort: 'owned_from' }), p.id);
@@ -189,8 +203,10 @@ function Overview({ p, canWrite, reload }) {
   const [transferring, setTransferring] = useState(false);
   return (
     <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="space-y-3 sm:space-y-4">
-        <Card title="Details" actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}>
+      <div className="min-w-0">{children(<div className="space-y-3 sm:space-y-4">
+        <TenancyStatus p={p} />
+        <HomeDetails p={p} actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>} />
+        <Card title="Address and purchase" actions={canWrite && <Button onClick={() => setEditing(true)}>Edit</Button>}>
           <Row label="Address" value={p.address || '—'} />
           <Row label="Postcode" value={p.postcode || '—'} />
           <Row label="Tenure" value={p.tenure || '—'} />
@@ -203,9 +219,8 @@ function Overview({ p, canWrite, reload }) {
           <Row label="Calendar" value={p.calendar_target === 'personal' ? 'Personal' : p.calendar_target === 'work' ? 'Work' : 'Default'} />
           {(defs.data || []).filter((d) => !d.archived).map((d) => <Row key={d.key} label={d.label} value={formatCustom(d, p.custom?.[d.key])} />)}
         </Card>
-        <PropertyPhotos key={p.photo_id || 'none'} p={p} canWrite={canWrite} reload={reload} />
         <PropertyLogCard propertyId={p.id} />
-      </div>
+      </div>)}</div>
       <div className="space-y-3 sm:space-y-4">
         <MainPhotoCard p={p} canWrite={canWrite} reload={reload} />
         <PropertyMapCard p={p} />
@@ -578,67 +593,7 @@ function useAuthImageUrl(att) {
   return url;
 }
 
-function PhotoTile({ photo, onOpen, onDelete, canWrite }) {
-  const url = useAuthImageUrl(photo);
-  return (
-    <div className="group relative overflow-hidden rounded-md border border-line bg-paper">
-      <button
-        type="button"
-        onClick={() => onOpen(photo)}
-        className="block aspect-[4/3] w-full overflow-hidden text-left focus:outline-none focus:ring-2 focus:ring-brand"
-        title={photo.filename}
-      >
-        {url ? (
-          <img src={url} alt={photo.filename} className="h-full w-full object-cover transition group-hover:scale-[1.02]" />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center p-2 text-center text-xs text-muted">
-            {photo.filename}
-          </div>
-        )}
-      </button>
-      {canWrite && (
-        <IconButton icon="close" label={`Delete photo ${photo.filename}`} tone="danger" onClick={(e) => { e.stopPropagation(); onDelete(photo); }} className="absolute right-1.5 top-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100" />
-      )}
-    </div>
-  );
-}
-
-function PhotoModal({ photo, canWrite, onClose, onDelete, onMain }) {
-  const url = useAuthImageUrl(photo);
-  return (
-    <Modal
-      open
-      wide
-      title={photo.filename}
-      onClose={onClose}
-      footer={
-        <>
-          {canWrite && (
-            <Button variant="danger" className="mr-auto" onClick={() => onDelete(photo)}>
-              Delete
-            </Button>
-          )}
-          {canWrite && onMain && <Button onClick={() => onMain(photo)}>Use as main photo</Button>}
-          <Button onClick={() => openAttachment(photo)}>Open full size</Button>
-          <Button variant="primary" onClick={onClose}>Close</Button>
-        </>
-      }
-    >
-      <div className="space-y-2">
-        {url ? (
-          <img src={url} alt={photo.filename} className="max-h-[65vh] w-full rounded-md bg-paper object-contain" />
-        ) : (
-          <div className="py-8 text-center"><Loading /></div>
-        )}
-        <p className="text-xs text-muted">
-          Uploaded {photo.created_at ? dayMonth(photo.created_at.slice(0, 10)) : 'recently'}
-        </p>
-      </div>
-    </Modal>
-  );
-}
-
-/** The photo that identifies the property, at the top of the right column (F-278). It also stays in Photos. */
+/** The photo that identifies the property, at the top of the right column (F-278). The file is also in Documents. */
 function MainPhotoCard({ p, canWrite, reload }) {
   const url = useAuthImageUrl(p.photo_id ? { id: p.photo_id, mime: 'image/*' } : null);
   const input = useRef(null);
@@ -674,7 +629,7 @@ function MainPhotoCard({ p, canWrite, reload }) {
       actions={canWrite && p.photo_id && (
         <div className="flex gap-1">
           <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Saving…' : 'Change'}</Button>
-          <Button size="sm" variant="ghost" disabled={busy} title="The file stays in Photos" onClick={() => run(() => api.patch(`/api/properties/${p.id}`, { photo_id: null }))}>Clear</Button>
+          <Button size="sm" variant="ghost" disabled={busy} title="The file stays in Documents" onClick={() => run(() => api.patch(`/api/properties/${p.id}`, { photo_id: null }))}>Clear</Button>
         </div>
       )}
     >
@@ -696,125 +651,6 @@ function MainPhotoCard({ p, canWrite, reload }) {
       )}
       <input ref={input} type="file" accept="image/*" className="hidden" aria-label="Property photo" onChange={(e) => upload(e.target.files[0])} />
     </Card>
-  );
-}
-
-function PropertyPhotos({ p, canWrite, reload }) {
-  const files = useLoad(() => api.get(`/api/attachments/property/${p.id}`), `photos-${p.id}`);
-  const inputRef = useRef(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [preview, setPreview] = useState(null);
-  const [dragging, setDragging] = useState(false);
-
-  const photos = (files.data || []).filter(
-    (a) =>
-      /^image\//.test(a.mime || '') ||
-      /\.(png|jpe?g|gif|webp|avif)$/i.test(a.filename || '') ||
-      (a.tags || []).includes('photo'),
-  );
-
-  const upload = async (list) => {
-    if (!list?.length) return;
-    setBusy(true);
-    setError('');
-    try {
-      const form = new FormData();
-      for (const f of list) form.append('file', f, f.name);
-      await api.post(`/api/attachments/property/${p.id}?tags=photo`, form);
-      files.reload();
-    } catch (e) {
-      setError(e.message || 'Could not upload photo.');
-    } finally {
-      setBusy(false);
-      if (inputRef.current) inputRef.current.value = '';
-    }
-  };
-
-  const makeMain = async (photo) => {
-    setError('');
-    try {
-      await api.patch(`/api/properties/${p.id}`, { photo_id: photo.id });
-      setPreview(null);
-      reload();
-    } catch (e) {
-      setError(e.message || 'Could not set the main photo.');
-    }
-  };
-
-  const remove = async (photo) => {
-    if (!(await confirmDialog({
-      title: 'Delete photo',
-      message: `Delete photo "${photo.filename}"?`,
-      confirmLabel: 'Delete',
-      cancelLabel: 'Cancel',
-      danger: true,
-    }))) return;
-    setError('');
-    try {
-      await api.del(`/api/attachments/file/${photo.id}`);
-      if (preview?.id === photo.id) setPreview(null);
-      files.reload();
-      if (photo.id === p.photo_id) reload();
-    } catch (e) {
-      setError(e.message || 'Could not delete photo.');
-    }
-  };
-
-  return (
-    <section
-      className={cx('panel-inset p-3 sm:p-4', dragging && 'border-brand bg-brand-soft/20')}
-      onDragOver={(e) => {
-        if (!canWrite) return;
-        e.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragging(false);
-        if (canWrite) upload(e.dataTransfer.files);
-      }}
-    >
-      <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <Heading as="h2">Photos</Heading>
-          <p className="text-xs text-muted">Visual identification and condition</p>
-        </div>
-        {canWrite && (
-          <div>
-            <Button size="sm" disabled={busy} onClick={() => inputRef.current?.click()}>
-              {busy ? 'Uploading…' : 'Upload photo'}
-            </Button>
-            <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
-          </div>
-        )}
-      </header>
-
-      {(error || files.error) && (
-        <div className="mb-3">
-          <Notice tone="danger">{error || files.error.message}</Notice>
-        </div>
-      )}
-
-      {files.loading ? (
-        <Loading />
-      ) : photos.length === 0 ? (
-        <p className="text-sm text-muted">
-          No photos yet.{canWrite ? ' Upload or drop a photo here to visually identify this property.' : ''}
-        </p>
-      ) : (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {photos.map((photo) => (
-            <PhotoTile key={photo.id} photo={photo} canWrite={canWrite} onOpen={setPreview} onDelete={remove} />
-          ))}
-        </div>
-      )}
-
-      {preview && (
-        <PhotoModal photo={preview} canWrite={canWrite} onClose={() => setPreview(null)} onDelete={remove} onMain={preview.id === p.photo_id ? null : makeMain} />
-      )}
-    </section>
   );
 }
 
@@ -893,13 +729,13 @@ function PropertyEditor({property,close,reload}) {
 }
 
 function EditPropertyModal({ p, defs, onClose, onSaved }) {
-  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', beds: p.beds ?? '', status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', custom: p.custom || {} });
+  const [form, setForm] = useState({ name: p.name, address: p.address || '', postcode: p.postcode || '', nation: p.nation, tenure: p.tenure || '', strategy: p.strategy || 'single_let', ...Object.fromEntries(HOME_FIELDS.map((f) => [f.key, p[f.key] ?? ''])), status: p.status, acquired_on: p.acquired_on || '', uprn: p.uprn || '', purchase_price: p.purchase_price ?? '', purchase_costs: p.purchase_costs ?? '', letting_agent_id: p.letting_agent_id || '', calendar_target: p.calendar_target || '', custom: p.custom || {} });
   const agents = useLoad(() => api.get('/api/contacts', { kind: 'Letting agent', sort: 'name', limit: 500 }), 'agents');
   const [error, setError] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const save = async () => {
     try {
-      await api.patch(`/api/properties/${p.id}`, { ...form, beds: form.beds === '' ? null : Number(form.beds), letting_agent_id: form.letting_agent_id || null, calendar_target: form.calendar_target || null, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
+      await api.patch(`/api/properties/${p.id}`, { ...form, ...Object.fromEntries(HOME_FIELDS.map((f) => [f.key, form[f.key] === '' ? null : ['whole', 'number'].includes(f.type) ? Number(form[f.key]) : form[f.key]])), letting_agent_id: form.letting_agent_id || null, calendar_target: form.calendar_target || null, acquired_on: form.acquired_on || null, purchase_price: form.purchase_price === '' ? null : Number(form.purchase_price), purchase_costs: form.purchase_costs === '' ? null : Number(form.purchase_costs) });
       onSaved();
     } catch (e) {
       setError(e);
@@ -916,7 +752,6 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
           <Select label="Nation" value={form.nation} onChange={(v) => set({ nation: v })} options={NATIONS} />
           <TextInput label="Tenure" value={form.tenure} onChange={(v) => set({ tenure: v })} />
           <Select label="Strategy" info="Decides which compliance checks apply" value={form.strategy} onChange={(v) => set({ strategy: v })} options={STRATEGIES} />
-          <TextInput label="Bedrooms" inputMode="numeric" value={form.beds} onChange={(v) => set({ beds: v.replace(/\D/g, '') })} hint="Used to compare the rent with homes nearby" />
           <Select label="Status" value={form.status} onChange={(v) => set({ status: v })} options={['owned', 'refurb', 'let', 'void', 'for_sale', 'sold'].map((s) => ({ value: s, label: s.replace('_', ' ') }))} />
           <TextInput label="Bought on" type="date" value={form.acquired_on} onChange={(v) => set({ acquired_on: v })} />
           <TextInput label="UPRN" value={form.uprn} onChange={(v) => set({ uprn: v })} />
@@ -935,6 +770,13 @@ function EditPropertyModal({ p, defs, onClose, onSaved }) {
           />
           <TextInput label="Purchase price (£)" inputMode="decimal" value={form.purchase_price} onChange={(v) => set({ purchase_price: v.replace(/[^0-9.]/g, '') })} />
           <TextInput label="Buying costs (£)" info="Stamp duty, legal, survey" inputMode="decimal" value={form.purchase_costs} onChange={(v) => set({ purchase_costs: v.replace(/[^0-9.]/g, '') })} />
+        </div>
+        <Heading>Property details</Heading>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {HOME_FIELDS.map((f) => (f.type === 'select'
+            ? <Select key={f.key} label={f.label} value={form[f.key]} onChange={(v) => set({ [f.key]: v })} options={[...new Set([...f.options, form[f.key]])].map((value) => ({ value, label: value || 'Not set' }))} />
+            : <TextInput key={f.key} label={f.label} info={f.hint} inputMode={f.type === 'text' ? undefined : 'decimal'} value={form[f.key]}
+                onChange={(v) => set({ [f.key]: f.type === 'whole' ? v.replace(/\D/g, '') : f.type === 'number' ? v.replace(/[^0-9.]/g, '') : v })} />))}
         </div>
         <CustomFieldInputs defs={defs} value={form.custom} onChange={(custom) => set({ custom })} />
       </div>

@@ -1,6 +1,7 @@
 // Files on an email: open one, view its text, or have AI pull out what matters. Details are kept
 // with the file, so opening them again costs nothing.
 import { useState } from 'react';
+import LinkedText from './LinkedText.jsx';
 import { Button, Notice, Tag, cx, Heading } from '../../components/ui.jsx';
 import { api, openAttachment } from '../api.js';
 import { ErrorNotice, Insights } from '../components.jsx';
@@ -71,7 +72,7 @@ function EmailFile({ emailId, file, onInvoice, invoiceBusy, onStatement, stateme
       )}
       {view === 'details' && details && (
         <div className="space-y-2.5 border-t border-line p-2.5 text-sm">
-          {details.summary && <p className="text-sm text-ink">{details.summary}</p>}
+          {details.summary && <p className="text-sm text-ink"><LinkedText>{details.summary}</LinkedText></p>}
           {details.fields.length > 0 && (
             <dl className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
               {details.fields.map((f, i) => (

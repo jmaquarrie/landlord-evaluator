@@ -3,8 +3,9 @@
 // filterable by category, AI usage, status, date range, and search query, with
 // expandable verbose descriptions, field diffs, AI token/cost stats, and record links.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Notice, Segmented, Select, Stat, Tag, cx, Chip, Heading, DataTable, Input } from '../../components/ui.jsx';
-import { api } from '../api.js';
+import { Button, Card, Notice, Segmented, Select, Stat, Tag, cx, Chip, Heading, DataTable, Input, TextButton } from '../../components/ui.jsx';
+import { hashQuery, navigate } from '../../router.js';
+import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession } from '../session.jsx';
 
@@ -146,6 +147,8 @@ export default function HistoryPage() {
 
 function HistoryView() {
   const session = useSession();
+  const contactId = hashQuery().contact || ''; // from Show more on a contact's page (F-403)
+  const contact = useLoad(() => (contactId ? api.get(`/api/contacts/${encodeURIComponent(contactId)}`) : Promise.resolve(null)), `history-contact:${contactId}`);
   const [category, setCategory] = useState('all');
   const [ai, setAi] = useState('all');
   const [status, setStatus] = useState('all');
@@ -184,6 +187,7 @@ function HistoryView() {
         status,
         ...(days ? { days } : {}),
         ...(query ? { q: query } : {}),
+        ...(contactId ? { contact: contactId } : {}),
         ...(append && cursor ? { before: cursor } : {}),
       };
       const res = await api.get('/api/history', params);
@@ -215,7 +219,7 @@ function HistoryView() {
   useEffect(() => {
     fetchHistory({ append: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session.isOwner, category, ai, status, days, query]);
+  }, [session.isOwner, category, ai, status, days, query, contactId]);
 
   const grouped = useMemo(() => {
     const map = new Map();
@@ -227,7 +231,7 @@ function HistoryView() {
     return [...map.entries()];
   }, [items]);
 
-  const hasActiveFilters = category !== 'all' || ai !== 'all' || status !== 'all' || Boolean(days) || Boolean(query);
+  const hasActiveFilters = category !== 'all' || ai !== 'all' || status !== 'all' || Boolean(days) || Boolean(query) || Boolean(contactId);
   const allExpanded = items.length > 0 && items.every((i) => expandedIds.has(i.id));
 
   const toggleRow = (id) => {
@@ -251,6 +255,7 @@ function HistoryView() {
     setDays('');
     setSearchInput('');
     setQuery('');
+    if (contactId) navigate('/history');
   };
 
   if (!session.isOwner) {
@@ -292,6 +297,13 @@ function HistoryView() {
 
       {/* Filter Bar */}
       <div className="panel space-y-2 p-2.5">
+        {contactId && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-muted">Contact</span>
+            <a href={`#/contact/${encodeURIComponent(contactId)}`} className="font-medium text-brand hover:underline">{contact.data?.name || contact.data?.company || 'This contact'}</a>
+            <TextButton onClick={() => navigate('/history')}>Show everything</TextButton>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <Input
             type="search"
@@ -445,7 +457,7 @@ function HistoryView() {
                             {item.recordHref && (
                               <a
                                 href={item.recordHref}
-                                className="shrink-0 rounded-lg border border-brand/30 bg-white px-2.5 py-1 text-xs font-medium text-brand hover:bg-brand-soft"
+                                className="shrink-0 rounded-lg border border-brand/30 bg-surface px-2.5 py-1 text-xs font-medium text-brand hover:bg-brand-soft"
                               >
                                 Open record
                               </a>

@@ -116,7 +116,7 @@ function Editor() {
   const proxyReady = !useProxy || (proxySession.status === 'ready' && proxySession.revision === revision);
 
   return (
-    <div className="fixed inset-0 top-12 z-[25] bg-white lg:left-[224px] lg:top-0">
+    <div className="fixed inset-0 top-12 z-[25] bg-surface lg:left-[224px] lg:top-0">
       {cfg.error && (
         <div className="p-3">
           <ErrorNotice error={cfg.error} onRetry={cfg.reload} />
@@ -147,7 +147,7 @@ function Editor() {
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
           onLoad={() => setIframeFailed(false)}
           onError={() => setIframeFailed(true)}
-          className="h-full w-full border-0 bg-white"
+          className="h-full w-full border-0 bg-surface"
         />
       )}
 
@@ -194,7 +194,7 @@ function Editor() {
           onClick={() => setMenuOpen((o) => !o)}
           title="n8n editor options"
           aria-label="n8n editor options"
-          className="flex h-8 items-center gap-1.5 rounded-full border border-line bg-white/90 px-2.5 text-xs font-medium text-ink shadow-sm backdrop-blur hover:bg-white"
+          className="flex h-8 items-center gap-1.5 rounded-full border border-line bg-surface/90 px-2.5 text-xs font-medium text-ink shadow-sm backdrop-blur hover:bg-surface"
         >
           <span className="h-2 w-2 rounded-full bg-brand" />
           n8n

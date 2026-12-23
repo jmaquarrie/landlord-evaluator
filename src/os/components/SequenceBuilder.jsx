@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button, Modal, Select, TextArea, TextInput, Input, TextBox } from '../../components/ui.jsx';
 import { api, useLoad } from '../api.js';
 import { ErrorNotice } from '../components.jsx';
+import SendFrom from './SendFrom.jsx';
 import { registerDates, readActions, sequenceFields, sequenceRecipe } from '../../lib/sequence.js';
 
 const labels = {'call.place':'AI call', 'email.send':'Email', 'wait.duration':'Wait'};
@@ -19,7 +20,7 @@ export function TimelineStep({type, children}) {
     type === 'call.place' ? 'bg-brand-soft text-ink' : 'bg-paper text-muted';
   return <li className="group relative flex items-start gap-2 pb-3 text-left last:pb-0">
     <span className="absolute bottom-0 left-4 top-8 w-px bg-line group-last:hidden" />
-    <span className={'relative mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full ring-4 ring-white '+colour}>
+    <span className={'relative mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full ring-4 ring-surface '+colour}>
       <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round"><path d={icons[type] || icons['wait.duration']}/></svg>
     </span>
     <div className="panel-inset min-w-0 flex-1 text-sm">{children}</div>
@@ -157,6 +158,7 @@ export default function SequenceBuilder({record, recordType, recipe, onClose, on
             </> :
             <>
               {email && <>
+                <SendFrom value={a.account} onChange={account => patch(i,{account})}/>
                 <TextInput label="What should AI write about?" placeholder="Ask for a viewing next week" value={a.topic} onChange={topic => patch(i,{topic})}/>
                 <div className="flex items-center gap-2">{tagPicker('topic')}
                   <Button size="sm" disabled={!a.topic?.trim() || busy} onClick={() => request(async () => {

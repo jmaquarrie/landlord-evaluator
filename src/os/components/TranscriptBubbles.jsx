@@ -176,7 +176,7 @@ export default function TranscriptBubbles({
           if (kind === 'system') {
             return (
               <div key={idx} className="flex justify-center">
-                <span className="chip border border-line bg-white text-muted">
+                <span className="chip border border-line bg-surface text-muted">
                   {ts ? `${ts} · ` : ''}{highlightMatch(turn.text, query)}
                 </span>
               </div>
@@ -207,7 +207,7 @@ export default function TranscriptBubbles({
               {!right && (
                 <span
                   aria-hidden="true"
-                  className="mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line bg-white text-2xs font-bold text-ink shadow-sm"
+                  className="mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-2xs font-bold text-ink shadow-sm"
                 >
                   {initialOf(displayLabel)}
                 </span>
@@ -229,8 +229,8 @@ export default function TranscriptBubbles({
                     kind === 'assistant'
                       ? 'rounded-br-sm border border-brand/25 bg-brand-soft/85 text-ink'
                       : kind === 'owner'
-                        ? 'rounded-br-sm bg-ink text-white'
-                        : 'rounded-bl-sm border border-line bg-white text-ink',
+                        ? 'rounded-br-sm bg-solid text-white'
+                        : 'rounded-bl-sm border border-line bg-surface text-ink',
                     matchesQuery && 'ring-2 ring-amber-400',
                   )}
                 >
@@ -243,7 +243,7 @@ export default function TranscriptBubbles({
                   aria-hidden="true"
                   className={cx(
                     'mb-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-2xs font-bold shadow-sm',
-                    kind === 'assistant' ? 'bg-brand text-white' : 'bg-ink text-white',
+                    kind === 'assistant' ? 'bg-brand text-surface' : 'bg-solid text-white',
                   )}
                 >
                   {kind === 'assistant' ? 'AI' : 'You'}

@@ -1,5 +1,5 @@
 // Owner-only unified Activity History API route.
-//   GET /api/history?limit=&before=&category=&ai=&status=&days=&q=
+//   GET /api/history?limit=&before=&category=&ai=&status=&days=&q=&contact=
 import { requireOwner } from '../domain/access.js';
 import { listHistory } from '../domain/history.js';
 import { accessOf } from './records.js';
@@ -16,6 +16,7 @@ export default async function historyRoutes(app, { db }) {
       status: q.status,
       days: q.days,
       q: q.q,
+      contact: q.contact,
     });
   });
 }

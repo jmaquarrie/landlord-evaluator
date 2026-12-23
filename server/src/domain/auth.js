@@ -1,4 +1,5 @@
 // Passwords, sessions and loading a signed-in person's access.
+import { MOBILE_NAV_CATALOG } from '../../../src/lib/mobileNav.js';
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { badRequest } from './errors.js';
@@ -25,6 +26,19 @@ export async function verifyPassword(password, stored) {
   return timingSafeEqual(actual, expected);
 }
 
+// An account that doesn't exist takes as long to refuse as a wrong password, so guessing can't find emails.
+let nobody = null;
+/** The person, if the password is theirs. Null for a wrong password or no such account. */
+export async function checkSignIn(db, email, password) {
+  const user = (await db.query('SELECT * FROM users WHERE email = $1 AND NOT disabled', [email])).rows[0];
+  nobody ||= await hashPassword(randomBytes(24).toString('base64'));
+  const ok = await verifyPassword(password, user?.password_hash || nobody);
+  return user && ok ? user : null;
+}
+
+/** Compares two secrets without the time it takes giving anything away. */
+export const sameSecret = (a, b) => Boolean(a && b) && timingSafeEqual(createHash('sha256').update(String(a)).digest(), createHash('sha256').update(String(b)).digest());
+
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
 /** Creates a session and returns its token (only the hash is stored). */
@@ -37,6 +51,10 @@ export async function createSession(db, userId) {
 
 export async function endSession(db, token) {
   await db.query('DELETE FROM sessions WHERE token_hash = $1', [sha256(token)]);
+}
+
+export async function endOtherSessions(db, userId, token) {
+  await db.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [userId, sha256(token)]);
 }
 
 export async function userFromToken(db, token) {
@@ -74,11 +92,7 @@ function accessFromRows(user, rows) {
   return { actor: user.email, userId: user.id, isOwner: user.role === 'owner', read, write };
 }
 
-export const MOBILE_NAV_IDS = [
-  'today', 'dashboards', 'reports', 'deals', 'deal-inbox', 'viewings',
-  'projects', 'portfolio', 'contacts', 'companies', 'email', 'chat',
-  'ask', 'finance', 'growth', 'workshop', 'workflows', 'recipes', 'settings',
-];
+export const MOBILE_NAV_IDS = MOBILE_NAV_CATALOG.map((item) => item.id);
 const MOBILE_NAV_SET = new Set(MOBILE_NAV_IDS);
 export const MAX_MOBILE_NAV = 5;
 
@@ -112,22 +126,29 @@ export function validatePreferencesPatch(body = {}) {
     }
   }
   if (body.todayCards) {
+    // hidden: folded shut. removed: standard cards taken off. reports: ones added. order: where each goes.
     const {day,hidden}=body.todayCards;
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Array.isArray(hidden) || hidden.length>20 ||
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Array.isArray(hidden) || hidden.length>40 ||
       hidden.some(key=>typeof key!=='string'||key.length>50)) throw badRequest('Invalid Today preferences');
     patch.todayCards={day,hidden};
+    for (const key of ['removed','reports','order']) {
+      const ids=body.todayCards[key];
+      if (ids===undefined) continue;
+      if (!Array.isArray(ids) || ids.length>80 || ids.some(id=>typeof id!=='string' || !id || id.length>100)) throw badRequest('Invalid Today preferences');
+      patch.todayCards[key]=[...new Set(ids)];
+    }
   }
   if (Object.prototype.hasOwnProperty.call(body, 'appearance')) {
     const raw = body.appearance;
     if (raw !== null && (typeof raw !== 'object' || Array.isArray(raw))) throw badRequest('appearance must be an object or null');
     // Names of choices only; the app knows what each one looks like and ignores any it doesn't.
     const look = {};
-    for (const key of ['accent', 'menu', 'font', 'text']) {
+    for (const key of ['mode', 'accent', 'menu', 'font', 'text', 'page']) {
       if (raw?.[key] === undefined) continue;
       if (!/^[a-z]{1,20}$/.test(raw[key])) throw badRequest(`Unknown appearance choice for ${key}`);
       look[key] = raw[key];
     }
-    if (raw?.background !== undefined) look.background = raw.background === true;
+    for (const key of ['background', 'motion']) if (raw?.[key] !== undefined) look[key] = raw[key] === true;
     patch.appearance = raw === null ? null : look;
   }
   if (Object.prototype.hasOwnProperty.call(body, 'sidebarNav')) {
@@ -215,9 +236,21 @@ export function checkLoginRate(email) {
 }
 export function recordLoginFailure(email) {
   const now = Date.now();
+  // Made-up emails must not fill the memory.
+  if (failures.size > 5000) for (const [k, v] of failures) if (failures.size > 10000 || now - v.since > 15 * 60000) failures.delete(k);
   const f = failures.get(email);
   if (!f || now - f.since > 15 * 60000) failures.set(email, { since: now, count: 1 });
   else f.count++;
+}
+/**
+ * Counts a try before the password is checked, so a burst sent at once can't slip past the limit.
+ * A right password clears it. Returns false when there have been too many.
+ */
+export function takeTry(name, max = 10) {
+  const f = failures.get(name);
+  if (f && Date.now() - f.since < 15 * 60000 && f.count >= max) return false;
+  recordLoginFailure(name);
+  return true;
 }
 export function clearLoginFailures(email) {
   failures.delete(email);

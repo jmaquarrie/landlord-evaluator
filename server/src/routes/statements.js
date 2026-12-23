@@ -10,6 +10,7 @@
 //   POST /api/statements/:id/post        {force}  -> ledger lines
 //   DELETE /api/statements/:id           drafts and rejected only
 import { createReadStream } from 'node:fs';
+import { fileHeaders } from '../domain/webSafety.js';
 import path from 'node:path';
 import { requireOwner } from '../domain/access.js';
 import { badRequest, notFound } from '../domain/errors.js';
@@ -42,7 +43,7 @@ async function textOf(f) {
 
 export default async function statementRoutes(app, { db, attachmentsDir, ai = aiConfig(), fetchImpl, storage = createStorage({ db, dir: attachmentsDir }) }) {
   app.addHook('preHandler', async (req) => {
-    if (req.url.startsWith('/api/statements')) requireOwner(accessOf(req));
+    if (req.routeOptions.url?.startsWith('/api/statements')) requireOwner(accessOf(req));
   });
 
   const parserOf = (value) => {
@@ -102,8 +103,7 @@ export default async function statementRoutes(app, { db, attachmentsDir, ai = ai
     const { statement } = await getStatement(db, req.params.id);
     const att = statement.attachment_id && (await db.query('SELECT * FROM attachments WHERE id = $1', [statement.attachment_id])).rows[0];
     if (!att) throw notFound('No file stored for this statement');
-    reply.header('content-type', att.mime || 'application/pdf');
-    reply.header('content-disposition', `inline; filename="${att.filename.replace(/"/g, '')}"`);
+    fileHeaders(reply, att.mime || 'application/pdf', att.filename);
     return reply.send(createReadStream(await storage.localFile(att)));
   });
 

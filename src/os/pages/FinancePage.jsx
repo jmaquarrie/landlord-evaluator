@@ -1,4 +1,6 @@
 import AgentWatch from '../components/AgentWatch.jsx';
+import OnToday from '../components/OnToday.jsx';
+import { REPORTS } from '../../lib/todayCards.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, Card, Info, Notice, Sections, Segmented, Select, Stat, Tag, cx, Heading, DataTable, Input } from '../../components/ui.jsx';
@@ -20,6 +22,7 @@ import { Incorporation } from './ReviewPage.jsx';
 import { useFinancePeriod } from '../components/FinancePeriod.jsx';
 import { InvoicesPanel } from './Invoices.jsx';
 import { COSTS, CategoryList, INCOME, KpiTile, PropertyTable, SyncBar, Transactions, gbp, useBooks } from './Books.jsx';
+import { CHART, TOOLTIP } from '../../lib/chartColours.js';
 
 const gbp2 = (n) => gbp(n, 2);
 const gbp0 = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}£${Math.abs(Math.round(Number(n))).toLocaleString('en-GB')}`);
@@ -41,16 +44,6 @@ function monthRange(ym) {
     from: `${ym}-01`,
     to: `${ym}-${String(lastDay).padStart(2, '0')}`,
   };
-}
-
-function formatFilterPeriod(from, to) {
-  if (from && to && from.slice(0, 7) === to.slice(0, 7)) {
-    const d = new Date(`${from.slice(0, 7)}-01T00:00:00Z`);
-    if (!Number.isNaN(d.getTime())) {
-      return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-    }
-  }
-  return [from && dayMonth(from), to && dayMonth(to)].filter(Boolean).join(' – ');
 }
 
 function ClickableMonthsChart({ months, onSelectMonth }) {
@@ -82,19 +75,19 @@ function ClickableMonthsChart({ months, onSelectMonth }) {
             if (ym) trigger(ym);
           }}
         >
-          <CartesianGrid stroke="#E7E5DD" vertical={false} />
-          <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#5B6660' }} axisLine={{ stroke: '#E7E5DD' }} tickLine={false} />
-          <YAxis tickFormatter={(v) => gbp(v)} tick={{ fontSize: 12, fill: '#5B6660' }} axisLine={false} tickLine={false} width={72} />
+          <CartesianGrid stroke={CHART.grid} vertical={false} />
+          <XAxis dataKey="label" tick={{ fontSize: 12, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
+          <YAxis tickFormatter={(v) => gbp(v)} tick={{ fontSize: 12, fill: CHART.axis }} axisLine={false} tickLine={false} width={72} />
           <Tooltip
             formatter={(v, n) => [gbp2(v), n]}
             labelFormatter={(label, payload) => {
               const ym = payload?.[0]?.payload?.month;
               return ym ? `${monYear(ym)} (click to view transactions)` : label;
             }}
-            cursor={{ fill: '#EAE8DF' }}
-            contentStyle={{ borderRadius: 8, borderColor: '#E7E5DD', fontSize: 12 }}
+            cursor={{ fill: CHART.hover }}
+            contentStyle={TOOLTIP}
           />
-          <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: '#0F1A16' }} />
+          <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12, color: CHART.ink }} />
           <Bar
             dataKey="income"
             name="Money in"
@@ -137,79 +130,6 @@ function ClickableMonthsChart({ months, onSelectMonth }) {
   );
 }
 
-function MonthBankTransactions({ filter, from, to, onClear }) {
-  const [status, setStatus] = useState('');
-  const [q, setQ] = useState('');
-  const [term, setTerm] = useState('');
-  useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 300); return () => clearTimeout(t); }, [q]);
-  const key = `${JSON.stringify(filter)}-${from}-${to}-${status}-${term}`;
-  const lines = useLoad(
-    () => api.get('/api/reports/bank-lines', { ...filter, from, to, status: status || undefined, q: term || undefined, limit: 5000 }),
-    `bank-month-${key}`,
-  );
-  const rows = lines.data || [];
-  const inSum = rows.filter((r) => Number(r.amount) > 0).reduce((t, r) => t + Number(r.amount), 0);
-  const outSum = rows.filter((r) => Number(r.amount) < 0).reduce((t, r) => t - Number(r.amount), 0);
-  const label = formatFilterPeriod(from, to);
-
-  return (
-    <Card padded={false}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Tag tone="accent">Filtered: {label}</Tag>
-          <span className="text-xs text-muted">{from} to {to}</span>
-        </div>
-        <Button size="sm" variant="ghost" onClick={onClear}>Clear</Button>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
-        <Input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search description or category"
-          aria-label="Search filtered transactions"
-          className="min-w-0 w-full sm:min-w-[220px] sm:flex-1"
-        />
-        <Select
-          value={status}
-          onChange={setStatus}
-          aria-label="Status"
-          options={[
-            { value: '', label: 'All lines' },
-            { value: 'explained', label: 'Explained' },
-            { value: 'unexplained', label: 'To explain in FreeAgent' },
-          ]}
-        />
-      </div>
-      <div className="px-3 sm:px-4"><ErrorNotice error={lines.error} onRetry={lines.reload} /></div>
-      {lines.loading ? <Loading /> : (
-        <Table
-          rows={rows}
-          empty={<p className="p-6 text-center text-sm text-muted">No bank transactions in FreeAgent for {label}.</p>}
-          columns={[
-            { key: 'dated_on', label: 'Date', render: (t) => <span className="whitespace-nowrap">{dayMonth(t.dated_on)}</span> },
-            { wrap: true, className: 'min-w-[200px]', key: 'description', label: 'Description', render: (t) => <div className="min-w-[180px]"><div>{t.description || '—'}</div><div className="text-xs text-muted">{t.account_name}</div></div> },
-            { key: 'category', label: 'Category', render: (t) => t.category || <span className="text-muted">—</span> },
-            { key: 'entity', label: 'Entity', render: (t) => <EntityChip id={t.entity_id} /> },
-            {
-              key: 'status',
-              label: 'In FreeAgent',
-              render: (t) => (Number(t.unexplained_amount) ? (
-                <a href={t.subdomain ? `https://${t.subdomain}.freeagent.com/bank_accounts` : 'https://login.freeagent.com'} target="_blank" rel="noreferrer"><Tag tone="warning">To explain ↗</Tag></a>
-              ) : <Tag tone="success">Explained</Tag>),
-            },
-            { key: 'amount', label: 'Amount', align: 'right', render: (t) => <span className={cx('tabular-nums', Number(t.amount) < 0 ? 'text-ink' : 'text-brand')}>{gbp2(t.amount)}</span> },
-          ]}
-        />
-      )}
-      <div className="flex flex-wrap justify-between gap-2 border-t border-line px-3 py-2 text-xs text-muted sm:px-4">
-        <span>{rows.length} lines · in {gbp2(inSum)} · out {gbp2(outSum)}</span>
-        <span>Showing {label}</span>
-      </div>
-    </Card>
-  );
-}
-
 function Finance({ address }) {
   const session = useSession();
   const filter = entityFilter(session);
@@ -241,14 +161,12 @@ function Finance({ address }) {
   const parts = {
     overview: () => <FinanceOverview filter={filter} period={period} />,
     goals: () => <Goals />,
-    transactions: () => (month
-      ? <MonthBankTransactions filter={filter} from={filterFrom} to={filterTo} onClear={() => navigate('/finance/transactions')} />
-      : <Transactions period={period} filter={filter} />),
+    transactions: () => <Transactions period={period} filter={filter} />,
     bank: () => <BankReconciliation />,
-    pnl: () => <ProfitAndLoss period={period} filter={filter} />,
-    'balance-sheet': () => <BalanceSheet period={period} filter={filter} />,
-    cashflow: () => <Cashflow filter={filter} />,
-    networth: () => <NetWorth filter={filter} />,
+    pnl: () => <OnToday id="finance:pnl"><ProfitAndLoss period={period} filter={filter} /></OnToday>,
+    'balance-sheet': () => <OnToday id="finance:balance-sheet"><BalanceSheet period={period} filter={filter} /></OnToday>,
+    cashflow: () => <OnToday id="finance:cashflow"><Cashflow filter={filter} /></OnToday>,
+    networth: () => <OnToday id="finance:networth"><NetWorth filter={filter} /></OnToday>,
     loans: () => <LoansAndGuarantees filter={filter} properties={props.data || []} propName={propName} />,
     insurance: () => (
         <div className="space-y-3">
@@ -274,54 +192,100 @@ function Finance({ address }) {
   return (
     <>
       <PageHeader title="Finance" info="Mirrored from FreeAgent"
-        actions={['overview', 'transactions', 'reports'].includes(tab.id) && !month && picker} />
+        actions={['overview', 'transactions', 'reports'].includes(tab.id) && picker} />
       <Sections key={tab.id} name={`finance:${tab.id}`} sections={tab.sections} wanted={month ? null : section}>{(part) => parts[part]()}</Sections>
     </>
   );
 }
 
+function FinanceFigures({ b, period, filter }) {
+  const loans = useLoad(() => api.get('/api/loans', filter), `loans-${JSON.stringify(filter)}`);
+  const debt = (loans.data || []).reduce((t, l) => t + (Number(l.balance) || 0), 0);
+  const cash = b.bank.reduce((t, a) => t + (a.current_balance || 0), 0);
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+      <KpiTile label={`Money in ${period.label}`} value={gbp(b.totals.income)} />
+      <KpiTile label="Costs" value={gbp(b.totals.costs)} />
+      <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint="Before tax, revenue only" />
+      <KpiTile label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint={debt ? `Borrowing ${gbp(debt)}` : `${b.bank.length} account${b.bank.length === 1 ? '' : 's'}`} />
+    </div>
+  );
+}
+
+/** One report drawn from the books, on the Overview and on Today. */
+function BooksCard({ id, b, period, filter }) {
+  if (id === 'finance:figures') return <FinanceFigures {...{ b, period, filter }} />;
+  if (id === 'finance:properties') {
+    return (
+      <Card padded={false}>
+        <TableHeader title="Profit by property" subtitle={period.label} info="Link FreeAgent properties in Settings › FreeAgent" />
+        <PropertyTable rows={b.properties} />
+      </Card>
+    );
+  }
+  if (id === 'finance:costs') return <Card title="Biggest costs" subtitle={period.label} info="By FreeAgent category"><CategoryList rows={b.categories} /></Card>;
+  return (
+    <Card title="Money in and out by month" subtitle={`${period.label} · Click any month to view transactions`}>
+      <ClickableMonthsChart
+        months={b.months}
+        onSelectMonth={(ym) => {
+          const range = monthRange(ym);
+          if (range) navigate(`/finance/transactions?from=${range.from < period.from ? period.from : range.from}&to=${range.to > period.to ? period.to : range.to}`);
+        }}
+      />
+    </Card>
+  );
+}
+
+const useVacancies = (filter, period) => useLoad(() => api.get('/api/reports/vacancies', { ...filter, from: period.from, to: period.to }), `vacancies-${JSON.stringify(filter)}-${period.key}`);
+
+function BooksReport({ id, filter, period }) {
+  const books = useBooks(filter, period);
+  if (books.error) return <ErrorNotice error={books.error} onRetry={books.reload} />;
+  if (!books.data) return <Card title={REPORTS[id].title}><Loading /></Card>;
+  return <BooksCard {...{ id, filter, period }} b={books.data} />;
+}
+
+function VacancyReport({ filter, period }) {
+  return <VacancyReportCard state={useVacancies(filter, period)} label={period.label} />;
+}
+
+/** A Finance report by itself, on Today (F-397). It uses the period last picked in Finance. */
+export function FinanceReport({ id }) {
+  const session = useSession();
+  const filter = entityFilter(session);
+  const { period } = useFinancePeriod();
+  if (id === 'finance:vacancies') return <VacancyReport {...{ filter, period }} />;
+  if (id === 'finance:balance-sheet') return <BalanceSheet {...{ filter, period }} />;
+  if (id === 'finance:cashflow') return <Cashflow filter={filter} />;
+  if (id === 'finance:networth') return <NetWorth filter={filter} />;
+  if (id === 'finance:pnl') return <ProfitAndLoss {...{ filter, period }} />;
+  return <BooksReport {...{ id, filter, period }} />;
+}
+
 /** F-43 + F-58: Overview with compact header year selector and Vacancy report. */
 function FinanceOverview({ filter, period }) {
   const books = useBooks(filter, period);
-  const loans = useLoad(() => api.get('/api/loans', filter), `loans-${JSON.stringify(filter)}`);
-  const vacancies = useLoad(() => api.get('/api/reports/vacancies', { ...filter, from:period.from,to:period.to }), `vacancies-${JSON.stringify(filter)}-${period.key}`);
+  const vacancies = useVacancies(filter, period);
 
   if (books.loading) return <Loading />;
   if (books.error) return <ErrorNotice error={books.error} onRetry={books.reload} />;
 
   const b = books.data;
-  const debt = (loans.data || []).reduce((t, l) => t + (Number(l.balance) || 0), 0);
-  const cash = b.bank.reduce((t, a) => t + (a.current_balance || 0), 0);
-
+  const report = (id, className) => <OnToday id={id} className={className}><BooksCard {...{ id, b, period, filter }} /></OnToday>;
   return (
     <div className="space-y-3 sm:space-y-4">
       <SyncBar books={b} onSynced={() => { books.reload(); vacancies.reload(); }} />
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <KpiTile label={`Money in ${period.label}`} value={gbp(b.totals.income)} />
-        <KpiTile label="Costs" value={gbp(b.totals.costs)} />
-        <KpiTile label="Profit" value={gbp(b.totals.net)} tone={b.totals.net < 0 ? 'danger' : 'neutral'} hint="Before tax, revenue only" />
-        <KpiTile label="Cash in bank" value={b.bank.length ? gbp(cash) : '—'} hint={debt ? `Borrowing ${gbp(debt)}` : `${b.bank.length} account${b.bank.length === 1 ? '' : 's'}`} />
-      </div>
+      {report('finance:figures')}
       {b.unexplained.count > 0 && (
         <Notice tone="warning">{b.unexplained.count} bank line{b.unexplained.count === 1 ? '' : 's'} ({gbp2(b.unexplained.total)}) not yet explained in FreeAgent, so not in these figures. Explain them in FreeAgent, then Fetch now.</Notice>
       )}
-      <Card title="Money in and out by month" subtitle={`${period.label} · Click any month to view transactions`}>
-        <ClickableMonthsChart
-          months={b.months}
-          onSelectMonth={(ym) => {
-            const range = monthRange(ym);
-            if (range) navigate(`/finance/transactions?from=${range.from < period.from ? period.from : range.from}&to=${range.to > period.to ? period.to : range.to}`);
-          }}
-        />
-      </Card>
+      {report('finance:months')}
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
-        <Card padded={false} className="lg:col-span-2">
-          <TableHeader title="Profit by property" info="Link FreeAgent properties in Settings › FreeAgent" />
-          <PropertyTable rows={b.properties} />
-        </Card>
-        <Card title="Biggest costs" info="By FreeAgent category"><CategoryList rows={b.categories} /></Card>
+        {report('finance:properties', 'lg:col-span-2')}
+        {report('finance:costs')}
       </div>
-      <VacancyReportCard state={vacancies} label={b.label} />
+      <OnToday id="finance:vacancies"><VacancyReportCard state={vacancies} label={b.label} /></OnToday>
     </div>
   );
 }
@@ -506,14 +470,14 @@ function BalanceSheet({ filter, period }) {
           <div className="h-52 sm:h-64" role="img" aria-label="Assets, liabilities and net equity over the fiscal year">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} barGap={2} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid stroke="#E7E5DD" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#5B6660' }} axisLine={{ stroke: '#E7E5DD' }} tickLine={false} />
-                <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 11, fill: '#5B6660' }} axisLine={false} tickLine={false} width={76} />
-                <Tooltip formatter={(v, n) => [gbp0(v), n]} contentStyle={{ borderRadius: 8, borderColor: '#E7E5DD', fontSize: 12 }} />
+                <CartesianGrid stroke={CHART.grid} vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: CHART.axis }} axisLine={{ stroke: CHART.grid }} tickLine={false} />
+                <YAxis tickFormatter={(v) => gbp0(v)} tick={{ fontSize: 11, fill: CHART.axis }} axisLine={false} tickLine={false} width={76} />
+                <Tooltip formatter={(v, n) => [gbp0(v), n]} contentStyle={TOOLTIP} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="assets" name="Total assets" fill="#0B7A5E" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="liabilities" name="Total liabilities" fill="#C2410C" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="equity" name="Net equity" fill="#0F1A16" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="assets" name="Total assets" fill={CHART.in} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="liabilities" name="Total liabilities" fill={CHART.out} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="equity" name="Net equity" fill={CHART.ink} radius={[3, 3, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -542,15 +506,15 @@ function BalanceSheet({ filter, period }) {
                 <td className="sticky left-0 bg-paper/95 px-3 py-1.5" colSpan={r.periods.length + 1}>Assets</td>
               </tr>
               <tr>
-                <td className="sticky left-0 bg-white">Property assets (valuation / purchase price)</td>
+                <td className="sticky left-0 bg-surface">Property assets (valuation / purchase price)</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.propertyValue)}</td>)}
               </tr>
               <tr className="text-xs text-muted">
-                <td className="sticky left-0 bg-white pl-6">Memo: cost basis + capital spend</td>
+                <td className="sticky left-0 bg-surface pl-6">Memo: cost basis + capital spend</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.propertyCost)}</td>)}
               </tr>
               <tr>
-                <td className="sticky left-0 bg-white">Cash at bank</td>
+                <td className="sticky left-0 bg-surface">Cash at bank</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.assets.cash)}</td>)}
               </tr>
               <tr className="bg-paper/30 font-semibold">
@@ -562,11 +526,11 @@ function BalanceSheet({ filter, period }) {
                 <td className="sticky left-0 bg-paper/95 px-3 py-1.5" colSpan={r.periods.length + 1}>Liabilities</td>
               </tr>
               <tr>
-                <td className="sticky left-0 bg-white">Mortgages & property loans</td>
+                <td className="sticky left-0 bg-surface">Mortgages & property loans</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.liabilities.mortgages)}</td>)}
               </tr>
               <tr>
-                <td className="sticky left-0 bg-white">Other loans</td>
+                <td className="sticky left-0 bg-surface">Other loans</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.liabilities.otherLoans)}</td>)}
               </tr>
               <tr className="bg-paper/30 font-semibold">
@@ -583,7 +547,7 @@ function BalanceSheet({ filter, period }) {
                 ))}
               </tr>
               <tr className="text-xs text-muted">
-                <td className="sticky left-0 bg-white pl-6">Memo: unrealised revaluation over cost</td>
+                <td className="sticky left-0 bg-surface pl-6">Memo: unrealised revaluation over cost</td>
                 {r.periods.map((p) => <td key={p.key} className="whitespace-nowrap text-right">{cellVal(p, (x) => x.equity.revaluation)}</td>)}
               </tr>
             </tbody>

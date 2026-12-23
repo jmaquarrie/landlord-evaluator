@@ -15,6 +15,7 @@ import {
 import { uid } from '../../lib/format.js';
 import { hashQuery } from '../../router.js';
 import { api, useLoad } from '../api.js';
+import { confirmDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
 import { useSession } from '../session.jsx';
 import { endpoint, Maintenance, TaskDialog } from './Maintenance.jsx';
@@ -71,13 +72,18 @@ export default function PropertyPlan({ property, canWrite, historyOnly }) {
   return <Editor {...props} updated={(res) => load.setData((prev) => ({ ...prev, ...res }))} />;
 }
 
-function Editor({ property, canWrite, data, refresh, updated }) {
+function Editor({ property, canWrite: mayWrite, data, refresh, updated }) {
   const { me } = useSession();
   const query = hashQuery();
   const [revision, setRevision] = useState(data.revision);
   const draftKey = ['plan', me?.user?.id, property.id, revision].join('/');
   const [baseline, setBaseline] = useState(() => (data.floors.length ? data.floors : [blank('Ground floor')]));
-  const [floors, setFloors] = useState(() => (canWrite && restore(draftKey)) || baseline);
+  const [draft] = useState(() => (mayWrite ? restore(draftKey) : null));
+  const [floors, setFloors] = useState(() => draft || baseline);
+  // A saved plan opens to look at, with the drawing tools put away until Edit is pressed (F-396).
+  // A new plan, or one with changes you haven't saved, opens ready to draw.
+  const [editing, setEditing] = useState(mayWrite && (!data.revision || !!draft));
+  const canWrite = mayWrite && editing;
   const [floorId, setFloorId] = useState(query.floor);
   const floor = floors.find((f) => f.id === floorId) || floors[0];
   const [tool, setMode] = useState(floor.walls.length || !canWrite || query.spot ? 'select' : 'wall');
@@ -151,6 +157,21 @@ function Editor({ property, canWrite, data, refresh, updated }) {
     setFloorId(id);
     select(null);
     choose('select');
+  }
+  async function done() {
+    if (dirty && !(await confirmDialog({
+      title: 'Discard changes',
+      message: 'Go back to the saved plan? Everything you changed since then is lost.',
+      confirmLabel: 'Discard changes',
+      danger: true,
+    }))) return;
+    setFloors(baseline);
+    if (!baseline.some((f) => f.id === floor.id)) setFloorId(baseline[0].id);
+    setPast([]);
+    setFuture([]);
+    choose('select');
+    select(null);
+    setEditing(false);
   }
   // Returns the saved plan, or null when it could not be saved.
   async function save(createTask = false) {
@@ -311,7 +332,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {canWrite && (
+            {(canWrite || dirty) && (
               <span className="text-xs text-muted">
                 {busy ? 'Saving…' : dirty ? 'Unsaved changes' : revision ? 'Saved' : 'New plan'}
               </span>
@@ -319,22 +340,23 @@ function Editor({ property, canWrite, data, refresh, updated }) {
             <Button size="sm" onClick={() => expand(!expanded)}>
               {expanded ? 'Exit full screen' : 'Full screen'}
             </Button>
+            {mayWrite && !editing && <Button size="sm" onClick={() => setEditing(true)}>Edit</Button>}
+            {canWrite && !!revision && <Button size="sm" onClick={done}>{dirty ? 'Discard changes' : 'Done'}</Button>}
             {canWrite && (
-              <Button variant="primary" disabled={!dirty && !!revision} onClick={() => save()}>
+              <Button size="sm" variant="primary" disabled={!dirty && !!revision} onClick={async () => { if (await save()) setEditing(false); }}>
                 Save plan
               </Button>
             )}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1 border-y border-line bg-paper px-3 py-2">
+        {canWrite && <div className="flex flex-wrap items-center gap-1 border-y border-line bg-paper px-3 py-2">
           {Object.entries(tools).map(
-            ([key, [name, path]]) =>
-              (canWrite || ['pan', 'select'].includes(key)) && (
+            ([key, [name, path]]) => (
                 <button
                   key={key}
                   aria-pressed={key === tool}
                   onClick={() => choose(key)}
-                  className="flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold hover:bg-white aria-pressed:bg-brand aria-pressed:text-white"
+                  className="flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold hover:bg-surface aria-pressed:bg-brand aria-pressed:text-surface"
                 >
                   <svg
                     width="17"
@@ -367,21 +389,19 @@ function Editor({ property, canWrite, data, refresh, updated }) {
               Finish walls
             </Button>
           )}
-          {canWrite && (
-            <div className="ml-auto flex gap-1">
-              <Button size="sm" disabled={!past.length} onClick={() => travel(true)}>
-                Undo
-              </Button>
-              <Button size="sm" disabled={!future.length} onClick={() => travel(false)}>
-                Redo
-              </Button>
-            </div>
-          )}
-        </div>
-        <div className="px-3 py-2 text-xs text-muted">
-          {tools[tool][2]}
+          <div className="ml-auto flex gap-1">
+            <Button size="sm" disabled={!past.length} onClick={() => travel(true)}>
+              Undo
+            </Button>
+            <Button size="sm" disabled={!future.length} onClick={() => travel(false)}>
+              Redo
+            </Button>
+          </div>
+        </div>}
+        {(canWrite || error) && <div className="px-3 py-2 text-xs text-muted">
+          {canWrite && tools[tool][2]}
           <ErrorNotice error={error} />
-        </div>
+        </div>}
         <div
           className="grid border-t border-line lg:grid-cols-[minmax(0,1fr)_280px]"
           style={{ '--plan-height': expanded ? 'max(420px, calc(100dvh - 158px))' : 'max(440px, 62vh)' }}
@@ -391,7 +411,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
               below={floors[floors.indexOf(floor) - 1]}
               onMoveRoom={(index, position) => edit({ rooms: floor.rooms.map((r,i) => i === index ? { ...r, ...position } : r) })}
               key={floor.id}
-              {...{ floor, tool, selection, start, setStart, step, markers, waiting, busy, canWrite }}
+              {...{ floor, tool, selection, start, setStart, step, markers, waiting, busy, canWrite, canPlace: mayWrite }}
               focus={query.floor === floor.id ? selection : null}
               onDraw={draw}
               onPick={pick}
@@ -434,7 +454,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
               <section className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs">
                 <Heading>Not placed · {waiting.length}</Heading>
                 <p className="mb-1">
-                  {canWrite
+                  {mayWrite
                     ? 'Drag each ! from the left edge onto a square, wall, door or window.'
                     : 'The wall, door or window was removed.'}
                 </p>
@@ -451,7 +471,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
             )}
             {spot && (
               <>
-                {canWrite && (
+                {mayWrite && (
                   <Button
                     className="w-full"
                     variant="primary"
@@ -460,7 +480,7 @@ function Editor({ property, canWrite, data, refresh, updated }) {
                     {dirty || !revision ? 'Save & add maintenance task' : 'Maintenance task'}
                   </Button>
                 )}
-                <Maintenance {...{ data, canWrite, refresh, spot }} />
+                <Maintenance {...{ data, canWrite: mayWrite, refresh, spot }} />
               </>
             )}
             <a href={'#/property/' + property.id + '/maintenance'} className="block text-sm font-semibold text-brand">
@@ -528,7 +548,7 @@ function Inspector({ label, note, wall, opening, linked, canWrite, finish, openi
           <label className="flex items-center gap-2 text-xs">
             Colour
             <input
-              className="h-8 w-9 cursor-pointer bg-white"
+              className="h-8 w-9 cursor-pointer bg-surface"
               type="color"
               value={note?.colour || '#ffffff'}
               onChange={(e) => finish({ colour: e.target.value })}

@@ -1,4 +1,5 @@
 import ObjectActions from '../components/ObjectActions.jsx';
+import LinkedText from '../components/LinkedText.jsx';
 import EventLink from '../components/EventLink.jsx';
 // Dedicated Calls Inbox (#/calls and #/calls/:id).
 // Shows all calls made through NectarOS or synced from Vapi in a master-detail inbox
@@ -11,6 +12,7 @@ import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession, entityFilter } from '../session.jsx';
 import { ActivityList } from '../components/Activity.jsx';
+import CallRecording from '../components/CallRecording.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import {
   AiNextStepModal,
@@ -427,7 +429,7 @@ function CallsInboxView({ routeCallId }) {
                             {attr.who}
                           </span>
                           {c.property_name && (
-                            <span className="chip max-w-[120px] truncate border border-line bg-white text-brand">
+                            <span className="chip max-w-[120px] truncate border border-line bg-surface text-brand">
                               {c.property_name}
                             </span>
                           )}
@@ -549,6 +551,11 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
   }
   if (!call) return null;
 
+  const archived = call.inbox_state === 'archived';
+  const archiveLabel = archived ? 'Restore' : 'Archive';
+  const toggleArchive = () => (archived
+    ? patchCall({ inbox_state: 'read' }, 'Restored to inbox.')
+    : patchCall({ inbox_state: 'archived' }, 'Archived.'));
   const phone = phoneOf(call);
   const dialHref = telHref(phone);
   const callerTitle = call.contact_name || phone || 'Unknown caller';
@@ -618,6 +625,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             </div>
           </div>
 
+          <div className="flex items-center gap-1.5">
           <ObjectActions>
 
             <Button size="sm" variant="primary" disabled={!!busy} onClick={() => setAiModalOpen(true)}>
@@ -630,7 +638,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             {dialHref && (
               <a
                 href={dialHref}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-brand/35 bg-white px-2.5 text-xs font-semibold text-brand transition hover:bg-brand-soft"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-brand/35 bg-surface px-2.5 text-xs font-semibold text-brand transition hover:bg-brand-soft"
               >
                 <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M22 16.9v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3 5.2 2 2 0 0 1 5 3h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.4 2.1L9 11a16 16 0 0 0 4 4l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2.9Z" />
@@ -659,15 +667,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               Run recipe…
             </Button>
             <div className="ml-auto flex items-center gap-1">
-              {call.inbox_state === 'archived' ? (
-                <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => patchCall({ inbox_state: 'read' }, 'Restored to inbox.')}>
-                  Restore
-                </Button>
-              ) : (
-                <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => patchCall({ inbox_state: 'archived' }, 'Archived.')}>
-                  Archive
-                </Button>
-              )}
+              <Button size="sm" variant="ghost" className="sm:hidden" disabled={!!busy} onClick={toggleArchive}>{archiveLabel}</Button>
               <Button
                 size="sm"
                 variant="ghost"
@@ -678,6 +678,9 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               </Button>
             </div>
           </ObjectActions>
+          {/* On a phone it stays in Actions. */}
+          <Button className="hidden sm:inline-flex" disabled={!!busy} onClick={toggleArchive}>{archiveLabel}</Button>
+          </div>
 
           {/* Related Objects Bar */}
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -715,15 +718,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             <TextButton onClick={() => setLinkModalOpen(true)}>Edit links</TextButton>
           </div>
 
-          {call.recording_url && (
-            <div className="rounded-lg border border-line bg-paper/40 p-2.5">
-              <div className="mb-1 flex items-center justify-between text-2xs text-muted">
-                <span className="font-semibold uppercase tracking-wide">Recording</span>
-                {call.recording_expires_at && <span>Retained until {formatLondonDateTime(call.recording_expires_at, { hour: undefined, minute: undefined })}</span>}
-              </div>
-              <audio controls src={call.recording_url} className="w-full" />
-            </div>
-          )}
+          <CallRecording key={call.id} call={call} />
 
           {/* Detail Sub-tabs */}
           <Segmented
@@ -743,7 +738,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               {call.summary && (
                 <div className="rounded-lg border border-line bg-paper/50 p-3">
                   <div className="text-2xs font-semibold uppercase tracking-wide text-muted">Summary</div>
-                  <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink">{call.summary}</p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink"><LinkedText>{call.summary}</LinkedText></p>
                 </div>
               )}
 

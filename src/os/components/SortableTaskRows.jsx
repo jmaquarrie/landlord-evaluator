@@ -89,7 +89,7 @@ export default function SortableTaskRows({ rows, canMove, onUpdateTask, onError,
             data-task-row={task.id}
             style={drag ? { transform: `translateY(${moved.get(task.id) || 0}px)` } : undefined}
             className={cx(rowClass, drag
-              ? mine ? 'relative z-10 bg-white/95 shadow-float ring-1 ring-brand' : 'relative bg-white transition-transform duration-150'
+              ? mine ? 'relative z-10 bg-surface/95 shadow-float ring-1 ring-brand' : 'relative bg-surface transition-transform duration-150'
               : 'hover:bg-paper/40')}
           >
             {renderRow(row, canMove ? (

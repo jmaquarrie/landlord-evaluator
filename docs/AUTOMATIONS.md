@@ -296,8 +296,27 @@ this server" is off, removes local copies that are safely in Drive.
    rejection reasons for the same type of sender go into later drafts, so they improve.
 5. n8n instead of Hermes: an IMAP trigger posts `POST /api/email/intake` with the automation token
    (`message_id, from, to, cc, subject, date, text, attachments[{filename, content_type,
-   data_base64}]`), and a schedule reads `GET /api/approvals?status=approved&executor=n8n`, sends
-   the `send_email` items and calls `POST /api/approvals/:id/complete`.
+   data_base64}]`). Sending is a second workflow: Settings › Email › Sending approved emails has it to
+   download ([the JSON](../connectors/hermes-workshop/n8n-email-send.json)) with the steps. Every minute it
+   calls `POST /api/email/outbox/claim` (`{ mailbox? }`, one copy per mailbox), which hands over each
+   approved email once, sends it by SMTP and calls `POST /api/approvals/:id/complete`. If you built your
+   own sender on `GET /api/approvals?status=approved&executor=n8n`, use one or the other, not both.
+   For a Gmail account already signed in to n8n, use [the Gmail version](../connectors/hermes-workshop/n8n-gmail-send.json)
+   instead of SMTP. It asks Gmail which account it is signed in to and collects only that account's email (and its
+   `name+tag@` addresses), so make one copy per account
+   and change the sign-in on all four Gmail steps. Gmail refuses to send if they don't match. It keeps replies in their conversation and reports Gmail's
+   thread ID and the message ID. It needs a Gmail OAuth2 credential; an IMAP sign-in can only read.
+   While n8n is chosen, `GET /api/approvals?status=approved&executor=hermes` leaves emails out, so a Hermes
+   job can't send them too. Pause that job anyway. A recipe's email step chooses
+   one of the accounts in Settings › Email, and the approval shows it and can change it. With none chosen the
+   default account sends. Older recipes that say personal or work use the account with that name, or the default.
+   **Signatures.** Settings › Email › Add signature takes HTML for each account. The claim then has `html` beside
+   `text`, with the signature already under it, and the workflows send both. One imported before 23 December
+   2026 ignores `html` and sends plain text, so import it again. Hermes sends plain text.
+   **The receipt.** Whoever sends must complete with `result: { mailbox, rfcMessageId }`, and `threadId` if
+   it has one. Without `rfcMessageId` a later "wait for a reply" step stops, because a reply can't be matched.
+6. An approved email nobody has reported sent after 15 minutes (35 with Hermes, which looks every 15) shows on Today, in the bell and in
+   Settings › Email. One approved more than 24 hours ago is not handed over until you press Send again.
 
 ## 16. Ideas for next recipes
 

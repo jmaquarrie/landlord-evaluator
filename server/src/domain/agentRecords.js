@@ -16,7 +16,7 @@ const catalogue = {
   companies: ['company','name kind website email phone address notes tags'],
   projects: ['project','name stage','entity_id property_id','description startOn','entity_id'],
   tasks: ['task','name stage description owner_contact_id due_on priority work_state tags parent_id depends_on checklist done_at','project_id'],
-  properties: ['property','name address postcode uprn nation tenure strategy letting_agent_id','entity_id acquired_on'],
+  properties: ['property','name address postcode uprn nation tenure strategy letting_agent_id property_type beds bathrooms receptions floor_area furnishing parking outside_space council_tax_band','entity_id acquired_on'],
   entities: ['entity','name notes company_number accounts_due confirmation_due','kind'],
   people: ['person','name email phone notes'],
   deals: ['deal','','','address postcode askingPrice beds baths notes','address'],
@@ -25,6 +25,8 @@ const catalogue = {
   tenancies: ['tenancy','tenants start_on fixed_term_end rent rent_frequency rent_due_day deposit deposit_scheme agent_contact_id notes','property_id'],
   loans: ['loan','lender product balance rate rate_type fixed_until term_end notes monthly_payment','entity_id property_id','','entity_id'],
   insurance: ['insurance policy','insurer policy_number renews_on sum_insured rebuild_cost premium notes','entity_id property_id','','entity_id'],
+  'property-visits': ['visit','visited_on notes','property_id'],
+  'service-charges': ['service charge','charged_by kind reference amount period_from period_to due_on paid_on notes','property_id'],
   valuations: ['valuation','valued_on amount source notes','property_id'],
   goals: ['goal','label target start_value start_on target_on notes','entity_id metric'],
   'project-budget': ['budget line','category description amount capital_or_revenue','project_id'],
@@ -70,7 +72,7 @@ function pathFor(type,row) {
 function describe(def,row) {
   const fields = {...select(row,def.create),...select(row.data || {},def.data)};
   const label = fields.name || fields.title || fields.address || fields.label || fields.lender ||
-    fields.insurer || fields.rule_key || fields.category || fields.summary || fields.body || def.label;
+    fields.insurer || fields.charged_by || fields.rule_key || fields.category || fields.summary || fields.body || def.label;
   return {id:row.id,label:String(label).slice(0,160),path:pathFor(def.type,row),revision:revision(row),fields};
 }
 
@@ -157,6 +159,31 @@ export async function changeRecord(tx,{type,id,fields,expected,emailId},actor) {
   const saved = await prepareRecordChange(tx,{...a,payload},true,actor);
   const record = describe(definition(type),await getRecord(tx,type,saved.id));
   return {type,id:saved.id,label:record.label,path:record.path,revision:record.revision,changes:payload.changes,references:payload.references};
+}
+
+/** The proposed values the owner may correct in the Action window, and those shown for reference. */
+export async function changeFields(db,a) {
+  const {type,fields,operation,references,changes=[]} = a.payload;
+  const def = definition(type);
+  const out = [], fixed = [];
+  const name = key => { const s = key.replace(/_(id|on)$/,'').replaceAll('_',' ').replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase(); return s[0].toUpperCase()+s.slice(1); };
+  const was = key => operation==='update' ? changes.find(c=>c.field===key)?.from : null;
+  for (const [key,value] of Object.entries(fields)) {
+    const from = was(key);
+    const field = {key,label:name(key),value,required:def.required.includes(key),help:operation==='update' && !links[key] ? 'Now: '+(from===null || from===undefined || from==='' ? 'empty' : String(from).slice(0,200)) : ''};
+    if (links[key]) {
+      const r = resource(links[key]);
+      if (!r.columns.includes('name')) { fixed.push([name(key),references?.[key]?.name || value]); continue; }
+      const where = [r.softDelete && 'deleted_at IS NULL', links[key]==='entities' && 'archived_at IS NULL'].filter(Boolean);
+      const {rows} = await db.query('SELECT id AS value, name AS label FROM '+r.table+(where.length?' WHERE '+where.join(' AND '):'')+' ORDER BY name LIMIT 2000');
+      out.push({...field,type:'select',value:value ?? '',options:[...(field.required ? [] : [{value:'',label:'None'}]),...rows]});
+    } else if (typeof value==='number') out.push({...field,type:'number'});
+    else if (typeof value==='string') out.push({...field,type:/^\d{4}-\d{2}-\d{2}$/.test(value) ? 'date' : value.length>80 ? 'long' : 'text'});
+    else fixed.push([name(key),Array.isArray(value) ? value.map(v=>typeof v==='object' ? v?.text || v?.name || JSON.stringify(v) : v).join(', ') : value && typeof value==='object'
+      ? Object.entries(value).map(([k,v])=>name(k)+': '+v).join(', ') : value===null ? 'Cleared' : value]);
+  }
+  // An emptied box clears a column. The deal's own notes are text, so they stay text.
+  return {fields:out,fixed,back:(f,v)=>v==='' && !def.data.includes(f.key) ? null : v};
 }
 
 async function write(tx,def,prior,fields,actor) {

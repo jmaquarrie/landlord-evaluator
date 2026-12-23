@@ -152,7 +152,7 @@ export default function InboxPage() {
                             {[deal.postcode, deal.beds != null && deal.beds + ' bed', deal.baths != null && deal.baths + ' bath', deal.propertyType, deal.stage].filter(Boolean).join(' · ')}
                           </span>
                           {deal.sample && <Tag>Sample</Tag>}
-                          {!a.needsAppraisal && !a.passes && <span className="font-medium text-rose-600">Misses: {a.checks.filter((c) => !c.pass).map((c) => c.label.toLowerCase()).join(', ')}</span>}
+                          {!a.needsAppraisal && !a.passes && <span className="font-medium text-rose-700">Misses: {a.checks.filter((c) => !c.pass).map((c) => c.label.toLowerCase()).join(', ')}</span>}
                         </div>
                         <div className="mt-1">
                           <SignalTags deal={deal} limit={4} />

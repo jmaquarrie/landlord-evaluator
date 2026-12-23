@@ -1,7 +1,7 @@
 // Chat with your Hermes agent. A full page (#/chat) and a panel that opens from any page and tells
 // the agent what you're looking at. Settings > Hermes chat picks the agent and holds the setup steps.
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Card, Notice, Select, TextInput, Toggle, cx, IconButton, Heading, Picker, TextBox, Glyph } from '../../components/ui.jsx';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Button, Card, Notice, Select, TextInput, Toggle, cx, IconButton, Heading, Picker, TextBox, TextButton, Glyph } from '../../components/ui.jsx';
 import { apiBase, getServerConfig } from '../../state/sync.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog } from '../ConfirmDialog.jsx';
@@ -280,7 +280,7 @@ const prompts={
   growth:['Explain the funding gap and the earliest purchase dates in this plan.','How does the stress case change monthly net income and the reserve?','Compare the selected deals and identify the assumptions to check.'],
   finance:['Explain the largest changes and cite records.','Check liquidity by entity.']
 };
-export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null, reviewPlan = false, scopeKey = null }) {
+export function Conversation({ conversationId, onConversation, compact = false, withContext = false, context = null, placeholder = null, reviewPlan = false, scopeKey = null, onMissing = null }) {
   const session = useSession();
   const {syncNow} = useStore();
   const resolvedScope = scopeKey || (context?.recordId ? `ctx:${context.recordType}:${context.recordId}` : compact ? 'panel' : 'main');
@@ -298,12 +298,48 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   const offerPlan = withContext && section === 'growth' && !!document.querySelector('[data-purchase-plan]');
   const questions = prompts[context?.recordType || (withContext && section)] || ['Add a new contact.','Draft an email to one of my contacts.','Build a recipe that chases a quote.'];
   const [messages, setMessages] = useState([]);
+  const [more, setMore] = useState(false);
+  const [older, setOlder] = useState(false);
   const [draft, setDraft] = useState(reviewPlan && withContext ? prompts.growth[0] : '');
   const [error, setError] = useState(null);
   const attach = useChatFiles(setError);
   const [, setRunTick] = useState(0);
   const idRef = useRef(conversationId);
   const endRef = useRef(null);
+  const listRef = useRef(null);
+  const keepAt = useRef(null); // distance from the bottom, held while older messages go in above
+
+  // The last 24 hours. Anything older that was already loaded stays above it.
+  const read = (id) => api.get(`/api/hermes/conversations/${id}`, { recent: 1 }).then((c) => {
+    if (idRef.current !== id) return c;
+    setMessages((had) => {
+      const start = c.messages[0]?.at;
+      const fresh = new Set(c.messages.map((m) => m.id));
+      const above = had.filter((m) => !fresh.has(m.id) && (!start || m.at < start));
+      if (!above.length) setMore(Boolean(c.more));
+      return [...above, ...c.messages];
+    });
+    return c;
+  });
+  const loadOlder = async () => {
+    setOlder(true);
+    setError(null);
+    try {
+      const id = conversationId;
+      // With nothing from the last day there is no message to count back from, so start at the end.
+      const c = await api.get(`/api/hermes/conversations/${id}`, { before: messages[0]?.id || 'end' });
+      if (idRef.current !== id) return;
+      const box = listRef.current;
+      keepAt.current = box ? box.scrollHeight - box.scrollTop : null;
+      setMessages((had) => [...c.messages, ...had]);
+      setMore(Boolean(c.more));
+    } catch (e) { setError(e); } finally { setOlder(false); }
+  };
+  useLayoutEffect(() => {
+    if (keepAt.current == null || !listRef.current) return;
+    listRef.current.scrollTop = listRef.current.scrollHeight - keepAt.current;
+    keepAt.current = null;
+  }, [messages]);
 
   useEffect(() => subscribeChatRuns(() => setRunTick((t) => t + 1)), []);
 
@@ -313,9 +349,10 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   useEffect(() => {
     idRef.current = conversationId;
     setError(null);
+    setMessages([]);
+    setMore(false);
     if (!conversationId) {
       choose('');
-      setMessages([]);
       const draftRun = activeChatRuns.get(`draft:${resolvedScope}`);
       if (draftRun?.conversationId) {
         onConversation?.(draftRun.conversationId);
@@ -323,9 +360,8 @@ export function Conversation({ conversationId, onConversation, compact = false, 
       return undefined;
     }
     let live = true;
-    api.get(`/api/hermes/conversations/${conversationId}`).then((c) => {
+    read(conversationId).then((c) => {
       if (!live) return;
-      setMessages(c.messages);
       choose(c.agent || '');
       const existing = activeChatRuns.get(`convo:${conversationId}`);
       if (existing && !existing.busy && existing.completedMessage && c.messages.some((m) => m.id === existing.completedMessage.id)) {
@@ -335,7 +371,10 @@ export function Conversation({ conversationId, onConversation, compact = false, 
         }
         notifyChatRuns();
       }
-    }).catch((e) => live && setError(e));
+    }).catch((e) => {
+      if (!live) return;
+      if (e.status === 404 && onMissing) onMissing(); else setError(e);
+    });
     return () => { live = false; };
   }, [conversationId, resolvedScope]);
 
@@ -344,9 +383,8 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   useEffect(() => {
     if (prevBusyRef.current && !busy && conversationId && activeRun?.completedMessage) {
       let live = true;
-      api.get(`/api/hermes/conversations/${conversationId}`).then((c) => {
+      read(conversationId).then((c) => {
         if (!live) return;
-        setMessages(c.messages);
         if (c.messages.some((m) => m.id === activeRun.completedMessage.id)) {
           activeChatRuns.delete(`convo:${conversationId}`);
           if (activeChatRuns.get(`draft:${activeRun.scopeKey}`) === activeRun) {
@@ -387,7 +425,15 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   // A draft reworded later in the chat shows once, at its latest place.
   const newest = new Map(displayedMessages.flatMap((m) => m.actions || []).filter((c) => c.approval_id).map((c) => [c.approval_id, c.id]));
 
-  useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [displayedMessages.length, activeRun?.assistantMessage?.content]);
+  useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [displayedMessages.at(-1)?.id, activeRun?.assistantMessage?.content]);
+
+  // An email on its way out: look again until it is reported sent.
+  const sending = displayedMessages.some((m) => m.actions?.some((c) => c.kind === 'email' && c.state === 'queued'));
+  useEffect(() => {
+    if (!sending || busy || !conversationId) return undefined;
+    const timer = setInterval(() => { if (!document.hidden) read(conversationId).catch(() => {}); }, 30000);
+    return () => clearInterval(timer);
+  }, [sending, busy, conversationId]);
 
   // The server keeps working if a phone drops the connection, so Stop has to tell it.
   const stop = async () => {
@@ -435,9 +481,10 @@ export function Conversation({ conversationId, onConversation, compact = false, 
   return (
     <div onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={(e) => takeFiles(e, e.dataTransfer)}
       className={cx('flex min-h-0 flex-col', compact ? 'h-full' : 'h-[calc(100dvh-13.5rem)] min-h-[360px] sm:h-[calc(100dvh-14rem)]')}>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
+      <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
+        {more && <div className="text-center"><TextButton disabled={older} onClick={loadOlder}>{older ? 'Loading…' : 'Load more history'}</TextButton></div>}
         {!displayedMessages.length && (
-          <div className="rounded-lg bg-white p-4 text-sm text-muted ring-1 ring-line">
+          <div className="rounded-lg bg-surface p-4 text-sm text-muted ring-1 ring-line">
             {placeholder || 'Ask a question, or say what you want done: add a contact, change a project, draft an email, build a recipe. Add a file with the clip to have it read or saved. Changes can be undone, and nothing is sent until you press Send.'}
             <div className="mt-3 flex flex-wrap gap-2">
               {questions.map(q=>
@@ -447,7 +494,7 @@ export function Conversation({ conversationId, onConversation, compact = false, 
         )}
         {displayedMessages.map((m) => (
           <div key={m.id} className={cx('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
-            <div className={cx('min-w-0', m.actions?.length ? 'w-full sm:w-[85%]' : 'max-w-[85%]')}><div className={cx('rounded-lg px-4 py-2.5', m.role === 'user' ? 'bg-ink text-white' : m.ok === false ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-white text-ink ring-1 ring-line')}>
+            <div className={cx('min-w-0', m.actions?.length ? 'w-full sm:w-[85%]' : 'max-w-[85%]')}><div className={cx('rounded-lg px-4 py-2.5', m.role === 'user' ? 'bg-solid text-white' : m.ok === false ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-surface text-ink ring-1 ring-line')}>
               {m.agent_name && <div className="mb-1 text-xs font-semibold text-brand">{m.agent_name}</div>}
               {m.role === 'user' ? <><p className="whitespace-pre-wrap text-sm">{m.content}</p><SentFiles files={m.files} onError={setError} /></> : m.content ? <Markdown text={m.content} /> : <p className="text-sm text-muted">{m.doing ? `${m.doing}…` : 'Thinking…'}</p>}
               {m.at && !compact && <p className={cx('mt-1 text-2xs', m.role === 'user' ? 'text-white/60' : 'text-muted')}>{new Date(m.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
@@ -604,7 +651,7 @@ function ChatPageInner({ id }) {
               const dateText = chatDate(c.created_at || c.updated_at);
               const isThinking = Boolean(activeChatRuns.get(`convo:${c.id}`)?.busy);
               return (
-                <div key={c.id} className={cx('group flex items-center gap-1 rounded-lg pr-1', current === c.id ? 'bg-white shadow-sm ring-1 ring-line' : 'hover:bg-white/60')}>
+                <div key={c.id} className={cx('group flex items-center gap-1 rounded-lg pr-1', current === c.id ? 'bg-surface shadow-sm ring-1 ring-line' : 'hover:bg-surface/60')}>
                   <a href={`#/chat/${c.id}`} className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-sm" aria-current={current === c.id ? 'page' : undefined}>
                     <span
                       aria-hidden="true"
@@ -682,25 +729,25 @@ export function ChatLauncher({ hideOnPhone }) {
   return <ContextChat key={[session.me?.user?.id,session.entityId].join('/')} hideOnPhone={hideOnPhone}/>;
 }
 
+const LAST_CHAT = 'nectar:last-chat';
+
 function ContextChat({ hideOnPhone }) {
   const [task,setTask] = useState(null);
   const [reviewPlan,setReviewPlan] = useState(false);
   const [problem,setProblem] = useState(null);
   const [open, setOpen] = useState(false);
-  const [convo, setConvo] = useState(null);
+  const [convo, keepConvo] = useState(() => { try { return localStorage.getItem(LAST_CHAT); } catch { return null; } });
+  const setConvo = useCallback((id) => {
+    keepConvo(id);
+    try { if (id) localStorage.setItem(LAST_CHAT, id); else localStorage.removeItem(LAST_CHAT); } catch { /* private browsing */ }
+  }, []);
   const [cfg, setCfg] = useState(null);
-  // Following a link from the chat keeps the conversation. On a phone the panel steps aside to show
-  // the page, and Ask brings it back. Any other move to a new page starts a fresh one.
-  const following = useRef(false);
-  const state = useRef({});
-  state.current = { open };
+  // One conversation, whatever page you are on, until you press New (F-377). On a phone, following a
+  // link moves the panel aside to show the page, and Ask brings it back.
   useEffect(() => {
     const moved = () => {
-      const keep = following.current || state.current.open;
-      following.current = false;
       setTask(null);
       setReviewPlan(false);
-      if (!keep) setConvo(null);
     };
     window.addEventListener('hashchange', moved);
     return () => window.removeEventListener('hashchange', moved);
@@ -708,7 +755,6 @@ function ContextChat({ hideOnPhone }) {
   const followed = (e) => {
     const link = e.target.closest?.('a[href^="#/"]');
     if (!link || link.target === '_blank' || link.dataset.leave) return;
-    following.current = link.getAttribute('href') !== window.location.hash;
     if (window.innerWidth < 640) setOpen(false);
   };
   const load = useCallback(() => { setProblem(null); api.get('/api/hermes/config').then(setCfg).catch(setProblem); }, []);
@@ -720,24 +766,24 @@ function ContextChat({ hideOnPhone }) {
     };
     const ask = e => {
       setTask({page:'#/tasks',recordType:'task',recordId:e.detail});
-      setReviewPlan(false);setConvo(null);setOpen(true);
+      setReviewPlan(false);setOpen(true);
     };
     window.addEventListener('nectar:ask-task',ask);
     window.addEventListener('keydown', onKey);
     return () => {window.removeEventListener('keydown', onKey);window.removeEventListener('nectar:ask-task',ask);};
   }, []);
   useEffect(() => {
-    const review = () => {setReviewPlan(true);setConvo(null);setOpen(true);};
+    const review = () => {setReviewPlan(true);setOpen(true);};
     window.addEventListener('nectar:plan-review',review);
     return () => window.removeEventListener('nectar:plan-review',review);
   }, []);
   const keyboardOpen = useMobileKeyboardOpen();
-  const launch = () => { if (task) setConvo(null); setTask(null); setReviewPlan(false); setOpen(true); };
+  const launch = () => { setTask(null); setReviewPlan(false); setOpen(true); };
   return (
     <Fragment>
       {!open && !keyboardOpen && createPortal(
         <button type="button" onClick={launch} aria-label="Ask the assistant" title="Ask the assistant"
-          className={cx('fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 h-11 items-center justify-center gap-1.5 rounded-full rounded-br-md bg-ink px-4 text-sm font-semibold text-white shadow-float hover:bg-ink-soft lg:bottom-4 no-print', hideOnPhone ? 'hidden lg:flex' : 'flex')}>
+          className={cx('fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-3.5 z-30 h-11 items-center justify-center gap-1.5 rounded-full rounded-br-md bg-solid px-4 text-sm font-semibold text-white shadow-float hover:bg-solid-soft lg:bottom-4 no-print', hideOnPhone ? 'hidden lg:flex' : 'flex')}>
           <Glyph name="ai" filled className="!h-5 !w-5 text-brand-bright" />Ask
         </button>,
         document.body,
@@ -751,13 +797,13 @@ function ContextChat({ hideOnPhone }) {
             </div>
             <div className="flex items-center gap-1">
               {convo && <Button size="sm" onClick={() => setConvo(null)}>New</Button>}
-              <a data-leave="" href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:bg-white">Full page</a>
+              <a data-leave="" href={convo ? `#/chat/${convo}` : '#/chat'} onClick={() => setOpen(false)} className="whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium text-muted hover:bg-surface">Full page</a>
               <IconButton icon="close" label="Close chat" onClick={() => setOpen(false)} />
             </div>
           </div>
           {problem ? <ErrorNotice error={problem} onRetry={load}/> : !cfg ? <Loading /> : !cfg.agent && !cfg.connections?.length ? <NotSetUp /> : (
             <div className="min-h-0 flex-1">
-              <Conversation key={task?.recordId || "screen"} context={cfg.sendPageContext === false ? null : task} conversationId={convo} onConversation={setConvo} compact withContext={cfg.sendPageContext !== false} reviewPlan={reviewPlan} />
+              <Conversation key={task?.recordId || "screen"} context={cfg.sendPageContext === false ? null : task} conversationId={convo} onConversation={setConvo} onMissing={() => setConvo(null)} compact withContext={cfg.sendPageContext !== false} reviewPlan={reviewPlan} />
             </div>
           )}
         </section>, document.body
@@ -892,11 +938,11 @@ export function HermesSettings() {
         <ol className="list-decimal space-y-3 pl-5 text-sm">
           <li>
             Switch on Hermes's API server: add these lines to <code>~/.hermes/.env</code> (or a profile's <code>.env</code> in <code>~/.hermes/profiles/&lt;name&gt;/</code>, with its own port), then run <code>hermes gateway</code>.
-            <pre className="mt-2 overflow-x-auto rounded-lg bg-ink p-3 text-xs text-white">{setup.data?.env}</pre>
+            <pre className="mt-2 overflow-x-auto rounded-lg bg-solid p-3 text-xs text-white">{setup.data?.env}</pre>
           </li>
           <li>
             Give Hermes the NectarOS tools: add this to Hermes's <code>config.yaml</code>, using the app's automation token (<code>API_TOKEN</code> in the app server's <code>.env</code>), then restart Hermes.
-            <pre className="mt-2 overflow-x-auto rounded-lg bg-ink p-3 text-xs text-white">{setup.data?.mcp}</pre>
+            <pre className="mt-2 overflow-x-auto rounded-lg bg-solid p-3 text-xs text-white">{setup.data?.mcp}</pre>
           </li>
           <li>Add the Hermes address and the <code>API_SERVER_KEY</code> above, press <strong>Find my agents</strong> and pick one.</li>
           <li>Ask something from the <a className="font-medium underline" href="#/chat">Chat</a> page or the <strong>Ask</strong> button on any page.</li>

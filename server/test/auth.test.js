@@ -124,6 +124,14 @@ describe('per-entity access', () => {
     expect((await call('GET', '/api/brief')).status).toBe(401);
   });
 
+  it('keeps condition visits to properties the member can see', async () => {
+    const visit = (await call('POST', '/api/property-visits', { property_id: ids.houseA, visited_on: '2026-12-01', notes: 'Dry' }, 'owner')).body;
+    expect((await call('GET', '/api/property-visits', null, 'accountant')).body).toEqual([]);
+    expect((await call('GET', `/api/property-visits/${visit.id}`, null, 'accountant')).status).toBe(403);
+    expect((await call('POST', '/api/property-visits', { property_id: ids.houseB, visited_on: '2026-12-01' }, 'accountant')).status).toBe(403);
+    expect((await call('GET', '/api/property-visits', null, 'spouse')).body.map((v) => v.id)).toEqual([visit.id]);
+  });
+
   it('lets writers change their own entity only', async () => {
     const ok = await call('POST', '/api/ledger', { property_id: ids.houseA, date: '2026-02-01', amount: 5, category: 'Repairs' }, 'spouse');
     expect(ok.status).toBe(201);
@@ -146,7 +154,8 @@ describe('per-entity access', () => {
     expect((await call('POST', '/api/freeagent/invoices', { property_id: ids.houseA, items: [] }, 'spouse')).status).toBe(403);
     expect((await call('GET', `/api/freeagent/pnl?entity_id=${ids.company}`, null, 'spouse')).status).toBe(403);
     expect((await call('PATCH','/api/email/x',{following:true},'spouse')).status).toBe(403);
-    for (const path of ['/api/agent/activity/last-call','/api/agent/activity','/api/agent/activity/note','/api/agent/records','/api/email/compose','/api/recipes/project-description','/api/recipes/email-template','/api/feedback/complete']) {
+    expect((await call('GET','/api/viewings/x/reply',null,'spouse')).status).toBe(403);
+    for (const path of ['/api/viewings/x/reply/write','/api/agent/activity/last-call','/api/agent/activity','/api/agent/activity/note','/api/agent/records','/api/email/compose','/api/recipes/project-description','/api/recipes/email-template','/api/feedback/complete']) {
       expect((await call('POST',path,{},'spouse')).status).toBe(403);
     }
     expect((await call("GET","/api/email/property-options",null,"spouse")).status).toBe(403);
@@ -397,6 +406,10 @@ describe('per-entity access', () => {
     expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.todayCards).toEqual(todayCards);
     expect((await call('GET','/api/auth/me',null,'spouse')).body.preferences.todayCards).toBeUndefined();
     expect((await call('PATCH','/api/auth/preferences',{todayCards:{...todayCards,hidden:[{}]}},'owner')).status).toBe(400);
+    const more={...todayCards,removed:[],reports:['finance:months','custom:r1'],order:['weekly','finance:months']};
+    await call('PATCH','/api/auth/preferences',{todayCards:more},'owner');
+    expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.todayCards).toEqual(more);
+    expect((await call('PATCH','/api/auth/preferences',{todayCards:{...more,reports:'finance:months'}},'owner')).status).toBe(400);
   });
 
   it('snoozes pending decisions for Today only and respects expiry and access', async () => {
@@ -417,6 +430,33 @@ describe('per-entity access', () => {
     expect((await call('POST',path+'/decide',{decision:'reject'},'owner')).status).toBe(200);
     expect(await read()).toBeUndefined();
     expect((await patch(until)).status).toBe(409);
+  });
+
+  it('only an owner in person can open or use the Action window', async () => {
+    const item = (await call('POST','/api/approvals',{title:'Check draft',payload:{note:'Hello'}},'owner')).body;
+    const path = '/api/approvals/'+item.id;
+    for (const who of ['spouse','automation-secret']) {
+      expect((await call('GET',path+'/form',null,who)).status).toBe(403);
+      expect((await call('POST',path+'/form/suggest',{},who)).status).toBe(403);
+      expect((await call('POST',path+'/decide',{decision:'approve',form:{outcome:'approve'}},who)).status).toBe(403);
+    }
+    expect((await call('GET',path+'/form',null,'owner')).body.outcomes[0].fields[0]).toMatchObject({key:'note',value:'Hello'});
+    expect((await call('POST',path+'/decide',{decision:'approve',form:{outcome:'approve',values:{note:'Hi'}}},'owner')).body).toMatchObject({status:'approved',payload:{note:'Hi'}});
+  });
+
+  it('gives out only the names of records that person can open', async () => {
+    await db.query("INSERT INTO recipes (id, slug, name) VALUES ('names-recipe', 'names-recipe', 'Rent chaser')");
+    const hidden = (await call('POST','/api/entities',{name:'Private Holdings Ltd',kind:'ltd_company'},'owner')).body.id;
+    const owner = (await call('GET','/api/record-names',null,'owner')).body;
+    const spouse = (await call('GET','/api/record-names',null,'spouse')).body;
+    expect(owner.some(r=>r.type==='recipe')).toBe(true);
+    expect(spouse.filter(r=>['recipe','deal'].includes(r.type))).toEqual([]);
+    for (const [path,type] of [['entities','entity'],['properties','property'],['projects','project']]) {
+      const open = (await call('GET','/api/'+path,null,'spouse')).body.map(r=>r.id).sort();
+      expect(spouse.filter(r=>r.type===type).map(r=>r.id).sort()).toEqual(open);
+    }
+    expect(owner.map(r=>r.id)).toContain(hidden);
+    expect(spouse.map(r=>r.id)).not.toContain(hidden);
   });
 
   it('stores per-account mobile nav preferences independently and validates input', async () => {
@@ -448,7 +488,7 @@ describe('per-entity access', () => {
 
   it('saves how the app looks to each person, and only known kinds of choice', async () => {
     const save = (appearance, who = 'accountant') => call('PATCH', '/api/auth/preferences', { appearance }, who);
-    expect((await save({ accent: 'blue', background: false, extra: 'x' })).body.preferences.appearance).toEqual({ accent: 'blue', background: false });
+    expect((await save({ accent: 'blue', background: false, page: 'sunrise', motion: true, extra: 'x' })).body.preferences.appearance).toEqual({ accent: 'blue', background: false, page: 'sunrise', motion: true });
     expect((await call('GET', '/api/auth/me', null, 'owner')).body.preferences.appearance).toBeUndefined();
     for (const bad of [{ accent: 'red;}' }, { font: 4 }, [], 'blue']) expect((await save(bad)).status).toBe(400);
     expect((await save(null)).body.preferences.appearance).toBeUndefined();

@@ -16,24 +16,35 @@ something, copy the nearest existing screen, then add the rule here.
 
 ## Colour
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `brand-bright` | `#FF7A59` | Main buttons, logo, active item on the dark sidebar. Dark text only: white on it is 2.6:1 |
-| `brand` | `#C2410C` | Links, selected tab, focus ring, progress. 5.2:1 on white |
-| `brand-soft` | `#FFF0EA` | Behind a selected chip or row |
-| `ink` | `#11161C` | Text, dark boxes |
-| `menu`, `menu-soft` | `#11161C`, `#1A222B` | The sidebar and phone header only |
-| `muted` | `#64707D` | Labels, help text |
-| `line` | `#E6EAF0` | Borders |
-| `paper` | `#F7F8FA` | Page background, hover |
-| emerald | 600–800, soft 50 | Good: done, on target, money in, OK. Never orange |
-| amber | 700–900, soft 50 | Look at this: late, an issue, waiting for you |
-| rose | 600–800, soft 50 | Bad or permanent: overdue, over budget, Delete |
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `brand-bright` | `#FF7A59` | same | Main buttons, active item on the dark sidebar. Text on it is always `onbright` `#11161C`: white is 2.6:1 |
+| `brand` | `#C2410C` | `#FF7A59` | Text on a `brand` fill is `text-surface`. Links, selected tab, focus ring, progress. 5.2:1 on white |
+| `brand-soft` | `#FFF0EA` | `#3A2019` | Behind a selected chip or row |
+| `ink` | `#11161C` | `#E8ECF0` | Text |
+| `surface` | `#FFFFFF` | `#171D25` | Cards, fields, menus. Never `bg-white` ✓ |
+| `solid` | `#11161C` | `#33404F` | Dark boxes with white text: tooltips, your own messages. Never `bg-ink` ✓ |
+| `menu`, `menu-soft` | `#11161C`, `#1A222B` | same | The sidebar and phone header only |
+| `muted` | `#64707D` | `#9CA8B5` | Labels, help text |
+| `line` | `#E6EAF0` | `#2B3541` | Borders |
+| `paper` | `#F7F8FA` | `#0E1318` | Page background, hover |
+| emerald | text 700–800, fill 600, soft 50 | swaps | Good: done, on target, money in, OK. Never orange |
+| amber | text 700–900, fill 500, soft 50 | swaps | Look at this: late, an issue, waiting for you |
+| rose | text 700–800, fill 600, soft 50 | swaps | Bad or permanent: overdue, over budget, Delete |
 
-Those are the defaults. Settings › Appearance can change the key colour, the menu colour, the font and the
-text size, so use the tokens, never a hex value, and add choices only in `src/lib/appearance.js`, where a
+Dark mode swaps the values in `src/lib/themeColours.js`, so name a colour once and never write a dark version.
+For status hues the ends swap (50 with 950, 700 with 300) and 400–600 stay, so text is never 400–600 and white
+text only goes on 500 or 600. Charts take their colours from `src/lib/chartColours.js`. Printed pages are always
+light. The plan drawing, map markers and photos keep their own colours.
+
+Those are the defaults. Settings › Appearance can change light or dark, the key colour, the menu colour, the font, the
+text size and the page background, so use the tokens, never a hex value, and add choices only in `src/lib/appearance.js`, where a
 test checks each one is readable. In CSS that cannot use a class, write `rgb(var(--brand))`. Chart colours
 stay fixed: there orange means money out.
+
+Colour schemes (`SCHEMES` in the same file) set the key and menu colours together: Classic (orange, ink) and
+Plum (plum, plum). The logo is a honey-coloured honeycomb building on plum `#3A1549`, and keeps its own colours in
+every scheme. Honey is for the logo only: in the app, amber means "look at this".
 
 Never show a state by colour alone; say it in words too. Entity colours come from the `entity_colors` list.
 
@@ -215,8 +226,8 @@ Orange. Underlined inside a sentence; on their own, underlined on hover.
 
 ## Charts
 
-- Money in `#0B7A5E`, costs `#C2410C`. Other series use `REPORT_PALETTE` in order; both are checked
-  for colour blindness. One hue from light to dark for low to high.
+- Money in `CHART.in`, costs `CHART.out`. Other series use `SERIES` in order, all from
+  `src/lib/chartColours.js` and checked for colour blindness in light and dark. One hue from light to dark for low to high.
 - Two or more series need a legend. Every chart has a tooltip. Never two y-axes.
 
 ## Before you finish a screen

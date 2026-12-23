@@ -1,12 +1,13 @@
 import EventLink from '../components/EventLink.jsx';
 // Reusable Kanban task board for single-project (ProjectPage) or multi-project (TasksPage) views.
 import { useState } from 'react';
-import { cx, IconButton, Picker, Glyph } from '../../components/ui.jsx';
+import { cx, IconButton, Glyph } from '../../components/ui.jsx';
 import { groupBy, priorities, states, statusOf, statusTone } from '../../lib/taskWorkspace.js';
+import { StatusBox } from './TaskField.jsx';
 import { dayMonth, daysUntil, initials } from '../format.js';
 
 const FLAGS = {
-  urgent: 'text-rose-600',
+  urgent: 'text-rose-700',
   high: 'text-amber-700',
   normal: 'text-sky-700',
   low: 'text-muted',
@@ -24,6 +25,7 @@ export default function TaskBoard({
   tasks = [],
   allTasks = tasks,
   projectById = new Map(),
+  propertyById = new Map(),
   people = new Map(),
   canWriteProject = () => false,
   busy = false,
@@ -54,7 +56,7 @@ export default function TaskBoard({
               if (dragged) onStatusChange?.(dragged, key);
               setDragId(null);
             }}
-            className={cx('min-h-32 rounded-lg bg-black/[.035] p-2', dragId && 'ring-1 ring-brand/25')}
+            className={cx('min-h-32 rounded-lg bg-ink/[.05] p-2', dragId && 'ring-1 ring-brand/25')}
           >
             <div className="mb-2 flex items-center gap-2 p-1">
               <h2 className={cx('rounded-md px-2 py-1 text-xs font-semibold', statusTone[key])}>{label}</h2>
@@ -81,8 +83,10 @@ export default function TaskBoard({
                   className="panel mb-2 p-3 hover:border-brand/50"
                 >
                   <button type="button" className="block w-full space-y-2 text-left" onClick={() => onTaskClick?.(t)}>
-                    <span className="block truncate text-xs text-muted">
-                      {byId.get(t.parent_id)?.name || t.stage || project?.name}
+                    <span className="block break-words text-xs text-muted">
+                      {(projectById.size > 1
+                        ? [project?.name, propertyById.get(project?.property_id)?.name, byId.get(t.parent_id)?.name]
+                        : [byId.get(t.parent_id)?.name || t.stage || project?.name]).filter(Boolean).join(' · ')}
                     </span>
                     <span className="block break-words text-sm font-semibold">{t.name}</span>
                     <span className="inline-flex flex-wrap items-center gap-1 text-2xs font-normal text-muted">
@@ -122,19 +126,7 @@ export default function TaskBoard({
                     </span>
                     <div className="flex items-center gap-1">
                       {renderTaskMenu?.(t, project)}
-                      <Picker look="bare"
-                        aria-label={`Status of ${t.name}`}
-                        disabled={busy || !writable}
-                        className={cx('max-w-full rounded-md px-1.5 py-1 text-xs font-semibold', statusTone[statusOf(t)])}
-                        value={statusOf(t)}
-                        onChange={(e) => onStatusChange?.(t, e.target.value)}
-                      >
-                        {Object.entries(states).map(([sKey, sLabel]) => (
-                          <option className="bg-white text-ink" key={sKey} value={sKey}>
-                            {sLabel}
-                          </option>
-                        ))}
-                      </Picker>
+                      <StatusBox task={t} disabled={busy || !writable} onChange={(next) => onStatusChange?.(t, next)} />
                     </div>
                   </div>
                 </article>

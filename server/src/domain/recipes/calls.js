@@ -6,21 +6,16 @@ import { chatJson } from '../ai.js';
 import { audit } from '../audit.js';
 import { badRequest, notFound } from '../errors.js';
 import { newId } from '../ids.js';
-import { sourceTask } from '../sourceTask.js';
+import { normalizePhone } from '../phone.js';
 import { ownerOn } from '../records.js';
+import { sourceTask } from '../sourceTask.js';
 import { templateOfType, projectFromTemplate } from '../projects.js';
 import { setting } from '../settings.js';
 import { optOutIn, parseTranscriptMessages } from './transcript.js';
+import { recordingOf } from './recordings.js';
 import { buildDisclosure, checkSafetyGate, resolveOwnerName, writeRecipeAudit } from './safety.js';
 
-export function normalizePhone(phone) {
-  if (!phone) return '';
-  let s = String(phone).trim().replace(/[\s\-().]/g, '');
-  if (!s) return '';
-  if (s.startsWith('0044')) s = `+44${s.slice(4)}`;
-  else if (/^0[12378]\d{8,9}$/.test(s)) s = `+44${s.slice(1)}`;
-  return s;
-}
+export { normalizePhone };
 
 const DNC_TRANSCRIPT_REGEX = /\b(do not call|don't call me|stop calling|remove me from your list|take me off your list|never call)\b/i;
 
@@ -105,7 +100,7 @@ export async function queueCall(db,result,{phone,contactId,propertyId,dealId=nul
       contact_id=coalesce(call_records.contact_id,excluded.contact_id),property_id=coalesce(call_records.property_id,excluded.property_id),
       deal_id=coalesce(call_records.deal_id,excluded.deal_id),company_id=coalesce(call_records.company_id,excluded.company_id),
       initiated_by=coalesce(call_records.initiated_by,excluded.initiated_by),assistant_name=coalesce(call_records.assistant_name,excluded.assistant_name)
-    RETURNING *`,[newId(),result.provider || 'vapi',result.providerCallId,phone,contactId || null,
+    RETURNING *`,[newId(),result.provider || 'vapi',result.providerCallId,normalizePhone(phone) || null,contactId || null,
       propertyId || null,dealId || null,companyId || null,initiatedBy || null,assistantName || null,runId || null,stepRunId || null,now]);
   return rows[0];
 }
@@ -1184,7 +1179,7 @@ export function parseVapiCallPayload(call = {}, { assistantMap = new Map(), phon
     ? call.analysis.structuredData
     : null;
   const status = mapVapiStatus(call);
-  const recordingUrl = call.recordingUrl || call.artifact?.recordingUrl || null;
+  const recordingUrl = recordingOf(call);
 
   return {
     provider: 'vapi',
@@ -1320,6 +1315,8 @@ export async function syncVapiCalls(
       : null;
 
     if (existing) {
+      // Its recording was cleared here when its time was up: a sync must not bring it back.
+      if (!existing.recording_url && existing.recording_expires_at && Date.parse(existing.recording_expires_at) <= now.getTime()) parsed.recordingUrl = null;
       const existingHasTranscript = Array.isArray(existing.transcript) && existing.transcript.length > 0;
       const shouldUpdateBody = existing.status === 'queued'
         || (!existingHasTranscript && parsed.transcript.length > 0)

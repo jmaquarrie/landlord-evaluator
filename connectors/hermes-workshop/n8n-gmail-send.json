@@ -1,0 +1,349 @@
+{
+  "name": "NectarOS · Send approved emails with Gmail",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "nodes": [
+    {
+      "name": "Every minute",
+      "id": "c2b91f10-4b22-4a8e-9c01-333333333300",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Which Gmail account",
+      "id": "c2b91f10-4b22-4a8e-9c01-333333333301",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {}
+      }
+    },
+    {
+      "name": "Collect approved emails",
+      "id": "c2b91f10-4b22-4a8e-9c01-333333333302",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.NECTAROS_URL || 'http://127.0.0.1:8787') + '/api/email/outbox/claim' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "value": "n8n"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ mailbox: $json.emailAddress }) }}",
+        "options": {}
+      }
+    },
+    {
+      "name": "One item per email",
+      "id": "c2b91f10-4b22-4a8e-9c01-333333333303",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return ($input.first().json.emails || []).map(email => ({json: email, pairedItem: {item: 0}}));"
+      }
+    },
+    {
+      "name": "Find the conversation",
+      "id": "c2b91f10-4b22-4a8e-9c01-333333333304",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "=https://gmail.googleapis.com/gmail/v1/users/{{ $('Which Gmail account').first().json.emailAddress }}/messages",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ 'rfc822msgid:' + String($json.inReplyTo || 'new-email@nectaros.invalid').replace(/[<>\\s]/g, '') }}"
+            },
+            {
+              "name": "maxResults",
+              "value": "1"
+            }
+          ]
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {}
+      }
+    },
+    {
+      "name": "Write the email",
+      "id": "c2b91f10-4b22-4a8e-9c01-333333333305",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Builds the email: plain text, with an HTML copy beside it when the account has an HTML signature\n// in NectarOS. In a reply, In-Reply-To and the conversation keep it in the same thread.\nconst mails = $('One item per email').all();\nconst clean = v => String(v || '').replace(/[\\r\\n]+/g, ' ').trim();\nconst word = v => {\n  if (/^[\\x20-\\x7e]*$/.test(v) && !v.includes('=?')) return v;\n  const parts = [''];\n  for (const c of v) {\n    if (Buffer.byteLength(parts[parts.length - 1] + c) > 42) parts.push('');\n    parts[parts.length - 1] += c;\n  }\n  return parts.map(p => '=?UTF-8?B?' + Buffer.from(p).toString('base64') + '?=').join('\\r\\n ');\n};\nconst part = (type, text) => ['Content-Type: ' + type + '; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',\n  (Buffer.from(String(text || '').replace(/\\r?\\n/g, '\\r\\n')).toString('base64').match(/.{1,76}/g) || []).join('\\r\\n')];\nreturn $input.all().map((found, i) => {\n  const m = mails[i].json;\n  const parent = clean(m.inReplyTo);\n  const to = String(m.to || '').match(/[^\\s<>,;\"]+@[^\\s<>,;\"]+/g) || [];\n  const edge = 'nectaros_' + clean(m.approval_id).replace(/[^A-Za-z0-9]/g, '') + '_part';\n  const mime = [\n    'From: ' + clean(m.from), 'To: ' + to.join(',\\r\\n '), 'Subject: ' + word(clean(m.subject)),\n    ...(parent ? ['In-Reply-To: ' + parent, 'References: ' + parent] : []),\n    'MIME-Version: 1.0',\n    ...(m.html ? ['Content-Type: multipart/alternative; boundary=\"' + edge + '\"', '',\n      '--' + edge, ...part('text/plain', m.body), '--' + edge, ...part('text/html', m.html), '--' + edge + '--', '']\n      : part('text/plain', m.body)),\n  ].join('\\r\\n');\n  const threadId = parent ? found.json.messages?.[0]?.threadId : undefined;\n  const raw = Buffer.from(mime).toString('base64').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');\n  return {json: {raw, ...(threadId ? {threadId} : {})}, pairedItem: {item: i}};\n});"
+      }
+    },
+    {
+      "name": "Send email",
+      "id": "c2b91f10-4b22-4a8e-9c01-333333333306",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "=https://gmail.googleapis.com/gmail/v1/users/{{ $('Which Gmail account').first().json.emailAddress }}/messages/send",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {}
+      }
+    },
+    {
+      "name": "Read its message ID",
+      "id": "c2b91f10-4b22-4a8e-9c01-333333333307",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -100
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "parameters": {
+        "url": "=https://gmail.googleapis.com/gmail/v1/users/{{ $('Which Gmail account').first().json.emailAddress }}/messages/{{ $json.id }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "metadata"
+            },
+            {
+              "name": "metadataHeaders",
+              "value": "Message-ID"
+            }
+          ]
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {}
+      }
+    },
+    {
+      "name": "Report sent",
+      "id": "c2b91f10-4b22-4a8e-9c01-333333333308",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        -100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.NECTAROS_URL || 'http://127.0.0.1:8787') + '/api/approvals/' + $('One item per email').item.json.approval_id + '/complete' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "value": "n8n"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ok: true, result: { sent: true, mailbox: $('Which Gmail account').first().json.emailAddress, threadId: $('Send email').item.json.threadId, rfcMessageId: ($json.payload?.headers || []).find(h => h.name.toLowerCase() === 'message-id')?.value || '' } }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    },
+    {
+      "name": "Report failed",
+      "id": "c2b91f10-4b22-4a8e-9c01-333333333309",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.NECTAROS_URL || 'http://127.0.0.1:8787') + '/api/approvals/' + $('One item per email').item.json.approval_id + '/complete' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Actor",
+              "value": "n8n"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ok: false, result: { error: String($json.error?.message || $json.error || 'Gmail could not send it').slice(0, 300) } }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Every minute": {
+      "main": [
+        [
+          {
+            "node": "Which Gmail account",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which Gmail account": {
+      "main": [
+        [
+          {
+            "node": "Collect approved emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect approved emails": {
+      "main": [
+        [
+          {
+            "node": "One item per email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per email": {
+      "main": [
+        [
+          {
+            "node": "Find the conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find the conversation": {
+      "main": [
+        [
+          {
+            "node": "Write the email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the email": {
+      "main": [
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email": {
+      "main": [
+        [
+          {
+            "node": "Read its message ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read its message ID": {
+      "main": [
+        [
+          {
+            "node": "Report sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

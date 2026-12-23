@@ -95,12 +95,14 @@ export async function pdfToText(bytes) {
   const { getDocumentProxy } = await import('unpdf');
   const pdf = await getDocumentProxy(new Uint8Array(bytes));
   const pages = [];
-  for (let i = 1; i <= pdf.numPages; i++) {
+  // Files arrive by email from anyone, so a made-up one must not tie up the server.
+  let left = 200000;
+  for (let i = 1; i <= Math.min(pdf.numPages, 500) && left > 0; i++) {
     const page = await pdf.getPage(i);
     const { items } = await page.getTextContent();
     const rows = [];
     for (const it of items) {
-      if (!it.str || !it.str.trim()) continue;
+      if (!it.str || !it.str.trim() || (left -= 1) < 0) continue;
       const x = it.transform[4];
       const y = it.transform[5];
       let row = rows.find((r) => Math.abs(r.y - y) <= 2.5);

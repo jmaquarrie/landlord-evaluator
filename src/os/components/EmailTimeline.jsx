@@ -16,7 +16,7 @@ function Message({ message, selected, newest, children, attachments }) {
   const sender = message.from_name || message.from_address;
   return (
     <li className="relative min-w-0">
-      <span aria-hidden="true" className={cx('absolute -left-[22px] top-5 h-3 w-3 rounded-full border-2 border-white ring-1',
+      <span aria-hidden="true" className={cx('absolute -left-[22px] top-5 h-3 w-3 rounded-full border-2 border-surface ring-1',
         outgoing ? 'bg-brand ring-brand' : 'bg-slate-400 ring-slate-400')} />
       <Card>
         <button type="button" aria-expanded={expanded} aria-controls={panelId}

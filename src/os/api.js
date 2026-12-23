@@ -104,13 +104,32 @@ export function openAttachment(att) {
 
 /** The contents of an attachment, for showing a photo on the page. */
 export const fileBlob = (id) => blobAt(`/api/attachments/file/${id}`);
-async function blobAt(path) {
+async function fileAt(path) {
   const cfg = getServerConfig();
   const res = await fetch(`${apiBase(cfg.url)}${path}`, {
     headers: cfg.token ? { authorization: `Bearer ${cfg.token}` } : {},
   });
-  if (!res.ok) throw new ApiError(res.status, 'Could not open the file');
-  return res.blob();
+  if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => null))?.error || 'Could not open the file');
+  return { blob: await res.blob(), name: nameOf(res) };
+}
+/** A call's recording, fetched through the server, which holds the Vapi key. */
+export const recordingBlob = (id) => blobAt(`/api/calls/${encodeURIComponent(id)}/recording`);
+const blobAt = async (path) => (await fileAt(path)).blob;
+// Only these open in a tab. A web page or drawing opened from here would run as the app, with your
+// sign-in, so anything else is saved instead.
+const OPENS = /^(application\/pdf|image\/(png|jpe?g|gif|webp|avif|heic|heif|bmp|tiff)|text\/plain|audio\/[\w.+-]+|video\/[\w.+-]+)$/;
+const nameOf = (res) => {
+  const head = res.headers.get('content-disposition') || '';
+  const name = /filename\*=UTF-8''([^;]+)/.exec(head)?.[1];
+  return name ? decodeURIComponent(name) : /filename="([^"]+)"/.exec(head)?.[1] || null;
+};
+function saveAs(url, name) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
 }
 
 /** Asks the server to make a file, then saves it under the name the server gives it. */
@@ -124,21 +143,17 @@ export async function saveFile(path, body, fallback) {
     });
   } catch { throw new ApiError(0, 'Could not reach the server. Try again.'); }
   if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => null))?.error || 'Could not make the file');
-  const name = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get('content-disposition') || '')?.[1];
   const url = URL.createObjectURL(await res.blob());
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name ? decodeURIComponent(name) : fallback;
-  document.body.append(a);
-  a.click();
-  a.remove();
+  saveAs(url, nameOf(res) || fallback);
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 /** Opens a file the server serves (PDF, photo) in a new tab, sending the sign-in token. */
 export async function openFile(path) {
-  const url = URL.createObjectURL(await blobAt(path));
-  window.open(url, '_blank', 'noopener');
+  const { blob, name } = await fileAt(path);
+  const url = URL.createObjectURL(blob);
+  if (OPENS.test(blob.type.split(';')[0])) window.open(url, '_blank', 'noopener');
+  else saveAs(url, name || 'file');
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 

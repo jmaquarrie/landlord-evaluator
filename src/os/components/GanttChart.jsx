@@ -10,6 +10,7 @@
 //  - Settings popover: highlight critical path (CPM), toggle dependency arrows/bar labels,
 //    and configure left-hand columns
 //  - Full-screen mode (Esc to exit) and Day / Week / Month zoom scales.
+import { useKeptSet } from '../../lib/remembered.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Info, Segmented, Tag, Toggle, cx, IconButton, TextButton, Caret, Chip, Glyph } from '../../components/ui.jsx';
@@ -34,19 +35,20 @@ import { useDragSort } from '../useDragSort.js';
 import { rankOf, reorderRanks } from '../../lib/reorder.js';
 import { outline, priorities, states, statusOf } from '../../lib/taskWorkspace.js';
 import { dayMonth, daysUntil, initials, todayIso } from '../format.js';
+import { CHART, SERIES } from '../../lib/chartColours.js';
 
 const ROW_HEIGHT = 40;
 const GROUP_ROW_HEIGHT = 34;
 const HEADER_HEIGHT = 54;
 const BLANK_HEIGHT = ROW_HEIGHT * 2;
-const ROW_HINT = 'pointer-events-none sticky left-3 md:left-[calc(var(--pane)+12px)] top-1/2 hidden -translate-y-1/2 rounded-md bg-white/90 px-2 py-0.5 text-2xs font-medium text-brand shadow-sm ring-1 ring-brand/20 group-hover/row:inline-block';
+const ROW_HINT = 'pointer-events-none sticky left-3 md:left-[calc(var(--pane)+12px)] top-1/2 hidden -translate-y-1/2 rounded-md bg-surface/90 px-2 py-0.5 text-2xs font-medium text-brand shadow-sm ring-1 ring-brand/20 group-hover/row:inline-block';
 const DRAG_THRESHOLD_PX = 4;
 
 const STATUS_BAR_CLS = {
   done: 'bg-emerald-600/90 text-white border-emerald-700/40',
-  active: 'bg-brand text-white border-brand/40',
+  active: 'bg-brand text-surface border-brand/40',
   waiting: 'bg-amber-500 text-white border-amber-600/40',
-  todo: 'bg-ink/85 text-white border-ink/40',
+  todo: 'bg-solid/85 text-white border-solid/40',
 };
 
 const STATUS_BADGE_CLS = {
@@ -57,7 +59,7 @@ const STATUS_BADGE_CLS = {
 };
 
 const PRIORITY_TONE = {
-  urgent: 'text-rose-600 font-semibold',
+  urgent: 'text-rose-700 font-semibold',
   high: 'text-amber-700 font-medium',
   normal: 'text-muted',
   low: 'text-muted/70',
@@ -94,7 +96,7 @@ export default function GanttChart({
   const [settings, setSettings] = useState(() => loadGanttSettings());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [fullScreen, setFullScreen] = useState(false);
-  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set());
+  const [collapsedGroups, setCollapsedGroups] = useKeptSet('gantt:closedProjects');
   const [dragState, setDragState] = useState(null); // { type:'move'|'resize-start'|'resize-end', task, startX, deltaDays, moved }
   const [connectState, setConnectState] = useState(null); // { sourceTask, sourceEnd:'start'|'end', x1, y1, curX, curY, hoverTaskId }
   const [selectedEdge, setSelectedEdge] = useState(null); // { predId, succId, predName, succName, canWrite }
@@ -796,14 +798,14 @@ export default function GanttChart({
   const chartContent = (
     <div
       className={cx(
-        'flex flex-col bg-white',
+        'flex flex-col bg-surface',
         fullScreen
           ? 'fixed inset-0 z-[60] h-[100dvh] w-screen'
           : 'overflow-hidden rounded-xl border border-line shadow-card',
       )}
     >
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
           <Segmented
             size="sm"
@@ -1056,7 +1058,7 @@ export default function GanttChart({
             <div className="relative flex" style={{ height: totalBodyHeight }}>
               {/* Left sticky table body */}
               <div
-                className="relative md:sticky md:left-0 z-20 shrink-0 border-r border-line bg-white shadow-[2px_0_6px_-4px_rgba(15,26,22,0.16)]"
+                className="relative md:sticky md:left-0 z-20 shrink-0 border-r border-line bg-surface shadow-[2px_0_6px_-4px_rgba(15,26,22,0.16)]"
                 style={{ width: leftPaneWidth, height: totalBodyHeight }}
               >
                 {dropSlot && (
@@ -1085,8 +1087,8 @@ export default function GanttChart({
                       className={cx(
                         'absolute inset-x-0 flex items-center border-b border-line/70',
                         draggedIds.has(row.id)
-                          ? 'z-10 bg-white/95 shadow-float ring-1 ring-brand'
-                          : cx('bg-white hover:bg-[#fbfcfd]', rowDrag && 'transition-[top] duration-150'),
+                          ? 'z-10 bg-surface/95 shadow-float ring-1 ring-brand'
+                          : cx('bg-surface hover:bg-paper', rowDrag && 'transition-[top] duration-150'),
                       )}
                       style={{ top: row.y, height: row.height }}
                     >
@@ -1118,7 +1120,7 @@ export default function GanttChart({
               {/* Right timeline grid + bars + SVG dependency layer */}
               <div
                 ref={timelineBodyRef}
-                className="relative isolate shrink-0 bg-white"
+                className="relative isolate shrink-0 bg-surface"
                 style={{ width: timelineWidth, height: totalBodyHeight, '--pane': `${leftPaneWidth}px` }}
                 onClick={() => setSelectedEdge(null)}
               >
@@ -1205,20 +1207,20 @@ export default function GanttChart({
                 >
                   <defs>
                     <marker id="gantt-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-                      <path d="M0,1 L7,4 L0,7 z" fill="#64748b" />
+                      <path d="M0,1 L7,4 L0,7 z" fill={SERIES[8]} />
                     </marker>
                     <marker id="gantt-arrow-critical" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
                       <path d="M0,1 L7,4 L0,7 z" fill="#e11d48" />
                     </marker>
                     <marker id="gantt-arrow-active" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-                      <path d="M0,1 L7,4 L0,7 z" fill="#C2410C" />
+                      <path d="M0,1 L7,4 L0,7 z" fill={CHART.out} />
                     </marker>
                   </defs>
 
                   {dependencyEdges.map((edge) => {
                     const isSelected = selectedEdge?.predId === edge.predId && selectedEdge?.succId === edge.succId;
                     const isCritical = settings.showCriticalPath && edge.critical;
-                    const stroke = isSelected ? '#C2410C' : isCritical ? '#e11d48' : '#94a3b8';
+                    const stroke = isSelected ? CHART.out : isCritical ? '#e11d48' : SERIES[8];
                     const marker = isSelected
                       ? 'url(#gantt-arrow-active)'
                       : isCritical
@@ -1261,7 +1263,7 @@ export default function GanttChart({
                     <path
                       d={`M ${connectState.x1} ${connectState.y1} C ${connectState.x1 + (connectState.sourceEnd === 'end' ? 40 : -40)} ${connectState.y1}, ${connectState.curX + (connectState.sourceEnd === 'end' ? -40 : 40)} ${connectState.curY}, ${connectState.curX} ${connectState.curY}`}
                       fill="none"
-                      stroke={connectPreview && !connectPreview.ok ? '#e11d48' : '#C2410C'}
+                      stroke={connectPreview && !connectPreview.ok ? '#e11d48' : CHART.out}
                       strokeWidth="2"
                       strokeDasharray="5 3"
                       markerEnd={connectPreview && !connectPreview.ok ? 'url(#gantt-arrow-critical)' : 'url(#gantt-arrow-active)'}
@@ -1346,7 +1348,7 @@ export default function GanttChart({
                           title="Drag to another task this waits on"
                           onPointerDown={(e) => startDependencyDrag(e, row.task, project, 'start', bar)}
                           className={cx(
-                            'absolute -left-2.5 top-1/2 z-30 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-brand bg-white shadow-sm transition',
+                            'absolute -left-2.5 top-1/2 z-30 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-brand bg-surface shadow-sm transition',
                             connectState
                               ? 'scale-100 opacity-100'
                               : 'scale-90 opacity-0 group-hover/bar:scale-100 group-hover/bar:opacity-100 hover:!bg-brand',
@@ -1362,7 +1364,7 @@ export default function GanttChart({
                           title="Drag to another task that depends on this"
                           onPointerDown={(e) => startDependencyDrag(e, row.task, project, 'end', bar)}
                           className={cx(
-                            'absolute -right-2.5 top-1/2 z-30 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-brand bg-white shadow-sm transition',
+                            'absolute -right-2.5 top-1/2 z-30 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-brand bg-surface shadow-sm transition',
                             connectState
                               ? 'scale-100 opacity-100'
                               : 'scale-90 opacity-0 group-hover/bar:scale-100 group-hover/bar:opacity-100 hover:!bg-brand',
@@ -1372,7 +1374,7 @@ export default function GanttChart({
 
                       {/* Floating date tooltip while moving/resizing */}
                       {isDragging && (
-                        <div className="pointer-events-none absolute -top-7 left-1/2 z-40 -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-0.5 text-2xs font-semibold text-white shadow-float tabular-nums">
+                        <div className="pointer-events-none absolute -top-7 left-1/2 z-40 -translate-x-1/2 whitespace-nowrap rounded-md bg-solid px-2 py-0.5 text-2xs font-semibold text-white shadow-float tabular-nums">
                           {formatShortRange(bar.span.start, bar.span.end)} ({bar.span.durationDays}d)
                         </div>
                       )}

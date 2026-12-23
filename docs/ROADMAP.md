@@ -4,6 +4,7 @@ Five phases, each useful on its own. Work top to bottom; one PR per item where p
 Tick items in the same PR that delivers them. Full reasoning: `docs/DESIGN.md`.
 
 - [x] [Read-only access for outside AI agents](MCP.md) on its own port, with a key for each agent (`server/src/mcp`, migration 066).
+- [x] Call recordings play in Calls: NectarOS fetches them from Vapi with its key (F-389, `recipes/recordings.js`). Recipe calls and texts convert 07 numbers to +44 (`phone.js`), and calls with no saved assistant send a model. Archive sits beside Actions on a computer (F-390).
 - [x] Vapi calls work without a public address: NectarOS fetches each result itself (`collectFinishedCalls`).
 - [ ] Put that port online through a tunnel, and check nothing else is reachable. Script ready: `deploy/setup-mcp-tunnel.sh`.
 - [x] Approving a call rings the contact (`callRequests.js`), from Ask, Today, the bell or Telegram. History › Logs shows the last 24 hours of app, server, background and outside activity (`logs.js`, migration 065). On phones, page buttons sit under the tabs.
@@ -312,7 +313,22 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] F-361, F-362. Settings › Appearance: colours, font, text size, menus and a moving background (`src/lib/appearance.js`).
 - [x] The daily call limit for each contact applies to automated recipes only.
 
-[Owner checks for F-311–F-362](DEC22-UAT.md)
+- [x] F-363–F-376. An Action window for every waiting decision (`decisionForms.js`, migration 069), names in AI summaries become links, Work › Maintenance, one Projects & tasks page, folds and views remembered, and phone fixes for tasks, projects and the top bar.
+- [x] F-377–F-388, F-391–F-393. Ask keeps one conversation on every page and loads older messages 20 at a time. Approved emails can be collected by n8n (`outbox.js`, migration 071, workflow in `connectors/hermes-workshop/n8n-email-send.json`) and one nobody collects is flagged. Bank lines are edited in place and saved in FreeAgent (`freeagentEdit.js`), with a date range; the ledger is read from the company's first accounting period. Today lists the last five recipe runs. Properties show tenancy status, home details, projects and service charges (migration 072). Page backgrounds in Settings › Appearance.
+- [x] Recipe emails and their replies. Only the sender chosen in Settings › Email is offered an approved email, a recipe's account is matched by its name in Settings, and a reply to an email sent by n8n continues the recipe. The step says whether it waits for approval or for sending.
+- [x] Send approved emails with a Gmail account already signed in to n8n (`connectors/hermes-workshop/n8n-gmail-send.json`), as well as SMTP.
+- [x] Choose which email account sends: on a recipe's email step (`SendFrom.jsx`), in the approval window, and a default in Settings › Email.
+- [ ] Try the n8n sending workflow and a FreeAgent bank line change with the real accounts.
+- [x] Dark mode: Settings › Appearance, Light, Dark or Match device (`themeColours.js`), and a button beside Settings in the side menu.
+- [x] New logo (a honeycomb building on plum) for the app, phone, browser tab and extension, and a Plum colour scheme in Settings › Appearance (`appearance.js`).
+- [x] F-394–F-408. Today: hide, move and add reports (`todayCards.js`, `TodayGrid.jsx`; `OnToday.jsx` puts Show on Today on any report). An HTML signature for each email account (`emailSignature.js`). Dashboards back in the Finance menu. A saved floor plan opens to look at, with Edit. A contact's Activity shows five and links to History for that contact. Pages of Settings are in the side menu (`settingsMenu.js`), with Back.
+- [ ] Import the n8n sending workflows again so HTML signatures are sent, and check one in a real inbox.
+- [x] Outside agents (MCP) can read what needs attention and recipe logs, and a key's access can be changed.
+- [x] An outside agent can add and change the kinds of record chosen for its key (`server/src/mcp/edit.js`, migration 070).
+- [x] Second security check: every route tried as a person with one owner's records (`server/test/securityAccess.test.js`).
+- [x] Security check of sign-in, approvals, files, webhooks and outgoing requests (`server/test/security.test.js`).
+
+[Owner checks for F-311–F-393](DEC22-UAT.md)
 
 ### Audit of 22 December: 0.2.0
 
@@ -343,4 +359,7 @@ One pull request each, in this order. Each one makes something the app already k
 - [x] Simpler menus: six tabs at most on any page, the rest as sections that open in place (`src/lib/pageSections.js`). Old links still work.
 - [x] Lender pack with documents and a list of gaps: one owner at a time, found by fixed rules, downloaded as one zip (`lenderPack.js`, `lenderPdf.js`, `zip.js`, migration 063). A fixed rate that is ending leads to it. Nothing is sent.
 - [x] Daily brief and phone alerts: up to five things first on Today, ranked by fixed rules, each with why and one button. “Not useful” ranks that kind lower; legal deadlines can only wait. The brief and anything urgent can go to your phone, switched on per device in Settings › Notifications (`brief.js`, `push.js`, `public/sw.js`, migration 064).
+- [x] Photos and repair costs on viewings: a photo on each checklist item (camera on a phone, upload on a computer), a 1 to 3 size for anything that needs work, your own costs in Settings › Rules, then the estimated renovation cost and the max offer after it (`viewing.js`, `ViewingChecklist.jsx`, `ViewingCosts.jsx`).
+- [x] Visits to empty properties: Today and the bell ask for a condition visit every two weeks while an owned property has no active tenancy. Record visits under Property › Tenancy (`attention.js`, migration 068).
+- [x] Reply to the agent from a viewing: make an offer, decline, say you are thinking it over or ask to view again. Edit it yourself or have AI reword it, then approve and send (`agentReply.js`, `AgentReply.jsx`, `viewingReply.js`).
 

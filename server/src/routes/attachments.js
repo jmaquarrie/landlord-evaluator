@@ -14,6 +14,7 @@ import { audit } from '../domain/audit.js';
 import { badRequest, notFound } from '../domain/errors.js';
 import { newId } from '../domain/ids.js';
 import { accessOf, actorOf } from './records.js';
+import { fileHeaders } from '../domain/webSafety.js';
 import { indexAttachment } from '../domain/documents.js';
 
 // Files follow their record: you can see a file if you can see the record it's on.
@@ -146,8 +147,7 @@ export default async function attachmentRoutes(app, { db, attachmentsDir, storag
 
   app.get('/api/attachments/file/:id', async (req, reply) => {
     const row = await load(req, 'read');
-    reply.header('content-type', row.mime || 'application/octet-stream');
-    reply.header('content-disposition', `inline; filename="${row.filename.replace(/"/g, '')}"`);
+    fileHeaders(reply, row.mime, row.filename);
     return reply.send(createReadStream(await storage.localFile(row)));
   });
 

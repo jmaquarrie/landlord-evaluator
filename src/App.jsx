@@ -1,8 +1,9 @@
 import DataBackground from './components/DataBackground.jsx';
-import { applyAppearance } from './lib/appearance.js';
+import { applyAppearance, savedAppearance } from './lib/appearance.js';
 import Countdowns from './os/components/Countdowns.jsx';
 import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { SETTINGS_GROUPS, settingsSection } from './lib/settingsMenu.js';
 import { navigate } from './router.js';
 import ObjectActions from './os/components/ObjectActions.jsx';
 import { api, openFile, useLoad } from './os/api.js';
@@ -54,7 +55,6 @@ const ContactPage = lazy(() => import('./os/pages/ContactPage.jsx'));
 const CompanyPage = lazy(() => import('./os/pages/CompanyPage.jsx'));
 const ViewingsPage = lazy(() => import('./os/pages/ViewingsPage.jsx'));
 const TasksPage = lazy(() => import('./os/pages/TasksPage.jsx'));
-const ProjectsPage = lazy(() => import('./os/pages/ProjectsPage.jsx'));
 const ProjectPage = lazy(() => import('./os/pages/ProjectPage.jsx'));
 const FinancePage = lazy(() => import('./os/pages/FinancePage.jsx'));
 const DashboardsPage = lazy(() => import('./os/pages/DashboardsPage.jsx'));
@@ -99,6 +99,7 @@ const NAV = [
   { id: 'rental-rules', label: 'Rental rules', href: '#/rental-rules', icon: icon(<><path d="M12 4v16M7 20h10M5 7h14" /><path d="M5 7l-2.5 6h5L5 7ZM19 7l-2.5 6h5L19 7Z" /></>) },
   { id: 'viewings', label: 'Calendar', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /><path d="m9 15 2 2 4-4" /></>) },
   { id: 'projects', label: 'Projects and tasks', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
+  { id: 'maintenance', label: 'Maintenance', href: '#/maintenance', icon: icon(<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.5 17.3a2.1 2.1 0 0 0 3 3l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.7 2.7-2.5-.6-.6-2.5Z" />) },
   { id: 'portfolio', label: 'Portfolio', href: '#/portfolio', icon: icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>) },
   { id: 'contacts', label: 'Contacts', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></>) },
   { id: 'companies', label: 'Companies', href: '#/companies', icon: icon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" /></>) },
@@ -122,7 +123,7 @@ const canNavigate = (id, owner) => owner || !['workflows','workshop','engagement
 
 const SECTION_NAV = {
   'buy-box': 'deals', workflows: 'workflows', recipes: 'recipes', call: 'call', calls: 'calls', deal: 'deals', deals: 'deals', 'deal-inbox': 'deal-inbox', viewings: 'viewings', owners: 'owners', calendar: 'viewings', areas: 'areas', rents: 'rents', 'rental-rules': 'rental-rules', outreach: 'deals', assumptions: 'deals',
-  project: 'projects', projects: 'projects', tasks: 'projects',
+  project: 'projects', projects: 'projects', tasks: 'projects', maintenance: 'maintenance',
   portfolio: 'portfolio', property: 'portfolio', entity: 'owners',
   contacts: 'contacts', contact: 'contacts', companies: 'companies', company: 'companies', engagement:'engagement',
   growth:'growth', 'lender-pack': 'finance-borrowing', finance: 'finance', statement: 'finance-suppliers', dashboards: 'dashboards', reports: 'reports', history: 'history', settings: 'settings', ask: 'ask', chat: 'chat', workshop:'workshop', email: 'email', scan: 'scan',
@@ -161,8 +162,8 @@ const BREADCRUMB_LABELS = {
   rents: ['Portfolio', 'Rents'],
   'rental-rules': ['Portfolio', 'Rental rules'],
   tasks: ['Work', 'Projects & tasks'],
-  projects: ['Work', 'Projects'],
-  project: ['Work', 'Projects', 'Project'],
+  maintenance: ['Work', 'Maintenance'],
+  project: ['Work', 'Projects & tasks', 'Project'],
   viewings: ['Inbox', 'Calendar'],
   calendar: ['Inbox', 'Calendar'],
   recipes: ['Automations', 'Recipes'],
@@ -187,7 +188,7 @@ const BREADCRUMB_LABELS = {
 const CRUMB_HREF = {
   Today: '#/', Dashboards: '#/dashboards', 'Custom reports': '#/reports', Calls: '#/calls', History: '#/history',
   Pipeline: '#/deals', Opportunities: '#/deal-inbox', Calendar: '#/viewings', 'Buy box': '#/buy-box', 'Area finder': '#/areas',
-  Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', Projects: '#/projects',
+  Rents: '#/rents', 'Rental rules': '#/rental-rules', Outreach: '#/outreach', Assumptions: '#/buy-box', 'Projects & tasks': '#/tasks', Maintenance: '#/maintenance',
   Properties: '#/portfolio', Workflows: '#/workflows', Recipes: '#/recipes', Engagement: '#/engagement', Overview: '#/finance',
   'Capital and growth': '#/growth', 'Agents and invoices': '#/finance/suppliers', 'Borrowing and insurance': '#/finance/borrowing', Owners: '#/owners', People: '#/contacts', Companies: '#/companies', Email: '#/email', Chat: '#/chat',
   'Search documents': '#/ask', Agents: '#/workshop', Settings: '#/settings',
@@ -227,7 +228,7 @@ class PageErrorBoundary extends Component {
   render() {
     if (this.state.error) {
       return (
-        <div role="alert" className="mx-auto my-4 max-w-xl rounded-xl border border-rose-200 bg-white p-4 shadow-card">
+        <div role="alert" className="mx-auto my-4 max-w-xl rounded-xl border border-rose-200 bg-surface p-4 shadow-card">
           <Heading as="h2">This page ran into an error</Heading>
           <p className="mt-1 break-words text-xs text-muted">{this.state.error?.message || String(this.state.error)}</p>
           <div className="mt-3 flex gap-2">
@@ -241,15 +242,23 @@ class PageErrorBoundary extends Component {
   }
 }
 
-function PageLoading() {
-  return <div className="h-32 animate-pulse rounded-lg bg-white/60" aria-busy="true" aria-label="Loading" />;
+/** An address that moved. */
+function Redirect({ to }) {
+  useEffect(() => { window.location.replace(`#${to}`); }, [to]);
+  return <PageLoading />;
 }
 
-function NectarMark() {
+function PageLoading() {
+  return <div className="h-32 animate-pulse rounded-lg bg-surface/60" aria-busy="true" aria-label="Loading" />;
+}
+
+/** The logo: a honeycomb cell that is also a building. Its colours are fixed, whatever the key colour. */
+function NectarMark({ className }) {
   return (
-    <svg viewBox="0 0 64 64" className="h-6 w-6" aria-hidden="true">
-      <path d="M32 9.5 51.5 20.75v22.5L32 54.5 12.5 43.25v-22.5z" fill="none" stroke="currentColor" strokeWidth="6" strokeLinejoin="round" />
-      <path d="M32 20.5c-5.2 6.4-8.5 11.3-8.5 15.4a8.5 8.5 0 0 0 17 0c0-4.1-3.3-9-8.5-15.4z" fill="currentColor" />
+    <svg viewBox="4 2 56 60" className={className} aria-hidden="true">
+      <path d="M32 3L57.11 17.5L32 32L6.89 17.5z" fill="#FFE08A" />
+      <path d="M6.89 46.5L6.89 17.5L32 32L32 61L25.22 57.09L25.22 37.95L13.67 31.27L13.67 50.41z" fill="#FFB51F" />
+      <path d="M32 32L57.11 17.5L57.11 46.5L32 61z" fill="#D97F00" />
     </svg>
   );
 }
@@ -257,9 +266,7 @@ function NectarMark() {
 function Logo({ small }) {
   return (
     <a href="#/" className="flex items-center gap-2">
-      <span className={cx('flex items-center justify-center bg-brand-bright text-ink', small ? 'h-7 w-7 rounded-md' : 'h-8 w-8 rounded-lg')}>
-        <NectarMark />
-      </span>
+      <NectarMark className={small ? 'h-7 w-7' : 'h-8 w-8'} />
       <span className={cx('font-display font-bold tracking-tight text-white', small ? 'text-lg max-[360px]:hidden' : 'text-xl')}>
         Nectar<span className="text-brand-bright">OS</span>
       </span>
@@ -306,12 +313,13 @@ function StatusCard() {
           </a>
         )}
       </div>
-      {server.status === 'error' && session.status === 'ready' && <p className="mt-1 text-amber-200">Deals not synced: {server.error}</p>}
+      {server.status === 'error' && session.status === 'ready' && <p className="mt-1 text-amber-400">Deals not synced: {server.error}</p>}
     </div>
   );
 }
 
-function SidebarWorkspaceCard({ onNavigate }) {
+/** Whose figures the app shows: everyone, one owner or one property. `top` is the house icon in the phone's top bar (F-368). */
+function SidebarWorkspaceCard({ onNavigate, top }) {
   const session = useSession();
   const [open, setOpen] = useState(false);
   const boxRef = useRef(null);
@@ -352,8 +360,15 @@ function SidebarWorkspaceCard({ onNavigate }) {
   };
 
   return (
-    <div ref={boxRef} className="relative px-1">
-      <button
+    <div ref={boxRef} className={cx('relative', !top && 'px-1')}>
+      {top ? (
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={label}
+          aria-label={`Showing ${label}. Change household, owner or property`}
+          className={cx('relative flex h-9 w-9 items-center justify-center rounded-lg text-white hover:bg-white/10', (open || activeKey !== 'household') && 'bg-white/10 text-brand-bright')}>
+          {icon(<><path d="m3 11 9-7 9 7" /><path d="M5 10v10h14V10" /></>)}
+          {activeKey !== 'household' && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-brand-bright" aria-hidden="true" />}
+        </button>
+      ) : <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
@@ -370,13 +385,14 @@ function SidebarWorkspaceCard({ onNavigate }) {
         <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-white/55" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="m5 6 3-3 3 3M5 10l3 3 3-3" />
         </svg>
-      </button>
+      </button>}
 
       {open && (
         <div
           role="menu"
           aria-label="Workspace scope"
-          className="absolute bottom-full left-1 right-1 z-50 mb-1 max-h-72 overflow-y-auto rounded-xl border border-white/15 bg-menu-soft p-1 text-xs text-white shadow-float"
+          className={cx('absolute z-50 overflow-y-auto rounded-xl border border-white/15 bg-menu-soft p-1 text-white shadow-float',
+            top ? '-right-16 top-full mt-2 max-h-[70dvh] w-64 text-sm' : 'bottom-full left-1 right-1 mb-1 max-h-72 text-xs')}
         >
           {hasEntities ? (
             <>
@@ -587,7 +603,7 @@ function EditMenuModal({ open, onClose, byId, currentPref, onSaved }) {
                 {isGroup && isOpen && (
                   <div className="space-y-1 border-t border-line bg-paper/45 px-2.5 py-2 pl-7">
                     {entry.items.map((child, cIdx) => (
-                      <div key={child.id} className="flex items-center gap-2 rounded-md bg-white px-2 py-1 ring-1 ring-line/70">
+                      <div key={child.id} className="flex items-center gap-2 rounded-md bg-surface px-2 py-1 ring-1 ring-line/70">
                         <input
                           type="checkbox"
                           aria-label={`Show ${child.label}`}
@@ -626,7 +642,59 @@ function SidebarIcon({ label, href, on, onClick, children }) {
   );
 }
 
-function Sidebar({ active: here, onNavigate }) {
+/** Swaps light and dark, and saves it to your account like Settings › Appearance does. */
+function DarkModeIcon() {
+  const session = useSession();
+  const isDark = () => document.documentElement.dataset.theme === 'dark';
+  const [dark, setDark] = useState(isDark);
+  useEffect(() => {
+    const sync = () => setDark(isDark());
+    sync();
+    window.addEventListener('nectar:appearance', sync);
+    return () => window.removeEventListener('nectar:appearance', sync);
+  }, []);
+  const swap = () => {
+    const appearance = applyAppearance({ ...savedAppearance(), mode: dark ? 'light' : 'dark' });
+    // If it can't be saved to the account, it still applies on this device.
+    if (session.status === 'ready') session.updatePreferences({ appearance }).catch(() => {});
+  };
+  return (
+    <SidebarIcon label={dark ? 'Light mode' : 'Dark mode'} onClick={swap}>
+      {icon(dark
+        ? <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>
+        : <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />)}
+    </SidebarIcon>
+  );
+}
+
+/** The side menu while you are in Settings: its pages, with Back to Today at the top. */
+function SettingsMenu({ section }) {
+  const active = settingsSection(section);
+  const row = 'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium transition';
+  const current = useRef(null);
+  useEffect(() => { current.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
+  return (
+    <nav aria-label="Settings" className="flex min-h-0 flex-1 flex-col pt-1">
+      <a href="#/" className={cx(row, 'mb-2 text-white/80 hover:bg-white/[0.07] hover:text-white')}><Glyph name="left" />Back</a>
+      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
+      {SETTINGS_GROUPS.map((g) => (
+        <div key={g.label} role="group" aria-label={g.label} className="mb-2.5 flex flex-col gap-0.5">
+          <div className="px-2.5 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-white/50">{g.label}</div>
+          {g.items.map((s) => (
+            <a key={s.id} ref={active === s.id ? current : undefined} href={`#/settings/${s.id}`} aria-current={active === s.id ? 'page' : undefined}
+              className={cx(row, active === s.id ? 'bg-white/[0.11] text-white ring-1 ring-inset ring-white/10' : 'text-white/75 hover:bg-white/[0.07] hover:text-white', 'scroll-my-2')}>
+              <span className="min-w-0 flex-1 truncate">{s.label}</span>
+              {active === s.id && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-bright" aria-hidden="true" />}
+            </a>
+          ))}
+        </div>
+      ))}
+      </div>
+    </nav>
+  );
+}
+
+function Sidebar({ active: here, settings, onNavigate }) {
   const active = menuPage(here);
   const session = useSession();
   const [menu,setMenu]=useState(null);
@@ -642,7 +710,7 @@ function Sidebar({ active: here, onNavigate }) {
   }, []);
   const summary=useResearchSummary(session.isOwner);
   const count=summary.data?.newCount || 0;
-  const badge=count>0 && <span className="chip ml-auto bg-brand-bright text-ink">{count}</span>;
+  const badge=count>0 && <span className="chip ml-auto bg-brand-bright text-onbright">{count}</span>;
   const leave = () => { setMenu(null); onNavigate?.(); };
   const item = (n) => (
     <a
@@ -669,7 +737,7 @@ function Sidebar({ active: here, onNavigate }) {
   return (
     <div className="flex h-full flex-col gap-2 bg-menu px-2 py-2.5">
       <div className="px-1.5"><Logo small /></div>
-      <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-1 overflow-y-auto py-1">
+      {here === 'settings' ? <SettingsMenu section={settings} /> : <nav aria-label="Main" className="no-scrollbar flex flex-1 flex-col gap-1 overflow-y-auto py-1">
         {entries.map((entry, index) => {
           if (entry.kind === 'item') return item(byId[entry.id]);
           const links = entry.items.map((it) => byId[it.id]).filter(Boolean);
@@ -723,12 +791,13 @@ function Sidebar({ active: here, onNavigate }) {
             </div>
           );
         })}
-      </nav>
+      </nav>}
       <div className="mt-auto flex flex-col gap-1 border-t border-white/10 pt-2.5">
         <SidebarWorkspaceCard onNavigate={onNavigate} />
         <div className="flex gap-1">
           {session.isOwner && <SidebarIcon label="History" href={byId.history.href} on={active === 'history'} onClick={leave}>{byId.history.icon}</SidebarIcon>}
           <SidebarIcon label="Settings" href={byId.settings.href} on={active === 'settings'} onClick={leave}>{byId.settings.icon}</SidebarIcon>
+          <DarkModeIcon />
           <SidebarIcon label="Edit menu" onClick={() => { setMenu(null); setEditOpen(true); }}>
             {icon(<><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" /></>)}
           </SidebarIcon>
@@ -758,8 +827,8 @@ function QuickView({item,close,go}) {
     window.addEventListener('keydown',dismiss);
     return ()=>window.removeEventListener('keydown',dismiss);
   },[close]);
-  return <div className="fixed inset-0 z-50 bg-ink/30" onClick={close}>
-    <aside role="dialog" aria-label="Quick view" className="ml-auto h-full w-full max-w-md overflow-y-auto bg-white p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
+  return <div className="fixed inset-0 z-50 bg-scrim/30" onClick={close}>
+    <aside role="dialog" aria-label="Quick view" className="ml-auto h-full w-full max-w-md overflow-y-auto bg-surface p-6 shadow-xl" onClick={e=>e.stopPropagation()}>
       <IconButton label="Close" autoFocus className="float-right" onClick={close} />
       <p className="text-xs uppercase text-muted">{kind}</p><Heading as="h2" size="title" className="my-4">{item.title}</Heading>
       {result.loading?'Loading…':result.error?'Could not load this record.':r&&Object.entries(r).filter(([k,v])=>v&&typeof v!=='object'&&['address','postcode','stage','company','phone','email','status','strategy','from_address','body_text','notes','acquired_on','purchase_price','askingPrice','rent'].includes(k)).map(([k,v])=>
@@ -1034,7 +1103,7 @@ function AdvancedSearchModal({ initialQuery = '', onClose, onSelect }) {
                     key={t.id}
                     className={cx(
                       'flex cursor-pointer items-center gap-2 rounded-md border border-line px-2.5 py-1.5 text-sm',
-                      types.includes(t.id) ? 'border-brand/40 bg-brand-soft/30 text-ink' : 'bg-white text-muted',
+                      types.includes(t.id) ? 'border-brand/40 bg-brand-soft/30 text-ink' : 'bg-surface text-muted',
                       disabled && 'cursor-not-allowed opacity-50',
                     )}
                   >
@@ -1263,7 +1332,7 @@ function RecordSearch({ autoFocus, onDone }) {
             aria-label="Advanced search"
             title="Advanced search"
             onClick={() => { setOpen(false); setAdvancedOpen(true); }}
-            className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-white hover:text-ink"
+            className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-ink"
           >
             <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M4 6h16M7 12h10M10 18h4" />
@@ -1314,7 +1383,7 @@ const QUICK_CREATE_ITEMS = [
   { id: 'deal', label: 'New deal', href: '#/deals', icon: icon(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>) },
   { id: 'viewing', label: 'New event', href: '#/viewings', icon: icon(<><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18" /></>) },
   { id: 'task', label: 'New task', href: '#/tasks', icon: icon(<><path d="m9 11 3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>) },
-  { id: 'project', label: 'New project', href: '#/projects', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
+  { id: 'project', label: 'New project', href: '#/tasks', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16M15 4v16" /></>) },
   { id: 'contact', label: 'New contact', href: '#/contacts', icon: icon(<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>) },
   { id: 'call', label: 'New one-shot', href: '#/call', ownerOnly: true, icon: icon(<><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></>) },
   { id: 'recipe', label: 'New recipe', href: '#/recipes/new', ownerOnly: true, icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="12" cy="18" r="2.5" /><path d="M8.5 6h7M7.5 8l3.5 7.5M16.5 8l-3.5 7.5" /></>) },
@@ -1368,7 +1437,7 @@ function ShortcutsModal({ open, onClose }) {
             ].map((row) => (
               <div key={row.keys} className="flex items-center justify-between gap-2 px-3 py-2">
                 <span className="text-ink">{row.label}</span>
-                <kbd className="rounded-md border border-line bg-white px-1.5 py-0.5 font-mono text-2xs font-medium text-ink shadow-sm">{row.keys}</kbd>
+                <kbd className="rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-2xs font-medium text-ink shadow-sm">{row.keys}</kbd>
               </div>
             ))}
           </div>
@@ -1396,7 +1465,7 @@ function ShortcutsModal({ open, onClose }) {
 function TopBar({ section, id, onOpenShortcuts }) {
   const crumbs = breadcrumbs(section, id);
   return (
-    <div className="sticky top-0 z-20 hidden h-11 items-center gap-3 border-b border-line bg-white/95 px-4 backdrop-blur lg:flex lg:px-5 no-print">
+    <div className="sticky top-0 z-20 hidden h-11 items-center gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur lg:flex lg:px-5 no-print">
       <nav aria-label="Breadcrumb" className="flex min-w-0 shrink-0 items-center gap-1.5 text-sm">
         {crumbs.map(([label, href], i) => (
           <span key={label + i} className="flex items-center gap-1.5">
@@ -1422,7 +1491,7 @@ function TopBar({ section, id, onOpenShortcuts }) {
           onClick={onOpenShortcuts}
           aria-label="Keyboard shortcuts"
           title="Keyboard shortcuts (?)"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-xs font-bold text-muted shadow-card transition hover:border-brand/40 hover:bg-paper hover:text-ink"
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-xs font-bold text-muted shadow-card transition hover:border-brand/40 hover:bg-paper hover:text-ink"
         >
           ?
         </button>
@@ -1438,9 +1507,10 @@ function MobileMenu({active: here, close}) {
   const start = useRef(null);
   const menu = useRef(null);
   useEffect(() => { menu.current.focus(); }, []);
-  return <div className="fixed inset-0 z-50 flex items-end bg-ink/45 backdrop-blur-sm lg:hidden" onClick={close}>
+  // On the page itself, not inside the app's own layer, so it covers the bottom bar and Ask (F-395).
+  return createPortal(<div className="fixed inset-0 z-[100] flex items-end bg-scrim/45 backdrop-blur-sm lg:hidden no-print" onClick={close}>
     <section role="dialog" aria-label="All pages" aria-modal="true" tabIndex={-1} ref={menu}
-      onClick={e=>e.stopPropagation()} className="flex max-h-[88dvh] w-full flex-col rounded-t-3xl bg-white px-3 pb-safe shadow-xl outline-none"
+      onClick={e=>e.stopPropagation()} className="flex max-h-[88dvh] w-full flex-col rounded-t-3xl bg-surface px-3 pb-safe shadow-xl outline-none"
       onTouchStart={e=>{start.current=e.target.closest('nav,[role="menu"]')?.scrollTop ? null : e.touches[0].clientY;}}
       onTouchEnd={e=>{if(start.current!=null && e.changedTouches[0].clientY-start.current>55) close();}}>
       <button className="flex w-full shrink-0 justify-center py-4" aria-label="Close menu" onClick={close}>
@@ -1459,10 +1529,9 @@ function MobileMenu({active: here, close}) {
           </section>;
         })}
       </nav>
-      <div className="mx-2 mt-2 shrink-0 rounded-xl bg-menu py-1"><SidebarWorkspaceCard onNavigate={close}/></div>
-      <a href="#/settings/account" onClick={close} className="block shrink-0 border-t border-line py-4 text-center text-sm font-semibold text-brand">Edit mobile menu</a>
+      <a href="#/settings/appearance" onClick={close} className="block shrink-0 border-t border-line py-4 text-center text-sm font-semibold text-brand">Edit mobile menu</a>
     </section>
-  </div>;
+  </div>, document.body);
 }
 
 function MobileBottomNav({ active, onOpenMore }) {
@@ -1498,9 +1567,9 @@ function MobileBottomNav({ active, onOpenMore }) {
       style={{touchAction:'none'}}
       onTouchStart={e=>{touch.current=e.touches[0].clientY;}}
       onTouchEnd={e=>{if(touch.current!=null && touch.current-e.changedTouches[0].clientY>30) onOpenMore();}}
-      className="mobile-bottom-nav z-30 border-t border-line bg-white shadow-[0_-4px_16px_-6px_rgba(15,26,22,0.12)] lg:hidden pb-safe no-print"
+      className="mobile-bottom-nav z-30 border-t border-line bg-surface shadow-[0_-4px_16px_-6px_rgba(15,26,22,0.12)] lg:hidden pb-safe no-print"
     >
-      <button aria-label="Open all pages" onClick={onOpenMore} className="absolute -top-3 left-1/2 flex h-5 w-24 -translate-x-1/2 items-center justify-center rounded-t-xl border-t border-line bg-white">
+      <button aria-label="Open all pages" onClick={onOpenMore} className="absolute -top-3 left-1/2 flex h-5 w-24 -translate-x-1/2 items-center justify-center rounded-t-xl border-t border-line bg-surface">
         <span className="h-1 w-10 rounded-full bg-ink/30"/>
       </button>
       <div className="flex items-stretch px-1">
@@ -1695,7 +1764,8 @@ function Shell() {
     case 'scan': page = <ScanPage id={id} />; break;
     case 'assumptions': page = <AssumptionsPage />; break;
     case 'tasks': page = <TasksPage projectId={id} taskId={tab} />; break;
-    case 'projects': page = <ProjectsPage />; break;
+    case 'maintenance': page = <TasksPage only="maintenance" />; break;
+    case 'projects': page = <Redirect to="/tasks" />; break; // the old projects list (F-366)
     case 'project': page = <ProjectPage key={id} id={id} />; break;
     case 'portfolio': page = <PortfolioPage tab={id} />; break;
     case 'owners': page = <OwnersPage section={id} />; break;
@@ -1723,9 +1793,10 @@ function Shell() {
 
   return (
     <div className="relative isolate min-h-screen min-h-[100dvh] bg-paper">
+      <div aria-hidden="true" className="page-background no-print pointer-events-none fixed inset-0 -z-20" />
       <DataBackground />
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[216px] lg:block no-print">
-        <Sidebar active={active} />
+        <Sidebar active={active} settings={id} />
       </aside>
       <header className="sticky top-0 z-30 bg-menu pt-safe shadow-sm lg:hidden no-print">
         <div className="flex h-12 items-center gap-1.5 px-3">
@@ -1733,7 +1804,7 @@ function Shell() {
           <div className="ml-auto flex items-center gap-0.5">
             <div ref={setFeedbackSlot} />
             {session.isOwner && <a href="#/scan" aria-label="Scan a photo or file" className="rounded-full p-2 text-white">{NAV.find(n=>n.id==='scan').icon}</a>}
-            {session.isOwner && <a href="#/email" aria-label="Email" className="rounded-full p-2 text-white">{NAV.find(n=>n.id==='email').icon}</a>}
+            <SidebarWorkspaceCard top />
             <NotificationBellButton mobile />
             <button
               type="button"

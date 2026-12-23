@@ -5,7 +5,7 @@
 //   GET    /api/hermes/agents                  every agent each connection lists (/v1/models)
 //   GET    /api/hermes/setup                   lines to paste into Hermes (.env, config.yaml)
 //   GET    /api/hermes/conversations           recent chats
-//   GET    /api/hermes/conversations/:id       one chat with its messages
+//   GET    /api/hermes/conversations/:id       one chat with its messages (?recent=1 last 24 hours, ?before=<message id> the 20 before it)
 //   PATCH  /api/hermes/conversations/:id       { title }
 //   DELETE /api/hermes/conversations/:id
 //   POST   /api/hermes/chat                    { conversationId?, message, context?, agent?, files? } files: IDs from POST /api/attachments/chat/pending
@@ -89,6 +89,10 @@ function proxyRequest(targetUrl, method, headers, bodyBuf) {
 
 export default async function hermesRoutes(app, { db, storage = null, fetchImpl = fetch, env = process.env }) {
   const owner = (req) => requireOwner(accessOf(req));
+  const personOnly = (req) => {
+    owner(req);
+    if (accessOf(req).automation) throw forbidden('Sign in to do this.');
+  };
 
   app.get('/api/hermes/config', async (req) => {
     owner(req);
@@ -97,7 +101,7 @@ export default async function hermesRoutes(app, { db, storage = null, fetchImpl 
   });
 
   app.put('/api/hermes/connections/:id/key', async (req) => {
-    owner(req);
+    personOnly(req);
     return setKey(db, req.params.id, req.body?.key ? String(req.body.key).trim() : '');
   });
 
@@ -149,7 +153,7 @@ export default async function hermesRoutes(app, { db, storage = null, fetchImpl 
   });
   app.get('/api/hermes/conversations/:id', async (req) => {
     owner(req);
-    return getConversation(db, req.params.id);
+    return getConversation(db, req.params.id, { recent: req.query.recent === '1', before: req.query.before ? String(req.query.before) : null });
   });
   app.patch('/api/hermes/conversations/:id', async (req) => {
     owner(req);
@@ -195,10 +199,6 @@ export default async function hermesRoutes(app, { db, storage = null, fetchImpl 
     res.end();
   });
 
-  const personOnly = (req) => {
-    owner(req);
-    if (accessOf(req).automation) throw forbidden('Sign in to do this.');
-  };
   app.post('/api/hermes/conversations/:id/stop', async (req) => {
     personOnly(req);
     return stopChat(req.params.id);
@@ -395,6 +395,8 @@ export default async function hermesRoutes(app, { db, storage = null, fetchImpl 
     const qsIdx = req.url.indexOf('?');
     const qs = qsIdx >= 0 ? req.url.slice(qsIdx) : '';
     const target = new URL(suffix + qs, base.href.endsWith('/') ? base.href : base.href + '/');
+    // Only ever n8n itself. A full address here would show another site as if it were this app.
+    if (target.origin !== base.origin) throw badRequest('That address is not part of the workflow editor.');
 
     const fwdHeaders = { ...req.headers };
     delete fwdHeaders.host;

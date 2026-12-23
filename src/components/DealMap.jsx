@@ -205,7 +205,7 @@ function MapCanvas({ groups }) {
         <div className="max-h-[340px] min-w-0 divide-y divide-line overflow-y-auto border-t border-line lg:max-h-[545px] lg:border-l lg:border-t-0">
           {groups.map((g) =>
             g.rows.map(({ deal: d }) => (
-              <div key={d.id} className={cx('p-3', preview === g ? 'bg-brand-soft' : 'bg-white')}>
+              <div key={d.id} className={cx('p-3', preview === g ? 'bg-brand-soft' : 'bg-surface')}>
                 <button
                   type="button"
                   className="flex w-full items-center gap-2 text-left text-xs text-muted hover:underline"
