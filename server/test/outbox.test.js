@@ -131,10 +131,40 @@ describe('outbox', () => {
     expect((await db.query("SELECT count(*)::int AS n FROM approvals WHERE record_id = $1 AND kind = 'email'", [run.id])).rows[0].n).toBe(1);
   });
 
-  it('ships a workflow that only joins nodes that exist', () => {
-    const w = JSON.parse(readFileSync(new URL('../../connectors/hermes-workshop/n8n-email-send.json', import.meta.url)));
+  it('lets a Gmail account collect its own tagged addresses, not another account', async () => {
+    await call('PUT', '/api/config/settings/email', { value: { sendVia: 'n8n', accounts: [{ address: 'first+lets@example.test' }, { address: SECOND }] } });
+    const id = await approved('Tagged');
+    expect((await claim(SECOND)).filter((m) => m.approval_id === id)).toHaveLength(0);
+    expect((await claim(FIRST)).filter((m) => m.approval_id === id)).toHaveLength(1);
+  });
+
+  it('writes a Gmail reply into its conversation, with accents intact', () => {
+    const w = JSON.parse(readFileSync(new URL('../../connectors/hermes-workshop/n8n-gmail-send.json', import.meta.url)));
+    const mails = [
+      { from: FIRST, to: 'Agent, Ann <ann@example.test>, bob@example.test', subject: 'Re: Café £450\r\nBcc: x@example.test', body: 'Olá\nTwo', inReplyTo: '<parent@example.test>' },
+      { from: FIRST, to: 'jane@example.test', subject: 'New', body: 'Hi' },
+    ].map((json) => ({ json }));
+    const code = w.nodes.find((n) => n.name === 'Write the email').parameters.jsCode;
+    // eslint-disable-next-line no-new-func
+    const [reply, fresh] = new Function('$', '$input', code)(() => ({ all: () => mails }), { all: () => mails.map(() => ({ json: { messages: [{ threadId: 't9' }] } })) });
+    const mime = Buffer.from(reply.json.raw, 'base64url').toString();
+    const [head, body] = mime.split('\r\n\r\n');
+    expect(reply.json.threadId).toBe('t9');
+    expect(head).toContain('In-Reply-To: <parent@example.test>\r\nReferences: <parent@example.test>');
+    expect(head).toContain('To: ann@example.test,\r\n bob@example.test');
+    expect(head).not.toMatch(/^Bcc:/m);
+    expect(Buffer.from(head.match(/=\?UTF-8\?B\?(.+?)\?=/)[1], 'base64').toString()).toContain('Café £450');
+    expect(Buffer.from(body, 'base64').toString()).toBe('Olá\r\nTwo');
+    expect(fresh.json.threadId).toBeUndefined();
+    expect(Buffer.from(fresh.json.raw, 'base64url').toString()).not.toContain('In-Reply-To');
+  });
+
+  it.each(['n8n-email-send.json', 'n8n-gmail-send.json'])('ships %s, which only joins nodes that exist', (file) => {
+    const w = JSON.parse(readFileSync(new URL(`../../connectors/hermes-workshop/${file}`, import.meta.url)));
     const names = new Set(w.nodes.map((n) => n.name));
     for (const [from, { main }] of Object.entries(w.connections)) for (const t of [{ node: from }, ...main.flat()]) expect(names.has(t.node)).toBe(true);
-    expect(w.nodes.find((n) => n.name === 'Send email').parameters.options.appendAttribution).toBe(false);
+    if (file === 'n8n-email-send.json') expect(w.nodes.find((n) => n.name === 'Send email').parameters.options.appendAttribution).toBe(false);
+    // Credentials are chosen in n8n and never shipped.
+    expect(w.nodes.some((n) => n.credentials)).toBe(false);
   });
 });
