@@ -130,7 +130,7 @@ F-389 and F-390 are under Calls, above.
 - **Which account sends.** Settings › Email › Email accounts: press Send from this by default on your second account. Then open a recipe's email step and choose an account in Send from. When the approval arrives, From shows that account and can be changed. The email should come from the account shown.
 - **Dark mode button.** In the side menu, press the moon beside Settings. The app goes dark and the icon becomes a sun. Refresh: it stays dark. Settings › Appearance shows Dark.
 - **F-377** Ask something, open another page and press Ask again: the same conversation is there. It opens on the last 24 hours, with **Load more history** at the top.
-- **F-387** Finance › Transactions › Sync. The ledger error should be gone. If FreeAgent still refuses, the message now gives FreeAgent's own reason.
+- **F-387** Finance › Transactions › Sync. The ledger error should be gone. If FreeAgent still refuses, the message now gives FreeAgent's own reason and the dates it was asked for. The notice stays until the next sync, and says when it is from.
 - **F-385, F-386, F-388** Change a category in the table, then open a line and change its description. Check both in FreeAgent. Filter by a date range. A transfer or a locked entry says why it can't be changed here.
 - **F-379 to F-381** Today: open a recipe to see what happened and what is coming up. Do these first and From your recipes sit side by side on a computer.
 - **F-382, F-383** A property's Overview shows Tenanted or Vacant, and Property details (press Edit to add bathrooms and the rest). Projects starts closed.
