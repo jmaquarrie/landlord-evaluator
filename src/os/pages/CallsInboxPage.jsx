@@ -12,6 +12,7 @@ import { api, useLoad } from '../api.js';
 import { ErrorNotice, Loading, PageHeader, RequireServer } from '../components.jsx';
 import { useSession, entityFilter } from '../session.jsx';
 import { ActivityList } from '../components/Activity.jsx';
+import CallRecording from '../components/CallRecording.jsx';
 import TranscriptBubbles from '../components/TranscriptBubbles.jsx';
 import {
   AiNextStepModal,
@@ -550,6 +551,11 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
   }
   if (!call) return null;
 
+  const archived = call.inbox_state === 'archived';
+  const archiveLabel = archived ? 'Restore' : 'Archive';
+  const toggleArchive = () => (archived
+    ? patchCall({ inbox_state: 'read' }, 'Restored to inbox.')
+    : patchCall({ inbox_state: 'archived' }, 'Archived.'));
   const phone = phoneOf(call);
   const dialHref = telHref(phone);
   const callerTitle = call.contact_name || phone || 'Unknown caller';
@@ -619,6 +625,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             </div>
           </div>
 
+          <div className="flex items-center gap-1.5">
           <ObjectActions>
 
             <Button size="sm" variant="primary" disabled={!!busy} onClick={() => setAiModalOpen(true)}>
@@ -660,15 +667,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               Run recipe…
             </Button>
             <div className="ml-auto flex items-center gap-1">
-              {call.inbox_state === 'archived' ? (
-                <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => patchCall({ inbox_state: 'read' }, 'Restored to inbox.')}>
-                  Restore
-                </Button>
-              ) : (
-                <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => patchCall({ inbox_state: 'archived' }, 'Archived.')}>
-                  Archive
-                </Button>
-              )}
+              <Button size="sm" variant="ghost" className="sm:hidden" disabled={!!busy} onClick={toggleArchive}>{archiveLabel}</Button>
               <Button
                 size="sm"
                 variant="ghost"
@@ -679,6 +678,9 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
               </Button>
             </div>
           </ObjectActions>
+          {/* On a phone it stays in Actions. */}
+          <Button className="hidden sm:inline-flex" disabled={!!busy} onClick={toggleArchive}>{archiveLabel}</Button>
+          </div>
 
           {/* Related Objects Bar */}
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -716,15 +718,7 @@ function CallDetailPane({ callId, onBack, onChanged, onLogDeviceOutcome }) {
             <TextButton onClick={() => setLinkModalOpen(true)}>Edit links</TextButton>
           </div>
 
-          {call.recording_url && (
-            <div className="rounded-lg border border-line bg-paper/40 p-2.5">
-              <div className="mb-1 flex items-center justify-between text-2xs text-muted">
-                <span className="font-semibold uppercase tracking-wide">Recording</span>
-                {call.recording_expires_at && <span>Retained until {formatLondonDateTime(call.recording_expires_at, { hour: undefined, minute: undefined })}</span>}
-              </div>
-              <audio controls src={call.recording_url} className="w-full" />
-            </div>
-          )}
+          <CallRecording key={call.id} call={call} />
 
           {/* Detail Sub-tabs */}
           <Segmented

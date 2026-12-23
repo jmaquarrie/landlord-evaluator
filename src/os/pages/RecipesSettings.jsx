@@ -549,6 +549,7 @@ function ProvidersCard({ canEdit }) {
         vapiPhoneNumberId: '',
         vapiAssistantId: '',
         vapiInboundAssistantId: '',
+        vapiModel: '',
         twilioFromNumber: '',
         ntfyUrl: '',
         ntfyTopic: '',
@@ -623,6 +624,7 @@ function ProvidersCard({ canEdit }) {
         vapiPhoneNumberId: form.vapiPhoneNumberId || '',
         vapiAssistantId: form.vapiAssistantId || '',
         vapiInboundAssistantId: form.vapiInboundAssistantId || '',
+        vapiModel: form.vapiModel || '',
         twilioFromNumber: form.twilioFromNumber || '',
         ntfyUrl: form.ntfyUrl || '',
         ntfyTopic: form.ntfyTopic || '',
@@ -841,6 +843,14 @@ function ProvidersCard({ canEdit }) {
                 onChange={(vapiInboundAssistantId) => setForm({ ...form, vapiInboundAssistantId })}
               />
             )}
+            <TextInput
+              label="Built-in assistant model"
+              info="Used for calls when no assistant is chosen here. Write it as provider/model, as named in Vapi."
+              placeholder="vapi/sapien"
+              disabled={!canEdit}
+              value={form.vapiModel}
+              onChange={(vapiModel) => setForm({ ...form, vapiModel })}
+            />
           </div>
         </div>
 

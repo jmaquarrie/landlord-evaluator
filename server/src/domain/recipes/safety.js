@@ -3,6 +3,7 @@
 
 import { audit } from '../audit.js';
 import { newId } from '../ids.js';
+import { normalizePhone } from '../phone.js';
 import { setting } from '../settings.js';
 import { hoursText } from '../../../../src/lib/recipeGuards.js';
 import { DEFAULT_LIMITS } from './validation.js';
@@ -229,10 +230,7 @@ function normRecipientToken(val) {
   const s = String(val).trim();
   if (!s) return '';
   if (s.includes('@')) return s.toLowerCase();
-  const cleaned = s.replace(/[\s\-().]/g, '');
-  if (/^0044\d+$/.test(cleaned)) return `+44${cleaned.slice(4)}`;
-  if (/^0[12378]\d{8,9}$/.test(cleaned)) return `+44${cleaned.slice(1)}`;
-  return cleaned;
+  return normalizePhone(s);
 }
 
 function collectKnownRecipients(obj, out = new Set()) {

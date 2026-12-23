@@ -8,8 +8,10 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { chatJson } from '../ai.js';
 import { createApproval } from '../approvals.js';
 import { newId } from '../ids.js';
+import { normalizePhone } from '../phone.js';
 import { open, seal } from '../secrets.js';
 import { setting } from '../settings.js';
+import { recordingOf } from './recordings.js';
 import { buildCallGuardrails, buildDisclosure, resolveOwnerName, writeRecipeAudit } from './safety.js';
 import { STEP_TYPES } from './validation.js';
 
@@ -416,12 +418,22 @@ export class MockCallProvider {
   }
 }
 
+// For calls with no saved assistant. Vapi refuses a model without a provider and a name.
+export const DEFAULT_VAPI_MODEL = 'vapi/sapien';
+
+/** "provider/model" as Vapi wants it, or null when it isn't in that form. */
+export function vapiModel(text) {
+  const m = /^\s*([\w-]+)\/(\S+)\s*$/.exec(String(text || ''));
+  return m ? { provider: m[1], model: m[2] } : null;
+}
+
 export async function recipeProviderSettings(db,env=process.env) {
   const cfg = (db ? await setting(db,'recipe_providers') : null) || {};
   return {...cfg,
     vapiPhoneNumberId:cfg.vapiPhoneNumberId || env.VAPI_PHONE_NUMBER_ID || '',
     vapiAssistantId:cfg.vapiAssistantId || env.VAPI_ASSISTANT_ID || '',
     vapiInboundAssistantId:cfg.vapiInboundAssistantId || env.VAPI_INBOUND_ASSISTANT_ID || '',
+    vapiModel:cfg.vapiModel || DEFAULT_VAPI_MODEL,
     telegramChatId: cfg.telegramChatId || env.TELEGRAM_CHAT_ID || '',
   };
 }
@@ -443,6 +455,7 @@ export class VapiCallProvider {
     phoneNumberId,
     assistantId = null,
     inboundAssistantId = null,
+    model = DEFAULT_VAPI_MODEL,
     callbackUrl = null,
     ownerName = 'the property owner',
     fetchImpl = fetch,
@@ -454,6 +467,7 @@ export class VapiCallProvider {
     this.phoneNumberId = phoneNumberId;
     this.assistantId = assistantId;
     this.inboundAssistantId = inboundAssistantId;
+    this.model = vapiModel(model) || vapiModel(DEFAULT_VAPI_MODEL);
     this.callbackUrl = callbackUrl;
     this.ownerName = ownerName;
     this.fetchImpl = fetchImpl;
@@ -497,7 +511,7 @@ export class VapiCallProvider {
     const body = {
       phoneNumberId: this.phoneNumberId,
       customer: {
-        number: req.to,
+        number: normalizePhone(req.to),
         ...(req.contactName ? { name: req.contactName } : {}),
       },
       ...(this.assistantId
@@ -525,9 +539,11 @@ export class VapiCallProvider {
    * The assistant's own model, so an override can carry provider and model: Vapi validates
    * assistantOverrides.model as a whole model and refuses one that only has messages.
    * Cached per assistant id: the model does not change between calls in a run.
+   * With no saved assistant, the model chosen in Settings.
    */
   async assistantModel() {
-    if (!this.assistantId || !this.apiKey) return {};
+    if (!this.assistantId) return this.model;
+    if (!this.apiKey) return {};
     if (this.modelFor === this.assistantId) return this.modelCache;
     try {
       const res = await this.fetchImpl(`https://api.vapi.ai/assistant/${encodeURIComponent(this.assistantId)}`, {
@@ -572,6 +588,7 @@ export class VapiCallProvider {
             firstMessage: disclosure,
             maxDurationSeconds: 300,
             model: {
+              ...this.model,
               messages: [
                 {
                   role: 'system',
@@ -626,7 +643,7 @@ export class VapiCallProvider {
         fromNumber: direction === 'inbound' ? customer : line,
         toNumber: direction === 'inbound' ? line : customer,
         durationSec,
-        recordingUrl: msg.recordingUrl || artifact.recordingUrl || call.recordingUrl || null,
+        recordingUrl: recordingOf(msg, call),
         transcript,
         summary: msg.summary || msg.analysis?.summary || '',
         extracted: msg.analysis?.structuredData || null,
@@ -717,7 +734,7 @@ export class TwilioSmsProvider {
     if (!fromNum) throw new Error('Twilio fromNumber is not configured');
 
     const form = new URLSearchParams({
-      To: String(to),
+      To: normalizePhone(to),
       From: String(fromNum),
       Body: String(body || ''),
       ...(statusCallback ? { StatusCallback: statusCallback } : {}),
@@ -1446,6 +1463,7 @@ export async function createProviders({
         phoneNumberId: cfg.vapiPhoneNumberId,
         assistantId: cfg.vapiAssistantId || null,
         inboundAssistantId: cfg.vapiInboundAssistantId || null,
+        model: cfg.vapiModel,
         callbackUrl: vapiCallback(env.PUBLIC_URL),
         ownerName,
         fetchImpl,

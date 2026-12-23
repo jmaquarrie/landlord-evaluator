@@ -68,7 +68,7 @@ import {
   updateRecipe,
 } from '../domain/recipes/engine.js';
 import {
-  vapiPath, vapiCallback, recipeProviderSettings, VapiCallProvider,
+  vapiPath, vapiCallback, recipeProviderSettings, VapiCallProvider, vapiModel, DEFAULT_VAPI_MODEL,
   TwilioSmsProvider,
   answerTelegramCallback,
   createProviders,
@@ -81,8 +81,10 @@ import {
   verifyTwilioSignature,
   verifyVapiSignature,
 } from '../domain/recipes/providers.js';
+import { openRecording } from '../domain/recipes/recordings.js';
 import { ensureExampleRecipes } from '../domain/recipes/seeds.js';
 import { autoFixRecipeApprovals, validateRecipe } from '../domain/recipes/validation.js';
+import { fileHeaders } from '../domain/webSafety.js';
 import { accessOf, actorOf } from './records.js';
 
 const WEBHOOK_PATHS = {
@@ -102,6 +104,7 @@ const DEFAULT_PROVIDERS_CFG = {
   vapiPhoneNumberId: '',
   vapiAssistantId: '',
   vapiInboundAssistantId: '',
+  vapiModel: DEFAULT_VAPI_MODEL,
   twilioFromNumber: '',
   ntfyUrl: '',
   ntfyTopic: '',
@@ -946,6 +949,17 @@ export default async function recipeRoutes(
     return formatCallRow(await getCall(db, req.params.id));
   });
 
+  app.get('/api/calls/:id/recording', async (req, reply) => {
+    requireOwner(accessOf(req));
+    const call = await getCall(db, req.params.id);
+    const { vapiApiKey } = await getProviderSecrets(db, env);
+    const sound = await openRecording(db, call, { apiKey: vapiApiKey, fetchImpl });
+    fileHeaders(reply, sound.type, `call-${String(call.id).slice(0, 8)}`);
+    reply.header('cache-control', 'private, no-store');
+    if (sound.size) reply.header('content-length', sound.size);
+    return reply.send(sound.stream);
+  });
+
   app.patch('/api/calls/:id', async (req) => {
     requireOwner(accessOf(req));
     return formatCallRow(await updateCall(db, req.params.id, req.body || {}, actorOf(req)));
@@ -1101,6 +1115,9 @@ export default async function recipeRoutes(
     if (body.notify !== undefined && !['mock', 'ntfy', 'telegram', 'both', 'real'].includes(body.notify)) {
       throw badRequest('notify provider must be mock, telegram, ntfy, or both');
     }
+    if (body.vapiModel && !vapiModel(body.vapiModel)) {
+      throw badRequest('Write the model as provider/model, such as vapi/sapien.');
+    }
 
     const nextCfg = {
       calls: body.calls ?? current.calls,
@@ -1110,6 +1127,7 @@ export default async function recipeRoutes(
       vapiPhoneNumberId: body.vapiPhoneNumberId ?? current.vapiPhoneNumberId ?? '',
       vapiAssistantId: body.vapiAssistantId ?? current.vapiAssistantId ?? '',
       vapiInboundAssistantId: body.vapiInboundAssistantId ?? current.vapiInboundAssistantId ?? '',
+      vapiModel: String(body.vapiModel ?? current.vapiModel ?? '').trim() || DEFAULT_VAPI_MODEL,
       twilioFromNumber: body.twilioFromNumber ?? current.twilioFromNumber ?? '',
       ntfyUrl: body.ntfyUrl ?? current.ntfyUrl ?? '',
       ntfyTopic: body.ntfyTopic ?? current.ntfyTopic ?? '',
@@ -1469,6 +1487,7 @@ export default async function recipeRoutes(
             apiKey: secrets.vapiApiKey,
             webhookSecret: secrets.vapiWebhookSecret,
             inboundAssistantId: providers.config.vapiInboundAssistantId,
+            model: providers.config.vapiModel,
             ownerName: providers.ownerName,
             fetchImpl,
           });

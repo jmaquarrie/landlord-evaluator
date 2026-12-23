@@ -113,9 +113,16 @@ Press **Sync** once in Settings › FreeAgent after updating, so existing entrie
 - [ ] Someone you gave only some owners' records can still add a loan, project and task to their own properties.
 - [ ] If you show NectarOS inside another page, such as a Home Assistant dashboard, open it in its own tab instead.
 
+## Calls: F-389 and F-390
+
+- [ ] **F-389** Open a Vapi call and press Play recording. If it can't play, the message says why.
+- [ ] **F-390** On a computer, Archive is beside Actions. On your phone it stays inside Actions.
+- [ ] Ring a contact saved as 07… from a recipe. The phone should ring.
+- [ ] Settings › Recipes and calls: Built-in assistant model is used only when no assistant is chosen.
+
 ## Fourth list: F-377 to F-393
 
-F-389 and F-390 (calls) are checked with their own pull request.
+F-389 and F-390 are under Calls, above.
 
 - **F-378** Settings › Email › Sending approved emails. Choose n8n, download the workflow, import it, add your mailbox's SMTP sign-in and switch it on. Approve an email to yourself in Ask: it should arrive within about a minute and its card should say it was sent. An email waiting since before that shows here with **Send again**.
 - **F-378, recipes.** Pause any Hermes job that sends approved emails, with n8n chosen as the sender. Run a test recipe that emails yourself and waits for a reply, with no call in it. Approve the email, reply to it, and check the wait step finishes once n8n has read your reply. You should get one copy, from the account the recipe names.
