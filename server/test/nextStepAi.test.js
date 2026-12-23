@@ -139,6 +139,8 @@ describe('AI next step for Calls and Urgent Emails', () => {
     const task = JSON.parse(res.body);
     expect(task.project_id).toBe('pr1');
     expect(task.data.emailId).toBe('em1');
+    const retry = await inject('POST','/api/email/em1/task',{project_id:'pr1',name:'  approve boiler repair quote '});
+    expect(retry.json().id).toBe(task.id);
 
     const em = (await db.query('SELECT status, resolved, needs_attention FROM emails WHERE id = $1', ['em1'])).rows[0];
     expect(em.status).toBe('done');

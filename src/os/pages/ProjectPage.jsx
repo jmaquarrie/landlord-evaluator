@@ -40,6 +40,7 @@ function initials(name) {
 function Project({ id }) {
   const session = useSession();
   const { syncNow } = useStore();
+  const budget = useLoad(() => api.get(`/api/projects/${id}/budget`), id);
   const project = useLoad(() => api.get(`/api/projects/${id}`), id);
   const tasks = useLoad(() => api.get('/api/tasks', { project_id: id, sort: 'created_at', dir:'asc' }), id);
   const template = useLoad(() => (project.data?.template_id ? api.get(`/api/config/templates/${project.data.template_id}`) : Promise.resolve(null)), project.data?.template_id);
@@ -462,11 +463,11 @@ function Project({ id }) {
               </section>
             );
           })}</div>}
-          {!p.data?.hideBudget && <Budget changed={()=>refresh(v=>v+1)} p={p} canWrite={canWrite} onLinked={project.reload} />}
+          {!p.data?.hideBudget && <Budget budget={budget} changed={()=>refresh(v=>v+1)} p={p} canWrite={canWrite} onLinked={project.reload} />}
           {!p.data?.hideReview && <ProjectReview key={revision} p={p} canWrite={canWrite} onSaved={project.reload} />}
         </div>
         <div className="space-y-2.5">
-          <ProjectBudgetDonut projectId={p.id} revision={revision} />
+          {!p.data?.hideBudget && <ProjectBudgetDonut budget={budget} />}
           <Card title="Key dates">
             <Row label="Started" value={dayMonth(p.data?.startOn)} />
             <Row label="Next task due" value={prog.next ? dayMonth(prog.next.due_on) : '—'} />
@@ -506,8 +507,7 @@ function Project({ id }) {
   );
 }
 
-function ProjectBudgetDonut({ projectId, revision }) {
-  const budget = useLoad(() => api.get(`/api/projects/${projectId}/budget`), `budget-donut-${projectId}-${revision}`);
+function ProjectBudgetDonut({ budget }) {
   if (budget.loading && !budget.data) {
     return <Card title="Budget vs actual"><Loading /></Card>;
   }
@@ -580,8 +580,7 @@ function ProjectBudgetDonut({ projectId, revision }) {
 }
 
 // Allocation changes the local project reference only.
-function Budget({ p, canWrite, changed, onLinked }) {
-  const budget = useLoad(() => api.get(`/api/projects/${p.id}/budget`), `budget-${p.id}`);
+function Budget({ budget, p, canWrite, changed, onLinked }) {
   const lists = useLoad(() => api.get('/api/config/lists'), 'lists');
   const [adding, setAdding] = useState(false);
   const {isOwner} = useSession();

@@ -250,10 +250,15 @@ function Projects() {
   const all = data.data?.projects || [];
   const types = [...new Set(all.map(typeOf))].sort();
 
+  const grouped = new Map();
+  for (const task of data.data?.tasks || []) {
+    if (!grouped.has(task.project_id)) grouped.set(task.project_id, []);
+    grouped.get(task.project_id).push(task);
+  }
   const cards = all
     .filter((p) => !type || typeOf(p) === type)
     .map((p) => {
-      const pTasks = (data.data?.tasks || []).filter((t) => t.project_id === p.id);
+      const pTasks = grouped.get(p.id) || [];
       const prog = projectProgress(pTasks);
       const colId = resolveProjectColumn(p, prog, columns);
       return { p, tasks: pTasks, prog, colId };
