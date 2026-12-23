@@ -1,4 +1,5 @@
 import {useState,useEffect} from 'react';
+import {createPortal} from 'react-dom';
 import {api} from '../api.js';
 import {Button,IconButton} from '../../components/ui.jsx';
 
@@ -42,7 +43,8 @@ export default function Countdowns(){
     }catch(e){setError(e.message);}
   }
   if(!items.length) return null;
-  return <aside aria-label="Upcoming recipe actions" className="fixed bottom-16 right-3 z-[110] max-h-[55dvh] w-80 max-w-[calc(100vw-1.5rem)] space-y-2 overflow-auto sm:bottom-20">
+  // On the page itself, above everything: under the header on a phone, clear of the bottom bar and Ask (F-394).
+  return createPortal(<aside aria-label="Upcoming recipe actions" className="countdowns fixed inset-x-3 top-[calc(3.5rem+env(safe-area-inset-top))] z-[105] max-h-[55dvh] space-y-2 overflow-auto sm:left-auto sm:w-80 lg:bottom-20 lg:top-auto no-print">
     {items.map(item=>{
       const left=Math.max(0,item.end-now);
       return <section key={item.id} className="panel-pop p-3 text-sm">
@@ -63,5 +65,5 @@ export default function Countdowns(){
         </div>
       </section>;
     })}
-  </aside>;
+  </aside>, document.body);
 }

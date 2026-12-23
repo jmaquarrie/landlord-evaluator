@@ -2,11 +2,13 @@
 // sits under every card, takes no clicks, stops while the tab is hidden, and never runs for someone
 // who has asked their device for less motion, unless they say so here too. Settings › Appearance.
 import { useEffect, useRef, useState } from 'react';
+import { cx } from './ui.jsx';
 import { savedAppearance } from '../lib/appearance.js';
 
 const GRID = 32;
 const FRAME = 1000 / 30;
-const LIMIT = 60;
+const LIMIT = 24;
+const AREA = 65000; // one bit for this many square pixels
 
 function useBackgroundOn() {
   const [look, setLook] = useState(savedAppearance);
@@ -23,10 +25,11 @@ function useBackgroundOn() {
 }
 
 export default function DataBackground() {
-  return useBackgroundOn() ? <Bits /> : null;
+  return useBackgroundOn() ? <Bits className="no-print fixed inset-0 -z-10" /> : null;
 }
 
-function Bits() {
+/** Fills the window, or its box when given a number of bits (the small picture in Settings). */
+export function Bits({ count = 0, className }) {
   const ref = useRef(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -51,13 +54,13 @@ function Bits() {
     };
     const measure = () => {
       const sharp = Math.min(2, window.devicePixelRatio || 1);
-      width = window.innerWidth;
-      height = window.innerHeight;
+      width = count ? canvas.clientWidth : window.innerWidth;
+      height = count ? canvas.clientHeight : window.innerHeight;
       canvas.width = width * sharp;
       canvas.height = height * sharp;
       pen.setTransform(sharp, 0, 0, sharp, 0, 0);
       colour = window.getComputedStyle(document.documentElement).getPropertyValue('--brand').trim().split(' ').join(',');
-      const wanted = Math.min(LIMIT, Math.round((width * height) / 26000));
+      const wanted = count || Math.min(LIMIT, Math.round((width * height) / AREA));
       bits = Array.from({ length: wanted }, (_, i) => bits[i] || newBit(true));
     };
     const draw = (now) => {
@@ -104,6 +107,6 @@ function Bits() {
       window.removeEventListener('nectar:appearance', measure);
       document.removeEventListener('visibilitychange', run);
     };
-  }, []);
-  return <canvas ref={ref} aria-hidden="true" data-background className="no-print pointer-events-none fixed inset-0 -z-10 h-full w-full" />;
+  }, [count]);
+  return <canvas ref={ref} aria-hidden="true" data-background={count ? undefined : ''} className={cx('pointer-events-none h-full w-full', className)} />;
 }

@@ -406,6 +406,10 @@ describe('per-entity access', () => {
     expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.todayCards).toEqual(todayCards);
     expect((await call('GET','/api/auth/me',null,'spouse')).body.preferences.todayCards).toBeUndefined();
     expect((await call('PATCH','/api/auth/preferences',{todayCards:{...todayCards,hidden:[{}]}},'owner')).status).toBe(400);
+    const more={...todayCards,removed:[],reports:['finance:months','custom:r1'],order:['weekly','finance:months']};
+    await call('PATCH','/api/auth/preferences',{todayCards:more},'owner');
+    expect((await call('GET','/api/auth/me',null,'owner')).body.preferences.todayCards).toEqual(more);
+    expect((await call('PATCH','/api/auth/preferences',{todayCards:{...more,reports:'finance:months'}},'owner')).status).toBe(400);
   });
 
   it('snoozes pending decisions for Today only and respects expiry and access', async () => {

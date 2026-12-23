@@ -120,6 +120,7 @@ export default function PlanCanvas({
   focus,
   busy,
   canWrite,
+  canPlace = canWrite,
 }) {
   const positions = useMemo(() => floor.walls.map(w => dimensionPosition(w, floor.walls)), [floor.walls]);
   const svg = useRef(null);
@@ -210,7 +211,7 @@ export default function PlanCanvas({
   function down(e) {
     if (!e.isPrimary || e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    const id = canWrite && !busy && e.target.closest?.('[data-task]')?.dataset.task;
+    const id = canPlace && !busy && e.target.closest?.('[data-task]')?.dataset.task;
     const task = id && waiting.find((t) => t.id === id);
     if (task) setDrop(null);
     const room = canWrite && !busy && ['select','room'].includes(tool) ? e.target.dataset.room : undefined;
@@ -396,7 +397,7 @@ export default function PlanCanvas({
             key={task.id}
             data-task={task.id}
             transform={`translate(${p.x} ${p.y}) scale(${1 / scale})`}
-            style={{ cursor: canWrite ? 'grab' : 'default' }}
+            style={{ cursor: canPlace ? 'grab' : 'default' }}
           >
             <title>{task.name + ' · not placed'}</title>
             <circle r="12" stroke="white" strokeWidth="2" fill={open} />

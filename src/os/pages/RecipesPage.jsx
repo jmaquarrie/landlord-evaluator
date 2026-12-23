@@ -10,8 +10,9 @@ import { recordTags, withRecordTags } from '../../lib/recipeTags.js';
 import { callHoursText, safetyScore as scoreOf, stepsToContinue } from '../../lib/recipeGuards.js';
 import { RefineBrief, SafetySummary, ScoreRing } from '../components/RecipeGuards.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, EmptyState, Info, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass, Input, Glyph } from '../../components/ui.jsx';
+import { Button, Card, EmptyState, Info, Modal, Notice, Select, Tag, TextArea, TextInput, Toggle, cx, Chip, IconButton, TextButton, BackLink, Heading, tabClass, Input, Glyph, Caret } from '../../components/ui.jsx';
 import { navigate } from '../../router.js';
+import { useKept } from '../../lib/remembered.js';
 import { api, useLoad } from '../api.js';
 import { confirmDialog, promptDialog } from '../ConfirmDialog.jsx';
 import { ErrorNotice, Loading, PageHeader, RequireServer, Table, ActionsMenu } from '../components.jsx';
@@ -3908,6 +3909,8 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
   }, [allRecipes, search]);
 
   const myRecipes = useMemo(() => filteredRecipes.filter((r) => !r.is_example), [filteredRecipes]);
+  const [samplesOpen, setSamplesOpen] = useKept('recipes:samples', false); // closed until you open it (F-404)
+  const showSamples = samplesOpen || !!search.trim(); // a search shows what it found
   const sampleRecipes = useMemo(() => filteredRecipes.filter((r) => r.is_example), [filteredRecipes]);
 
   const killEnabled = Boolean(killSwitchLoad.data?.enabled);
@@ -4028,12 +4031,12 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                 {/* F-119: Sample recipes (disabled by default) */}
                 {sampleRecipes.length > 0 && (
                   <section className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <Heading as="h2" info="Off until you enable one. Copy a sample to My recipes to change it.">Sample recipes ({sampleRecipes.length})</Heading>
-                      </div>
-                    </div>
-                    <div className="grid gap-2">
+                    <Heading as="h2" info="Off until you enable one. Copy a sample to My recipes to change it.">
+                      <button type="button" aria-expanded={showSamples} onClick={() => setSamplesOpen(!samplesOpen)} className="flex items-center gap-1.5 text-left">
+                        <Caret open={showSamples} />Sample recipes ({sampleRecipes.length})
+                      </button>
+                    </Heading>
+                    {showSamples && <div className="grid gap-2">
                       {sampleRecipes.map((r) => (
                         <RecipeListCard
                           key={r.id}
@@ -4046,7 +4049,7 @@ export default function RecipesPage({ id, tab, initialTab, runId }) {
                           onDelete={deleteRecipe}
                         />
                       ))}
-                    </div>
+                    </div>}
                   </section>
                 )}
               </div>

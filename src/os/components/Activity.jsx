@@ -30,12 +30,13 @@ function ActivityEntry({entry:e,openCall}) {
   </li>;
 }
 
-export function ActivityList({type,id}) {
+/** `short` shows that many and links to `all`, the full list, in place of loading more here. */
+export function ActivityList({type,id,short,all}) {
   const [text,setText]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(null);
   const [call,setCall]=useState(null);
-  const [limit,setLimit]=useState(20);
+  const [limit,setLimit]=useState(short || 20);
   const history=useLoad(()=>api.post('/api/agent/activity',{type,id,limit}),[type,id,limit].join('/'));
   async function save() {
     setBusy(true);setError(null);
@@ -54,7 +55,8 @@ export function ActivityList({type,id}) {
     {history.loading ? <Loading/> : history.data?.length ? <ol className="space-y-4">
       {history.data.map((entry,i)=><ActivityEntry key={i} entry={entry} openCall={setCall}/>)}
     </ol> : !history.error && <p className="text-sm text-muted">No activity yet.</p>}
-    {history.data?.length===limit && limit<100 && <Button onClick={()=>setLimit(limit+20)}>Show more</Button>}
+    {!!short && !!history.data?.length && <TextButton href={all}>Show more</TextButton>}
+    {!short && history.data?.length===limit && limit<100 && <Button onClick={()=>setLimit(limit+20)}>Show more</Button>}
     {call && <Suspense fallback={<Loading/>}><Transcript callId={call} onClose={()=>setCall(null)} onChanged={history.reload}/></Suspense>}
   </div>;
 }

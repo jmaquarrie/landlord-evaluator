@@ -123,6 +123,13 @@ body {
   }
 }
 
+/* A recipe countdown sits over the top of a phone page, so the page starts below it (F-394). */
+@media (max-width: 1023px) {
+  body:has(> .countdowns) .main-mobile-pad {
+    padding-top: 7.75rem;
+  }
+}
+
 /* Subtle touch feedback on mobile buttons/links */
 @media (max-width: 1023px) {
   button:active,

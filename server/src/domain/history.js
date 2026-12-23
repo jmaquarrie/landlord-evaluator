@@ -3,6 +3,7 @@
 // and ai_usage into scannable 1-liners with expandable verbose descriptions, diffs,
 // AI token/cost breakdowns, sanitised payloads, and direct record links.
 import { isDeepStrictEqual } from 'node:util';
+import { recordActivity } from './activity.js';
 
 export const HISTORY_CATEGORIES = {
   ai: { id: 'ai', label: 'AI calls' },
@@ -544,6 +545,46 @@ function formatAiEvent(row) {
   };
 }
 
+/**
+ * Calls, recipe runs and logged notes for one contact. These have their own tables, so they are read
+ * the same way as the Activity box on the contact's page.
+ */
+async function contactHistory(db, id, { beforeDate, sinceDate }) {
+  const rows = await recordActivity(db, { type: 'contact', id, limit: 100 });
+  const events = [];
+  rows.forEach((row) => {
+    const at = new Date(row.at).toISOString();
+    if ((beforeDate && at >= beforeDate) || (sinceDate && at < sinceDate)) return;
+    const status = row.status ? sentenceCase(row.status) : '';
+    let event;
+    if (row.kind === 'call') {
+      event = { key: `call:${row.id}`, category: 'comms', recordType: 'calls', recordId: row.id, href: `#/calls/${encodeURIComponent(row.id)}`, summary: `${row.direction === 'inbound' ? 'Incoming call' : 'Outgoing call'}${status ? `: ${status.toLowerCase()}` : ''}`, text: row.summary };
+    } else if (row.kind === 'run') {
+      event = { key: `run:${row.run_id}`, category: 'automation', recordType: 'recipe_run', recordId: row.run_id, href: `#/recipes/runs/${encodeURIComponent(row.run_id)}`, summary: `${row.one_shot ? 'One shot' : 'Recipe'} ${row.name || ''}${status ? `: ${status.toLowerCase()}` : ''}` };
+    } else if (row.kind === 'recipe note' || row.kind.startsWith('Logged ')) {
+      event = { key: `note:${at}:${row.kind}:${(row.text || '').slice(0, 40)}`, category: 'records', recordType: 'contacts', recordId: id, href: `#/contact/${encodeURIComponent(id)}`, summary: `${row.kind === 'recipe note' ? 'Recipe note' : row.kind}${row.text ? `: ${row.text.slice(0, 140)}` : ''}`, text: row.text };
+    } else return; // everything else is in the audit log already
+    events.push({
+      id: event.key,
+      source: 'activity',
+      at,
+      category: event.category,
+      categoryLabel: HISTORY_CATEGORIES[event.category].label,
+      actor: String(row.actor || 'system'),
+      action: row.kind,
+      recordType: event.recordType,
+      recordId: event.recordId,
+      recordHref: event.href,
+      usesAi: false,
+      ok: !/fail|error/i.test(row.status || ''),
+      summary: event.summary,
+      ai: null,
+      verbose: { description: event.text || event.summary, changes: [], metadata: [], payload: null },
+    });
+  });
+  return events;
+}
+
 export async function listHistory(
   db,
   {
@@ -554,6 +595,7 @@ export async function listHistory(
     status = 'all',
     days = null,
     q = '',
+    contact = null,
   } = {},
 ) {
   const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 100, 1), 500);
@@ -575,21 +617,31 @@ export async function listHistory(
   }
 
   const needAudit = aiFilter !== 'ai_calls' && catFilter !== 'ai';
-  const needAi = aiFilter !== 'non_ai' && (catFilter === 'all' || catFilter === 'ai');
+  // One contact's history (F-403): changes to them, and to anything that names them as its contact.
+  const contactId = contact ? String(contact).slice(0, 100) : null;
+  const needAi = !contactId && aiFilter !== 'non_ai' && (catFilter === 'all' || catFilter === 'ai');
 
   const timeWhere = [];
   const timeParams = [];
   if (beforeDate) timeWhere.push(`at < $${timeParams.push(beforeDate)}`);
   if (sinceDate) timeWhere.push(`at >= $${timeParams.push(sinceDate)}`);
+  const auditWhere = [...timeWhere];
+  const auditParams = [...timeParams];
+  if (contactId) {
+    const n = auditParams.push(contactId);
+    auditWhere.push(`((record_type IN ('contact', 'contacts') AND record_id = $${n}) OR (record_type NOT IN ('contact_activities', 'contact-activities') AND (after->>'contact_id' = $${n} OR before->>'contact_id' = $${n})))`);
+  }
+  const auditSql = auditWhere.length ? `WHERE ${auditWhere.join(' AND ')}` : '';
   const whereSql = timeWhere.length ? `WHERE ${timeWhere.join(' AND ')}` : '';
 
-  const [auditRes, aiRes] = await Promise.all([
+  const [auditRes, aiRes, contactEvents] = await Promise.all([
     needAudit
-      ? db.query(`SELECT id, at, actor, action, record_type, record_id, before, after FROM audit_log ${whereSql} ORDER BY id DESC LIMIT ${fetchCap}`, timeParams)
+      ? db.query(`SELECT id, at, actor, action, record_type, record_id, before, after FROM audit_log ${auditSql} ORDER BY id DESC LIMIT ${fetchCap}`, auditParams)
       : { rows: [] },
     needAi
       ? db.query(`SELECT id, at, job, provider, model, prompt_tokens, completion_tokens, cost_gbp, actor, ok, note FROM ai_usage ${whereSql} ORDER BY at DESC LIMIT ${fetchCap}`, timeParams)
       : { rows: [] },
+    contactId && needAudit ? contactHistory(db, contactId, { beforeDate, sinceDate }) : [],
   ]);
 
   const auditRows = auditRes.rows || [];
@@ -598,6 +650,7 @@ export async function listHistory(
   const merged = [
     ...auditRows.map(formatAuditEvent),
     ...aiRows.map(formatAiEvent),
+    ...contactEvents,
   ].sort((a, b) => {
     const diff = Date.parse(b.at) - Date.parse(a.at);
     if (diff !== 0) return diff;

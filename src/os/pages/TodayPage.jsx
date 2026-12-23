@@ -1,7 +1,7 @@
 import {calendarRows,calendarDay,weekOf} from '../../lib/calendar.js';
 import LinkedText from '../components/LinkedText.jsx';
 import { createContext,lazy,Suspense,useContext,useEffect,useState } from 'react';
-import { Button, Card as BaseCard, Notice, Tag, cx, TextButton, Heading, Caret, DataTable } from '../../components/ui.jsx';
+import { Button, Card as BaseCard, Notice, Tag, cx, TextButton, Heading, Caret, DataTable, IconButton } from '../../components/ui.jsx';
 import { useStore } from '../../state/store.jsx';
 import { api, useLoad } from '../api.js';
 import { entityFilter, useSession } from '../session.jsx';
@@ -12,38 +12,33 @@ import { useDealReport } from '../summaries.js';
 import { isInactiveDeal, milestoneStage } from '../../lib/defaults.js';
 import { useResearchSummary } from '../research.js';
 import DailyBrief from '../components/DailyBrief.jsx';
+import { EdgeControls } from '../components/OnToday.jsx';
+import TodayGrid from '../components/TodayGrid.jsx';
+import TodayReport from '../components/TodayReport.jsx';
+import { DEFAULT_CARDS, cardsInOrder } from '../../lib/todayCards.js';
+import { useTodayCards } from '../useTodayCards.js';
 // The chart library and the approvals strip load after the first paint, not before it.
 const MonthsChart = lazy(() => import('./Books.jsx').then((m) => ({ default: m.MonthsChart })));
 const PendingApprovalsStrip = lazy(() => import('../components/CallsInbox.jsx').then((m) => ({ default: m.PendingApprovalsStrip })));
 
-const BRIEF = 'Do these first';
+const BRIEF = 'Do these first'; // its saved name; the heading is Requires your attention (F-405)
+const LINKS = 'Reports and workspaces';
 const DayContext=createContext(null);
 function TodayLayout({children}) {
-  const session=useSession();
+  const cards=useTodayCards();
   const [day,setDay]=useState(()=>calendarDay(Date.now()));
-  const [saving,setSaving]=useState(false);
-  const [error,setError]=useState(null);
   useEffect(()=>{
     const timer=setInterval(()=>setDay(calendarDay(Date.now())),15000);
     return ()=>clearInterval(timer);
   },[]);
-  const saved=session.preferences?.todayCards;
-  const hidden=saved?.hidden || []; // stays as you left it, day after day (F-373)
-  async function toggle(id) {
-    if(saving) return;
-    setSaving(true);
-    try {
-      await session.updatePreferences({todayCards:{day,hidden:hidden.includes(id)?hidden.filter(x=>x!==id):[...hidden,id]}});
-      setError(null);
-    }catch(e){setError(e);} finally {setSaving(false);}
-  }
-  return <DayContext.Provider value={{hidden,toggle,day}}><ErrorNotice error={error}/>{children}</DayContext.Provider>;
+  // Everything stays as you left it, day after day (F-373).
+  return <DayContext.Provider value={{...cards,hidden:cards.folded,toggle:cards.toggleFold,day}}><ErrorNotice error={cards.error}/>{children}</DayContext.Provider>;
 }
-function Card({section,title,subtitle,children,actions,...props}){
+function Card({section,title,subtitle,children,actions,className,...props}){
   const {hidden,toggle}=useContext(DayContext);
   const id=section||title;
   const closed=hidden.includes(id);
-  return <BaseCard {...props} collapsed={closed} onHeaderClick={e=>{if(!e.target.closest('a,button,input,select')) toggle(id);}} actions={!closed && actions} subtitle={!closed && subtitle}
+  return <BaseCard {...props} className={cx(className,!closed && 'h-full')} collapsed={closed} onHeaderClick={e=>{if(!e.target.closest('a,button,input,select')) toggle(id);}} actions={!closed && actions} subtitle={!closed && subtitle}
     title={<button type="button" aria-expanded={!closed} className="flex w-full items-center gap-2 text-left" onClick={()=>toggle(id)}>
       <Caret open={!closed} />{title}</button>}>
     {!closed && children}
@@ -103,14 +98,19 @@ function SparkleIcon() {
 function KpiLink({ onOpen, href, label, value, hint, tone = 'neutral' }) {
   const cards=useContext(DayContext);
   const closed=!!cards?.hidden.includes(label);
+  if (cards?.removed.includes(label)) return null;
   const valueTone = tone === 'danger' ? 'text-rose-700' : tone === 'accent' ? 'text-brand' : 'text-ink';
   const heading = <span className="truncate text-2xs font-semibold uppercase tracking-wide text-muted">{label}</span>;
   return (
     <section className={cx('panel group min-w-0 px-3.5 py-2.5 transition hover:border-brand/50 hover:shadow-card-hover', closed && 'self-start')}>
       {cards ? (
-        <button type="button" aria-expanded={!closed} onClick={() => cards.toggle(label)} className="flex w-full items-center justify-between gap-1 text-left">
-          {heading}<Caret open={!closed} />
-        </button>
+        <div className="flex items-center gap-0.5">
+          <button type="button" aria-expanded={!closed} onClick={() => cards.toggle(label)} className="flex min-w-0 flex-1 items-center justify-between gap-1 text-left">
+            {heading}<Caret open={!closed} />
+          </button>
+          <IconButton icon="close" label={`Hide ${label}`} onClick={() => cards.remove(label)}
+            className="-my-1.5 -mr-2 opacity-0 focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-60" />
+        </div>
       ) : heading}
       {!closed && <a className="block" href={href} onClick={onOpen ? (e) => { e.preventDefault(); onOpen(); } : undefined}>
       <div className={cx('mt-0.5 truncate font-display text-xl font-bold leading-tight tabular-nums', valueTone)}>
@@ -619,7 +619,7 @@ function QuickLinksStrip({ newListingsCount }) {
     { href: '#/finance', title: 'Finance', sub: 'Bank transactions & statements' },
   ];
   return (
-    <Card title="Reports and workspaces">
+    <Card title={LINKS}>
       <div className="flex flex-wrap gap-2">
         {links.filter(l=>isOwner||!['#/calls','#/recipes/runs'].includes(l.href)).map((l) => (
           <a
@@ -652,7 +652,7 @@ function OfflineDealSummary() {
 }
 
 function Dashboard() {
-  const [reports, setReports] = useState(false);
+  const [listing, setListing] = useState(false);
   const cards=useContext(DayContext);
   const {day}=cards;
   const session = useSession();
@@ -688,60 +688,68 @@ function Dashboard() {
   const [start,end]=weekOf(day);
   const week=calendarRows(viewings,tasks).filter(v=>v.status!=='cancelled' && calendarDay(v.scheduled_for)>=start && calendarDay(v.scheduled_for)<end);
 
+  const tiles = [
+    { label: 'Needs attention', href: '#/', value: String(waitingCount), tone: overdue > 0 || emails.length > 0 ? 'danger' : 'neutral',
+      onOpen: () => {
+        if (cards.removed.includes(BRIEF)) cards.show(BRIEF);
+        if (cards.hidden.includes(BRIEF)) cards.toggle(BRIEF);
+        setAsked((n) => n + 1);
+      },
+      hint: overdue ? `${overdue} overdue` : emails.length ? `${emails.length} flagged email${emails.length === 1 ? '' : 's'}` : waitingCount ? 'Review items' : 'All clear' },
+    { label: 'Deal pipeline', href: '#/deals', value: String(activeDeals), tone: 'accent', hint: newListingsCount > 0 ? `${newListingsCount} new Opportunities` : 'Open board' },
+    { label: 'Live projects', href: '#/tasks', value: String(work.live), hint: work.behind ? 'Some behind plan' : 'On plan' },
+    { label: 'Calendar this week', href: session.isOwner ? '#/viewings' : '#/tasks', value: String(week.length), hint: week.find((v) => calendarDay(v.scheduled_for) >= day)?.title || 'Open calendar' },
+    ...(session.isOwner ? [
+      { label: 'Emails waiting', href: '#/email?unread=1', value: waiting?.emails ?? '—', hint: 'Unread emails' },
+      { label: 'Calls', href: '#/calls?unread=1', value: waiting?.calls ?? '—', hint: 'Unread calls' },
+    ] : []),
+  ];
+  const parts = {
+    figures: () => tiles.some((t) => !cards.removed.includes(t.label)) && (
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">{tiles.map((t) => <KpiLink key={t.label} {...t} />)}</div>
+    ),
+    [BRIEF]: () => (
+      <DailyBrief Card={Card} section={BRIEF} title="Requires your attention" filter={filter} count={attention.length} asked={asked}>
+        <ul className="divide-y divide-line/80">{attention.map((i) => <DueRow key={i.key} i={i} />)}</ul>
+      </DailyBrief>
+    ),
+    'From your recipes': () => <RecipeRuns runs={recent} notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />,
+    'Coming up': () => <WeekAheadCard items={items.filter((i) => !i.alert)} week={week} showCalendar />,
+    'Business briefing': () => <TodayBriefing key={session.entityId} />,
+    weekly: () => <WeeklySummaryCard />,
+  };
+  const all = cardsInOrder(cards, session.isOwner);
+  const shown = all.filter((c) => c.added || !cards.removed.includes(c.id)).map((c) => ({ ...c, closed: cards.hidden.includes(c.id) }));
+  const hiddenCards = [...DEFAULT_CARDS.filter((c) => session.isOwner || !c.ownerOnly).map((c) => ({ id: c.id, title: c.title })), ...tiles.map((t) => ({ id: t.label, title: t.label })), { id: LINKS, title: LINKS }]
+    .filter((c) => cards.removed.includes(c.id));
+
   return (
     <div className="space-y-3.5 sm:space-y-4">
       {session.isOwner && <Suspense fallback={null}><PendingApprovalsStrip cards={cards} onChanged={data.reload} /></Suspense>}
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <KpiLink
-          href="#/" onOpen={() => { if (cards.hidden.includes(BRIEF)) cards.toggle(BRIEF); setAsked((n) => n + 1); }}
-          label="Needs attention"
-          value={String(waitingCount)}
-          tone={overdue > 0 || emails.length > 0 ? 'danger' : 'neutral'}
-          hint={overdue ? `${overdue} overdue` : emails.length ? `${emails.length} flagged email${emails.length === 1 ? '' : 's'}` : waitingCount ? 'Review items' : 'All clear'}
-        />
-        <KpiLink
-          href="#/deals"
-          label="Deal pipeline"
-          value={String(activeDeals)}
-          tone="accent"
-          hint={newListingsCount > 0 ? `${newListingsCount} new Opportunities` : 'Open board'}
-        />
-        <KpiLink
-          href="#/tasks"
-          label="Live projects"
-          value={String(work.live)}
-          hint={work.behind ? 'Some behind plan' : 'On plan'}
-        />
-        <KpiLink
-          href={session.isOwner ? "#/viewings":"#/tasks"}
-          label="Calendar this week"
-          value={String(week.length)}
-          hint={week.find(v=>calendarDay(v.scheduled_for)>=day)?.title || 'Open calendar'}
-        />
-        {session.isOwner && <>
-          <KpiLink href="#/email?unread=1" label="Emails waiting" value={waiting?.emails ?? '—'} hint="Unread emails" />
-          <KpiLink href="#/calls?unread=1" label="Calls" value={waiting?.calls ?? '—'} hint="Unread calls" />
-        </>}
-      </div>
       <ErrorNotice error={data.error} onRetry={data.reload} />
-      <div className="grid items-start gap-3.5 sm:gap-4 lg:grid-flow-col lg:auto-cols-fr">
-      <DailyBrief Card={Card} title={BRIEF} filter={filter} count={attention.length} asked={asked}>
-        <ul className="divide-y divide-line/80">{attention.map((i) => <DueRow key={i.key} i={i} />)}</ul>
-      </DailyBrief>
-      <RecipeRuns runs={recent} notices={notices} onCleared={(id) => data.setData((d) => ({ ...d, notices: d.notices.filter((n) => n.id !== id) }))} />
-      </div>
-      <WeekAheadCard items={items.filter((i) => !i.alert)} week={week} showCalendar />
-
-      {session.isOwner && <section className="space-y-3">
-        <Button aria-expanded={reports} onClick={()=>setReports(!reports)}>
-          {reports ? 'Hide reports' : 'Show financial briefing and weekly review'}
-        </Button>
-        {reports && <div className="grid items-start gap-3 lg:grid-cols-2">
-          <TodayBriefing key={session.entityId} />
-          <WeeklySummaryCard />
-        </div>}
-      </section>}
-      <QuickLinksStrip newListingsCount={newListingsCount} />
+      <TodayGrid cards={shown} order={all.map((c) => c.id)} onOrder={cards.setOrder} onHide={cards.remove} onRemove={cards.dropReport}>
+        {(card) => (card.added ? <TodayReport card={card} /> : parts[card.id]())}
+      </TodayGrid>
+      {!cards.removed.includes(LINKS) && (
+        <div className="group/card relative">
+          <QuickLinksStrip newListingsCount={newListingsCount} />
+          <EdgeControls onHeader><TextButton tone="muted" aria-label={`Hide ${LINKS}`} onClick={() => cards.remove(LINKS)}>Hide</TextButton></EdgeControls>
+        </div>
+      )}
+      {hiddenCards.length > 0 && (
+        <div className="text-center">
+          <TextButton tone="muted" aria-expanded={listing} onClick={() => setListing(!listing)}>Hidden reports ({hiddenCards.length})</TextButton>
+          {listing && (
+            <ul className="panel mx-auto mt-2 max-w-md divide-y divide-line px-3 text-left">
+              {hiddenCards.map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-2 py-2 text-sm text-ink">
+                  {c.title}<Button size="sm" aria-label={`Show ${c.title}`} onClick={() => cards.show(c.id)}>Show</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {session.entity && (
         <p className="text-xs text-muted">

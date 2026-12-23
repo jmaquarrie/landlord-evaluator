@@ -173,6 +173,32 @@ describe('outbox', () => {
     expect(Buffer.from(fresh.json.raw, 'base64url').toString()).not.toContain('In-Reply-To');
   });
 
+  it('sends the account\'s HTML signature beside the plain text (F-402)', async () => {
+    const signature = '<table><tr><td><b>Sam Sample</b><script>x()</script></td></tr></table>';
+    await call('PUT', '/api/config/settings/email', { value: { sendVia: 'n8n', signature: 'Thanks, Sam', accounts: [{ address: FIRST, signatureHtml: signature }, { address: SECOND }] } });
+    expect((await call('GET', '/api/email/settings')).body.accounts[0].signatureHtml).toBe(signature);
+    const signed = await approved('Signed', FIRST);
+    const plain = await approved('Plain', SECOND);
+    const mails = await claim('');
+    expect(mails.find((m) => m.approval_id === plain).html).toBeUndefined();
+    const mail = mails.find((m) => m.approval_id === signed);
+    expect(mail).toMatchObject({ body: 'Hello', html: '<div>Hello</div>\n<br>\n<div><table><tr><td><b>Sam Sample</b></td></tr></table></div>' });
+
+    const w = JSON.parse(readFileSync(new URL('../../connectors/hermes-workshop/n8n-gmail-send.json', import.meta.url)));
+    const code = w.nodes.find((n) => n.name === 'Write the email').parameters.jsCode;
+    // eslint-disable-next-line no-new-func
+    const [out] = new Function('$', '$input', code)(() => ({ all: () => [{ json: mail }] }), { all: () => [{ json: {} }] });
+    const mime = Buffer.from(out.json.raw, 'base64url').toString();
+    const edge = mime.match(/multipart\/alternative; boundary="(.+?)"/)[1];
+    const parts = mime.split(`--${edge}`);
+    expect(parts[3].trim()).toBe('--');
+    const read = (p) => Buffer.from(p.split('\r\n\r\n')[1], 'base64').toString();
+    expect(parts[1]).toContain('text/plain');
+    expect(read(parts[1])).toBe('Hello');
+    expect(parts[2]).toContain('text/html');
+    expect(read(parts[2])).toContain('<b>Sam Sample</b>');
+  });
+
   it.each(['n8n-email-send.json', 'n8n-gmail-send.json'])('ships %s, which only joins nodes that exist', (file) => {
     const w = JSON.parse(readFileSync(new URL(`../../connectors/hermes-workshop/${file}`, import.meta.url)));
     const names = new Set(w.nodes.map((n) => n.name));

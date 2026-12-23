@@ -7,6 +7,7 @@ import inboxWorkflow from '../../../connectors/hermes-workshop/n8n-email-ingest.
 import sendWorkflow from '../../../connectors/hermes-workshop/n8n-email-send.json?url';
 import gmailWorkflow from '../../../connectors/hermes-workshop/n8n-gmail-send.json?url';
 import { Button, Card, Notice, Info, Segmented, Select, TextArea, TextInput, Toggle, IconButton, TextButton, Heading } from '../../components/ui.jsx';
+import { SIGNATURE_LIMIT, cleanSignature, signatureHasLocalImages } from '../../lib/emailSignature.js';
 import { api, useLoad } from '../api.js';
 import { useSession } from '../session.jsx';
 import { ErrorNotice, Loading } from '../components.jsx';
@@ -70,6 +71,8 @@ export default function EmailSettingsSection() {
       const accounts = snapshot.accounts.map((a) => ({ ...a, address: emailOf(a.address) })).filter((a) => a.address);
       const bad = accounts.find((a) => !ADDRESS.test(a.address));
       if (bad) throw new Error(`"${bad.address}" is not a full email address.`);
+      const long = accounts.find((a) => (a.signatureHtml || '').length > SIGNATURE_LIMIT);
+      if (long) throw new Error(`The signature for ${long.address} is too long.`);
       if (!Number.isSafeInteger(snapshot.followUpDays ?? 0) || snapshot.followUpDays < 0) throw new Error('Use a whole number of days from zero upwards.');
       const domains = snapshot.domains
         .map((r) => ({ ...r, domain: String(r.domain || '').trim().toLowerCase().replace(/^.*@/, '') }))
@@ -113,6 +116,7 @@ export default function EmailSettingsSection() {
 function AccountsCard({ form, set, saveAccounts, canEdit, lastEmail, properties }) {
   const [adding, setAdding] = useState('');
   const [guide, setGuide] = useState(false);
+  const [signing, setSigning] = useState(null); // the account whose signature is open
   const setRow = (i, patch) => set({ accounts: form.accounts.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
   const add = (e) => {
     e.preventDefault();
@@ -147,6 +151,14 @@ function AccountsCard({ form, set, saveAccounts, canEdit, lastEmail, properties 
               <Toggle label="Import every email" checked={!!a.importAll} onChange={(importAll) => canEdit && setRow(i, { importAll })} />
               <Toggle label="Track sent mail" checked={!!a.sent} onChange={(sent) => canEdit && setRow(i, { sent })} />
               {canEdit && <Button size="sm" variant="ghost" onClick={() => saveAccounts(form.accounts.filter((_, j) => j !== i))}>Remove</Button>}
+              <div className="basis-full 2xl:col-span-full">
+                <TextButton aria-expanded={signing === a.address} onClick={() => setSigning(signing === a.address ? null : a.address)}>
+                  {signing === a.address ? 'Close signature' : a.signatureHtml ? 'Edit signature' : 'Add signature'}
+                </TextButton>
+                {signing === a.address
+                  ? <SignatureEditor account={a} canEdit={canEdit} viaHermes={(form.sendVia || 'hermes') !== 'n8n'} onChange={(signatureHtml) => setRow(i, { signatureHtml })} />
+                  : a.signatureHtml && <SignaturePreview html={a.signatureHtml} address={a.address} className="mt-2" />}
+              </div>
             </li>
           ))}
         </ul>
@@ -159,6 +171,40 @@ function AccountsCard({ form, set, saveAccounts, canEdit, lastEmail, properties 
       )}
     </Card>
   );
+}
+
+/** Paste a signature as HTML and see it as it will be sent (F-402). Copying one straight out of Gmail or Outlook works too. */
+function SignatureEditor({ account, canEdit, viaHermes, onChange }) {
+  const html = account.signatureHtml || '';
+  const paste = (e) => {
+    const text = e.clipboardData.getData('text/plain');
+    const rich = e.clipboardData.getData('text/html');
+    if (!rich || /<[a-z][\s\S]*>/i.test(text)) return; // HTML code pasted as text goes in as it is
+    e.preventDefault();
+    const box = e.currentTarget;
+    onChange(html.slice(0, box.selectionStart) + cleanSignature(rich) + html.slice(box.selectionEnd));
+  };
+  return (
+    <div className="mt-2 grid gap-3 lg:grid-cols-2">
+      <TextArea label="Signature HTML" rows={8} spellCheck={false} disabled={!canEdit} value={html} onChange={onChange} onPaste={paste}
+        placeholder="Paste the HTML, or copy the signature itself from Gmail or Outlook and paste it here"
+        hint={viaHermes ? 'Added when n8n sends the email. Hermes is chosen below and sends plain text.' : 'Goes under every email sent from this account.'} />
+      <div className="space-y-2">
+        <Heading size="label">Preview</Heading>
+        {html ? <SignaturePreview html={html} address={account.address} /> : <p className="text-sm text-muted">Nothing to show yet.</p>}
+        {html.length > SIGNATURE_LIMIT && <Notice tone="danger">This signature is too long to send. Link to pictures on the web instead of pasting them in.</Notice>}
+        {signatureHasLocalImages(html) && <Notice tone="warning">A picture in here has no web address, so most people won&apos;t see it. Use one that starts with https://.</Notice>}
+      </div>
+    </div>
+  );
+}
+
+/** On white, as an email shows it. The frame can't run scripts; same-origin only lets the app read how tall it is. */
+function SignaturePreview({ html, address, className }) {
+  const page = `<!doctype html><meta charset="utf-8"><base target="_blank"><style>body{margin:12px;font:14px Arial,sans-serif;color:#222;background:#fff}</style>${cleanSignature(html)}`;
+  const [height, setHeight] = useState(96);
+  const fit = (e) => setHeight(Math.min(400, Math.max(48, (e.currentTarget.contentDocument?.body?.offsetHeight || 72) + 26)));
+  return <iframe title={`Signature for ${address}`} sandbox="allow-same-origin" referrerPolicy="no-referrer" srcDoc={page} onLoad={fit} style={{ height }} className={`block w-full rounded-lg border border-line ${className || ''}`} />;
 }
 
 function ConnectGuide() {
@@ -306,7 +352,7 @@ function RepliesCard({ form, set, canEdit }) {
         <Toggle label="Propose a maintenance project when the linked letting agent reports a repair"
           checked={!!form.proposeMaintenance} onChange={(proposeMaintenance) => canEdit && set({ proposeMaintenance })} />
         <TextArea label="How replies should sound" rows={3} disabled={!canEdit} value={form.replyInstructions || ''} onChange={(replyInstructions) => set({ replyInstructions })} />
-        <TextArea label="Signature" rows={2} disabled={!canEdit} value={form.signature || ''} onChange={(signature) => set({ signature })} />
+        <TextArea label="Text signature" info="Drafts end with this. An account with its own HTML signature uses that instead in the email people see." rows={2} disabled={!canEdit} value={form.signature || ''} onChange={(signature) => set({ signature })} />
         <div className="grid gap-3 sm:grid-cols-3">
           <TextInput label="Learn from last" type="number" min={0} disabled={!canEdit} hint="replies you sent"
             value={String(form.examples ?? 6)} onChange={(v) => set({ examples: Number(v) || 0 })} />
@@ -343,6 +389,9 @@ function SendingCard({ form, set, saved }) {
           options={[{ value: 'n8n', label: 'n8n' }, { value: 'hermes', label: 'Hermes' }]} />
         {box.data && <p className="text-xs text-muted">{box.data.last_sent_at ? `Last sent ${new Date(box.data.last_sent_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Nothing has been sent yet'}</p>}
       </div>
+      {via === 'n8n' && form.accounts.some((a) => a.signatureHtml) && (
+        <p className="mt-2 text-xs text-muted">Signatures need the sending workflow from 23 December 2026 or later. If yours is older, <a className="font-medium text-brand underline" download="nectaros-send-gmail.json" href={gmailWorkflow}>download the Gmail one</a> or <a className="font-medium text-brand underline" download="nectaros-send.json" href={sendWorkflow}>the SMTP one</a> and import it again. Until then emails go as plain text.</p>
+      )}
       {via === 'hermes' && <p className="mt-2 text-xs text-muted">Hermes sends only when its scheduled email job runs (below). If you use n8n for incoming mail, choose n8n here too.</p>}
       {(guide || (via === 'n8n' && box.data && !box.data.last_sent_at)) && via === 'n8n' && (
         <div className="mt-3 rounded-lg border border-line bg-paper/60 p-3 text-sm text-ink/90">

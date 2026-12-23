@@ -126,10 +126,17 @@ export function validatePreferencesPatch(body = {}) {
     }
   }
   if (body.todayCards) {
+    // hidden: folded shut. removed: standard cards taken off. reports: ones added. order: where each goes.
     const {day,hidden}=body.todayCards;
     if(!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Array.isArray(hidden) || hidden.length>40 ||
       hidden.some(key=>typeof key!=='string'||key.length>50)) throw badRequest('Invalid Today preferences');
     patch.todayCards={day,hidden};
+    for (const key of ['removed','reports','order']) {
+      const ids=body.todayCards[key];
+      if (ids===undefined) continue;
+      if (!Array.isArray(ids) || ids.length>80 || ids.some(id=>typeof id!=='string' || !id || id.length>100)) throw badRequest('Invalid Today preferences');
+      patch.todayCards[key]=[...new Set(ids)];
+    }
   }
   if (Object.prototype.hasOwnProperty.call(body, 'appearance')) {
     const raw = body.appearance;

@@ -67,9 +67,9 @@ describe('tabs and their sections', () => {
 });
 
 describe('the main menu', () => {
-  it('has five pages at most in a group, one for each Finance tab', () => {
-    for (const d of DESTINATIONS) expect(d.ids.length).toBeLessThanOrEqual(5);
-    expect(DESTINATIONS.find((d) => d.label === 'Finance').ids).toEqual(FINANCE_TABS.map((t) => t.nav));
+  it('has six pages at most in a group, with every Finance tab and the dashboards', () => {
+    for (const d of DESTINATIONS) expect(d.ids.length).toBeLessThanOrEqual(6);
+    expect(DESTINATIONS.find((d) => d.label === 'Finance').ids).toEqual([...FINANCE_TABS.map((t) => t.nav), 'dashboards']);
   });
   it('finds a home for pages that left the menu, and for groups that have gone', () => {
     expect(['deal-inbox', 'rents', 'dashboards', 'growth'].map((id) => destinationOf(id).label)).toEqual(['Portfolio', 'Portfolio', 'Finance', 'Finance']);

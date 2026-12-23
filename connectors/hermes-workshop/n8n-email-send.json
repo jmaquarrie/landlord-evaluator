@@ -87,8 +87,9 @@
         "fromEmail": "={{ $json.from }}",
         "toEmail": "={{ $json.to }}",
         "subject": "={{ $json.subject }}",
-        "emailFormat": "text",
+        "emailFormat": "both",
         "text": "={{ $json.body }}",
+        "html": "={{ $json.html || String($json.body).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\\r?\\n/g, '<br>') }}",
         "options": {
           "appendAttribution": false
         }

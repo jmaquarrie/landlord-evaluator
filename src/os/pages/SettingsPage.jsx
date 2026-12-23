@@ -4,6 +4,7 @@ import ViewingCosts from '../components/ViewingCosts.jsx';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ChaserSettings } from './AssistantPage.jsx';
 import { Button, Card, Modal, Notice, Select, Tag, TextInput, Toggle, cx, FoldingCards, Chip, IconButton, TextButton, DataTable, Input, Picker, Glyph, StarButton } from '../../components/ui.jsx';
+import { SETTINGS_GROUPS, settingsSection } from '../../lib/settingsMenu.js';
 import { useStore } from '../../state/store.jsx';
 import { navigate } from '../../router.js';
 import { apiBase, getServerConfig } from '../../state/sync.js';
@@ -42,65 +43,22 @@ const NotificationSettings = lazy(() => import('./NotificationSettings.jsx'));
 const EnhancementsSettings = named(() => import('../Feedback.jsx'), 'EnhancementsSettings');
 const EmailSettingsSection = lazy(() => import('./EmailSettings.jsx'));
 
-// Settings menu, grouped. Old links (#/settings/ai, /assistant, /import) open the merged page.
-const GROUPS = [
-  { label: 'You', items: [{ id: 'account', label: 'My account' }, { id: 'appearance', label: 'Appearance' }, { id: 'notifications', label: 'Notifications' }] },
-  { label: 'Connections', items: [
-    { id: 'email', label: 'Email' },
-    { id: 'ai', label: 'AI and Hermes' },
-    { id: 'freeagent', label: 'FreeAgent' },
-    { id: 'drive', label: 'Google Drive' },
-    { id: 'calendar', label: 'Calendar' },
-    { id: 'research', label: 'Deal research' },
-  ] },
-  { label: 'Workspace', items: [
-    { id: 'fields', label: 'Custom fields' },
-    { id: 'lists', label: 'Lists' },
-    { id: 'templates', label: 'Project templates' },
-    { id: 'rules', label: 'Rules and thresholds' },
-  ] },
-  { label: 'Automation', items: [
-    { id: 'automations', label: 'Automations' },
-    { id: 'workflows', label: 'Workflows' },
-    { id: 'recipes', label: 'Recipes & calls' },
-  ] },
-  { label: 'Admin', items: [
-    { id: 'server', label: 'Server, data and import' },
-    { id: 'users', label: 'People and access' },
-    { id: 'mcp', label: 'Outside agents' },
-    { id: 'enhancements', label: 'Enhancements' },
-  ] },
-];
-const SECTIONS = GROUPS.flatMap((g) => g.items);
-const ALIASES = { hermes: 'ai', assistant: 'ai', import: 'server' };
 const MEMBER_SECTIONS = ['account', 'appearance', 'notifications'];
 
 export default function SettingsPage({ section = 'server' }) {
   const session = useSession();
-  const wanted = ALIASES[section] || section;
-  const active = SECTIONS.some((s) => s.id === wanted) ? wanted : 'server';
-  const link = (s) => (
-    <a key={s.id} href={`#/settings/${s.id}`} aria-current={active === s.id ? 'page' : undefined}
-      className={cx('whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm font-medium',
-        active === s.id ? 'bg-surface text-ink shadow-sm ring-1 ring-line' : 'text-muted hover:text-ink')}>
-      {s.label}
-    </a>
-  );
+  const active = settingsSection(section);
   return (
     <>
       <PageHeader title="Settings" switcher={false} />
-      <div className="grid gap-3 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-5">
-        <Picker aria-label="Settings page" className="w-full lg:hidden" value={active} onChange={(e) => navigate(`/settings/${e.target.value}`)}>
-          {GROUPS.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>)}
-        </Picker>
-        <nav aria-label="Settings" className="hidden lg:block">
-          {GROUPS.map((g) => (
-            <div key={g.label} className="mb-3 flex flex-col gap-0.5">
-              <div className="px-2.5 pb-1 text-2xs font-semibold uppercase tracking-wide text-muted">{g.label}</div>
-              {g.items.map(link)}
-            </div>
-          ))}
-        </nav>
+      <div className="space-y-3">
+        {/* On a computer the side menu lists these pages instead (App.jsx). */}
+        <div className="flex items-center gap-2 lg:hidden">
+          <IconButton icon="left" label="Back to Today" onClick={() => navigate('/')} />
+          <Picker aria-label="Settings page" className="w-full" value={active} onChange={(e) => navigate(`/settings/${e.target.value}`)}>
+            {SETTINGS_GROUPS.map((g) => <optgroup key={g.label} label={g.label}>{g.items.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>)}
+          </Picker>
+        </div>
         <Suspense fallback={<Loading />}>
         <div className="min-w-0 space-y-3 sm:space-y-4">
           {active === 'server' ? <><ServerSection />{session.status === 'ready' && session.isOwner && <><ImportSection /><OnsRentsImport /></>}</> : active === 'appearance' ? <AppearanceSettings>{session.status === 'ready' && <MobileBottomNavSettingsCard />}</AppearanceSettings> : session.status !== 'ready' ? <ConnectPanel /> : (

@@ -310,6 +310,9 @@ this server" is off, removes local copies that are safely in Drive.
    job can't send them too. Pause that job anyway. A recipe's email step chooses
    one of the accounts in Settings › Email, and the approval shows it and can change it. With none chosen the
    default account sends. Older recipes that say personal or work use the account with that name, or the default.
+   **Signatures.** Settings › Email › Add signature takes HTML for each account. The claim then has `html` beside
+   `text`, with the signature already under it, and the workflows send both. One imported before 23 December
+   2026 ignores `html` and sends plain text, so import it again. Hermes sends plain text.
    **The receipt.** Whoever sends must complete with `result: { mailbox, rfcMessageId }`, and `threadId` if
    it has one. Without `rfcMessageId` a later "wait for a reply" step stops, because a reply can't be matched.
 6. An approved email nobody has reported sent after 15 minutes (35 with Hermes, which looks every 15) shows on Today, in the bell and in
