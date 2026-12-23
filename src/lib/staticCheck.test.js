@@ -10,7 +10,7 @@ const GLOBALS = new Set([
   'Array', 'Object', 'String', 'Number', 'Boolean', 'Symbol', 'BigInt', 'Math', 'Date', 'RegExp', 'Error',
   'TypeError', 'RangeError', 'SyntaxError', 'JSON', 'Map', 'Set', 'WeakMap', 'WeakSet', 'Promise', 'Proxy',
   'Reflect', 'Intl', 'URL', 'URLSearchParams', 'Blob', 'File', 'FileReader', 'FormData', 'Headers', 'Request',
-  'Response', 'AbortController', 'AbortSignal', 'TextEncoder', 'TextDecoder', 'Uint8Array', 'ArrayBuffer',
+  'Response', 'AbortController', 'AbortSignal', 'TextEncoder', 'TextDecoder', 'Uint8Array', 'Float32Array', 'Path2D', 'ArrayBuffer',
   'DataView', 'window', 'document', 'navigator', 'location', 'history', 'localStorage', 'sessionStorage',
   'console', 'fetch', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame',
   'cancelAnimationFrame', 'queueMicrotask', 'structuredClone', 'crypto', 'performance', 'alert', 'confirm',

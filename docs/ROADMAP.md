@@ -311,6 +311,7 @@ See [Investor workspace](INVESTOR.md) for assumptions and rollout notes.
 - [x] F-333, F-335–F-338, F-346. Projects and repairs: click a value to edit it, Undo, budget and review switches, one line per maintenance job.
 - [x] F-339, F-341–F-343, F-347, F-360. Calendar under Inbox, Sent mail, every Today box folds, and records linked to the email they came from.
 - [x] F-361, F-362. Settings › Appearance: colours, font, text size, menus and a moving background (`src/lib/appearance.js`).
+- [x] Seven more background patterns in Settings › Appearance: Skyline, Blueprint, Aurora, Contours, Hexagons, Street map and Paper grain (`backgroundScenes.js`).
 - [x] The daily call limit for each contact applies to automated recipes only.
 
 - [x] F-363–F-376. An Action window for every waiting decision (`decisionForms.js`, migration 069), names in AI summaries become links, Work › Maintenance, one Projects & tasks page, folds and views remembered, and phone fixes for tasks, projects and the top bar.

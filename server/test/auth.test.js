@@ -488,7 +488,7 @@ describe('per-entity access', () => {
 
   it('saves how the app looks to each person, and only known kinds of choice', async () => {
     const save = (appearance, who = 'accountant') => call('PATCH', '/api/auth/preferences', { appearance }, who);
-    expect((await save({ accent: 'blue', background: false, page: 'sunrise', motion: true, extra: 'x' })).body.preferences.appearance).toEqual({ accent: 'blue', background: false, page: 'sunrise', motion: true });
+    expect((await save({ accent: 'blue', background: false, page: 'sunrise', pattern: 'skyline', motion: true, extra: 'x' })).body.preferences.appearance).toEqual({ accent: 'blue', background: false, page: 'sunrise', pattern: 'skyline', motion: true });
     expect((await call('GET', '/api/auth/me', null, 'owner')).body.preferences.appearance).toBeUndefined();
     for (const bad of [{ accent: 'red;}' }, { font: 4 }, [], 'blue']) expect((await save(bad)).status).toBe(400);
     expect((await save(null)).body.preferences.appearance).toBeUndefined();

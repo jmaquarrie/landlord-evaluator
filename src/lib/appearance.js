@@ -1,4 +1,4 @@
-// How the app looks to you: key colour, menu colour, font, text size and the moving background
+// How the app looks to you: key colour, menu colour, font, text size and what is behind the page
 // (F-361, F-362), and light or dark. Colours come from a short checked list, not a free picker, so text stays readable.
 // Green, amber and red are left out: across the app they mean good, check and bad.
 
@@ -47,6 +47,25 @@ export const PAGES = [
 /** The CSS picture for a background. Always a gradient, so one colour and several work the same way. */
 export const pageImage = (stops) => (stops.length ? `linear-gradient(135deg, ${[...stops, ...(stops.length < 2 ? stops : [])].join(', ')})` : 'none');
 
+/** The picture over the page background (F-361 and seven more). `fps` is how often a moving one is redrawn, 0 for one that is still.
+ *  `fill` is the strongest its filled areas get, in light and dark, and what they are filled with. A test checks help text
+ *  stays readable on them. The drawings are in src/components/backgroundScenes.js. */
+export const PATTERNS = [
+  { id: 'data', label: 'Data', fps: 30 },
+  { id: 'skyline', label: 'Skyline', fps: 12, fill: { with: 'ink', light: 0.065, dark: 0.07 } },
+  { id: 'blueprint', label: 'Blueprint', fps: 20 },
+  { id: 'aurora', label: 'Aurora', fps: 12, fill: { with: 'aurora', light: 0.16, dark: 0.11 } },
+  { id: 'contours', label: 'Contours', fps: 12 },
+  { id: 'hexagons', label: 'Hexagons', fps: 20, fill: { with: 'brand', light: 0.08, dark: 0.13 } },
+  { id: 'streets', label: 'Street map', fps: 0, fill: { with: 'brand', light: 0.06, dark: 0.08 } },
+  { id: 'paper', label: 'Paper grain', fps: 0, fill: { with: 'warm', light: 0.05, dark: 0.04 } },
+];
+/** Aurora keeps its own two colours, whatever the key colour. */
+export const AURORA = { light: { plum: '#DB93EA', lime: '#B5E61D' }, dark: { plum: '#B04CC8', lime: '#7FA61A' } };
+export const WARM = '#C98A2B';
+/** Help text in light mode while a picture with filled areas is on: a little darker than usual, to stay readable on them. */
+export const MUTED_ON_FILL = '#56616D';
+
 const FALLBACK = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 /** `web` is what to ask Google Fonts for; the standard pair is already in index.html. */
 export const FONTS = [
@@ -68,15 +87,15 @@ export const MODES = [
   { id: 'device', label: 'Match device' },
 ];
 
-export const DEFAULT_APPEARANCE = { mode: 'light', accent: 'orange', menu: 'ink', font: 'standard', text: 'standard', page: 'plain', background: true, motion: false };
-const CHOICES = { mode: MODES, accent: ACCENTS, menu: MENUS, font: FONTS, text: TEXT_SIZES, page: PAGES };
+export const DEFAULT_APPEARANCE = { mode: 'light', accent: 'orange', menu: 'ink', font: 'standard', text: 'standard', page: 'plain', pattern: 'data', background: true, motion: false };
+const CHOICES = { mode: MODES, accent: ACCENTS, menu: MENUS, font: FONTS, text: TEXT_SIZES, page: PAGES, pattern: PATTERNS };
 
 /** A full set of choices from whatever was saved. Anything unknown falls back to the default. */
 export function resolveAppearance(saved) {
   const from = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
   const out = { ...DEFAULT_APPEARANCE };
   for (const [key, list] of Object.entries(CHOICES)) if (list.some((o) => o.id === from[key])) out[key] = from[key];
-  // `motion`: show the moving background even on a device set to reduce motion.
+  // `background`: whether the pattern shows at all. `motion`: show the moving background even on a device set to reduce motion.
   for (const key of ['background', 'motion']) if (typeof from[key] === 'boolean') out[key] = from[key];
   return out;
 }
@@ -120,6 +139,9 @@ export function applyAppearance(saved) {
   const root = document.documentElement;
   for (const [name, value] of Object.entries(appearanceVars(chosen))) root.style.setProperty(name, value);
   paintMode(chosen.mode);
+  const filled = chosen.background && PATTERNS.find((o) => o.id === chosen.pattern).fill;
+  if (filled && root.dataset.theme === 'light') root.style.setProperty('--muted', channels(MUTED_ON_FILL));
+  else root.style.removeProperty('--muted');
   root.style.fontSize = TEXT_SIZES.find((o) => o.id === chosen.text).scale;
   const { web } = FONTS.find((o) => o.id === chosen.font);
   if (web && !document.querySelector(`link[data-font="${chosen.font}"]`)) {
