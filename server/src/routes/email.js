@@ -36,12 +36,13 @@ import {
   addContactFromEmail, linkContactEmails,
   classifyEmailAttention, classifyPendingAttention, contactInbox, clipEmail, confirmInvoiceFromEmail, createDraft, discardDraft, emailCounts,
   emailSettings, extractInvoiceFromEmail, extractStatementFromEmail, getEmail, ingestEmail, ingestN8nEmail, listEmails, listEmailTags,
-  bulkUpdateEmails, maintenanceFromEmail, sendingAddresses, setFollowedSender, setIgnoredSender, rejectDraft, editReply, emailTargets, sendDraft, sendersByDomain, updateEmail, writeDraft,
+  bulkUpdateEmails, maintenanceFromEmail, sendingAddresses, setFollowedSender, setIgnoredSender, rejectDraft, editReply, emailTargets, sendDraft, sendersByDomain, syncDraftWithApproval, updateEmail, writeDraft,
 } from '../domain/email.js';
 import { accessOf, actorOf } from './records.js';
 import { captureContact, lookupCapture } from '../domain/contactCapture.js';
 import { createTaskFromEmail, planEmailNextStep } from '../domain/nextStepAi.js';
 import { emailFileDetails, emailFileText } from '../domain/emailFiles.js';
+import { claimOutbox, outbox, requeue } from '../domain/outbox.js';
 import { skippedByAi } from '../domain/emailTriage.js';
 
 export default async function emailRoutes(app, { db, readScan = () => {}, listeners = new Set(), followJobs = async () => {}, storage, notify = null, fetchImpl = fetch, env = process.env, statementAi = aiConfig() }) {
@@ -74,6 +75,16 @@ export default async function emailRoutes(app, { db, readScan = () => {}, listen
       await decide(tx,approval.id,{decision:'approve',payload},{actor});
       return {id:approval.id,status:'queued'};
     });
+  });
+
+  // Approved emails on their way out. n8n collects them; the owner can see, resend or drop a stuck one.
+  app.post('/api/email/outbox/claim', async (req) => claimOutbox(db, { mailbox: req.body?.mailbox || null, by: 'n8n' }));
+  app.get('/api/email/outbox', async (req) => { human(req); return outbox(db); });
+  app.post('/api/email/outbox/:id/send-again', async (req) => {
+    human(req);
+    const a = await requeue(db, req.params.id, { actor: actorOf(req) });
+    await syncDraftWithApproval(db, a);
+    return outbox(db);
   });
 
   app.get('/api/email/sync',async req=>{human(req);return latestSync(db)});

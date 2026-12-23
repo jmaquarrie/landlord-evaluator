@@ -82,7 +82,8 @@ export const RESOURCES = {
   properties: {
     scope: { col: 'entity_id' },
     table: 'properties',
-    columns: ['entity_id', 'name', 'address', 'postcode', 'uprn', 'nation', 'tenure', 'status', 'acquired_on', 'letting_agent_id', 'custom', 'purchase_price', 'purchase_costs', 'strategy', 'beds', 'freeagent_ref', 'calendar_target', 'photo_id'],
+    columns: ['entity_id', 'name', 'address', 'postcode', 'uprn', 'nation', 'tenure', 'status', 'acquired_on', 'letting_agent_id', 'custom', 'purchase_price', 'purchase_costs', 'strategy', 'beds', 'freeagent_ref', 'calendar_target', 'photo_id',
+      'property_type', 'bathrooms', 'receptions', 'floor_area', 'furnishing', 'parking', 'outside_space', 'council_tax_band'],
     json: ['custom'],
     custom: 'property',
     required: ['entity_id', 'name'],
@@ -207,6 +208,18 @@ export const RESOURCES = {
     columns: ['property_id', 'visited_on', 'notes'],
     required: ['property_id', 'visited_on'],
   },
+  'service-charges': {
+    scope: { via: 'properties', col: 'property_id' },
+    table: 'service_charges',
+    columns: ['property_id', 'charged_by', 'kind', 'reference', 'amount', 'period_from', 'period_to', 'due_on', 'paid_on', 'notes'],
+    required: ['property_id', 'charged_by', 'amount'],
+    search: ['charged_by', 'reference'],
+    validate(row) {
+      if (row.amount !== undefined && !(Number(row.amount) >= 0)) return 'Enter the amount as a number of pounds';
+      if (row.period_from && row.period_to && row.period_to < row.period_from) return 'The period ends before it starts';
+      return null;
+    },
+  },
   tenancies: {
     scope: { via: 'properties', col: 'property_id' },
     table: 'tenancies',
@@ -322,9 +335,10 @@ export const RECORD_TYPE_PATHS = {
   ledger: 'ledger',
   compliance: 'compliance',
   tenancy: 'tenancies',
+  service_charge: 'service-charges',
 };
 
 /** Record types that can hold attachments and custom fields (used by Settings and uploads). */
 export const RECORD_TYPES = [
-  'person', 'entity', 'property', 'deal', 'contact', 'company', 'viewing', 'project', 'task', 'loan', 'insurance', 'ledger', 'compliance', 'tenancy',
+  'person', 'entity', 'property', 'deal', 'contact', 'company', 'viewing', 'project', 'task', 'loan', 'insurance', 'ledger', 'compliance', 'tenancy', 'service_charge',
 ];

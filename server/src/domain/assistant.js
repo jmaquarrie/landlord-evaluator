@@ -29,6 +29,7 @@ import { FIELD_GUIDE, cleanReading, inText, planFor, savePlan } from './captures
 import { createStatement, deleteStatement } from './statements.js';
 import { scanAgents } from './agentWatch.js';
 import { setting } from './settings.js';
+import { deliveryOf, senderName } from './outbox.js';
 import { KINDS, KIND_FIELDS } from '../../../src/lib/captures.js';
 
 export const MAX_ROUNDS = 12;
@@ -595,12 +596,13 @@ const CALL_STATE = { pending: 'waiting', approved: 'placing', done: 'placed', fa
 /** Cards for the chat, with an email's text and state read fresh. */
 export async function actionCards(db, { conversationId = null, ids = null }) {
   const { rows } = await db.query(
-    `SELECT x.*, a.status AS approval_status, a.payload AS email, a.result AS outcome FROM assistant_actions x LEFT JOIN approvals a ON a.id = x.approval_id
+    `SELECT x.*, a.status AS approval_status, a.payload AS email, a.result AS outcome, a.decided_at, a.queued_at, a.claimed_at FROM assistant_actions x LEFT JOIN approvals a ON a.id = x.approval_id
       WHERE ($1::text IS NULL OR x.conversation_id = $1) AND ($2::text[] IS NULL OR x.id = ANY($2)) ORDER BY x.seq`, [conversationId, ids]);
+  const sender = rows.some((r) => r.kind === 'email') ? senderName(await emailSettings(db)) : null;
   return rows.map((r) => ({
     id: r.id, message_id: r.message_id, kind: r.kind, title: r.title, path: r.path, detail: r.detail, at: r.at,
     canUndo: Boolean(r.undo) && !r.undone_at, undone: Boolean(r.undone_at),
-    ...(r.kind === 'email' ? { approval_id: r.approval_id, state: EMAIL_STATE[r.approval_status] || 'gone',
+    ...(r.kind === 'email' ? { approval_id: r.approval_id, state: EMAIL_STATE[r.approval_status] || 'gone', sender, ...deliveryOf({ ...r, status: r.approval_status }, { sender }), error: r.outcome?.error || null,
       email: r.email ? { to: r.email.to || [], from: r.email.mailbox || null, subject: r.email.subject || '', body: r.email.body || '' } : null } : {}),
     ...(r.kind === 'call' ? { approval_id: r.approval_id, state: CALL_STATE[r.approval_status] || 'gone',
       call: r.email ? { to: r.email.to, brief: r.email.brief, id: r.outcome?.callId || null, simulated: Boolean(r.outcome?.simulated), error: r.outcome?.error || null } : null } : {}),

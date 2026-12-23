@@ -17,7 +17,7 @@ export const LEGAL = new Set(['deposit', 'compliance', 'rental_rule', 'filing'])
 export const KIND_LABELS = {
   deposit: 'Deposits', compliance: 'Certificates', rental_rule: 'Rental rules', filing: 'Company filings', email_urgent: 'Urgent emails',
   call_urgent: 'Urgent calls', insurance: 'Insurance', loan: 'Mortgages', payment_missing: 'Missing payments', maintenance: 'Repairs',
-  agent_watch: 'Letting agent questions', email: 'Emails', recipe: 'Recipes', tenancy: 'Tenancies', empty_visit: 'Empty properties', scan: 'Scans',
+  agent_watch: 'Letting agent questions', email_unsent: 'Emails not sent', email: 'Emails', recipe: 'Recipes', tenancy: 'Tenancies', empty_visit: 'Empty properties', scan: 'Scans',
   advice: 'What to do with a property', task: 'Tasks', details: 'Missing details', follow_up: 'Follow-ups',
 };
 const PER_KIND = 2;

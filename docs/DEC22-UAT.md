@@ -119,3 +119,18 @@ Press **Sync** once in Settings › FreeAgent after updating, so existing entrie
 - [ ] **F-390** On a computer, Archive is beside Actions. On your phone it stays inside Actions.
 - [ ] Ring a contact saved as 07… from a recipe. The phone should ring.
 - [ ] Settings › Recipes and calls: Built-in assistant model is used only when no assistant is chosen.
+
+## Fourth list: F-377 to F-393
+
+F-389 and F-390 are under Calls, above.
+
+- **F-378** Settings › Email › Sending approved emails. Choose n8n, download the workflow, import it, add your mailbox's SMTP sign-in and switch it on. Approve an email to yourself in Ask: it should arrive within about a minute and its card should say it was sent. An email waiting since before that shows here with **Send again**.
+- **F-377** Ask something, open another page and press Ask again: the same conversation is there. It opens on the last 24 hours, with **Load more history** at the top.
+- **F-387** Finance › Transactions › Sync. The ledger error should be gone. If FreeAgent still refuses, the message now gives FreeAgent's own reason.
+- **F-385, F-386, F-388** Change a category in the table, then open a line and change its description. Check both in FreeAgent. Filter by a date range. A transfer or a locked entry says why it can't be changed here.
+- **F-379 to F-381** Today: open a recipe to see what happened and what is coming up. Do these first and From your recipes sit side by side on a computer.
+- **F-382, F-383** A property's Overview shows Tenanted or Vacant, and Property details (press Edit to add bathrooms and the rest). Projects starts closed.
+- **F-384** Property › Money › Service charges › Add service charge, with a file. Files added before are still listed underneath.
+- **F-391** Calendar: press the Upcoming calendar items banner to close it. It stays closed.
+- **F-392** Automations › Recipes › New › Build sequence with AI: six examples, three across on a computer.
+- **F-393** Settings › Appearance: pick a page background. If the moving background is off because your device reduces motion, a switch below it turns it on.
